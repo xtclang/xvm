@@ -22,9 +22,12 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+
+import java.util.function.BiConsumer;
 
 /**
  * A simple ModuleRepository that manages its contents in a directory.
@@ -56,7 +59,25 @@ public class DirRepository
      * @param fReadOnly  true to make the repository "read-only"
      */
     public DirRepository(File dir, boolean fReadOnly) {
-        this(dir, fReadOnly, USER_CACHE_DIR, TEMP_DIR);
+        this(dir, fReadOnly, DirRepository::reportReadFailure);
+    }
+
+    /**
+     * Construct a repository with an observer for unsuccessful candidate reads.
+     *
+     * <p>The observer receives the candidate file and original I/O exception synchronously for
+     * each failed read attempt, including an unsupported binary version. It replaces the default
+     * console report; scanning continues and other files or repositories may supply a module.
+     * Cached absence produces no report. A candidate can be unrelated to the requested module,
+     * and a report does not identify a failed write, corruption or the file's module identity.
+     * Write failures continue to be thrown by {@link #storeModule(ModuleStructure)}.
+     *
+     * @param dir            the directory that contains the repository contents
+     * @param fReadOnly      true to make the repository read-only
+     * @param onReadFailure  the non-null observer; it must not reenter this repository
+     */
+    public DirRepository(File dir, boolean fReadOnly, BiConsumer<File, IOException> onReadFailure) {
+        this(dir, fReadOnly, onReadFailure, USER_CACHE_DIR, TEMP_DIR);
     }
 
     /**
@@ -70,12 +91,18 @@ public class DirRepository
      *                   as a test's, is deleted soon after it is used, so its index is not saved
      */
     DirRepository(File dir, boolean fReadOnly, Path dirCache, Path dirTemp) {
+        this(dir, fReadOnly, DirRepository::reportReadFailure, dirCache, dirTemp);
+    }
+
+    private DirRepository(File dir, boolean fReadOnly, BiConsumer<File, IOException> onReadFailure,
+                          Path dirCache, Path dirTemp) {
         assert dir != null && dir.isDirectory();
 
-        m_dir      = dir;
-        m_fRO      = fReadOnly;
-        m_dirCache = dirCache;
-        m_dirTemp  = dirTemp;
+        m_dir           = dir;
+        m_fRO           = fReadOnly;
+        m_onReadFailure = Objects.requireNonNull(onReadFailure);
+        m_dirCache      = dirCache;
+        m_dirTemp       = dirTemp;
     }
 
     // ----- accessors -----------------------------------------------------------------------------
@@ -100,17 +127,6 @@ public class DirRepository
     public synchronized Set<String> getModuleNames() {
         ensureCache();
         return Collections.unmodifiableSet(modulesByName.keySet());
-    }
-
-    @Override
-    public synchronized Map<File, IOException> getReadFailures() {
-        Map<File, IOException> failures = new HashMap<>();
-        for (ModuleInfo info : modulesByFile.values()) {
-            if (info.readFailure != null) {
-                failures.put(info.file, info.readFailure);
-            }
-        }
-        return Map.copyOf(failures);
     }
 
     @Override
@@ -242,7 +258,7 @@ public class DirRepository
      * @return the module information
      */
     protected ModuleInfo createModuleInfo(File file) {
-        return new ModuleInfo(file);
+        return new ModuleInfo(file, m_onReadFailure);
     }
 
     /**
@@ -284,7 +300,7 @@ public class DirRepository
                 String  name      = err ? null : in.readUTF();
 
                 if (modulesByFile.put(file,
-                        new ModuleInfo(file, name, timestamp, size, err)) != null) {
+                        new ModuleInfo(file, name, timestamp, size, err, m_onReadFailure)) != null) {
                     return null;
                 }
             }
@@ -408,7 +424,6 @@ public class DirRepository
      */
     private boolean isCacheValid() {
         // Failed candidates are retried once per second, or immediately when metadata changes.
-        // Retaining their cause avoids treating the intervening cached result as unexplained absence.
         boolean recent = System.currentTimeMillis() < lastScan + 1000;
         boolean failed = modulesByFile.values().stream().anyMatch(ModuleInfo::hasReadFailure);
         if (recent && !failed) {
@@ -434,9 +449,14 @@ public class DirRepository
 
     protected static class ModuleInfo {
         public ModuleInfo(File file) {
-            this.file      = file;
-            this.timestamp = file.lastModified();
-            this.size      = file.length();
+            this(file, DirRepository::reportReadFailure);
+        }
+
+        private ModuleInfo(File file, BiConsumer<File, IOException> onReadFailure) {
+            this.onReadFailure = onReadFailure;
+            this.file          = file;
+            this.timestamp     = file.lastModified();
+            this.size          = file.length();
 
             ModuleStructure module = tryLoad();
             if (module == null) {
@@ -450,29 +470,32 @@ public class DirRepository
             }
         }
 
-        private ModuleInfo(File file, String name, long timestamp, long size, boolean err) {
-            this.file      = file;
-            this.name      = name;
-            this.versions  = null;
-            this.timestamp = timestamp;
-            this.size      = size;
-            this.err       = err;
+        private ModuleInfo(File file, String name, long timestamp, long size, boolean err,
+                           BiConsumer<File, IOException> onReadFailure) {
+            this.onReadFailure = onReadFailure;
+            this.file          = file;
+            this.name          = name;
+            this.versions      = null;
+            this.timestamp     = timestamp;
+            this.size          = size;
+            this.err           = err;
         }
 
         ModuleStructure tryLoad() {
             try {
                 FileStructure struct = new FileStructure(file);
-                readFailure = null;
+                readFailed = false;
                 return struct.getModule();
             } catch (IOException e) {
-                readFailure = e;
+                readFailed = true;
+                onReadFailure.accept(file, e);
                 return null;
             }
         }
 
         boolean hasReadFailure() {
-            // A failed entry read from the disk cache must be retried to recover its cause.
-            return err || readFailure != null;
+            // A failed entry read from the disk cache must be retried, even with unchanged metadata.
+            return err || readFailed;
         }
 
         ModuleStructure ensureModule() {
@@ -500,8 +523,14 @@ public class DirRepository
          */
         private transient ModuleStructure module;
 
-        /** The original cause, retained separately from available modules. */
-        private IOException readFailure;
+        /** Whether a payload read failed after the header was cached. */
+        private boolean readFailed;
+
+        private final BiConsumer<File, IOException> onReadFailure;
+    }
+
+    private static void reportReadFailure(File file, IOException cause) {
+        System.out.println("Error reading module file " + file + ": " + cause);
     }
 
     // ----- constants -----------------------------------------------------------------------------
@@ -525,6 +554,7 @@ public class DirRepository
     private final boolean m_fRO;
     private final Path    m_dirCache;
     private final Path    m_dirTemp;
+    private final BiConsumer<File, IOException> m_onReadFailure;
 
     private       Map<File  , ModuleInfo> modulesByFile = new HashMap<>();
     private final Map<String, ModuleInfo> modulesByName = new TreeMap<>();
