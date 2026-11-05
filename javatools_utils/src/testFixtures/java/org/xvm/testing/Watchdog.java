@@ -20,10 +20,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.BrokenBarrierException;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutionException;
@@ -33,7 +31,6 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -83,20 +80,11 @@ public final class Watchdog implements AutoCloseable {
     /** How often a condition is polled. */
     private static final long POLL_MILLIS = 10;
 
-    /**
-     * How long one of the watchdog's own commands may take, ps or a dump of a started JVM: ps only adds to a sample,
-     * and a dump only to a failure's message.
-     */
+    /** How long a dump of a started JVM may take; it is only for the failure's message. */
     private static final Duration DUMP_LIMIT = Duration.ofSeconds(30);
 
     /** What a wait's attempt answers while what it waits for has not happened. */
     private static final Object PENDING = new Object();
-
-    /**
-     * The sampling threads of every watchdog of this JVM: their CPU is the watchdogs' own, not work toward what a
-     * wait waits for, so no watchdog counts another's sampling, such as the shared one's, as progress.
-     */
-    private static final Set<Long> SAMPLERS = ConcurrentHashMap.newKeySet();
 
     private final Duration idle;
     private final Duration livelock;
@@ -110,7 +98,7 @@ public final class Watchdog implements AutoCloseable {
     /** The CPU of each started process at the last sample, by pid. */
     private Map<Long, Long> children = Map.of();
     private long processCpu;
-    private long samplersCpu;
+    private long samplerCpu;
     private long used;
     private volatile long[] deadlocked;
     private volatile boolean closed;
@@ -126,7 +114,6 @@ public final class Watchdog implements AutoCloseable {
         this.livelock = livelock;
         this.sampler  = Thread.ofPlatform().daemon().name("hang-watchdog").unstarted(this::sample);
         processCpu    = system.getProcessCpuTime();
-        SAMPLERS.add(sampler.threadId());
         samples.add(new Sample(System.nanoTime(), 0));
         sampler.start();
     }
@@ -246,14 +233,14 @@ public final class Watchdog implements AutoCloseable {
      * Run the assertion until it passes; a hang fails with its last failure as the cause.
      */
     public void untilAsserted(Action assertion, Object what) {
-        var last = new AtomicReference<AssertionError>();
+        AssertionError[] last = {null};
         try {
             waitFor(what == null ? assertion : what, nanos -> {
                 try {
                     assertion.run();
                     return Boolean.TRUE;
                 } catch (AssertionError e) {
-                    last.set(e);
+                    last[0] = e;
                 } catch (Throwable e) {
                     throw Watchdog.<RuntimeException>sneaky(e);
                 }
@@ -261,8 +248,8 @@ public final class Watchdog implements AutoCloseable {
                 return PENDING;
             });
         } catch (AssertionError hung) {
-            if (last.get() != null && hung.getCause() == null) {
-                hung.initCause(last.get());
+            if (last[0] != null && hung.getCause() == null) {
+                hung.initCause(last[0]);
             }
             throw hung;
         } catch (InterruptedException e) {
@@ -400,53 +387,49 @@ public final class Watchdog implements AutoCloseable {
     }
 
     /**
-     * The sampler's loop: the CPU this JVM and its processes used since the last sample, without the samplers' own,
-     * this watchdog's and every other's, and whether any threads deadlocked.
+     * The sampler's loop: the CPU this JVM and its processes used since the last sample, without the sampler's own,
+     * and whether any threads deadlocked.
      */
     private void sample() {
-        try {
-            while (!closed) {
-                try {
-                    Thread.sleep(SAMPLE);
-                } catch (InterruptedException e) {
-                    return;
-                }
-                long cpu = system.getProcessCpuTime();
-                var now = new HashMap<Long, Long>();
-                var unknown = new ArrayList<ProcessHandle>();
-                long spent = 0;
-                ProcessHandle.current().descendants().forEach(child -> child.info().totalCpuDuration()
-                        .ifPresentOrElse(total -> now.put(child.pid(), total.toNanos()), () -> unknown.add(child)));
-                if (!unknown.isEmpty() && !ps(unknown, now)) {
-                    // a process whose CPU cannot be known counts as working, so that it never fails a wait as hung
-                    spent += idle.toNanos();
-                }
-                for (Map.Entry<Long, Long> child : now.entrySet()) {
-                    spent += Math.max(0, child.getValue() - children.getOrDefault(child.getKey(), 0L));
-                }
-                // a process that ended since used CPU this sample cannot see: its end counts as work
-                if (!now.keySet().containsAll(children.keySet())) {
-                    spent += idle.toNanos();
-                }
-                // a sampler that ended drops out of the sum, and its last CPU then counts as work
-                long samplers = SAMPLERS.stream().mapToLong(threads::getThreadCpuTime).filter(time -> time > 0).sum();
-                spent += Math.max(0, cpu - processCpu - Math.max(0, samplers - samplersCpu));
-                long[] locked = threads.findDeadlockedThreads();
-                synchronized (samples) {
-                    processCpu  = cpu;
-                    samplersCpu = samplers;
-                    children    = now;
-                    used       += spent;
-                    long at = System.nanoTime();
-                    samples.addLast(new Sample(at, used));
-                    while (samples.size() > 2 && samples.peekFirst().at() < at - idle.toNanos() - SAMPLE.toNanos() * 4) {
-                        samples.removeFirst();
-                    }
-                }
-                deadlocked = locked;
+        long self = Thread.currentThread().threadId();
+        while (!closed) {
+            try {
+                Thread.sleep(SAMPLE);
+            } catch (InterruptedException e) {
+                return;
             }
-        } finally {
-            SAMPLERS.remove(Thread.currentThread().threadId());
+            long                cpu     = system.getProcessCpuTime();
+            Map<Long, Long>     now     = new HashMap<>();
+            List<ProcessHandle> unknown = new ArrayList<>();
+            long                spent   = 0;
+            ProcessHandle.current().descendants().forEach(child -> child.info().totalCpuDuration().ifPresentOrElse(
+                    total -> now.put(child.pid(), total.toNanos()), () -> unknown.add(child)));
+            if (!unknown.isEmpty() && !ps(unknown, now)) {
+                // a process whose CPU cannot be known counts as working, so that it never fails a wait as hung
+                spent += idle.toNanos();
+            }
+            for (Map.Entry<Long, Long> child : now.entrySet()) {
+                spent += Math.max(0, child.getValue() - children.getOrDefault(child.getKey(), 0L));
+            }
+            // a process that ended since used CPU this sample cannot see: its end counts as work
+            if (!now.keySet().containsAll(children.keySet())) {
+                spent += idle.toNanos();
+            }
+            long sampler = threads.getThreadCpuTime(self);
+            spent += Math.max(0, cpu - processCpu - Math.max(0, sampler - samplerCpu));
+            long[] locked = threads.findDeadlockedThreads();
+            synchronized (samples) {
+                processCpu = cpu;
+                samplerCpu = sampler;
+                children   = now;
+                used      += spent;
+                long at = System.nanoTime();
+                samples.addLast(new Sample(at, used));
+                while (samples.size() > 2 && samples.peekFirst().at() < at - idle.toNanos() - SAMPLE.toNanos() * 4) {
+                    samples.removeFirst();
+                }
+            }
+            deadlocked = locked;
         }
     }
 
@@ -459,11 +442,13 @@ public final class Watchdog implements AutoCloseable {
     private static boolean ps(List<ProcessHandle> processes, Map<Long, Long> cpu) {
         String pids = processes.stream().map(child -> String.valueOf(child.pid())).collect(Collectors.joining(","));
         try {
-            Optional<String> out = output(List.of("ps", "-o", "pid=,time=", "-p", pids), DUMP_LIMIT);
-            if (out.isEmpty()) {
+            Process ps = new ProcessBuilder("ps", "-o", "pid=,time=", "-p", pids).redirectErrorStream(true).start();
+            String out = new String(ps.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            if (!ps.waitFor(DUMP_LIMIT.toSeconds(), TimeUnit.SECONDS)) {
+                ps.destroyForcibly();
                 return false;
             }
-            Map<Long, Long> read = out.get().lines()
+            Map<Long, Long> read = out.lines()
                     .map(line -> line.strip().split("\\s+"))
                     .filter(fields -> fields.length == 2 && fields[0].chars().allMatch(Character::isDigit))
                     .collect(Collectors.toMap(fields -> Long.parseLong(fields[0]), fields -> cpuTime(fields[1])));
@@ -587,36 +572,18 @@ public final class Watchdog implements AutoCloseable {
                 ? List.of(jcmd.toString(), String.valueOf(child.pid()), "Thread.print", "-l")
                 : List.of(bin.resolve("jstack").toString(), "-l", String.valueOf(child.pid()));
         try {
+            Process dump = new ProcessBuilder(command).redirectErrorStream(true).start();
             // a dump of a JVM that does not answer must not hang the failure that reports the hang
-            return output(command, DUMP_LIMIT).orElse("(no thread dump within " + DUMP_LIMIT.toSeconds() + " s)");
+            if (!dump.waitFor(DUMP_LIMIT.toSeconds(), TimeUnit.SECONDS)) {
+                dump.destroyForcibly();
+                return "(no thread dump within " + DUMP_LIMIT.toSeconds() + " s)";
+            }
+            return new String(dump.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         } catch (IOException e) {
             return "(no thread dump: " + e + ")";
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return "(no thread dump: interrupted)";
-        }
-    }
-
-    /**
-     * Run one of the watchdog's own commands, ps or a thread dump, with its output in a file, so that the command
-     * never waits for a reader however much it writes, which a pipe that nothing reads until the command ends would
-     * make it do once the pipe is full.
-     *
-     * @param limit  how long the command may take
-     *
-     * @return what the command wrote, or nothing if it did not end within the limit
-     */
-    static Optional<String> output(List<String> command, Duration limit) throws IOException, InterruptedException {
-        Path out = Files.createTempFile("watchdog", ".out");
-        try {
-            Process process = new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(out.toFile()).start();
-            if (!process.waitFor(limit.toNanos(), TimeUnit.NANOSECONDS)) {
-                process.destroyForcibly();
-                return Optional.empty();
-            }
-            return Optional.of(new String(Files.readAllBytes(out), StandardCharsets.UTF_8));
-        } finally {
-            Files.deleteIfExists(out);
         }
     }
 
