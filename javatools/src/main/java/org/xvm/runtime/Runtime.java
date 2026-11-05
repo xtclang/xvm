@@ -209,7 +209,7 @@ public class Runtime {
     /**
      * Where {@link #reportFailure} sends the runtime's own failures.
      */
-    private static volatile Consumer<String> s_failureReporter = System.err::print;
+    private static volatile Consumer<String> s_failureReporter = text -> System.err.print(text);
 
     /**
      * The executor for XVM services.
