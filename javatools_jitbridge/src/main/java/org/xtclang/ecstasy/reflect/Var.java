@@ -16,5 +16,5 @@ public interface Var extends Ref {
      * @param referent  the referent to store in this reference
      */
     @JitName
-    void set(Ctx ctx, Object referent);
+    void set(Ctx ctx, boolean async, Object referent);
 }

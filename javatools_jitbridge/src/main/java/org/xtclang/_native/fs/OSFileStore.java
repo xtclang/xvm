@@ -46,7 +46,7 @@ public class OSFileStore
      * {@code construct(OSStorage storage, Boolean readOnly)}
      */
     @JitGenerated
-    public static OSFileStore $new$p(Ctx ctx, OSStorage storage, boolean readOnly) {
+    public static OSFileStore $new$p(Ctx ctx, boolean async, OSStorage storage, boolean readOnly) {
         // this method is declared so that other native code can call the constructor
         // the JIT will generate the code for this method from the natural code in
         // _native.fs.OSFileStore.x
@@ -57,7 +57,7 @@ public class OSFileStore
      * The native implementation of {@code @Lazy Directory root.calc()}.
      */
     @JitGenerated
-    public Directory root$get(Ctx ctx) {
+    public Directory root$get(Ctx ctx, boolean async) {
         // this method is declared so that other native code can access the root directory property
         // the JIT will generate the code for this method from the natural code in
         // _native.fs.OSFileStore.x
@@ -67,21 +67,21 @@ public class OSFileStore
     /**
      * The native implementation of {@code @RO Int capacity;}.
      */
-    public long capacity$get$p(Ctx ctx) {
+    public long capacity$get$p(Ctx ctx, boolean async) {
         return Files.totalSpace();
     }
 
     /**
      * The native implementation of {@code @RO Int bytesUsed;}.
      */
-    public long bytesUsed$get$p(Ctx ctx) {
+    public long bytesUsed$get$p(Ctx ctx, boolean async) {
         return Files.usedSpace();
     }
 
     /**
      * The native implementation of {@code @RO Int bytesFree;}.
      */
-    public long bytesFree$get$p(Ctx ctx) {
+    public long bytesFree$get$p(Ctx ctx, boolean async) {
         return Files.freeSpace();
     }
 
@@ -113,15 +113,15 @@ public class OSFileStore
      * The native implementation of {@code Directory dirFor(Path path);}.
      */
     @Override
-    public Directory dirFor(Ctx ctx, Path path) {
-        return dirFor(ctx, path.toString(ctx));
+    public Directory dirFor(Ctx ctx, boolean async, Path path) {
+        return dirFor(ctx, false, path.toString(ctx, false));
     }
 
     /**
      * The native implementation of {@code Directory dirFor(Path path);}.
      */
     @JitName
-    public OSDirectory dirFor(Ctx ctx, String pathString) {
+    public OSDirectory dirFor(Ctx ctx, boolean async, String pathString) {
         java.nio.file.Path path = OSFileNode.$toOsPath(ctx, pathString);
         return new OSDirectory(ctx, this, path);
     }
@@ -130,15 +130,15 @@ public class OSFileStore
      * The native implementation of {@code File fileFor(Path path);}.
      */
     @Override
-    public File fileFor(Ctx ctx, Path path) {
-        return fileFor(ctx, path.toString(ctx));
+    public File fileFor(Ctx ctx, boolean async, Path path) {
+        return fileFor(ctx, false, path.toString(ctx, false));
     }
 
     /**
      * The native implementation of {@code File fileFor(Path path);}.
      */
     @JitName
-    public OSFile fileFor(Ctx ctx, String pathString) {
+    public OSFile fileFor(Ctx ctx, boolean async, String pathString) {
         java.nio.file.Path path = OSFileNode.$toOsPath(ctx, pathString);
         return new OSFile(ctx, this, path);
     }
@@ -149,8 +149,8 @@ public class OSFileStore
      *                                      String destStr, Int operation)}.
      */
     @JitName
-    public Object copyOrMove$p(Ctx ctx, Path sourcePath, String sourceStr, Path destPath,
-                               String destStr, long operation) {
+    public Object copyOrMove$p(Ctx ctx, boolean async, Path sourcePath, String sourceStr,
+                               Path destPath, String destStr, long operation) {
         try {
             java.nio.file.Path pathSrc = OSFileNode.$toOsPath(ctx, sourceStr);
             Files.requireSource(pathSrc, sourceStr.toString());
@@ -161,11 +161,11 @@ public class OSFileStore
 
             return OSFileNode.$nodeFor(ctx, this, pathResult);
         } catch (NoSuchFileException | FileNotFoundException e) {
-            throw new FileNotFound(ctx).$init(ctx, e.getMessage(), sourcePath);
+            throw new FileNotFound(ctx).$init(ctx, false, e.getMessage(), sourcePath);
         } catch (FileAlreadyExistsException e) {
-            throw new FileAlreadyExists(ctx).$init(ctx, e.getMessage(), destPath);
+            throw new FileAlreadyExists(ctx).$init(ctx, false, e.getMessage(), destPath);
         } catch (SecurityException | AccessDeniedException e) {
-            throw new AccessDenied(ctx).$init(ctx, e.getMessage(), destPath);
+            throw new AccessDenied(ctx).$init(ctx, false, e.getMessage(), destPath);
         } catch (IOException | InvalidPathException e) {
             throw Exception.$io(ctx, e.getMessage());
         }
@@ -182,7 +182,7 @@ public class OSFileStore
      * {@code conditional OSFile linkAsFile(String pathString)}.
      */
     @JitName
-    public boolean linkAsFile$p(Ctx ctx, String pathString) {
+    public boolean linkAsFile$p(Ctx ctx, boolean async, String pathString) {
         java.nio.file.Path pathSrc = OSFileNode.$toOsPath(ctx, pathString);
         // TODO implement native support for link files
         return false;

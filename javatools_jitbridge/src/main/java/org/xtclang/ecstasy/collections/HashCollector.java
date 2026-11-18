@@ -19,8 +19,8 @@ public interface HashCollector extends Object {
      * This is the native implementation of:
      *     Int compute();
      */
-    default Int64 compute(Ctx ctx) {
-        return Int64.$box(compute$p(ctx));
+    default Int64 compute(Ctx ctx, boolean async) {
+        return Int64.$box(compute$p(ctx, false));
     }
 
     /**
@@ -28,12 +28,12 @@ public interface HashCollector extends Object {
      *     Int compute();
      */
     @JitName
-    long compute$p(Ctx ctx);
+    long compute$p(Ctx ctx, boolean async);
 
     /**
      * This is the native implementation of:
      *     HashCollector reset();
      */
     @JitName
-    HashCollector reset(Ctx ctx);
+    HashCollector reset(Ctx ctx, boolean async);
 }

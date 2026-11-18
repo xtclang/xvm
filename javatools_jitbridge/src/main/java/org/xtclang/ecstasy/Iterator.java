@@ -12,8 +12,8 @@ import org.xvm.javajit.annotations.JitName;
 public interface Iterator extends Object {
 
     @JitName
-    nType Element$get(Ctx ctx);
+    nType Element$get(Ctx ctx, boolean async);
 
     @JitName
-    boolean next$p(Ctx ctx);
+    boolean next$p(Ctx ctx, boolean async);
 }

@@ -42,7 +42,7 @@ public class OSStorage extends nService {
     //  (long arm implementation)
     public OSStorage(Ctx ctx) {
         super(ctx);
-        fileStore = OSFileStore.$new$p(ctx, this, false);
+        fileStore = OSFileStore.$new$p(ctx, false, this, false);
     }
 
     /**
@@ -55,8 +55,9 @@ public class OSStorage extends nService {
     /**
      * The native implementation of the property {@code @Abstract @RO Directory homeDir;}.
      */
-    public Directory homeDir$get(Ctx ctx) {
-        boolean found = find$p(ctx, fileStore, String.of(ctx, System.getProperty("user.home")));
+    public Directory homeDir$get(Ctx ctx, boolean async) {
+        boolean found = find$p(ctx, false, fileStore, String.of(ctx, false,
+                System.getProperty("user.home")));
         if (!found) {
             throw Exception.$illegalState(ctx, "Failed to find \"user.home\" directory");
         }
@@ -66,8 +67,9 @@ public class OSStorage extends nService {
     /**
      * The native implementation of the property {@code @Abstract @RO Directory curDir;}.
      */
-    public Directory curDir$get(Ctx ctx) {
-        boolean found = find$p(ctx, fileStore, String.of(ctx, System.getProperty("user.dir")));
+    public Directory curDir$get(Ctx ctx, boolean async) {
+        boolean found = find$p(ctx, false, fileStore, String.of(ctx, false,
+                System.getProperty("user.dir")));
         if (!found) {
             throw Exception.$illegalState(ctx, "Failed to find \"user.dir\" directory");
         }
@@ -77,8 +79,9 @@ public class OSStorage extends nService {
     /**
      * The native implementation of the property {@code @Abstract @RO Directory tmpDir;}.
      */
-    public Directory tmpDir$get(Ctx ctx) {
-        boolean found = find$p(ctx, fileStore, String.of(ctx, System.getProperty("java.io.tmpdir")));
+    public Directory tmpDir$get(Ctx ctx, boolean async) {
+        boolean found = find$p(ctx, false, fileStore, String.of(ctx, false,
+                System.getProperty("java.io.tmpdir")));
         if (!found) {
             throw Exception.$illegalState(ctx, "Failed to find \"java.io.tmpdir\" directory");
         }
@@ -90,7 +93,7 @@ public class OSStorage extends nService {
      * {@code conditional Directory|File find(OSFileStore store, String pathString)}.
      */
     @JitName
-    public boolean find$p(Ctx ctx, OSFileStore store, String pathString) {
+    public boolean find$p(Ctx ctx, boolean async, OSFileStore store, String pathString) {
         Path path = OSFileNode.$toOsPath(ctx, pathString);
         if (Files.exists(path)) {
             ctx.o0 = OSFileNode.$nodeFor(ctx, store, path);
@@ -103,19 +106,19 @@ public class OSStorage extends nService {
      * The native implementation of the method {@code String[] names(String pathString)}.
      */
     @JitName
-    public ArrayᐸObjectᐳ names(Ctx ctx, String pathString) {
+    public ArrayᐸObjectᐳ names(Ctx ctx, boolean async, String pathString) {
         Path     path  = OSFileNode.$toOsPath(ctx, pathString);
         String[] names = Arrays.stream(listNames(path))
-                               .map(name -> String.of(ctx, name))
+                               .map(name -> String.of(ctx, false, name))
                                .toArray(String[]::new);
-        return ArrayᐸObjectᐳ.$makeStringArray(ctx, names);
+        return ArrayᐸObjectᐳ.$makeStringArray(ctx, false, names);
     }
 
     /**
      * The native implementation of the method {@code Boolean createDir(String pathString)}.
      */
     @JitName
-    public boolean createDir$p(Ctx ctx, String pathString) {
+    public boolean createDir$p(Ctx ctx, boolean async, String pathString) {
         return createDirectory(OSFileNode.$toOsPath(ctx, pathString));
     }
 
@@ -123,7 +126,7 @@ public class OSStorage extends nService {
      * The native implementation of the method {@code Boolean createFile(String pathString)}.
      */
     @JitName
-    public boolean createFile$p(Ctx ctx, String pathString) {
+    public boolean createFile$p(Ctx ctx, boolean async, String pathString) {
         Path path = OSFileNode.$toOsPath(ctx, pathString);
         try {
             return createFile(path);
@@ -136,7 +139,7 @@ public class OSStorage extends nService {
      * The native implementation of the method {@code Boolean delete(String pathString)}.
      */
     @JitName
-    public boolean delete$p(Ctx ctx, String pathString) {
+    public boolean delete$p(Ctx ctx, boolean async, String pathString) {
         return delete(OSFileNode.$toOsPath(ctx, pathString));
     }
 
@@ -144,7 +147,7 @@ public class OSStorage extends nService {
      * The native implementation of the method {@code void watch(String pathStringDir)}.
      */
     @JitName
-    void watch(Ctx ctx, String pathStringDir) {
+    void watch(Ctx ctx, boolean async, String pathStringDir) {
         throw new UnsupportedOperationException("TODO");
     }
 
@@ -152,7 +155,7 @@ public class OSStorage extends nService {
      * The native implementation of the method {@code void unwatch(String pathStringDir)}.
      */
     @JitName
-    void unwatch(Ctx ctx, String pathStringDir) {
+    void unwatch(Ctx ctx, boolean async, String pathStringDir) {
         throw new UnsupportedOperationException("TODO");
     }
 
@@ -161,7 +164,7 @@ public class OSStorage extends nService {
      */
     @JitName
     @JitGenerated(OSStorageGenerator.class)
-    public static OSStorage instance(Ctx ctx) {
+    public static OSStorage instance(Ctx ctx, boolean async) {
         // the JIT will generate the following code for this method:
         // return new OSStorage(ctx);
         return null;

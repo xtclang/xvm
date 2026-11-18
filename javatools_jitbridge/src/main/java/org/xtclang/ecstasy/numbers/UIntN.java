@@ -85,7 +85,7 @@ public class UIntN extends UIntNumber {
      * The native implementation of;
      *     static Numeric zero();
      */
-    public static UIntN zero(Ctx ctx) {
+    public static UIntN zero(Ctx ctx, boolean async) {
         return ZERO;
     }
 
@@ -93,7 +93,7 @@ public class UIntN extends UIntNumber {
      * The native implementation of;
      *     static Numeric one();
      */
-    public static UIntN one(Ctx ctx) {
+    public static UIntN one(Ctx ctx, boolean async) {
         return ONE;
     }
 
@@ -104,7 +104,7 @@ public class UIntN extends UIntNumber {
      *     static conditional Range<Numeric> range();
      * }</pre>
      */
-    public static Boolean range(Ctx ctx) {
+    public static Boolean range(Ctx ctx, boolean async) {
         return Boolean.False.$INSTANCE;
     }
 
@@ -115,7 +115,7 @@ public class UIntN extends UIntNumber {
      *     static conditional Range<Numeric> range();
      * }</pre>
      */
-    public static boolean range$p(Ctx ctx) {
+    public static boolean range$p(Ctx ctx, boolean async) {
         return false;
     }
 
@@ -125,16 +125,16 @@ public class UIntN extends UIntNumber {
      * The native implementation of:
      *     Bit[] bits.get()
      */
-    protected ArrayᐸBitᐳ bits$get(Ctx ctx) {
+    protected ArrayᐸBitᐳ bits$get(Ctx ctx, boolean async) {
         long[] longs = $longValues(ctx);
-        return ArrayᐸBitᐳ.$fromLongs(ctx, ctx.i0, longs);
+        return ArrayᐸBitᐳ.$fromLongs(ctx, false, ctx.i0, longs);
     }
 
     /**
      * The primitive implementation of:
      *     Int bitLength.get()
      */
-    public long bitLength$get$p(Ctx ctx) {
+    public long bitLength$get$p(Ctx ctx, boolean async) {
         int bitLength = $value.bitLength();
         return bitLength == 0 ? 8 : ((bitLength + 7L) / 8L) * 8L;
     }
@@ -143,7 +143,7 @@ public class UIntN extends UIntNumber {
      * The primitive implementation of:
      *     Int byteLength.get()
      */
-    protected long byteLength$get$p(Ctx ctx) {
+    protected long byteLength$get$p(Ctx ctx, boolean async) {
         return ($value.bitLength() + 7) / 8;
     }
 
@@ -152,7 +152,7 @@ public class UIntN extends UIntNumber {
      *    UIntN add(UIntN n);
      */
     @JitName
-    public UIntN add(Ctx ctx, UIntN n) {
+    public UIntN add(Ctx ctx, boolean async, UIntN n) {
         return new UIntN($value.add(n.$value));
     }
 
@@ -161,13 +161,13 @@ public class UIntN extends UIntNumber {
      *    UIntN sub(UIntN n);
      */
     @JitName
-    public UIntN sub(Ctx ctx, UIntN n) {
+    public UIntN sub(Ctx ctx, boolean async, UIntN n) {
         if (n.$value.equals(BigInteger.ZERO)) {
             return this;
         }
         if ($value.compareTo(n.$value) < 0) {
             OutOfBounds oob = new OutOfBounds(ctx);
-            throw oob.$init(ctx, "Subtracting " + n.$value + " from UIntN value " + $value
+            throw oob.$init(ctx, false, "Subtracting " + n.$value + " from UIntN value " + $value
                             + " would be negative");
         }
         return new UIntN($value.subtract(n.$value));
@@ -178,7 +178,7 @@ public class UIntN extends UIntNumber {
      *    UIntN mul(UIntN n);
      */
     @JitName
-    public UIntN mul(Ctx ctx, UIntN n) {
+    public UIntN mul(Ctx ctx, boolean async, UIntN n) {
         return new UIntN($value.multiply(n.$value));
     }
 
@@ -187,7 +187,7 @@ public class UIntN extends UIntNumber {
      *    UIntN div(UIntN n);
      */
     @JitName
-    public UIntN div(Ctx ctx, UIntN n) {
+    public UIntN div(Ctx ctx, boolean async, UIntN n) {
         return new UIntN($value.divide(n.$value));
     }
 
@@ -196,7 +196,7 @@ public class UIntN extends UIntNumber {
      *    UIntN mod(UIntN n);
      */
     @JitName
-    public UIntN mod(Ctx ctx, UIntN n) {
+    public UIntN mod(Ctx ctx, boolean async, UIntN n) {
         return new UIntN($value.mod(n.$value));
     }
 
@@ -205,7 +205,7 @@ public class UIntN extends UIntNumber {
      *    UIntN divrem(UIntN n);
      */
     @JitName
-    public UIntN divrem(Ctx ctx, UIntN n) {
+    public UIntN divrem(Ctx ctx, boolean async, UIntN n) {
         BigInteger[] results = $value.divideAndRemainder(n.$value);
         ctx.o0 = new UIntN(results[1]);
         return new UIntN(results[0]);
@@ -216,7 +216,7 @@ public class UIntN extends UIntNumber {
      *    UIntN remainder(UIntN n);
      */
     @JitName
-    public UIntN remainder(Ctx ctx, UIntN n) {
+    public UIntN remainder(Ctx ctx, boolean async, UIntN n) {
         return new UIntN($value.remainder(n.$value));
     }
 
@@ -225,7 +225,7 @@ public class UIntN extends UIntNumber {
      *    UIntN abs();
      */
     @JitName
-    public UIntN abs(Ctx ctx) {
+    public UIntN abs(Ctx ctx, boolean async) {
         return this;
     }
 
@@ -234,16 +234,16 @@ public class UIntN extends UIntNumber {
      *    UIntN pow(UIntN n);
      */
     @JitName
-    public UIntN pow(Ctx ctx, UIntN n) {
+    public UIntN pow(Ctx ctx, boolean async, UIntN n) {
         if (n.$value.bitLength() > 32) {
             OutOfBounds oob = new OutOfBounds(ctx);
-            throw oob.$init(ctx, "");
+            throw oob.$init(ctx, false, "");
         }
         try {
             return new UIntN($value.pow(n.$value.intValue()));
         } catch (ArithmeticException e) {
             OutOfBounds oob = new OutOfBounds(ctx);
-            throw oob.$init(ctx, e.getMessage());
+            throw oob.$init(ctx, false, e.getMessage());
         }
     }
 
@@ -253,7 +253,7 @@ public class UIntN extends UIntNumber {
      * The native implementation of:
      *     UIntN magnitude.get()
      */
-    public Number magnitude$get(Ctx ctx) {
+    public Number magnitude$get(Ctx ctx, boolean async) {
         return this;
     }
 
@@ -261,7 +261,7 @@ public class UIntN extends UIntNumber {
      * The native implementation of:
      *     IntNumber leftmostBit.get()
      */
-    public UIntN leftmostBit$get(Ctx ctx) {
+    public UIntN leftmostBit$get(Ctx ctx, boolean async) {
         if ($value.bitCount() == 0) {
             return this;
         }
@@ -278,7 +278,7 @@ public class UIntN extends UIntNumber {
      * The native implementation of:
      *     IntNumber rightmostBit.get()
      */
-    public UIntN rightmostBit$get(Ctx ctx) {
+    public UIntN rightmostBit$get(Ctx ctx, boolean async) {
         int lowest = $value.getLowestSetBit();
         if (lowest < 0) {
             return this;
@@ -290,7 +290,7 @@ public class UIntN extends UIntNumber {
      * The native implementation of:
      *     IntNumber leadingZeroCount.get()
      */
-    public int leadingZeroCount$get$p(Ctx ctx) {
+    public int leadingZeroCount$get$p(Ctx ctx, boolean async) {
         byte[] bytes = $value.toByteArray();
         for (int i = 0; i < bytes.length; i++) {
             if (bytes[i] != 0) {
@@ -304,7 +304,7 @@ public class UIntN extends UIntNumber {
      * The native implementation of:
      *     IntNumber trailingZeroCount.get()
      */
-    public int trailingZeroCount$get$p(Ctx ctx) {
+    public int trailingZeroCount$get$p(Ctx ctx, boolean async) {
         byte[] bytes = $value.toByteArray();
         for (int i = bytes.length - 1; i >= 0; i--) {
             if (bytes[i] != 0) {
@@ -318,7 +318,7 @@ public class UIntN extends UIntNumber {
      * The native implementation of:
      *     IntNumber bitCount.get()
      */
-    public int bitCount$get$p(Ctx ctx) {
+    public int bitCount$get$p(Ctx ctx, boolean async) {
         return $value.bitCount();
     }
 
@@ -328,7 +328,7 @@ public class UIntN extends UIntNumber {
      */
     @JitName
     @Override
-    public IntNumber and(Ctx ctx, IntNumber that) {
+    public IntNumber and(Ctx ctx, boolean async, IntNumber that) {
         return new UIntN($value.and(((UIntN) that).$value));
     }
 
@@ -338,7 +338,7 @@ public class UIntN extends UIntNumber {
      */
     @JitName
     @Override
-    public IntNumber or(Ctx ctx, IntNumber that) {
+    public IntNumber or(Ctx ctx, boolean async, IntNumber that) {
         return new UIntN($value.or(((UIntN) that).$value));
     }
 
@@ -348,7 +348,7 @@ public class UIntN extends UIntNumber {
      */
     @JitName
     @Override
-    public IntNumber xor(Ctx ctx, IntNumber that) {
+    public IntNumber xor(Ctx ctx, boolean async, IntNumber that) {
         return new UIntN($value.xor(((UIntN) that).$value));
     }
 
@@ -358,7 +358,7 @@ public class UIntN extends UIntNumber {
      */
     @JitName
     @Override
-    public IntNumber not(Ctx ctx) {
+    public IntNumber not(Ctx ctx, boolean async) {
         if ($value.signum() == 0) {
             return ONE;
         }
@@ -382,7 +382,7 @@ public class UIntN extends UIntNumber {
      *    IntNumber shiftLeft(Int n);
      */
     @JitName
-    public IntNumber shiftLeft$p(Ctx ctx, long n) {
+    public IntNumber shiftLeft$p(Ctx ctx, boolean async, long n) {
         if (n == 0) {
             return this;
         }
@@ -394,7 +394,7 @@ public class UIntN extends UIntNumber {
      *    IntNumber shiftRight(Int n);
      */
     @JitName
-    public IntNumber shiftRight$p(Ctx ctx, long n) {
+    public IntNumber shiftRight$p(Ctx ctx, boolean async, long n) {
         if (n == 0) {
             return this;
         }
@@ -406,7 +406,7 @@ public class UIntN extends UIntNumber {
      *    UIntN shiftAllRight(Int n);
      */
     @JitName
-    public IntNumber shiftAllRight$p(Ctx ctx, long n) {
+    public IntNumber shiftAllRight$p(Ctx ctx, boolean async, long n) {
         if (n == 0 || $value.signum() == 0) {
             return this;
         }
@@ -418,7 +418,7 @@ public class UIntN extends UIntNumber {
      *    IntNumber rotateLeft(Int n);
      */
     @JitName
-    public IntNumber rotateLeft$p(Ctx ctx, long n) {
+    public IntNumber rotateLeft$p(Ctx ctx, boolean async, long n) {
         // Handle distances larger than bitLength
         int bitLength = $value.bitLength();
         if (bitLength == 0) {
@@ -444,7 +444,7 @@ public class UIntN extends UIntNumber {
      *    IntNumber rotateRight(Int n);
      */
     @JitName
-    public IntNumber rotateRight$p(Ctx ctx, long n) {
+    public IntNumber rotateRight$p(Ctx ctx, boolean async, long n) {
         // Handle distances larger than bitLength
         int bitLength = $value.bitLength();
         if (bitLength == 0) {
@@ -472,7 +472,7 @@ public class UIntN extends UIntNumber {
      *    IntNumber retainLSBits(Int count)
      */
     @JitName
-    public IntNumber retainLSBits$p(Ctx ctx, long count) {
+    public IntNumber retainLSBits$p(Ctx ctx, boolean async, long count) {
         // Handle edge cases for zero or negative boundaries
         if ($value.signum() == 0 || count <= 0) {
             return ZERO;
@@ -492,7 +492,7 @@ public class UIntN extends UIntNumber {
      *    IntNumber retainMSBits(Int count)
      */
     @JitName
-    public IntNumber retainMSBits$p(Ctx ctx, long count) {
+    public IntNumber retainMSBits$p(Ctx ctx, boolean async, long count) {
         // Handle edge cases for zero or negative boundaries
         if ($value.signum() == 0 || count <= 0) {
             return ZERO;
@@ -516,7 +516,7 @@ public class UIntN extends UIntNumber {
      *     (Boolean, IntN) next()
      */
     @JitName
-    public boolean next$p(Ctx ctx) {
+    public boolean next$p(Ctx ctx, boolean async) {
         ctx.o0 = new UIntN($value.add(BigInteger.ONE));
         return true;
     }
@@ -527,7 +527,7 @@ public class UIntN extends UIntNumber {
      */
     @JitName
     @Override
-    public UIntN nextValue(Ctx ctx) {
+    public UIntN nextValue(Ctx ctx, boolean async) {
         return new UIntN($value.add(BigInteger.ONE));
     }
 
@@ -536,7 +536,7 @@ public class UIntN extends UIntNumber {
      *     (Boolean, IntN) prev()
      */
     @JitName
-    public boolean prev$p(Ctx ctx) {
+    public boolean prev$p(Ctx ctx, boolean async) {
         if ($value.equals(BigInteger.ZERO)) {
             return false;
         }
@@ -550,10 +550,10 @@ public class UIntN extends UIntNumber {
      */
     @JitName
     @Override
-    public UIntN prevValue(Ctx ctx) {
+    public UIntN prevValue(Ctx ctx, boolean async) {
         if ($value.equals(BigInteger.ZERO)) {
             OutOfBounds oob = new OutOfBounds(ctx);
-            throw oob.$init(ctx, "Cannot decrement UIntN value zero");
+            throw oob.$init(ctx, false, "Cannot decrement UIntN value zero");
         }
         return new UIntN($value.subtract(BigInteger.ONE));
     }
@@ -563,7 +563,7 @@ public class UIntN extends UIntNumber {
      *     Int stepsTo(IntNumber that)
      */
     @JitName
-    public long stepsTo$p(Ctx ctx, IntNumber that) {
+    public long stepsTo$p(Ctx ctx, boolean async, IntNumber that) {
         return ((UIntN) that).$value.subtract(this.$value).longValue();
     }
 
@@ -572,7 +572,7 @@ public class UIntN extends UIntNumber {
      *     IntNumber skip(Int steps)
      */
     @JitName
-    public IntNumber skip$p(Ctx ctx, long steps) {
+    public IntNumber skip$p(Ctx ctx, boolean async, long steps) {
         return steps == 0 ? this : new UIntN($value.add(BigInteger.valueOf(steps)));
     }
 
@@ -588,7 +588,7 @@ public class UIntN extends UIntNumber {
      *
      * @return this UIntN value as a Java {@code int}
      */
-    public int toInt8$p(Ctx ctx, boolean checkBounds, boolean dfltCheckBounds) {
+    public int toInt8$p(Ctx ctx, boolean async, boolean checkBounds, boolean dfltCheckBounds) {
         if (!dfltCheckBounds && checkBounds && $value.bitLength() >= Byte.SIZE) {
             throw Exception.$oob(ctx, "UIntN value " + $value + " is not a valid Int8 value");
         }
@@ -605,7 +605,7 @@ public class UIntN extends UIntNumber {
      *
      * @return this UIntN value as a Java {@code int}
      */
-    public int toInt16$p(Ctx ctx, boolean checkBounds, boolean dfltCheckBounds) {
+    public int toInt16$p(Ctx ctx, boolean async, boolean checkBounds, boolean dfltCheckBounds) {
         if (!dfltCheckBounds && checkBounds && $value.bitLength() >= Short.SIZE) {
             throw Exception.$oob(ctx, "UIntN value " + $value + " is not a valid Int16 value");
         }
@@ -622,7 +622,7 @@ public class UIntN extends UIntNumber {
      *
      * @return this UIntN value as a Java {@code int}
      */
-    public int toInt32$p(Ctx ctx, boolean checkBounds, boolean dfltCheckBounds) {
+    public int toInt32$p(Ctx ctx, boolean async, boolean checkBounds, boolean dfltCheckBounds) {
         if (!dfltCheckBounds && checkBounds && $value.bitLength() >= Integer.SIZE) {
             throw Exception.$oob(ctx, "UIntN value " + $value + " is not a valid Int32 value");
         }
@@ -639,8 +639,8 @@ public class UIntN extends UIntNumber {
      *
      * @return this IntN value as a Java long
      */
-    public long toInt$p(Ctx ctx, boolean checkBounds, boolean dfltCheckBounds) {
-        return toInt64$p(ctx, checkBounds, dfltCheckBounds);
+    public long toInt$p(Ctx ctx, boolean async, boolean checkBounds, boolean dfltCheckBounds) {
+        return toInt64$p(ctx, false, checkBounds, dfltCheckBounds);
     }
 
     /**
@@ -653,7 +653,7 @@ public class UIntN extends UIntNumber {
      *
      * @return this UIntN value as a Java long
      */
-    public long toInt64$p(Ctx ctx, boolean checkBounds, boolean dfltCheckBounds) {
+    public long toInt64$p(Ctx ctx, boolean async, boolean checkBounds, boolean dfltCheckBounds) {
         if (!dfltCheckBounds && checkBounds && $value.bitLength() >= Long.SIZE) {
             throw Exception.$oob(ctx, "UIntN value " + $value + " is not a valid Int64 value");
         }
@@ -670,7 +670,7 @@ public class UIntN extends UIntNumber {
      *
      * @return this UIntN value as an Int128
      */
-    public long toInt128$p(Ctx ctx, boolean checkBounds, boolean dfltCheckBounds) {
+    public long toInt128$p(Ctx ctx, boolean async, boolean checkBounds, boolean dfltCheckBounds) {
         if (!dfltCheckBounds && checkBounds && $value.bitLength() >= 128) {
             throw Exception.$oob(ctx, "UIntN value " + $value + " is not a valid Int128 value");
         }
@@ -687,7 +687,7 @@ public class UIntN extends UIntNumber {
      *
      * @return this UIntN value as a Java {@code int}
      */
-    public int toUInt8$p(Ctx ctx, boolean checkBounds, boolean dfltCheckBounds) {
+    public int toUInt8$p(Ctx ctx, boolean async, boolean checkBounds, boolean dfltCheckBounds) {
         if (!dfltCheckBounds && checkBounds && $value.bitLength() > Byte.SIZE) {
             throw Exception.$oob(ctx, "UIntN value " + $value + " is not a valid UInt8 value");
         }
@@ -704,7 +704,7 @@ public class UIntN extends UIntNumber {
      *
      * @return this UIntN value as a Java {@code int}
      */
-    public int toUInt16$p(Ctx ctx, boolean checkBounds, boolean dfltCheckBounds) {
+    public int toUInt16$p(Ctx ctx, boolean async, boolean checkBounds, boolean dfltCheckBounds) {
         if (!dfltCheckBounds && checkBounds && $value.bitLength() > Short.SIZE) {
             throw Exception.$oob(ctx, "UIntN value " + $value + " is not a valid UInt16 value");
         }
@@ -721,7 +721,7 @@ public class UIntN extends UIntNumber {
      *
      * @return this UIntN value as a Java {@code int}
      */
-    public int toUInt32$p(Ctx ctx, boolean checkBounds, boolean dfltCheckBounds) {
+    public int toUInt32$p(Ctx ctx, boolean async, boolean checkBounds, boolean dfltCheckBounds) {
         if (!dfltCheckBounds && checkBounds && $value.bitLength() > Integer.SIZE) {
             throw Exception.$oob(ctx, "UIntN value " + $value + " is not a valid UInt32 value");
         }
@@ -738,7 +738,7 @@ public class UIntN extends UIntNumber {
      *
      * @return this IntN value as a Java {@code int}
      */
-    public int toNibble$p(Ctx ctx, boolean checkBounds, boolean dfltCheckBounds) {
+    public int toNibble$p(Ctx ctx, boolean async, boolean checkBounds, boolean dfltCheckBounds) {
         if (!dfltCheckBounds && checkBounds && $value.bitLength() > 4) {
             throw Exception.$oob(ctx, "UIntN value " + $value + " is not a valid Nibble value");
         }
@@ -755,8 +755,8 @@ public class UIntN extends UIntNumber {
      *
      * @return this UIntN value as a Java long
      */
-    public long toUInt$p(Ctx ctx, boolean checkBounds, boolean dfltCheckBounds) {
-        return toUInt64$p(ctx, checkBounds, dfltCheckBounds);
+    public long toUInt$p(Ctx ctx, boolean async, boolean checkBounds, boolean dfltCheckBounds) {
+        return toUInt64$p(ctx, false, checkBounds, dfltCheckBounds);
     }
 
     /**
@@ -769,7 +769,7 @@ public class UIntN extends UIntNumber {
      *
      * @return this UIntN value as a Java long
      */
-    public long toUInt64$p(Ctx ctx, boolean checkBounds, boolean dfltCheckBounds) {
+    public long toUInt64$p(Ctx ctx, boolean async, boolean checkBounds, boolean dfltCheckBounds) {
         if (!dfltCheckBounds && checkBounds && $value.bitLength() > Long.SIZE) {
             throw Exception.$oob(ctx, "UIntN value " + $value + " is not a valid UInt64 value");
         }
@@ -786,7 +786,7 @@ public class UIntN extends UIntNumber {
      *
      * @return this UIntN value as a UInt128
      */
-    public long toUInt128$p(Ctx ctx, boolean checkBounds, boolean dfltCheckBounds) {
+    public long toUInt128$p(Ctx ctx, boolean async, boolean checkBounds, boolean dfltCheckBounds) {
         if (!dfltCheckBounds && checkBounds && $value.bitLength() > 128) {
             throw Exception.$oob(ctx, "UIntN value " + $value + " is not a valid UInt128 value");
         }
@@ -797,7 +797,7 @@ public class UIntN extends UIntNumber {
      * The native implementation of:
      *     IntN toIntN()
      */
-    public IntN toIntN(Ctx ctx) {
+    public IntN toIntN(Ctx ctx, boolean async) {
         return IntN.$box($value);
     }
 
@@ -805,37 +805,37 @@ public class UIntN extends UIntNumber {
      * The native implementation of:
      *     UIntN toUIntN()
      */
-    public UIntN toUIntN(Ctx ctx) {
+    public UIntN toUIntN(Ctx ctx, boolean async) {
         return this;
     }
 
     // ----- Orderable interface -------------------------------------------------------------------
 
-    public static Ordered compare(Ctx ctx, nType type, UIntN value1, UIntN value2) {
+    public static Ordered compare(Ctx ctx, boolean async, nType type, UIntN value1, UIntN value2) {
         int r = value1.$value.compareTo(value2.$value);
         return r < 0  ? Ordered.Lesser.$INSTANCE :
                r == 0 ? Ordered.Equal.$INSTANCE :
                         Ordered.Greater.$INSTANCE;
     }
 
-    public static boolean equals$p(Ctx ctx, nType type, UIntN value1, UIntN value2) {
+    public static boolean equals$p(Ctx ctx, boolean async, nType type, UIntN value1, UIntN value2) {
         return value1.$value.equals(value2.$value);
     }
 
     // ----- Stringable interface ------------------------------------------------------------------
 
     @Override
-    public String toString(Ctx ctx) {
-        return String.of(ctx, $value.toString());
+    public String toString(Ctx ctx, boolean async) {
+        return String.of(ctx, false, $value.toString());
     }
 
-    public long estimateStringLength$p(Ctx ctx) {
+    public long estimateStringLength$p(Ctx ctx, boolean async) {
         return $value.toString().length();
     }
 
-    public AppenderᐸCharᐳ appendTo(Ctx ctx, AppenderᐸCharᐳ appender) {
+    public AppenderᐸCharᐳ appendTo(Ctx ctx, boolean async, AppenderᐸCharᐳ appender) {
         for (char c : $value.toString().toCharArray()) {
-            appender = appender.add$p(ctx, c);
+            appender = appender.add$p(ctx, false, c);
         }
         return appender;
     }

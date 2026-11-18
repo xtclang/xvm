@@ -81,6 +81,12 @@ public abstract class Builder {
     public final Artifact   art;
 
     /**
+     * Constant synchronous calling-convention flags.
+     **/
+    public static final int ASYNC_FALSE = -1;
+    public static final int ASYNC_TRUE  = -2;
+
+    /**
      * Assemble the java class for the "impl" shape.
      */
     public void build(ClassBuilder classBuilder) {
@@ -601,6 +607,7 @@ public abstract class Builder {
 
                     loadStaticRef(code, propInfo, ctxSlot);
                     code.aload(ctxSlot)
+                        .iconst_0()
                         .invokevirtual(CD_nRef, "get", MD_xvmObject)
                         .checkcast(getCCDesc(propType));
 
@@ -957,10 +964,10 @@ public abstract class Builder {
             } else {
                 code.iconst_1(); // immutable = true
             }
-            code.invokespecial(cd, INIT_NAME, mdx(CD_void, CD_TypeConstant,
+            code.invokespecial(cd, INIT_NAME, md(CD_void, CD_Ctx, CD_TypeConstant,
                     CD_MethodHandle, CD_MethodHandle, CD_boolean));
         } else {
-            code.invokespecial(cd, INIT_NAME, mdx(CD_void, CD_TypeConstant,
+            code.invokespecial(cd, INIT_NAME, md(CD_void, CD_Ctx, CD_TypeConstant,
                     CD_MethodHandle, CD_MethodHandle));
         }
         return new SingleSlot(sigType, Specific, cd, "");
@@ -1093,7 +1100,11 @@ public abstract class Builder {
                                  Constant[] values) {
         code.new_(CD_nTuple)
             .dup();
-        loadCtx(bctx, code);
+        if (bctx == null) {
+            loadCtxOnly(code);
+        } else {
+            bctx.loadCtxOnly(code);
+        }
         loadTypeConstant(bctx, code, type);
         code.loadConstant(values.length)
             .anewarray(CD_nObject);
@@ -1112,7 +1123,7 @@ public abstract class Builder {
         }
 
         code.invokespecial(CD_nTuple, INIT_NAME,
-                mdx(CD_void, CD_TypeConstant, CD_nObject.arrayType()));
+                md(CD_void, CD_Ctx, CD_TypeConstant, CD_nObject.arrayType()));
         return new SingleSlot(type, Specific, CD_nTuple, "");
     }
 
@@ -1129,37 +1140,37 @@ public abstract class Builder {
 
             switch (elType.getSingleUnderlyingClass(false).getName()) {
             case "Bit":
-                // ArrayᐸBitᐳ array = ArrayᐸBitᐳ.$new$p(ctx, type, capacity, false);
+                // ArrayᐸBitᐳ array = ArrayᐸBitᐳ.$new$p(ctx, false, type, capacity, false);
                 cdArray = CD_ArrayBit;
                 mdAdd   = mdx(cdArray, CD_int);
                 break;
 
             case "Boolean":
-                // ArrayᐸBooleanᐳ array = ArrayᐸBooleanᐳ.$new$p(ctx, type, capacity, false);
+                // ArrayᐸBooleanᐳ array = ArrayᐸBooleanᐳ.$new$p(ctx, false, type, capacity, false);
                 cdArray = CD_ArrayBoolean;
                 mdAdd   = mdx(cdArray, CD_boolean);
                 break;
 
             case "Char":
-                // ArrayᐸCharᐳ array = ArrayᐸCharᐳ.$new$p(ctx, type, capacity, false);
+                // ArrayᐸCharᐳ array = ArrayᐸCharᐳ.$new$p(ctx, false, type, capacity, false);
                 cdArray = CD_ArrayChar;
                 mdAdd   = mdx(cdArray, CD_int);
                 break;
 
             case "Dec32":
-                // ArrayᐸDec32ᐳ array = ArrayᐸDec32ᐳ.$new$p(ctx, type, capacity, false);
+                // ArrayᐸDec32ᐳ array = ArrayᐸDec32ᐳ.$new$p(ctx, false, type, capacity, false);
                 cdArray = CD_ArrayDec32;
                 mdAdd   = mdx(cdArray, CD_int);
                 break;
 
             case "Dec64":
-                // ArrayᐸDec64ᐳ array = ArrayᐸDec64ᐳ.$new$p(ctx, type, capacity, false);
+                // ArrayᐸDec64ᐳ array = ArrayᐸDec64ᐳ.$new$p(ctx, false, type, capacity, false);
                 cdArray = CD_ArrayDec64;
                 mdAdd   = mdx(cdArray, CD_long);
                 break;
 
             case "Dec128":
-                // ArrayᐸDec128ᐳ array = ArrayᐸDec128ᐳ.$new$p(ctx, type, capacity, false);
+                // ArrayᐸDec128ᐳ array = ArrayᐸDec128ᐳ.$new$p(ctx, false, type, capacity, false);
                 cdArray = CD_ArrayDec128;
                 mdAdd   = mdx(cdArray, CD_long, CD_long);
                 break;
@@ -1180,91 +1191,91 @@ public abstract class Builder {
                 break;
 
             case "Float32":
-                // ArrayᐸFloat32ᐳ array = ArrayᐸFloat32ᐳ.$new$p(ctx, type, capacity, false);
+                // ArrayᐸFloat32ᐳ array = ArrayᐸFloat32ᐳ.$new$p(ctx, false, type, capacity, false);
                 cdArray = CD_ArrayFloat32;
                 mdAdd   = mdx(cdArray, CD_float);
                 break;
 
             case "Float64":
-                // ArrayᐸFloat64ᐳ array = ArrayᐸFloat64ᐳ.$new$p(ctx, type, capacity, false);
+                // ArrayᐸFloat64ᐳ array = ArrayᐸFloat64ᐳ.$new$p(ctx, false, type, capacity, false);
                 cdArray = CD_ArrayFloat64;
                 mdAdd   = mdx(cdArray, CD_double);
                 break;
 
             case "Int8":
-                // ArrayᐸInt8ᐳ array = ArrayᐸInt8ᐳ.$new$p(ctx, type, capacity, false);
+                // ArrayᐸInt8ᐳ array = ArrayᐸInt8ᐳ.$new$p(ctx, false, type, capacity, false);
                 cdArray = CD_ArrayInt8;
                 mdAdd   = mdx(cdArray, CD_int);
                 break;
 
             case "Int16":
-                // ArrayᐸInt16ᐳ array = ArrayᐸInt16ᐳ.$new$p(ctx, type, capacity, false);
+                // ArrayᐸInt16ᐳ array = ArrayᐸInt16ᐳ.$new$p(ctx, false, type, capacity, false);
                 cdArray = CD_ArrayInt16;
                 mdAdd   = mdx(cdArray, CD_int);
                 break;
 
             case "Int32":
-                // ArrayᐸInt32ᐳ array = ArrayᐸInt32ᐳ.$new$p(ctx, type, capacity, false);
+                // ArrayᐸInt32ᐳ array = ArrayᐸInt32ᐳ.$new$p(ctx, false, type, capacity, false);
                 cdArray = CD_ArrayInt32;
                 mdAdd   = mdx(cdArray, CD_int);
                 break;
 
             case "Int64":
-                // ArrayᐸIntᐳ array = ArrayᐸIntᐳ.$new$p(ctx, type, capacity, false);
+                // ArrayᐸIntᐳ array = ArrayᐸIntᐳ.$new$p(ctx, false, type, capacity, false);
                 cdArray = CD_ArrayInt64;
                 mdAdd   = mdx(cdArray, CD_long);
                 break;
 
             case "Int128":
-                // ArrayᐸInt128ᐳ array = ArrayᐸInt128ᐳ.$new$p(ctx, type, capacity, false);
+                // ArrayᐸInt128ᐳ array = ArrayᐸInt128ᐳ.$new$p(ctx, false, type, capacity, false);
                 cdArray = CD_ArrayInt128;
                 mdAdd   = mdx(cdArray, CD_long, CD_long);
                 break;
 
             case "Nibble":
-                // ArrayᐸNibbleᐳ array = ArrayᐸNibbleᐳ.$new$p(ctx, type, capacity, false);
+                // ArrayᐸNibbleᐳ array = ArrayᐸNibbleᐳ.$new$p(ctx, false, type, capacity, false);
                 cdArray = CD_ArrayNibble;
                 mdAdd   = mdx(cdArray, CD_int);
                 break;
 
             case "UInt8":
-                // ArrayᐸUInt8ᐳ array = ArrayᐸUInt8ᐳ.$new$p(ctx, type, capacity, false);
+                // ArrayᐸUInt8ᐳ array = ArrayᐸUInt8ᐳ.$new$p(ctx, false, type, capacity, false);
                 cdArray = CD_ArrayUInt8;
                 mdAdd   = mdx(cdArray, CD_int);
                 break;
 
             case "UInt16":
-                // ArrayᐸUInt16ᐳ array = ArrayᐸUInt16ᐳ.$new$p(ctx, type, capacity, false);
+                // ArrayᐸUInt16ᐳ array = ArrayᐸUInt16ᐳ.$new$p(ctx, false, type, capacity, false);
                 cdArray = CD_ArrayUInt16;
                 mdAdd   = mdx(cdArray, CD_int);
                 break;
 
             case "UInt32":
-                // ArrayᐸUInt32ᐳ array = ArrayᐸUInt32ᐳ.$new$p(ctx, type, capacity, false);
+                // ArrayᐸUInt32ᐳ array = ArrayᐸUInt32ᐳ.$new$p(ctx, false, type, capacity, false);
                 cdArray = CD_ArrayUInt32;
                 mdAdd   = mdx(cdArray, CD_int);
                 break;
 
             case "UInt64":
-                // ArrayᐸUIntᐳ array = ArrayᐸUIntᐳ.$new$p(ctx, type, capacity, false);
+                // ArrayᐸUIntᐳ array = ArrayᐸUIntᐳ.$new$p(ctx, false, type, capacity, false);
                 cdArray = CD_ArrayUInt64;
                 mdAdd   = mdx(cdArray, CD_long);
                 break;
 
             case "UInt128":
-                // ArrayᐸUInt128ᐳ array = ArrayᐸUInt128ᐳ.$new$p(ctx, type, capacity, false);
+                // ArrayᐸUInt128ᐳ array = ArrayᐸUInt128ᐳ.$new$p(ctx, false, type, capacity, false);
                 cdArray = CD_ArrayUInt128;
                 mdAdd   = mdx(cdArray, CD_long, CD_long);
                 break;
 
             case "Date":
-                // array = ArrayᐸDateᐳ.$new$p(ctx, type, capacity, false);
+                // array = ArrayᐸDateᐳ.$new$p(ctx, false, type, capacity, false);
                 cdArray = CD_ArrayDate;
                 mdAdd   = mdx(cdArray, CD_int);
                 break;
 
             case "Duration":
-                // array = ArrayᐸDurationᐳ.$new$p(ctx, type, capacity, false);
+                // array = ArrayᐸDurationᐳ.$new$p(ctx, false, type, capacity, false);
                 cdArray = CD_ArrayDuration;
                 mdAdd   = mdx(cdArray, CD_long, CD_long);
                 break;
@@ -1273,7 +1284,7 @@ public abstract class Builder {
                 throw new UnsupportedOperationException("TODO");
             }
         } else {
-            // ArrayᐸObjectᐳ array = ArrayᐸObjectᐳ.$new$p(ctx, type, capacity, false);
+            // ArrayᐸObjectᐳ array = ArrayᐸObjectᐳ.$new$p(ctx, false, type, capacity, false);
             cdArray   = CD_ArrayObj;
             addMethod = "add";
             mdAdd     = mdx(cdArray, CD_Object);
@@ -1287,7 +1298,7 @@ public abstract class Builder {
             .invokestatic(cdArray, "$new$p", mdx(cdArray, CD_TypeConstant, CD_long, CD_boolean));
 
         for (Constant value : values) {
-            // array.add(ctx, loadConstant(constValue));
+            // array.add(ctx, false, loadConstant(constValue));
             code.dup();
             loadCtx(bctx, code);
             loadConstant(bctx, code, value);
@@ -1333,7 +1344,8 @@ public abstract class Builder {
         } else {
             code.aconst_null();
         }
-        code.ldc(value)
+        code.iconst_0()
+            .ldc(value)
             .invokestatic(CD_String, "of", MD_StringOf);
         return code;
     }
@@ -1406,7 +1418,8 @@ public abstract class Builder {
         }
 
         // an optimized static getter is used only when the caller allows unboxing
-        code.aload(ctxSlot);
+        code.aload(ctxSlot)
+            .iconst_0();
         if (invokeStatic) {
             code.invokestatic(ownerCD, getterName, md);
         } else if (typeOwner.isJitCCInterface(typeSystem)) {
@@ -1457,11 +1470,12 @@ public abstract class Builder {
     }
 
     /**
-     * Create a method descriptor with explicit arguments after the implicit {@link Ctx}.
+     * Create a method descriptor with explicit arguments after the implicit {@link Ctx} and
+     * asynchronous calling-convention flag.
      */
     public static MethodTypeDesc mdx(ClassDesc returnCD, ClassDesc... argCDs) {
-        MethodTypeDesc md = md(returnCD, CD_Ctx);
-        return argCDs.length == 0 ? md : md.insertParameterTypes(1, argCDs);
+        MethodTypeDesc md = md(returnCD, CD_Ctx, CD_boolean);
+        return argCDs.length == 0 ? md : md.insertParameterTypes(2, argCDs);
     }
 
     /**
@@ -1661,6 +1675,7 @@ public abstract class Builder {
      */
     public static CodeBuilder loadTypeForName(CodeBuilder code, String name, int ctxSlot) {
         return code.aload(ctxSlot)
+                   .iconst_0()
                    .ldc(name)
                    .invokevirtual(CD_nObject, "$typeForName", mdx(CD_nType, CD_JavaString));
     }
@@ -1727,7 +1742,7 @@ public abstract class Builder {
             code.aload(outerSlot);
             code.invokespecial(cd, INIT_NAME, MD_xvmOuterVoid);
         } else {
-            code.invokespecial(cd, INIT_NAME, MD_xvmVoid);
+            code.invokespecial(cd, INIT_NAME, MD_xvmInit);
         }
         return code;
     }
@@ -2053,10 +2068,45 @@ public abstract class Builder {
     }
 
     /**
-     * Build the code to load the Ctx instance on the Java stack.
+     * Load the context and a synchronous calling-convention flag onto the Java stack.
      */
     public static CodeBuilder loadCtx(CodeBuilder code) {
+        return loadCtx(code, ASYNC_FALSE);
+    }
+
+    /**
+     * Load the context and asynchronous calling-convention flag onto the Java stack.
+     *
+     * @param asyncSlot  the Java slot holding the flag, or {@link #ASYNC_FALSE}/{@link #ASYNC_TRUE}
+     *                   for a constant flag
+     */
+    public static CodeBuilder loadCtx(CodeBuilder code, int asyncSlot) {
+        loadCtxOnly(code);
+        return loadAsync(code, asyncSlot);
+    }
+
+    /**
+     * Load only the context, for Java constructors and helpers without the Ecstasy calling
+     * convention.
+     */
+    public static CodeBuilder loadCtxOnly(CodeBuilder code) {
         code.aload(code.parameterSlot(0));
+        return code;
+    }
+
+    /**
+     * Load an asynchronous calling-convention flag from a Java slot or a constant sentinel.
+     *
+     * @param asyncSlot  the Java slot holding the flag, or {@link #ASYNC_FALSE}/{@link #ASYNC_TRUE}
+     *                   for a constant flag
+     */
+    public static CodeBuilder loadAsync(CodeBuilder code, int asyncSlot) {
+        if (asyncSlot >= 0) {
+            code.iload(asyncSlot);
+        } else {
+            assert asyncSlot == ASYNC_FALSE || asyncSlot == ASYNC_TRUE;
+            loadBoolean(code, asyncSlot == ASYNC_TRUE);
+        }
         return code;
     }
 
@@ -2195,6 +2245,44 @@ public abstract class Builder {
     }
 
     /**
+     * Load the Future for the specified Ecstasy return from the calling context.
+     *
+     * @param returnIndex  the zero-based Ecstasy return index, including the primary return
+     */
+    public static CodeBuilder loadFuture(CodeBuilder code, int returnIndex, int ctxSlot) {
+        code.aload(ctxSlot);
+        if (returnIndex < 8) {
+            code.getfield(CD_Ctx, "f" + returnIndex, CD_JavaObject);
+        } else {
+            code.getfield(CD_Ctx, "fN", CD_JavaObject.arrayType())
+                .loadConstant(returnIndex - 8)
+                .aaload();
+        }
+        return code.checkcast(CD_nFuture);
+    }
+
+    /**
+     * Store the Future on the Java stack into the specified Ecstasy return's context slot.
+     *
+     * @param returnIndex  the zero-based Ecstasy return index, including the primary return
+     */
+    public static CodeBuilder storeFuture(CodeBuilder code, int returnIndex, int ctxSlot) {
+        if (returnIndex < 8) {
+            code.aload(ctxSlot)
+                .swap()
+                .putfield(CD_Ctx, "f" + returnIndex, CD_JavaObject);
+        } else {
+            int valueSlot = code.allocateLocal(TypeKind.REFERENCE);
+            code.astore(valueSlot)
+                .aload(ctxSlot)
+                .loadConstant(returnIndex - 8)
+                .aload(valueSlot)
+                .invokevirtual(CD_Ctx, "storeFuture", md(CD_void, CD_int, CD_JavaObject));
+        }
+        return code;
+    }
+
+    /**
      * Generate a "checkcast" that transforms a potential CCE into a TypeMismatch.
      */
     public void generateCheckCast(CodeBuilder code, TypeConstant typeTo) {
@@ -2223,7 +2311,7 @@ public abstract class Builder {
 
     /**
      * Add the code to throw an Ecstasy exception. The code we produce is equivalent to:
-     * {@code throw new Exception(ctx).$init(ctx, text, null);}
+     * {@code throw new Exception(ctx).$init(ctx, false, text, null);}
      */
     public static CodeBuilder throwException(CodeBuilder code, ClassDesc exCD, String text) {
         throwException(code, exCD, text, code.parameterSlot(0));
@@ -2235,10 +2323,12 @@ public abstract class Builder {
      */
     public static CodeBuilder throwException(CodeBuilder code, ClassDesc exCD, String text, int ctxSlot) {
         invokeDefaultConstructor(code, exCD, ctxSlot, -1);
-        code.aload(ctxSlot);
+        code.aload(ctxSlot)
+            .iconst_0();
         code.loadConstant(text)
             .aconst_null()
-            .invokevirtual(exCD, "$init", mdx(CD_nException, CD_JavaString, CD_Throwable))
+            .invokevirtual(exCD, "$init", mdx(
+                CD_nException, CD_JavaString, CD_Throwable))
             .athrow();
         return code;
     }
@@ -2393,23 +2483,29 @@ public abstract class Builder {
                 code.checkcast(CD_nObject);
             }
 
-            // childType   = outer.$childType(ctx, targetType);
-            // instorIface = (InstorIface) nType.$ensureType(ctx, childType).$xvmClass(ctx);
-            // target      = (Target) instorIface.$new(ctx, childType, outer, args...); // or $new$p
+            // childType   = outer.$childType(ctx, false, targetType);
+            // instorIface = (InstorIface) nType.$ensureType(ctx, false, childType)
+            //         .$xvmClass(ctx, false);
+            // target      = (Target) instorIface.$new(ctx, false, childType, outer, args...);
+            // or $new$p
             int outerSlot = bctx.storeTempValue(code, CD_nObject);
             code.aload(outerSlot)
-                .aload(ctxSlot);
+                .aload(ctxSlot)
+                .iconst_0();
             loadTypeConstant(bctx, code, targetType);
             code.invokevirtual(CD_nObject, "$childType", MD_xvmChildType);
 
             int typeSlot = bctx.storeTempValue(code, CD_TypeConstant);
             code.aload(ctxSlot)
+                .iconst_0()
                 .aload(typeSlot)
                 .invokestatic(CD_nType, "$ensureType", MD_EnsureType)
                 .aload(ctxSlot)
+                .iconst_0()
                 .invokevirtual(CD_nType, "$xvmClass", MD_xvmClass)
                 .checkcast(instorIface)
                 .aload(ctxSlot)
+                .iconst_0()
                 .aload(typeSlot)
                 .aload(outerSlot);
             argsLoader.accept(instorRouter);
@@ -2447,8 +2543,9 @@ public abstract class Builder {
                 md = callMD.standardMD;
             }
 
-            // target = Target.$new(ctx, [type], [outer], args...); // or $new$p
-            code.aload(ctxSlot);
+            // target = Target.$new(ctx, false, [type], [outer], args...); // or $new$p
+            code.aload(ctxSlot)
+                .iconst_0();
             if (targetType.hasJitRuntimeType()) {
                 loadTypeConstant(bctx, code, targetType);
             }
@@ -2880,6 +2977,7 @@ public abstract class Builder {
     public static final String N_nEnum        = "org.xtclang.ecstasy.nEnum";
     public static final String N_nException   = "org.xtclang.ecstasy.nException";
     public static final String N_nFunction    = "org.xtclang.ecstasy.nFunction";
+    public static final String N_nFuture      = "org.xtclang.ecstasy.nFuture";
     public static final String N_nMethod      = "org.xtclang.ecstasy.nMethod";
     public static final String N_nModule      = "org.xtclang.ecstasy.nModule";
     public static final String N_nObj         = "org.xtclang.ecstasy.nObject";
@@ -2977,6 +3075,7 @@ public abstract class Builder {
     public static final ClassDesc CD_nConst              = ClassDesc.of(N_nConst);
     public static final ClassDesc CD_nEnum               = ClassDesc.of(N_nEnum);
     public static final ClassDesc CD_nException          = ClassDesc.of(N_nException);
+    public static final ClassDesc CD_nFuture             = ClassDesc.of(N_nFuture);
     public static final ClassDesc CD_nObject             = ClassDesc.of(N_nObj);
     public static final ClassDesc CD_nRef                = ClassDesc.of(N_nRef);
     public static final ClassDesc CD_nRefProp            = ClassDesc.of(N_nRefProp);
@@ -3093,8 +3192,8 @@ public abstract class Builder {
     public static final MethodTypeDesc MD_Bit_box      = md(CD_Bit, CD_int);
     public static final MethodTypeDesc MD_Boolean_box  = md(CD_Boolean, CD_boolean);
     public static final MethodTypeDesc MD_Char_box     = md(CD_Char, CD_int);
-    public static final MethodTypeDesc MD_Char_addInt  = md(CD_int, CD_int, CD_Ctx, CD_long);
-    public static final MethodTypeDesc MD_Char_subInt  = md(CD_int, CD_int, CD_Ctx, CD_long);
+    public static final MethodTypeDesc MD_Char_addInt  = md(CD_int, CD_int, CD_Ctx, CD_boolean, CD_long);
+    public static final MethodTypeDesc MD_Char_subInt  = md(CD_int, CD_int, CD_Ctx, CD_boolean, CD_long);
     public static final MethodTypeDesc MD_Dec32_box    = md(CD_Dec32, CD_int);
     public static final MethodTypeDesc MD_Dec64_box    = md(CD_Dec64, CD_long);
     public static final MethodTypeDesc MD_Dec128_box   = md(CD_Dec128, CD_long, CD_long);
@@ -3136,7 +3235,8 @@ public abstract class Builder {
     public static final MethodTypeDesc MD_xvmObject    = mdx(CD_Object);
     public static final MethodTypeDesc MD_xvmType      = mdx(CD_TypeConstant);
     public static final MethodTypeDesc MD_xvmVoid      = mdx(CD_void);
-    public static final MethodTypeDesc MD_xvmOuterVoid = mdx(CD_void, CD_nObject);
-    public static final MethodTypeDesc MD_xvmInitType  = mdx(CD_void, CD_TypeConstant);
+    public static final MethodTypeDesc MD_xvmInit      = md(CD_void, CD_Ctx);
+    public static final MethodTypeDesc MD_xvmOuterVoid = md(CD_void, CD_Ctx, CD_nObject);
+    public static final MethodTypeDesc MD_xvmInitType  = md(CD_void, CD_Ctx, CD_TypeConstant);
     public static final MethodTypeDesc MD_xvmChildType = mdx(CD_TypeConstant, CD_TypeConstant);
 }

@@ -44,7 +44,7 @@ public class OSDirectory
     /**
      * The primitive implementation of the OSDirectory.x method {@code Boolean deleteRecursively();}.
      */
-    public boolean deleteRecursively$p(Ctx ctx) {
+    public boolean deleteRecursively$p(Ctx ctx, boolean async) {
         try {
             return Files.deleteRecursively($getJavaPath(ctx));
         } catch (IOException e) {

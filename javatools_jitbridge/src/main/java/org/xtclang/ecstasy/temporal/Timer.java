@@ -19,7 +19,7 @@ public interface Timer {
      * <p>{@code    Timer start();}
      */
     @JitName
-    Timer start(Ctx ctx);
+    Timer start(Ctx ctx, boolean async);
 
     /**
      * The native implementation of Timer method:
@@ -27,7 +27,7 @@ public interface Timer {
      * <p>{@code    Timer stop();}
      */
     @JitName
-    Timer stop(Ctx ctx);
+    Timer stop(Ctx ctx, boolean async);
 
     /**
      * The native implementation of Timer method:
@@ -35,7 +35,7 @@ public interface Timer {
      * <p>{@code    Timer reset();}
      */
     @JitName
-    Timer reset(Ctx ctx);
+    Timer reset(Ctx ctx, boolean async);
 
     @JitName
     @JitGenerated
@@ -57,6 +57,6 @@ public interface Timer {
      * @param dfltKeepAlive  {@code true} to indicate that the default value of {@code false}
      *                       should be used for the {@code keepAlive} parameter
      */
-    nFunction schedule$p(Ctx ctx, long delayLow, long delayHigh, nFunction function,
+    nFunction schedule$p(Ctx ctx, boolean async, long delayLow, long delayHigh, nFunction function,
                          boolean keepAlive, boolean dfltKeepAlive);
 }

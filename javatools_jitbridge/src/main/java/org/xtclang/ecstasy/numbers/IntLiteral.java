@@ -19,7 +19,7 @@ public class IntLiteral extends nConst {
      * Expose the signed Ecstasy conversion to native callers.
      */
     @JitGenerated
-    public IntN toIntN(Ctx ctx) {
+    public IntN toIntN(Ctx ctx, boolean async) {
         throw new AssertionError("replaced by the JIT");
     }
 }

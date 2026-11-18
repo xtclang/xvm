@@ -67,7 +67,19 @@ public final class Ctx {
     public Object   o6;
     public Object   o7;
     public long[]   iN;
-    public Object[] oN; // coldest at the bottom (no fields should be declared below this point!)
+    public Object[] oN;
+
+    // native Future objects are opaque here because the bridge is loaded separately
+    // slots correspond to Ecstasy return indexes, including the primary result
+    public Object   f0;
+    public Object   f1;
+    public Object   f2;
+    public Object   f3;
+    public Object   f4;
+    public Object   f5;
+    public Object   f6;
+    public Object   f7;
+    public Object[] fN; // coldest at the bottom (no fields should be declared below this point!)
 
     // ----- multi-return support ------------------------------------------------------------------
 
@@ -99,6 +111,18 @@ public final class Ctx {
             oN = Arrays.copyOf(oN, index + 1);
         }
         oN[index] = value;
+    }
+
+    /**
+     * Store an asynchronous result beyond the directly addressable Future slots.
+     */
+    public void storeFuture(int index, Object future) {
+        if (fN == null) {
+            fN = new Object[index + 1];
+        } else if (index >= fN.length) {
+            fN = Arrays.copyOf(fN, index + 1);
+        }
+        fN[index] = future;
     }
 
     // ----- memory accounting ---------------------------------------------------------------------

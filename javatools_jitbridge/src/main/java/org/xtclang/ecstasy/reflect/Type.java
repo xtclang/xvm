@@ -20,17 +20,17 @@ public interface Type extends Const {
     /**
      * {@code conditional function DataType(Struct) structConstructor(OuterType? outer = Null)}
      */
-    Boolean structConstructor(Ctx ctx, Type OuterType, Object outer);
+    Boolean structConstructor(Ctx ctx, boolean async, Type OuterType, Object outer);
 
     @JitName
     @JitGenerated
-    static Boolean equals(Ctx ctx, nType CompileType, Type value1, Type value2) {
+    static Boolean equals(Ctx ctx, boolean async, nType CompileType, Type value1, Type value2) {
         return null;
     }
 
     @JitName
     @JitGenerated
-    default Boolean hashed(Ctx ctx) {
+    default Boolean hashed(Ctx ctx, boolean async) {
         return null;
     }
 }
