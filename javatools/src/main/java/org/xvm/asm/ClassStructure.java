@@ -2797,7 +2797,47 @@ public class ClassStructure
                 containsSubstitutableMethod(pool, signature, access, fFunction, Collections.emptyList());
     }
 
-    // ----- run-time support ----------------------------------------------------------------------
+    // ----- JIT support ---------------------------------------------------------------------------
+
+    /**
+     * @return true if this class participates in layer-two specialization
+     */
+    public boolean isJitL2Specializable() {
+        // a virtual child can specialize on its parent's type parameters even if it declares none
+        // of its own
+        if (isVirtualChild() && getOuter().isJitL2Specializable()) {
+            return true;
+        }
+
+        if (!isParameterized()) {
+            return false;
+        }
+
+        ConstantPool     pool = getConstantPool();
+        IdentityConstant id   = getIdentityConstant();
+        if (id.getModuleConstant().isEcstasyModule()) {
+            // Class and Enumeration use their native classes for both calls and storage
+            if (id.equals(pool.clzClass()) || id.equals(pool.clzEnumeration())) {
+                return false;
+            }
+
+            // TODO remove this exclusion when native Array supports long-arm specialization
+            if (id.equals(pool.clzArray())) {
+                return false;
+            }
+        }
+
+        for (TypeConstant typeConstraint : getNormalizedType().getParamTypes()) {
+            for (TypeConstant typePrimitive : pool.getJitPrimitiveTypes()) {
+                if (typePrimitive.isA(typeConstraint)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    // ----- interpreter support -------------------------------------------------------------------
 
     /**
      * Create a synthetic MethodStructure for a default initializer for a given type.

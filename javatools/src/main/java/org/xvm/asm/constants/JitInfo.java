@@ -1,7 +1,6 @@
 package org.xvm.asm.constants;
 
-import org.xvm.asm.ClassStructure;
-
+import org.xvm.javajit.Builder;
 import org.xvm.javajit.ModuleLoader;
 import org.xvm.javajit.TypeSystem;
 
@@ -13,60 +12,49 @@ import java.lang.ref.WeakReference;
  * Cached information about the JIT's JVM representation of an Ecstasy type.
  *
  * Names and descriptors are cached without retaining a TypeSystem or ModuleLoader.
- * Terms are defined in the "jit_class_names.txt" doc.
+ * Terms are defined in the "jit-class-names.txt" doc.
  */
-public final class JitInfo {
+public class JitInfo {
     /**
      * Construct a JitInfo.
      *
-     * @param type       the type for which this JitInfo exists
-     * @param loader     the ModuleLoader for this type
-     * @param jitType    the canonical JIT type
-     * @param isNewable  true iff the type represents an instantiable class
+     * @param loader    the ModuleLoader for this type
+     * @param jitType   the canonical JIT type
+     * @param isNewable true iff the type represents an instantiable class
      */
-    public JitInfo(
-            TypeConstant type,
-            ModuleLoader loader,
-            TypeConstant jitType,
-            boolean      isNewable) {
-        assert type != null && loader != null;
-
-        this.type      = type;
-        this.loader    = loader.weakRef;
-        this.jitType   = jitType;
-        this.isNewable = isNewable;
+    public JitInfo(ModuleLoader loader, TypeConstant jitType, boolean isNewable) {
+        this(loader, jitType, isNewable, false);
     }
 
     /**
-     * Represent a different type using the same JIT mappings.
+     * Construct JIT metadata from the canonical type and its construction flags.
      *
-     * @param type  the different type to represent
-     *
-     * @return a clone of this JitInfo with the specified type
+     * @param loader     the module loader for this type
+     * @param jitType    the canonical JIT type used for implementation and construction
+     * @param isNewable  true iff the type represents an instantiable class
+     * @param isDynamic  true if the instance class is selected at runtime, which requires
+     *                   {@code isNewable}
      */
-    public JitInfo withType(TypeConstant type) {
-        assert type != null;
-        return this.type == type
-                ? this
-                : new JitInfo(type, loader(), jitType, isNewable);
+    public JitInfo(ModuleLoader loader, TypeConstant jitType, boolean isNewable, boolean isDynamic) {
+        assert isNewable || !isDynamic;
+        assert jitType != null && loader != null;
+
+        this.loader    = loader.weakRef;
+        this.jitType   = jitType;
+        this.isNewable = isNewable;
+        this.jicForm   = isDynamic ? JICForm.Dynamic : null;
     }
 
     /**
      * Preserve the callable and implementation mappings while removing the instantiable class.
      */
-    public JitInfo withoutJic(TypeConstant type) {
-        assert type != null;
-        return jitType == null && this.type == type
-                ? this
-                : new JitInfo(type, loader(), jitType, isNewable);
+    public JitInfo withoutJic() {
+        return isNewable()
+                ? new JitInfo(loader(), jitType, false)
+                : this;
     }
 
     // ----- fields --------------------------------------------------------------------------------
-
-    /**
-     * The type for which this JitInfo exists.
-     */
-    private final TypeConstant type;
 
     /**
      * A weak reference to the ModuleLoader, used to verify that this JitInfo is from the correct
@@ -75,7 +63,7 @@ public final class JitInfo {
     private final WeakReference<ModuleLoader> loader;
 
     /**
-     * The "Java Call Class" type
+     * The canonical JIT type.
      */
     private final TypeConstant jitType;
 
@@ -165,13 +153,6 @@ public final class JitInfo {
     }
 
     /**
-     * @return the type for which this JitInfo was created
-     */
-    public TypeConstant type() {
-        return type;
-    }
-
-    /**
      * @return the canonical JIT type
      */
     public TypeConstant jitType() {
@@ -199,10 +180,24 @@ public final class JitInfo {
     /**
      * @return true iff the JCC is an interface, indicating the use of the "invokeinterface" op
      */
-    public boolean jccInterface() {
-        return jitType instanceof PropertyClassTypeConstant property
-                ? property.getRefType().isJitCCInterface(typeSystem())
-                : jitType.isDerivedVirtualChildClass() || jitType.isJitImplInterfaceType();
+    public boolean isJccInterface() {
+        TypeSystem ts = typeSystem();
+
+        if (jitType instanceof PropertyClassTypeConstant property) {
+            return property.getRefType().isJitCCInterface(ts);
+        }
+
+        return isJitImplInterface()
+                || jitType.isJitDerivedVirtualChild()
+                || jitType.jitUsesCentralInterface(ts);
+    }
+
+    /**
+     * @return true iff JIT type's Impl shape is a Java interface
+     */
+    public boolean isJitImplInterface() {
+        return (jitType.isInterfaceType() || Builder.isEmbedded(jitType.getExplicitClassFormat()))
+                && !jitType.isTuple() && !jitType.isTypeOfType() && !jitType.isNativeRef();
     }
 
     /**
@@ -211,13 +206,13 @@ public final class JitInfo {
     public String jccName() {
         String name = jccName;
         if (name == null) {
-            jccName = name = computeJccName();
+            jccName = name = jitType.computeJccName(this);
         }
         return name;
     }
 
     /**
-     * @return the "Java Instance Class" name
+     * @return the "Java Instance Class" name, or {@code null} if no name is available
      */
     public String jicName() {
         if (!isNewable) {
@@ -226,7 +221,7 @@ public final class JitInfo {
 
         String name = jicName;
         if (name == null) {
-            jicName = name = computeJicName();
+            jicName = name = jitType.computeJicName(this);
         }
         return name;
     }
@@ -237,7 +232,7 @@ public final class JitInfo {
     public String jImplName() {
         String name = jImplName;
         if (name == null) {
-            jImplName = name = computeJImplName();
+            jImplName = name = jitType.computeJImplName(this);
         }
         return name;
     }
@@ -250,10 +245,15 @@ public final class JitInfo {
     }
 
     /**
-     * @return the Java descriptor for the instantiable class
+     * @return the Java descriptor for the instantiable class, or {@code null} for runtime selection
      */
     public ClassDesc jicDesc() {
-        return ClassDesc.of(jicName());
+        if (!isNewable()) {
+            throw new IllegalStateException("type " + jitType.getValueString() + " is not newable");
+        }
+
+        String name = jicName();
+        return name == null ? null : ClassDesc.of(name);
     }
 
     /**
@@ -266,7 +266,7 @@ public final class JitInfo {
     // ----- internal ------------------------------------------------------------------------------
 
     private JICForm computeJicForm() {
-        if (jitType == null) {
+        if (!isNewable) {
             return JICForm.Abstract;
         }
 
@@ -274,48 +274,10 @@ public final class JitInfo {
             return JICForm.Simple;
         }
 
-        boolean hasOuter = jitType.getSingleUnderlyingClass(true).getComponent()
-                instanceof ClassStructure clz && clz.isInstanceChild();
+        boolean hasOuter = jitType.isInstanceChild();
         return jitType.hasJitRuntimeType()
                 ? hasOuter ? JICForm.GenericChild : JICForm.Generic
                 : hasOuter ? JICForm.Child        : JICForm.Simple;
-    }
-
-    private String computeJccName() {
-        if (jitType instanceof PropertyClassTypeConstant property) {
-            return property.isNativeRebase()
-                    ? jitType == null ? buildPropertyClassName(property) : jicName()
-                    : property.getRefType().getJitCCName(typeSystem());
-        }
-        String name = buildJitName(jitType.removeAnnotations());
-        return jitType.isDerivedVirtualChildClass() ? TypeSystem.pureInterface(name) : name;
-    }
-
-    private String computeJicName() {
-        return jitType instanceof PropertyClassTypeConstant property
-                ? buildPropertyClassName(property)
-                : buildJitName(jitType);
-    }
-
-    private String computeJImplName() {
-        if (jitType instanceof PropertyClassTypeConstant property) {
-            return jitType == jitType ? jicName() : buildPropertyClassName(property);
-        }
-        return buildJitName(jitType);
-    }
-
-    private String buildPropertyClassName(PropertyClassTypeConstant property) {
-        ModuleLoader  loader = loader();
-        TypeConstant  type   = loader.module.getConstantPool().register(property.asStandardRef());
-        StringBuilder name   = new StringBuilder(property.getProperty().getClassJitName(typeSystem()));
-        TypeSystem.appendJitSuffix(name, type.getPosition());
-        return loader.prefix + TypeSystem.escapeJitName(name.toString(), true);
-    }
-
-    private String buildJitName(TypeConstant type) {
-        ModuleLoader owner     = typeSystem().findOwnerLoader(type);
-        TypeConstant canonical = owner.module.getConstantPool().register(type);
-        return canonical.buildJitClassName(owner);
     }
 
     // ----- JICForm enumeration -------------------------------------------------------------------

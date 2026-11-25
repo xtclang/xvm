@@ -477,7 +477,7 @@ public class DifferenceTypeConstant
     @Override
     protected JitInfo buildJitInfo(ModuleLoader loader) {
         // just use the "left" side (since the "right" side is what is being taken away)
-        return m_constType1.ensureJitInfo(loader.typeSystem).withoutJic(this);
+        return m_constType1.ensureJitInfo(loader.typeSystem).withoutJic();
     }
 
     // ----- interpreter support -------------------------------------------------------------------

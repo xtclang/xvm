@@ -1973,7 +1973,13 @@ public class TerminalTypeConstant
         }
 
         if (isFormalType()) {
-            return resolveConstraints().ensureJitInfo(loader.typeSystem).withoutJic(this);
+            return resolveConstraints().ensureJitInfo(loader.typeSystem).withoutJic();
+        }
+
+        TypeConstant typeNormalized = normalizeParameters();
+        if (typeNormalized != this) {
+            // JitInfo for Bag must be identical to Bag<Object>
+            return typeNormalized.ensureJitInfo(loader.typeSystem);
         }
 
         type = removeAutoNarrowing();
@@ -1982,7 +1988,7 @@ public class TerminalTypeConstant
                 && !getSingleUnderlyingClass(true).equals(getConstantPool().clzClass())
                 && !Builder.isEmbedded(getExplicitClassFormat())
                 && ensureTypeInfo().isNewable(false, silent(PROBE));
-        return new JitInfo(this, loader, type, fNewable);
+        return new JitInfo(loader, type, fNewable);
     }
 
     @Override
