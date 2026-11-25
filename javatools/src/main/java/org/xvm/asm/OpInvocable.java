@@ -396,6 +396,11 @@ public abstract class OpInvocable extends Op {
                 typeTarget = typeCast.getUnderlyingType();
             }
             if (typeTarget instanceof UnionTypeConstant typeUnion) {
+                if (regTarget.flavor().isOptimized) {
+                    // union dispatch tests the boxed value, including the nullable extension flag
+                    Builder.box(code, regTarget);
+                    cdTarget = Builder.CD_Object;
+                }
                 int   slotTarget = bctx.storeTempValue(code, cdTarget);
                 Label labelEnd   = code.newLabel();
 
@@ -553,7 +558,7 @@ public abstract class OpInvocable extends Op {
             cdInvoke = typeInvoke.getJitCCDesc(bctx.typeSystem);
             code.invokestatic(cdInvoke, methodName, md);
         } else if (typeInvoke.isJitCCInterface(bctx.typeSystem)) {
-            code.invokeinterface(typeInvoke.isDerivedVirtualChildClass()
+            code.invokeinterface(typeInvoke.isJitDerivedVirtualChild()
                     ? typeInvoke.getJitCCDesc(bctx.typeSystem) : cdInvoke, methodName, md);
         } else {
             code.invokevirtual(cdInvoke, methodName, md);
@@ -593,12 +598,10 @@ public abstract class OpInvocable extends Op {
         MethodInfo infoMethod = infoTarget.getMethodById(idMethod, true); // runtime hack
         if (infoMethod == null) {
             SignatureConstant sig    = idMethod.getSignature();
-            boolean           fForce = false;
+            boolean           fForce = sig.containsTypeParameters();
 
-            if (bctx.isSpecialized) {
-                fForce = sig.containsTypeParameters();
-                sig    = sig.resolveGenericTypes(bctx.pool(), bctx::resolveFormalType);
-            }
+            // resolve the caller's formals before looking up the method on the target
+            sig = sig.resolveGenericTypes(bctx.pool(), bctx::resolveFormalType);
 
             infoMethod = infoTarget.getMethodBySignature(sig);
             if (infoMethod == null && fForce) {

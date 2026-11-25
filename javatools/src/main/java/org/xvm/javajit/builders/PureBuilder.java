@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import org.xvm.asm.constants.MethodBody;
 import org.xvm.asm.constants.MethodConstant;
 import org.xvm.asm.constants.MethodInfo;
 import org.xvm.asm.constants.PropertyConstant;
@@ -47,12 +48,41 @@ public class PureBuilder extends CommonBuilder {
     }
 
     @Override
+    protected boolean isCentralInterface() {
+        return isCentralColumn();
+    }
+
+    @Override
+    protected boolean isCentralClass() {
+        return false;
+    }
+
+    @Override
+    protected boolean isShoulderClass() {
+        return false;
+    }
+
+    @Override
+    protected boolean isLongArmClass() {
+        return false;
+    }
+
+    @Override
+    protected boolean isSpecializedInterface() {
+        return thisType.jitHasCenterColumn(typeSystem) && !isCentralColumn();
+    }
+
+    @Override
     protected void assembleInterfaces(ClassBuilder classBuilder) {
         List<ClassDesc> interfaces = new ArrayList<>();
 
+        if (art.shape() == ClassfileShape.Pure && isSpecializedInterface()) {
+            // both iHBag<Object> and iHBag<Int> extend iHBag
+            interfaces.add(getCentralInterfaceDesc(thisType));
+        }
+
         addContributionInterfaces(typeInfo, interfaces, true);
 
-        interfaces.remove(art.CD());
         if (interfaces.isEmpty()) {
             interfaces.add(CD_Object);
         }
@@ -76,8 +106,18 @@ public class PureBuilder extends CommonBuilder {
             if (assembleFunctions && shouldGenerate(method.getIdentity())) {
                 super.assembleMethod(classBuilder, method);
             }
-        } else if (!method.isCtorOrValidator() &&
-                method.isVirtual() && !method.isCapped()) {
+            return;
+        }
+
+        // omit abstract declarations for:
+        // - functions, which are handled above and may be emitted as static methods
+        // - constructors and validators, which run during construction
+        // - non-virtual methods, such as private methods, which have no virtual dispatch contract
+        // - capped methods, which forward calls to a narrowing method
+        // - inherited defaults, whose superinterface implementations would be hidden
+        if (!method.isCtorOrValidator() && method.isVirtual() && !method.isCapped()
+                && (method.getHead().getImplementation() != MethodBody.Implementation.Default
+                    || shouldGenerate(method.getIdentity()))) {
             addAbstractMethod(classBuilder, method.ensureJitMethodName(typeSystem),
                     method.getJitDesc(this));
         }
@@ -87,6 +127,11 @@ public class PureBuilder extends CommonBuilder {
     protected void assembleProperties(ClassBuilder classBuilder) {
         for (Map.Entry<PropertyConstant, PropertyInfo> entry : typeInfo.getProperties().entrySet()) {
             PropertyInfo prop = entry.getValue();
+
+            // omit abstract accessors for:
+            // - nested properties, which belong to their enclosing member
+            // - constant properties, which are static
+            // - formal type properties, which represent type parameters
             if (entry.getKey().isTopLevel() && !prop.isConstant() && !prop.isFormalType()) {
                 addAbstractMethod(classBuilder, prop.ensureGetterJitMethodName(typeSystem),
                         prop.getGetterJitDesc(this, thisType));

@@ -41,7 +41,9 @@ public class PureVirtualChildBuilder extends PureBuilder {
             if ((isPhantom || !id.equals(thisId)) &&
                     id.getComponent() instanceof ClassStructure clz && clz.isVirtualChildClass()) {
                 TypeConstant type = id.getFormalType().resolveGenerics(pool(), thisType);
-                interfaces.add(getPureImplDesc(type));
+                interfaces.add(isCentralInterface() && type.jitHasCenterColumn(typeSystem)
+                        ? getCentralInterfaceDesc(type)
+                        : getPureImplDesc(type));
             }
         }
     }

@@ -12,11 +12,8 @@ import java.lang.constant.MethodTypeDesc;
 
 import java.math.BigInteger;
 
-import java.util.Collection;
-
 import java.util.function.Consumer;
 
-import org.xvm.asm.Component.Contribution;
 import org.xvm.asm.Component.Format;
 import org.xvm.asm.Constant;
 import org.xvm.asm.ConstantPool;
@@ -195,9 +192,7 @@ public abstract class Builder {
             methodName = addJitSuffix(methodName, depth);
             bctx.buildSuper(methodName, depth);
         } else {
-            TypeConstant type = bctx.isSpecialized
-                    ? owner.getFormalType().resolveGenerics(pool(), bctx.thisType)
-                    : owner.getType();
+            TypeConstant type = owner.getFormalType().resolveGenerics(pool(), bctx.thisType);
 
             cd         = getCCDesc(type);
             isIface    = type.isJitCCInterface(typeSystem);
@@ -269,7 +264,7 @@ public abstract class Builder {
      *         synthetic virtual calls instead of JVM getfield/putfield instructions
      */
     protected boolean shouldInvokeFieldAccessor(TypeConstant owner) {
-        return owner.isDerivedVirtualChildClass();
+        return owner.isJitDerivedVirtualChild();
     }
 
     /**
@@ -283,53 +278,6 @@ public abstract class Builder {
 
         IdentityConstant thisId = (IdentityConstant) getThisType().getDefiningConstant();
         return containerId.equals(thisId) || isEmbedded(containerId.getComponent().getFormat());
-    }
-
-    /**
-     * Add the Java interfaces contributed by Ecstasy annotations and type composition clauses.
-     *
-     * @param isInterface  true iff the generated Java artifact is an interface
-     */
-    protected void addContributionInterfaces(TypeInfo typeInfo, Collection<ClassDesc> interfaces,
-                                             boolean isInterface) {
-        for (Contribution contrib : typeInfo.getContributionList()) {
-            TypeConstant contribType = contrib.getTypeConstant().removeAccess();
-
-            if (!shouldAddInterface(contribType)) {
-                continue;
-            }
-
-            switch (contrib.getComposition()) {
-                case Extends: {
-                    if (isInterface) {
-                        interfaces.add(isEmbedded(contribType.getExplicitClassFormat())
-                            ? getCCDesc(contribType)
-                            : ClassDesc.of(TypeSystem.pureInterface(getCCName(contribType))));
-                    }
-                    break;
-                }
-
-                case Annotation, Delegates, Implements, Incorporates:
-                    interfaces.add(getCCDesc(contribType));
-                    break;
-
-                case Into:
-                    if (isInterface && contribType.isJitCCInterface(typeSystem)) {
-                        interfaces.add(getCCDesc(contribType));
-                    }
-                    break;
-            }
-        }
-    }
-
-    /**
-     * @return true iff we should add the specified type to the list of interfaces
-     *         implemented/extended by this class
-     */
-    protected boolean shouldAddInterface(TypeConstant type) {
-        // ignore "implements Object" for classes and "implements Comparable" for everyone
-        return (getThisType().isInterfaceType() || !type.equals(pool().typeObject()))
-                && !type.equals(pool().typeComparable());
     }
 
     /**
@@ -375,6 +323,16 @@ public abstract class Builder {
     }
 
     /**
+     * Obtain the ClassDesc for the central interface of a class, e.g. iBag or iHBag.
+     */
+    protected ClassDesc getCentralInterfaceDesc(TypeConstant type) {
+        TypeConstant base = type.getSingleUnderlyingClass(true).getType();
+        return base.isJitCCInterface(typeSystem)
+                ? getCCDesc(base)
+                : ClassDesc.of(TypeSystem.pureInterface(getCCName(base)));
+    }
+
+    /**
      * Obtain the ClassDesc that represents the Pure interface corresponding to the specified type's
      * Impl shape.
      */
@@ -386,7 +344,7 @@ public abstract class Builder {
      * Obtain a unique Java class that represents a "JIT Call Class Name" for the specified type in
      * this builder's TypeSystem.
      *
-     * @see "doc/jit_class_names.txt"
+     * @see "doc/jit-class-names.txt"
      */
     public String getCCName(TypeConstant type) {
         return type.getJitCCName(typeSystem);
@@ -396,23 +354,19 @@ public abstract class Builder {
      * Obtain a unique Java class that represents a "JIT Instance Class Name" for the specified type
      * in this builder's TypeSystem.
      *
-     * @see "doc/jit_class_names.txt"
+     * @see "doc/jit-class-names.txt"
      */
     public String getICName(TypeConstant type) {
         return type.getJitICName(typeSystem);
     }
 
     /**
-     * Generate a load of the specified TypeConstant, without performing any formal type resolution.
-     * In other words, if this Builder is building {@code List<Int>} and this method is told to load
-     * the TypeConstant for {@code Array<Element>}, then it will load the TypeConstant
-     * {@code Array<Element>}.
+     * Load a raw {@link TypeConstant} or {@link IdentityConstant} from the module's
+     * constant pool.
      *
      * <p>This method never resolves formal types.
-     *
-     * <p>Out: TypeConstant on Java stack
      */
-    public void loadTypeConstant(CodeBuilder code, TypeConstant type) {
+    public void loadPoolConstant(CodeBuilder code, Constant constant) {
         throw new UnsupportedOperationException();
     }
 
@@ -429,7 +383,7 @@ public abstract class Builder {
      */
     protected void loadTypeConstant(BuildContext bctx, CodeBuilder code, TypeConstant type) {
         if (bctx == null) {
-            loadTypeConstant(code, type);
+            loadPoolConstant(code, type);
         } else {
             bctx.loadTypeConstant(code, type);
         }
@@ -440,7 +394,7 @@ public abstract class Builder {
      */
     public CodeBuilder loadType(CodeBuilder code, TypeConstant type) {
         loadCtx(code);
-        loadTypeConstant(code, type);
+        loadPoolConstant(code, type);
         return code.invokestatic(CD_nType, "$ensureType", MD_EnsureType);
     }
 
@@ -589,7 +543,7 @@ public abstract class Builder {
                     // an instance property on a runtime constant (e.g. singleton)
                     RegisterInfo targetReg = loadConstant(bctx, code,
                             pool().ensureSingletonConstConstant(propId.getClassIdentity()));
-                    return loadPropertyValue(code, targetReg, propId, bctx.ctxSlot(code));
+                    return loadPropertyValue(bctx, code, targetReg, propId);
                 }
 
                 TypeConstant propType     = singleton.getType();
@@ -743,7 +697,7 @@ public abstract class Builder {
         case PropertyConstant propId: {
             // support for the "local property" mode
             RegisterInfo regThis = bctx.loadThis(code);
-            return loadPropertyValue(code, regThis, propId, bctx.ctxSlot(code));
+            return loadPropertyValue(bctx, code, regThis, propId);
         }
 
         case MethodConstant methodId:
@@ -971,9 +925,14 @@ public abstract class Builder {
      *
      * @return the register description of the value on the stack
      */
-    private RegisterInfo loadPropertyValue(CodeBuilder code, RegisterInfo targetReg,
-                                           PropertyConstant propId, int ctxSlot) {
-        PropertyInfo info = isPrimitivePseudoField(targetReg.type(), propId)
+    private RegisterInfo loadPropertyValue(BuildContext bctx, CodeBuilder code, RegisterInfo targetReg,
+                                           PropertyConstant propId) {
+        if (propId.isFormalType()) {
+            return bctx.loadResolvedFormalType(code, targetReg, propId);
+        }
+
+        int          ctxSlot = bctx.ctxSlot(code);
+        PropertyInfo info    = isPrimitivePseudoField(targetReg.type(), propId)
                 ? loadPrimitivePseudoField(code, targetReg, propId, ctxSlot)
                 : loadProperty(code, targetReg.type(), propId, true, ctxSlot);
 
@@ -1124,7 +1083,7 @@ public abstract class Builder {
         MethodTypeDesc mdAdd;
 
         // TODO: how/where to cache the result
-        if (elType.isJitPrimitive()) {
+        if (elType.isJitPrimitive() && !elType.isNullable()) {
             addMethod = "add$p";
 
             switch (elType.getSingleUnderlyingClass(false).getName()) {
@@ -1366,7 +1325,9 @@ public abstract class Builder {
     public PropertyInfo loadProperty(CodeBuilder code, TypeConstant typeContainer,
                                      PropertyConstant propId, boolean allowUnboxing, int ctxSlot) {
         TypeConstant typeReceiver = typeContainer;
-        if (typeContainer.containsFormalType(true)) {
+
+        // receivers using long-arm dispatch keep their formal arguments for the getter lookup
+        if (typeContainer.containsFormalType(true) && !typeContainer.isJitL2Specializable()) {
             typeContainer = typeContainer.resolveConstraints().ensureAccess(Access.PRIVATE);
         }
 
@@ -1939,8 +1900,9 @@ public abstract class Builder {
      * @param reg  the RegisterInfo for the unboxed value
      */
     public static CodeBuilder box(CodeBuilder code, RegisterInfo reg) {
-        box(code, reg.type());
-        return code;
+        return reg.flavor().isNullablePrimitive()
+                ? boxNullable(code, reg.type())
+                : box(code, reg.type());
     }
 
     /**
@@ -2338,7 +2300,7 @@ public abstract class Builder {
      * the child's class-of-class through its instantiator interface; other classes use the
      * instantiator directly.
      *
-     * @see "doc/jit_class_names.txt"
+     * @see "doc/jit-class-names.txt"
      */
     public JitMethodDesc callNew(BuildContext bctx, CodeBuilder code, TypeConstant targetType,
                                  MethodConstant ctorId, RegisterInfo outer,
@@ -2480,14 +2442,16 @@ public abstract class Builder {
         JitParamDesc pd        = jmd.getParam(argIndex);
         JitFlavor    dstFlavor = pd.flavor;
         JitFlavor    srcFlavor = srcReg.flavor();
+        ClassDesc    srcCD     = srcReg.cd();
+        TypeConstant srcType   = srcReg.type();
 
         if (srcFlavor == AlwaysNull) {
             // a narrowed Null is loaded as the boxed singleton, just like a Null constant
             srcFlavor = Specific;
         }
         if (srcFlavor == dstFlavor) {
-            if (srcFlavor == Specific && !srcReg.cd().equals(pd.cd) &&
-                    !srcReg.type().isJitAssignableTo(typeSystem, pd.type)) {
+            if (srcFlavor == Specific && !srcCD.equals(pd.cd) &&
+                    !srcType.isJitAssignableTo(typeSystem, pd.type)) {
                 generateCheckCast(code, pd.type, ctxSlot);
             }
             return;
@@ -2504,15 +2468,15 @@ public abstract class Builder {
         //  - Widened -> NullablePrimitive    (Int?|String n narrowed to Int?; f(n) with f(Int?))
         switch (srcFlavor.name() + "->" + dstFlavor.name()) {
         case "Specific->SpecificWithDefault":
-            if (!srcReg.cd().equals(pd.cd) &&
-                    !srcReg.type().isJitAssignableTo(typeSystem, pd.type)) {
+            if (!srcCD.equals(pd.cd) &&
+                    !srcType.isJitAssignableTo(typeSystem, pd.type)) {
                 generateCheckCast(code, pd.type, ctxSlot);
             }
             return;
 
         case "Widened->Specific",
              "Widened->SpecificWithDefault":
-            if (!srcReg.cd().equals(pd.cd)) {
+            if (!srcCD.equals(pd.cd)) {
                 generateCheckCast(code, pd.type, ctxSlot);
             }
             return;
@@ -2522,7 +2486,7 @@ public abstract class Builder {
 
         case "Widened->Primitive",
              "Widened->XvmPrimitive":
-            if (!srcReg.cd().equals(getCCDesc(pd.type))) {
+            if (!srcCD.equals(getCCDesc(pd.type))) {
                 generateCheckCast(code, pd.type, ctxSlot);
             }
             unbox(code, pd.type);
@@ -2535,14 +2499,15 @@ public abstract class Builder {
 
         case "Specific->Widened",
              "Specific->WidenedWithDefault":
-            if (srcReg.type().isJitCCInterface(typeSystem)) {
-                code.checkcast(CD_nObject);
+            if (!srcCD.equals(pd.cd) &&
+                    (!pd.cd.equals(CD_nObject) || srcType.isJitCCInterface(typeSystem))) {
+                code.checkcast(pd.cd);
             }
             return;
 
         case "Specific->NullablePrimitive",
              "Specific->NullablePrimitiveWithDefault":
-            assert srcReg.type().isOnlyNullable();
+            assert srcType.isOnlyNullable();
             code.pop(); // throw away Null; load the default value and "true"
             defaultLoad(code, pd.cd);
             code.iconst_1();
@@ -2550,7 +2515,7 @@ public abstract class Builder {
 
         case "Specific->NullableXvmPrimitive",
              "Specific->NullableXvmPrimitiveWithDefault": {
-            assert srcReg.type().isOnlyNullable();
+            assert srcType.isOnlyNullable();
             code.pop(); // throw away Null; load the default primitive values and "true"
             assert pd.index != -1;
             int[] anIndexes = jmd.getAllOptimizedParamIndexes(pd.index);
@@ -2571,8 +2536,8 @@ public abstract class Builder {
              "XvmPrimitive->SpecificWithDefault",
              "XvmPrimitive->Widened",
              "XvmPrimitive->WidenedWithDefault":
-            assert srcReg.type().isJitAssignableTo(typeSystem, pd.type);
-            box(code, srcReg.type());
+            assert srcType.isJitAssignableTo(typeSystem, pd.type);
+            box(code, srcType);
             return;
 
         case "Primitive->NullablePrimitive",
@@ -2594,10 +2559,10 @@ public abstract class Builder {
             Label endIf  = code.newLabel();
 
             code.ifne(ifTrue);
-            box(code, srcReg.type().removeNullable());
+            box(code, srcType.removeNullable());
             code.goto_(endIf)
-                    .labelBinding(ifTrue);
-            pop(code, srcReg.cd());
+                .labelBinding(ifTrue);
+            pop(code, srcCD);
             loadNull(code);
             code.labelBinding(endIf);
             return;
@@ -2605,7 +2570,7 @@ public abstract class Builder {
 
         case "NullablePrimitive->Primitive",
              "NullableXvmPrimitive->XvmPrimitive":
-            assert !srcReg.type().isOnlyNullable();
+            assert !srcType.isOnlyNullable();
             // pop the nullable flag
             code.pop();
             return;
@@ -2624,10 +2589,10 @@ public abstract class Builder {
             Label endIf  = code.newLabel();
 
             code.ifne(ifTrue);
-            box(code, srcReg.type().removeNullable());
+            box(code, srcType.removeNullable());
             code.goto_(endIf)
-                    .labelBinding(ifTrue);
-            for (ClassDesc cd : JitTypeDesc.getXvmPrimitiveClasses(srcReg.type())) {
+                .labelBinding(ifTrue);
+            for (ClassDesc cd : JitTypeDesc.getXvmPrimitiveClasses(srcType)) {
                 pop(code, cd);
             }
             loadNull(code);
@@ -3020,7 +2985,9 @@ public abstract class Builder {
     public static final ClassDesc CD_ConstantPool        = ClassDesc.of(ConstantPool.class.getName());
     public static final ClassDesc CD_Ctx                 = ClassDesc.of(Ctx.class.getName());
     public static final ClassDesc CD_CtorCtx             = ClassDesc.of(Ctx.CtorCtx.class.getName());
+    public static final ClassDesc CD_FormalConstant      = ClassDesc.of(FormalConstant.class.getName());
     public static final ClassDesc CD_GenericTypeResolver = ClassDesc.of(GenericTypeResolver.class.getName());
+    public static final ClassDesc CD_IdentityConstant    = ClassDesc.of(IdentityConstant.class.getName());
     public static final ClassDesc CD_TypeConstant        = ClassDesc.of(TypeConstant.class.getName());
 
     public static final ClassDesc CD_JavaSystem          = ClassDesc.of(java.lang.System.class.getName());

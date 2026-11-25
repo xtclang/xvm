@@ -18,6 +18,7 @@ package innerOuterTests {
         composedProperties.testAccessors();
         deeperChild.testComposition();
         genericChild.testComposition();
+        genericChild.testParentAndChildParameters();
         genericChild.testChildParameter();
         genericChild.testPrimitiveChildParameter();
         abstractChild.testImplementation();
@@ -162,6 +163,7 @@ package innerOuterTests {
             // direct construction also uses the base constructor contract, then narrows its result
             ParentDerived.Child child = new ParentDerived().new Child();
             assert child.report() == "Derived.Child";
+            assert child.inheritedValue() == 42;
         }
 
         void testInheritedChild() {
@@ -196,12 +198,17 @@ package innerOuterTests {
             assert &outer == &genericParent;
         }
 
+        interface DefaultValue {
+            Int inheritedValue() = 42;
+        }
+
         class ParentBase {
             String childReport() = new Child().report();
 
             Child createChild() = new Child();
 
-            class Child {
+            class Child
+                    implements DefaultValue {
                 String report() = "Base.Child";
             }
         }
@@ -719,6 +726,23 @@ package innerOuterTests {
             assert intChild.calls == 1;
         }
 
+        void testParentAndChildParameters() {
+            Base<Int> ints = new Base();
+            Base<String> strings = new Base();
+            Base<Int>.C0 child = ints.new C0(12);
+            Base<Int>.Pair<String> left = ints.new Pair<String>(42, "foo");
+            Base<String>.Pair<Int> right = strings.new Pair<Int>("bar", 33);
+            checkChildren(child, left, right);
+        }
+
+        void checkChildren(Base<Object>.C0 child, Base<Object>.Pair<Object> left,
+                           Base<Object>.Pair<Object> right) {
+            assert child.last.as(Int) == 12;
+            assert child.echo(Int:7).as(Int) == 7;
+            assert left.first.as(Int) == 42 && left.second.as(String) == "foo";
+            assert right.first.as(String) == "bar" && right.second.as(Int) == 33;
+        }
+
         void testChildParameter() {
             // this parent has no type parameters; the child itself supplies the type argument
             Holder parent = new Holder();
@@ -747,6 +771,8 @@ package innerOuterTests {
         }
 
         class Base<Element> {
+            class Pair<Other>(Element first, Other second) {}
+
             class C0 {
                 construct(Element initial) {
                     last = initial;

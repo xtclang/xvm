@@ -14,6 +14,7 @@ import java.lang.constant.MethodTypeDesc;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -25,6 +26,7 @@ import java.util.function.Function;
 
 import org.xvm.asm.Annotation;
 import org.xvm.asm.ClassStructure;
+import org.xvm.asm.Component.Contribution;
 import org.xvm.asm.Component.Format;
 import org.xvm.asm.Constant;
 import org.xvm.asm.Constants.Access;
@@ -32,6 +34,7 @@ import org.xvm.asm.ConstantPool;
 import org.xvm.asm.MethodStructure;
 import org.xvm.asm.Op;
 
+import org.xvm.asm.constants.FormalConstant;
 import org.xvm.asm.constants.IdentityConstant;
 import org.xvm.asm.constants.LiteralConstant;
 import org.xvm.asm.constants.MethodBindingConstant;
@@ -63,6 +66,7 @@ import org.xvm.javajit.ModuleLoader;
 import org.xvm.javajit.RegisterInfo;
 import org.xvm.javajit.TypeSystem;
 import org.xvm.javajit.TypeSystem.Artifact;
+import org.xvm.javajit.TypeSystem.ClassfileShape;
 
 import org.xvm.javajit.builders.AnnotationHelper.AnnotationConstructor;
 import org.xvm.javajit.builders.AnnotationHelper.AnnotationVariant;
@@ -117,7 +121,7 @@ public class CommonBuilder
         this.structInfo    = thisType.ensureAccess(Access.STRUCT).ensureTypeInfo();
         this.thisId        = classStruct.getIdentityConstant();
         this.jitType       = thisType.getJitType(typeSystem);
-        this.isSpecialized = jitType.isJitL2Specialized(typeSystem);
+        this.isSpecialized = jitType.jitHasCenterColumn(typeSystem) && !isCentralColumn();
         this.isPrimitive   = type.isJitPrimitive();
 
         Annotation[] annotations = typeInfo.getMixinAnnotations();
@@ -138,7 +142,7 @@ public class CommonBuilder
     public final TypeConstant     jitType;       // PUBLIC
     public final TypeInfo         structInfo;
     public final IdentityConstant thisId;
-    public final boolean          isSpecialized;
+    public final boolean          isSpecialized; // false for C<E>; true for C<Object> or C<Int>
     public final boolean          isPrimitive;
     public final AnnotationHelper annotated;     // not null if composition contains annotations
 
@@ -193,6 +197,7 @@ public class CommonBuilder
         if (assembleClass(classBuilder)) {
             assembleProperties(classBuilder);
             assembleMethods(classBuilder);
+            assembleSpecializationRouters(classBuilder);
 
             // emit the backing-field accessors requested while compiling direct or bound super calls
             for (Map.Entry<String, MethodBody> entry : fieldSupers.entrySet()) {
@@ -606,6 +611,117 @@ public class CommonBuilder
                 : super.getSuperType();
     }
 
+    /**
+     * Return the JVM superclass of the class being emitted. At the initial specialization level,
+     * {@code Bag<Object>} and {@code Bag<Int>} both extend central {@code Bag}. At a continued
+     * level, {@code HBag<Int>} extends the corresponding {@code Bag<Int>} implementation.
+     */
+    @Override
+    public ClassDesc getSuperCD() {
+        return isShoulderClass()
+                ? getCCDesc(classStruct.getIdentityConstant().getType())
+                : super.getSuperCD();
+    }
+
+    /**
+     * In the long arms design, the first level of class specialization is known as the shoulders
+     * level.
+     *
+     * @return true if this builder emits a class at the level in the class hierarchy at which the
+     *         central class and the shoulder classes are created for specialized forms of the Ecstasy type
+     *
+     * Determine whether this builder emits a class at the shoulder of the long-arm hierarchy,
+     * where layer-two specialization begins. For example, the central class {@code Bag} and
+     * its variants {@code Bag<Object>} and {@code Bag<Int>} are shoulder classes.
+     * {@code HBag<Int>} continues the specialization along the arm.
+     *
+     * Use {@link #getSuperType()} so a construction-site annotation sees the unannotated base as
+     * its superclass.
+     */
+    public boolean isShoulderLevel() {
+        // eliminate everything not covered by the "long arms" design
+        if (!thisType.jitHasCenterColumn(typeSystem)) {
+            return false;
+        }
+
+        // eliminate interfaces, e.g. Bagged
+        TypeConstant nakedType = thisId.getType();
+        if (nakedType.isInterfaceType()) {
+            return false;
+        }
+
+        // only the first level in the "long arms" design has a central class, so it has no super;
+        // e.g. "Bag" has no super, but "HBag" does, so only "Bag" is at shoulder level
+        TypeConstant superType = getSuperType();
+        return superType == null || !superType.jitHasCenterColumn(typeSystem);
+    }
+
+    /**
+     * @return {@code true} if the Java class being emitted is within the long-arms design and
+     *         belongs to the central column
+     */
+    public boolean isCentralColumn() {
+        // if the ClassStructure for which the CommonBuilder is operating is parameterizable, then
+        // the thisType will either be "JIT canonical" e.g. Bag<Int> or Bag<Object>, or generic
+        // e.g. Bag<Element> (and never just Bag), so if we are in the domain of L2 specialization
+        // (i.e. in the domain of the long-arms design), we are in the central column iff the type
+        // contains a formal type
+        return thisType.containsFormalType(true) && thisType.jitHasCenterColumn(typeSystem);
+    }
+
+    /**
+     * @return true iff this builder is emitting one of the Java interfaces for the central column;
+     *         for example, {@code Bagged}, {@code iBag}, {@code iHBag}
+     */
+    protected boolean isCentralInterface() {
+        return isCentralColumn() && isInterface();
+    }
+
+    /**
+     * @return true iff this builder is emitting the abstract Java class for the central column;
+     *         for example, {@code Bag}
+     */
+    protected boolean isCentralClass() {
+        return isShoulderLevel() && isCentralColumn();
+    }
+
+    /**
+     * @return true iff this builder is emitting a specialized class (NOT in the central column) at
+     *         the shoulders level; for example, {@code Bag<Object>} or {@code Bag<Int>}
+     */
+    protected boolean isShoulderClass() {
+        return isShoulderLevel() && !isCentralColumn();
+    }
+
+    /**
+     * @return true iff this builder is emitting a specialized class (NOT in the central column)
+     *         below the shoulders level; for example, {@code HBag<Object>} or {@code HBag<Int>}
+     */
+    protected boolean isLongArmClass() {
+        return thisId.getType().isClassType() && thisType.jitHasCenterColumn(typeSystem)
+                && !isShoulderLevel() && !isCentralColumn();
+    }
+
+    /**
+     * @return true iff this builder is emitting a specialized interface (NOT in the central column)
+     *         at any level; for example, {@code Bagged<Object>}, {@code iBag<Object>},
+     *         {@code iHBag<Object>}, {@code Bagged<Int>}, {@code iBag<Int>} and {@code iHBag<Int>}
+     */
+    protected boolean isSpecializedInterface() {
+        return this.isSpecialized && isInterface();
+    }
+
+    /**
+     * Determine whether the central class should declare accessors and leave field storage to its
+     * specialized implementations. A field type that refers to a formal type cannot be placed on
+     * the center class because its JVM representation depends on the resolved formal type.
+     *
+     * @param prop the property whose field is being considered
+     */
+    protected boolean isCentralShapeDependentField(PropertyInfo prop) {
+        return isCentralClass() && prop.hasField() && prop.getType().containsFormalType(true);
+    }
+
     @Override
     public boolean shouldGenerate(IdentityConstant id) {
         return (annotated == null || !annotated.isInherited(id)) && super.shouldGenerate(id);
@@ -649,10 +765,13 @@ public class CommonBuilder
     }
 
     @Override
-    public void loadTypeConstant(CodeBuilder code, TypeConstant type) {
+    public void loadPoolConstant(CodeBuilder code, Constant constant) {
+        if (!(constant instanceof TypeConstant || constant instanceof IdentityConstant)) {
+            throw new UnsupportedOperationException("unsupported constant: " + constant.getValueString());
+        }
         // see assembleCLInit()
-        Integer index = constants.computeIfAbsent(type, _ -> constants.size());
-        code.getstatic(art.CD(), CONST_PROP + index, CD_TypeConstant);
+        int index = constants.computeIfAbsent(constant, _ -> constants.size());
+        code.getstatic(art.CD(), CONST_PROP + index, constantClassDesc(constant));
     }
 
     @Override
@@ -765,6 +884,9 @@ public class CommonBuilder
         switch (format) {
             case CLASS, CONST, SERVICE, ENUMVALUE, MODULE, PACKAGE:
                 flags |= ClassFile.ACC_SUPER; // see JLS 4.1
+                if (isCentralClass()) {
+                    flags |= ClassFile.ACC_ABSTRACT;
+                }
                 classBuilder.withSuperclass(getSuperCD());
                 break;
 
@@ -794,15 +916,12 @@ public class CommonBuilder
     protected void assembleInterfaces(ClassBuilder classBuilder) {
         List<ClassDesc> interfaces = new ArrayList<>();
 
-//        // REVIEW: specialized interfaces always extend canonical ones (e.g. List<Int> extends List)
-//        if (isSpecialized && classStruct.getFormat() == Format.INTERFACE) {
-//            TypeConstant canonicalType = classStruct.getIdentityConstant().getType();
-//            if (shouldAddInterface(canonicalType)) {
-//                interfaces.add(getJitCCDesc(canonicalType));
-//            }
-//        }
-
-        if (isInterface() && isSpecialized) {
+        // only Ecstasy classes have a corresponding Pure interface in each column
+        if (isCentralClass()) {
+            interfaces.add(getCentralInterfaceDesc(thisType));
+        } else if (isShoulderClass() || isLongArmClass()) {
+            interfaces.add(getPureImplDesc(thisType));
+        } else if (isSpecializedInterface()) {
             // make the specialized interface to extend the canonical interface
             interfaces.add(getCCDesc(classStruct.getNormalizedType()));
         }
@@ -822,6 +941,76 @@ public class CommonBuilder
     }
 
     /**
+     * Add the Java interfaces contributed by Ecstasy annotations and type composition clauses.
+     *
+     * @param isInterface  true iff the generated Java artifact is an interface
+     */
+    protected void addContributionInterfaces(TypeInfo typeInfo, Collection<ClassDesc> interfaces,
+                                             boolean isInterface) {
+        for (Contribution contrib : typeInfo.getContributionList()) {
+            TypeConstant contribType = contrib.getTypeConstant().removeAccess();
+
+            if (!shouldAddInterface(contribType)) {
+                continue;
+            }
+
+            switch (contrib.getComposition()) {
+                case Extends: {
+                    if (isInterface) {
+                        // iHBag extends iBag, while iHBag<Int> extends iBag<Int>
+                        if (isEmbedded(contribType.getExplicitClassFormat())) {
+                            interfaces.add(getCCDesc(contribType));
+                        } else if (isCentralInterface() && contribType.jitHasCenterColumn(typeSystem)) {
+                            interfaces.add(getCentralInterfaceDesc(contribType));
+                        } else {
+                            interfaces.add(getPureImplDesc(contribType));
+                        }
+                    }
+                    break;
+                }
+
+                case Implements, Delegates: {
+                    ClassDesc cdCall = getCCDesc(contribType);
+                    if (isInterface && isSpecializedInterface() &&
+                            contribType.jitUsesCenterColumn(typeSystem)) {
+                        // iBag<Object> extends Bagged<Object>. A default method such as
+                        // Collection<Object>.toArray also needs Iterable as a direct parent
+                        // for invokespecial
+                        ClassDesc cdImpl = getImplDesc(contribType);
+                        interfaces.add(cdImpl);
+                        if (art.shape() == ClassfileShape.Impl && !cdCall.equals(cdImpl)) {
+                            interfaces.add(cdCall);
+                        }
+                    } else {
+                        interfaces.add(cdCall);
+                    }
+                    break;
+                }
+
+                case Annotation, Incorporates:
+                    interfaces.add(getCCDesc(contribType));
+                    break;
+
+                case Into:
+                    if (isInterface && contribType.isJitCCInterface(typeSystem)) {
+                        interfaces.add(getCCDesc(contribType));
+                    }
+                    break;
+            }
+        }
+    }
+
+    /**
+     * @return true iff we should add the specified type to the list of interfaces
+     *         implemented/extended by this class
+     */
+    protected boolean shouldAddInterface(TypeConstant type) {
+        // ignore "implements Object" for classes and "implements Comparable" for everyone
+        return (getThisType().isInterfaceType() || !type.equals(pool().typeObject()))
+                && !type.equals(pool().typeComparable());
+    }
+
+    /**
      * Assemble properties for the "Impl" shape.
      */
     protected void assembleProperties(ClassBuilder classBuilder) {
@@ -833,6 +1022,10 @@ public class CommonBuilder
         }
 
         for (PropertyInfo prop : structInfo.getProperties().values()) {
+            if (isCentralShapeDependentField(prop)) {
+                continue;
+            }
+
             MethodConstant initializer = prop.getInitializer();
             if (!prop.hasField() && !prop.isInjected() && !prop.isJitInflated() &&
                     // initializers for static properties still need to be generated
@@ -1127,15 +1320,16 @@ public class CommonBuilder
                     Map.Entry<Constant, Integer> entry = entries.get(emitted);
                     Constant constant = entry.getKey();
                     String   name     = CONST_PROP + entry.getValue();
-                    if (constant instanceof TypeConstant type) {
-                        assert type.isShared(pool);
-                        type = pool.register(type);
+                    if (constant instanceof TypeConstant || constant instanceof IdentityConstant) {
+                        assert constant instanceof TypeConstant type
+                                ? type.isShared(pool) : ((IdentityConstant) constant).isShared(pool);
+                        ClassDesc cd = constantClassDesc(constant);
 
                         code.aload(loaderSlot)
-                            .loadConstant(type.getPosition())
-                            .invokevirtual(cdModuleLoader, "getConstant", mdGetConstant) // <- const
-                            .checkcast(CD_TypeConstant)                                  // <- type
-                            .putstatic(CD_this, name, CD_TypeConstant);
+                            .loadConstant(pool.register(constant).getPosition())
+                            .invokevirtual(cdModuleLoader, "getConstant", mdGetConstant)
+                            .checkcast(cd)
+                            .putstatic(CD_this, name, cd);
                     } else if (constant instanceof LiteralConstant literal &&
                             (literal.getFormat() == Constant.Format.IntLiteral ||
                              literal.getFormat() == Constant.Format.Duration)) {
@@ -1161,7 +1355,7 @@ public class CommonBuilder
                     // through Ctx.getStatic() and cached by the container
                     String    jitName   = prop.ensureJitName(ts);
                     Injection injection = computeInjection(code, prop);
-                    loadTypeConstant(code, injection.resourceType()); // resourceType
+                    loadPoolConstant(code, injection.resourceType()); // resourceType
                     code.ldc(injection.resourceName());               // resourceName
                     injection.optsLoader.run();                       // opts
                     code.invokestatic(CD_Container, "createInjectionHandle",
@@ -1338,7 +1532,9 @@ public class CommonBuilder
 
     private ClassDesc constantClassDesc(Constant constant) {
         return switch (constant) {
-            case TypeConstant _ -> CD_TypeConstant;
+            case TypeConstant _     -> CD_TypeConstant;
+            case FormalConstant _   -> CD_FormalConstant;
+            case IdentityConstant _ -> CD_IdentityConstant;
             case LiteralConstant literal
                     when literal.getFormat() == Constant.Format.IntLiteral ||
                          literal.getFormat() == Constant.Format.Duration ->
@@ -1620,7 +1816,7 @@ public class CommonBuilder
 
         code.aload(0)
             .aload(ctxSlot);
-        loadTypeConstant(code, refType);
+        loadPoolConstant(code, refType);
 
         Loader receiverLoader = () -> {
             code.aload(0);
@@ -1661,7 +1857,7 @@ public class CommonBuilder
         classBuilder.withMethodBody(prop.ensureJitName(typeSystem) + "$ref", mdx(CD_nRef),
                 ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC, code -> {
             code.aload(code.parameterSlot(0));
-            loadTypeConstant(code, refType);
+            loadPoolConstant(code, refType);
             code.invokestatic(refCD, NEW, mdx(refCD, CD_TypeConstant))
                 .areturn();
         });
@@ -1704,9 +1900,9 @@ public class CommonBuilder
             .aload(code.parameterSlot(0));
 
         TypeConstant superType = getSuperType();
-        boolean      hasOuter  = superType != null &&
-                superType.getSingleUnderlyingClass(true).getComponent()
-                        instanceof ClassStructure superClass && superClass.isInstanceChild();
+        boolean      hasOuter  = isShoulderClass()
+                ? classStruct.isInstanceChild()
+                : superType != null && superType.isInstanceChild();
         if (hasOuter) {
             code.aload(code.parameterSlot(1));
         }
@@ -1717,6 +1913,16 @@ public class CommonBuilder
      * Assemble the property accessors for the "Impl" shape.
      */
     protected void assembleProperty(ClassBuilder classBuilder, PropertyInfo prop) {
+        if (isCentralShapeDependentField(prop)) {
+            addAbstractMethod(classBuilder, prop.ensureGetterJitMethodName(typeSystem),
+                    prop.getGetterJitDesc(this, thisType));
+            if (prop.isVar()) {
+                addAbstractMethod(classBuilder, prop.ensureSetterJitMethodName(typeSystem),
+                        prop.getSetterJitDesc(this, thisType));
+            }
+            return;
+        }
+
         if (isContainerScoped(prop)) {
             // reads go directly through Ctx.getStatic(); no property getter is required
             return;
@@ -2251,7 +2457,7 @@ public class CommonBuilder
                     .astore(valueSlot)
                     .ifnonnull(endLbl)
                     .aload(1); // $ctx
-                loadTypeConstant(code, injection.resourceType());
+                loadPoolConstant(code, injection.resourceType());
                 code.ldc(injection.resourceName());
                 injection.optsLoader.run();
                 code.invokevirtual(CD_Ctx, "inject", Ctx.MD_inject)
@@ -2442,9 +2648,77 @@ public class CommonBuilder
     }
 
     /**
+     * Assemble routers from central call signatures to the methods and property accessors
+     * of this specialization.
+     *
+     * <p>For example, a {@code Bag<Int>} instance can be called through a {@code Bag<Object>}
+     * reference, whose Java call class is {@code Bag}. The router forwards {@code Bag.set(Object)}
+     * to {@code Bag<Int>.set(Int64)}.
+     */
+    private void assembleSpecializationRouters(ClassBuilder classBuilder) {
+        if (!isShoulderClass()) {
+            return;
+        }
+
+        TypeConstant centralType = classStruct.getFormalType().ensureAccess(Access.PRIVATE);
+        TypeInfo     centralInfo = centralType.ensureTypeInfo();
+        for (MethodInfo method : centralInfo.getMethods().values()) {
+            MethodConstant id = method.getIdentity();
+            if (!id.isTopLevel() || !method.isVirtual() || method.isCtorOrValidator()
+                    || method.isCapped() || !shouldGenerate(id)) {
+                continue;
+            }
+
+            MethodInfo target = typeInfo.getMethodById(id);
+            if (target != null && !target.isCapped()) {
+                assembleSpecializationRouter(classBuilder, method.ensureJitMethodName(typeSystem),
+                        target.ensureJitMethodName(typeSystem), method.getJitDesc(this, centralType),
+                        target.getJitDesc(this, thisType), method.isConditionalReturn(centralInfo));
+            }
+        }
+
+        for (PropertyInfo property : centralInfo.getProperties().values()) {
+            PropertyConstant id = property.getIdentity();
+            if (!id.isTopLevel() || !property.isVirtual() || property.isFormalType()
+                    || !shouldGenerate(id) || isContainerScoped(property)) {
+                continue;
+            }
+
+            PropertyInfo target = typeInfo.findProperty(id);
+            if (target != null) {
+                String getter = property.ensureGetterJitMethodName(typeSystem);
+                assembleSpecializationRouter(classBuilder, getter, getter,
+                        property.getGetterJitDesc(this, centralType),
+                        target.getGetterJitDesc(this, thisType), false);
+                if (property.isVar() && target.isVar()) {
+                    String setter = property.ensureSetterJitMethodName(typeSystem);
+                    assembleSpecializationRouter(classBuilder, setter, setter,
+                            property.getSetterJitDesc(this, centralType),
+                            target.getSetterJitDesc(this, thisType), false);
+                }
+            }
+        }
+    }
+
+    private void assembleSpecializationRouter(ClassBuilder builder, String name, String targetName,
+                                              JitMethodDesc source, JitMethodDesc target, boolean conditional) {
+        if (!source.standardMD.equals(target.standardMD)) {
+            assembleStandardCap(builder, name, targetName, source, target);
+        }
+        if (source.isOptimized && target.isOptimized
+                && !source.optimizedMD.equals(target.optimizedMD)) {
+            assembleOptimizedCap(builder, name + OPT, targetName + OPT, source, target, conditional);
+        }
+    }
+
+    /**
      * Assemble the method(s) for the "Impl" shape of the specified Ecstasy method.
      */
     protected void assembleMethod(ClassBuilder classBuilder, MethodInfo method) {
+        if (isCentralClass() && method.isConstructorOnly()) {
+            return;
+        }
+
         if (method.isCapped()) {
             MethodInfo targetMethod = typeInfo.getNarrowingMethod(method);
             assert targetMethod != null;
@@ -2471,7 +2745,7 @@ public class CommonBuilder
                 assembleMethod(classBuilder, method, jitName, jmDesc);
             }
 
-            if (!typeInfo.isAbstract() && method.isConstructorOnly() ||
+            if (!typeInfo.isAbstract() && !isCentralClass() && method.isConstructorOnly() ||
                     isInterface() && method.isVirtualConstructor()) {
                 String        newName = jitName.replace("construct", typeInfo.isSingleton() ? INIT : NEW);
                 JitMethodDesc newDesc = Builder.convertConstructToNew(
@@ -3726,9 +4000,7 @@ public class CommonBuilder
         TypeConstant      typeStringable  = pool.typeStringable();
         SignatureConstant sigEstStringLen = pool.sigEstimateStrLen();
         SignatureConstant sigToString     = pool.sigToString();
-        MethodTypeDesc    mdEstStringLen  = MD_xvmLong;
         MethodTypeDesc    mdToString      = mdx(CD_String);
-        MethodTypeDesc    mdStringSize    = MD_xvmLong;
         int               thisSlot        = 0;
         int               resultSlot      = 2;
 
@@ -3791,7 +4063,7 @@ public class CommonBuilder
                 loadConstPropertyValue(code, type, propId, propType, isNullable, thisSlot);
                 loadCtx(code);
                 invokeConstPropertyMethod(code, propType, cdProp, sigEstStringLen,
-                        "estimateStringLength$p", mdEstStringLen);
+                        "estimateStringLength$p", MD_xvmLong);
             } else {
                 // use propValue.toString(Ctx) as the value to add the string size
                 loadConstPropertyValue(code, type, propId, propType, isNullable, thisSlot);
@@ -3799,7 +4071,7 @@ public class CommonBuilder
                 invokeConstPropertyMethod(code, propType, cdProp, sigToString,
                         "toString", mdToString);
                 loadCtx(code);
-                code.invokevirtual(CD_String, "size$get$p", mdStringSize);
+                code.invokevirtual(CD_String, "size$get$p", MD_xvmLong);
             }
             // string size is on the stack, add to the result
             code.lload(resultSlot)
@@ -3858,7 +4130,6 @@ public class CommonBuilder
         SignatureConstant sigToString    = pool.sigToString();
         MethodTypeDesc    mdAppendTo     = mdx(CD_AppenderChar, CD_AppenderChar);
         MethodTypeDesc    mdAdd          = mdx(CD_AppenderChar, CD_int);
-        MethodTypeDesc    mdToString     = mdx(CD_String);
         int               thisSlot       = 0;
         int               appenderSlot   = 2;
 
@@ -3947,7 +4218,7 @@ public class CommonBuilder
                 loadConstPropertyValue(code, type, propId, propType, isNullable, thisSlot);
                 loadCtx(code);
                 invokeConstPropertyMethod(code, propType, cdProp, sigToString,
-                        "toString", mdToString);
+                        "toString", mdx(CD_String));
                 loadCtx(code);
                 code.aload(appenderSlot)
                     .invokevirtual(CD_String, "appendTo", mdAppendTo)

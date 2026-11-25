@@ -281,18 +281,22 @@ public class NativeTypeSystem
                 // "no-modification" classes that we use "as is" (they must not be augmented)
                 return ClassFile.of().transformClass(info.model, ClassTransform.ACCEPT_ALL);
             }
-            TypeConstant type = computeType(moduleLoader, className);
-            return augmentNativeClass(info.model, className, type);
+            return augmentNativeClass(info.model, className, computeType(moduleLoader.module, name));
         }
 
         // there is no native class, but there must be a corresponding Ecstasy component
         return super.genClass(moduleLoader, name);
     }
 
-    private TypeConstant computeType(ModuleLoader moduleLoader, String className) {
-        String         path       = className.substring(moduleLoader.prefix.length()).replace('$', '.');
+    /**
+     * Compute the Ecstasy type for the specified simple name.
+     *
+     * @param name  the suffix of the Java class name to create (sans the module prefix)
+     */
+    TypeConstant computeType(ModuleStructure module, String name) {
+        String         path       = name.replace('$', '.');
         TypeConstant[] params     = null;
-        int            paramStart = path.indexOf(L_ANGLE) ;     // looks like: '<'
+        int            paramStart = path.indexOf(L_ANGLE); // looks like: '<'
         if (paramStart > 0) {
             // assumes only a single type parameter for augmented native types
             int paramEnd = path.length() - 1;
@@ -311,9 +315,9 @@ public class NativeTypeSystem
             path   = path.substring(0, paramStart);
         }
 
-        ClassStructure struct = (ClassStructure) moduleLoader.module.getChildByPath(path);
+        ClassStructure struct = (ClassStructure) module.getChildByPath(path);
         if (struct == null) {
-            throw new RuntimeException("Missing Ecstasy core type: " + moduleLoader.prefix + name);
+            throw new RuntimeException("Missing Ecstasy core type: " + name);
         }
         TypeConstant type = struct.getFormalType();
         if (params != null) {

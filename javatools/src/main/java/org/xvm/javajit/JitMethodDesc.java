@@ -543,12 +543,20 @@ public class JitMethodDesc {
 
         if (isConstructor) {
             ClassDesc targetCd;
-            if (builder == null) {
+            // a derived virtual child uses its JCC as the constructor receiver type
+            // e.g. D.C0's constructor accepts D.C1 because D.C1 implements D.iC0
+            if (!targetType.isAnnotated() && !targetType.isJitDerivedVirtualChild() &&
+                    targetType.jitUsesCenterColumn(typeSystem)) {
+                // the constructor's implicit receiver is typed as the implementation it
+                // initializes; for example, Bag<String> uses the generalized Bag<Object>, but the
+                // "central" Bag class for ordinary calls
+                targetCd = targetType.getJitImplDesc(typeSystem);
+            } else if (builder == null) {
                 targetCd = targetType.isAnnotated()
                         ? targetType.getJitICDesc(typeSystem)
                         : targetType.getJitCCDesc(typeSystem);
-            }
-            else {
+            } else {
+                // TODO: remove after ArrayBuilder removes the override
                 targetCd = targetType.isAnnotated()
                         ? builder.getICDesc(targetType)
                         : builder.getCCDesc(targetType);
