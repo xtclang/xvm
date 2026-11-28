@@ -200,18 +200,18 @@ export function breakpoints(): string[] {
 }
 
 /** Waits until the debug session stops, at [line] of the file named [file] when given; answers where it stopped. */
-export async function stoppedAt(tour: Tour, file?: string, line?: number, timeoutMs = HANG_MS) {
+export async function stoppedAt(tour: Tour, file?: string, line?: number) {
     await tour.until(`The program stops${file ? ` at ${file}:${line}` : ''}`, () => tour.pausedAt(file, line),
-        () => tour.stopped() ?? `running; ${tour.dapOutput().slice(-300)}`, timeoutMs);
+        () => tour.stopped() ?? `running; ${tour.dapOutput().slice(-300)}`);
     return tour.stopped()!;
 }
 
 /** Waits until the debug session has left its stop, by its position: a step, a run to a line, or a continue. */
-export async function movedFrom(tour: Tour, from: { file?: string; line?: number }, timeoutMs = HANG_MS) {
+export async function movedFrom(tour: Tour, from: { file?: string; line?: number }) {
     await tour.until('The program moves on and stops again', () => {
         const stop = tour.stopped();
         return !!stop && stop.frames.length > 0 && (stop.file !== from.file || stop.line !== from.line);
-    }, () => tour.stopped(), timeoutMs);
+    }, () => tour.stopped());
     return tour.stopped()!;
 }
 
@@ -219,7 +219,8 @@ export async function movedFrom(tour: Tour, from: { file?: string; line?: number
 export async function debugConsole(tour: Tour, text: string): Promise<void> {
     await command('workbench.debug.action.focusRepl');
     // the page's script, as the extension host has no DOM types
-    await tour.until('The Debug Console takes the keyboard', async () => await tour.ui.page.evaluate("!!document.activeElement?.closest('.repl')") === true);
+    await tour.until('The Debug Console takes the keyboard', async () => await tour.ui.page.evaluate("!!document.activeElement?.closest('.repl')") === true,
+        undefined, { server: false });
     await tour.ui.type(text);
     await tour.ui.press('Enter');
 }

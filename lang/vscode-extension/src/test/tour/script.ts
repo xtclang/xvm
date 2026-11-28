@@ -283,12 +283,13 @@ async function start(tour: Tour, coverage: Coverage): Promise<void> {
  */
 async function reveal(tour: Tour, uri: vscode.Uri): Promise<void> {
     const name = path.basename(uri.fsPath);
+    // the Explorer's own, which no work of the server's shows
     await tour.until(`The Explorer shows ${name}`,
-        () => Promise.resolve(command('revealInExplorer', uri)).then(() => true, () => false));
+        () => Promise.resolve(command('revealInExplorer', uri)).then(() => true, () => false), undefined, { server: false });
     // the Explorer's commands, such as Rename, Cut and New File, act on its selected row, which the reveal selects
     await tour.until(`The Explorer selects ${name}`, async () =>
         (await tour.ui.page.locator('.explorer-folders-view .monaco-list-row.selected').allInnerTexts().catch(() => [] as string[]))
-            .some(each => each.trim() === name));
+            .some(each => each.trim() === name), undefined, { server: false });
 }
 
 /**
@@ -320,7 +321,7 @@ async function renameInExplorer(tour: Tour, uri: vscode.Uri): Promise<void> {
             .finally(() => { renaming = undefined; });
         return false;
     }, async () => `the focused rows: ${(await focusedRows()).join(', ') || 'none'}; the tree has the keyboard: ${await tour.ui.focusedIn(tree)}; `
-        + `a box shows: ${await box.isVisible()}`);
+        + `a box shows: ${await box.isVisible()}`, { server: false });
 }
 
 /** Fails unless [document], which the active editor shows, refuses a key typed into it, as VS Code says of a read-only editor. */
@@ -1454,7 +1455,7 @@ async function refactoring(tour: Tour): Promise<void> {
             await command('workbench.view.explorer');
             await reveal(tour, vscode.Uri.file(tour.source('Card.x')));
             await launch('explorer.newFolder');
-            await tour.until('The folder name box', () => tour.ui.showing('css:.explorer-folders-view .monaco-inputbox input'));
+            await tour.until('The folder name box', () => tour.ui.showing('css:.explorer-folders-view .monaco-inputbox input'), undefined, { server: false });
             await tour.ui.type('cards');
             await tour.ui.press('Enter');
             await tour.until('The cards folder', () => fs.stat(tour.source('cards')).then(() => true, () => false));
@@ -1607,14 +1608,15 @@ async function projectCompiles(tour: Tour): Promise<void> {
  */
 async function renameBox(tour: Tour): Promise<void> {
     await tour.until('The rename box', () => tour.ui.showing('css:.rename-box'));
-    await tour.until('The rename box takes the keyboard', () => tour.ui.focusedIn(tour.ui.page.locator('.rename-box input')));
+    // the box the server's answer opened, whose taking the keyboard is the window's
+    await tour.until('The rename box takes the keyboard', () => tour.ui.focusedIn(tour.ui.page.locator('.rename-box input')), undefined, { server: false });
 }
 
 async function createAndDelete(tour: Tour, joker: string): Promise<void> {
     await command('workbench.view.explorer');
     await reveal(tour, vscode.Uri.file(tour.source('Card.x')));
     await launch('explorer.newFile');
-    await tour.until('The file name box', () => tour.ui.showing('css:.explorer-folders-view .monaco-inputbox input'));
+    await tour.until('The file name box', () => tour.ui.showing('css:.explorer-folders-view .monaco-inputbox input'), undefined, { server: false });
     await tour.ui.type('Joker.x');
     await tour.ui.press('Enter');
     await editing(tour, 'Joker.x');
@@ -1636,7 +1638,7 @@ async function createAndDelete(tour: Tour, joker: string): Promise<void> {
     // deleting asks first, in VS Code's own dialog
     const confirm = tour.ui.page.locator('.monaco-dialog-box .monaco-button').filter({ hasText: /Delete/ }).first();
     const deleted = () => fs.stat(joker).then(() => false, () => true);
-    await tour.until('The delete asks or is done', async () => await confirm.count() > 0 || await deleted());
+    await tour.until('The delete asks or is done', async () => await confirm.count() > 0 || await deleted(), undefined, { server: false });
     if (await confirm.count() > 0) await tour.ui.click(confirm);
     await tour.until('Joker.x is deleted', deleted);
     if (failure) throw failure;
@@ -1665,7 +1667,7 @@ async function commands(tour: Tour): Promise<void> {
     await tour.verify("Hide the server's log", 'xtc.hideServerOutput', async () => {
         await tour.ui.press('Control+Alt+KeyX', 'KeyL');
         await tour.until('The log hides', async () => !(await tour.ui.showing('panel')) || !(await tour.ui.text('panel')).includes('Starting Ecstasy Language Server'),
-            () => tour.ui.text('panel'));
+            () => tour.ui.text('panel'), { server: false });
     });
     await tour.shot({
         title: 'The effective configuration',
@@ -1986,7 +1988,7 @@ async function building(tour: Tour): Promise<void> {
         await tour.until('The menu has the Ecstasy commands', async () => {
             const menu = await tour.ui.text('menu');
             return menu.includes('Ecstasy: Run Module') && menu.includes('Ecstasy: Build');
-        }, () => tour.ui.text('menu'));
+        }, () => tour.ui.text('menu'), { server: false });
         await tour.ui.press('Escape');
     });
     await tour.verify('A task with arguments', 'taskDefinitions', () => playWithArguments(tour, 'embedded'));
@@ -2195,7 +2197,7 @@ async function debugging(tour: Tour): Promise<void> {
             await open(deck, 'addCard(new Card(suit, rank));');
             await tour.ui.focusEditor();
             await command('editor.debug.action.conditionalBreakpoint');
-            await tour.until('The breakpoint widget', () => tour.ui.showing('css:.breakpoint-widget'));
+            await tour.until('The breakpoint widget', () => tour.ui.showing('css:.breakpoint-widget'), undefined, { server: false });
             await typeIn(tour, tour.ui.page.locator('.breakpoint-widget'), 'rank == Rank.Queen && suit == Suit.Spades', 'The breakpoint widget');
         },
         check: async () => {
@@ -2312,7 +2314,7 @@ async function debugging(tour: Tour): Promise<void> {
             await tour.ui.menu('Set Value');
             // the value's box, in its row: until it has the keyboard, keys would go to the editor
             const box = tour.ui.locator('view:Variables')!.locator('.monaco-inputbox');
-            await tour.until('The value box takes the keyboard', () => tour.ui.focusedIn(box));
+            await tour.until('The value box takes the keyboard', () => tour.ui.focusedIn(box), undefined, { server: false });
             await tour.ui.press('Control+a');
             await tour.ui.type('6');
             await tour.ui.press('Enter');
@@ -2799,6 +2801,13 @@ async function debugging(tour: Tour): Promise<void> {
             await stoppedAt(tour, 'Eights.x', dealt);
             vscode.debug.removeBreakpoints(vscode.debug.breakpoints);
             await breakpoint(eights, separator);
+            // the breakpoint as the editor draws it on its line, verified, as a user sees it before typing: the editor
+            // moves it with the text only once it has drawn it, and that move is all the extension API has of its line,
+            // which the adapter's breakpoint event changes for the session only (UP95; run-sJx0EW typed before, and it
+            // stayed put). Not another line's glyph, as the stop's at the deal, which shows its breakpoint too
+            const drawn = async () => (await tour.ui.glyphs()).some(glyph => glyph.line === separator
+                && glyph.classes.split(/\s+/).includes('codicon-debug-breakpoint') && !glyph.classes.includes('stackframe'));
+            await tour.until(`The editor draws the breakpoint at line ${separator}`, drawn, async () => JSON.stringify(await tour.ui.glyphs()));
             // a line typed at the end of the line above, which the running program was not built with
             await open(eights);
             await replace('    void displayState() {\n        @Inject Console console;',

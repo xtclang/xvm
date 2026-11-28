@@ -106,7 +106,7 @@ suite('Playbook timeout isolation', () => {
             () => {
                 if (++looks === 5) answer('answered');
                 return [];
-            }, () => undefined, 1), 'answered');
+            }, () => undefined, { answerMs: 1 }), 'answered');
         assert.ok(looks >= 5, `${looks} looks`);
         // a read slower than a look, whose answers, each late, never do: they count toward the verdict, as quick ones do
         let reads = 0;
@@ -119,11 +119,11 @@ suite('Playbook timeout isolation', () => {
             late?.('not yet');
             late = undefined;
             return [];
-        }, () => undefined, 1), error => error instanceof PlaybookFinal && error.message.includes('not yet'));
+        }, () => undefined, { answerMs: 1 }), error => error instanceof PlaybookFinal && error.message.includes('not yet'));
         assert.ok(reads >= 3, `${reads} reads`);
         const refusal = new Error('Unsupported operation');
-        await assert.rejects(waitOn(async () => { throw refusal; }, Boolean, 'Refusal', () => ['an edit'], () => undefined, 1), error => error === refusal);
-        await assert.rejects(waitOn(async () => 'still visible', value => value === 'gone', 'Hide hints', () => [], () => undefined, 1),
+        await assert.rejects(waitOn(async () => { throw refusal; }, Boolean, 'Refusal', () => ['an edit'], () => undefined, { answerMs: 1 }), error => error === refusal);
+        await assert.rejects(waitOn(async () => 'still visible', value => value === 'gone', 'Hide hints', () => [], () => undefined, { answerMs: 1 }),
             error => error instanceof PlaybookFinal && error.message.includes('still visible'));
     });
 
