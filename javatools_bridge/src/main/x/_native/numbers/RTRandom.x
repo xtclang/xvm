@@ -1,6 +1,5 @@
 /**
- * Random number generator. Injected with an optional (Int | IntLiteral) seed value to produce
- * a "repetitive" pseudo-random values.
+ * Native implementation of the injectable [Random] service.
  */
 service RTRandom
         implements Random {

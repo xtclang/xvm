@@ -7,6 +7,7 @@ package bitArrayTests {
         shouldCreateArrayInitializedWithValue();
         shouldCreateConstantArray();
         shouldCreateRandomArray();
+        shouldValidateRandomOptions();
         shouldBeEmpty();
         shouldAddElement();
         shouldAddElementUsingOperator();
@@ -56,6 +57,19 @@ package bitArrayTests {
             for (Int i : 0..<size) {
                 assert bits[i] == expected[i];
             }
+        }
+    }
+
+    void shouldValidateRandomOptions() {
+        @Inject(opts="secure") Random rnd;
+        assert rnd.bits(13).size == 13;
+
+        try {
+            @Inject("rnd", opts="fast") Random invalid;
+            invalid.bits(13);
+            assert as "expected IllegalArgument for opts=\"fast\"";
+        } catch (IllegalArgument e) {
+            assert String text ?= e.text, text.indexOf("fast");
         }
     }
 
