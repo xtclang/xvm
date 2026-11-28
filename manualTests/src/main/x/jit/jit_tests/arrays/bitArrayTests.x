@@ -61,6 +61,10 @@ package bitArrayTests {
     }
 
     void shouldValidateRandomOptions() {
+        @Inject("rnd", opts=-5)     Random fromLiteral;
+        @Inject("rnd", opts=Int:-5) Random fromInt64;
+        assert fromLiteral.int64() == fromInt64.int64();
+
         @Inject(opts="secure") Random rnd;
         assert rnd.bits(13).size == 13;
 

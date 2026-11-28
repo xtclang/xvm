@@ -224,7 +224,7 @@ public class RTRandom extends nService {
 
         long lSeed = switch (opts) {
             case Int64      int64 -> int64.$value;
-            case IntLiteral lit   -> lit.magnitude.toInt64$p(null, false, false);
+            case IntLiteral lit   -> lit.toIntN(ctx).toInt64$p(ctx, false, false);
             case null, default    -> 0;
         };
 
