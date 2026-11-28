@@ -8,13 +8,21 @@ import java.io.File;
 import java.io.FileFilter;
 import java.io.IOException;
 
+import java.nio.charset.StandardCharsets;
+
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 
+import java.nio.file.attribute.PosixFilePermissions;
+
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -50,10 +58,24 @@ public class DirRepository
      * @param fReadOnly  true to make the repository "read-only"
      */
     public DirRepository(File dir, boolean fReadOnly) {
+        this(dir, fReadOnly, USER_CACHE_DIR, TEMP_DIR);
+    }
+
+    /**
+     * Construct a File System ModuleRepository with the given persistent cache directory.
+     *
+     * @param dir        the directory that contains the repository contents
+     * @param fReadOnly  true to make the repository "read-only"
+     * @param dirCache   the directory for the persistent cache, or null for none
+     * @param dirTemp    the real path of a directory whose repositories are not cached, or null
+     */
+    DirRepository(File dir, boolean fReadOnly, Path dirCache, Path dirTemp) {
         assert dir != null && dir.isDirectory();
 
-        m_dir = dir;
-        m_fRO = fReadOnly;
+        m_dir      = dir;
+        m_fRO      = fReadOnly;
+        m_dirCache = dirCache;
+        m_dirTemp  = dirTemp;
     }
 
     // ----- accessors -----------------------------------------------------------------------------
@@ -253,7 +275,7 @@ public class DirRepository
                 }
             }
             return in.read() < 0 ? modulesByFile : null;
-        } catch (IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException _) {
             // a persistent cache is only a performance aid
             return null;
         }
@@ -272,7 +294,12 @@ public class DirRepository
         Path pathTemp  = null;
         try {
             Path pathDir = pathCache.getParent();
-            Files.createDirectories(pathDir);
+            if (pathDir.getFileSystem().supportedFileAttributeViews().contains("posix")) {
+                Files.createDirectories(pathDir, PosixFilePermissions.asFileAttribute(
+                        PosixFilePermissions.fromString("rwx------")));
+            } else {
+                Files.createDirectories(pathDir);
+            }
             pathTemp = Files.createTempFile(pathDir, fileCache.getName(), ".tmp");
 
             try (DataOutputStream out = new DataOutputStream(
@@ -296,11 +323,11 @@ public class DirRepository
             try {
                 Files.move(pathTemp, pathCache,
                         StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-            } catch (AtomicMoveNotSupportedException e) {
+            } catch (AtomicMoveNotSupportedException _) {
                 Files.move(pathTemp, pathCache, StandardCopyOption.REPLACE_EXISTING);
             }
             pathTemp = null;
-        } catch (IOException | RuntimeException ignore) {
+        } catch (IOException | RuntimeException _) {
             // a persistent cache is only a performance aid
         } finally {
             if (pathTemp != null) {
@@ -318,19 +345,57 @@ public class DirRepository
     }
 
     /**
-     * @return the persistent cache file for this repository, or null if it cannot be determined
+     * @return the persistent cache file for this repository, or null if it cannot be determined or
+     *         the repository is in the temporary directory
      */
     private File getCacheFile() {
-        String tempDir = System.getProperty("java.io.tmpdir");
-        if (tempDir == null) {
+        if (m_dirCache == null) {
             return null;
         }
 
         try {
             String path = m_dir.getCanonicalPath();
-            String key  = Integer.toUnsignedString(path.hashCode(), 16);
-            return new File(new File(tempDir, CACHE_DIRECTORY), key + CACHE_SUFFIX);
-        } catch (IOException | RuntimeException e) {
+            if (m_dirTemp != null && Path.of(path).startsWith(m_dirTemp)) {
+                // a throwaway repository, such as a test's
+                return null;
+            }
+
+            byte[] hash = MessageDigest.getInstance("SHA-256")
+                    .digest(path.getBytes(StandardCharsets.UTF_8));
+            return m_dirCache.resolve(HexFormat.of().formatHex(hash) + CACHE_SUFFIX).toFile();
+        } catch (IOException | NoSuchAlgorithmException | RuntimeException _) {
+            return null;
+        }
+    }
+
+    /**
+     * @param sOS    the operating system name
+     * @param env    the environment variables
+     * @param sHome  the user's home directory, or null
+     *
+     * @return the user's directory for this cache, or null if there is no usable one
+     */
+    static Path getUserCacheDir(String sOS, Map<String, String> env, String sHome) {
+        try {
+            Optional<Path> home = absolute(sHome);
+            Optional<Path> base = sOS.startsWith("Windows") ? absolute(env.get("LOCALAPPDATA"))
+                    : sOS.startsWith("Mac") ? home.map(dir -> dir.resolve("Library/Caches"))
+                    : absolute(env.get("XDG_CACHE_HOME"))
+                            .or(() -> home.map(dir -> dir.resolve(".cache")));
+            return base.map(dir -> dir.resolve("xtclang").resolve("dir-repository")).orElse(null);
+        } catch (RuntimeException _) {
+            return null;
+        }
+    }
+
+    private static Optional<Path> absolute(String sPath) {
+        return Optional.ofNullable(sPath).map(File::new).filter(File::isAbsolute).map(File::toPath);
+    }
+
+    private static Path getTempDir() {
+        try {
+            return Path.of(System.getProperty("java.io.tmpdir")).toRealPath();
+        } catch (IOException | RuntimeException _) {
             return null;
         }
     }
@@ -437,13 +502,17 @@ public class DirRepository
     private static final int    CACHE_VERSION         = 1;
     private static final int    MIN_CACHE_HEADER_SIZE = Integer.BYTES * 3 + Short.BYTES;
     private static final int    MIN_CACHE_ENTRY_SIZE  = Long.BYTES * 2 + Short.BYTES + Byte.BYTES;
-    private static final String CACHE_DIRECTORY       = "xvm-dir-repository";
     private static final String CACHE_SUFFIX          = ".cache";
+    private static final Path   USER_CACHE_DIR        = getUserCacheDir(
+            System.getProperty("os.name", ""), System.getenv(), System.getProperty("user.home"));
+    private static final Path   TEMP_DIR              = getTempDir();
 
     // ----- fields --------------------------------------------------------------------------------
 
     private final File    m_dir;
     private final boolean m_fRO;
+    private final Path    m_dirCache;
+    private final Path    m_dirTemp;
 
     private       Map<File  , ModuleInfo> modulesByFile = new HashMap<>();
     private final Map<String, ModuleInfo> modulesByName = new TreeMap<>();
