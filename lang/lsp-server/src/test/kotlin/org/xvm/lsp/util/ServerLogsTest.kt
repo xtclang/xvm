@@ -204,20 +204,7 @@ class ServerLogsTest {
     private inner class Owner(
         mode: String,
     ) : AutoCloseable {
-        val process: Process =
-            ProcessBuilder(
-                ProcessHandle
-                    .current()
-                    .info()
-                    .command()
-                    .orElseThrow(),
-                "-Dxtc.logs.directory=$root",
-                "-cp",
-                System.getProperty("java.class.path"),
-                SessionOwner::class.java.name,
-                mode,
-            ).redirectError(ProcessBuilder.Redirect.INHERIT)
-                .start()
+        val process: Process = SessionOwner.start(mode, "-Dxtc.logs.directory=$root")
         private val input = process.outputWriter()
         private val output = process.inputReader()
 

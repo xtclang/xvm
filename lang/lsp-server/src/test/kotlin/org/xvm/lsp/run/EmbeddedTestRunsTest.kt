@@ -3,8 +3,10 @@ package org.xvm.lsp.run
 import com.google.gson.Gson
 import com.google.gson.JsonObject
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.eclipse.lsp4j.jsonrpc.json.MessageJsonHandler
 import org.eclipse.lsp4j.services.LanguageClient
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -13,6 +15,7 @@ import org.xvm.lsp.Slow
 import org.xvm.lsp.adapter.CompilerTestSupport
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.adapter.xdk.XdkBuildModel
+import org.xvm.lsp.adapter.xdk.XdkLibraries
 import org.xvm.lsp.adapter.xdk.XdkRunSettings
 import org.xvm.lsp.adapter.xdk.XdkSourceModule
 import org.xvm.lsp.adapter.xdk.XdkTest
@@ -27,9 +30,14 @@ import org.xvm.lsp.protocol.TestSelector
 import org.xvm.lsp.protocol.XtcClientProtocol
 import org.xvm.lsp.server.DebugSessions
 import org.xvm.lsp.server.EmbeddedRuns
+import org.xvm.lsp.util.SessionOwner
+import org.xvm.lsp.util.UserTemporary
 import org.xvm.testing.awaitUntil
 import org.xvm.testing.awaited
+import java.nio.file.FileSystems
+import java.nio.file.Files
 import java.nio.file.Path
+import java.time.Duration
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.LinkedBlockingQueue
 
@@ -292,6 +300,52 @@ class EmbeddedTestRunsTest {
                 assertThat(exit.exitCode).isZero()
                 assertThat(runs.tracked()).isZero()
             }
+        }
+    }
+
+    @Test
+    @Slow
+    fun `a run of tests whose bundled libraries another server keeps past the limit fails with why, and the next one runs`() {
+        assumeTrue("posix" in FileSystems.getDefault().supportedFileAttributeViews(), "POSIX permissions")
+        val mathy = source("Mathy.x", MATHY)
+        val client = RunClient()
+        // the bundled libraries' directory in a temporary root of the test's, by the guard of the bundles' directories,
+        // with a short limit, on the thread it is taken on
+        val temporary = UserTemporary(Files.createDirectories(directory.resolve("temporary")), "tester")
+        val taken = ConcurrentLinkedQueue<String>()
+        val libraries = {
+            taken += Thread.currentThread().name
+            XdkLibraries.bundled(temporary, Duration.ofSeconds(1)).toFile()
+        }
+        // another server holds that guard, and never lets go of it, as a suspended one
+        val file = temporary.root().resolve(".xtc-lsp-xdk-lock")
+        val guard = SessionOwner.guarding(file)
+        try {
+            XdkAdapter().use { adapter ->
+                adapter.initializeWorkspace(listOf(directory.toString()))
+                adapter.replaceSourceModules(listOf(XdkSourceModule("Mathy", mathy)))
+                EmbeddedRuns(adapter, { client }, RunWorkerProcess(limits = LIVELOCK_LIMITS), libraries = libraries).use { runs ->
+                    val adds = listOf(TestSelector("adds", "test"))
+                    assertThatThrownBy { runs.run(RunParams(module = "Mathy", runId = "kept", tests = adds)).awaited() }
+                        .hasStackTraceContaining("The tests did not start: $file stayed locked by another process for more than 1 s")
+                    // no run is held, so none can exit later, and the wait was not the compiler queue's
+                    assertThat(runs.tracked()).isZero()
+                    assertThat(client.exits).isEmpty()
+                    assertThat(taken).containsExactly("xtc-test-libraries")
+                    // and the server goes on: once the other server lets go, the next run runs its test
+                    guard.outputStream.close()
+                    assertThat(guard.awaited()).isTrue()
+                    assertThat(runs.run(RunParams(module = "Mathy", runId = "next", tests = adds)).awaited().runId).isEqualTo("next")
+                    val exit = client.exits.awaited()!!
+                    assertThat(exit.runId).isEqualTo("next")
+                    assertThat(exit.exitCode).describedAs(client.output.toString()).isZero()
+                    assertThat(client.events("next").filter { it.event == TestEvent.STARTED && it.container == false }.map { it.selector })
+                        .containsExactly("adds")
+                }
+            }
+        } finally {
+            guard.outputStream.close()
+            if (!guard.awaited()) guard.destroyForcibly()
         }
     }
 

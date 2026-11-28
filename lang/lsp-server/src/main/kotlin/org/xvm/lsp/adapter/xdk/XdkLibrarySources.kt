@@ -62,7 +62,11 @@ internal object XdkLibrarySources {
     /** The start of the name of each server process's folder of read-only copies, in the temporary directory. */
     private const val FOLDER_PREFIX = "xtc-library-sources-"
 
-    /** The folder of the read-only copies, deleted when this process exits, or by the next server if it is killed. */
+    /**
+     * The folder of the read-only copies, deleted when this process exits, or by the next server if it is killed. Made
+     * with the first copy, which fails where it cannot be, as where another server keeps its kind's guard past the
+     * guard's limit ([ProcessDirectories.create]); the next copy tries again.
+     */
     private val folder = lazy { ProcessDirectories.create(FOLDER_PREFIX) }
 
     /** The path of [folder], which makes it. */

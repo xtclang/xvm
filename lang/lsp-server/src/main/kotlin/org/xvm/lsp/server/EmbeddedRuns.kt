@@ -30,6 +30,7 @@ import org.xvm.lsp.adapter.mapCancellable
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.adapter.xdk.XdkBuildResult
 import org.xvm.lsp.adapter.xdk.XdkBuiltModule
+import org.xvm.lsp.adapter.xdk.XdkLibraries
 import org.xvm.lsp.adapter.xdk.XdkRunSettings
 import org.xvm.lsp.adapter.xdk.XdkSources
 import org.xvm.lsp.adapter.xdk.XdkWorkspaceDiscovery
@@ -89,6 +90,8 @@ internal class EmbeddedRuns(
     private val attachLimit: Duration = AttachedProgram.CONNECT_LIMIT,
     /** What each source module's Gradle project runs it with, by module name, from the build model that the server applied. */
     private val runSettings: () -> Map<String, XdkRunSettings> = { emptyMap() },
+    /** The bundled libraries' directory, which a run of tests takes, [XdkLibraries.directory] unless a test replaces it. */
+    private val libraries: () -> File = { XdkLibraries.directory },
     /** The workspace's folders, where the debugger finds the sources of a module that no source graph names. */
     private val folders: () -> List<File> = { emptyList() },
 ) : Closeable {
@@ -223,7 +226,9 @@ internal class EmbeddedRuns(
                         start(runId, params, result, target.name, setup, events)
                         CompletableFuture.completedFuture(RunResponse(runId, build))
                     } else {
-                        startTests(runId, params, tests, result, target, setup, events).thenApply { RunResponse(runId, build) }
+                        bundledLibraries(runId, result)
+                            .thenCompose { bundled -> startTests(runId, params, tests, result, target, bundled, setup, events) }
+                            .thenApply { RunResponse(runId, build) }
                     }
                 }
             }.whenComplete { _, failure -> if (failure != null) synchronized(inputLock) { waiting.remove(runId) } }
@@ -405,6 +410,7 @@ internal class EmbeddedRuns(
         tests: List<TestSelector>,
         result: XdkBuildResult,
         target: XdkBuiltModule,
+        bundled: File,
         setup: DebugSetup?,
         events: ProgramEvents,
     ): CompletableFuture<Unit> {
@@ -421,6 +427,7 @@ internal class EmbeddedRuns(
         val command =
             TestProcess.command(
                 artifact,
+                bundled,
                 result.modulePath,
                 tests,
                 File(File(result.workingDirectory), XUNIT_OUTPUT).path,
@@ -501,6 +508,25 @@ internal class EmbeddedRuns(
                     .whenComplete { _, failure -> if (failure != null && attached.remove(runId) != null) program.close() }
             }.whenComplete { _, failure -> if (failure != null) testRuns.remove(runId)?.stop() }
     }
+
+    /**
+     * The bundled libraries' directory for the run of tests [runId], taken on a thread of its own ([preparing]): another
+     * server can keep it from this one, as a suspended one that holds its guard, for up to the guard's limit, which the
+     * thread that ended the run's build, the compiler queue's, or the one that took a debug session's configuration
+     * would wait out with it. Past the limit, the run's launch fails with why, and the server goes on.
+     */
+    private fun bundledLibraries(
+        runId: String,
+        result: XdkBuildResult,
+    ): CompletableFuture<File> =
+        CompletableFuture.supplyAsync({
+            try {
+                libraries()
+            } catch (failure: IOException) {
+                logger.warn("tests not started: run={} build={}: {}", runId, result.id, failure.message)
+                throw IOException("The tests did not start: ${failure.message}", failure)
+            }
+        }, preparing)
 
     /** Why the test process [process] never connected to the debugger: it was stopped, or it ended first. */
     private fun testsNeverConnected(
@@ -1040,6 +1066,9 @@ internal class EmbeddedRuns(
 
         /** Where attaching waits for the program to answer: a thread of its own for each. */
         private val attaching = Executor { Thread.ofVirtual().name("xtc-attach").start(it) }
+
+        /** Where a run of tests takes the bundled libraries' directory ([bundledLibraries]): a thread of its own for each. */
+        private val preparing = Executor { Thread.ofVirtual().name("xtc-test-libraries").start(it) }
 
         /** The exit of a run stopped while its module was still building. */
         const val STOPPED_BEFORE_START = "Stopped before the program started."

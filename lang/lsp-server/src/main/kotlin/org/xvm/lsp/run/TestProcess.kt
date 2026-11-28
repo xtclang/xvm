@@ -1,6 +1,5 @@
 package org.xvm.lsp.run
 
-import org.xvm.lsp.adapter.xdk.XdkLibraries
 import org.xvm.lsp.adapter.xdk.XdkTest
 import org.xvm.lsp.protocol.TestEvent
 import org.xvm.lsp.protocol.TestSelector
@@ -50,13 +49,14 @@ internal class TestProcess private constructor(
 
         /**
          * The `xtc test` command for the tests that [tests] select of the module [artifact], all of them when it is
-         * empty: it runs from this server's own class path, with the bundled XDK's libraries and [modulePath], and
-         * xunit writes to [outputDirectory]. With [debug], the launcher's `--debug` options, it runs under the
-         * debugger. Its JVM has the options [jvmOptions], which [JvmOptions] has checked, after the server's own
-         * `-Dfile.encoding`, which one of theirs replaces, as the JVM takes the last.
+         * empty: it runs from this server's own class path, with the bundled XDK's libraries, the directory
+         * [libraries], and [modulePath], and xunit writes to [outputDirectory]. With [debug], the launcher's `--debug`
+         * options, it runs under the debugger. Its JVM has the options [jvmOptions], which [JvmOptions] has checked,
+         * after the server's own `-Dfile.encoding`, which one of theirs replaces, as the JVM takes the last.
          */
         fun command(
             artifact: String,
+            libraries: File,
             modulePath: List<String>,
             tests: List<TestSelector>,
             outputDirectory: String,
@@ -77,7 +77,7 @@ internal class TestProcess private constructor(
                 add(System.getProperty("java.class.path"))
                 add(Launcher::class.java.name)
                 add("test")
-                (listOf(XdkLibraries.directory.path) + modulePath).forEach {
+                (listOf(libraries.path) + modulePath).forEach {
                     add("-L")
                     add(it)
                 }

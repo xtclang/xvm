@@ -1,8 +1,10 @@
 package org.xvm.lsp.util
 
+import org.slf4j.LoggerFactory
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
+import java.time.Duration
 
 /**
  * Directories in this user's temporary root ([UserTemporary]) that one server process owns, such as its read-only
@@ -10,14 +12,24 @@ import java.nio.file.Path
  * process that is killed cannot delete its own, so making one deletes the others of its kind that no process holds.
  */
 internal object ProcessDirectories {
+    private val logger = LoggerFactory.getLogger(ProcessDirectories::class.java)
+
     /**
      * A new directory whose name starts with [prefix], made under the [SessionLock.guard] of its kind, so that no
      * server sees it before this process holds it; and, under that guard, the others of its kind that no process
-     * holds are deleted ([deleteAbandoned]).
+     * holds are deleted ([deleteAbandoned]). Another server's hold of the guard is waited for at most [limit], and the
+     * log says how long at each notice; past it, this fails with why, an [IOException], as where the root cannot be
+     * written, and so does the use that needed the directory, and each later one at once while that server holds it.
      */
-    fun create(prefix: String): Path {
+    fun create(
+        prefix: String,
+        limit: Duration = SessionLock.LIMIT,
+    ): Path {
         val root = UserTemporary.current.root()
-        return SessionLock.guard(root.resolve(".${prefix}lock")) { guarded ->
+        val waiting = { waited: Duration ->
+            logger.info("waiting {} s for another server to make or delete a directory of the kind {}", waited.toSeconds(), prefix)
+        }
+        return SessionLock.guard(root.resolve(".${prefix}lock"), limit, waiting) { guarded ->
             Files.createTempDirectory(root, prefix).also { directory ->
                 val lock = SessionLock.hold(directory, SessionLock.beside(directory))
                 Runtime.getRuntime().addShutdownHook(

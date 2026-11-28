@@ -5,7 +5,9 @@ import com.google.gson.GsonBuilder
 import org.xvm.lsp.protocol.ServerProperties
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.io.InterruptedIOException
 import java.nio.ByteBuffer
+import java.nio.channels.ClosedByInterruptException
 import java.nio.channels.FileChannel
 import java.nio.channels.FileLock
 import java.nio.channels.OverlappingFileLockException
@@ -15,9 +17,12 @@ import java.nio.file.Path
 import java.nio.file.StandardOpenOption.CREATE
 import java.nio.file.StandardOpenOption.READ
 import java.nio.file.StandardOpenOption.WRITE
+import java.time.Duration
 import java.time.Instant
 import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit.NANOSECONDS
+import java.util.concurrent.locks.ReentrantLock
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlin.jvm.optionals.getOrNull
@@ -70,11 +75,18 @@ internal object SessionLock {
     private val own: MutableSet<Path> = ConcurrentHashMap.newKeySet()
 
     /**
-     * A monitor for each [guard] file, by its absolute path, which this process's threads take before its lock: the OS
+     * A lock for each [guard] file, by its absolute path, which this process's threads take before its OS lock: the OS
      * lock serializes processes, not the threads of one, where a second thread's attempt on the file fails, and closing
      * its channel then releases the first thread's lock.
      */
-    private val guards = ConcurrentHashMap<Path, Any>()
+    private val guards = ConcurrentHashMap<Path, ReentrantLock>()
+
+    /**
+     * The [guard] files, by their absolute paths, that another process held past a wait's limit, as a suspended server
+     * does: a use tries such a guard once, and fails at once while that process still holds it, rather than wait the
+     * limit again, and the first use that takes it forgets it.
+     */
+    private val stuck: MutableSet<Path> = ConcurrentHashMap.newKeySet()
 
     /** [lock] as [own] names it: its real path, which another path to the same file has too, when it exists. */
     private fun path(lock: Path): Path =
@@ -152,31 +164,127 @@ internal object SessionLock {
         }
 
     /**
+     * How long a server waits at a [guard] for another process that holds it: a server holds one for the moments that
+     * it makes or deletes a directory of its kind, so only a holder that stopped, as one suspended in a debugger or by
+     * SIGSTOP, keeps another waiting that long.
+     */
+    val LIMIT: Duration = Duration.ofMinutes(2)
+
+    /** How often a [guard] tries its lock again while another process holds it, and how often it says how long it waited. */
+    private val POLL: Duration = Duration.ofMillis(100)
+    private val NOTICE: Duration = Duration.ofSeconds(10)
+
+    /**
      * Runs [action] holding [file]'s lock, creating the file: the lock that servers make their directories of one kind
      * under, and delete the [unheld] ones, so that no server sees another's directory before that one is held. The
-     * threads of this process take it one at a time, by its monitor in [guards]; [action] is told whether it holds the
-     * lock, which it does not on a file system without locks, where nothing is to be deleted.
+     * threads of this process take it one at a time, by its lock in [guards]; [action] is told whether it holds the
+     * lock, which it does not on a file system without locks, where nothing is to be deleted. The call waits at most
+     * [limit] in all, for this process's other threads and for another process that holds it, rather than forever on
+     * one that never lets go, as a suspended server: the lock is tried again every [POLL], [waiting] hears how long it
+     * has waited at each [notice], and once [limit] has passed this fails with why, an [IOException] that names [file].
+     * A guard that another process held past a wait's limit fails at once while that process still holds it ([stuck]).
+     * An interrupt ends the wait with an [InterruptedIOException], and stays set.
      */
     fun <T> guard(
         file: Path,
+        limit: Duration,
+        waiting: (Duration) -> Unit,
+        notice: Duration = NOTICE,
         action: (guarded: Boolean) -> T,
-    ): T =
-        synchronized(guards.computeIfAbsent(file.toAbsolutePath().normalize()) { Any() }) {
+    ): T {
+        val started = System.nanoTime()
+        val key = file.toAbsolutePath().normalize()
+        val threads = guards.computeIfAbsent(key) { ReentrantLock() }
+        take(threads, file, limit)
+        try {
             val channel =
                 try {
                     FileChannel.open(file, CREATE, WRITE, NOFOLLOW_LINKS)
                 } catch (_: IOException) {
                     null
                 }
-            channel.use {
-                val guarded =
-                    try {
-                        channel?.lock() != null
-                    } catch (_: IOException) {
-                        false
+            return channel.use {
+                var guarded = attempt(channel, file)
+                var noticed = Duration.ZERO
+                while (guarded == null) {
+                    // one that another process held past an earlier wait's limit is not waited for again while it holds it
+                    if (key in stuck) throw IOException(still(file))
+                    val waited = Duration.ofNanos(System.nanoTime() - started)
+                    if (waited - noticed >= notice) {
+                        noticed = waited
+                        waiting(waited)
                     }
+                    if (waited > limit) {
+                        stuck.add(key)
+                        throw IOException(locked(file, limit))
+                    }
+                    interruptible(file) { Thread.sleep(POLL.toMillis()) }
+                    guarded = attempt(channel, file)
+                }
+                stuck.remove(key)
                 action(guarded)
             }
+        } finally {
+            threads.unlock()
+        }
+    }
+
+    /** Takes [threads], [file]'s lock among this process's threads, within [limit], or fails past it, as [guard] does. */
+    private fun take(
+        threads: ReentrantLock,
+        file: Path,
+        limit: Duration,
+    ) {
+        if (!interruptible(file) { threads.tryLock(limit.toNanos(), NANOSECONDS) }) throw IOException(locked(file, limit))
+    }
+
+    /** Why a [guard] of [file] failed at once, as another process still holds it past an earlier wait's limit ([stuck]). */
+    private fun still(file: Path) = "$file is still locked by another process, which held it past the limit of an earlier wait"
+
+    /** Why a [guard] of [file] failed once [limit] passed. */
+    private fun locked(
+        file: Path,
+        limit: Duration,
+    ) = "$file stayed locked by another process for more than ${limit.toSeconds()} s"
+
+    /** [wait]'s value, or, where it is interrupted, an [InterruptedIOException] that names [file], with the interrupt kept set. */
+    private inline fun <T> interruptible(
+        file: Path,
+        wait: () -> T,
+    ): T =
+        try {
+            wait()
+        } catch (interrupted: InterruptedException) {
+            Thread.currentThread().interrupt()
+            throw interruption(file, interrupted)
+        }
+
+    /** The end of a wait for [file]'s lock that an interrupt, [cause], ended. */
+    private fun interruption(
+        file: Path,
+        cause: Exception,
+    ) = InterruptedIOException("Interrupted while waiting for the lock of $file").apply { initCause(cause) }
+
+    /**
+     * Tries the lock of [channel], [file]'s: true once it holds it, false where it cannot be held, as without a lock file
+     * or on a file system without locks, and null while another process holds it. An interrupt, which closes the
+     * channel and stays set, ends the wait, as in [interruptible].
+     */
+    private fun attempt(
+        channel: FileChannel?,
+        file: Path,
+    ): Boolean? =
+        when (channel) {
+            null -> false
+
+            else ->
+                try {
+                    channel.tryLock()?.let { true }
+                } catch (interrupted: ClosedByInterruptException) {
+                    throw interruption(file, interrupted)
+                } catch (_: IOException) {
+                    false
+                }
         }
 
     /**

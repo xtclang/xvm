@@ -19,6 +19,35 @@ import java.nio.file.StandardOpenOption.WRITE
  * holds on until its input ends.
  */
 object SessionOwner {
+    /** A [SessionOwner] in a process of its own, in [mode], whose JVM has the [options], until its input ends. */
+    fun start(
+        mode: String,
+        vararg options: String,
+    ): Process =
+        ProcessBuilder(
+            listOf(
+                ProcessHandle
+                    .current()
+                    .info()
+                    .command()
+                    .orElseThrow(),
+            ) + options + listOf("-cp", System.getProperty("java.class.path"), SessionOwner::class.java.name, mode),
+        ).redirectError(ProcessBuilder.Redirect.INHERIT)
+            .start()
+
+    /**
+     * A [SessionOwner] in a process of its own that holds [file]'s lock, as another server holds the guard of a kind of
+     * directories, until its input ends.
+     */
+    fun guarding(file: Path): Process =
+        start("guard").also { owner ->
+            owner.outputWriter().apply {
+                write("$file\n")
+                flush()
+            }
+            check(owner.inputReader().readLine() == "true") { "The other process does not hold $file" }
+        }
+
     @JvmStatic
     fun main(args: Array<String>) {
         val input = System.`in`.bufferedReader()

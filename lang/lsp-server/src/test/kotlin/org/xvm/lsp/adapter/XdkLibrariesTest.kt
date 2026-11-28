@@ -11,8 +11,11 @@ import org.xvm.lsp.adapter.xdk.XdkDependencies
 import org.xvm.lsp.adapter.xdk.XdkDependency
 import org.xvm.lsp.adapter.xdk.XdkLibraries
 import org.xvm.lsp.adapter.xdk.XdkSourceModule
+import org.xvm.lsp.util.SessionOwner
 import org.xvm.lsp.util.UserTemporary
+import org.xvm.testing.awaited
 import java.io.File
+import java.io.IOException
 import java.net.URI
 import java.nio.file.FileSystems
 import java.nio.file.Files
@@ -20,6 +23,7 @@ import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
 import java.nio.file.attribute.PosixFilePermission
 import java.security.MessageDigest
+import java.time.Duration
 import java.util.HexFormat
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.ZipFile
@@ -186,6 +190,26 @@ class XdkLibrariesTest {
         assertThat(own.parent).isNotEqualTo(written.parent).isEqualTo(temporary.root())
         assertThat(revisions(own)).isEqualTo(bundled)
         assertThat(revisions(written)).describedAs("Another user's directory, which the server leaves as it is").isNotEqualTo(bundled)
+    }
+
+    @Test
+    fun `the bundled libraries' directory fails with why while another server keeps its guard past the limit, then is written`() {
+        assumeTrue("posix" in FileSystems.getDefault().supportedFileAttributeViews(), "POSIX permissions")
+        val temporary = UserTemporary(directory, "tester")
+        val file = temporary.root().resolve(".xtc-lsp-xdk-lock")
+        // another server holds the guard of the bundles' directories, and never lets go of it, as a suspended one
+        val guard = SessionOwner.guarding(file)
+        try {
+            assertThatThrownBy { XdkLibraries.bundled(temporary, Duration.ofSeconds(1)) }
+                .isInstanceOf(IOException::class.java)
+                .hasMessage("$file stayed locked by another process for more than 1 s")
+            guard.outputStream.close()
+            assertThat(guard.awaited()).isTrue()
+            assertThat(revisions(XdkLibraries.bundled(temporary, Duration.ofSeconds(1)))).isEqualTo(bundled)
+        } finally {
+            guard.outputStream.close()
+            if (!guard.awaited()) guard.destroyForcibly()
+        }
     }
 
     /** The SHA-256 of each bundled module's file, as the server's resources have it, by its name. */
