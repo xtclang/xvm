@@ -324,11 +324,12 @@ class XtcLspModelTest {
         }
 
         final var first = run("exportXtcLspModel");
-        // the released XDK's distribution is read, not extracted: what each of its modules and its javatools are
+        // the released XDK's distribution is read, not extracted: what each of its modules and its javatools are, and the
+        // archive they were read from, which a file repository's XDK is in place
         assertTrue(first.getTasks().stream().noneMatch(task -> task.getPath().endsWith("extractXdk")), first.getTasks().toString());
         assertFalse(Files.exists(directory.resolve("released/build/xtc/xdk/lib")));
         final var contents = Map.of("modules", Stream.of("the library", "the turtle").map(XtcLspModelTest::sha256).sorted().toList(),
-            "javatools", XtcLspSourceSetTask.javatoolsRevision(javatools));
+            "javatools", XtcLspSourceSetTask.javatoolsRevision(javatools), "distribution", released.toFile().toURI().toString());
         final var expected = new HashMap<String, Object>(contents);
         expected.putAll(Map.of("version", "9.9.9", "libraries", folder("released/build/xtc/xdk/lib")));
         assertEquals(expected, entry(":released", "main").get("xdk"));

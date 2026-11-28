@@ -509,7 +509,8 @@ A project's XDK is its `xdk` entry, the same in each of its source sets:
   "version": "0.4.4",
   "libraries": "file:/home/me/app/build/xtc/xdk/lib/",
   "modules": ["0f3a…", "…"],
-  "javatools": "9c41…"
+  "javatools": "9c41…",
+  "distribution": "file:/home/me/.gradle/caches/…/xdk-0.4.4.zip"
 }
 ```
 
@@ -522,9 +523,12 @@ and the revision of its `javatools.jar`, the compiler and runtime, as `javatools
 a line `<name>=<SHA-256>` for each file in the jar, in name order, with `build-info.properties`
 taken without its blank lines and its `git.` lines, which name the commit and branch the jar was
 built at and so change with every commit, as javatools' own build leaves them out of its
-classpath's normalization. A language server that compiles and runs modules itself, with the XDK
-it bundles, compares those with its own to tell whether the project builds with the same XDK,
-which a snapshot version alone cannot tell, as every build of it has the same. Where the export
+classpath's normalization; `distribution` is the archive that they were read from, as a file URI.
+A language server that compiles and runs modules itself, with the XDK it bundles, compares those
+with its own to tell whether the project builds with the same XDK, which a snapshot version alone
+cannot tell, as every build of it has the same; one that can build and run with the project's own
+XDK instead takes it from `distribution`, and runs only what holds what `modules` and `javatools`
+say. Where the export
 cannot say what the XDK holds, the entry says why instead of `modules` and `javatools`:
 
 - `project`: the path in the build tree of the project that makes the XDK, for one that a build

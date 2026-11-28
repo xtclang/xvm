@@ -237,8 +237,9 @@ public abstract class XtcLspSourceSetTask extends DefaultTask {
     /**
      * What the XDK distribution among {@code archives} holds: the SHA-256 of each of its module files, in order, as
      * {@code modules}, and the revision of its {@code javatools.jar}, the compiler and runtime, as {@code javatools}
-     * ({@link #javatoolsRevision}); or, as a {@code problem}, why it cannot say, as for an archive that the import could
-     * not fetch.
+     * ({@link #javatoolsRevision}), with the archive itself, as a file URI, as {@code distribution}, where a language
+     * server that builds and runs with the project's own XDK takes that XDK from; or, as a {@code problem}, why it cannot
+     * say, as for an archive that the import could not fetch.
      */
     static Map<String, Object> contents(final Set<File> archives) {
         final var archive = archives.stream().filter(file -> file.getName().endsWith(".zip")).findFirst();
@@ -257,6 +258,7 @@ public abstract class XtcLspSourceSetTask extends DefaultTask {
                 }
             }
             contents.put("modules", modules.stream().sorted().toList());
+            contents.put("distribution", archive.get().toURI().toString());
             return contents;
         } catch (IOException failure) {
             return Map.of("problem", "the import could not read its distribution (" + failure.getMessage() + ')');
