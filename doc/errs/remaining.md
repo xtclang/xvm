@@ -775,6 +775,40 @@ the few worth revisiting are under [beyond the current scope](#beyond-the-curren
   module cache in `<java.io.tmpdir>/xvm-dir-repository/<hash>.cache`, shared the same way (another user's directory
   there can feed a repository a forged module-name index or keep it from writing one); that is javatools, not the
   server, and is not changed here.
+- [x] Found 2026-11-28 on `lagergren/own-xdk-embedded`, in review, not in a failure: `SessionLock.guard`, the lock
+  that servers make and delete their temporary directories of a kind under, waited with `FileChannel.lock()`, which
+  has no limit, so a server that held a kind's guard and was suspended (in a debugger, or by SIGSTOP) while it made or
+  deleted a directory hung every other server that came to that guard, forever: an embedded test run's launch, which
+  takes the bundled libraries' directory (`XdkLibraries.bundled`), and the first library source copy or attached
+  sources read, which make their folders (`ProcessDirectories.create`). Fixed (2026-11-28, `735d608ffa`): a call of the
+  guard waits at most `SessionLock.LIMIT`, 2 minutes, in all, for the process's other threads at the guard (a
+  `ReentrantLock` per file, taken with the time left) and for another process's hold, which it tries every 100 ms;
+  its caller logs how long it has waited every 10 s, and past the limit the guard fails with an `IOException` that
+  names the guard file. A guard that another process held past a wait's limit is remembered: while that process holds
+  it, each later call, and each one that waited beside it for this process's thread, tries it once and fails at once,
+  and the first that takes it forgets it, so that requests that queue on one folder fail together rather than one
+  limit after the other. An interrupt ends a wait with an `InterruptedIOException` naming the file, and stays set. At
+  the limit, a test run's launch fails with "The tests did not start: <file> stayed locked by another process for
+  more than 120 s", with no run left held, and the next launch tries again; it takes the directory on a thread of its
+  own (`xtc-test-libraries`), so neither the compiler queue, whose thread ended the run's build, nor the client's
+  messages wait with it. A library source copy fails with the IOException, and the next one makes the folder again.
+  A library whose attached sources cannot be read, as when their snapshots' folder cannot be made, is taken without
+  them, with a warning in the log, as the sources serve navigation only (`CompilerLibraries`); before, the whole
+  library configuration was refused (initialize failed, or a configuration change kept the previous one). The
+  unbounded guard is gone. Tests, each failing without its part: `ProcessDirectoriesTest` (with a process of its own
+  holding the guard: an interrupt ends a wait with why and stays set; a 1 s wait fails with why, its waits heard, the
+  last past the limit; a wait beside it, with a limit of a day, fails at once once the first has, without a wait of
+  its own; `create` fails at once after it; once the process exits, the guard is taken at once and the directory
+  made), `XdkLibrariesTest` (the same for the bundles' guard), `EmbeddedTestRunsTest` (through the real guard, held
+  by another process: the test run's launch fails with why, on the `xtc-test-libraries` thread, no run stays
+  tracked, and once the process lets go the next run's test passes) and `CompilerLibrariesTest` (an attached source
+  that cannot be read leaves the library without its sources). Container: X344 in IntelliJ
+  (`run-17290758783627409920`) and VS Code (`run-EdJwlC`).
+- [ ] Left by that fix: the waits are bounded only where the file system answers. On a hung NFS mount, where the
+  temporary root's base is `~/.cache` on an NFS home (Linux without `$XDG_RUNTIME_DIR`), `FileChannel.open` and
+  `tryLock` themselves block, with no limit, and so does every other file operation of the server there. A stop
+  during a test run's wait for the bundled libraries' directory takes effect once the wait ends (at most the limit):
+  the run then exits as stopped before its tests started.
 - [x] Found 2026-11-25 in a full run of the plugin's unit tests, not when the class runs alone (8 of 8 passed):
   `XtcCompletionTest`'s "a typed prefix that the server completes with nothing lists the file's words" got ScoreCard,
   Scoreboard and size from the server, which completed the line without the typed "Tal". The test typed as soon as
@@ -1886,6 +1920,32 @@ and for IntelliJ with R7's fourth step (`69c2ff2f8`).
 - [x] Program output and completion events: `output`, then `exited` and `terminated`; a failed build
   reports its diagnostics and fails the launch.
 - [x] `disconnect` and `terminate`: both stop the program, also while it still builds.
+- [x] A Stop while a run's module builds let the build run to its end and only kept the program from starting
+  (`EmbeddedRuns.stop` set the waiting run's `stopped`): a long or hung compile kept the compiler queue, and the run's
+  request, until it ended. Fixed (2026-11-28, `bb5a672a17`, ported from `lagergren/own-xdk-embedded` without its
+  own-XDK toolchain code, which waits for #822): the run's build future is kept with its waiting input
+  (`WaitingInput.build`), and a stop before the program starts cancels it, outside the input lock, and so does a stop
+  that comes before the build was asked for, once it is; the run request then answers with a canceled build and the
+  run's ID, and the run exits as "Stopped before the program started." In process, the cancellation is the compiler
+  queue's: a queued build is removed from the queue, and a running one's compile stops at the compiler's next check
+  for cancellation (`ErrorListener.cancellable` over `result.isCancelled`), between modules and before each module's
+  analysis is cached; a canceled build writes nothing to `build/xtc/embedded` (`XdkBuild.cancelled`), and the cache
+  of compiled modules takes no canceled compile, so the next build compiles the module again. A cancel that comes
+  once the closure has compiled lets `XdkBuild.write` finish, from that whole compile: nothing interrupts it, as
+  `CompletableFuture.cancel` interrupts no thread. IntelliJ held its Stop back until the run request answered, which
+  it does only once the program starts, so a Stop during the build let the compile finish and the program start
+  before it was stopped: `EmbeddedRunProcessHandler` now asks the server to stop at once once the request is sent,
+  and once, and holds a Stop back only while the request is about to go out. VS Code (its run terminal's close, the
+  test explorer) and DAP's terminate asked at once already. Tests: `EmbeddedExecutionTest` "a stop while a run's
+  module compiles cancels the build, whose compile stops and writes nothing, and its request and exit come" (a
+  compile that waits for the cancellation, which a stop that leaves the build running never sends: the request
+  answers with a canceled build, the exit comes, no run stays tracked, no artifact is written, and the next build
+  compiles the module again, not reused) and "a stop that comes before a run's build is asked for cancels the build
+  once it is, and its request and exit come" (an editor compile's debounce holds the adapter's lock, so the run is
+  held but its build not yet asked for when the stop comes); the plugin's `EmbeddedExecutionTest` "stop during the
+  build asks the server at once, once, and the canceled build's exit ends the run". Container: X283 (a run stopped,
+  rerun and the next one run) in IntelliJ (`run-17290758783627409920`) and VS Code (`run-EdJwlC`); no catalog case
+  stops a run while it builds.
 - [x] Advertise only the requests that work: `configurationDone` and `terminate`.
 - [x] The session owns the program it launched: `terminate`, `disconnect`, ending the session and
   the server's shutdown stop it, and its exit ends the session.
