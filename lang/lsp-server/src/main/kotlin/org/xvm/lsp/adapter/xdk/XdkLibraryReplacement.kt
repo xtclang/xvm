@@ -21,8 +21,9 @@ import java.util.concurrent.atomic.AtomicBoolean
  * `-Dxtc.lsp.replaceLibraries=false` keeps every library bundled and leaves such modules out, as a heap too small to
  * compile ecstasy from source does in a workspace that has ecstasy's sources. Embedded builds and runs do not run in a
  * workspace that replaces a library: the server's runtime and libraries are the bundled XDK's, not the workspace's. They
- * do not run for a module that its Gradle build compiles with another XDK either ([XdkBuildModel.Xdk]): the folders of
- * either kind of module build and run with Gradle, and the editors hear which, and why ([XdkProject.gradleOnly]).
+ * do not run for a module that its Gradle build compiles with another XDK either ([XdkBuildModel.Xdk]), unless the
+ * own-XDK mode builds and runs it with that XDK ([XdkToolchain]): the folders of either kind of module build and run with
+ * Gradle, and the editors hear which, and why ([XdkProject.gradleOnly]).
  */
 internal object XdkLibraryReplacement {
     const val PROPERTY = ServerProperties.REPLACE_LIBRARIES

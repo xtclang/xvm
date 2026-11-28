@@ -64,7 +64,9 @@ import java.nio.file.Path
 import java.util.UUID
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CompletionException
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executor
 import java.util.concurrent.Future
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ScheduledThreadPoolExecutor
@@ -176,6 +178,22 @@ class XdkAdapter
                 discovery.get().folders.mapNotNull { folder ->
                     val held = graph.modules.values.filter { XdkLibraryReplacement.folderOf(it, listOf(folder)) != null }
                     graph.noEmbedded(held.map { it.name })?.let { folder.toURI().toString() to it.reason }
+                }
+            }.toMap()
+
+        /**
+         * The workspace folders whose modules build and run with their project's own XDK in the own-XDK mode
+         * ([XdkProject.toolchain]), by file URI, each with that XDK and where the server took it from.
+         */
+        internal fun toolchainFolders(): Map<String, String> =
+            synchronized(lifecycle) {
+                val graph = project
+                discovery.get().folders.mapNotNull { folder ->
+                    val held = graph.modules.values.filter { XdkLibraryReplacement.folderOf(it, listOf(folder)) != null }
+                    graph
+                        .toolchain(held)
+                        ?.takeIf { graph.noEmbedded(held.map { it.name }) == null }
+                        ?.let { folder.toURI().toString() to "${it.described} from ${it.source}" }
                 }
             }.toMap()
 
@@ -494,7 +512,8 @@ class XdkAdapter
          * source modules of the workspace folder [folder] and their dependencies, or every source module without
          * one, into the embedded build directory of the owning workspace folder. Shares the compiler worker with
          * editor analysis, so it never runs concurrently with another compilation. Refused when a module it builds
-         * is built against a replaced library ([XdkLibraryReplacement]) or with another XDK ([XdkProject.gradleOnly]).
+         * is built against a replaced library ([XdkLibraryReplacement]) or with another XDK ([XdkProject.gradleOnly]);
+         * in the own-XDK mode, modules of their project's own XDK build with it, out of process ([toolchainBuild]).
          */
         fun buildAsync(
             target: String?,
@@ -543,6 +562,9 @@ class XdkAdapter
                 // the exact text the editor shows now, saved or not; later edits are not part of this build
                 val snapshot = overlays.toMap()
                 val problem = discovery.get().problem
+                graph.toolchain(order)?.let { toolchain ->
+                    return toolchainBuild(toolchain, scope, order, snapshot, inputs, graph, problem, output)
+                }
                 val result = CompletableFuture<XdkBuildResult>()
                 lateinit var task: CompilerQueueTrace.Work
                 task =
@@ -586,6 +608,101 @@ class XdkAdapter
                 yieldCopyCompiles()
                 result
             }
+
+        /**
+         * Builds [order] with its project's own XDK, [toolchain], out of process ([XdkToolchainCompiler]), into the embedded
+         * build directory of [folder]: its modules' sources, as [snapshot] and the files have them, captured off the
+         * compiler queue, which the build does not take, are compiled by that XDK's compiler in an execution worker
+         * started from it, each module against those before it. Every module of [order] is compiled each time. The
+         * language features keep to the server's own compile with the bundled XDK.
+         */
+        private fun toolchainBuild(
+            toolchain: XdkToolchain,
+            scope: String,
+            order: List<XdkSourceModule>,
+            snapshot: Map<String, String>,
+            inputs: XdkDependencies,
+            graph: XdkProject,
+            problem: String?,
+            folder: File,
+        ): CompletableFuture<XdkBuildResult> {
+            val compiler =
+                toolchainCompiler
+                    ?: return CompletableFuture.failedFuture(
+                        IllegalStateException("The server has no execution worker to build with $toolchain"),
+                    )
+            if (problem != null) {
+                val diagnostic =
+                    Diagnostic(
+                        Location(scope, 0, 0, 0, 0),
+                        Diagnostic.Severity.ERROR,
+                        problem,
+                        Diagnostic.Codes.SOURCE_GRAPH,
+                        Diagnostic.SOURCE,
+                    )
+                return CompletableFuture.completedFuture(XdkBuild.failed(folder, diagnostic))
+            }
+            val binaries =
+                XdkDependencies(
+                    inputs.modules
+                        .filterKeys { it !in graph.modules }
+                        .values
+                        .toList(),
+                )
+            val result = CompletableFuture<XdkBuildResult>()
+            CompletableFuture
+                .supplyAsync({
+                    order.associate { module ->
+                        module.name to XdkSources.capture(module.root, snapshot, module.resourceFiles) { result.isCancelled }
+                    }
+                }, toolchainCaptures)
+                .thenCompose { sources ->
+                    val (lib, dependencies) = XdkToolchainBuild.prepare(binaries, folder)
+                    val modules =
+                        order.map { module ->
+                            ToolchainCompile.Module(
+                                module.name,
+                                module.root,
+                                sources.getValue(module.name).inputs.text,
+                                module.resourceFiles,
+                                module.dependencies,
+                            )
+                        }
+                    val compiling = compiler.compile(toolchain, ToolchainCompile(modules, listOf(dependencies), lib))
+                    // a canceled build, as when VS Code's build terminal closes, cancels its compile
+                    result.whenComplete { _, _ -> if (result.isCancelled) compiling.cancel(true) }
+                    compiling.thenApply { compiled ->
+                        XdkToolchainBuild.result(toolchain, order, sources, compiled, lib, dependencies, folder)
+                    }
+                }.whenComplete { built, failure ->
+                    if (failure != null) {
+                        logger.info("embedded build: scope={} toolchain={} outcome=failed reason={}", scope, toolchain, failure.message)
+                        result.completeExceptionally((failure as? CompletionException)?.cause ?: failure)
+                    } else {
+                        logger.info(
+                            "embedded build: scope={} toolchain={} outcome={} modules={}",
+                            scope,
+                            toolchain,
+                            if (built.succeeded) "succeeded" else "failed",
+                            built.modules.joinToString(",") { it.logged },
+                        )
+                        result.complete(built)
+                    }
+                }
+            return result
+        }
+
+        /** Has [compiler] compile the builds with a project's own XDK ([toolchainBuild]), out of process. */
+        internal fun useToolchainCompiler(compiler: XdkToolchainCompiler) {
+            toolchainCompiler = compiler
+        }
+
+        /** What compiles the builds with a project's own XDK, which the server's execution workers do. */
+        @Volatile
+        private var toolchainCompiler: XdkToolchainCompiler? = null
+
+        /** Where a build with a project's own XDK captures its sources: off the compiler queue, which it does not take. */
+        private val toolchainCaptures = Executor { Thread.ofVirtual().name("xtc-toolchain-capture").start(it) }
 
         /**
          * Compiles [order] from [snapshot] through the same closure compile as editor analysis, so a module

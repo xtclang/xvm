@@ -327,6 +327,87 @@ class XdkBuildModelTest {
     }
 
     @Test
+    fun `in the own-XDK mode a module builds with its project's own XDK where the server can use it, and says why where it cannot`() {
+        val root = directory.toRealPath().toFile()
+        val archive = OwnXdk.distribution(root.resolve("repository/xdk-0.9.0.zip"), OwnXdk.javatools(root.resolve("other/javatools.jar")))
+
+        fun lib(project: String) = root.resolve("$project/build/xtc/xdk/lib")
+        val own = OwnXdk.entry(archive, lib("own"))
+        val gone = OwnXdk.entry(archive, lib("gone"), "0.9.1") + ("distribution" to root.resolve("gone.zip").toURI().toString())
+        val bundled = CompilerTestSupport.xdk(lib("consumer"))
+        val model =
+            model(
+                entry("own", "main", listOf(source("own/App.x", "module App {}"))).with(mapOf("xdk" to own)),
+                entry("gone", "main", listOf(source("gone/Gone.x", "module Gone {}"))).with(mapOf("xdk" to gone)),
+                // one on the bundled XDK that depends on the module of the own XDK, and one on that XDK that does
+                entry(
+                    "consumer",
+                    "main",
+                    listOf(source("consumer/Tool.x", "module Tool { package app import App; }")),
+                    dependencies = listOf("own"),
+                ).with(mapOf("xdk" to bundled)),
+                entry(
+                    "user",
+                    "main",
+                    listOf(source("user/User.x", "module User { package app import App; }")),
+                    dependencies = listOf("own"),
+                ).with(mapOf("xdk" to own)),
+                // a folder of two projects, one on each XDK
+                entry("mixedOwn", "main", listOf(source("mixed/a/Ma.x", "module Ma {}"))).with(mapOf("xdk" to own)),
+                entry("mixedBundled", "main", listOf(source("mixed/b/Mb.x", "module Mb {}"))).with(mapOf("xdk" to bundled)),
+            )
+        // without the mode, as by default, every module of another XDK builds with Gradle, as before
+        val off = model.resolve(own = false)
+        assertThat(off.xdks.values.map { it.toolchain }).containsOnlyNulls()
+        val inputs = model.resolve(own = true)
+        val toolchain = inputs.xdks.getValue("App").toolchain
+        assertThat(toolchain).isNotNull()
+        assertThat(toolchain!!.source).isEqualTo(archive)
+        assertThat(inputs.xdks.getValue("User").toolchain).isEqualTo(toolchain)
+        assertThat(inputs.xdks.getValue("Gone").toolchain).isNull()
+        val against = "the bundled XDK ${XdkLibraries.version}"
+        XdkAdapter().use { adapter ->
+            adapter.initializeWorkspace(listOf("own", "gone", "consumer", "user", "mixed").map { root.resolve(it).path })
+            adapter.replaceBuildInputs(inputs)
+            val gradle = adapter.gradleFolders()
+            assertThat(gradle.keys).containsExactlyInAnyOrder(
+                root.resolve("gone").toURI().toString(),
+                root.resolve("consumer").toURI().toString(),
+                root.resolve("mixed").toURI().toString(),
+            )
+            assertThat(gradle.getValue(root.resolve("gone").toURI().toString()))
+                .startsWith(
+                    "builds with XDK 0.9.1, not $against, and the server cannot build with that XDK: its distribution ${root.resolve(
+                        "gone.zip",
+                    )} cannot be read",
+                )
+            assertThat(gradle.getValue(root.resolve("consumer").toURI().toString()))
+                .isEqualTo("depends on the module App, which builds with XDK 0.9.0, while it builds with $against")
+            assertThat(gradle.getValue(root.resolve("mixed").toURI().toString()))
+                .isEqualTo("holds the module Ma, which builds with XDK 0.9.0, and the module Mb, which builds with $against")
+            val from = "XDK 0.9.0 from $archive"
+            assertThat(adapter.toolchainFolders())
+                .isEqualTo(mapOf(root.resolve("own").toURI().toString() to from, root.resolve("user").toURI().toString() to from))
+            // a refused build says why, and the build of a module on its own XDK goes to the workers that build with it, which
+            // a server without them has not
+            assertThatThrownBy { adapter.buildAsync("Tool", false).get() }
+                .hasMessageContaining(
+                    "The module Tool depends on the module App, which builds with XDK 0.9.0, while it builds with $against",
+                )
+            assertThatThrownBy { adapter.buildAsync("Gone", false).get() }
+                .hasMessageContaining("and the server cannot build with that XDK")
+                .hasMessageNotContaining("only with the bundled XDK")
+            assertThatThrownBy {
+                adapter
+                    .buildAsync(
+                        "User",
+                        false,
+                    ).get()
+            }.hasMessageContaining("no execution worker to build with XDK 0.9.0")
+        }
+    }
+
+    @Test
     fun `test sees own main and declared project dependencies but unrelated main does not`() {
         val main = source("main/Main.x", "module Main {}")
         val tests = source("test/Tests.x", "module Tests { package main import Main; }")

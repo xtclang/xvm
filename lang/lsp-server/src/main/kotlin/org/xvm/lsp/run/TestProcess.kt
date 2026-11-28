@@ -2,6 +2,7 @@ package org.xvm.lsp.run
 
 import org.xvm.lsp.adapter.xdk.XdkLibraries
 import org.xvm.lsp.adapter.xdk.XdkTest
+import org.xvm.lsp.adapter.xdk.XdkToolchain
 import org.xvm.lsp.protocol.TestEvent
 import org.xvm.lsp.protocol.TestSelector
 import org.xvm.tool.Launcher
@@ -50,10 +51,11 @@ internal class TestProcess private constructor(
 
         /**
          * The `xtc test` command for the tests that [tests] select of the module [artifact], all of them when it is
-         * empty: it runs from this server's own class path, with the bundled XDK's libraries and [modulePath], and
-         * xunit writes to [outputDirectory]. With [debug], the launcher's `--debug` options, it runs under the
-         * debugger. Its JVM has the options [jvmOptions], which [JvmOptions] has checked, after the server's own
-         * `-Dfile.encoding`, which one of theirs replaces, as the JVM takes the last.
+         * empty: it runs from this server's own class path, with the bundled XDK's libraries and [modulePath], or, for a
+         * module built with a project's own XDK, [toolchain], from that XDK's javatools, with its libraries; and xunit
+         * writes to [outputDirectory]. With [debug], the launcher's `--debug` options, it runs under the debugger. Its
+         * JVM has the options [jvmOptions], which [JvmOptions] has checked, after the server's own `-Dfile.encoding`,
+         * which one of theirs replaces, as the JVM takes the last.
          */
         fun command(
             artifact: String,
@@ -62,6 +64,7 @@ internal class TestProcess private constructor(
             outputDirectory: String,
             debug: String?,
             jvmOptions: List<String> = emptyList(),
+            toolchain: XdkToolchain? = null,
         ): List<String> =
             buildList {
                 add(
@@ -74,10 +77,10 @@ internal class TestProcess private constructor(
                 add("-Dfile.encoding=UTF-8")
                 addAll(jvmOptions)
                 add("-cp")
-                add(System.getProperty("java.class.path"))
+                add(toolchain?.javatools?.path ?: System.getProperty("java.class.path"))
                 add(Launcher::class.java.name)
                 add("test")
-                (listOf(XdkLibraries.directory.path) + modulePath).forEach {
+                (listOf((toolchain?.libraries ?: XdkLibraries.directory).path) + modulePath).forEach {
                     add("-L")
                     add(it)
                 }

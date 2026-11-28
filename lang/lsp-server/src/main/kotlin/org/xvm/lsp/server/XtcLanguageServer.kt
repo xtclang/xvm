@@ -1500,6 +1500,8 @@ class XtcLanguageServer internal constructor(
                 "replacedFolders" to (adapter as? XdkAdapter)?.replacedFolders().orEmpty(),
                 // the folders that build and run with Gradle, as the server builds and runs only with the bundled XDK, and why
                 "gradleFolders" to (adapter as? XdkAdapter)?.gradleFolders().orEmpty(),
+                // in the own-XDK mode, the folders whose modules build and run with their project's own XDK, and which
+                "ownXdkFolders" to (adapter as? XdkAdapter)?.toolchainFolders().orEmpty(),
                 // the Gradle project of each source module, which the client runs its tasks in, from the build model
                 "gradleProjects" to gradleProjects.get().toSortedMap(),
                 "compilerQueue" to (adapter as? XdkAdapter)?.compilerQueueSnapshot(),

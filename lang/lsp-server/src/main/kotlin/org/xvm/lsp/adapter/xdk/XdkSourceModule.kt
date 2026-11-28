@@ -68,9 +68,10 @@ internal class XdkProject(
 
     /**
      * Why the server does not build or run each module that it does not, by name, which builds and runs with Gradle: one
-     * built against a replaced library ([onReplaced]), a module that its Gradle build compiles with another XDK ([xdks]),
-     * and every module that depends on one of them, which is built with it; a replaced library's reason before another
-     * XDK's ([noEmbedded]).
+     * built against a replaced library ([onReplaced]), a module that its Gradle build compiles with another XDK ([xdks])
+     * that the server does not build with, every module that depends on one of them, which is built with it, and, in the
+     * own-XDK mode, a module that depends on one that builds with another XDK than its own, as the server builds a module
+     * and those it depends on with one XDK; a replaced library's reason before another XDK's ([noEmbedded]).
      */
     val gradleOnly: Map<String, NoEmbeddedBuild>
 
@@ -135,20 +136,80 @@ internal class XdkProject(
                         ranked(module.dependencies.sorted().mapNotNull(found::get))?.let { dependency ->
                             dependency.xdk?.noEmbedded(module.name, dependency.owner ?: module.name) ?: dependency
                         }
-                    (library.takeIf { module.name in replaced } ?: this.xdks[module.name]?.noEmbedded(module.name) ?: inherited)
-                        ?.let { found[module.name] = it }
+                    val xdk = this.xdks[module.name]
+                    // the server builds with the module's own XDK where it has its toolchain, and with one XDK for the module
+                    // and those it depends on
+                    val mixed =
+                        module.dependencies
+                            .sorted()
+                            .firstOrNull { it in named && this.xdks[it]?.toolchain != xdk?.toolchain }
+                            ?.let { mixed(module.name, xdk, it) }
+                    (
+                        library.takeIf { module.name in replaced }
+                            ?: xdk?.takeIf { it.toolchain == null }?.noEmbedded(module.name)
+                            ?: inherited
+                            ?: mixed
+                    )?.let { found[module.name] = it }
                     found
                 },
             )
     }
 
     /**
+     * Why the server does not build [module], whose XDK is [xdk], or the bundled one for none, which depends on
+     * [dependency], whose XDK is another, as both have a toolchain ([XdkBuildModel.Xdk.toolchain]) or one of them is
+     * the bundled XDK.
+     */
+    private fun mixed(
+        module: String,
+        xdk: XdkBuildModel.Xdk?,
+        dependency: String,
+    ): NoEmbeddedBuild {
+        val theirs = xdks[dependency]
+        val bundled = XdkLibraries.version?.let { "the bundled XDK $it" } ?: "the bundled XDK"
+        val own = xdk?.toolchain?.described ?: bundled
+        val other = theirs?.toolchain?.described?.let { if (it == own) "another build of $it" else it } ?: bundled
+        val reason = "depends on the module $dependency, which builds with $other, while it builds with $own"
+        return NoEmbeddedBuild(
+            reason,
+            "The module $module $reason, and the server builds a module and those it depends on with one XDK, so build and run it " +
+                "with Gradle (Ecstasy build mode: Gradle)",
+            theirs ?: xdk,
+            dependency,
+        )
+    }
+
+    /**
+     * The toolchain that [order], a build's modules, builds with in the own-XDK mode, or null for the bundled XDK: one for
+     * them all, as [gradleOnly] has every module that depends on one of another XDK, and [noEmbedded] a build of several
+     * modules of different XDKs.
+     */
+    fun toolchain(order: List<XdkSourceModule>): XdkToolchain? = order.firstNotNullOfOrNull { xdks[it.name]?.toolchain }
+
+    /**
      * Why the server does not build or run [names], those of them that it does not, as the editors say it of a folder and
      * a refused build of them says it: a replaced library's reason, as the whole folder that holds the replacing module
-     * has it, before another XDK's, and of each kind the first module's in build order; null when it builds them all.
+     * has it, before another XDK's, and of each kind the first module's in build order; in the own-XDK mode, that they
+     * build with different XDKs, as one build has one; null when it builds them all.
      */
-    fun noEmbedded(names: Collection<String>): NoEmbeddedBuild? =
-        ranked(ordered.filter { it.name in names }.mapNotNull { gradleOnly[it.name] })
+    fun noEmbedded(names: Collection<String>): NoEmbeddedBuild? {
+        val asked = ordered.filter { it.name in names }
+        ranked(asked.mapNotNull { gradleOnly[it.name] })?.let { return it }
+        val first = asked.firstOrNull() ?: return null
+        val other = asked.firstOrNull { xdks[it.name]?.toolchain != xdks[first.name]?.toolchain } ?: return null
+        val bundled = XdkLibraries.version?.let { "the bundled XDK $it" } ?: "the bundled XDK"
+        val firstXdk = xdks[first.name]?.toolchain?.described ?: bundled
+        val otherXdk = xdks[other.name]?.toolchain?.described?.let { if (it == firstXdk) "another build of $it" else it } ?: bundled
+        val reason =
+            "holds the module ${first.name}, which builds with $firstXdk, and the module ${other.name}, which builds with $otherXdk"
+        return NoEmbeddedBuild(
+            reason,
+            "The modules ${first.name} and ${other.name} build with different XDKs, and the server builds them one XDK at a time, so " +
+                "build each of them alone, or with Gradle (Ecstasy build mode: Gradle)",
+            xdks[other.name] ?: xdks[first.name],
+            other.name,
+        )
+    }
 
     private fun ranked(reasons: List<NoEmbeddedBuild>): NoEmbeddedBuild? = reasons.firstOrNull { !it.otherXdk } ?: reasons.firstOrNull()
 

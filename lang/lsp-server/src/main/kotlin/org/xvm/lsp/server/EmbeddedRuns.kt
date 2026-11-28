@@ -32,6 +32,7 @@ import org.xvm.lsp.adapter.xdk.XdkBuildResult
 import org.xvm.lsp.adapter.xdk.XdkBuiltModule
 import org.xvm.lsp.adapter.xdk.XdkRunSettings
 import org.xvm.lsp.adapter.xdk.XdkSources
+import org.xvm.lsp.adapter.xdk.XdkToolchain
 import org.xvm.lsp.adapter.xdk.XdkWorkspaceDiscovery
 import org.xvm.lsp.protocol.BuildParams
 import org.xvm.lsp.protocol.BuildResponse
@@ -77,9 +78,12 @@ import kotlin.time.Duration.Companion.seconds
  * takes the method and arguments of its `xtcRun` where the run gives none, and runs with the JVM options of `xtcRun`,
  * or of `xtcTest` for a run of tests, but for those that [JvmOptions] leaves out; the run's output says, ahead of the
  * program's, which it took and which it left out, which options hold a relative path, and what the model's export
- * could not read. The server builds and runs only with its own XDK: a module whose Gradle build compiles it with
- * another one, as the model names it, has no embedded build, run or debug session, which [XdkAdapter.buildAsync]
- * refuses, and its workspace folder builds and runs with Gradle ([XdkAdapter.gradleFolders]).
+ * could not read. The server builds and runs with its own XDK: a module whose Gradle build compiles it with another
+ * one, as the model names it, has no embedded build, run or debug session, which [XdkAdapter.buildAsync] refuses, and
+ * its workspace folder builds and runs with Gradle ([XdkAdapter.gradleFolders]); but in the own-XDK mode
+ * ([XdkToolchain.enabled]), where the server can use that XDK, it builds the module with it, out of process, in an
+ * execution worker started from it, which runs and debugs it too, and its tests run with that XDK's launcher; the run's
+ * output says so ahead of the program's.
  */
 internal class EmbeddedRuns(
     private val adapter: Adapter,
@@ -92,6 +96,11 @@ internal class EmbeddedRuns(
     /** The workspace's folders, where the debugger finds the sources of a module that no source graph names. */
     private val folders: () -> List<File> = { emptyList() },
 ) : Closeable {
+    init {
+        // the builds with a project's own XDK compile in the workers that run them
+        compiler()?.useToolchainCompiler(worker)
+    }
+
     private val workerIds = ConcurrentHashMap<String, Long>()
 
     /** The programs a debugger attached to, by run ID, while it is attached. */
@@ -414,6 +423,7 @@ internal class EmbeddedRuns(
         // the tests run with the JVM options of the module's Gradle project's xtcTest, as their output says
         val gradle = runSettings()[target.name]
         val options = JvmOptions.of(gradle?.testJvmArgs.orEmpty())
+        result.toolchain?.let { events.output(ownXdk(it)) }
         gradle
             ?.let { fromGradle(it.source("xtcTest"), null, null, options, it.testProblems) }
             ?.takeIf { it.isNotEmpty() }
@@ -426,6 +436,7 @@ internal class EmbeddedRuns(
                 File(File(result.workingDirectory), XUNIT_OUTPUT).path,
                 server?.let { "connect:$LOOPBACK:${it.localPort},suspend,token=$token" },
                 options.accepted,
+                result.toolchain,
             )
         // a run stopped while its module built never starts; one stopped from here on stops its process
         val process =
@@ -552,6 +563,7 @@ internal class EmbeddedRuns(
         val method = params.method ?: gradle?.method ?: "run"
         val args = params.args?.takeIf { it.isNotEmpty() } ?: gradle?.args.orEmpty()
         val options = JvmOptions.of(gradle?.jvmArgs.orEmpty())
+        result.toolchain?.let { events.output(ownXdk(it)) }
         gradle?.let { settings ->
             val taken =
                 fromGradle(
@@ -564,12 +576,13 @@ internal class EmbeddedRuns(
             if (taken.isNotEmpty()) events.output(taken)
         }
         logger.info(
-            "run starting: run={} build={} artifact={} debug={}{}",
+            "run starting: run={} build={} artifact={} debug={}{}{}",
             runId,
             result.id,
             result.modules.lastOrNull { it.name == module }?.logged ?: module,
             setup != null,
             gradle?.let { " gradle=${it.project ?: "model"}" }.orEmpty(),
+            result.toolchain?.let { " xdk=$it" }.orEmpty(),
         )
         // a run can end before start returns, e.g. while another program still runs
         val ended = AtomicBoolean()
@@ -585,6 +598,7 @@ internal class EmbeddedRuns(
                     runId,
                     if (placed == null) emptyMap() else sourceDirs(),
                     options.accepted,
+                    result.toolchain,
                 ),
                 object : ProgramEvents {
                     override fun output(text: String) = events.output(text)
@@ -1061,6 +1075,9 @@ internal class EmbeddedRuns(
 
         /** Why a client that cannot run [task] cannot debug a run of it. */
         fun noTasks(task: DebugTask) = "This client does not run ${task.task}s"
+
+        /** What a run built with a project's own XDK, [toolchain], says ahead of the program's output. */
+        fun ownXdk(toolchain: XdkToolchain) = "Built and run with the project's own ${toolchain.described}, from ${toolchain.source}.\n"
 
         /**
          * What a run takes from its Gradle project's [source], its `xtcRun` or `xtcTest`, as its output says ahead of the
