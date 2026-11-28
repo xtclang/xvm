@@ -1185,16 +1185,38 @@ And, after that entry, a new entry:
   compile that recurs by itself. But it counted every edit of a document, the language server's log among them, which
   grows with every request the server logs, the 2-s pulls too, while VS Code keeps it. Fixed (`3b617880d2`): edits of
   output channels and log files no longer count.
-- [ ] Found 2026-11-27 checking the VS Code tour's waits: a running debug session, and a shell or process task, count
+- [x] Found 2026-11-27 checking the VS Code tour's waits: a running debug session, and a shell or process task, count
   as under way however silent they are, so a wait whose condition never comes while a debugged program waits for
   input, or a Gradle task hangs, runs to the hang's bound (an embedded run counts only while it prints, since
-  `b79a852e3b`). The server's requests and compiles count for every wait, also one that only the UI can satisfy.
-  A fix waits on `lagergren/vscode-bounds` (`5bb3406783`), held while the tours are narrated: a debug session counts
-  by its messages and unanswered requests, a task by its starts, ends and active terminal's output, and the tour's UI
-  waits leave out the server's work (whole tour `run-7phygd`: 101 steps, 0 failed). Before it lands, it imports
-  `withoutClock` from `src/test/terminal.ts`; still open there from the playbook's reviews: an unanswered launch or
-  attach counts as under way, adapter requests are not scoped to a step, a hung condition call gives no minute's
-  report, and a silently computing process counts as nothing.
+  `b79a852e3b`). The server's requests and compiles count for every wait, also one that only the UI can satisfy. The
+  playbook's reviews of the held fix (`5bb3406783`, `lagergren/vscode-bounds`) found four of the playbook's rules
+  missing: an unanswered launch or attach counted as under way, adapter requests were not scoped to a step, a hung
+  condition call gave no minute's report, and a silently computing process counted as nothing. Fixed (`62570607fb`):
+  the tour's `Activity` reads the playbook's record (`Happenings`) for all but the server's traces. A debug session
+  now counts by its adapter's events and unanswered requests, and a launch or an attach not at all. A task counts by
+  its starts and ends, its terminal's output (read through the tour's page, with `withoutClock` from `terminal.ts`)
+  and its process's computing, and while a Gradle task runs, so do the Gradle daemons its build runs in. Each step and
+  check runs as a run of its own (`runAs`): its unanswered adapter requests count for no later step, and the log names
+  them once. `Tour.until` waits on `waitOn` (`tourWait`), so a condition that has not answered within 2 s is named in
+  the minute's report and decides nothing. The tour's UI waits leave out the server's work (`{ server: false }`). A
+  process computes while its tree is busy half the time or more since a sample a second or two ago: each live thread's
+  growth on a CPU, and waiting for one while it gets 1%, from `/proc` schedstat, and its ended children's CPU time.
+  The playbook's own processes now share this rule. The old rule, any growth of the CPU ticks, counted an idle JVM,
+  whose ticks grew about every 30 s in the container. The harness's busy-loop test had passed without checking that
+  the process computed, and now checks it. The first tour run, `run-sJx0EW`, failed two steps on races of what they
+  read, both fixed. "Breakpoints while you edit" typed before the editor drew the new breakpoint: VS Code's API then
+  keeps the old line, because it gets the adapter's move for the session only (UP95); the step now waits for the
+  verified glyph on that line. "Errors as you type" met the watcher event of the previous restore's save, which
+  cancelled the edit's pull: the client's record of the report's version (`current()`) never reached the edit's,
+  though the error showed. The restore now waits for its saves' events too, and a failure's state names the document's
+  diagnostics report. Harness `run-QmiM4H`: 38 passing. With the new rules undone, `run-iz68Yf` and `run-mhX23g`:
+  exactly their 8 and 3 tests failed. Whole tour `run-vkZI2x` (before the review's fixes): 101 steps, 175 checks, 0
+  failed. After them, Diagnostics and fixes with Debugging (`run-mxA1VN`) and Debugging twice more (`run-5R93Nw`,
+  `run-otJP0O`): 0 failed. The playbook's X303, X336, X337, X349 and X366 (`run-Pv1Pp9`): passed. Left: a Gradle
+  daemon counts while any Gradle task runs, also for another client's build, and the extension's Gradle test runs,
+  which are no tasks, follow none. A request made between steps counts for no step. A condition that hangs while the
+  driver answers waits, reporting, to the hour. Why the report's record missed the edited version after the cancelled
+  pull is not known. A starting server still counts by any growth of its time and log.
 - [x] Found 2026-11-26 in a one-case IntelliJ run (X1, with another container running): the test Driver's first call
   into the IDE timed out 9 s after start (DriverIllegalStateException, TimeoutException), before the case ran; X1–X3
   passed in the next run. It came twice more the same evening, in the shared queue's validation runs (one in each
