@@ -39,6 +39,16 @@ class ServerRuntimeConfigurable : Configurable {
                 "replaces the bundled one, so code is checked against the workspace's version, and builds and runs " +
                 "use Gradle. Off: the bundled libraries stay, and such modules are not compiled."
         }
+    private val ownXdk =
+        JBCheckBox("Build, run and debug a project on another XDK embedded, with that XDK").apply {
+            name = "xtc.lsp.ownXdk"
+            toolTipText =
+                "A project whose Gradle build has another XDK than the bundled one builds, runs, debugs and runs its " +
+                "tests embedded, in a process started from that XDK's distribution, as the imported Gradle model names " +
+                "it, instead of with Gradle. An XDK that the server cannot use, as one that does not hold what the model " +
+                "says or speaks another worker protocol, stays on Gradle, and the build mode says why. Code checking and " +
+                "navigation keep to the bundled XDK. Off: such a project builds and runs with Gradle."
+        }
     private val policy = ComboBox(MemoryPolicy.entries.toTypedArray()).apply { name = "xtc.runtime.memoryPolicy" }
     private val maxHeap =
         JBTextField(12).apply {
@@ -97,6 +107,12 @@ class ServerRuntimeConfigurable : Configurable {
                 ).comment("For working on the XDK's own libraries, as in the XVM repository.", MAX_LINE_LENGTH_WORD_WRAP)
             }
             row {
+                cell(ownXdk).comment(
+                    "For a project on another XDK version, which otherwise builds and runs with Gradle.",
+                    MAX_LINE_LENGTH_WORD_WRAP,
+                )
+            }
+            row {
                 comment(
                     "Active processes are protected. Old sessions are pruned on server start. " +
                         "Tools → Export Ecstasy Server Logs saves bounded recent logs and status.",
@@ -114,6 +130,7 @@ class ServerRuntimeConfigurable : Configurable {
             logRetainedSessions = sessions.value as Int,
             compileLibraries = libraries.isSelected,
             replaceLibraries = replacement.isSelected,
+            ownXdk = ownXdk.isSelected,
             memoryPolicy = policy.selectedItem as MemoryPolicy,
             maxHeap = maxHeap.text.trim(),
         )
@@ -129,6 +146,7 @@ class ServerRuntimeConfigurable : Configurable {
         sessions.value = original.logRetainedSessions
         libraries.isSelected = original.compileLibraries
         replacement.isSelected = original.replaceLibraries
+        ownXdk.isSelected = original.ownXdk
         policy.selectedItem = original.memoryPolicy
         maxHeap.text = original.maxHeap
     }

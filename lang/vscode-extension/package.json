@@ -674,6 +674,12 @@
                         "default": true,
                         "description": "Use the workspace's own modules in place of the bundled XDK libraries of their names, as in the XVM repository: a workspace module named as an XDK library, such as json.xtclang.org, replaces the bundled one, so code is checked against the workspace's version, and builds and runs use Gradle. Off: the bundled libraries stay, and such modules are not compiled. Restart to apply."
                     },
+                    "xtc.server.ownXdk": {
+                        "type": "boolean",
+                        "scope": "machine",
+                        "default": false,
+                        "description": "Build, run, debug and test a project whose Gradle build has another XDK than the bundled one with that XDK, embedded, in a process started from the XDK's distribution, instead of with Gradle. Only an XDK whose distribution the imported Gradle model names, which holds what the model says and speaks the language server's worker protocol, is used; any other stays on Gradle, and the build mode says why. Code checking and navigation keep to the bundled XDK. Off: such a project builds and runs with Gradle. Restart to apply."
+                    },
                     "xtc.server.logs": {
                         "type": "object",
                         "scope": "machine",

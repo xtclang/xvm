@@ -75,12 +75,14 @@ export function runtimeLogArguments(): string[] {
     return Object.entries(runtimeLogOptions()).map(([key, value]) => `-Dxtc.logs.${key}=${value}`);
 }
 /**
- * Whether the server compiles an opened XDK source's whole library, and whether the workspace's own modules replace
- * bundled libraries of their names, machine-local like the other runtime settings.
+ * Whether the server compiles an opened XDK source's whole library, whether the workspace's own modules replace
+ * bundled libraries of their names, and whether a project on another XDK builds, runs and debugs embedded with that XDK,
+ * machine-local like the other runtime settings.
  */
 export function runtimeLibraryArguments(): string[] {
     const settings = vscode.workspace.getConfiguration('xtc');
     const compile = settings.inspect<boolean>('server.compileLibraries')?.globalValue;
     const replace = settings.inspect<boolean>('server.replaceLibraries')?.globalValue;
-    return [`-Dxtc.lsp.compileLibraries=${compile !== false}`, `-Dxtc.lsp.replaceLibraries=${replace !== false}`];
+    const own = settings.inspect<boolean>('server.ownXdk')?.globalValue;
+    return [`-Dxtc.lsp.compileLibraries=${compile !== false}`, `-Dxtc.lsp.replaceLibraries=${replace !== false}`, `-Dxtc.lsp.ownXdk=${own === true}`];
 }

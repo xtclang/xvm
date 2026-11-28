@@ -79,4 +79,12 @@ class ServerJvmOptionsTest {
         store.install(before, before.copy(replaceLibraries = false))
         assertThat(store.launchArguments()).contains("-Dxtc.lsp.replaceLibraries=false").doesNotContain("-Dxtc.lsp.replaceLibraries=true")
     }
+
+    @Test fun `a project on another XDK builds with Gradle unless the setting has it build embedded with its own XDK`() {
+        val store = ServerRuntimeSettings()
+        val before = store.state
+        assertThat(store.launchArguments()).contains("-Dxtc.lsp.ownXdk=false")
+        store.install(before, before.copy(ownXdk = true))
+        assertThat(store.launchArguments()).contains("-Dxtc.lsp.ownXdk=true").doesNotContain("-Dxtc.lsp.ownXdk=false")
+    }
 }

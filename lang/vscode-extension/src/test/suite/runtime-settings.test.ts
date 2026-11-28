@@ -20,7 +20,7 @@ suite('Machine-local JVM options', () => {
         assert.strictEqual(validateLogRetention({ historyDays: 2 }).historyDays, 2);
         for (const value of [null, [], { historyDays: 0 }, { historyDays: 1.5 }, { totalSizeMb: 1 }, { retainedSessions: 21 }, { typo: 2 }]) assert.throws(() => validateLogRetention(value));
     });
-    test('the server compiles opened XDK libraries and takes the workspace\'s own in their place unless the settings turn it off', () => {
-        assert.deepStrictEqual(runtimeLibraryArguments(), ['-Dxtc.lsp.compileLibraries=true', '-Dxtc.lsp.replaceLibraries=true']);
+    test('the server compiles opened XDK libraries and takes the workspace\'s own in their place unless the settings turn it off, and builds a project on another XDK with Gradle unless they turn its own on', () => {
+        assert.deepStrictEqual(runtimeLibraryArguments(), ['-Dxtc.lsp.compileLibraries=true', '-Dxtc.lsp.replaceLibraries=true', '-Dxtc.lsp.ownXdk=false']);
     });
 });
