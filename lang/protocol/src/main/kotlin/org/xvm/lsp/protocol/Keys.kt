@@ -26,6 +26,12 @@ object ServerProperties {
     /** Whether a workspace module named as a bundled XDK library replaces it. */
     const val REPLACE_LIBRARIES = "xtc.lsp.replaceLibraries"
 
+    /**
+     * Whether the server builds, runs and debugs a module whose Gradle build compiles it with another XDK than the bundled
+     * one with that XDK, out of process, rather than leave it to Gradle; off by default.
+     */
+    const val OWN_XDK = "xtc.lsp.ownXdk"
+
     /** Whether the server offers semantic tokens. */
     const val SEMANTIC_TOKENS = "xtc.lsp.semanticTokens"
 

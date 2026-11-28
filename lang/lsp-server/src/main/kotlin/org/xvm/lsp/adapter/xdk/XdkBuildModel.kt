@@ -33,7 +33,9 @@ internal class XdkBuildModel private constructor(
      * runs; and what it holds, as the export read it from the XDK's distribution, the SHA-256 of each of its module files,
      * its [modules], and of its `javatools.jar`, its [javatools]. Where the export could not say what it holds, it has
      * either the [project] of the build tree that makes it, which the export neither builds nor reads, or the [problem]
-     * that kept the export from reading it; null [modules] with neither is a model that does not say.
+     * that kept the export from reading it; null [modules] with neither is a model that does not say. [distribution] is
+     * the archive that the export read it from. In the own-XDK mode ([XdkToolchain.enabled]), [toolchain] is the XDK as
+     * the server builds and runs with it, or [unusable] says why the server cannot.
      */
     data class Xdk(
         val version: String?,
@@ -42,6 +44,9 @@ internal class XdkBuildModel private constructor(
         val javatools: String? = null,
         val project: String? = null,
         val problem: String? = null,
+        val distribution: File? = null,
+        val toolchain: XdkToolchain? = null,
+        val unusable: String? = null,
     ) {
         /** Whether this is the bundled XDK: its modules and javatools are the bundled ones ([XdkLibraries.bundles]). */
         val bundled: Boolean get() = project == null && problem == null && modules != null && XdkLibraries.bundles(modules, javatools)
@@ -55,12 +60,12 @@ internal class XdkBuildModel private constructor(
             module: String,
             owner: String = module,
         ): NoEmbeddedBuild =
-            described().let {
+            (described() + unusable?.let { ", and the server cannot build with that XDK: $it" }.orEmpty()).let {
                 val builds = if (owner == module) "builds with $it" else "depends on the module $owner, which builds with $it"
+                val only = if (unusable == null) ", and the server builds and runs only with the bundled XDK" else ""
                 NoEmbeddedBuild(
                     builds,
-                    "The module $module $builds, and the server builds and runs only with the bundled XDK, so build and run " +
-                        "it with Gradle (Ecstasy build mode: Gradle)",
+                    "The module $module $builds$only, so build and run it with Gradle (Ecstasy build mode: Gradle)",
                     this,
                     owner,
                 )
@@ -120,9 +125,13 @@ internal class XdkBuildModel private constructor(
         val xdks: Map<String, Xdk> = emptyMap(),
     )
 
-    fun resolve(): Inputs =
+    /**
+     * The model's inputs. In the own-XDK mode, [own], each XDK that is not the bundled one is also resolved to its
+     * toolchain ([XdkToolchain.resolve]), which reads its distribution, or what a Gradle build extracted of it.
+     */
+    fun resolve(own: Boolean = XdkToolchain.enabled): Inputs =
         try {
-            resolveFiles()
+            resolveFiles(own)
         } catch (failure: IOException) {
             throw IllegalArgumentException(
                 "Cannot read evaluated compiler inputs: ${failure.message}",
@@ -130,7 +139,7 @@ internal class XdkBuildModel private constructor(
             )
         }
 
-    private fun resolveFiles(): Inputs {
+    private fun resolveFiles(own: Boolean): Inputs {
         val sources = sourceSets.flatMap { it.sources }.distinct()
         // the reads of the build's sources are one discovery for the trace
         val catalog =
@@ -206,20 +215,36 @@ internal class XdkBuildModel private constructor(
         val projects = modules.mapNotNull { module -> owned[module.name]?.let { module.name to it } }.toMap()
         val settings = owners.entries.associate { (module, owner) -> module.name to owner.runs?.let { settings(module.name, owner, it) } }
         val runs = modules.mapNotNull { module -> settings[module.name]?.let { module.name to it } }.toMap()
-        return Inputs(modules, binaries, projects, composite = true, runs = runs, xdks = otherXdks(owners, modules))
+        return Inputs(modules, binaries, projects, composite = true, runs = runs, xdks = otherXdks(owners, modules, own))
     }
 
     /**
      * The XDK that the Gradle project of each of [modules] builds it with, by module name, where the model of its [owners]
      * source set names one that is not the bundled XDK. Telling it from the bundled one compares the hashes that the
-     * model has, without reading a file.
+     * model has, without reading a file. In the own-XDK mode, [own], each such XDK that the model says the contents or
+     * the project of has its toolchain, or why it has none, and a build tree's XDK that a Gradle build extracted is
+     * the bundled one where what it extracted is.
      */
     private fun otherXdks(
         owners: Map<XdkSourceModule, SourceSet>,
         modules: List<XdkSourceModule>,
+        own: Boolean,
     ): Map<String, Xdk> {
         val built = owners.entries.associate { (module, owner) -> module.name to owner.xdk }
-        return modules.mapNotNull { module -> built[module.name]?.takeUnless { it.bundled }?.let { module.name to it } }.toMap()
+        val resolved =
+            built.values.filterNotNull().distinct().filterNot { it.bundled }.associateWith { xdk ->
+                when {
+                    !own || xdk.problem != null || (xdk.project == null && xdk.modules == null) -> xdk
+
+                    else ->
+                        when (val toolchain = XdkToolchain.resolve(xdk)) {
+                            XdkToolchain.Resolved.Bundled -> null
+                            is XdkToolchain.Resolved.Own -> xdk.copy(toolchain = toolchain.toolchain)
+                            is XdkToolchain.Resolved.Unusable -> xdk.copy(unusable = toolchain.reason)
+                        }
+                }
+            }
+        return modules.mapNotNull { module -> built[module.name]?.let(resolved::get)?.let { module.name to it } }.toMap()
     }
 
     /**
@@ -394,6 +419,7 @@ internal class XdkBuildModel private constructor(
                     text("javatools"),
                     text("project"),
                     text("problem"),
+                    text("distribution")?.let(XdkSources::file),
                 )
             if (read.modules == null && read.project == null && read.problem == null) {
                 notes.add("build model: the XDK of $project is malformed, and taken for another than the bundled one")
