@@ -2,6 +2,7 @@ package org.xvm.lsp.server
 
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.xvm.api.EmbeddingSupport
@@ -14,8 +15,10 @@ import org.xvm.lsp.adapter.xdk.XdkLibraries
 import org.xvm.lsp.adapter.xdk.toDependency
 import java.io.ByteArrayOutputStream
 import java.net.URI
+import java.nio.file.FileSystems
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.attribute.PosixFilePermission
 
 /**
  * Checks ordered binary libraries and attached navigation sources through server configuration. Replacement
@@ -45,29 +48,7 @@ class CompilerLibrariesTest {
 
     @Test
     fun `ordered external binaries and attached navigation stay read only and expire on removal`() {
-        CompilerTestSupport.configure()
-        val text =
-            """
-            module Attached {
-                static Int value() = 7;
-            }
-            """.trimIndent()
-        val errors = ErrorList()
-        val compilation = EmbeddingSupport.instance().compileModule(Source(text, "Attached.x"), null, errors)
-        assertThat(compilation.succeeded()).describedAs(errors.errors.toString()).isTrue()
-        val binary = directory.resolve("Attached.xtc")
-        Files.write(binary, compilation.toDependency().bytes())
-        val sources = Files.createDirectories(directory.resolve("sources"))
-        Files.writeString(sources.resolve("Attached.x"), text)
-        val raw =
-            mapOf(
-                "libraries" to
-                    mapOf(
-                        "modulePath" to listOf(binary.toUri().toString()),
-                        "sourceAttachments" to listOf(mapOf("module" to "Attached", "roots" to listOf(sources.toUri().toString()))),
-                    ),
-            )
-        val libraries = CompilerLibraries.read(raw, emptyList())!!
+        val (libraries, sources) = attached()
         val artifacts = libraries.resolve(emptyList())
         val uri = directory.resolve("Consumer.x").toUri().toString()
         val consumer = "module Consumer { package lib import Attached; Int run() = lib.value(); }"
@@ -78,7 +59,7 @@ class CompilerLibrariesTest {
             assertThat(target.startLine).isEqualTo(1)
             assertThat(target.uri).isNotEqualTo(sources.resolve("Attached.x").toUri().toString())
             val document = requireNotNull(adapter.readOnlyDocument(target.uri))
-            assertThat(document.text).isEqualTo(text)
+            assertThat(document.text).isEqualTo(ATTACHED)
             val virtual = URI.create(document.uri)
             assertThat(virtual.host).isEqualTo("attached")
             assertThat(virtual.path).startsWith("/Attached/")
@@ -88,8 +69,46 @@ class CompilerLibrariesTest {
             assertThat(adapter.readOnlyDocument(target.uri)).isNull()
             assertThat(adapter.compile(uri, consumer).success).isFalse()
         }
-        Files.writeString(sources.resolve("Attached.x"), text.replace("7", "8"))
+        Files.writeString(sources.resolve("Attached.x"), ATTACHED.replace("7", "8"))
         assertThatThrownBy { libraries.resolve(emptyList()) }.hasMessageContaining("does not match")
+    }
+
+    @Test
+    fun `a library whose attached sources cannot be read is taken without them, as they serve navigation only`() {
+        assumeTrue("posix" in FileSystems.getDefault().supportedFileAttributeViews(), "POSIX permissions")
+        val (libraries, sources) = attached()
+        val source = sources.resolve("Attached.x")
+        Files.setPosixFilePermissions(source, emptySet())
+        try {
+            assumeTrue(!Files.isReadable(source), "a user that file permissions bind, not root")
+            val library = libraries.resolve(emptyList()).single()
+            assertThat(library.module).isEqualTo("Attached")
+            assertThat(library.declarations).isEmpty()
+            assertThat(library.documents).isEmpty()
+        } finally {
+            Files.setPosixFilePermissions(source, setOf(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE))
+        }
+    }
+
+    /** The settings of the library Attached, compiled from [ATTACHED], with its source attached, and its sources' folder. */
+    private fun attached(): Pair<CompilerLibraries, Path> {
+        CompilerTestSupport.configure()
+        val errors = ErrorList()
+        val compilation = EmbeddingSupport.instance().compileModule(Source(ATTACHED, "Attached.x"), null, errors)
+        assertThat(compilation.succeeded()).describedAs(errors.errors.toString()).isTrue()
+        val binary = directory.resolve("Attached.xtc")
+        Files.write(binary, compilation.toDependency().bytes())
+        val sources = Files.createDirectories(directory.resolve("sources"))
+        Files.writeString(sources.resolve("Attached.x"), ATTACHED)
+        val raw =
+            mapOf(
+                "libraries" to
+                    mapOf(
+                        "modulePath" to listOf(binary.toUri().toString()),
+                        "sourceAttachments" to listOf(mapOf("module" to "Attached", "roots" to listOf(sources.toUri().toString()))),
+                    ),
+            )
+        return CompilerLibraries.read(raw, emptyList())!! to sources
     }
 
     @Test
@@ -115,5 +134,15 @@ class CompilerLibrariesTest {
         val bytes = ByteArrayOutputStream().also { bundled.fileStructure.writeTo(it) }.toByteArray()
         val file = directory.resolve("bundled.xtc").toFile().apply { writeBytes(bytes) }
         assertThatThrownBy { CompilerLibraries(listOf(file), emptyMap()).resolve(emptyList()) }.hasMessageContaining("bundled XDK")
+    }
+
+    private companion object {
+        /** A library whose source is attached to its binary. */
+        val ATTACHED =
+            """
+            module Attached {
+                static Int value() = 7;
+            }
+            """.trimIndent()
     }
 }
