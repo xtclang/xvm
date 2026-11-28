@@ -23,8 +23,10 @@ import java.util.concurrent.atomic.AtomicReference
 /**
  * An embedded run as a process: the language server builds the module and runs it in its execution worker,
  * and output and the exit arrive as notifications for the run ID chosen here. Stop asks the server to stop
- * the run, which still reports the exit; a stop during the build stops the run as soon as it starts. Lines
- * typed into the console go to the program, including during the build; Send EOF ends its input.
+ * the run, which still reports the exit, once: from the run request on, the server holds the run, and a stop
+ * during the build cancels the build, after which the run exits as stopped before its program started; a stop
+ * before the request is sent is asked of the server as soon as it is. Lines typed into the console go to the
+ * program, including during the build; Send EOF ends its input.
  */
 internal class EmbeddedRunProcessHandler(
     private val sessions: EmbeddedRunSessions,
@@ -40,9 +42,11 @@ internal class EmbeddedRunProcessHandler(
     private val runId = UUID.randomUUID().toString()
     private val request = request.copy(runId = runId)
     private val connection = AtomicReference<XtcServerProtocol?>()
-    private val started = AtomicBoolean()
     private val stopping = AtomicBoolean()
     private val finished = AtomicBoolean()
+
+    /** Whether the server was asked to stop the run, which it is once. */
+    private val stopAsked = AtomicBoolean()
 
     /** Completes once the run request is sent, so no input can reach the server before its run. */
     private val runRequested = CompletableFuture<XtcServerProtocol>()
@@ -70,7 +74,11 @@ internal class EmbeddedRunProcessHandler(
                 if (finished.get()) {
                     CompletableFuture.completedFuture(NOT_STARTED)
                 } else {
-                    connected.run(request).also { runRequested.complete(connected) }
+                    connected.run(request).also {
+                        runRequested.complete(connected)
+                        // stopped while the request went out
+                        if (stopping.get()) stop()
+                    }
                 }
             }.whenComplete { response: RunResponse?, failure ->
                 when {
@@ -84,10 +92,7 @@ internal class EmbeddedRunProcessHandler(
 
                     response.runId == null -> buildFailed(response)
 
-                    else -> {
-                        started.set(true)
-                        if (stopping.get()) stop()
-                    }
+                    else -> Unit
                 }
             }
     }
@@ -119,19 +124,17 @@ internal class EmbeddedRunProcessHandler(
 
     /** Without a connection or an active run there is nothing left to wait for. */
     private fun stop() {
+        if (!stopAsked.compareAndSet(false, true)) return
         val connected = connection.get() ?: return exited(null, "Stopped.")
         connected
             .stopRun(StopRunParams(runId))
             .whenComplete { active, failure -> if (failure != null || active != true) exited(null, "Stopped.") }
     }
 
+    /** A stop while the run request is about to go out waits for it, which then stops the run ([begin]). */
     override fun destroyProcessImpl() {
         stopping.set(true)
-        if (started.get() || connection.get() == null) {
-            stop()
-        } else {
-            system("Stopping when the build finishes...\n")
-        }
+        if (runRequested.isDone || connection.get() == null) stop()
     }
 
     /** The run continues in the worker; this console just stops following it. */

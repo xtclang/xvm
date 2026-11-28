@@ -50,6 +50,8 @@ import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Future
+import java.util.concurrent.FutureTask
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit.SECONDS
 import java.util.concurrent.atomic.AtomicInteger
@@ -677,6 +679,112 @@ class EmbeddedExecutionTest {
                 assertThat(runs.tracked()).isZero()
             }
         }
+    }
+
+    @Test
+    fun `a stop while a run's module compiles cancels the build, whose compile stops and writes nothing, and its request and exit come`() {
+        CompilerTestSupport.configure()
+        val stuck = source("Stuck.x", "module Stuck { void run() { @Inject Console console; console.print(\"started\"); } }")
+        val client = RunClient()
+        val compiling = CompletableFuture<Unit>()
+        val aborted = CompletableFuture<Unit>()
+        stuckCompiling("Stuck", compiling, aborted).use { adapter ->
+            adapter.initializeWorkspace(listOf(directory.toString()))
+            adapter.replaceSourceModules(listOf(XdkSourceModule("Stuck", stuck)))
+            val artifact = directory.toRealPath().resolve("build/xtc/embedded/lib/Stuck.xtc").toFile()
+            // on the class's worker, which is already started; closing these runs would close it
+            EmbeddedRuns(adapter, { client }, worker).let { runs ->
+                val started = runs.run(RunParams(module = "Stuck", runId = "stopped-compiling"))
+                compiling.awaited()
+                assertThat(runs.stop(StopRunParams("stopped-compiling"))).isTrue()
+
+                val response = started.awaited()
+                assertThat(response.runId).isEqualTo("stopped-compiling")
+                assertThat(response.build.cancelled).isTrue()
+                val exit = client.exits.awaited()!!
+                assertThat(exit.error).isEqualTo(EmbeddedRuns.STOPPED_BEFORE_START)
+                assertThat(exit.exitCode).isNull()
+                assertThat(runs.tracked()).isZero()
+                aborted.awaited()
+                // once the canceled build's job has ended, it has written nothing, and the next build compiles the module
+                // again, rather than take what the canceled compile left
+                awaitUntil("the canceled build's job ends") { adapter.compilerQueueSnapshot()["runningSize"] == 0 }
+                assertThat(artifact).doesNotExist()
+                val built = adapter.buildAsync("Stuck", false).awaited()
+                assertThat(built.succeeded).describedAs(built.diagnostics.toString()).isTrue()
+                assertThat(built.modules.single().reused).isFalse()
+                assertThat(built.modules.single().artifact).isEqualTo(artifact.path)
+                assertThat(client.output.toString()).doesNotContain("started")
+            }
+        }
+    }
+
+    @Test
+    fun `a stop that comes before a run's build is asked for cancels the build once it is, and its request and exit come`() {
+        CompilerTestSupport.configure()
+        val text = "module Early { void run() { @Inject Console console; console.print(\"started\"); } }"
+        val early = source("Early.x", text)
+        val client = RunClient()
+        // an editor's compile, whose debounce holds the adapter's lock until the test lets it go, which the run's build
+        // takes, so that it is asked for only then; the editor's compile itself never runs
+        val holding = CompletableFuture<Unit>()
+        val release = CompletableFuture<Unit>()
+        val debounce = { work: Runnable ->
+            if (holding.complete(Unit)) release.awaited()
+            FutureTask(work, Unit)
+        }
+        stuckCompiling("Early", CompletableFuture(), CompletableFuture(), debounce).use { adapter ->
+            adapter.initializeWorkspace(listOf(directory.toString()))
+            adapter.replaceSourceModules(listOf(XdkSourceModule("Early", early)))
+            // on the class's worker, which is already started; closing these runs would close it
+            EmbeddedRuns(adapter, { client }, worker).let { runs ->
+                val editing = Thread.ofPlatform().start { adapter.compileAsync(early, text) }
+                holding.awaited()
+                val started = CompletableFuture.supplyAsync { runs.run(RunParams(module = "Early", runId = "stopped-first")) }
+                // the run is held from its request on, and its build is not asked for while the adapter's lock is held
+                awaitUntil("the run is held, its build not yet asked for") { runs.tracked() == 1 }
+                assertThat(runs.stop(StopRunParams("stopped-first"))).isTrue()
+                release.complete(Unit)
+                editing.awaited()
+
+                // the build's compile, which never ends on its own, is canceled as soon as the build is asked for
+                val response = started.awaited().awaited()
+                assertThat(response.runId).isEqualTo("stopped-first")
+                assertThat(response.build.cancelled).isTrue()
+                val exit = client.exits.awaited()!!
+                assertThat(exit.error).isEqualTo(EmbeddedRuns.STOPPED_BEFORE_START)
+                assertThat(exit.exitCode).isNull()
+                assertThat(runs.tracked()).isZero()
+                assertThat(client.output.toString()).doesNotContain("started")
+            }
+        }
+    }
+
+    /**
+     * An adapter whose first compile of [module] never ends on its own, as a hung one: it waits until the compiler's
+     * check for cancellation asks it to stop, which the compiler then does, at its first check. [compiling] completes as
+     * that compile starts, and [aborted] once it is asked to stop; [debounce] is the editor's debounce, the adapter's
+     * own when null.
+     */
+    private fun stuckCompiling(
+        module: String,
+        compiling: CompletableFuture<Unit>,
+        aborted: CompletableFuture<Unit>,
+        debounce: ((Runnable) -> Future<*>)? = null,
+    ): XdkAdapter {
+        val support = EmbeddingSupport.instance()
+        return XdkAdapter(
+            { source, repository, errors -> support.compileModule(source, repository, errors) },
+            { sources, repository, errors ->
+                if (sources.simpleModuleName == module && compiling.complete(Unit)) {
+                    awaitUntil("the stop's cancellation reaches the compile") { errors.isAbortDesired }
+                    aborted.complete(Unit)
+                }
+                support.compileModule(sources, repository, errors)
+            },
+            { source, _, cursor, repository, errors -> support.analyzeIncomplete(source, cursor, repository, errors) },
+            debounce,
+        )
     }
 
     @Test

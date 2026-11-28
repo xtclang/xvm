@@ -206,6 +206,25 @@ class EmbeddedExecutionTest {
     }
 
     @Test
+    fun `stop during the build asks the server at once, once, and the canceled build's exit ends the run`() {
+        val sessions = EmbeddedRunSessions()
+        // the run's build has not answered
+        val building = CompletableFuture<RunResponse>()
+        val server = FakeServer(sessions, building = building)
+        val handler = handler(sessions, server)
+        handler.startNotify()
+        val runId = server.requests.awaited()!!.runId!!
+        handler.destroyProcess()
+        // the stop goes out while the run builds, which the server answers by canceling the build
+        assertThat(server.stops.awaited()?.runId).isEqualTo(runId)
+        sessions.exited(RunExitedParams(runId, null, "Stopped before the program started."))
+        building.complete(RunResponse(runId, BuildResponse(cancelled = true)))
+        awaitUntil("the run to end") { handler.isProcessTerminated }
+        assertThat(handler.text()).contains("Stopped before the program started.")
+        assertThat(server.calls).containsExactly("run", "stopRun")
+    }
+
+    @Test
     fun `typed lines reach the server after the run request, and Send EOF ends the input`() {
         val sessions = EmbeddedRunSessions()
         val server = FakeServer(sessions)
@@ -274,6 +293,8 @@ class EmbeddedExecutionTest {
     private class FakeServer(
         sessions: EmbeddedRunSessions,
         private val response: RunResponse? = null,
+        /** The answer to the run request, which a test completes itself, as of a run that still builds. */
+        private val building: CompletableFuture<RunResponse>? = null,
     ) {
         val requests = LinkedBlockingQueue<RunParams>()
         val stops = LinkedBlockingQueue<StopRunParams>()
@@ -289,7 +310,8 @@ class EmbeddedExecutionTest {
                         val request = args[0] as RunParams
                         requests += request
                         started.complete(Unit)
-                        CompletableFuture.completedFuture(response ?: RunResponse(request.runId, BuildResponse(succeeded = true)))
+                        building
+                            ?: CompletableFuture.completedFuture(response ?: RunResponse(request.runId, BuildResponse(succeeded = true)))
                     }
 
                     "stopRun" -> {
