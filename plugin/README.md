@@ -509,7 +509,9 @@ A project's XDK is its `xdk` entry, the same in each of its source sets:
   "version": "0.4.4",
   "libraries": "file:/home/me/app/build/xtc/xdk/lib/",
   "modules": ["0f3a…", "…"],
-  "javatools": "9c41…"
+  "javatools": "9c41…",
+  "commit": "9ef548a06695da8d26fe38cadae319589f6825d8",
+  "branch": "master"
 }
 ```
 
@@ -524,8 +526,19 @@ taken without its blank lines and its `git.` lines, which name the commit and br
 built at and so change with every commit, as javatools' own build leaves them out of its
 classpath's normalization. A language server that compiles and runs modules itself, with the XDK
 it bundles, compares those with its own to tell whether the project builds with the same XDK,
-which a snapshot version alone cannot tell, as every build of it has the same. Where the export
-cannot say what the XDK holds, the entry says why instead of `modules` and `javatools`:
+which a snapshot version alone cannot tell, as every build of it has the same.
+
+`commit` and `branch` are the commit the jar was built at and the branch it was built from, as its
+`build-info.properties` names them in its `git.commit` and `git.status` lines, each absent where the
+jar has no such line. They are there for people to read, as a message about the XDK can show them:
+the commit says which build of a snapshot, whose builds all have one version, the XDK is, and the
+branch says where to find that commit, as one on a branch that was never pushed cannot be looked up,
+and what kind of build it is. They take no part in telling XDKs apart, which `modules` and
+`javatools` do without them, and could not: a build of a working tree with uncommitted changes names
+the same commit as a clean one, while its content hashes differ.
+
+Where the export cannot say what the XDK holds, the entry says why instead of `modules`,
+`javatools`, `commit` and `branch`:
 
 - `project`: the path in the build tree of the project that makes the XDK, for one that a build
   of the build tree makes, as a composite build's included XDK is. The export neither builds it nor

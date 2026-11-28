@@ -281,7 +281,8 @@ class XtcLspModelTest {
         directory = directory.toRealPath();
         // XDK distributions in a repository, as org.xtclang:xdk is published: one with two modules and its javatools, one
         // with one module, and one whose archive is missing, as when a download fails after the metadata resolved
-        final var javatools = jar("org/xvm/Compiler.class", "a compiler", "build-info.properties", "git.commit=82488d09\nxdk.version=9.9.9\n");
+        final var javatools = jar("org/xvm/Compiler.class", "a compiler", "build-info.properties",
+            "git.commit=82488d09\ngit.status=master\nxdk.version=9.9.9\n");
         final var released = xdk("9.9.9", Map.of("xdk/lib/ecstasy.xtc", bytes("the library"),
             "xdk/javatools/javatools_turtle.xtc", bytes("the turtle"), "xdk/javatools/javatools.jar", javatools, "xdk/bin/xec", bytes("a launcher")));
         xdk("9.9.8", Map.of("xdk/lib/ecstasy.xtc", bytes("the library")));
@@ -324,11 +325,12 @@ class XtcLspModelTest {
         }
 
         final var first = run("exportXtcLspModel");
-        // the released XDK's distribution is read, not extracted: what each of its modules and its javatools are
+        // the released XDK's distribution is read, not extracted: what each of its modules and its javatools are, and the
+        // commit and branch that its javatools' build information names
         assertTrue(first.getTasks().stream().noneMatch(task -> task.getPath().endsWith("extractXdk")), first.getTasks().toString());
         assertFalse(Files.exists(directory.resolve("released/build/xtc/xdk/lib")));
         final var contents = Map.of("modules", Stream.of("the library", "the turtle").map(XtcLspModelTest::sha256).sorted().toList(),
-            "javatools", XtcLspSourceSetTask.javatoolsRevision(javatools));
+            "javatools", XtcLspSourceSetTask.javatoolsRevision(javatools), "commit", "82488d09", "branch", "master");
         final var expected = new HashMap<String, Object>(contents);
         expected.putAll(Map.of("version", "9.9.9", "libraries", folder("released/build/xtc/xdk/lib")));
         assertEquals(expected, entry(":released", "main").get("xdk"));
