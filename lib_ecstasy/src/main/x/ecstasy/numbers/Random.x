@@ -1,5 +1,11 @@
 /**
  * An interface for random number generators.
+ *
+ * A generator can be injected with `@Inject Random random` or `@Inject Random rnd`.
+ *
+ *  * Omit `opts` to use the default generator for general-purpose randomness.
+ *  * Use `@Inject(opts=N)` with a nonzero `Int` or `IntLiteral` to seed a reproducible sequence.
+ *  * Use `@Inject(opts="secure")` for a cryptographically secure generator.
  */
 interface Random {
     /**

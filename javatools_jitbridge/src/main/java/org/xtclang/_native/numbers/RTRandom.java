@@ -215,25 +215,32 @@ public class RTRandom extends nService {
      */
     public static RTRandom $create(Ctx ctx, java.lang.Object opts) {
         if (opts instanceof String mode) {
-            if (!"secure".equals(mode.toString())) {
-                throw Exception.$illegalArg(ctx, "Random string option must be \"secure\"");
+            if ("secure".equals(mode.toString())) {
+                return SECURE_RANDOM.get();
             }
-            return SECURE_RANDOM.get();
+            throw Exception.$illegalArg(ctx, "Unsupported option \"" + mode +
+                    "\"; supported options are: \"secure\", [seed]");
         }
 
-        if (opts instanceof Int64 int64) {
-            return new RTRandom(new Random(int64.$value));
-        }
+        long lSeed = switch (opts) {
+            case Int64      int64 -> int64.$value;
+            case IntLiteral lit   -> lit.magnitude.toInt64$p(null, false, false);
+            case null, default    -> 0;
+        };
 
-        if (opts instanceof IntLiteral lit) {
-            return new RTRandom(new Random(lit.magnitude.toInt64$p(null, false, false)));
-        }
-
-        return THREAD_LOCAL.get();
+        return lSeed == 0
+                ? THREAD_LOCAL.get()
+                : new RTRandom(new Random(lSeed));
     }
 
+    /**
+     * Lazily cached default Random.
+     */
     private static final Lazy<RTRandom> THREAD_LOCAL =
             Lazy.of(() -> new RTRandom(null));
+    /**
+     * Lazily cached secure Random.
+     */
     private static final Lazy<RTRandom> SECURE_RANDOM =
             Lazy.of(() -> new RTRandom(new SecureRandom()));
 }

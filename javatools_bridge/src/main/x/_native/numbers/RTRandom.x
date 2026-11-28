@@ -1,12 +1,5 @@
 /**
- * Native random number generator available through `@Inject Random random` or `@Inject Random rnd`.
- *
- * Omitting the injection option selects Java's `ThreadLocalRandom`.
- *
- * Using `@Inject(opts=N)` where N is a nonzero `Int` or `IntLiteral` seeds a reproducible
- * pseudo-random sequence.
- *
- * Using `@Inject(opts="secure")` selects Java's cryptographically secure `SecureRandom`.
+ * Native implementation of the injectable [Random] service.
  */
 service RTRandom
         implements Random {

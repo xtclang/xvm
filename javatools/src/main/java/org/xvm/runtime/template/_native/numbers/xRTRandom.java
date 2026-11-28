@@ -46,6 +46,8 @@ import org.xvm.runtime.template.numbers.xUInt64;
 
 import org.xvm.runtime.template.text.xString.StringHandle;
 
+import org.xvm.util.Lazy;
+
 /**
  * An injectable "Random" number generator.
  */
@@ -201,34 +203,21 @@ public class xRTRandom
     public ObjectHandle ensureDefaultRandom(Frame frame, ObjectHandle hOpts) {
         if (hOpts instanceof StringHandle hMode) {
             if (!hMode.getStringValue().equals("secure")) {
-                return new DeferredCallHandle(
-                        xException.illegalArgument(frame, "Random string option must be \"secure\""));
+                return new DeferredCallHandle(xException.illegalArgument(frame,
+                        "Unsupported option \"" + hMode.getStringValue() + "\";" +
+                        " supported options are: \"secure\", [seed]"));
             }
 
-            synchronized (this) {
-                if (m_hSecureRandom == null) {
-                    m_hSecureRandom = createRandomHandle(f_container.createServiceContext("SecureRandom"),
-                            getCanonicalClass(), getCanonicalType(), new SecureRandom());
-                }
-                return m_hSecureRandom;
-            }
+            return f_lazySecureRandom.get(this);
         }
 
         long lSeed = hOpts instanceof JavaLong   hInt  ? hInt.getValue() :
                      hOpts instanceof IntNHandle hIntN ? hIntN.getValue().getLong() :
                      0;
-        if (lSeed != 0) {
-            return createRandomHandle(f_container.createServiceContext("Random"),
-                    getCanonicalClass(), getCanonicalType(), lSeed);
-        }
-
-        synchronized (this) {
-            if (m_hRandom == null) {
-                m_hRandom = createRandomHandle(f_container.createServiceContext("Random"),
-                        getCanonicalClass(), getCanonicalType(), 0L);
-            }
-            return m_hRandom;
-        }
+        return lSeed == 0
+                ? f_lazyRandom.get(this)
+                : createRandomHandle(f_container.createServiceContext("Random"),
+                        getCanonicalClass(), getCanonicalType(), lSeed);
     }
 
     /**
@@ -312,12 +301,17 @@ public class xRTRandom
     }
 
     /**
-     * Cached Random handle, guarded by this template's monitor.
+     * Lazily cached default Random handle.
      */
-    private ObjectHandle m_hRandom;
-
+    private final Lazy.Bound<xRTRandom, ServiceHandle> f_lazyRandom =
+            Lazy.ofBound(template -> template.createRandomHandle(
+                    template.f_container.createServiceContext("Random"),
+                    template.getCanonicalClass(), template.getCanonicalType(), 0L));
     /**
-     * Cached secure Random handle, guarded by this template's monitor.
+     * Lazily cached secure Random handle.
      */
-    private ServiceHandle m_hSecureRandom;
+    private final Lazy.Bound<xRTRandom, ServiceHandle> f_lazySecureRandom =
+            Lazy.ofBound(template -> template.createRandomHandle(
+                    template.f_container.createServiceContext("SecureRandom"),
+                    template.getCanonicalClass(), template.getCanonicalType(), new SecureRandom()));
 }
