@@ -3,6 +3,7 @@ package org.xvm.lsp.adapter.xdk
 import org.slf4j.LoggerFactory
 import org.xvm.lsp.protocol.ServerProperties
 import org.xvm.lsp.util.SessionLock
+import org.xvm.lsp.util.UserTemporary
 import org.xvm.runtime.debug.DebugProtocol
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -12,6 +13,7 @@ import java.lang.classfile.ClassFile
 import java.lang.classfile.constantpool.IntegerEntry
 import java.nio.channels.FileLock
 import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
 import java.security.MessageDigest
 import java.time.Duration
@@ -25,25 +27,38 @@ import java.util.zip.ZipInputStream
 /**
  * A Gradle project's own XDK, with which the server builds, runs and debugs the project's modules out of process in its
  * own-XDK mode ([enabled]), instead of with the XDK it bundles: the `javatools.jar` and the module files of the XDK that
- * the build model names, copied from where the model says it is into a [directory] of the temporary directory, which
- * the servers of that XDK share, once they hold exactly what the model says. [key] says what it holds, and is the
- * identity that an execution worker started from it reports; [protocol] is the worker protocol of its javatools, which
- * is the server's. [source] is where it was copied from: the XDK's distribution archive, or the directory where a Gradle
- * build extracted a build tree's own XDK.
+ * the build model names, read from where the model says it is, once they hold exactly what the model says, and copied
+ * into a directory of this user's temporary root ([UserTemporary]), which the user's servers of that XDK share, and
+ * which is checked again at each use ([located]). [key] says what it holds, and is the identity that an execution worker
+ * started from it reports; [protocol] is the worker protocol of its javatools, which is the server's. [source] is where
+ * it was read from: the XDK's distribution archive, or the directory where a Gradle build extracted a build tree's own
+ * XDK; [files] is the SHA-256 of each of its files, by its path in its directory: `javatools.jar` and `lib/<module>`.
  */
 @ConsistentCopyVisibility
 data class XdkToolchain internal constructor(
     val version: String?,
     val key: String,
-    val directory: File,
     val protocol: Int,
     val source: File,
+    internal val files: Map<String, String>,
 ) {
-    /** Its compiler and runtime. */
-    val javatools: File get() = File(directory, JAVATOOLS)
+    /**
+     * The toolchain's directory in [temporary]'s root, as a worker or `xtc test` takes its files from it now: checked at
+     * this use, and written again from [source] where it does not hold them, as after a cleaner of old files, or
+     * refused, by an [IOException], where it cannot be made to.
+     */
+    internal fun located(temporary: UserTemporary = UserTemporary.current): Located = Located(place(this, temporary))
 
-    /** The directory of its module files, `ecstasy.xtc` and the other core modules. */
-    val libraries: File get() = File(directory, LIBRARIES)
+    /** A toolchain's directory, as [located] checked it: its [javatools] and its [libraries]. */
+    internal data class Located(
+        val directory: Path,
+    ) {
+        /** Its compiler and runtime. */
+        val javatools: Path get() = directory.resolve(JAVATOOLS)
+
+        /** The directory of its module files, `ecstasy.xtc` and the other core modules. */
+        val libraries: Path get() = directory.resolve(LIBRARIES)
+    }
 
     /** The toolchain as a run's output names it: `XDK 0.9.0`. */
     val described: String get() = version?.let { "XDK $it" } ?: "the project's XDK"
@@ -83,11 +98,8 @@ data class XdkToolchain internal constructor(
         /** How much of a key the logs show, as of the bundled XDK's fingerprint. */
         private const val SHOWN = 12
 
-        /** The prefix of each toolchain's directory in the temporary directory. */
+        /** The prefix of each toolchain's directory in this user's temporary root. */
         private const val PREFIX = "xtc-lsp-toolchain-"
-
-        /** The file that marks a toolchain's directory complete, which holds its key. */
-        private const val COMPLETE = ".complete"
 
         /**
          * Whether the server builds, runs and debugs a module whose Gradle build has another XDK with that XDK, rather than
@@ -101,8 +113,12 @@ data class XdkToolchain internal constructor(
          */
         private val resolutions = ConcurrentHashMap<Any, CompletableFuture<Resolved>>()
 
-        /** The toolchains' directories that this process holds, by key, with its shared hold on each. */
-        private val held = ConcurrentHashMap<String, Shared>()
+        /**
+         * This process's shared hold on the directory of each toolchain that it uses, by key, [SessionLock.beside] it,
+         * which the references keep until it is let go; taken once for each directory, and again where its lock file
+         * is gone, as a cleaner of old files deletes it.
+         */
+        private val shares = ConcurrentHashMap<String, Shared>()
 
         /**
          * How many projects and workers use each toolchain, by key ([hold]): the directory of one that none uses any more
@@ -207,22 +223,10 @@ data class XdkToolchain internal constructor(
         }
 
         /**
-         * Whether [resolved] still holds: a reason that is [Resolved.Unusable.lasting], or a toolchain whose directory this
-         * process holds, and whose files are there, as a cleaner of the temporary directory can have deleted them.
+         * Whether [resolved] still holds: a reason that is [Resolved.Unusable.lasting], or a toolchain, whose directory each
+         * use checks again ([located]).
          */
-        private fun current(resolved: Resolved): Boolean =
-            when (resolved) {
-                Resolved.Bundled -> true
-
-                is Resolved.Unusable -> resolved.lasting
-
-                is Resolved.Own -> {
-                    val toolchain = resolved.toolchain
-                    held[toolchain.key]?.directory == toolchain.directory &&
-                        File(toolchain.directory, COMPLETE).let { it.isFile && it.readText() == toolchain.key } &&
-                        toolchain.javatools.isFile
-                }
-            }
+        private fun current(resolved: Resolved): Boolean = (resolved as? Resolved.Unusable)?.lasting ?: true
 
         /**
          * Has projects and workers use [toolchains] ([release]); each project of a model and each worker holds its
@@ -246,20 +250,17 @@ data class XdkToolchain internal constructor(
             }
 
         /**
-         * Forgets [toolchain], whose files are not what its key says, as a worker started from them found: the next
-         * resolution of its XDK makes its directory again.
+         * Gives up the hold on the directory of [toolchain], whose files were not what its key says, as a worker started from
+         * them found: the next use checks them again, and writes them again from the toolchain's source.
          */
         internal fun forget(toolchain: XdkToolchain) {
-            logger.warn("toolchain: {} does not hold what its key says, and is read again by the next import", toolchain)
+            logger.warn("toolchain: {} did not hold what its key says, and is checked again at its next use", toolchain)
             letGo(toolchain.key)
-            resolutions.entries.removeIf { (_, resolution) ->
-                resolution.isDone && (resolution.join() as? Resolved.Own)?.toolchain?.key == toolchain.key
-            }
         }
 
         /** Gives up this process's hold on the directory of the toolchain [key], if it has one. */
         private fun letGo(key: String) {
-            held.remove(key)?.let { SessionLock.unshare(SessionLock.beside(it.directory.toPath()), it.lock) }
+            shares.remove(key)?.let { SessionLock.unshare(SessionLock.beside(it.directory), it.lock) }
         }
 
         /** The toolchain of the distribution [archive], whose module files should have the SHA-256 [modules] and javatools the revision [javatools]. */
@@ -303,7 +304,7 @@ data class XdkToolchain internal constructor(
                 Resolved.Unusable("what a Gradle build extracted into $directory cannot be read (${failure.message})", lasting = false)
             }
 
-        /** The toolchain of the module files [files], by file name, and the javatools [jar], copied from [source]. */
+        /** The toolchain of the module files [files], by file name, and the javatools [jar], read from [source]. */
         private fun own(
             version: String?,
             files: Map<String, ByteArray>,
@@ -312,6 +313,7 @@ data class XdkToolchain internal constructor(
         ): Resolved {
             val protocol = protocolOf(jar)
             val key = key(files.values.map(::sha256), javatoolsRevision(jar))
+            val contents = contents(files, jar)
             return when {
                 protocol == null -> Resolved.Unusable("its javatools speaks no worker protocol")
 
@@ -320,12 +322,28 @@ data class XdkToolchain internal constructor(
 
                 else ->
                     try {
-                        Resolved.Own(XdkToolchain(version, key, directory(key, files, jar), protocol, source))
+                        val toolchain = XdkToolchain(version, key, protocol, source, contents.mapValues { (_, bytes) -> sha256(bytes) })
+                        ensure(UserTemporary.current, toolchain) { contents }
+                        Resolved.Own(toolchain)
                     } catch (failure: IOException) {
-                        Resolved.Unusable("its files could not be copied to the temporary directory (${failure.message})", lasting = false)
+                        Resolved.Unusable(
+                            "its files could not be copied to this user's temporary root (${failure.message})",
+                            lasting = false,
+                        )
+                    } catch (failure: IllegalStateException) {
+                        Resolved.Unusable(
+                            "its files could not be copied to this user's temporary root (${failure.message})",
+                            lasting = false,
+                        )
                     }
             }
         }
+
+        /** A toolchain's files, by their paths in its directory, of its module [files], by file name, and its javatools [jar]. */
+        private fun contents(
+            files: Map<String, ByteArray>,
+            jar: ByteArray,
+        ): Map<String, ByteArray> = files.mapKeys { (name, _) -> "$LIBRARIES/$name" } + (JAVATOOLS to jar)
 
         /**
          * The module files of the distribution [archive], by file name, wherever in it they are, and its javatools;
@@ -412,65 +430,113 @@ data class XdkToolchain internal constructor(
                 .filter { it.isFile && it.extension == "xtc" }
                 .sortedBy { it.name }
 
+        /** [toolchain]'s directory in [temporary]'s root, as [located] has it, its files read again from its source where it needs them. */
+        private fun place(
+            toolchain: XdkToolchain,
+            temporary: UserTemporary,
+        ): Path = ensure(temporary, toolchain) { reread(toolchain) }
+
         /**
-         * The directory of the toolchain [key], with the module [files] under [LIBRARIES] and the javatools [jar]: written
-         * once for the key, under the temporary directory, and complete once its [COMPLETE] file names the key; one that
-         * is there already is taken only where its files are, byte for byte, those of the toolchain, and written again
-         * otherwise. This process shares a hold on it while a project or a worker uses it ([hold]), as on the bundled
-         * libraries' directory ([XdkLibraries.directory]), and making one deletes those of other toolchains that no
-         * process holds. Another server's hold of the lock of their kind is waited for at most [LOCK_LIMIT].
+         * [toolchain]'s directory in [temporary]'s root, whose root is taken once for the call, with the toolchain's files
+         * and nothing else, each a file, not a link, of its SHA-256 ([holds]); otherwise written again, from the files
+         * that [contents] gives, staged beside it and moved in, and refused, by an [IOException], where it cannot be made
+         * to hold them, as where another user owns it. This process shares a hold on it while a project or a worker uses
+         * it ([hold]), as on the bundled libraries' directory ([XdkLibraries.bundled]), and a server that makes one deletes
+         * those of other toolchains that no process holds. Another server's hold of the lock of their kind is waited for
+         * at most [LOCK_LIMIT].
          */
-        private fun directory(
-            key: String,
-            files: Map<String, ByteArray>,
-            jar: ByteArray,
-        ): File {
-            held[key]?.takeIf { holds(it.directory, key, files, jar) }?.let { return it.directory }
-            letGo(key)
-            val temporary = Path.of(System.getProperty("java.io.tmpdir"))
-            val dir = temporary.resolve("$PREFIX${key.take(16)}").toFile()
+        private fun ensure(
+            temporary: UserTemporary,
+            toolchain: XdkToolchain,
+            contents: () -> Map<String, ByteArray>,
+        ): Path {
+            val root = temporary.root()
+            val dir = root.resolve("$PREFIX${toolchain.key.take(16)}")
             val waited = { time: Duration ->
                 logger.info("toolchain: waiting for another server to make or delete a toolchain, for {} s", time.toSeconds())
             }
-            return SessionLock.guard(temporary.resolve(".${PREFIX}lock"), LOCK_LIMIT, waited) { guarded ->
-                // another thread of this process may have made it, and holds it, meanwhile
-                held[key]?.takeIf { holds(it.directory, key, files, jar) }?.let { return@guard it.directory }
-                if (!holds(dir, key, files, jar)) {
-                    val staging = Files.createTempDirectory(temporary, "${dir.name}.").toFile()
-                    File(staging, LIBRARIES).mkdirs()
-                    files.forEach { (name, bytes) -> File(File(staging, LIBRARIES), name).writeBytes(bytes) }
-                    File(staging, JAVATOOLS).writeBytes(jar)
-                    File(staging, COMPLETE).writeText(key)
-                    // one left incomplete, as by a server that was killed while it wrote it, or one whose files changed
-                    dir.deleteRecursively()
-                    if (!staging.renameTo(dir)) {
-                        staging.deleteRecursively()
-                        throw IOException("$dir could not be written")
+            return SessionLock.guard(root.resolve(".${PREFIX}lock"), LOCK_LIMIT, waited) { guarded ->
+                if (!holds(dir, toolchain.files)) {
+                    val files = contents()
+                    val staging = Files.createTempDirectory(root, "${dir.fileName}.")
+                    files.forEach { (path, bytes) -> temporary.write(staging.resolve(path), bytes) }
+                    // one left with other files, as by a server that was killed while it wrote it, or one whose files changed
+                    if (!holds(dir, toolchain.files)) temporary.delete(dir)
+                    try {
+                        Files.move(staging, dir)
+                    } catch (_: IOException) {
+                        temporary.delete(staging)
                     }
                 }
-                val lock = SessionLock.share(SessionLock.beside(dir.toPath()))
+                if (!holds(dir, toolchain.files)) throw IOException("$dir cannot be made to hold $toolchain")
+                share(toolchain.key, dir)
                 if (guarded) {
-                    SessionLock.unheld(dir.toPath(), "$PREFIX*").forEach {
-                        it.toFile().deleteRecursively()
-                        Files.deleteIfExists(SessionLock.beside(it))
+                    SessionLock.unheld(dir, "$PREFIX*").forEach {
+                        temporary.delete(it)
+                        temporary.delete(SessionLock.beside(it))
                     }
                 }
-                Shared(dir, lock).also { held[key] = it }.directory
+                dir
             }
         }
 
-        /** Whether [dir] holds the toolchain [key], its module [files] and its javatools [jar], byte for byte. */
-        private fun holds(
-            dir: File,
+        /**
+         * Takes this process's shared hold on [dir], the directory of the toolchain [key], unless it holds it already and its
+         * lock file is there: a hold taken twice in one JVM fails, and one on a lock file that is gone holds nothing.
+         */
+        private fun share(
             key: String,
-            files: Map<String, ByteArray>,
-            jar: ByteArray,
+            dir: Path,
+        ) {
+            val lock = SessionLock.beside(dir)
+            val shared = shares[key]
+            if (shared != null && shared.directory == dir && Files.isRegularFile(lock, NOFOLLOW_LINKS)) return
+            letGo(key)
+            SessionLock.share(lock)?.let { shares[key] = Shared(dir, it) }
+        }
+
+        /** [toolchain]'s files, read again from its source, once they are still those of its key. */
+        private fun reread(toolchain: XdkToolchain): Map<String, ByteArray> {
+            val source = toolchain.source
+            val contents =
+                if (source.isDirectory) {
+                    contents(moduleFiles(source).associate { it.name to it.readBytes() }, File(source, JAVATOOLS).readBytes())
+                } else {
+                    read(source).let { (files, jar) -> contents(files, jar ?: ByteArray(0)) }
+                }
+            if (contents.mapValues { (_, bytes) -> sha256(bytes) } != toolchain.files) {
+                throw IOException("$source no longer holds $toolchain; import the build again")
+            }
+            return contents
+        }
+
+        /**
+         * Whether [dir] is a directory with the files whose SHA-256 [files] has, by their paths in it, and nothing else,
+         * each a file, not a link, and its folder a directory, not a link.
+         */
+        private fun holds(
+            dir: Path,
+            files: Map<String, String>,
         ): Boolean {
-            val libraries = File(dir, LIBRARIES)
-            return File(dir, COMPLETE).let { it.isFile && it.readText() == key } &&
-                File(dir, JAVATOOLS).let { it.isFile && it.readBytes().contentEquals(jar) } &&
-                moduleFiles(libraries).map { it.name }.toSet() == files.keys &&
-                files.all { (name, bytes) -> File(libraries, name).readBytes().contentEquals(bytes) }
+            if (!Files.isDirectory(dir, NOFOLLOW_LINKS)) return false
+            val libraries = dir.resolve(LIBRARIES)
+            val entries =
+                Files
+                    .list(dir)
+                    .use { it.toList() }
+                    .map { it.fileName.toString() }
+                    .toSet()
+            return entries == setOf(JAVATOOLS, LIBRARIES) &&
+                Files.isDirectory(libraries, NOFOLLOW_LINKS) &&
+                Files
+                    .list(libraries)
+                    .use { it.toList() }
+                    .map { "$LIBRARIES/${it.fileName}" }
+                    .toSet() + JAVATOOLS == files.keys &&
+                files.all { (path, revision) ->
+                    val file = dir.resolve(path)
+                    Files.isRegularFile(file, NOFOLLOW_LINKS) && sha256(Files.readAllBytes(file)) == revision
+                }
         }
 
         private fun sha256(bytes: ByteArray): String = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes))
@@ -478,7 +544,7 @@ data class XdkToolchain internal constructor(
 
     /** A toolchain's directory, and this process's shared hold on it, which the reference keeps until it is let go. */
     private class Shared(
-        val directory: File,
-        val lock: FileLock?,
+        val directory: Path,
+        val lock: FileLock,
     )
 }

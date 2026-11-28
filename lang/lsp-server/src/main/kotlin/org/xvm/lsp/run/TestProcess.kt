@@ -76,11 +76,13 @@ internal class TestProcess private constructor(
                 )
                 add("-Dfile.encoding=UTF-8")
                 addAll(jvmOptions)
+                // the toolchain's files, or the bundled libraries, as they are now, checked at this launch
+                val located = toolchain?.located()
                 add("-cp")
-                add(toolchain?.javatools?.path ?: System.getProperty("java.class.path"))
+                add(located?.javatools?.toString() ?: System.getProperty("java.class.path"))
                 add(Launcher::class.java.name)
                 add("test")
-                (listOf((toolchain?.libraries ?: XdkLibraries.directory).path) + modulePath).forEach {
+                (listOf(located?.libraries?.toString() ?: XdkLibraries.directory.path) + modulePath).forEach {
                     add("-L")
                     add(it)
                 }

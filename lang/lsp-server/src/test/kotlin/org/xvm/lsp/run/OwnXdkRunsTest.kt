@@ -274,7 +274,7 @@ class OwnXdkRunsTest {
         val toolchain = (XdkToolchain.resolve(OwnXdk.xdk(archive)) as XdkToolchain.Resolved.Own).toolchain
         val command = TestProcess.command("App.xtc", listOf("lib"), emptyList(), "out", null, toolchain = toolchain)
         assertThat(command.windowed(2).map { it[0] to it[1] })
-            .contains("-cp" to toolchain.javatools.path, "-L" to toolchain.libraries.path, "-L" to "lib")
+            .contains("-cp" to toolchain.located().javatools.toString(), "-L" to toolchain.located().libraries.toString(), "-L" to "lib")
         // and from the server's own class path, with the bundled libraries, for one built with the bundled XDK
         assertThat(TestProcess.command("App.xtc", listOf("lib"), emptyList(), "out", null).windowed(2).map { it[0] to it[1] })
             .contains("-cp" to System.getProperty("java.class.path"))

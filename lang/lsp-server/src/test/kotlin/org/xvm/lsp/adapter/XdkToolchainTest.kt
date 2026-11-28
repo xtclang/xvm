@@ -1,14 +1,23 @@
 package org.xvm.lsp.adapter
 
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.xvm.lsp.adapter.xdk.XdkBuildModel
 import org.xvm.lsp.adapter.xdk.XdkLibraries
 import org.xvm.lsp.adapter.xdk.XdkToolchain
+import org.xvm.lsp.util.SessionLock
+import org.xvm.lsp.util.UserTemporary
 import org.xvm.runtime.debug.DebugProtocol
 import java.io.File
+import java.io.IOException
+import java.nio.file.FileSystems
+import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -34,27 +43,80 @@ class XdkToolchainTest {
         assertThat(toolchain.version).isEqualTo("0.9.0")
         assertThat(toolchain.source).isEqualTo(archive)
         assertThat(toolchain.protocol).isEqualTo(DebugProtocol.VERSION)
-        // its copy holds the distribution's files, in the temporary directory, which its key says
-        assertThat(toolchain.directory.parentFile.canonicalFile).isEqualTo(File(System.getProperty("java.io.tmpdir")).canonicalFile)
-        assertThat(
-            toolchain.libraries.listFiles().orEmpty().map {
-                it.name
-            },
-        ).containsExactlyInAnyOrderElementsOf(OwnXdk.bundledModules.map { it.name })
+        // its copy, in this user's temporary root, holds the distribution's files, which its key says
+        val temporary = UserTemporary(root.resolve("temporary").toPath().also { Files.createDirectories(it) }, "tester")
+        val located = toolchain.located(temporary)
+        assertThat(located.directory.parent).isEqualTo(temporary.root())
+        assertThat(names(located.libraries)).containsExactlyInAnyOrderElementsOf(OwnXdk.bundledModules.map { it.name })
         // its javatools, as its revision says, which a copy of the same files, such as another archive's, has too
-        assertThat(
-            XdkToolchain.javatoolsRevision(toolchain.javatools.readBytes()),
-        ).isEqualTo(XdkToolchain.javatoolsRevision(javatools.readBytes()))
-        assertThat(XdkToolchain.keyOf(toolchain.libraries, toolchain.javatools)).isEqualTo(toolchain.key)
+        assertThat(XdkToolchain.javatoolsRevision(Files.readAllBytes(located.javatools)))
+            .isEqualTo(XdkToolchain.javatoolsRevision(javatools.readBytes()))
+        assertThat(XdkToolchain.keyOf(located.libraries.toFile(), located.javatools.toFile())).isEqualTo(toolchain.key)
         assertThat(XdkToolchain.key(xdk.modules!!, xdk.javatools!!)).isEqualTo(toolchain.key)
-        assertThat(toolchain.directory.resolve(".complete").readText()).isEqualTo(toolchain.key)
         assertThat(toolchain.described).isEqualTo("XDK 0.9.0")
-        // the same distribution again is the same toolchain, and so is another archive of the same files
+        // the same distribution again is the same toolchain, and so is another archive of the same files, in one directory
         assertThat(XdkToolchain.resolve(xdk)).isEqualTo(resolved)
         val copy = OwnXdk.distribution(root.resolve("elsewhere/xdk.zip"), javatools)
         val again = XdkToolchain.resolve(OwnXdk.xdk(copy)) as XdkToolchain.Resolved.Own
         assertThat(again.toolchain.key).isEqualTo(toolchain.key)
-        assertThat(again.toolchain.directory).isEqualTo(toolchain.directory)
+        assertThat(again.toolchain.located(temporary).directory).isEqualTo(located.directory)
+    }
+
+    @Test
+    fun `a toolchain's directory that is a link, holds other files or is another user's is not used, and is written again or refused`() {
+        assumeTrue("posix" in FileSystems.getDefault().supportedFileAttributeViews(), "POSIX links and permissions")
+        val javatools = OwnXdk.javatools(root.resolve("other/javatools.jar"))
+        val archive = OwnXdk.distribution(root.resolve("repository/xdk-0.9.0.zip"), javatools)
+        val toolchain = (XdkToolchain.resolve(OwnXdk.xdk(archive)) as XdkToolchain.Resolved.Own).toolchain
+        val stranger = AtomicBoolean()
+        val temporary =
+            UserTemporary(root.resolve("temporary").toPath().also { Files.createDirectories(it) }, "tester") {
+                // the toolchain's directory alone, once set, as another user's who made it at its name
+                !(stranger.get() && it.fileName.toString().matches(Regex("xtc-lsp-toolchain-[0-9a-f]{16}")))
+            }
+        val dir = toolchain.located(temporary).directory
+        val revisions = revisions(dir)
+        // its javatools changed, a module more and a folder more: written again, as a worker would load them all
+        Files.writeString(dir.resolve("javatools.jar"), "not a javatools")
+        Files.writeString(dir.resolve("lib/planted.xtc"), "a module more")
+        Files.createDirectory(dir.resolve("planted"))
+        assertThat(toolchain.located(temporary).directory).isEqualTo(dir)
+        assertThat(revisions(dir)).isEqualTo(revisions)
+        // a module that is a link, though to a file of its very bytes, which can change under it
+        val module = dir.resolve("lib").resolve(OwnXdk.bundledModules.first().name)
+        val outside = Files.copy(module, root.resolve("outside.xtc").toPath())
+        Files.delete(module)
+        Files.createSymbolicLink(module, outside)
+        assertThat(toolchain.located(temporary).directory).isEqualTo(dir)
+        assertThat(Files.isSymbolicLink(module)).isFalse()
+        assertThat(revisions(dir)).isEqualTo(revisions)
+        assertThat(outside).describedAs("What the link named, which the server leaves").exists()
+        // the directory is a link to one with the very files: the link goes, not what it names
+        val elsewhere = root.resolve("elsewhere").toPath()
+        Files.move(dir, elsewhere)
+        Files.createSymbolicLink(dir, elsewhere)
+        assertThat(toolchain.located(temporary).directory).isEqualTo(dir)
+        assertThat(Files.isSymbolicLink(dir)).isFalse()
+        assertThat(revisions(dir)).isEqualTo(revisions)
+        assertThat(revisions(elsewhere)).describedAs("The directory that the link named").isEqualTo(revisions)
+        // another user's, which holds other files: neither used nor deleted, but refused
+        Files.writeString(dir.resolve("javatools.jar"), "another user's javatools")
+        stranger.set(true)
+        assertThatThrownBy {
+            toolchain.located(
+                temporary,
+            )
+        }.isInstanceOf(IOException::class.java).hasMessageContaining("cannot be made to hold")
+        assertThat(Files.readString(dir.resolve("javatools.jar"))).isEqualTo("another user's javatools")
+        // and a source that no longer holds the toolchain writes nothing
+        stranger.set(false)
+        Files.writeString(dir.resolve("javatools.jar"), "another javatools")
+        OwnXdk.distribution(archive, null)
+        assertThatThrownBy {
+            toolchain.located(
+                temporary,
+            )
+        }.isInstanceOf(IOException::class.java).hasMessageContaining("import the build again")
     }
 
     @Test
@@ -112,7 +174,7 @@ class XdkToolchainTest {
         OwnXdk.javatools(libraries.resolve("javatools.jar"))
         val own = XdkToolchain.resolve(xdk) as XdkToolchain.Resolved.Own
         assertThat(own.toolchain.source).isEqualTo(libraries)
-        assertThat(XdkToolchain.javatoolsRevision(own.toolchain.javatools.readBytes()))
+        assertThat(XdkToolchain.javatoolsRevision(Files.readAllBytes(own.toolchain.located().javatools)))
             .isEqualTo(XdkToolchain.javatoolsRevision(libraries.resolve("javatools.jar").readBytes()))
     }
 
@@ -139,27 +201,24 @@ class XdkToolchainTest {
     }
 
     @Test
-    fun `a toolchain whose directory is deleted or whose files change is made again, and one that nothing uses is let go`() {
+    fun `a toolchain whose directory is deleted is made again at its next use, and one that nothing uses is let go`() {
         val javatools = OwnXdk.javatools(root.resolve("other/javatools.jar"), mapOf("META-INF/case.txt" to "made again".toByteArray()))
         val xdk = OwnXdk.xdk(OwnXdk.distribution(root.resolve("repository/xdk-0.9.0.zip"), javatools))
         val revision = XdkToolchain.javatoolsRevision(javatools.readBytes())
         val toolchain = (XdkToolchain.resolve(xdk) as XdkToolchain.Resolved.Own).toolchain
-        // a cleaner of the temporary directory deletes it, as macOS and systemd-tmpfiles do after some days
-        toolchain.directory.deleteRecursively()
-        val again = (XdkToolchain.resolve(xdk) as XdkToolchain.Resolved.Own).toolchain
-        assertThat(again).isEqualTo(toolchain)
-        assertThat(XdkToolchain.javatoolsRevision(again.javatools.readBytes())).isEqualTo(revision)
-        // its files change, which a worker started from it finds: forgotten, and made again from the archive
-        again.javatools.writeText("not a javatools")
-        XdkToolchain.forget(again)
-        val fresh = (XdkToolchain.resolve(xdk) as XdkToolchain.Resolved.Own).toolchain
-        assertThat(XdkToolchain.javatoolsRevision(fresh.javatools.readBytes())).isEqualTo(revision)
-        // a project uses it, then none: let go, so that the next resolution holds it anew
-        XdkToolchain.hold(listOf(fresh))
-        val used = XdkToolchain.resolution(xdk)
-        assertThat(XdkToolchain.resolution(xdk)).isSameAs(used)
-        XdkToolchain.release(listOf(fresh))
-        assertThat(XdkToolchain.resolution(xdk)).isNotSameAs(used)
+        val temporary = UserTemporary(root.resolve("temporary").toPath().also { Files.createDirectories(it) }, "tester")
+        val dir = toolchain.located(temporary).directory
+        // a cleaner of old files deletes it, as macOS and systemd-tmpfiles do after some days
+        assertThat(temporary.delete(dir)).isTrue()
+        assertThat(XdkToolchain.javatoolsRevision(Files.readAllBytes(toolchain.located(temporary).javatools))).isEqualTo(revision)
+        // a project uses it, then none: its hold is let go, which another process can then take for none
+        XdkToolchain.hold(listOf(toolchain))
+        assertThat(SessionLock.held(dir, SessionLock.beside(dir))).isTrue()
+        XdkToolchain.release(listOf(toolchain))
+        assertThat(SessionLock.held(dir, SessionLock.beside(dir))).isFalse()
+        // and its next use holds it again
+        toolchain.located(temporary)
+        assertThat(SessionLock.held(dir, SessionLock.beside(dir))).isTrue()
     }
 
     @Test
@@ -170,4 +229,18 @@ class XdkToolchainTest {
     }
 
     private fun reason(xdk: XdkBuildModel.Xdk): String? = (XdkToolchain.resolve(xdk) as? XdkToolchain.Resolved.Unusable)?.reason
+
+    private fun names(directory: Path): List<String> = Files.list(directory).use { files -> files.toList() }.map { it.fileName.toString() }
+
+    /** The SHA-256 of each file under [directory], by its path in it; an entry that is no file, not followed, has none. */
+    private fun revisions(directory: Path): Map<String, String?> =
+        Files
+            .walk(directory)
+            .use { files ->
+                files.toList()
+            }.filter { it != directory && !Files.isDirectory(it, NOFOLLOW_LINKS) }
+            .associate {
+                directory.relativize(it).toString() to
+                    it.takeIf { Files.isRegularFile(it, NOFOLLOW_LINKS) }?.let { file -> OwnXdk.sha256(Files.readAllBytes(file)) }
+            }
 }

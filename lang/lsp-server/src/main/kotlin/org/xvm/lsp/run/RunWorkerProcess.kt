@@ -462,6 +462,7 @@ internal class RunWorkerProcess(
         toolchain: XdkToolchain?,
     ): Worker? {
         val line = if (toolchain == null) command(options) else toolchainCommand(options)
+        val located = toolchain?.let { located(it) ?: return null }
         val token = UUID.randomUUID().toString()
         val server =
             try {
@@ -476,9 +477,9 @@ internal class RunWorkerProcess(
                     .apply {
                         environment()[RunWorker.PORT] = server.localPort.toString()
                         environment()[RunWorker.TOKEN] = token
-                        toolchain?.let {
-                            environment()[RunWorker.XDK] = it.libraries.path
-                            environment()[RunWorker.JAVATOOLS] = it.javatools.path
+                        located?.let {
+                            environment()[RunWorker.XDK] = it.libraries.toString()
+                            environment()[RunWorker.JAVATOOLS] = it.javatools.toString()
                         }
                     }.start()
             } catch (failure: IOException) {
@@ -928,6 +929,19 @@ internal class RunWorkerProcess(
 
     private companion object {
         private val logger = LoggerFactory.getLogger(RunWorkerProcess::class.java)
+
+        /**
+         * [toolchain]'s files as they are now, checked at a worker's start, which the worker proves again; null where they
+         * cannot be used, which the log says.
+         */
+        fun located(toolchain: XdkToolchain): XdkToolchain.Located? =
+            try {
+                toolchain.located()
+            } catch (failure: IOException) {
+                null.also { logger.error("execution worker could not be started: the files of {} cannot be used", toolchain, failure) }
+            } catch (failure: IllegalStateException) {
+                null.also { logger.error("execution worker could not be started: the files of {} cannot be used", toolchain, failure) }
+            }
 
         /** A run as the logs give it: the worker's run number, and the client's ID when it has one. */
         fun runFields(
