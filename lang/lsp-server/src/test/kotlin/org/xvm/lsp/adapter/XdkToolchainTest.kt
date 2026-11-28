@@ -9,6 +9,8 @@ import org.xvm.lsp.adapter.xdk.XdkToolchain
 import org.xvm.runtime.debug.DebugProtocol
 import java.io.File
 import java.nio.file.Path
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 /**
  * The own-XDK mode's toolchains ([XdkToolchain]): what the server builds and runs a project's modules with when its
@@ -112,6 +114,52 @@ class XdkToolchainTest {
         assertThat(own.toolchain.source).isEqualTo(libraries)
         assertThat(XdkToolchain.javatoolsRevision(own.toolchain.javatools.readBytes()))
             .isEqualTo(XdkToolchain.javatoolsRevision(libraries.resolve("javatools.jar").readBytes()))
+    }
+
+    @Test
+    fun `a failure to read an XDK is tried again, a lasting reason is kept, and a file whose name could be a path is refused`() {
+        val javatools = OwnXdk.javatools(root.resolve("other/javatools.jar"))
+        val archive = OwnXdk.distribution(root.resolve("repository/xdk-0.9.0.zip"), javatools)
+        val gone = OwnXdk.xdk(archive).copy(distribution = root.resolve("gone.zip"))
+        val failed = XdkToolchain.resolution(gone).also { it.join() }
+        assertThat((failed.join() as XdkToolchain.Resolved.Unusable).lasting).isFalse()
+        assertThat(XdkToolchain.resolution(gone)).isNotSameAs(failed)
+        val mismatched = OwnXdk.xdk(archive).copy(javatools = "another")
+        val kept = XdkToolchain.resolution(mismatched).also { it.join() }
+        assertThat(XdkToolchain.resolution(mismatched)).isSameAs(kept)
+        // an entry named as Windows takes a path, which a copy of its files would write elsewhere
+        val sneaky = root.resolve("sneaky.zip")
+        ZipOutputStream(sneaky.outputStream()).use { out ->
+            out.putNextEntry(ZipEntry("xdk/lib/a\\..\\..\\x.xtc"))
+            out.write(OwnXdk.bundledModules.first().readBytes())
+            out.closeEntry()
+        }
+        assertThat(reason(OwnXdk.xdk(archive).copy(distribution = sneaky)))
+            .isEqualTo("its distribution $sneaky holds a file named xdk/lib/a\\..\\..\\x.xtc, which the server does not take")
+    }
+
+    @Test
+    fun `a toolchain whose directory is deleted or whose files change is made again, and one that nothing uses is let go`() {
+        val javatools = OwnXdk.javatools(root.resolve("other/javatools.jar"), mapOf("META-INF/case.txt" to "made again".toByteArray()))
+        val xdk = OwnXdk.xdk(OwnXdk.distribution(root.resolve("repository/xdk-0.9.0.zip"), javatools))
+        val revision = XdkToolchain.javatoolsRevision(javatools.readBytes())
+        val toolchain = (XdkToolchain.resolve(xdk) as XdkToolchain.Resolved.Own).toolchain
+        // a cleaner of the temporary directory deletes it, as macOS and systemd-tmpfiles do after some days
+        toolchain.directory.deleteRecursively()
+        val again = (XdkToolchain.resolve(xdk) as XdkToolchain.Resolved.Own).toolchain
+        assertThat(again).isEqualTo(toolchain)
+        assertThat(XdkToolchain.javatoolsRevision(again.javatools.readBytes())).isEqualTo(revision)
+        // its files change, which a worker started from it finds: forgotten, and made again from the archive
+        again.javatools.writeText("not a javatools")
+        XdkToolchain.forget(again)
+        val fresh = (XdkToolchain.resolve(xdk) as XdkToolchain.Resolved.Own).toolchain
+        assertThat(XdkToolchain.javatoolsRevision(fresh.javatools.readBytes())).isEqualTo(revision)
+        // a project uses it, then none: let go, so that the next resolution holds it anew
+        XdkToolchain.hold(listOf(fresh))
+        val used = XdkToolchain.resolution(xdk)
+        assertThat(XdkToolchain.resolution(xdk)).isSameAs(used)
+        XdkToolchain.release(listOf(fresh))
+        assertThat(XdkToolchain.resolution(xdk)).isNotSameAs(used)
     }
 
     @Test

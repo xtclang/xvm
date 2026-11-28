@@ -145,6 +145,8 @@ class OwnXdkWorkerTest {
             assertThat(error.file).isEqualTo(broken.root.path)
             assertThat(error.startLine).isEqualTo(2)
             assertThat(error.code).isNotNull()
+            // the message is the other XDK's compiler's, not the bundled one's, which the server's class path has too
+            assertThat(error.message).contains(OwnXdk.MESSAGES)
             assertThat(skipped.skipped).isTrue()
             assertThat(skipped.artifact).isNull()
         }

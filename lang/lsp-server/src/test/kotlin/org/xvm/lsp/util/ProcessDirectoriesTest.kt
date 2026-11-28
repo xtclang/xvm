@@ -1,14 +1,17 @@
 package org.xvm.lsp.util
 
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.xvm.testing.awaitUntil
 import org.xvm.testing.awaited
+import java.io.IOException
 import java.nio.file.FileSystems
 import java.nio.file.Files
 import java.nio.file.Path
+import java.time.Duration
 import java.util.concurrent.ConcurrentLinkedQueue
 
 /**
@@ -112,6 +115,30 @@ class ProcessDirectoriesTest {
             if (!guard.awaited()) guard.destroyForcibly()
             makers.filter { it.state != Thread.State.NEW }.forEach { it.awaited() }
             made.forEach(ProcessDirectories::delete)
+        }
+    }
+
+    @Test
+    fun `a bounded guard says why once another process has held it past its limit, and is taken once that one lets go`() {
+        val file = directory.resolve(".bounded-lock")
+        val guard = owner("guard")
+        try {
+            guard.outputWriter().apply {
+                write("$file\n")
+                flush()
+            }
+            assertThat(guard.inputReader().readLine()).describedAs("The other process holds the guard").isEqualTo("true")
+            // a process that never lets go, as a suspended server, fails the wait rather than hang it
+            val waits = ConcurrentLinkedQueue<Duration>()
+            assertThatThrownBy { SessionLock.guard(file, Duration.ofSeconds(1), waits::add) {} }
+                .isInstanceOf(IOException::class.java)
+                .hasMessage("$file stayed locked by another process for more than 1 s")
+            guard.outputStream.close()
+            assertThat(guard.awaited()).isTrue()
+            assertThat(SessionLock.guard(file, Duration.ofMinutes(1), waits::add) { guarded -> guarded }).isTrue()
+        } finally {
+            guard.outputStream.close()
+            if (!guard.awaited()) guard.destroyForcibly()
         }
     }
 

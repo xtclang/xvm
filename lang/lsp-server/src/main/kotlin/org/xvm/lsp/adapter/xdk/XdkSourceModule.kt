@@ -132,9 +132,15 @@ internal class XdkProject(
         gradleOnly =
             Collections.unmodifiableMap(
                 ordered.fold(LinkedHashMap<String, NoEmbeddedBuild>()) { found, module ->
+                    val reasons = module.dependencies.sorted().mapNotNull { name -> found[name]?.let { name to it } }
                     val inherited =
-                        ranked(module.dependencies.sorted().mapNotNull(found::get))?.let { dependency ->
-                            dependency.xdk?.noEmbedded(module.name, dependency.owner ?: module.name) ?: dependency
+                        ranked(reasons.map { it.second })?.let { dependency ->
+                            when {
+                                // through a module of mixed XDKs, which says which
+                                dependency.mixed -> dependency.through(module.name, reasons.first { it.second === dependency }.first)
+
+                                else -> dependency.xdk?.noEmbedded(module.name, dependency.owner ?: module.name) ?: dependency
+                            }
                         }
                     val xdk = this.xdks[module.name]
                     // the server builds with the module's own XDK where it has its toolchain, and with one XDK for the module
@@ -172,10 +178,11 @@ internal class XdkProject(
         val reason = "depends on the module $dependency, which builds with $other, while it builds with $own"
         return NoEmbeddedBuild(
             reason,
-            "The module $module $reason, and the server builds a module and those it depends on with one XDK, so build and run it " +
-                "with Gradle (Ecstasy build mode: Gradle)",
+            NoEmbeddedBuild.mixedRefusal(module, reason),
             theirs ?: xdk,
-            dependency,
+            // the module whose own XDK that is
+            if (theirs != null) dependency else module,
+            mixed = true,
         )
     }
 
@@ -298,3 +305,6 @@ internal class XdkProject(
  * build of several modules of different XDKs.
  */
 internal fun XdkProject.toolchain(order: List<XdkSourceModule>): XdkToolchain? = order.firstNotNullOfOrNull { xdks[it.name]?.toolchain }
+
+/** The toolchains that the project's modules build with in the own-XDK mode, each once. */
+internal fun XdkProject.toolchains(): List<XdkToolchain> = xdks.values.mapNotNull { it.toolchain }.distinct()

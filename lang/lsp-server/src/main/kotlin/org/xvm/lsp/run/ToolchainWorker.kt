@@ -39,11 +39,13 @@ object ToolchainWorker {
 
 /**
  * The class loader of an execution worker of a project's own XDK: the classes and resources of that XDK's [javatools]
- * jar come first, then those of the language server's [server] class path, the worker's own, which this loader defines
- * too, so that what they refer to of javatools is the XDK's. A class of javatools' own packages, `org.xvm` but the
- * language server's and its debugger's, comes from [javatools] alone, never from the server's copy, which would mix two
- * javatools; so do the resources of a name that [javatools] has, as its services. The JDK's classes come from the
- * platform.
+ * jar come first, then those of the language server's [server] class path, which this loader defines too, so that what
+ * they refer to of javatools is the XDK's. A class of javatools' own packages, `org.xvm` but the language server's and
+ * its debugger's, comes from [javatools] alone, never from the server's copy, which would mix two javatools; so do the
+ * resources of a name that [javatools] has, as its services and its error messages. The libraries that javatools
+ * bundles, such as gson, slf4j and jline, come from [javatools] too, as it has them first: the worker's JSON code shares
+ * the XDK's gson with that XDK's DebugProtocol. Only what [javatools] does not have, the worker's own classes, of
+ * `org.xvm.lsp`, and Kotlin's, comes from the server's class path. The JDK's classes come from the platform.
  */
 internal class ToolchainClassLoader(
     javatools: File,

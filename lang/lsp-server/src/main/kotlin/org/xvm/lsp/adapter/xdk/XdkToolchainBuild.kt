@@ -4,6 +4,9 @@ import com.google.gson.GsonBuilder
 import org.xvm.lsp.model.Diagnostic
 import org.xvm.lsp.model.Location
 import java.io.File
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.util.HexFormat
 import java.util.concurrent.CompletableFuture
@@ -73,28 +76,37 @@ internal data class ToolchainDiagnostic(
 internal object XdkToolchainBuild {
     /**
      * The directories of the embedded build in [folder], `build/xtc/embedded/lib` for the modules and
-     * `build/xtc/embedded/dependencies` for the binary dependencies, which this writes there, as [XdkBuild.write] does.
+     * `build/xtc/embedded/dependencies` for the binary dependencies, which this writes there, as [XdkBuild.write] does,
+     * each file whole, and a staging directory of the build's own, where its compile writes, so that no other build of
+     * the folder, nor a run of what one built, sees a module deleted or half written ([result]).
      */
     fun prepare(
         binaries: XdkDependencies,
         folder: File,
-    ): Pair<File, File> {
-        val root = File(folder, "build/xtc/embedded")
+    ): Places {
+        val root = File(folder, EMBEDDED)
         val lib = File(root, "lib").apply { mkdirs() }
         val dependencies = File(root, "dependencies").apply { mkdirs() }
-        binaries.modules.values.forEach { File(dependencies, it.module.substringBefore('.') + ".xtc").writeBytes(it.bytes()) }
-        return lib to dependencies
+        binaries.modules.values.forEach { replace(File(dependencies, artifactName(it.module)), it.bytes()) }
+        val staging = Files.createTempDirectory(File(root, STAGING).apply { mkdirs() }.toPath(), "build-").toFile()
+        return Places(lib, dependencies, staging)
     }
 
+    /** Where a build with a toolchain writes: the folder's [lib] and [dependencies], and its own [staging], where it compiles to. */
+    data class Places(
+        val lib: File,
+        val dependencies: File,
+        val staging: File,
+    )
+
     /**
-     * The compile of the build of [order], whose sources, as captured for it, are [sources], by module name, into [lib],
-     * against the binary dependencies in [dependencies].
+     * The compile of the build of [order], whose sources, as captured for it, are [sources], by module name, into the
+     * build's staging directory, against the binary dependencies, as [places] has them.
      */
     fun request(
         order: List<XdkSourceModule>,
         sources: Map<String, XdkSources>,
-        lib: File,
-        dependencies: File,
+        places: Places,
     ) = ToolchainCompile(
         order.map { module ->
             ToolchainCompile.Module(
@@ -105,34 +117,42 @@ internal object XdkToolchainBuild {
                 module.dependencies,
             )
         },
-        listOf(dependencies),
-        lib,
+        listOf(places.dependencies),
+        places.staging,
     )
+
+    /** Deletes the build's staging directory, once the build has ended, however it ended. */
+    fun discard(places: Places) {
+        places.staging.deleteRecursively()
+    }
 
     /**
      * The result of the build of [modules] with [toolchain] in [folder], whose compile with it gave [compiled], from the
-     * [sources] captured for each module, by name, with the editor's text where it has it; it writes the build's manifest,
-     * which names the toolchain.
+     * [sources] captured for each module, by name, with the editor's text where it has it. Each module that compiled
+     * replaces its artifact in the folder's library directory with the one its compile staged, in one step, and the
+     * artifact of each that did not is deleted, so that an earlier one is never run in its place; then the build's
+     * manifest, which names the toolchain, is written whole.
      */
     fun result(
         toolchain: XdkToolchain,
         modules: List<XdkSourceModule>,
         sources: Map<String, XdkSources>,
         compiled: List<ToolchainCompiled>,
-        lib: File,
-        dependencies: File,
+        places: Places,
         folder: File,
     ): XdkBuildResult {
         val outcomes = compiled.associateBy { it.name }
         val built =
             modules.map { module ->
                 val outcome = outcomes[module.name]
+                val artifact = File(places.lib, artifactName(module.name))
+                outcome?.artifact?.let { move(it, artifact) } ?: Files.deleteIfExists(artifact.toPath())
                 XdkBuiltModule(
                     module.name,
                     module.uri,
                     succeeded = outcome?.artifact != null,
                     skipped = outcome?.skipped == true,
-                    artifact = outcome?.artifact?.path,
+                    artifact = artifact.path.takeIf { outcome?.artifact != null },
                     revision = outcome?.revision,
                 )
             }
@@ -158,13 +178,13 @@ internal object XdkToolchainBuild {
                 }
             }
         val texts = sources.values.flatMap { it.inputs.text.entries }.associate { it.key to it.value }
-        File(folder, "build/xtc/embedded/manifest.json").writeText(manifest(toolchain, built, sources))
+        replace(File(folder, "$EMBEDDED/manifest.json"), manifest(toolchain, built, sources).toByteArray())
         return XdkBuildResult(
             succeeded = built.all { it.succeeded },
             cancelled = false,
             modules = built,
             diagnostics = diagnostics,
-            modulePath = listOf(lib.path, dependencies.path),
+            modulePath = listOf(places.lib.path, places.dependencies.path),
             workingDirectory = folder.path,
             compiled = texts,
             toolchain = toolchain,
@@ -227,4 +247,39 @@ internal object XdkToolchainBuild {
 
     /** The SHA-256 of [bytes], in hex: an artifact's revision. */
     fun sha256(bytes: ByteArray): String = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes))
+
+    /** The file of the module [module] in a build's directories, as [XdkBuild] names it. */
+    private fun artifactName(module: String) = module.substringBefore('.') + ".xtc"
+
+    /** Writes [bytes] to [target] whole: to a file beside it first, which then takes its place in one step. */
+    private fun replace(
+        target: File,
+        bytes: ByteArray,
+    ) {
+        val written = Files.createTempFile(target.parentFile.toPath(), ".${target.name}.", ".tmp")
+        try {
+            Files.write(written, bytes)
+            move(written.toFile(), target)
+        } finally {
+            Files.deleteIfExists(written)
+        }
+    }
+
+    /** Moves [source] to [target], which it replaces in one step where the file system can, as on one directory's. */
+    private fun move(
+        source: File,
+        target: File,
+    ) {
+        try {
+            Files.move(source.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        } catch (_: AtomicMoveNotSupportedException) {
+            Files.move(source.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        }
+    }
+
+    /** The embedded build's directory in a workspace folder. */
+    private const val EMBEDDED = "build/xtc/embedded"
+
+    /** The directory of the builds' staging directories in [EMBEDDED]. */
+    private const val STAGING = ".staging"
 }

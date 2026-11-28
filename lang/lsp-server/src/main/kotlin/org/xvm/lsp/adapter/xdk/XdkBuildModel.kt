@@ -5,6 +5,7 @@ import com.google.gson.JsonObject
 import org.slf4j.LoggerFactory
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.CompletableFuture
 
 /** Evaluated, versioned host input. No build-script parsing, Gradle execution or IDE dependency. */
 internal class XdkBuildModel private constructor(
@@ -48,6 +49,9 @@ internal class XdkBuildModel private constructor(
         val toolchain: XdkToolchain? = null,
         val unusable: String? = null,
     ) {
+        /** Whether the model says what this XDK holds, or which project of the build tree makes it, and could read it. */
+        val said: Boolean get() = problem == null && (project != null || modules != null)
+
         /** Whether this is the bundled XDK: its modules and javatools are the bundled ones ([XdkLibraries.bundles]). */
         val bundled: Boolean get() = project == null && problem == null && modules != null && XdkLibraries.bundles(modules, javatools)
 
@@ -123,11 +127,18 @@ internal class XdkBuildModel private constructor(
          * with Gradle ([XdkProject.gradleOnly]).
          */
         val xdks: Map<String, Xdk> = emptyMap(),
+        /**
+         * In the own-XDK mode, each XDK of [xdks] whose toolchain the server is still reading, and what it is once read,
+         * null for the bundled XDK: the adapter that takes these inputs takes that in its place then
+         * ([XdkAdapter.replaceBuildInputs]).
+         */
+        val pending: Map<Xdk, CompletableFuture<Xdk?>> = emptyMap(),
     )
 
     /**
      * The model's inputs. In the own-XDK mode, [own], each XDK that is not the bundled one is also resolved to its
-     * toolchain ([XdkToolchain.resolve]), which reads its distribution, or what a Gradle build extracted of it.
+     * toolchain ([XdkToolchain.resolution]), which reads its distribution, or what a Gradle build extracted of it, off
+     * this thread: one that is not read yet is one the server cannot build with until it is ([READING], [Inputs.pending]).
      */
     fun resolve(own: Boolean = XdkToolchain.enabled): Inputs =
         try {
@@ -215,7 +226,9 @@ internal class XdkBuildModel private constructor(
         val projects = modules.mapNotNull { module -> owned[module.name]?.let { module.name to it } }.toMap()
         val settings = owners.entries.associate { (module, owner) -> module.name to owner.runs?.let { settings(module.name, owner, it) } }
         val runs = modules.mapNotNull { module -> settings[module.name]?.let { module.name to it } }.toMap()
-        return Inputs(modules, binaries, projects, composite = true, runs = runs, xdks = otherXdks(owners, modules, own))
+        val pending = linkedMapOf<Xdk, CompletableFuture<Xdk?>>()
+        val xdks = otherXdks(owners, modules, own, pending)
+        return Inputs(modules, binaries, projects, composite = true, runs = runs, xdks = xdks, pending = pending)
     }
 
     /**
@@ -223,29 +236,38 @@ internal class XdkBuildModel private constructor(
      * source set names one that is not the bundled XDK. Telling it from the bundled one compares the hashes that the
      * model has, without reading a file. In the own-XDK mode, [own], each such XDK that the model says the contents or
      * the project of has its toolchain, or why it has none, and a build tree's XDK that a Gradle build extracted is
-     * the bundled one where what it extracted is.
+     * the bundled one where what it extracted is; one whose toolchain is still being read says so, and [pending] has
+     * what it is once read.
      */
     private fun otherXdks(
         owners: Map<XdkSourceModule, SourceSet>,
         modules: List<XdkSourceModule>,
         own: Boolean,
+        pending: MutableMap<Xdk, CompletableFuture<Xdk?>>,
     ): Map<String, Xdk> {
         val built = owners.entries.associate { (module, owner) -> module.name to owner.xdk }
         val resolved =
             built.values.filterNotNull().distinct().filterNot { it.bundled }.associateWith { xdk ->
-                when {
-                    !own || xdk.problem != null || (xdk.project == null && xdk.modules == null) -> xdk
-
-                    else ->
-                        when (val toolchain = XdkToolchain.resolve(xdk)) {
-                            XdkToolchain.Resolved.Bundled -> null
-                            is XdkToolchain.Resolved.Own -> xdk.copy(toolchain = toolchain.toolchain)
-                            is XdkToolchain.Resolved.Unusable -> xdk.copy(unusable = toolchain.reason)
-                        }
+                if (!own || !xdk.said) {
+                    xdk
+                } else {
+                    val resolution = XdkToolchain.resolution(xdk).thenApply { resolvedXdk(xdk, it) }
+                    if (resolution.isDone) resolution.join() else xdk.copy(unusable = READING).also { pending[it] = resolution }
                 }
             }
         return modules.mapNotNull { module -> built[module.name]?.let(resolved::get)?.let { module.name to it } }.toMap()
     }
+
+    /** [xdk] as its toolchain's [resolution] has it: null for the bundled XDK. */
+    private fun resolvedXdk(
+        xdk: Xdk,
+        resolution: XdkToolchain.Resolved,
+    ): Xdk? =
+        when (resolution) {
+            XdkToolchain.Resolved.Bundled -> null
+            is XdkToolchain.Resolved.Own -> xdk.copy(toolchain = resolution.toolchain)
+            is XdkToolchain.Resolved.Unusable -> xdk.copy(unusable = resolution.reason)
+        }
 
     /**
      * What [owner]'s project, whose run settings are [runs], runs its module [module] with: `xtcRun` names the module by
@@ -261,6 +283,9 @@ internal class XdkBuildModel private constructor(
     }
 
     companion object {
+        /** Why the server cannot build with an XDK yet, in the own-XDK mode, while it reads the XDK's distribution. */
+        const val READING = "the server is still reading it"
+
         fun read(models: List<JsonObject>): XdkBuildModel {
             // what the run settings' reading notes, once for a read, as every source set of a project has the same
             val notes = linkedSetOf<String>()

@@ -61,6 +61,7 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CompletionException
 import java.util.concurrent.CompletionStage
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executor
@@ -167,6 +168,9 @@ internal class EmbeddedRuns(
 
         /** Stopped before the program started, which it then never does. */
         var stopped = false
+
+        /** The run's build, which a stop before the program starts cancels, and its compile with it. */
+        var build: CompletableFuture<XdkBuildResult>? = null
     }
 
     /** A client's cancellation of the request, as when VS Code's build terminal closes, stops the build. */
@@ -211,9 +215,20 @@ internal class EmbeddedRuns(
         val compiler = compiler() ?: return unsupported()
         val runId = params.runId ?: UUID.randomUUID().toString()
         synchronized(inputLock) { waiting[runId] = WaitingInput() }
-        return compiler
-            .buildAsync(module, false, params.moduleName)
-            .thenCompose { result ->
+        val building = compiler.buildAsync(module, false, params.moduleName)
+        // a run stopped before its build was asked for cancels it at once, out of the lock, as the build's end goes to the run
+        val stopped =
+            synchronized(inputLock) {
+                waiting[runId]?.let {
+                    it.build = building
+                    it.stopped
+                } == true
+            }
+        if (stopped) building.cancel(true)
+        return building
+            .handle { result, failure -> result to failure }
+            .thenCompose { (result, failure) ->
+                if (failure != null) return@thenCompose stoppedBuild(runId, building, failure, events)
                 val build = response(result)
                 val target = result.modules.lastOrNull()
                 if (!result.succeeded || target == null) {
@@ -236,6 +251,24 @@ internal class EmbeddedRuns(
                     }
                 }
             }.whenComplete { _, failure -> if (failure != null) synchronized(inputLock) { waiting.remove(runId) } }
+    }
+
+    /**
+     * The answer to a run whose build ended with [failure]: a build canceled by a stop of its run, which
+     * [WaitingInput.build] has, is the run's end before its program started, which [events] hears; any other failure is
+     * the run's.
+     */
+    private fun stoppedBuild(
+        runId: String,
+        building: CompletableFuture<XdkBuildResult>,
+        failure: Throwable,
+        events: ProgramEvents,
+    ): CompletableFuture<RunResponse> {
+        val stopped = synchronized(inputLock) { waiting[runId]?.stopped == true && building.isCancelled && waiting.remove(runId) != null }
+        if (!stopped) return CompletableFuture.failedFuture((failure as? CompletionException)?.cause ?: failure)
+        logger.info("run stopped while it built: run={}", runId)
+        events.exited(null, STOPPED_BEFORE_START)
+        return CompletableFuture.completedFuture(RunResponse(runId, BuildResponse(cancelled = true)))
     }
 
     /**
@@ -681,6 +714,7 @@ internal class EmbeddedRuns(
             program.detach()
             return true
         }
+        var building: CompletableFuture<XdkBuildResult>? = null
         val id =
             synchronized(inputLock) {
                 testRuns[runId]?.let { process ->
@@ -689,9 +723,17 @@ internal class EmbeddedRuns(
                 }
                 workerIds[runId] ?: waiting[runId]?.let { typed ->
                     typed.stopped = true
-                    return true
+                    building = typed.build
+                    null
                 }
-            } ?: return false
+            }
+        // a build that has not ended is canceled, out of the lock, as its end tells the run's listener: a compile with a
+        // project's own XDK ends, and its worker with it
+        building?.let {
+            it.cancel(true)
+            return true
+        }
+        if (id == null) return synchronized(inputLock) { waiting[runId] != null }
         worker.stop(id)
         return true
     }

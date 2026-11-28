@@ -128,7 +128,24 @@ internal class RunWorkerProcess(
         val consoles: Int = 0,
         val runs: Int = 0,
         val run: Long? = null,
-    )
+    ) {
+        /**
+         * Why a worker that kept this after a run serves no further run, past one of [limits] or more than it kept after
+         * its [first]; null while it serves on. Each limit bounds one thing on its own.
+         */
+        fun worn(
+            limits: Limits,
+            first: Usage,
+        ): String? =
+            when {
+                consoles > 0 -> "$consoles consoles of ended programs still registered"
+                runs > 0 -> "$runs ended runs still tracked"
+                heapUsed > limits.heap -> "${heapUsed / MB} MB heap in use after a collection, over ${limits.heap / MB} MB"
+                threads > limits.threads -> "$threads threads after a run, over ${limits.threads}"
+                poolThreads > first.poolThreads -> "its runtime pool grew from ${first.poolThreads} to $poolThreads threads"
+                else -> null
+            }
+    }
 
     /**
      * One worker JVM and the run it hosts, if any; [generation] counts the workers this server started, from 1, and
@@ -294,25 +311,7 @@ internal class RunWorkerProcess(
     ): CompletableFuture<List<ToolchainCompiled>> {
         val id = nextId.getAndIncrement()
         val result = CompletableFuture<List<ToolchainCompiled>>()
-        listeners[id] =
-            object : ProgramEvents {
-                // what the compile prints is the worker's, not a program's
-                override fun output(text: String) =
-                    logger.info("execution worker output of a compile: workerRun={} text={}", id, text.trimEnd())
-
-                // once the worker is free again, so that a run right after the compile can have it
-                override fun exited(
-                    code: Long?,
-                    error: String?,
-                ) {
-                    val outcome = compiles.remove(id)
-                    if (outcome != null) {
-                        result.complete(outcome)
-                    } else {
-                        result.completeExceptionally(IllegalStateException(error ?: "The XDK's compiler ended without an outcome"))
-                    }
-                }
-            }
+        listeners[id] = ToolchainCompiles.listener(id, result) { compiles.remove(id) }
         val refused =
             synchronized(lock) {
                 assign(
@@ -489,6 +488,8 @@ internal class RunWorkerProcess(
             }
         val worker = Worker(process, ++generations, options, line, toolchain)
         workers += worker
+        // its toolchain's directory stays while it runs
+        toolchain?.let { XdkToolchain.hold(listOf(it)) }
         // a worker that ends before it connects ends the wait for its connection
         process.onExit().thenRun { runCatching { server.close() } }
         val streams = listOf(Triple("output", process.inputStream, false), Triple("errors", process.errorStream, true))
@@ -605,6 +606,12 @@ internal class RunWorkerProcess(
                 )
             }
             logger.info("execution worker exited: {} reason={}", worker, worker.ended ?: "it stopped on its own")
+            worker.toolchain?.let { toolchain ->
+                // a worker of a toolchain that never started may have found its files gone, as a cleaner of the temporary
+                // directory deletes them: the next import reads the toolchain again
+                if (!worker.ready.isDone) XdkToolchain.forget(toolchain)
+                XdkToolchain.release(listOf(toolchain))
+            }
             val runs =
                 synchronized(lock) {
                     workers.remove(worker)
@@ -826,6 +833,7 @@ internal class RunWorkerProcess(
         } else {
             val reported = identity?.toString() ?: "an earlier protocol"
             logger.error("execution worker runs {}, but the language server expects {}; ending it: {}", reported, expected, worker)
+            worker.toolchain?.let(XdkToolchain::forget)
             worker.end(
                 worker.toolchain?.let {
                     "The execution worker of ${it.described} runs $reported, not what the Gradle model says that XDK holds " +
@@ -862,21 +870,7 @@ internal class RunWorkerProcess(
         synchronized(lock) {
             val first = worker.first ?: usage.also { worker.first = it }
             worker.usage = usage
-            val worn =
-                when {
-                    usage.consoles > 0 -> "${usage.consoles} consoles of ended programs still registered"
-
-                    usage.runs > 0 -> "${usage.runs} ended runs still tracked"
-
-                    usage.heapUsed > limits.heap -> "${usage.heapUsed / MB} MB heap in use after a collection, over ${limits.heap / MB} MB"
-
-                    usage.threads > limits.threads -> "${usage.threads} threads after a run, over ${limits.threads}"
-
-                    usage.poolThreads > first.poolThreads ->
-                        "its runtime pool grew from ${first.poolThreads} to ${usage.poolThreads} threads"
-
-                    else -> null
-                }
+            val worn = usage.worn(limits, first)
             if (worn == null || worker.ended != null) return
             logger.warn("execution worker serves no further run: {} keeps={}", worker, worn)
             worker.worn = worn
@@ -960,35 +954,35 @@ internal class RunWorkerProcess(
 
         /** How many connections to a worker's port may wait to be taken, the worker's own among strays. */
         private const val BACKLOG = 8
-
-        /**
-         * The worker runs from the language server's own classpath, on the same Java runtime, with the JVM options
-         * [options] after the server's own `-Dfile.encoding`, which one of theirs replaces, as the JVM takes the last.
-         */
-        fun defaultCommand(options: List<String>): List<String> = command(options, RunWorker::class.java.name)
-
-        /**
-         * A worker of a project's own XDK runs as [defaultCommand]'s does, but from [ToolchainWorker], which loads the worker
-         * with that XDK's javatools, which its environment names, in place of the server's.
-         */
-        fun toolchainCommand(options: List<String>): List<String> = command(options, ToolchainWorker::class.java.name)
-
-        private fun command(
-            options: List<String>,
-            main: String,
-        ): List<String> =
-            listOf(
-                ProcessHandle
-                    .current()
-                    .info()
-                    .command()
-                    .orElse("java"),
-                "-Dfile.encoding=UTF-8",
-            ) + options +
-                listOf(
-                    "-cp",
-                    System.getProperty("java.class.path"),
-                    main,
-                )
     }
 }
+
+/**
+ * The worker runs from the language server's own classpath, on the same Java runtime, with the JVM options
+ * [options] after the server's own `-Dfile.encoding`, which one of theirs replaces, as the JVM takes the last.
+ */
+private fun defaultCommand(options: List<String>): List<String> = command(options, RunWorker::class.java.name)
+
+/**
+ * A worker of a project's own XDK runs as [defaultCommand]'s does, but from [ToolchainWorker], which loads the worker
+ * with that XDK's javatools, which its environment names, in place of the server's.
+ */
+private fun toolchainCommand(options: List<String>): List<String> = command(options, ToolchainWorker::class.java.name)
+
+private fun command(
+    options: List<String>,
+    main: String,
+): List<String> =
+    listOf(
+        ProcessHandle
+            .current()
+            .info()
+            .command()
+            .orElse("java"),
+        "-Dfile.encoding=UTF-8",
+    ) + options +
+        listOf(
+            "-cp",
+            System.getProperty("java.class.path"),
+            main,
+        )

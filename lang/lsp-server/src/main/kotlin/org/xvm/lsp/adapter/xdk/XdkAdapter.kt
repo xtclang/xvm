@@ -657,13 +657,15 @@ class XdkAdapter
                     }
                 }, toolchainCaptures)
                 .thenCompose { sources ->
-                    val (lib, dependencies) = XdkToolchainBuild.prepare(binaries, folder)
-                    val compiling = compiler.compile(toolchain, XdkToolchainBuild.request(order, sources, lib, dependencies))
-                    // a canceled build, as when VS Code's build terminal closes, cancels its compile
+                    // canceled as its sources were captured, it compiles nothing
+                    if (result.isCancelled) throw CancellationException()
+                    val places = XdkToolchainBuild.prepare(binaries, folder)
+                    val compiling = compiler.compile(toolchain, XdkToolchainBuild.request(order, sources, places))
+                    // a canceled build, as when VS Code's build terminal closes or its run is stopped, cancels its compile
                     result.whenComplete { _, _ -> if (result.isCancelled) compiling.cancel(true) }
-                    compiling.thenApply { compiled ->
-                        XdkToolchainBuild.result(toolchain, order, sources, compiled, lib, dependencies, folder)
-                    }
+                    compiling
+                        .thenApply { compiled -> XdkToolchainBuild.result(toolchain, order, sources, compiled, places, folder) }
+                        .whenComplete { _, _ -> XdkToolchainBuild.discard(places) }
                 }.whenComplete { built, failure -> toolchainBuilt(scope, toolchain, result, built, failure) }
             return result
         }
@@ -1976,6 +1978,9 @@ class XdkAdapter
                             request.overlays.keys.any { project.scope(it) != replacement.scope(it) }
                     }.mapTo(linkedSetOf()) { it.scope }
             val replaced = project.replaced != replacement.replaced || project.gradleOnly != replacement.gradleOnly
+            // the toolchains that the new project's modules build with stay while it has them
+            XdkToolchain.hold(replacement.toolchains())
+            XdkToolchain.release(project.toolchains())
             project = replacement
             dependencies = artifacts
             if (replaced) replacedLibrariesChanged()
@@ -2049,6 +2054,16 @@ class XdkAdapter
         internal fun replaceBuildInputs(
             inputs: XdkBuildModel.Inputs,
             automatic: Boolean = false,
+        ): Set<String> =
+            replaceInputs(inputs, automatic).also {
+                // an XDK whose toolchain the server still reads takes its place once read, if the project still has it
+                // then, which it has now: one read meanwhile takes it at once
+                inputs.pending.forEach { (waiting, resolution) -> resolution.thenAccept { replaceXdk(waiting, it) } }
+            }
+
+        private fun replaceInputs(
+            inputs: XdkBuildModel.Inputs,
+            automatic: Boolean,
         ): Set<String> {
             val replacement = XdkProject(inputs.modules, inputs.xdks)
             val artifacts = XdkDependencies(inputs.binaries)
@@ -2076,6 +2091,41 @@ class XdkAdapter
             retired.forEach { it.result.cancel(false) }
             probes.forEach { it.result.cancel(false) }
             return replacement.orderedScopes(retired.mapTo(linkedSetOf()) { it.scope })
+        }
+
+        /**
+         * Gives each module of the project whose XDK is [waiting], one whose toolchain the server was still reading, that
+         * XDK as [resolved] has it, or the bundled XDK for null; nothing once the project's XDKs are others, as after
+         * another import. The editors hear of folders that now build embedded, or still with Gradle, and why.
+         */
+        private fun replaceXdk(
+            waiting: XdkBuildModel.Xdk,
+            resolved: XdkBuildModel.Xdk?,
+        ) {
+            val (retired, probes) =
+                synchronized(lifecycle) {
+                    if (closed || waiting !in project.xdks.values) return
+                    val xdks =
+                        project.xdks
+                            .mapNotNull { (name, xdk) ->
+                                (
+                                    if (xdk ==
+                                        waiting
+                                    ) {
+                                        resolved
+                                    } else {
+                                        xdk
+                                    }
+                                )?.let { name to it }
+                            }.toMap()
+                    logger.info(
+                        "build model: an XDK's toolchain is read: {}",
+                        resolved?.toolchain ?: resolved?.unusable ?: "the bundled XDK",
+                    )
+                    replaceProject(XdkProject(project.modules.values.toList(), xdks), dependencies)
+                }
+            retired.forEach { it.result.cancel(false) }
+            probes.forEach { it.result.cancel(false) }
         }
 
         override fun closeDocument(uri: String) {
@@ -2217,6 +2267,7 @@ class XdkAdapter
                     debouncer.shutdownNow()
                     compiles.queue.clear()
                     compiles.shutdown()
+                    XdkToolchain.release(project.toolchains())
                     pending
                 }
             pending.forEach { it.cancel(false) }

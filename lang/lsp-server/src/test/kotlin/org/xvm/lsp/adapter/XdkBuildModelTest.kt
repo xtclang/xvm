@@ -17,12 +17,16 @@ import org.xvm.compiler.Source
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.adapter.xdk.XdkBuildModel
 import org.xvm.lsp.adapter.xdk.XdkLibraries
+import org.xvm.lsp.adapter.xdk.XdkProject
 import org.xvm.lsp.adapter.xdk.XdkRunSettings
 import org.xvm.lsp.adapter.xdk.XdkSourceModule
+import org.xvm.lsp.adapter.xdk.XdkToolchain
 import org.xvm.lsp.adapter.xdk.toDependency
+import org.xvm.testing.awaitUntil
 import org.xvm.testing.awaited
 import java.net.URI
 import java.nio.file.Path
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
@@ -359,7 +363,13 @@ class XdkBuildModelTest {
         // without the mode, as by default, every module of another XDK builds with Gradle, as before
         val off = model.resolve(own = false)
         assertThat(off.xdks.values.map { it.toolchain }).containsOnlyNulls()
+        // the mode reads the XDKs off this thread: one not read yet is one the server cannot build with until it is
+        val reading = model.resolve(own = true)
+        reading.pending.keys.forEach { assertThat(it.unusable).isEqualTo(XdkBuildModel.READING) }
+        reading.pending.values.forEach { it.join() }
+        // once read, each is what it came to, but for one that could not be read, which each import reads again
         val inputs = model.resolve(own = true)
+        assertThat(inputs.pending.keys.map { it.version }).containsOnly("0.9.1")
         val toolchain = inputs.xdks.getValue("App").toolchain
         assertThat(toolchain).isNotNull()
         assertThat(toolchain!!.source).isEqualTo(archive)
@@ -369,6 +379,10 @@ class XdkBuildModelTest {
         XdkAdapter().use { adapter ->
             adapter.initializeWorkspace(listOf("own", "gone", "consumer", "user", "mixed").map { root.resolve(it).path })
             adapter.replaceBuildInputs(inputs)
+            inputs.pending.values.forEach { it.join() }
+            awaitUntil("the unreadable XDK's reason") {
+                adapter.gradleFolders()[root.resolve("gone").toURI().toString()]?.contains(XdkBuildModel.READING) == false
+            }
             val gradle = adapter.gradleFolders()
             assertThat(gradle.keys).containsExactlyInAnyOrder(
                 root.resolve("gone").toURI().toString(),
@@ -405,6 +419,58 @@ class XdkBuildModelTest {
                     ).get()
             }.hasMessageContaining("no execution worker to build with XDK 0.9.0")
         }
+    }
+
+    @Test
+    fun `in the own-XDK mode a module of an XDK that the server still reads builds with Gradle until it is read`() {
+        val root = directory.toRealPath().toFile()
+        val archive = OwnXdk.distribution(root.resolve("repository/xdk-0.9.0.zip"), OwnXdk.javatools(root.resolve("other/javatools.jar")))
+        val app = XdkSourceModule("App", source("own/App.x", "module App {}"))
+        val toolchain = (XdkToolchain.resolve(OwnXdk.xdk(archive)) as XdkToolchain.Resolved.Own).toolchain
+        // as the model's resolution gives it while it reads the XDK, and what it is once read
+        val waiting = OwnXdk.xdk(archive).copy(unusable = XdkBuildModel.READING)
+        val read = CompletableFuture<XdkBuildModel.Xdk?>()
+        XdkAdapter().use { adapter ->
+            adapter.initializeWorkspace(listOf(root.resolve("own").path))
+            adapter.replaceBuildInputs(
+                XdkBuildModel.Inputs(listOf(app), emptyList(), xdks = mapOf("App" to waiting), pending = mapOf(waiting to read)),
+            )
+            val folder = root.resolve("own").toURI().toString()
+            assertThat(adapter.gradleFolders().getValue(folder))
+                .isEqualTo(
+                    "builds with XDK 0.9.0, not the bundled XDK ${XdkLibraries.version}, and the server cannot build with that XDK: " +
+                        XdkBuildModel.READING,
+                )
+            assertThat(adapter.toolchainFolders()).isEmpty()
+            // once read, the folder builds with it
+            read.complete(waiting.copy(unusable = null, toolchain = toolchain))
+            assertThat(adapter.gradleFolders()).isEmpty()
+            assertThat(adapter.toolchainFolders()).isEqualTo(mapOf(folder to "XDK 0.9.0 from $archive"))
+        }
+    }
+
+    @Test
+    fun `a module on the bundled XDK that depends on one of another XDK through a third says which module is which`() {
+        val root = directory.toRealPath().toFile()
+        val archive = OwnXdk.distribution(root.resolve("repository/xdk-0.9.0.zip"), OwnXdk.javatools(root.resolve("other/javatools.jar")))
+        val toolchain = (XdkToolchain.resolve(OwnXdk.xdk(archive)) as XdkToolchain.Resolved.Own).toolchain
+        val own = OwnXdk.xdk(archive).copy(toolchain = toolchain)
+        // App, on the bundled XDK, depends on Lib, on the other XDK, which depends on Base, on the bundled XDK
+        val base = XdkSourceModule("Base", source("tree/Base.x", "module Base {}"))
+        val lib = XdkSourceModule("Lib", source("tree/Lib.x", "module Lib { package base import Base; }"), setOf("Base"))
+        val app = XdkSourceModule("App", source("tree/App.x", "module App { package lib import Lib; }"), setOf("Lib"))
+        val project = XdkProject(listOf(base, lib, app), mapOf("Lib" to own))
+        val bundled = "the bundled XDK ${XdkLibraries.version}"
+        assertThat(project.gradleOnly.keys).containsExactlyInAnyOrder("Lib", "App")
+        assertThat(project.gradleOnly.getValue("Lib").reason)
+            .isEqualTo("depends on the module Base, which builds with $bundled, while it builds with XDK 0.9.0")
+        assertThat(project.gradleOnly.getValue("App").reason)
+            .isEqualTo(
+                "depends on the module Lib, which depends on the module Base, which builds with $bundled, while it builds with XDK 0.9.0",
+            )
+        assertThat(project.gradleOnly.getValue("App").refusal)
+            .startsWith("The module App depends on the module Lib, which depends on the module Base")
+            .contains("the server builds a module and those it depends on with one XDK")
     }
 
     @Test

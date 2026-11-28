@@ -15,6 +15,7 @@ import java.nio.file.Path
 import java.nio.file.StandardOpenOption.CREATE
 import java.nio.file.StandardOpenOption.READ
 import java.nio.file.StandardOpenOption.WRITE
+import java.time.Duration
 import java.time.Instant
 import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
@@ -178,6 +179,72 @@ internal object SessionLock {
                 action(guarded)
             }
         }
+
+    /**
+     * Runs [action] holding [file]'s lock, as [guard] does, but waits at most [limit] for another process that holds it:
+     * the lock is tried again every [POLL] until then, [waiting] hears how long it has waited at each [NOTICE], and once
+     * [limit] has passed it fails with why, rather than wait on a process that never lets go, as a suspended one. The
+     * threads of this process take it one at a time, as with [guard].
+     */
+    fun <T> guard(
+        file: Path,
+        limit: Duration,
+        waiting: (Duration) -> Unit,
+        action: (guarded: Boolean) -> T,
+    ): T =
+        synchronized(guards.computeIfAbsent(file.toAbsolutePath().normalize()) { Any() }) {
+            val channel =
+                try {
+                    FileChannel.open(file, CREATE, WRITE, NOFOLLOW_LINKS)
+                } catch (_: IOException) {
+                    null
+                }
+            channel.use {
+                val started = System.nanoTime()
+                var noticed = Duration.ZERO
+                var guarded = attempt(channel)
+                while (guarded == null) {
+                    val waited = Duration.ofNanos(System.nanoTime() - started)
+                    if (waited > limit) throw IOException("$file stayed locked by another process for more than ${limit.toSeconds()} s")
+                    if (waited - noticed >= NOTICE) {
+                        noticed = waited
+                        waiting(waited)
+                    }
+                    Thread.sleep(POLL.toMillis())
+                    guarded = attempt(channel)
+                }
+                action(guarded)
+            }
+        }
+
+    /**
+     * Tries the lock of [channel]: true once it holds it, false where it cannot be held, as without a lock file or on a
+     * file system without locks, and null while another process holds it.
+     */
+    private fun attempt(channel: FileChannel?): Boolean? =
+        when (channel) {
+            null -> false
+
+            else ->
+                try {
+                    channel.tryLock()?.let { true }
+                } catch (_: IOException) {
+                    false
+                }
+        }
+
+    /** How often a bounded [guard] tries its lock again, and how often it says how long it has waited. */
+    private val POLL: Duration = Duration.ofMillis(100)
+    private val NOTICE: Duration = Duration.ofSeconds(10)
+
+    /** Gives up this process's shared hold, [lock], on [path], which [share] took: another process may delete what it guards. */
+    fun unshare(
+        path: Path,
+        lock: FileLock?,
+    ) {
+        runCatching { lock?.channel()?.close() }
+        own.remove(path(path))
+    }
 
     /**
      * The other directories beside [own] whose names match [glob], which the same user owns and whose lock [beside]

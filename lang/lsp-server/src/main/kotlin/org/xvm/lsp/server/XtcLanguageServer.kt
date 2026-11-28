@@ -886,6 +886,7 @@ class XtcLanguageServer internal constructor(
                 evaluated?.binaries.orEmpty(),
                 composite = explicit == null && model != null,
                 xdks = if (explicit == null && model != null) evaluated?.xdks.orEmpty() else emptyMap(),
+                pending = if (explicit == null && model != null) evaluated?.pending.orEmpty() else emptyMap(),
             )
         val replacement = inputs.copy(binaries = libraries.resolve(inputs.binaries))
         val automatic = model == null && explicit == null && CompilerConfiguration.automatic(raw)

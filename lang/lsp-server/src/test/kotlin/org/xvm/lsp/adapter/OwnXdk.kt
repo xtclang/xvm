@@ -19,11 +19,28 @@ import java.util.zip.ZipOutputStream
 /**
  * Another XDK for the own-XDK mode's tests, as the X366 playbook case makes one: the bundled module files, and the
  * bundled javatools with one entry more, which makes it another javatools to the server, though its classes are the
- * bundled ones, so that what the server builds and runs with it works as with the bundled XDK.
+ * bundled ones, so that what the server builds and runs with it works as with the bundled XDK. Its compiler's messages
+ * start with [MESSAGES], which tells a diagnostic of its compile from one of the bundled compiler's.
  */
 internal object OwnXdk {
     /** The entry that tells the other XDK's javatools from the bundled one. */
     const val MARKER = "META-INF/xtc-own-xdk-test.txt"
+
+    /** What each message of the other XDK's compiler starts with, after its code, in its `errors.properties`. */
+    const val MESSAGES = "[the other XDK] "
+
+    /** The bundled javatools' compiler messages, `errors.properties`, with [MESSAGES] at the start of each. */
+    private val messages: ByteArray by lazy {
+        ZipFile(bundledJavatools).use { jar ->
+            jar
+                .getInputStream(jar.getEntry("errors.properties"))
+                .use { it.readBytes() }
+                .toString(Charsets.ISO_8859_1)
+                .lines()
+                .joinToString("\n") { line -> line.replace(Regex("^([A-Z][A-Z0-9_-]*\\s*=\\s*)"), "$1$MESSAGES") }
+                .toByteArray(Charsets.ISO_8859_1)
+        }
+    }
 
     /** The javatools jar that the server bundles, which the tests run with. */
     val bundledJavatools: File by lazy {
@@ -43,21 +60,22 @@ internal object OwnXdk {
 
     /**
      * A copy of the bundled javatools at [target], with [entries] in place of its own of their names, or more, and without
-     * those whose bytes are null: by default with [MARKER] more.
+     * those whose bytes are null, and with [MARKER] more and its compiler's messages starting with [MESSAGES].
      */
     fun javatools(
         target: File,
-        entries: Map<String, ByteArray?> = mapOf(MARKER to "another XDK's javatools\n".toByteArray()),
+        entries: Map<String, ByteArray?> = emptyMap(),
     ): File {
+        val all = mapOf(MARKER to "another XDK's javatools\n".toByteArray(), "errors.properties" to messages) + entries
         target.parentFile.mkdirs()
         ZipFile(bundledJavatools).use { jar ->
             ZipOutputStream(target.outputStream()).use { out ->
-                jar.entries().asSequence().filter { it.name !in entries }.forEach { entry ->
+                jar.entries().asSequence().filter { it.name !in all }.forEach { entry ->
                     out.putNextEntry(ZipEntry(entry.name))
                     jar.getInputStream(entry).use { it.copyTo(out) }
                     out.closeEntry()
                 }
-                entries.forEach { (name, bytes) ->
+                all.forEach { (name, bytes) ->
                     if (bytes != null) {
                         out.putNextEntry(ZipEntry(name))
                         out.write(bytes)

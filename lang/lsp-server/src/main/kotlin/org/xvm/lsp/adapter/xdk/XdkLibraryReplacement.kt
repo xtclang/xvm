@@ -104,7 +104,24 @@ internal data class NoEmbeddedBuild(
     val refusal: String,
     val xdk: XdkBuildModel.Xdk? = null,
     val owner: String? = null,
+    /** Whether the reason is that the module depends on one of another XDK than its own, in the own-XDK mode. */
+    val mixed: Boolean = false,
 ) {
     /** Whether the reason is another XDK than the bundled one, rather than a replaced library. */
     val otherXdk: Boolean get() = xdk != null
+
+    /** This reason, of [dependency], a [mixed] one, as the module [module] that depends on it has it. */
+    fun through(
+        module: String,
+        dependency: String,
+    ): NoEmbeddedBuild = "depends on the module $dependency, which $reason".let { copy(reason = it, refusal = mixedRefusal(module, it)) }
+
+    companion object {
+        /** What a refused build of [module] says, which does not build for [reason], a [mixed] one. */
+        fun mixedRefusal(
+            module: String,
+            reason: String,
+        ) = "The module $module $reason, and the server builds a module and those it depends on with one XDK, so build and run it " +
+            "with Gradle (Ecstasy build mode: Gradle)"
+    }
 }
