@@ -6,10 +6,12 @@ import { setTimeout as delay } from 'node:timers/promises';
 import * as vscode from 'vscode';
 import { State } from 'vscode-languageclient/node';
 import { onDidUpdateExecution, type ExecutionUpdate } from '../../embedded-execution';
-import { getClient } from '../../lsp-client';
+import { diagnosticReport, getClient } from '../../lsp-client';
 import { terminateTask } from '../../task-termination';
 import { onDidReportTest, onDidRefreshTests, type TestReport } from '../../test-explorer';
-import { Activity, QUIET_MS, type FileChange } from './activity';
+import { Happenings, taskTerminal } from '../uiWait';
+import { PlaybookFinal, PlaybookTimeout, QUIET_MS, runAs, waitOn, type WaitPace } from '../wait';
+import { Activity, type FileChange } from './activity';
 import { actingBy } from './editor';
 import { DRIVER_CHECK_MS, RECORDING, type Box, type Point, type TourUi } from './ui';
 
@@ -160,6 +162,24 @@ const RESUMING = ['continue', 'next', 'stepIn', 'stepOut', 'stepBack', 'reverseC
 export const HANG_MS = (Number(process.env.XTC_TOUR_HANG) || 3_600) * 1_000;
 
 /**
+ * Waits, as [Tour.until] does, until [condition] holds, polled every 250 ms: [waitOn]'s way, which the playbook's waits
+ * share. It goes on while [underWay] names something, or [condition] has not answered, as a call of the driver's or
+ * VS Code's that hangs, and says every minute with [report] what it waits for and what is under way; for its first
+ * minute, what the tour did as it began, as a key it pressed, which nothing else notes, is under way too. A value that
+ * does not do, with nothing under way at three looks in a row, is final ([PlaybookFinal]), and [HANG_MS] is the last
+ * resort ([PlaybookTimeout]). A test of the harness gives [pace] of its own.
+ */
+export async function tourWait(message: string, condition: () => Promise<boolean>, underWay: () => Promise<string[]>,
+    report: (line: string) => void, pace: WaitPace & { answerMs?: number } = {}): Promise<void> {
+    const begun = Date.now();
+    await waitOn(condition, held => held, message, async () => {
+        const work = await underWay();
+        const since = Date.now() - begun;
+        return since < QUIET_MS ? [...work, `what the tour did as the wait began, ${Math.round(since / 1_000)} s ago`] : work;
+    }, report, { hangMs: HANG_MS, paceMs: 250, ...pace });
+}
+
+/**
  * Records the tour of [project] in VS Code: each step does what a user would, through the workbench's commands and
  * [ui], and captures the screen into [run]'s frames, or adds a title card. A step that fails is recorded with its
  * error, and the tour goes on with the next. [fixture] holds the project's sources as the tour starts, which
@@ -216,11 +236,10 @@ export class Tour implements vscode.Disposable {
             onDidRefreshTests(ids => { this.testItems = ids; }),
             vscode.tasks.onDidEndTaskProcess(event => this.taskExits.push({ name: event.execution.task.name, exitCode: event.exitCode })),
         ];
-        this.activity = new Activity(process.env.XTC_LSP_LOG_DIR, this.dap);
-        this.subscriptions.push(this.activity, onDidUpdateExecution(update => this.activity.happened(`the embedded ${update.kind}'s output`)),
-            onDidReportTest(report => this.activity.happened(`the test ${report.id}'s result`)),
-            onDidRefreshTests(() => this.activity.happened('the tests were listed')));
-        ui.waiter = (message, condition) => this.until(message, condition);
+        // the playbook's record of what happens, which reads a process's task's terminal through the tour's own page
+        this.activity = new Activity(process.env.XTC_LSP_LOG_DIR, new Happenings({ begun: 'the tour started', terminal: () => taskTerminal(ui.page) }));
+        this.subscriptions.push(this.activity, onDidRefreshTests(() => this.activity.happened('the tests were listed')));
+        ui.waiter = (message, condition, server) => this.until(message, condition, undefined, { server });
     }
 
     dispose(): void {
@@ -286,6 +305,25 @@ export class Tour implements vscode.Disposable {
      */
     async shot(step: Shot): Promise<void> {
         if (!this.recording || await this.skips(step.title, step.needs ?? [])) return;
+        await this.step(step.title, () => this.shoot(step));
+    }
+
+    /**
+     * Runs [body], the step or check [what], as a run of its own ([runAs]): VS Code's requests to the debug adapter
+     * that it made count as under way for its own waits only, and those it leaves unanswered, which no later step's
+     * waits count, the log names once it has ended.
+     */
+    private async step(what: string, body: () => Promise<void>): Promise<void> {
+        try {
+            await runAs({ step: what }, body);
+        } finally {
+            const left = this.activity.leftOver();
+            if (left.length > 0) this.log(`${what}: left unanswered: ${left.join(', ')}`);
+        }
+    }
+
+    /** [shot]'s step, which it runs as a step of its own. */
+    private async shoot(step: Shot): Promise<void> {
         const number = this.steps.length + 1;
         const image = `frames/${String(number).padStart(3, '0')}.png`;
         this.log(`${number} ${step.title}: starts`);
@@ -411,6 +449,11 @@ export class Tour implements vscode.Disposable {
      */
     async verify(what: string, feature: string, block: () => Promise<void>, needs: readonly Need[] = []): Promise<void> {
         if (!this.recording || await this.skips(what, needs)) return;
+        await this.step(what, () => this.check(what, feature, block));
+    }
+
+    /** [verify]'s check, which it runs as a step of its own. */
+    private async check(what: string, feature: string, block: () => Promise<void>): Promise<void> {
         this.log(`check ${what}: starts`);
         const start = Date.now();
         let error: string | undefined;
@@ -454,34 +497,31 @@ export class Tour implements vscode.Disposable {
     }
 
     /**
-     * Waits until [condition] holds, polled. It fails with [message] and what [found] says as soon as nothing that
-     * could make it hold is under way, as [Activity.inProgress] reads it: no request at the server or the debug adapter,
-     * no compile, task, run or running program, and nothing has happened for [QUIET_MS], nor since the wait began,
-     * which follows what the tour did; it waits as long as anything is, however slow, but at most [timeoutMs], the
-     * last resort. The failure writes the state it found, and the server's threads, into the run's failures.
+     * Waits until [condition] holds, polled ([tourWait]). It fails with [message] and what [found] says as soon as
+     * nothing that could make it hold is under way, as [Activity.inProgress] reads it: no request at the server or the
+     * debug adapter of the step's, no compile, and nothing has happened for [QUIET_MS], nor since the wait began, which
+     * follows what the tour did; a debug session, a task or a run counts only by what it shows, and a condition that has
+     * not answered counts as under way, which the minute's report names. With [server] false, for a condition that only
+     * the window can satisfy, as a widget that takes the keyboard, the server's work counts for nothing. It waits as long
+     * as anything is, however slow, but at most [HANG_MS], the last resort. The failure writes the state it found, and
+     * the server's threads, into the run's failures.
      */
-    async until(message: string, condition: () => Promise<boolean> | boolean, found: () => unknown = () => '', timeoutMs = HANG_MS): Promise<void> {
-        const begun = Date.now();
-        const deadline = begun + timeoutMs;
-        let report = begun + QUIET_MS;
-        for (;;) {
-            if (await this.holds(condition)) return;
-            const work = await this.activity.inProgress();
-            const expired = Date.now() > deadline;
-            if (Date.now() > report) {
-                this.log(`${this.sectionName}: waiting ${Math.round((Date.now() - begun) / 1_000)} s for: ${message}; under way: ${work.join('; ')}`);
-                report += QUIET_MS;
-            }
-            if ((work.length === 0 && Date.now() - begun >= QUIET_MS) || expired) {
-                const why = expired
-                    ? `not within ${timeoutMs / 1000} s, with ${work.join('; ') || 'nothing'} under way`
-                    : `and nothing that could make it so has been under way for ${QUIET_MS / 1_000} s; the last that happened was ${this.activity.lastEvent()}`;
-                const value = await Promise.resolve().then(found).catch(error => String(error));
-                const state = await this.diagnose(message, why);
-                throw new Error(`${message}, ${why} (${state}): ${typeof value === 'string' ? value : JSON.stringify(value)}`);
-            }
-            await delay(250);
-        }
+    async until(message: string, condition: () => Promise<boolean> | boolean, found: () => unknown = () => '',
+        { server = true }: { server?: boolean } = {}): Promise<void> {
+        // the wait's verdict, a value that is final or the hang's bound, which the failure says in the tour's words
+        const verdict = await tourWait(message, () => this.holds(condition), () => this.activity.inProgress(server),
+            line => this.log(`${this.sectionName}: ${line}`)).then(() => undefined, (failure: unknown) => {
+            if (failure instanceof PlaybookFinal || failure instanceof PlaybookTimeout) return failure;
+            throw failure;
+        });
+        if (!verdict) return;
+        const why = verdict instanceof PlaybookTimeout
+            ? `not within ${HANG_MS / 1000} s, with ${(await this.activity.inProgress(server)).join('; ') || 'nothing'} under way`
+            : `and nothing that could make it so has been under way for ${QUIET_MS / 1_000} s${server ? '' : ", the server's work aside"}; `
+                + `the last that happened was ${this.activity.lastEvent(server)}`;
+        const value = await Promise.resolve().then(found).catch(error => String(error));
+        const state = await this.diagnose(message, why);
+        throw new Error(`${message}, ${why} (${state}): ${typeof value === 'string' ? value : JSON.stringify(value)}`);
     }
 
     /** Whether [condition] holds now; it fails with [DriverLost] when a call of the driver that it makes stops answering. */
@@ -541,6 +581,8 @@ export class Tour implements vscode.Disposable {
             underWay: await this.activity.inProgress(), lastEvent: this.activity.lastEvent(), server: this.activity.serverWork(),
             editor: editor && {
                 file: editor.document.uri.toString(), version: editor.document.version, dirty: editor.document.isDirty,
+                // the version that the client's latest diagnostics report is of, and its last pulls
+                diagnostics: diagnosticReport(editor.document.uri),
                 selection: `${editor.selection.start.line + 1}:${editor.selection.start.character + 1}-${editor.selection.end.line + 1}:${editor.selection.end.character + 1}`,
             },
             editors: vscode.window.visibleTextEditors.map(each => path.basename(each.document.uri.path)),
@@ -655,8 +697,9 @@ export class Tour implements vscode.Disposable {
     async restoreSources(): Promise<void> {
         const sources = this.file('src');
         const originals = await files(this.fixture);
-        // the editors' documents first, which the server has as they change, and then the files on disk that are not
-        // as the fixture has them, and the ones that steps added
+        // the editors' documents first, which the server has as they change, saved, and then the files on disk that are
+        // not as the fixture has them, and the ones that steps added
+        const saves = new Map<vscode.TextDocument, string>();
         const writes = new Map<string, string>();
         for (const relative of originals) {
             const text = await fs.readFile(path.join(this.fixture, relative), 'utf8');
@@ -667,17 +710,26 @@ export class Tour implements vscode.Disposable {
                 edit.replace(document.uri, new vscode.Range(document.positionAt(0), document.positionAt(document.getText().length)), text);
                 await vscode.workspace.applyEdit(edit);
             }
-            if (document?.isDirty) await document.save();
-            if (await fs.readFile(target, 'utf8').catch(() => undefined) !== text) writes.set(target, text);
+            if (document?.isDirty) saves.set(document, text);
+            else if (await fs.readFile(target, 'utf8').catch(() => undefined) !== text) writes.set(target, text);
         }
         const added = (await files(sources)).filter(relative => !originals.includes(relative)).map(relative => path.join(sources, relative));
         // the server has a file changed on disk by the watcher's event only, which the language client sends a while
-        // later; a refactoring that the server proves before then, as the next step's can be, is out of date as it comes
+        // later; a refactoring that the server proves before then, as the next step's can be, is out of date as it comes.
+        // A save writes the file on disk too: its event, which a step's edit after the restore once met, made the server
+        // ask for every file's diagnostics again as the step's own were pulled (run-sJx0EW, "Errors as you type")
         const changes = new Map<string, FileChange>([
-            ...[...writes.keys()].map(file => [file, 'written'] as const), ...added.map(file => [file, 'deleted'] as const),
+            ...[...[...saves.keys()].map(document => document.uri.fsPath), ...writes.keys()].map(file => [file, 'written'] as const),
+            ...added.map(file => [file, 'deleted'] as const),
         ]);
         const expected = this.activity.expectFiles(changes);
         try {
+            // a save that did not take, or that a save participant changed, as a formatter on save can, leaves the file to
+            // write as the fixture has it
+            for (const [document, text] of saves) {
+                await document.save();
+                if (await fs.readFile(document.uri.fsPath, 'utf8').catch(() => undefined) !== text) writes.set(document.uri.fsPath, text);
+            }
             for (const [target, text] of writes) {
                 await fs.mkdir(path.dirname(target), { recursive: true });
                 await fs.writeFile(target, text);

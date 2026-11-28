@@ -21,6 +21,19 @@ const ANSWER_MS = 2_000;
 /** How often a wait that goes on says what it waits for, and what is under way. */
 const REPORT_MS = 60_000;
 
+/** How long a wait of [waitWhile]'s waits between its looks. */
+const PACE_MS = 75;
+
+/**
+ * How a wait of [waitWhile]'s or [waitOn]'s goes: its last resort, by default the hang's bound, the time between its
+ * looks, and how often it says what it waits for, which a test of the harness makes every look.
+ */
+export interface WaitPace {
+    hangMs?: number;
+    paceMs?: number;
+    reportMs?: number;
+}
+
 /** A line of the run's progress in the build's output, in the format the IntelliJ playbook prints. */
 export function progress(line: string): void {
     console.log(`[playbook] ${new Date().toTimeString().slice(0, 8)} ${line}`);
@@ -101,15 +114,29 @@ export function caseSignal(): AbortSignal | undefined {
     return cases.getStore()?.given.signal;
 }
 
-/** The case, or the step of its cleanup, that [runCase] runs now, if any. */
-let current: CaseRun | undefined;
+/** The case, or the step of its cleanup, that [runCase] runs now, or the tour's step, if any ([runAs]). */
+let current: object | undefined;
 
 /**
- * The case, or the step of its cleanup, that runs now, as a token, or undefined when none does: what is under way
- * for it, as a call it made that has not answered, is no work of a later one's.
+ * The case, the step of its cleanup or the tour's step that runs now, as a token, or undefined when none does: what is
+ * under way for it, as a call it made that has not answered, is no work of a later one's.
  */
 export function currentRun(): object | undefined {
     return current;
+}
+
+/**
+ * Runs [body] as [run], a case, a step of its cleanup or a step of the tour, which [currentRun] answers while it runs:
+ * what it leaves under way, as a request of VS Code's to a debug adapter that has not answered, counts for no later one.
+ */
+export async function runAs<T>(run: object, body: () => Promise<T>): Promise<T> {
+    const before = current;
+    current = run;
+    try {
+        return await body();
+    } finally {
+        current = before;
+    }
 }
 
 /** A wait that starts, in the case whose body runs, if any: [leave] ends it, and [given] fails once the case was given up on. */
@@ -138,13 +165,7 @@ function entered(): { given: () => void; leave: () => void } {
 export async function runCase(body: () => Promise<void>, report: (line: string) => void, waiting: () => string[],
     underWay: () => Promise<string[]> | string[], unstick: () => Promise<unknown>): Promise<unknown> {
     const run: CaseRun = { waits: new Set(), given: new AbortController() };
-    const before = current;
-    current = run;
-    try {
-        return await given(run, body, report, waiting, underWay, unstick);
-    } finally {
-        current = before;
-    }
+    return runAs(run, () => given(run, body, report, waiting, underWay, unstick));
 }
 
 async function given(run: CaseRun, body: () => Promise<void>, report: (line: string) => void, waiting: () => string[],
@@ -240,17 +261,18 @@ export async function waitFor<T>(read: () => Promise<T>, accept: (value: T) => b
  * final, and the wait fails at once, with the value. It says every minute with [report] what it waits for and what is
  * under way, and fails at the hang's bound only as a last resort; time that passes with nothing under way is no
  * progress. A look that [pending] describes, as one whose read has not answered, neither counts toward the three nor
- * starts them again, and shows among what is under way.
+ * starts them again, and shows among what is under way. [WaitPace] sets another last resort, pace or report's.
  */
 export async function waitWhile<T>(read: () => Promise<T>, accept: (value: T) => boolean, message: string,
     underWay: (value: T) => Promise<string[]> | string[], report: (line: string) => void,
-    pending: (value: T) => string | undefined = () => undefined): Promise<T> {
+    { pending = () => undefined, hangMs = PLAYBOOK_HANG_MS, paceMs = PACE_MS, reportMs = REPORT_MS }:
+        WaitPace & { pending?: (value: T) => string | undefined } = {}): Promise<T> {
     const begun = Date.now();
     const timer = new AbortController();
     let last: T | undefined;
     let work: string[] = [];
-    const deadline = delay(PLAYBOOK_HANG_MS, undefined, { signal: timer.signal }).then(() => {
-        throw new PlaybookTimeout(`${message}, not within the hang's bound of ${PLAYBOOK_HANG_MS / 1000} s, with ${work.join('; ') || 'nothing'} `
+    const deadline = delay(hangMs, undefined, { signal: timer.signal }).then(() => {
+        throw new PlaybookTimeout(`${message}, not within the hang's bound of ${hangMs / 1000} s, with ${work.join('; ') || 'nothing'} `
             + `under way; last value: ${JSON.stringify(last)}`);
     });
     deadline.catch(() => undefined);
@@ -271,11 +293,11 @@ export async function waitWhile<T>(read: () => Promise<T>, accept: (value: T) =>
                 throw new PlaybookFinal(`${message}: the value is final, with nothing under way that could change it, after `
                     + `${Math.round((Date.now() - begun) / 1000)} s; last value: ${JSON.stringify(last)}`, last);
             }
-            if (Date.now() - reported >= REPORT_MS) {
+            if (Date.now() - reported >= reportMs) {
                 reported = Date.now();
                 report(`waiting ${Math.round((reported - begun) / 1000)} s for: ${message}; under way: ${work.join('; ')}`);
             }
-            await Promise.race([delay(75), deadline]);
+            await Promise.race([delay(paceMs), deadline]);
         }
     } finally {
         timer.abort();
@@ -292,10 +314,11 @@ const UNANSWERED: unique symbol = Symbol('unanswered');
  * look, so that the wait says every minute what it waits for while the read takes long. Such a look decides nothing,
  * as [waitWhile]'s [pending] has it: the wait is not final while its read has not answered, and a read that answers,
  * however late, without the value and with nothing that [underWay] names, counts toward the final verdict. A read that
- * fails fails the wait at once.
+ * fails fails the wait at once. [WaitPace] sets another last resort, pace or report's, as [waitWhile]'s.
  */
 export async function waitOn<T>(read: () => Promise<T>, accept: (value: T) => boolean, message: string,
-    underWay: () => Promise<string[]> | string[], report: (line: string) => void, answerMs = ANSWER_MS): Promise<T> {
+    underWay: () => Promise<string[]> | string[], report: (line: string) => void,
+    { answerMs = ANSWER_MS, ...pace }: WaitPace & { answerMs?: number } = {}): Promise<T> {
     let asked: { answer: Promise<T>; since: number } | undefined;
     const look = async (): Promise<T | typeof UNANSWERED> => {
         asked ??= { answer: Promise.resolve().then(read), since: Date.now() };
@@ -310,6 +333,8 @@ export async function waitOn<T>(read: () => Promise<T>, accept: (value: T) => bo
         }
     };
     // a final value is never one not answered
-    return await waitWhile(look, value => value !== UNANSWERED && accept(value), message, () => underWay(), report,
-        value => value === UNANSWERED && asked ? `its read, which has not answered for ${Math.round((Date.now() - asked.since) / 1000)} s` : undefined) as T;
+    return await waitWhile(look, value => value !== UNANSWERED && accept(value), message, () => underWay(), report, {
+        ...pace,
+        pending: value => value === UNANSWERED && asked ? `its read, which has not answered for ${Math.round((Date.now() - asked.since) / 1000)} s` : undefined,
+    }) as T;
 }

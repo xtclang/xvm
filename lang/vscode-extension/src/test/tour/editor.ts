@@ -3,7 +3,7 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { diagnosticReport, pullsDiagnostics } from '../../lsp-client';
 import { commandKeys, paletteTitle } from './inputs';
-import { HANG_MS, type Tour } from './tour';
+import type { Tour } from './tour';
 import type { TourUi } from './ui';
 
 /**
@@ -266,9 +266,9 @@ export function tabs(): string[] {
 }
 
 /** Waits for the active editor to show [file], by its name. */
-export async function editing(tour: Tour, name: string, timeoutMs = HANG_MS): Promise<void> {
+export async function editing(tour: Tour, name: string): Promise<void> {
     await tour.until(`The editor shows ${name}`, () => path.basename(vscode.window.activeTextEditor?.document.uri.path ?? '') === name,
-        () => vscode.window.activeTextEditor?.document.uri.toString(), timeoutMs);
+        () => vscode.window.activeTextEditor?.document.uri.toString());
 }
 
 /** The 1-based line of the active editor's caret. */

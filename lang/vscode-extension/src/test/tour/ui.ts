@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { chromium, type Browser, type Locator, type Page } from 'playwright-core';
+import { terminalRows } from '../uiWait';
 import { HANG_MS } from './tour';
 
 /** The recording's window: VS Code's, at the top left of the screen, above the caption band the composer adds. */
@@ -103,9 +104,10 @@ export class TourUi {
 
     /**
      * How the TourUi's own waits wait, [Tour.until]'s way: until [condition] holds, failing with [message] once nothing
-     * that could make it hold is under way. Until the tour sets it, a plain poll bounded by [HANG_MS].
+     * that could make it hold is under way, the server's work too unless [server] is false, for a condition only the
+     * window can satisfy. Until the tour sets it, a plain poll bounded by [HANG_MS].
      */
-    waiter: (message: string, condition: () => Promise<boolean> | boolean) => Promise<void> = async (message, condition) => {
+    waiter: (message: string, condition: () => Promise<boolean> | boolean, server?: boolean) => Promise<void> = async (message, condition) => {
         const deadline = Date.now() + HANG_MS;
         while (!await Promise.resolve().then(condition).catch(() => false)) {
             if (Date.now() > deadline) throw new Error(`${message}, not within ${HANG_MS / 1_000} s`);
@@ -381,11 +383,11 @@ export class TourUi {
     }
 
     /**
-     * Does [action], a Playwright action that waits for its target, again until it succeeds, as [waiter] waits; [what]
-     * names it. An action that times out has not acted, so a try again acts once.
+     * Does [action], a Playwright action that waits for its target, again until it succeeds, as [waiter] waits, with
+     * the server's work as it says; [what] names it. An action that times out has not acted, so a try again acts once.
      */
-    private async tries(what: string, action: () => Promise<unknown>): Promise<void> {
-        await this.waiter(what, () => action().then(() => true, () => false));
+    private async tries(what: string, action: () => Promise<unknown>, server = true): Promise<void> {
+        await this.waiter(what, () => action().then(() => true, () => false), server);
     }
 
     /** Closes the context menu that shows, as Escape does: a step that failed can leave one over what the next clicks. */
@@ -393,12 +395,15 @@ export class TourUi {
         const menu = this.page.locator('.context-view .monaco-menu').filter({ visible: true }).first();
         if (!await menu.isVisible()) return;
         await this.press('Escape');
-        await this.until(menu, 'The context menu', true);
+        await this.until(menu, 'The context menu', true, false);
     }
 
-    /** Waits, [waiter]'s way, until [locator] shows, or with [hidden] until it no longer does; [what] names it. */
-    private async until(locator: Locator, what: string, hidden = false): Promise<void> {
-        await this.waiter(hidden ? `${what} closes` : `${what} shows`, async () => await locator.isVisible() !== hidden);
+    /**
+     * Waits, [waiter]'s way, with the server's work as [server] says, until [locator] shows, or with [hidden] until it no
+     * longer does; [what] names it.
+     */
+    private async until(locator: Locator, what: string, hidden = false, server = true): Promise<void> {
+        await this.waiter(hidden ? `${what} closes` : `${what} shows`, async () => await locator.isVisible() !== hidden, server);
     }
 
     /** Where [point] of the page is on the screen. */
@@ -476,6 +481,7 @@ export class TourUi {
         let shown = false;
         let unshown = 0;
         let chosen = false;
+        // the window's own input, and its rows VS Code's, which no work of the server's makes take
         await this.waiter(`${what} takes`, async () => {
             const showing = await widget.isVisible();
             if (chosen) return !showing;
@@ -507,14 +513,15 @@ export class TourUi {
                 chosen = true;
             }
             return false;
-        });
+        }, false);
     }
 
     /** Clicks the item of the open context menu whose label is [label]. */
     async menu(label: string): Promise<void> {
-        // a context menu shows all its items at once: one without the item, or with it disabled, will not get it
+        // a context menu shows all its items at once: one without the item, or with it disabled, will not get it; the
+        // window's own, which no work of the server's shows or makes take a choice
         const menu = this.page.locator('.context-view .monaco-menu').filter({ visible: true }).first();
-        await this.until(menu, 'The context menu');
+        await this.until(menu, 'The context menu', false, false);
         const item = menu.locator('.action-item').filter({ hasText: label }).filter({ visible: true }).first();
         if (await item.count() === 0 || (await item.getAttribute('class'))?.includes('disabled')) {
             throw new Error(`The menu has no ${label} to choose: ${(await menu.innerText().catch(() => '')).split('\n').filter(Boolean).join(' | ')}`);
@@ -531,13 +538,13 @@ export class TourUi {
             if (!await menu.isVisible()) return true;
             if (await this.focusedIn(item)) await this.press('Enter');
             return false;
-        });
+        }, false);
     }
 
     /** Gives the keyboard to the text of the active editor, as clicking into it does. */
     async focusEditor(): Promise<void> {
         const input = this.page.locator('.editor-group-container.active .monaco-editor:visible :is(textarea.inputarea, .native-edit-context)');
-        await this.tries('The editor takes the keyboard', () => input.first().focus({ timeout: TRY_MS }));
+        await this.tries('The editor takes the keyboard', () => input.first().focus({ timeout: TRY_MS }), false);
     }
 
     /** Whether the keyboard is in [target], as it is once a box or widget that opens has taken it. */
@@ -562,7 +569,7 @@ export class TourUi {
         // the filter goes to the picker's box once that has the keyboard: until then, as while the picker before it
         // still shows as it closes, the keys go where the keyboard was, such as an editor, which the first one edits
         if (filter) {
-            await this.waiter('The picker takes the keyboard', () => this.focusedIn(widget.locator('input')));
+            await this.waiter('The picker takes the keyboard', () => this.focusedIn(widget.locator('input')), false);
             await this.type(filter);
         }
         const row = widget.locator('.monaco-list-row', { hasText: label }).first();
@@ -576,8 +583,28 @@ export class TourUi {
 
     /** The text the active terminal shows; the tour's terminal draws in the page, which has its rows' text. */
     async terminalText(): Promise<string> {
-        return this.page.locator('.terminal-wrapper.active .xterm-rows, .terminal-wrapper .xterm-rows').filter({ visible: true })
-            .allInnerTexts().then(texts => texts.join('\n')).catch(() => '');
+        return terminalRows(this.page).catch(() => '');
+    }
+
+    /**
+     * The glyphs that the active editor draws in its glyph margin, as a breakpoint's, each with the line it is on, by
+     * the line number beside it, and its classes, as `codicon-debug-breakpoint` for a verified breakpoint.
+     */
+    async glyphs(): Promise<{ line: number; classes: string }[]> {
+        // the page's script, as the extension host has no DOM types
+        const found = await this.page.evaluate(`JSON.stringify((() => {
+            const editor = [...document.querySelectorAll('.editor-group-container.active .monaco-editor')].find(each => each.offsetParent !== null);
+            if (!editor) return [];
+            const numbers = [...editor.querySelectorAll('.margin-view-overlays .line-numbers')]
+                .map(each => ({ line: Number(each.textContent.trim()), box: each.getBoundingClientRect() }));
+            return [...editor.querySelectorAll('.glyph-margin-widgets > *')].map(glyph => {
+                const box = glyph.getBoundingClientRect();
+                const middle = box.top + box.height / 2;
+                const beside = numbers.find(each => middle >= each.box.top && middle < each.box.bottom);
+                return { line: beside ? beside.line : -1, classes: glyph.className };
+            });
+        })())`).catch(() => '[]');
+        return JSON.parse(String(found)) as { line: number; classes: string }[];
     }
 
     /** The rows of the view whose title is [title], as its tree shows them. */
