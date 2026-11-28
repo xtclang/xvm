@@ -1,5 +1,6 @@
 package org.xvm.lsp.run
 
+import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import org.xvm.api.EmbeddingSupport
@@ -7,7 +8,11 @@ import org.xvm.asm.ErrorList
 import org.xvm.asm.ErrorListener
 import org.xvm.asm.LinkedRepository
 import org.xvm.asm.ModuleRepository
+import org.xvm.compiler.Source
 import org.xvm.lsp.adapter.xdk.XdkLibraries
+import org.xvm.lsp.adapter.xdk.XdkSources
+import org.xvm.lsp.adapter.xdk.XdkToolchain
+import org.xvm.lsp.adapter.xdk.XdkToolchainBuild
 import org.xvm.lsp.util.snapshot
 import org.xvm.runtime.SessionDebugger
 import org.xvm.runtime.debug.DebugChannel
@@ -50,10 +55,14 @@ import org.xvm.runtime.Runtime as XvmRuntime
  * also what happens when the language server exits or dies, stops any run and ends the worker.
  *
  * Commands: `run` (`id`, `modulePath`, `module`, `method`, `args`, `rootDir`, and the `setup` of a run under the
- * debugger, javatools' `DebugProtocol.Setup`), `input` (`id`, `text`), `endInput` (`id`), `stop` (`id`), `shutdown`,
- * and the commands to a run's debugger, `DebugProtocol`'s. Events: `output` (`id`, `text`) and `usage` (`id`,
- * `heapUsed`, `heapMax`, `threads`, `poolThreads`, `consoles`, `runs`, sent after the run's exit), and
- * `DebugProtocol`'s: `ready` (see [RunWorkerIdentity]), `started`, `exit` and `log`, and those of a run's debugger.
+ * debugger, javatools' `DebugProtocol.Setup`), `compile` (see [Compiles]), `input` (`id`, `text`), `endInput` (`id`),
+ * `stop` (`id`), `shutdown`, and the commands to a run's debugger, `DebugProtocol`'s. Events: `output` (`id`, `text`),
+ * `usage` (`id`, `heapUsed`, `heapMax`, `threads`, `poolThreads`, `consoles`, `runs`, sent after the run's exit) and
+ * `compiled` (see [Compiles]), and `DebugProtocol`'s: `ready` (see [RunWorkerIdentity]), `started`, `exit` and `log`,
+ * and those of a run's debugger.
+ *
+ * A worker runs with the bundled XDK, or, started from a project's own XDK ([ToolchainWorker]), with that XDK's
+ * javatools and the module files in the directory that [XDK] names, as its identity says.
  */
 object RunWorker {
     /** How long a worker whose input has ended, as when its server dies, waits for its programs to end before it exits. */
@@ -74,6 +83,15 @@ object RunWorker {
 
     /** The environment variable that gives a worker the token it shows its server, the first line it sends. */
     const val TOKEN = "XTC_RUN_WORKER_TOKEN"
+
+    /**
+     * The environment variable that gives a worker of a project's own XDK the directory of that XDK's module files, which
+     * it compiles and runs with in place of the bundled ones.
+     */
+    const val XDK = "XTC_RUN_WORKER_XDK"
+
+    /** The environment variable that gives a worker of a project's own XDK that XDK's javatools jar ([ToolchainWorker]). */
+    const val JAVATOOLS = "XTC_RUN_WORKER_JAVATOOLS"
 
     /**
      * Connects to the loopback port where the server waits for this worker's events ([PORT]), shows it the token the
@@ -99,8 +117,17 @@ object RunWorker {
         // the runtime's own failures, such as one that ends a service's shutdown, are not the program's: they go to the
         // worker's log, where a stopped run, whose output is dropped, cannot hide them
         XvmRuntime.setFailureReporter { channel.log(it.trimEnd()) }
-        XdkLibraries.configure()
-        channel.debug.send(RunWorkerIdentity.current().ready(ProcessHandle.current().pid()))
+        val toolchain = System.getenv(XDK)?.let(::File)
+        val identity =
+            if (toolchain == null) {
+                XdkLibraries.configure()
+                RunWorkerIdentity.current()
+            } else {
+                EmbeddingSupport.instance().configure(ModuleRepository.of(toolchain, true), null)
+                RunWorkerIdentity.ofToolchain(toolchain, File(System.getenv(JAVATOOLS)))
+            }
+        channel.debug.send(identity.ready(ProcessHandle.current().pid()))
+        val compiles = Compiles(channel)
 
         BufferedReader(InputStreamReader(System.`in`, Charsets.UTF_8)).useLines { lines ->
             for (line in lines) {
@@ -108,6 +135,7 @@ object RunWorker {
                 val command = JsonParser.parseString(line).asJsonObject
                 when (command["command"]?.asString) {
                     "run" -> runs.start(command)
+                    "compile" -> compiles.start(command)
                     "input" -> runs.input(command["id"].asLong, command["text"].asString)
                     "endInput" -> runs.endInput(command["id"].asLong)
                     "stop" -> runs.stop(command["id"].asLong)
@@ -297,6 +325,112 @@ object RunWorker {
                 .filter { it.severity.isAtLeast(Severity.ERROR) }
                 .joinToString("\n") { it.messageText }
                 .ifEmpty { null }
+    }
+
+    /**
+     * The compiles of embedded builds with the worker's XDK, each on a thread of its own, one at a time, as the server
+     * gives a worker one build or run at a time. A `compile` command has its `id`, the build's `modules` in build order,
+     * each with its `name`, `root`, the `texts` of its source files by path, its `resourceRoots`, where configured, and
+     * the modules of the build that it `depends` on; the `modulePath` of the directories of its binary dependencies;
+     * and the `output` directory, where each module that compiles is written, as `<name>.xtc`, and that of each that does
+     * not is deleted. Each module is compiled against those written before it. It is answered with a `compiled` event,
+     * `id` and the `modules`, each with its `name`, its `artifact` and `revision` where it compiled, whether it was
+     * `skipped`, as a module it depends on did not compile, and the `diagnostics` of its compile, and then with the exit
+     * of `id`, 0 or the failure that ended the compile.
+     */
+    private class Compiles(
+        private val channel: RunWorkerChannel,
+    ) {
+        fun start(command: JsonObject) {
+            val id = command["id"].asLong
+            Thread
+                .ofPlatform()
+                .name("xtc-compile-$id")
+                .daemon(true)
+                .start {
+                    try {
+                        val modules = compile(command)
+                        channel.send("compiled") {
+                            addProperty("id", id)
+                            add("modules", modules)
+                        }
+                        channel.exit(id, 0, null)
+                    } catch (failure: Exception) {
+                        channel.exit(id, null, "The XDK's compiler failed: $failure")
+                    }
+                }
+        }
+
+        private fun compile(command: JsonObject): JsonArray {
+            val output = File(command["output"].asString).apply { mkdirs() }
+            val modulePath = command.strings("modulePath").map { ModuleRepository.of(File(it), true) }
+            val modules = command.getAsJsonArray("modules").map { it.asJsonObject }
+
+            fun artifact(module: JsonObject) = File(output, module["name"].asString.substringBefore('.') + ".xtc")
+            // what an earlier build wrote of these modules is never compiled against
+            modules.forEach { artifact(it).delete() }
+            val failed = mutableSetOf<String>()
+            return JsonArray().apply {
+                modules.forEach { module ->
+                    val name = module["name"].asString
+                    val outcome =
+                        JsonObject().apply {
+                            addProperty("name", name)
+                            add("diagnostics", JsonArray())
+                        }
+                    if (module.strings("depends").any(failed::contains)) {
+                        failed += name
+                        outcome.addProperty("skipped", true)
+                    } else {
+                        val errors = ErrorList(MAX_ERRORS)
+                        val sources =
+                            XdkSources.capture(
+                                File(module["root"].asString),
+                                module.getAsJsonObject("texts").entrySet().associate { (path, text) ->
+                                    File(path).toURI().toString() to
+                                        text.asString
+                                },
+                                module.getAsJsonArray("resourceRoots")?.map { File(it.asString) },
+                            ) { false }
+                        // the modules of the build written so far, and the binary dependencies
+                        val input = LinkedRepository(*(listOf(ModuleRepository.of(output, true)) + modulePath).toTypedArray())
+                        val compilation = EmbeddingSupport.instance().compileModule(sources, input, errors)
+                        val bytes =
+                            compilation.file()?.takeIf { compilation.succeeded() }?.let { file ->
+                                ByteArrayOutputStream().also { file.writeTo(it) }.toByteArray()
+                            }
+                        if (bytes == null) {
+                            failed += name
+                        } else {
+                            artifact(module).writeBytes(bytes)
+                            outcome.addProperty("artifact", artifact(module).path)
+                            outcome.addProperty("revision", XdkToolchainBuild.sha256(bytes))
+                        }
+                        errors.errors.forEach { outcome.getAsJsonArray("diagnostics").add(diagnostic(it)) }
+                    }
+                    add(outcome)
+                }
+            }
+        }
+
+        /** A diagnostic of a compile, as the `compiled` event gives it, where its site places it. */
+        private fun diagnostic(error: ErrorListener.ErrorInfo) =
+            JsonObject().apply {
+                val site = error.site() as? ErrorListener.Site.In
+                site?.source()?.fileName?.let { addProperty("file", it) }
+                addProperty("startLine", site?.let { Source.calculateLine(it.lPosStart()) } ?: 0)
+                addProperty("startColumn", site?.let { Source.calculateOffset(it.lPosStart()) } ?: 0)
+                addProperty("endLine", site?.let { Source.calculateLine(it.lPosEnd()) } ?: 0)
+                addProperty("endColumn", site?.let { Source.calculateOffset(it.lPosEnd()) } ?: 0)
+                addProperty("severity", error.severity.name)
+                error.code?.let { addProperty("code", it) }
+                addProperty("message", error.message)
+            }
+
+        private companion object {
+            /** How many diagnostics a module's compile keeps, as the server's own compile does. */
+            const val MAX_ERRORS = 100
+        }
     }
 
     /**
@@ -490,6 +624,20 @@ internal data class RunWorkerIdentity(
 
         /** This JVM's identity. */
         fun current() = RunWorkerIdentity(PROTOCOL, XdkLibraries.fingerprint)
+
+        /**
+         * The identity of a worker of a project's own XDK, whose module files are in [libraries] and whose javatools is
+         * [javatools]: the protocol of the javatools it loaded, read from its class, as [PROTOCOL] is the bundled one's,
+         * and the key of what those files hold ([XdkToolchain.keyOf]), which the server compares with what the build
+         * model says that XDK holds.
+         */
+        fun ofToolchain(
+            libraries: File,
+            javatools: File,
+        ) = RunWorkerIdentity(DebugProtocol::class.java.getField("VERSION").getInt(null), XdkToolchain.keyOf(libraries, javatools))
+
+        /** The identity that a worker started from [toolchain] must report. */
+        fun of(toolchain: XdkToolchain) = RunWorkerIdentity(PROTOCOL, toolchain.key)
 
         /** The identity a `ready` event reports, or null when it has none, as from a first-protocol worker. */
         fun of(ready: DebugProtocol.Ready): RunWorkerIdentity? {

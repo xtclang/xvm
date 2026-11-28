@@ -6,10 +6,16 @@ import com.google.gson.JsonParser
 import org.slf4j.LoggerFactory
 import org.xvm.debug.DebugSetup
 import org.xvm.debug.ProgramEvents
+import org.xvm.lsp.adapter.xdk.ToolchainCompile
+import org.xvm.lsp.adapter.xdk.ToolchainCompiled
+import org.xvm.lsp.adapter.xdk.ToolchainDiagnostic
+import org.xvm.lsp.adapter.xdk.XdkToolchain
+import org.xvm.lsp.adapter.xdk.XdkToolchainCompiler
 import org.xvm.lsp.util.snapshot
 import org.xvm.runtime.debug.DebugProtocol
 import java.io.BufferedReader
 import java.io.Closeable
+import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.InputStreamReader
@@ -48,6 +54,12 @@ import kotlin.time.Duration.Companion.seconds
  * threads, and what the run left behind; one past [Limits.heap] or [Limits.threads], whose runtime pool
  * grew, or that still holds a console or run of an ended program serves no further run.
  *
+ * A run or compile of a module whose Gradle build has another XDK, in the own-XDK mode, has a worker started from that
+ * XDK, its toolchain ([Request.toolchain], [XdkToolchain]): its javatools in place of the bundled one ([ToolchainWorker])
+ * and its module files, whose identity must be what the build model says that XDK holds. A worker serves only runs and
+ * compiles of its own XDK, and an idle worker of another XDK is retired as one starts, as one of other JVM options is.
+ * Such a worker also compiles the embedded builds with that XDK ([compile]), one build at a time, as it runs one program.
+ *
  * A worker's events come over a loopback socket of their own ([connect]): the server listens at an ephemeral port
  * of 127.0.0.1 for each worker it starts, gives the worker the port and a random token in its environment, takes the
  * one connection that shows that token, and reads the events from it. Its commands go to its standard input. What the
@@ -61,7 +73,10 @@ internal class RunWorkerProcess(
     private val command: (List<String>) -> List<String> = ::defaultCommand,
     private val limits: Limits = Limits(),
     expected: () -> RunWorkerIdentity = RunWorkerIdentity::current,
+    /** The command that starts a worker of a project's own XDK with the given JVM options ([ToolchainWorker]). */
+    private val toolchainCommand: (List<String>) -> List<String> = ::toolchainCommand,
 ) : RunDebugClient(),
+    XdkToolchainCompiler,
     Closeable {
     /**
      * What to run: the directories holding the module and its dependencies, and its entry point; with [breakpoints],
@@ -81,6 +96,8 @@ internal class RunWorkerProcess(
         val sourceDirs: Map<String, String> = emptyMap(),
         /** The JVM options of the worker that runs it, which [JvmOptions] has checked; none for the worker's own. */
         val jvmOptions: List<String> = emptyList(),
+        /** The project's own XDK that it was built with and runs with, or null for the bundled XDK. */
+        val toolchain: XdkToolchain? = null,
     )
 
     /**
@@ -117,13 +134,15 @@ internal class RunWorkerProcess(
 
     /**
      * One worker JVM and the run it hosts, if any; [generation] counts the workers this server started, from 1, and
-     * [options] are the JVM options it runs with, on its [command] line. Guarded by [lock], apart from its reader thread.
+     * [options] are the JVM options it runs with, on its [command] line, and [toolchain] the project's own XDK that it
+     * was started from, or null for the bundled XDK. Guarded by [lock], apart from its reader thread.
      */
     private inner class Worker(
         val process: Process,
         val generation: Int,
         val options: List<String>,
         val command: List<String>,
+        val toolchain: XdkToolchain?,
     ) {
         val input = PrintStream(process.outputStream, true, Charsets.UTF_8)
         val ready = CompletableFuture<Unit>()
@@ -205,7 +224,7 @@ internal class RunWorkerProcess(
         }
 
         /** The worker as the logs give it. */
-        override fun toString() = "worker=${process.pid()} generation=$generation"
+        override fun toString() = "worker=${process.pid()} generation=$generation" + toolchain?.let { " xdk=$it" }.orEmpty()
     }
 
     private val lock = Any()
@@ -216,6 +235,12 @@ internal class RunWorkerProcess(
     private val listeners = ConcurrentHashMap<Long, ProgramEvents>()
     private val hosts = ConcurrentHashMap<Long, Worker>()
     private val nextId = AtomicLong(1)
+
+    /**
+     * What each compile's worker said it came to, in its `compiled` event, by its run ID, until the compile's exit, which
+     * follows the event and answers the compile once its worker is free again.
+     */
+    private val compiles = ConcurrentHashMap<Long, List<ToolchainCompiled>>()
 
     private val expected by lazy(expected)
     private val timers =
@@ -233,48 +258,24 @@ internal class RunWorkerProcess(
         listeners[id] = listener
         val refused =
             synchronized(lock) {
-                check(!closed) { "The execution worker is closed" }
-                // a worker that is being ended or retired, or holds too much, is never reused, nor one with other JVM options
-                val worker =
-                    workers.firstOrNull { it.idle() && it.worn == null && it.process.isAlive && it.options == request.jvmOptions }
-                        ?: if (workers.count { it.run != null } >= limits.running) {
-                            return@synchronized "${limits.running} programs are already running; stop one to run another"
-                        } else {
-                            val launched = launch(request.jvmOptions) ?: return@synchronized "The execution worker could not be started"
-                            // an idle worker with other options serves none of these runs; the new one is kept idle after its run
-                            workers.filter { it !== launched && it.idle() && it.options != launched.options }.forEach(::retire)
-                            launched
-                        }
-                worker.timer?.cancel(false)
-                worker.timer = null
-                worker.run = id
-                worker.printed = false
-                worker.runId = request.runId
-                hosts[id] = worker
-                logger.info(
-                    "run assigned: {} {} module={} method={}{}",
-                    runFields(id, request.runId),
-                    worker,
-                    request.module,
-                    request.method,
-                    logged(request.jvmOptions),
+                assign(
+                    id,
+                    request.jvmOptions,
+                    request.toolchain,
+                    request.runId,
+                    "module=${request.module} method=${request.method}",
+                    JsonObject().apply {
+                        addProperty("command", "run")
+                        addProperty("id", id)
+                        add("modulePath", JsonArray().apply { request.modulePath.forEach(::add) })
+                        addProperty("module", request.module)
+                        addProperty("method", request.method)
+                        add("args", JsonArray().apply { request.args.forEach(::add) })
+                        request.rootDir?.let { addProperty("rootDir", it) }
+                        request.debug?.let { add("setup", DebugProtocol.json(it.record(request.sourceDirs))) }
+                        limits.onDemand?.let { addProperty("onDemandMillis", it.inWholeMilliseconds) }
+                    },
                 )
-                // commands are held until the worker reports the expected identity, so they keep their order
-                val sent =
-                    worker.send(
-                        JsonObject().apply {
-                            addProperty("command", "run")
-                            addProperty("id", id)
-                            add("modulePath", JsonArray().apply { request.modulePath.forEach(::add) })
-                            addProperty("module", request.module)
-                            addProperty("method", request.method)
-                            add("args", JsonArray().apply { request.args.forEach(::add) })
-                            request.rootDir?.let { addProperty("rootDir", it) }
-                            request.debug?.let { add("setup", DebugProtocol.json(it.record(request.sourceDirs))) }
-                            limits.onDemand?.let { addProperty("onDemandMillis", it.inWholeMilliseconds) }
-                        },
-                    )
-                if (sent) null else "The execution worker could not be started".also { worker.end(it) }
             }
         if (refused != null) {
             logger.warn("run refused: {} reason={}", runFields(id, request.runId), refused)
@@ -282,6 +283,131 @@ internal class RunWorkerProcess(
             listeners.remove(id)?.exited(null, refused)
         }
         return id
+    }
+
+    /**
+     * Compiles [request] with [toolchain], a project's own XDK, in a worker started from it, as a run of its own: the
+     * worker's `compile` command ([RunWorker]). Completes with what each module came to, or fails with why, as when the
+     * worker cannot start, reports another identity, or ends first.
+     */
+    override fun compile(
+        toolchain: XdkToolchain,
+        request: ToolchainCompile,
+    ): CompletableFuture<List<ToolchainCompiled>> {
+        val id = nextId.getAndIncrement()
+        val result = CompletableFuture<List<ToolchainCompiled>>()
+        listeners[id] =
+            object : ProgramEvents {
+                // what the compile prints is the worker's, not a program's
+                override fun output(text: String) =
+                    logger.info("execution worker output of a compile: workerRun={} text={}", id, text.trimEnd())
+
+                // once the worker is free again, so that a run right after the compile can have it
+                override fun exited(
+                    code: Long?,
+                    error: String?,
+                ) {
+                    val outcome = compiles.remove(id)
+                    if (outcome != null) {
+                        result.complete(outcome)
+                    } else {
+                        result.completeExceptionally(IllegalStateException(error ?: "The XDK's compiler ended without an outcome"))
+                    }
+                }
+            }
+        val refused =
+            synchronized(lock) {
+                assign(
+                    id,
+                    emptyList(),
+                    toolchain,
+                    null,
+                    "compile=${request.modules.joinToString(",") { it.name }}",
+                    JsonObject().apply {
+                        addProperty("command", "compile")
+                        addProperty("id", id)
+                        add(
+                            "modules",
+                            JsonArray().apply {
+                                request.modules.forEach { module ->
+                                    add(
+                                        JsonObject().apply {
+                                            addProperty("name", module.name)
+                                            addProperty("root", module.root.path)
+                                            add(
+                                                "texts",
+                                                JsonObject().apply {
+                                                    module.texts.forEach { (file, text) ->
+                                                        addProperty(file.path, text)
+                                                    }
+                                                },
+                                            )
+                                            module.resourceRoots?.let { roots ->
+                                                add("resourceRoots", JsonArray().apply { roots.forEach { add(it.path) } })
+                                            }
+                                            add("depends", JsonArray().apply { module.depends.forEach(::add) })
+                                        },
+                                    )
+                                }
+                            },
+                        )
+                        add("modulePath", JsonArray().apply { request.modulePath.forEach { add(it.path) } })
+                        addProperty("output", request.output.path)
+                    },
+                )
+            }
+        // a canceled build ends its compile, and the worker with it, which would compile on
+        result.whenComplete { _, _ ->
+            if (result.isCancelled) synchronized(lock) { hosts[id] }?.end("The build was canceled")
+        }
+        if (refused != null) {
+            logger.warn("compile refused: {} reason={}", runFields(id, null), refused)
+            hosts.remove(id)
+            listeners.remove(id)
+            result.completeExceptionally(IllegalStateException(refused))
+        }
+        return result
+    }
+
+    /**
+     * Gives the run [id], whose client ID is [runId], and which [what] says what it is, a worker of [toolchain] with
+     * the JVM options [options], an idle one or a new one, and sends it [message]; why not, where it cannot. Called
+     * under [lock].
+     */
+    private fun assign(
+        id: Long,
+        options: List<String>,
+        toolchain: XdkToolchain?,
+        runId: String?,
+        what: String,
+        message: JsonObject,
+    ): String? {
+        check(!closed) { "The execution worker is closed" }
+        // a worker that is being ended or retired, or holds too much, is never reused, nor one with other JVM options or of
+        // another XDK
+        val worker =
+            workers.firstOrNull {
+                it.idle() && it.worn == null && it.process.isAlive && it.options == options && it.toolchain == toolchain
+            } ?: if (workers.count { it.run != null } >= limits.running) {
+                return "${limits.running} programs are already running; stop one to run another"
+            } else {
+                val launched = launch(options, toolchain) ?: return "The execution worker could not be started"
+                // an idle worker with other options, or of another XDK, serves none of these runs; the new one is kept idle
+                // after its run
+                workers
+                    .filter { it !== launched && it.idle() && (it.options != launched.options || it.toolchain != launched.toolchain) }
+                    .forEach(::retire)
+                launched
+            }
+        worker.timer?.cancel(false)
+        worker.timer = null
+        worker.run = id
+        worker.printed = false
+        worker.runId = runId
+        hosts[id] = worker
+        logger.info("run assigned: {} {} {}{}", runFields(id, runId), worker, what, logged(options))
+        // commands are held until the worker reports the expected identity, so they keep their order
+        return if (worker.send(message)) null else "The execution worker could not be started".also { worker.end(it) }
     }
 
     /** Sends console input to the run; the program reads it line by line. */
@@ -346,9 +472,15 @@ internal class RunWorkerProcess(
         endRuns(listeners.keys.snapshot(), "The execution worker was shut down")
     }
 
-    /** Starts a worker JVM with the JVM options [options], or returns null when it cannot be started. Called under [lock]. */
-    private fun launch(options: List<String>): Worker? {
-        val line = command(options)
+    /**
+     * Starts a worker JVM with the JVM options [options], from [toolchain], a project's own XDK, or the bundled XDK for
+     * none, or returns null when it cannot be started. Called under [lock].
+     */
+    private fun launch(
+        options: List<String>,
+        toolchain: XdkToolchain?,
+    ): Worker? {
+        val line = if (toolchain == null) command(options) else toolchainCommand(options)
         val token = UUID.randomUUID().toString()
         val server =
             try {
@@ -363,13 +495,17 @@ internal class RunWorkerProcess(
                     .apply {
                         environment()[RunWorker.PORT] = server.localPort.toString()
                         environment()[RunWorker.TOKEN] = token
+                        toolchain?.let {
+                            environment()[RunWorker.XDK] = it.libraries.path
+                            environment()[RunWorker.JAVATOOLS] = it.javatools.path
+                        }
                     }.start()
             } catch (failure: IOException) {
                 runCatching { server.close() }
                 logger.error("execution worker could not be started", failure)
                 return null
             }
-        val worker = Worker(process, ++generations, options, line)
+        val worker = Worker(process, ++generations, options, line, toolchain)
         workers += worker
         // a worker that ends before it connects ends the wait for its connection
         process.onExit().thenRun { runCatching { server.close() } }
@@ -673,6 +809,8 @@ internal class RunWorkerProcess(
         when (event["event"]?.asString) {
             "output" -> id?.let(listeners::get)?.let { programOutput(worker, it, event["text"].asString) }
 
+            "compiled" -> id?.takeIf(listeners::containsKey)?.let { compiles[it] = compiled(event) }
+
             "usage" ->
                 measured(
                     worker,
@@ -699,16 +837,45 @@ internal class RunWorkerProcess(
         worker: Worker,
         identity: RunWorkerIdentity?,
     ) {
+        val expected = worker.toolchain?.let(RunWorkerIdentity::of) ?: expected
         if (identity == expected) {
             logger.info("execution worker ready: {} identity={}", worker, identity)
             synchronized(lock) { if (!worker.release()) worker.end("The execution worker could not be started") }
         } else {
             val reported = identity?.toString() ?: "an earlier protocol"
             logger.error("execution worker runs {}, but the language server expects {}; ending it: {}", reported, expected, worker)
-            worker.end("The execution worker runs $reported, but the language server expects $expected; restart the language server")
+            worker.end(
+                worker.toolchain?.let {
+                    "The execution worker of ${it.described} runs $reported, not what the Gradle model says that XDK holds " +
+                        "($expected); import the build again"
+                } ?: "The execution worker runs $reported, but the language server expects $expected; restart the language server",
+            )
         }
         worker.ready.complete(Unit)
     }
+
+    /** What each module of a compile came to, as a worker's `compiled` [event] says. */
+    private fun compiled(event: JsonObject): List<ToolchainCompiled> =
+        event.getAsJsonArray("modules").map { it.asJsonObject }.map { module ->
+            ToolchainCompiled(
+                module["name"].asString,
+                module["artifact"]?.asString?.let(::File),
+                module["revision"]?.asString,
+                module.getAsJsonArray("diagnostics").map { it.asJsonObject }.map { diagnostic ->
+                    ToolchainDiagnostic(
+                        diagnostic["file"]?.asString,
+                        diagnostic["startLine"].asInt,
+                        diagnostic["startColumn"].asInt,
+                        diagnostic["endLine"].asInt,
+                        diagnostic["endColumn"].asInt,
+                        diagnostic["severity"].asString,
+                        diagnostic["code"]?.asString,
+                        diagnostic["message"].asString,
+                    )
+                },
+                module["skipped"]?.asBoolean == true,
+            )
+        }
 
     /**
      * The worker reports what it kept after a run. Past a limit, it serves no further run: each limit bounds
@@ -839,7 +1006,18 @@ internal class RunWorkerProcess(
          * The worker runs from the language server's own classpath, on the same Java runtime, with the JVM options
          * [options] after the server's own `-Dfile.encoding`, which one of theirs replaces, as the JVM takes the last.
          */
-        fun defaultCommand(options: List<String>): List<String> =
+        fun defaultCommand(options: List<String>): List<String> = command(options, RunWorker::class.java.name)
+
+        /**
+         * A worker of a project's own XDK runs as [defaultCommand]'s does, but from [ToolchainWorker], which loads the worker
+         * with that XDK's javatools, which its environment names, in place of the server's.
+         */
+        fun toolchainCommand(options: List<String>): List<String> = command(options, ToolchainWorker::class.java.name)
+
+        private fun command(
+            options: List<String>,
+            main: String,
+        ): List<String> =
             listOf(
                 ProcessHandle
                     .current()
@@ -851,7 +1029,7 @@ internal class RunWorkerProcess(
                 listOf(
                     "-cp",
                     System.getProperty("java.class.path"),
-                    RunWorker::class.java.name,
+                    main,
                 )
     }
 }

@@ -30,7 +30,8 @@ data class XdkBuiltModule(
  * [workingDirectory] is the workspace folder that owns them. [compiled] is the text of each source
  * file of the built modules exactly as compiled, by its canonical file, which a debugger matches to
  * the editor's text once the file is edited. [id] is the build's ID, which is that of the compiler queue job that ran
- * it, as the trace and the logs give it.
+ * it, as the trace and the logs give it. [toolchain] is the project's own XDK that it was built with, which runs it too,
+ * or null for the bundled XDK.
  */
 data class XdkBuildResult(
     val succeeded: Boolean,
@@ -41,6 +42,7 @@ data class XdkBuildResult(
     val workingDirectory: String,
     val compiled: Map<File, String> = emptyMap(),
     val id: Long? = null,
+    val toolchain: XdkToolchain? = null,
 )
 
 /** What an embedded build keeps of one module from the closure compile. */
