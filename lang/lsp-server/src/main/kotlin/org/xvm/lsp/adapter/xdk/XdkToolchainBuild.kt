@@ -87,6 +87,29 @@ internal object XdkToolchainBuild {
     }
 
     /**
+     * The compile of the build of [order], whose sources, as captured for it, are [sources], by module name, into [lib],
+     * against the binary dependencies in [dependencies].
+     */
+    fun request(
+        order: List<XdkSourceModule>,
+        sources: Map<String, XdkSources>,
+        lib: File,
+        dependencies: File,
+    ) = ToolchainCompile(
+        order.map { module ->
+            ToolchainCompile.Module(
+                module.name,
+                module.root,
+                sources.getValue(module.name).inputs.text,
+                module.resourceFiles,
+                module.dependencies,
+            )
+        },
+        listOf(dependencies),
+        lib,
+    )
+
+    /**
      * The result of the build of [modules] with [toolchain] in [folder], whose compile with it gave [compiled], from the
      * [sources] captured for each module, by name, with the editor's text where it has it; it writes the build's manifest,
      * which names the toolchain.

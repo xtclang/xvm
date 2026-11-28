@@ -348,16 +348,16 @@ object RunWorker {
                 .name("xtc-compile-$id")
                 .daemon(true)
                 .start {
-                    try {
-                        val modules = compile(command)
-                        channel.send("compiled") {
-                            addProperty("id", id)
-                            add("modules", modules)
-                        }
-                        channel.exit(id, 0, null)
-                    } catch (failure: Exception) {
-                        channel.exit(id, null, "The XDK's compiler failed: $failure")
-                    }
+                    // whatever ends the compile, as a javatools whose API is not the one the worker was built against
+                    // does, ends it with an exit, which the server waits for
+                    runCatching { compile(command) }
+                        .onSuccess { modules ->
+                            channel.send("compiled") {
+                                addProperty("id", id)
+                                add("modules", modules)
+                            }
+                            channel.exit(id, 0, null)
+                        }.onFailure { channel.exit(id, null, "The XDK's compiler failed: $it") }
                 }
         }
 

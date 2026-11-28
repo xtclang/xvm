@@ -658,38 +658,37 @@ class XdkAdapter
                 }, toolchainCaptures)
                 .thenCompose { sources ->
                     val (lib, dependencies) = XdkToolchainBuild.prepare(binaries, folder)
-                    val modules =
-                        order.map { module ->
-                            ToolchainCompile.Module(
-                                module.name,
-                                module.root,
-                                sources.getValue(module.name).inputs.text,
-                                module.resourceFiles,
-                                module.dependencies,
-                            )
-                        }
-                    val compiling = compiler.compile(toolchain, ToolchainCompile(modules, listOf(dependencies), lib))
+                    val compiling = compiler.compile(toolchain, XdkToolchainBuild.request(order, sources, lib, dependencies))
                     // a canceled build, as when VS Code's build terminal closes, cancels its compile
                     result.whenComplete { _, _ -> if (result.isCancelled) compiling.cancel(true) }
                     compiling.thenApply { compiled ->
                         XdkToolchainBuild.result(toolchain, order, sources, compiled, lib, dependencies, folder)
                     }
-                }.whenComplete { built, failure ->
-                    if (failure != null) {
-                        logger.info("embedded build: scope={} toolchain={} outcome=failed reason={}", scope, toolchain, failure.message)
-                        result.completeExceptionally((failure as? CompletionException)?.cause ?: failure)
-                    } else {
-                        logger.info(
-                            "embedded build: scope={} toolchain={} outcome={} modules={}",
-                            scope,
-                            toolchain,
-                            if (built.succeeded) "succeeded" else "failed",
-                            built.modules.joinToString(",") { it.logged },
-                        )
-                        result.complete(built)
-                    }
-                }
+                }.whenComplete { built, failure -> toolchainBuilt(scope, toolchain, result, built, failure) }
             return result
+        }
+
+        /** Completes [result], the build of [scope] with [toolchain], with what it [built], or its [failure], as the log says. */
+        private fun toolchainBuilt(
+            scope: String,
+            toolchain: XdkToolchain,
+            result: CompletableFuture<XdkBuildResult>,
+            built: XdkBuildResult?,
+            failure: Throwable?,
+        ) {
+            if (built == null) {
+                logger.info("embedded build: scope={} toolchain={} outcome=failed reason={}", scope, toolchain, failure?.message)
+                result.completeExceptionally((failure as? CompletionException)?.cause ?: failure)
+            } else {
+                logger.info(
+                    "embedded build: scope={} toolchain={} outcome={} modules={}",
+                    scope,
+                    toolchain,
+                    if (built.succeeded) "succeeded" else "failed",
+                    built.modules.joinToString(",") { it.logged },
+                )
+                result.complete(built)
+            }
         }
 
         /** Has [compiler] compile the builds with a project's own XDK ([toolchainBuild]), out of process. */

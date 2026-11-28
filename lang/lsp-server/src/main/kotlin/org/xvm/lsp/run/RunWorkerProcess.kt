@@ -8,14 +8,12 @@ import org.xvm.debug.DebugSetup
 import org.xvm.debug.ProgramEvents
 import org.xvm.lsp.adapter.xdk.ToolchainCompile
 import org.xvm.lsp.adapter.xdk.ToolchainCompiled
-import org.xvm.lsp.adapter.xdk.ToolchainDiagnostic
 import org.xvm.lsp.adapter.xdk.XdkToolchain
 import org.xvm.lsp.adapter.xdk.XdkToolchainCompiler
 import org.xvm.lsp.util.snapshot
 import org.xvm.runtime.debug.DebugProtocol
 import java.io.BufferedReader
 import java.io.Closeable
-import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.InputStreamReader
@@ -323,37 +321,7 @@ internal class RunWorkerProcess(
                     toolchain,
                     null,
                     "compile=${request.modules.joinToString(",") { it.name }}",
-                    JsonObject().apply {
-                        addProperty("command", "compile")
-                        addProperty("id", id)
-                        add(
-                            "modules",
-                            JsonArray().apply {
-                                request.modules.forEach { module ->
-                                    add(
-                                        JsonObject().apply {
-                                            addProperty("name", module.name)
-                                            addProperty("root", module.root.path)
-                                            add(
-                                                "texts",
-                                                JsonObject().apply {
-                                                    module.texts.forEach { (file, text) ->
-                                                        addProperty(file.path, text)
-                                                    }
-                                                },
-                                            )
-                                            module.resourceRoots?.let { roots ->
-                                                add("resourceRoots", JsonArray().apply { roots.forEach { add(it.path) } })
-                                            }
-                                            add("depends", JsonArray().apply { module.depends.forEach(::add) })
-                                        },
-                                    )
-                                }
-                            },
-                        )
-                        add("modulePath", JsonArray().apply { request.modulePath.forEach { add(it.path) } })
-                        addProperty("output", request.output.path)
-                    },
+                    ToolchainCompiles.command(id, request),
                 )
             }
         // a canceled build ends its compile, and the worker with it, which would compile on
@@ -383,22 +351,13 @@ internal class RunWorkerProcess(
         message: JsonObject,
     ): String? {
         check(!closed) { "The execution worker is closed" }
-        // a worker that is being ended or retired, or holds too much, is never reused, nor one with other JVM options or of
-        // another XDK
         val worker =
-            workers.firstOrNull {
-                it.idle() && it.worn == null && it.process.isAlive && it.options == options && it.toolchain == toolchain
-            } ?: if (workers.count { it.run != null } >= limits.running) {
-                return "${limits.running} programs are already running; stop one to run another"
-            } else {
-                val launched = launch(options, toolchain) ?: return "The execution worker could not be started"
-                // an idle worker with other options, or of another XDK, serves none of these runs; the new one is kept idle
-                // after its run
-                workers
-                    .filter { it !== launched && it.idle() && (it.options != launched.options || it.toolchain != launched.toolchain) }
-                    .forEach(::retire)
-                launched
-            }
+            worker(options, toolchain)
+                ?: return if (workers.count { it.run != null } >= limits.running) {
+                    "${limits.running} programs are already running; stop one to run another"
+                } else {
+                    "The execution worker could not be started"
+                }
         worker.timer?.cancel(false)
         worker.timer = null
         worker.run = id
@@ -409,6 +368,29 @@ internal class RunWorkerProcess(
         // commands are held until the worker reports the expected identity, so they keep their order
         return if (worker.send(message)) null else "The execution worker could not be started".also { worker.end(it) }
     }
+
+    /**
+     * An idle worker of [toolchain] with the JVM options [options], or a new one, unless [Limits.running] programs run
+     * already or it cannot be started. A worker that is being ended or retired, or holds too much, is never reused, nor
+     * one with other JVM options or of another XDK; an idle worker with other options, or of another XDK, serves none of
+     * these runs, and is retired as a new one starts, which is kept idle after its run. Called under [lock].
+     */
+    private fun worker(
+        options: List<String>,
+        toolchain: XdkToolchain?,
+    ): Worker? =
+        workers.firstOrNull { it.idle() && it.worn == null && it.process.isAlive && it.options == options && it.toolchain == toolchain }
+            ?: if (workers.count { it.run != null } >= limits.running) {
+                null
+            } else {
+                launch(options, toolchain)?.also { launched ->
+                    workers
+                        .filter { it !== launched && it.idle() && (it.options != launched.options || it.toolchain != launched.toolchain) }
+                        .forEach(
+                            ::retire,
+                        )
+                }
+            }
 
     /** Sends console input to the run; the program reads it line by line. */
     fun input(
@@ -809,7 +791,7 @@ internal class RunWorkerProcess(
         when (event["event"]?.asString) {
             "output" -> id?.let(listeners::get)?.let { programOutput(worker, it, event["text"].asString) }
 
-            "compiled" -> id?.takeIf(listeners::containsKey)?.let { compiles[it] = compiled(event) }
+            "compiled" -> id?.takeIf(listeners::containsKey)?.let { compiles[it] = ToolchainCompiles.outcome(event) }
 
             "usage" ->
                 measured(
@@ -853,29 +835,6 @@ internal class RunWorkerProcess(
         }
         worker.ready.complete(Unit)
     }
-
-    /** What each module of a compile came to, as a worker's `compiled` [event] says. */
-    private fun compiled(event: JsonObject): List<ToolchainCompiled> =
-        event.getAsJsonArray("modules").map { it.asJsonObject }.map { module ->
-            ToolchainCompiled(
-                module["name"].asString,
-                module["artifact"]?.asString?.let(::File),
-                module["revision"]?.asString,
-                module.getAsJsonArray("diagnostics").map { it.asJsonObject }.map { diagnostic ->
-                    ToolchainDiagnostic(
-                        diagnostic["file"]?.asString,
-                        diagnostic["startLine"].asInt,
-                        diagnostic["startColumn"].asInt,
-                        diagnostic["endLine"].asInt,
-                        diagnostic["endColumn"].asInt,
-                        diagnostic["severity"].asString,
-                        diagnostic["code"]?.asString,
-                        diagnostic["message"].asString,
-                    )
-                },
-                module["skipped"]?.asBoolean == true,
-            )
-        }
 
     /**
      * The worker reports what it kept after a run. Past a limit, it serves no further run: each limit bounds

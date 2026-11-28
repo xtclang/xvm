@@ -180,13 +180,6 @@ internal class XdkProject(
     }
 
     /**
-     * The toolchain that [order], a build's modules, builds with in the own-XDK mode, or null for the bundled XDK: one for
-     * them all, as [gradleOnly] has every module that depends on one of another XDK, and [noEmbedded] a build of several
-     * modules of different XDKs.
-     */
-    fun toolchain(order: List<XdkSourceModule>): XdkToolchain? = order.firstNotNullOfOrNull { xdks[it.name]?.toolchain }
-
-    /**
      * Why the server does not build or run [names], those of them that it does not, as the editors say it of a folder and
      * a refused build of them says it: a replaced library's reason, as the whole folder that holds the replacing module
      * has it, before another XDK's, and of each kind the first module's in build order; in the own-XDK mode, that they
@@ -194,8 +187,14 @@ internal class XdkProject(
      */
     fun noEmbedded(names: Collection<String>): NoEmbeddedBuild? {
         val asked = ordered.filter { it.name in names }
-        ranked(asked.mapNotNull { gradleOnly[it.name] })?.let { return it }
-        val first = asked.firstOrNull() ?: return null
+        return ranked(asked.mapNotNull { gradleOnly[it.name] }) ?: asked.firstOrNull()?.let { first -> mixedXdks(first, asked) }
+    }
+
+    /** Why the server does not build [asked] together, whose [first] builds with another XDK than one of the others; null when none does. */
+    private fun mixedXdks(
+        first: XdkSourceModule,
+        asked: List<XdkSourceModule>,
+    ): NoEmbeddedBuild? {
         val other = asked.firstOrNull { xdks[it.name]?.toolchain != xdks[first.name]?.toolchain } ?: return null
         val bundled = XdkLibraries.version?.let { "the bundled XDK $it" } ?: "the bundled XDK"
         val firstXdk = xdks[first.name]?.toolchain?.described ?: bundled
@@ -292,3 +291,10 @@ internal class XdkProject(
     fun orderedScopes(scopes: Set<String>): Set<String> =
         ordered.map { it.uri }.filterTo(linkedSetOf()) { it in scopes }.apply { addAll(scopes) }
 }
+
+/**
+ * The toolchain that [order], a build's modules, builds with in the own-XDK mode, or null for the bundled XDK: one for
+ * them all, as [XdkProject.gradleOnly] has every module that depends on one of another XDK, and [XdkProject.noEmbedded] a
+ * build of several modules of different XDKs.
+ */
+internal fun XdkProject.toolchain(order: List<XdkSourceModule>): XdkToolchain? = order.firstNotNullOfOrNull { xdks[it.name]?.toolchain }

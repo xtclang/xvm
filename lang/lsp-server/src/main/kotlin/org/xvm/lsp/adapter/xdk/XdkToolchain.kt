@@ -44,7 +44,7 @@ data class XdkToolchain internal constructor(
     /** The toolchain as a run's output names it: `XDK 0.9.0`. */
     val described: String get() = version?.let { "XDK $it" } ?: "the project's XDK"
 
-    override fun toString() = "$described@${key.take(12)}"
+    override fun toString() = "$described@${key.take(SHOWN)}"
 
     /** What the own-XDK mode makes of a build model's XDK that is not the bundled one. */
     internal sealed interface Resolved {
@@ -71,6 +71,9 @@ data class XdkToolchain internal constructor(
 
         /** The class of a javatools whose constant `VERSION` is the worker protocol it speaks. */
         private const val PROTOCOL_CLASS = "org/xvm/runtime/debug/DebugProtocol.class"
+
+        /** How much of a key the logs show, as of the bundled XDK's fingerprint. */
+        private const val SHOWN = 12
 
         /** The prefix of each toolchain's directory in the temporary directory. */
         private const val PREFIX = "xtc-lsp-toolchain-"
@@ -112,29 +115,42 @@ data class XdkToolchain internal constructor(
          * other, why the model cannot say what it holds. A javatools must speak the server's worker protocol. What an
          * archive or a directory resolves to is kept while it holds what it did.
          */
-        internal fun resolve(xdk: XdkBuildModel.Xdk): Resolved {
-            val unknown = xdk.problem ?: "the Gradle model does not say what it holds".takeIf { xdk.project == null && xdk.modules == null }
-            if (unknown != null) return Resolved.Unusable(unknown)
-            if (xdk.project != null) {
-                val directory = xdk.libraries
-                val jar = directory?.let { File(it, JAVATOOLS) }?.takeIf(File::isFile)
-                if (directory == null || jar == null) {
-                    return Resolved.Unusable(
-                        "no Gradle build of the project has extracted it into ${directory ?: "its libraries directory"} yet",
-                    )
-                }
-                val read = listOf(jar) + moduleFiles(directory)
-                return resolved.computeIfAbsent(read.map { Triple(it.path, it.length(), it.lastModified()) }) {
-                    fromDirectory(xdk.version, directory, jar)
+        internal fun resolve(xdk: XdkBuildModel.Xdk): Resolved =
+            when {
+                xdk.problem != null -> Resolved.Unusable(xdk.problem)
+
+                xdk.project != null -> fromBuildTree(xdk.version, xdk.libraries)
+
+                xdk.modules == null -> Resolved.Unusable("the Gradle model does not say what it holds")
+
+                xdk.javatools == null -> Resolved.Unusable("the Gradle model does not say what its javatools is")
+
+                xdk.distribution == null ->
+                    Resolved.Unusable("the Gradle model names no distribution of it, as an XTC plugin older than the server's")
+
+                else -> {
+                    val archive = xdk.distribution
+                    resolved.computeIfAbsent(
+                        listOf(archive.path, archive.length(), archive.lastModified(), xdk.modules.sorted(), xdk.javatools),
+                    ) {
+                        fromArchive(xdk.version, archive, xdk.modules, xdk.javatools)
+                    }
                 }
             }
-            val modules = checkNotNull(xdk.modules)
-            val javatools = xdk.javatools ?: return Resolved.Unusable("the Gradle model does not say what its javatools is")
-            val archive =
-                xdk.distribution
-                    ?: return Resolved.Unusable("the Gradle model names no distribution of it, as an XTC plugin older than the server's")
-            return resolved.computeIfAbsent(listOf(archive.path, archive.length(), archive.lastModified(), modules.sorted(), javatools)) {
-                fromArchive(xdk.version, archive, modules, javatools)
+
+        /** The toolchain of a build tree's XDK, what a Gradle build of the project extracted into [directory], if any. */
+        private fun fromBuildTree(
+            version: String?,
+            directory: File?,
+        ): Resolved {
+            val jar = directory?.let { File(it, JAVATOOLS) }?.takeIf(File::isFile)
+            return if (directory == null || jar == null) {
+                Resolved.Unusable("no Gradle build of the project has extracted it into ${directory ?: "its libraries directory"} yet")
+            } else {
+                val read = listOf(jar) + moduleFiles(directory)
+                resolved.computeIfAbsent(
+                    read.map { Triple(it.path, it.length(), it.lastModified()) },
+                ) { fromDirectory(version, directory, jar) }
             }
         }
 
@@ -144,21 +160,28 @@ data class XdkToolchain internal constructor(
             archive: File,
             modules: List<String>,
             javatools: String,
-        ): Resolved {
-            val (files, jar) =
-                try {
-                    read(archive)
-                } catch (failure: IOException) {
-                    return Resolved.Unusable("its distribution $archive cannot be read (${failure.message})")
-                } catch (failure: IllegalArgumentException) {
-                    return Resolved.Unusable("its distribution $archive ${failure.message}")
-                }
-            if (jar == null) return Resolved.Unusable("its distribution $archive has no $JAVATOOLS")
-            if (files.values.map(::sha256).sorted() != modules.sorted() || javatoolsRevision(jar) != javatools) {
-                return Resolved.Unusable("its distribution $archive no longer holds what the Gradle model says; import the build again")
-            }
-            return own(version, files, jar, archive)
-        }
+        ): Resolved =
+            runCatching { read(archive) }.fold(
+                { (files, jar) ->
+                    when {
+                        jar == null -> Resolved.Unusable("its distribution $archive has no $JAVATOOLS")
+
+                        files.values.map(::sha256).sorted() != modules.sorted() || javatoolsRevision(jar) != javatools ->
+                            Resolved.Unusable(
+                                "its distribution $archive no longer holds what the Gradle model says; import the build again",
+                            )
+
+                        else -> own(version, files, jar, archive)
+                    }
+                },
+                { failure ->
+                    when (failure) {
+                        is IOException -> Resolved.Unusable("its distribution $archive cannot be read (${failure.message})")
+                        is IllegalArgumentException -> Resolved.Unusable("its distribution $archive ${failure.message}")
+                        else -> throw failure
+                    }
+                },
+            )
 
         /** The toolchain of a build tree's XDK that a Gradle build extracted into [directory], with its javatools [jar]. */
         private fun fromDirectory(
