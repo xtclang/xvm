@@ -1,6 +1,7 @@
 package org.xvm.lsp.server
 
 import com.google.gson.Gson
+import org.slf4j.LoggerFactory
 import org.xvm.lsp.adapter.xdk.XdkDependency
 import org.xvm.lsp.adapter.xdk.XdkLibraries
 import org.xvm.lsp.protocol.LibrarySettings
@@ -55,10 +56,28 @@ internal data class CompilerLibraries(
         require(sourceAttachments.keys.all { name -> binaries.any { it.module == name } }) {
             "Every source attachment must name an effective external binary module"
         }
-        return binaries.map { binary -> sourceAttachments[binary.module]?.let(binary::withSources) ?: binary }
+        return binaries.map { binary -> sourceAttachments[binary.module]?.let { roots -> attached(binary, roots) } ?: binary }
     }
 
+    /**
+     * [binary] with its sources in [roots], or, where they cannot be read, as where another server keeps the folder of
+     * their snapshots from this one past its guard's limit, [binary] alone, with a warning in the log: the sources
+     * serve navigation only, and the library compiles and runs without them.
+     */
+    private fun attached(
+        binary: XdkDependency,
+        roots: List<File>,
+    ): XdkDependency =
+        try {
+            binary.withSources(roots)
+        } catch (failure: IOException) {
+            logger.warn("library {}: without its attached sources, which could not be read: {}", binary.module, failure.message)
+            binary
+        }
+
     companion object {
+        private val logger = LoggerFactory.getLogger(CompilerLibraries::class.java)
+
         /**
          * The library settings of [raw], the compiler's configuration section, or null for none: their paths, relative
          * ones against the single folder of [workspaceUris] ([LibrarySettings.files]), with each attachment's roots

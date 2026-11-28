@@ -19,7 +19,11 @@ import java.util.HexFormat
 
 /** Navigation-only snapshots: attachments never become writable project modules. */
 internal object XdkAttachedSources {
-    /** The folder of the snapshots, deleted when this process exits, or by the next server if it is killed. */
+    /**
+     * The folder of the snapshots, deleted when this process exits, or by the next server if it is killed. Made with
+     * the first snapshot, whose read fails where it cannot be, as where another server keeps its kind's guard past the
+     * guard's limit ([ProcessDirectories.create]); the next read tries again.
+     */
     private val directory by lazy { ProcessDirectories.create("xtc-attached-sources-") }
 
     /**

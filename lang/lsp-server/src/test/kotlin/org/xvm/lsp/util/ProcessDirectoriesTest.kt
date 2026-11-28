@@ -1,15 +1,21 @@
 package org.xvm.lsp.util
 
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.xvm.testing.awaitUntil
 import org.xvm.testing.awaited
+import java.io.IOException
+import java.io.InterruptedIOException
 import java.nio.file.FileSystems
 import java.nio.file.Files
 import java.nio.file.Path
+import java.time.Duration
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.locks.ReentrantLock
 
 /**
  * Checks the cleanup of the directories a server process owns in this user's temporary root ([UserTemporary]), such
@@ -87,19 +93,17 @@ class ProcessDirectoriesTest {
                 }
             }
         // another server holds the kind's guard, so that the two threads come to it at once
-        val guard = owner("guard")
+        val guard = SessionOwner.guarding(UserTemporary.current.root().resolve(".${CONCURRENT}lock"))
         try {
-            guard.outputWriter().apply {
-                write("${UserTemporary.current.root().resolve(".${CONCURRENT}lock")}\n")
-                flush()
-            }
-            assertThat(guard.inputReader().readLine()).describedAs("The other process holds the kind's guard").isEqualTo("true")
             makers.forEach(Thread::start)
-            // the thread that takes the kind's monitor waits for the guard, and the other for the monitor; without the
-            //  monitor, the other's attempt at the guard failed, as the first's lock was this process's, and it made its
+            // the thread that takes the kind's lock in this process waits for the guard, and the other for that lock;
+            //  without it, the other's attempt at the guard failed, as the first's lock was this process's, and it made its
             //  directories unguarded, which the closing of its channel to the guard file had released
             awaitUntil("a thread waits at the kind's guard for the other, or ends") {
-                makers.any { !it.isAlive || (it.state == Thread.State.BLOCKED && it.stackTrace.firstOrNull()?.methodName == "guard") }
+                makers.any { maker ->
+                    !maker.isAlive ||
+                        maker.stackTrace.any { it.className == ReentrantLock::class.java.name && it.methodName == "tryLock" }
+                }
             }
             assertThat(made).describedAs("Directories made while another process holds the kind's guard").hasSize(1)
             guard.outputStream.close()
@@ -115,20 +119,66 @@ class ProcessDirectoriesTest {
         }
     }
 
+    @Test
+    fun `a guard another process holds ends a wait at its limit or an interrupt, with why, then at once beside it and after it`() {
+        val file = UserTemporary.current.root().resolve(".${BOUNDED}lock")
+        val guard = SessionOwner.guarding(file)
+        val still = "$file is still locked by another process, which held it past the limit of an earlier wait"
+        try {
+            // an interrupt ends a wait, with why, and stays set
+            val polls = ConcurrentLinkedQueue<Duration>()
+            val interrupted = CompletableFuture<Pair<Throwable?, Boolean>>()
+            val waiter =
+                Thread.ofPlatform().start {
+                    val failure = runCatching { SessionLock.guard(file, Duration.ofDays(1), polls::add, notice = Duration.ZERO) {} }
+                    interrupted.complete(failure.exceptionOrNull() to Thread.currentThread().isInterrupted)
+                }
+            awaitUntil("the wait polls the guard") { polls.isNotEmpty() }
+            waiter.interrupt()
+            val (failure, set) = interrupted.awaited()
+            assertThat(failure)
+                .isInstanceOf(InterruptedIOException::class.java)
+                .hasMessage("Interrupted while waiting for the lock of $file")
+            assertThat(set).describedAs("The interrupt stays set").isTrue()
+            // a process that never lets go, as a suspended server, fails the wait rather than hang it; the wait is heard
+            //  until then, at each notice, here at each try
+            val waits = ConcurrentLinkedQueue<Duration>()
+            val first = CompletableFuture<Throwable?>()
+            Thread.ofPlatform().start {
+                first.complete(runCatching { SessionLock.guard(file, LIMIT, waits::add, notice = Duration.ZERO) {} }.exceptionOrNull())
+            }
+            awaitUntil("the first wait polls the guard") { waits.isNotEmpty() }
+            // a wait beside it, as another request's for the same folder, waits for it, within its own limit, and then
+            //  fails at once, without a wait of its own, rather than one limit after the other
+            val later = ConcurrentLinkedQueue<Duration>()
+            assertThatThrownBy { SessionLock.guard(file, Duration.ofDays(1), later::add, notice = Duration.ZERO) {} }
+                .isInstanceOf(IOException::class.java)
+                .hasMessage(still)
+            assertThat(first.awaited())
+                .isInstanceOf(IOException::class.java)
+                .hasMessage("$file stayed locked by another process for more than 1 s")
+            assertThat(waits.toList()).isSorted()
+            assertThat(waits.last()).isGreaterThan(LIMIT)
+            // and so does each use after it while that process holds it, the making of a directory of the kind too
+            assertThatThrownBy { ProcessDirectories.create(BOUNDED) }.isInstanceOf(IOException::class.java).hasMessage(still)
+            assertThat(later).isEmpty()
+            // once it lets go, the guard is taken at once, and the directory made
+            guard.outputStream.close()
+            assertThat(guard.awaited()).isTrue()
+            assertThat(SessionLock.guard(file, Duration.ofDays(1), later::add, notice = Duration.ZERO) { guarded -> guarded }).isTrue()
+            assertThat(later).isEmpty()
+            val made = ProcessDirectories.create(BOUNDED)
+            assertThat(made).isDirectory()
+            ProcessDirectories.delete(made)
+        } finally {
+            guard.outputStream.close()
+            if (!guard.awaited()) guard.destroyForcibly()
+            Files.deleteIfExists(file)
+        }
+    }
+
     /** A [SessionOwner] in a process of its own, in [mode], until its input ends. */
-    private fun owner(mode: String): Process =
-        ProcessBuilder(
-            ProcessHandle
-                .current()
-                .info()
-                .command()
-                .orElseThrow(),
-            "-cp",
-            System.getProperty("java.class.path"),
-            SessionOwner::class.java.name,
-            mode,
-        ).redirectError(ProcessBuilder.Redirect.INHERIT)
-            .start()
+    private fun owner(mode: String): Process = SessionOwner.start(mode)
 
     /** Whether a [SessionOwner] in a process of its own can take [directory]'s lock beside it, as a server that deletes it does. */
     private fun lockable(directory: Path): Boolean = lockable(listOf(directory)).single()
@@ -160,19 +210,7 @@ class ProcessDirectoriesTest {
         // which reads every file in its directory once it holds it, as a compile fingerprinting resources does: had
         // the lock been in the directory, that would have released it
         val running = copies("${ABANDONED}4")
-        val owner =
-            ProcessBuilder(
-                ProcessHandle
-                    .current()
-                    .info()
-                    .command()
-                    .orElseThrow(),
-                "-cp",
-                System.getProperty("java.class.path"),
-                SessionOwner::class.java.name,
-                "process",
-            ).redirectError(ProcessBuilder.Redirect.INHERIT)
-                .start()
+        val owner = owner("process")
         try {
             owner.outputWriter().apply {
                 write("$running\n")
@@ -216,6 +254,12 @@ class ProcessDirectoriesTest {
 
         /** The kind of the directories that the cases of deletion make, this JVM's alone, apart from other test JVMs'. */
         val ABANDONED = "xtc-abandoned-test-${ProcessHandle.current().pid()}-"
+
+        /** The kind whose guard another process holds past [LIMIT], this JVM's alone, as its guard is. */
+        val BOUNDED = "xtc-bounded-test-${ProcessHandle.current().pid()}-"
+
+        /** The limit of the waits at a guard that another process holds here, short, as only the limit ends them. */
+        val LIMIT: Duration = Duration.ofSeconds(1)
 
         /** How many directories each of the two threads makes. */
         const val ROUNDS = 20
