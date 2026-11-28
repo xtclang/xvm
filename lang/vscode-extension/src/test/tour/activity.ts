@@ -2,13 +2,8 @@ import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { getClient } from '../../lsp-client';
-import type { DapMessage } from './tour';
-
-/**
- * How long nothing may have happened, no request, compile, edit, diagnostic, debug message, task or run, before a wait
- * whose condition does not hold counts as idle: what the last of them changed has had the time to show.
- */
-export const QUIET_MS = 60_000;
+import type { Happenings } from '../uiWait';
+import { QUIET_MS } from '../wait';
 
 /**
  * The server's requests that a client repeats in the background, and the work that they make, as a workspace pull's
@@ -54,11 +49,15 @@ interface ExpectedFiles {
 
 /**
  * What could still make a wait's condition true, read as it is, not from a time: the requests the server is working on
- * and its compiles, from the traces it writes as it works; the debug adapter's requests that have no response yet and
- * a program that runs; the tasks whose processes have not ended; and when anything last happened, the server's work,
- * an edit, the diagnostics, a debug message or an embedded build's or run's output, whose effect may still be drawing.
- * An embedded build or run is the server's work while it builds, and its output after: one whose program only waits
- * for input, or whose stop did not take, is no work, so a wait on it fails once nothing has happened for [QUIET_MS].
+ * and its compiles, from the traces it writes as it works, and when the last of them happened; and the playbook's
+ * record of what else happens ([Happenings]), which the tour shares: VS Code's requests to the debug adapter that have
+ * no response yet, of the step that made them, and when anything last happened, an edit, the diagnostics, a debug
+ * event, a task's start or end, its terminal's output or its process's computing, or an embedded build's or run's
+ * output, whose effect may still be drawing. A debug session, a task, an embedded build or run counts only by what it
+ * shows: one whose program only waits for input, a Gradle task that hangs, or one whose stop did not take, is no work,
+ * so a wait on it fails once nothing has happened for [QUIET_MS]; a launch or an attach, which waits for its program,
+ * counts only by what that shows. A wait that only the window can satisfy, such as a widget that takes the keyboard,
+ * counts none of the server's work ([inProgress]).
  */
 export class Activity implements vscode.Disposable {
     /** The server's requests that started and have not ended, by their servers' process IDs and their trace IDs. */
@@ -74,8 +73,8 @@ export class Activity implements vscode.Disposable {
     private readonly offsets = new Map<string, number>();
     /** The server's spans, requests, queries, jobs and compiles, by their keys: what each is, and what it is for. */
     private readonly spans = new Map<string, { operation: string; parent?: string }>();
-    /** What last happened, and when. */
-    private last: Work = { what: 'the tour started', since: Date.now() };
+    /** What of the server's work last happened, and when, which a wait that only the window can satisfy leaves out. */
+    private serverLast: Work | undefined;
     /** The files changed on disk whose events the server is to receive, as [expectFiles] watches for them. */
     private readonly expected: ExpectedFiles[] = [];
     /** The newest xtc/healthCheck request the server's traces have, by its server's process ID and its sequence there. */
@@ -86,33 +85,19 @@ export class Activity implements vscode.Disposable {
     private reading: Promise<void> = Promise.resolve();
     private readonly subscriptions: vscode.Disposable[];
 
-    constructor(private readonly traces: string | undefined, private readonly dap: readonly { from: 'vscode' | 'adapter'; message: DapMessage }[]) {
-        this.subscriptions = [
-            // not a log's, as the language server's, which shows in the Output view: it grows with every request the
-            // server logs, as the workspace pulls VS Code makes every 2 s, and says what work did, which is no work
-            vscode.workspace.onDidChangeTextDocument(event => {
-                if (event.contentChanges.length > 0 && !log(event.document)) this.happened(`an edit of ${path.basename(event.document.uri.path)}`);
-            }),
-            vscode.languages.onDidChangeDiagnostics(event => this.happened(`the diagnostics of ${event.uris.map(uri => path.basename(uri.path)).join(', ')}`)),
-            vscode.window.onDidChangeActiveTextEditor(() => this.happened('the active editor changed')),
-            vscode.tasks.onDidStartTask(event => this.happened(`the task ${event.execution.task.name} started`)),
-            vscode.tasks.onDidEndTask(event => this.happened(`the task ${event.execution.task.name} ended`)),
-            vscode.debug.onDidStartDebugSession(session => this.happened(`the debug session ${session.name} started`)),
-            vscode.debug.onDidTerminateDebugSession(session => this.happened(`the debug session ${session.name} ended`)),
-            vscode.window.onDidOpenTerminal(terminal => this.happened(`the terminal ${terminal.name} opened`)),
-            vscode.window.onDidCloseTerminal(terminal => this.happened(`the terminal ${terminal.name} closed`)),
-            vscode.window.onDidChangeVisibleTextEditors(() => this.happened('the visible editors changed')),
-        ];
-        // a file written, made or deleted, by the tour, a refactoring or a build, which the Explorer and the server follow
+    /**
+     * [record] is what else happens, which the activity disposes with itself: the tour's, which hears its window and
+     * reads a task's terminal through the tour's page, or a test's, which hears what the test feeds it.
+     */
+    constructor(private readonly traces: string | undefined, private readonly record: Happenings) {
+        // a file written, made or deleted, whose event [expectFiles] may wait for; the record notes it as it comes
         const files = vscode.workspace.createFileSystemWatcher('**/*');
-        this.subscriptions.push(files, files.onDidCreate(uri => this.changed(uri, 'written', 'made')),
-            files.onDidChange(uri => this.changed(uri, 'written', 'written')),
-            files.onDidDelete(uri => this.changed(uri, 'deleted', 'deleted')));
+        this.subscriptions = [files, files.onDidCreate(uri => this.changed(uri, 'written')), files.onDidChange(uri => this.changed(uri, 'written')),
+            files.onDidDelete(uri => this.changed(uri, 'deleted'))];
     }
 
-    /** Takes the watcher's event of [uri], which [change] left as [what] says. */
-    private changed(uri: vscode.Uri, change: FileChange, what: string): void {
-        this.happened(`${path.basename(uri.path)} was ${what}`);
+    /** Takes the watcher's event of [uri], which [change] left so. */
+    private changed(uri: vscode.Uri, change: FileChange): void {
         for (const expected of this.expected) {
             if (expected.pending.get(uri.fsPath) !== change) continue;
             expected.pending.delete(uri.fsPath);
@@ -163,43 +148,44 @@ export class Activity implements vscode.Disposable {
 
     dispose(): void {
         this.subscriptions.forEach(subscription => subscription.dispose());
+        this.record.dispose();
     }
 
-    /** Notes that [what] happened now. */
-    happened(what: string): void {
-        this.last = { what, since: Date.now() };
+    /** Notes that [what] happened now, which the [server] did, or not. */
+    happened(what: string, server = false): void {
+        if (server) this.serverLast = { what, since: Date.now() };
+        else this.record.happened(what);
     }
 
     /**
      * What is under way now, each with how long it has been: empty when nothing is, nothing is pending, running or
-     * drawing, so that a condition that does not hold now will not hold later either.
+     * drawing, so that a condition that does not hold now will not hold later either. Without [server], for a wait that
+     * only the window can satisfy, the server's requests, compiles and what they did are left out.
      */
-    async inProgress(): Promise<string[]> {
+    async inProgress(server = true): Promise<string[]> {
         await this.readTraces();
-        if (this.dap.length !== this.dapSeen) {
-            this.dapSeen = this.dap.length;
-            this.happened('a debug message');
-        }
+        await this.record.look();
         const now = Date.now();
         const ago = (since: number) => `${Math.round((now - since) / 1_000)} s`;
-        const work = [
-            ...[...this.requests.values()].map(each => `the server's ${each.what}, for ${ago(each.since)}`),
-            ...[...this.compiles.values()].map(each => `the compiler's ${each.what}, for ${ago(each.since)}`),
-            ...this.dapPending().map(command => `the debug adapter's ${command}`),
-            // a process's task, as Gradle's, which may print nothing for a while: the extension's own tasks, embedded
-            //  builds and runs, are the server's work and their output
-            ...vscode.tasks.taskExecutions.filter(execution => execution.task.execution instanceof vscode.ShellExecution
-                || execution.task.execution instanceof vscode.ProcessExecution).map(execution => `the task ${execution.task.name}`),
+        const last = server ? this.serverLast : undefined;
+        return [
+            ...(server ? [...this.requests.values()].map(each => `the server's ${each.what}, for ${ago(each.since)}`) : []),
+            ...(server ? [...this.compiles.values()].map(each => `the compiler's ${each.what}, for ${ago(each.since)}`) : []),
+            ...this.record.underWay(),
+            ...(last && now - last.since < QUIET_MS ? [`${last.what}, ${ago(last.since)} ago`] : []),
         ];
-        const session = vscode.debug.activeDebugSession;
-        if (session && !this.paused()) work.push(`the debug session ${session.name}, running`);
-        if (now - this.last.since < QUIET_MS) work.push(`${this.last.what}, ${ago(this.last.since)} ago`);
-        return work;
     }
 
-    /** What the tour noticed last, for a report of a wait that found nothing in progress. */
-    lastEvent(): string {
-        return `${this.last.what}, ${Math.round((Date.now() - this.last.since) / 1_000)} s ago`;
+    /** What the tour noticed last, of the [server]'s work too or not, for a report of a wait that found nothing in progress. */
+    lastEvent(server = true): string {
+        const own = this.record.latest();
+        const last = server && this.serverLast && this.serverLast.since > own.at ? this.serverLast : { what: own.what, since: own.at };
+        return `${last.what}, ${Math.round((Date.now() - last.since) / 1_000)} s ago`;
+    }
+
+    /** What a step that has ended left under way, once each: VS Code's requests to the debug adapter, which count for no later one. */
+    leftOver(): string[] {
+        return this.record.leftOver();
     }
 
     /** How many of the server's requests of [method] have ended, answered, failed or canceled, as its traces have it. */
@@ -210,25 +196,6 @@ export class Activity implements vscode.Disposable {
     /** The server's requests under way, for a report. */
     serverWork(): string[] {
         return [...this.requests.values(), ...this.compiles.values()].map(each => each.what);
-    }
-
-    /** How many debug messages the last [inProgress] saw. */
-    private dapSeen = 0;
-
-    /** The DAP requests VS Code sent that have no response yet. */
-    private dapPending(): string[] {
-        const answered = new Set(this.dap.filter(each => each.from === 'adapter' && each.message.type === 'response')
-            .map(each => each.message.request_seq));
-        return this.dap.filter(each => each.from === 'vscode' && each.message.type === 'request' && !answered.has(each.message.seq))
-            .map(each => each.message.command!);
-    }
-
-    /** Whether the debug session is stopped: its last stop has no resume after it. */
-    private paused(): boolean {
-        const stop = this.dap.map(each => each.from === 'adapter' && each.message.type === 'event' && each.message.event === 'stopped').lastIndexOf(true);
-        if (stop < 0) return false;
-        return !this.dap.slice(stop + 1).some(({ from, message }) => from === 'adapter'
-            && message.type === 'event' && ['continued', 'terminated', 'exited'].includes(message.event!));
     }
 
     /**
@@ -298,11 +265,11 @@ export class Activity implements vscode.Disposable {
                 this.requests.delete(key);
                 this.ends.set(entry.operation, this.ended(entry.operation) + 1);
             }
-            if (!background) this.happened(`the server's ${entry.operation}`);
+            if (!background) this.happened(`the server's ${entry.operation}`, true);
         } else if ((entry.kind === 'compiler-queue' || entry.kind === 'javatools') && !background) {
             if (entry.event === 'submitted' || entry.event === 'start') this.compiles.set(key, { what: entry.operation, since: Date.now(), pid });
             if (entry.event === 'end' || entry.event === 'removed' || entry.event === 'cancel-or-failure-signalled') this.compiles.delete(key);
-            this.happened(`the compiler's ${entry.operation}`);
+            this.happened(`the compiler's ${entry.operation}`, true);
         }
     }
 
@@ -326,11 +293,6 @@ export class Activity implements vscode.Disposable {
         }
         return false;
     }
-}
-
-/** Whether [document] is a log, an output channel's or a log file's, as the Output view shows them. */
-function log(document: vscode.TextDocument): boolean {
-    return document.uri.scheme === 'output' || document.uri.path.endsWith('.log');
 }
 
 /** Whether the process [pid] is still alive. */

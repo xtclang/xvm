@@ -40,11 +40,38 @@ function processTask(execution: vscode.TaskExecution): boolean {
 /** What a terminal shows, and the tasks that print into it. */
 export interface TerminalShows { tasks: string[]; text: string }
 
-/** VS Code's namespaces whose events [watchWorkbench] hears, which a test gives it instead. */
+/** VS Code's namespaces whose events [watchWorkbench] and [Happenings] hear, which a test gives them instead. */
 export interface Workbench {
     window: typeof vscode.window;
     workspace: typeof vscode.workspace;
     languages: typeof vscode.languages;
+    tasks: typeof vscode.tasks;
+}
+
+/**
+ * How often, at most, [Happenings] compares what a followed process has used: over less, a thread that only wakes, as
+ * an idle JVM's do now and then, can fill half of it. A comparison with a sample older than twice this, as one from
+ * before a pause of the looks, says nothing of what the process does now, and only takes a new sample.
+ */
+const SAMPLE_MS = 1_000;
+
+/** How long a clock tick of Linux's `/proc/<pid>/stat` is: its USER_HZ is 100. */
+const TICK_MS = 10;
+
+/** What a followed process and those under it have used, from Linux's `/proc`, in milliseconds ([processUse]). */
+export interface ProcessUse {
+    /** Each live thread's time on a CPU and waiting for one, by its process's ID and its own, as `pid:tid`. */
+    threads: ReadonlyMap<string, { running: number; waiting: number }>;
+    /** Each live process's time on a CPU of its children that have ended, by its ID. */
+    reaped: ReadonlyMap<number, number>;
+}
+
+/** Whether [execution] runs Gradle, as a build's tasks and a Gradle-mode run do: by its command. */
+function gradleTask(execution: vscode.TaskExecution): boolean {
+    const run = execution.task.execution;
+    const command = run instanceof vscode.ShellExecution ? [run.commandLine, run.command, ...run.args ?? []]
+        : run instanceof vscode.ProcessExecution ? [run.process, ...run.args] : [];
+    return command.some(part => /gradle/i.test(typeof part === 'string' ? part : part?.value ?? ''));
 }
 
 /**
@@ -82,6 +109,12 @@ export interface HappeningsSources {
     language?: () => LanguageClient | undefined;
     /** What grows while the starting server [client] works: its process's time, and its session's log ([serverSigns]). */
     starting?: (client: LanguageClient) => Promise<number>;
+    /** What a followed process and those under it have used ([processUse]). */
+    use?: (pid: number) => Promise<ProcessUse | undefined>;
+    /** The Gradle daemons that a Gradle task's build may run in ([gradleDaemons]). */
+    daemons?: () => Promise<number[]>;
+    /** What happened as the record began, as the playbook's start, which counts for [QUIET_MS] as all that happens. */
+    begun?: string;
     /**
      * The workbench whose events it hears ([watchWorkbench]): a test gives its own, whose events only the test fires,
      * and the record then hears nothing else of the window's, so that only what the test feeds it happens.
@@ -96,11 +129,13 @@ export interface HappeningsSources {
  * close, and what a process's task prints into its terminal ([look]); the embedded builds' and runs' output; the tests'
  * starts and results; the language client's states, as a restart goes through them, and while it starts, the server's
  * process's time and its session's log as they grow; and a process that a case runs itself ([watch]), as it prints,
- * computes and ends. And VS Code's requests to a debug adapter that have no response yet, of the case that runs
- * ([currentRun]): but a launch or an attach, which waits for its program, as one that a Gradle task starts, counts only
- * by what its task and its program show. A debug session, a task, a process or a starting server that shows none of
- * these is no work, however long it runs: a program that waits for input, a hung Gradle task or a server that never
- * answers. The playbook's one record watches from its first wait on; the tour has none.
+ * computes and ends, and a task's process and, while a Gradle task runs, the Gradle daemons, as they compute ([follow]).
+ * And VS Code's requests to a debug adapter that have
+ * no response yet, of the case or the tour's step that runs ([currentRun]): but a launch or an attach, which waits for
+ * its program, as one that a Gradle task starts, counts only by what its task and its program show. A debug session, a
+ * task, a process or a starting server that shows none of these is no work, however long it runs: a program that waits
+ * for input, a hung Gradle task or a server that never answers. The playbook's one record watches from its first wait
+ * on; the tour's activity has its own.
  */
 export class Happenings implements vscode.Disposable {
     private last: { what: string; at: number };
@@ -110,8 +145,13 @@ export class Happenings implements vscode.Disposable {
     private readonly requests = new Map<string, { command: string; run?: object; left?: boolean }>();
     /** The debug sessions that have started and not ended, by their IDs. */
     private readonly sessions = new Map<string, vscode.DebugSession>();
-    /** The processes that cases run themselves, by their IDs, with their time at the last look. */
-    private readonly processes = new Map<number, { what: string; time?: number }>();
+    /**
+     * The processes that cases run themselves, the tasks' processes and, while a Gradle task runs, the Gradle daemons,
+     * by their IDs, with what they had used, and when, at the look that last sampled it ([follow]).
+     */
+    private readonly processes = new Map<number, { what: string; daemon?: boolean; sample?: { use: ProcessUse; at: number } }>();
+    /** The Gradle tasks whose processes run, while which the Gradle daemons are followed. */
+    private readonly gradleTasks = new Set<vscode.TaskExecution>();
     /** The language client as the last look saw it, by its number and state: a restart makes another. */
     private client = '';
     private readonly clients = new WeakMap<LanguageClient, number>();
@@ -123,22 +163,48 @@ export class Happenings implements vscode.Disposable {
     private readonly terminal: () => Promise<TerminalShows | undefined>;
     private readonly language: () => LanguageClient | undefined;
     private readonly starting: (client: LanguageClient) => Promise<number>;
+    private readonly use: (pid: number) => Promise<ProcessUse | undefined>;
+    private readonly daemons: () => Promise<number[]>;
     private readonly subscriptions: vscode.Disposable[];
 
-    constructor({ now = Date.now, terminal = taskTerminal, language = getClient, starting = serverSigns, workbench }: HappeningsSources = {}) {
+    constructor({ now = Date.now, terminal = taskTerminal, language = getClient, starting = serverSigns, use = processUse,
+        daemons = gradleDaemons, begun = 'the playbook started', workbench }: HappeningsSources = {}) {
         this.now = now;
         this.terminal = terminal;
         this.language = language;
         this.starting = starting;
-        this.last = { what: 'the playbook started', at: now() };
+        this.use = use;
+        this.daemons = daemons;
+        this.last = { what: begun, at: now() };
         const noted = (what: string) => this.happened(what);
+        const { tasks } = workbench ?? vscode;
+        // a task's process, as Gradle's, may compute a while without a line: it is followed until it has ended, and while
+        // a Gradle task runs, so are the Gradle daemons, as its build runs in one that outlives the client that started it
+        const heard = [...watchWorkbench(noted, workbench),
+            tasks.onDidStartTask(event => noted(`the task ${event.execution.task.name} started`)),
+            tasks.onDidEndTask(event => noted(`the task ${event.execution.task.name} ended`)),
+            tasks.onDidStartTaskProcess(event => {
+                noted(`the task ${event.execution.task.name}'s process started`);
+                this.follow(event.processId, `the task ${event.execution.task.name}'s process`);
+                if (gradleTask(event.execution)) {
+                    this.gradleTasks.add(event.execution);
+                    void this.followDaemons();
+                }
+            }),
+            tasks.onDidEndTaskProcess(event => {
+                noted(`the task ${event.execution.task.name}'s process ended`);
+                this.gradleTasks.delete(event.execution);
+                if (this.gradleTasks.size > 0) return;
+                for (const [pid, followed] of this.processes) if (followed.daemon) this.processes.delete(pid);
+            }),
+        ];
         if (workbench) {
-            this.subscriptions = watchWorkbench(noted, workbench);
+            this.subscriptions = heard;
             return;
         }
         const name = (uri: vscode.Uri) => path.basename(uri.path);
         const files = vscode.workspace.createFileSystemWatcher('**/*');
-        this.subscriptions = [...watchWorkbench(noted), files,
+        this.subscriptions = [...heard, files,
             files.onDidCreate(uri => noted(`${name(uri)} was made`)),
             files.onDidChange(uri => noted(`${name(uri)} was written`)),
             files.onDidDelete(uri => noted(`${name(uri)} was deleted`)),
@@ -159,10 +225,6 @@ export class Happenings implements vscode.Disposable {
                     onDidSendMessage: (message: DapMessage) => this.fromAdapter(session.id, message),
                 }),
             }),
-            vscode.tasks.onDidStartTask(event => noted(`the task ${event.execution.task.name} started`)),
-            vscode.tasks.onDidEndTask(event => noted(`the task ${event.execution.task.name} ended`)),
-            vscode.tasks.onDidStartTaskProcess(event => noted(`the task ${event.execution.task.name}'s process started`)),
-            vscode.tasks.onDidEndTaskProcess(event => noted(`the task ${event.execution.task.name}'s process ended`)),
             vscode.window.onDidOpenTerminal(terminal => noted(`the terminal ${terminal.name} opened`)),
             vscode.window.onDidCloseTerminal(terminal => noted(`the terminal ${terminal.name} closed`)),
             onDidUpdateExecution(update => noted(`the embedded ${update.kind} ${update.label}'s output`)),
@@ -181,6 +243,11 @@ export class Happenings implements vscode.Disposable {
     /** How many things have happened. */
     happenings(): number {
         return this.count;
+    }
+
+    /** What last happened, and when, by the record's clock. */
+    latest(): { what: string; at: number } {
+        return this.last;
     }
 
     /** The debug sessions that have started and not ended, which a case's cleanup ends. */
@@ -202,9 +269,9 @@ export class Happenings implements vscode.Disposable {
         if (message.type === 'event') this.happened(`the debug adapter's ${message.event} event`);
     }
 
-    /** Watches [child], a process that a case runs itself, as [what]: its output, its time as it computes ([look]) and its end. */
+    /** Watches [child], a process that a case runs itself, as [what]: its output, its computing ([follow]) and its end. */
     watch(child: ChildProcess, what: string): void {
-        if (child.pid !== undefined) this.processes.set(child.pid, { what });
+        if (child.pid !== undefined) this.follow(child.pid, what);
         child.stdout?.on('data', () => this.happened(`${what} printed`));
         child.stderr?.on('data', () => this.happened(`${what} printed`));
         child.on('exit', () => {
@@ -214,10 +281,29 @@ export class Happenings implements vscode.Disposable {
     }
 
     /**
+     * Follows the process [pid], as [what], until it has ended: it computes, which [look] notes, while it and the
+     * processes under it were busy for at least half the time since the look that last sampled them, a second ago or
+     * more ([busy]): runnable, on a CPU or waiting for one, or a child that ended used it. A process that waits, for
+     * input, a lock or another process, is not runnable, however loaded the machine is, and one that computes is,
+     * however slowly; an idle JVM's threads that wake now and then fill no half of a second, so neither its time's
+     * growth nor its running count.
+     */
+    follow(pid: number, what: string): void {
+        this.processes.set(pid, { what });
+    }
+
+    /** Follows the Gradle daemons, while a Gradle task runs, until it has ended ([follow]). */
+    private async followDaemons(): Promise<void> {
+        const daemons = await this.daemons().catch(() => [] as number[]);
+        if (this.gradleTasks.size === 0) return;
+        for (const pid of daemons) if (!this.processes.has(pid)) this.processes.set(pid, { what: `the Gradle daemon ${pid}`, daemon: true });
+    }
+
+    /**
      * Looks at what shows no event of its own: the language client's state, which a restart takes through Stopped and
-     * Starting to Running, and while it starts, what grows as its server works ([HappeningsSources.starting]); the time
-     * of the processes that cases run themselves, while they compute; and while a process's task runs, what its terminal
-     * shows, without the clock of Gradle's progress bar.
+     * Starting to Running, and while it starts, what grows as its server works ([HappeningsSources.starting]); the
+     * followed processes, while they compute ([follow]); and while a process's task runs, what its terminal shows,
+     * without the clock of Gradle's progress bar.
      */
     async look(): Promise<void> {
         const client = this.language();
@@ -236,11 +322,19 @@ export class Happenings implements vscode.Disposable {
         } else {
             this.grown = -1;
         }
-        for (const [pid, watched] of this.processes) {
-            const time = await processTime(pid);
-            if (time === undefined || time === watched.time) continue;
-            if (watched.time !== undefined) this.happened(`${watched.what} computes`);
-            watched.time = time;
+        for (const [pid, followed] of this.processes) {
+            const before = followed.sample;
+            if (before && this.now() - before.at < SAMPLE_MS) continue;
+            const use = await this.use(pid);
+            // one that has ended, or with no /proc to read it from, is no longer followed
+            if (use === undefined) {
+                this.processes.delete(pid);
+                continue;
+            }
+            const at = this.now();
+            const interval = before ? at - before.at : 0;
+            if (before && interval <= 2 * SAMPLE_MS && busy(before.use, use, interval) >= interval / 2) this.happened(`${followed.what} computes`);
+            followed.sample = { use, at };
         }
         const shows = await this.terminal().catch(() => undefined);
         if (shows === undefined) return;
@@ -282,19 +376,98 @@ export class Happenings implements vscode.Disposable {
 interface DapMessage { type?: string; seq?: number; request_seq?: number; command?: string; event?: string }
 
 /**
+ * The process [pid] and the processes under it, eight levels deep, each with its threads, from Linux's `/proc`: empty
+ * where there is none, or once the process has ended. A process's children are its threads', as a JVM starts them from
+ * a thread of its own.
+ */
+async function processTree(pid: number, depth = 0): Promise<{ pid: number; threads: string[] }[]> {
+    const threads = await fs.readdir(`/proc/${pid}/task`).catch(() => [] as string[]);
+    if (threads.length === 0) return [];
+    if (depth >= 8) return [{ pid, threads }];
+    const children = (await Promise.all(threads.map(thread => fs.readFile(`/proc/${pid}/task/${thread}/children`, 'utf8').catch(() => ''))))
+        .flatMap(text => text.split(' ').filter(Boolean).map(Number));
+    return [{ pid, threads }, ...(await Promise.all(children.map(child => processTree(child, depth + 1)))).flat()];
+}
+
+/**
  * The time, in clock ticks, that the process [pid] and the processes under it have computed, from Linux's `/proc`, or
  * undefined where there is none, or once the process has ended: a JVM that starts and compiles prints nothing a while.
  */
-async function processTime(pid: number, depth = 0): Promise<number | undefined> {
-    const stat = await fs.readFile(`/proc/${pid}/stat`, 'utf8').catch(() => undefined);
-    if (stat === undefined) return undefined;
-    // the fields after the command, whose name may hold spaces: utime and stime are the 14th and 15th
-    const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
-    const own = Number(fields[11]) + Number(fields[12]);
-    if (depth >= 8) return own;
-    const children = (await fs.readFile(`/proc/${pid}/task/${pid}/children`, 'utf8').catch(() => '')).split(' ').filter(Boolean).map(Number);
-    const theirs = await Promise.all(children.map(child => processTime(child, depth + 1)));
-    return theirs.reduce<number>((sum, time) => sum + (time ?? 0), own);
+async function processTime(pid: number): Promise<number | undefined> {
+    const tree = await processTree(pid);
+    if (tree.length === 0) return undefined;
+    const times = await Promise.all(tree.map(async each => {
+        const stat = await fs.readFile(`/proc/${each.pid}/stat`, 'utf8').catch(() => '');
+        // the fields after the command, whose name may hold spaces: utime and stime are the 14th and 15th
+        const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
+        return (Number(fields[11]) + Number(fields[12])) || 0;
+    }));
+    return times.reduce((sum, time) => sum + time, 0);
+}
+
+/**
+ * What the process [pid] and the processes under it have used, from Linux's `/proc`: each live thread's time on a CPU
+ * and waiting for one (schedstat), and each process's children that have ended (stat's cutime and cstime); undefined
+ * where there is none, or once the process has ended. A thread or a process that ends between the reads is left out.
+ */
+async function processUse(pid: number): Promise<ProcessUse | undefined> {
+    const tree = await processTree(pid);
+    if (tree.length === 0) return undefined;
+    const threads = new Map<string, { running: number; waiting: number }>();
+    const reaped = new Map<number, number>();
+    await Promise.all(tree.map(async each => {
+        const stat = await fs.readFile(`/proc/${each.pid}/stat`, 'utf8').catch(() => undefined);
+        // the fields after the command, whose name may hold spaces: cutime and cstime are the 16th and 17th
+        const fields = stat?.slice(stat.lastIndexOf(')') + 2).split(' ');
+        if (fields) reaped.set(each.pid, ((Number(fields[13]) + Number(fields[14])) || 0) * TICK_MS);
+        await Promise.all(each.threads.map(async thread => {
+            const schedstat = await fs.readFile(`/proc/${each.pid}/task/${thread}/schedstat`, 'utf8').catch(() => undefined);
+            if (schedstat === undefined) return;
+            // the time on a CPU and the time waiting for one, in nanoseconds
+            const [running, waiting] = schedstat.split(' ').map(Number);
+            threads.set(`${each.pid}:${thread}`, { running: (running || 0) / 1_000_000, waiting: (waiting || 0) / 1_000_000 });
+        }));
+    }));
+    return { threads, reaped };
+}
+
+/**
+ * How long, in milliseconds, the processes that [now] has were busy since [before], [interval] ago: each live thread's
+ * time on a CPU and, while it got one, its time waiting for one, and what their children that ended since used. A
+ * thread or a child that ended takes nothing of what it used out, as it would of a difference of the live threads'
+ * totals; and a thread that got less than 1% of the interval on a CPU, as one that a CPU quota throttles, waits and
+ * does not compute.
+ */
+function busy(before: ProcessUse, now: ProcessUse, interval: number): number {
+    let total = 0;
+    for (const [thread, use] of now.threads) {
+        const was = before.threads.get(thread);
+        const running = Math.max(0, use.running - (was?.running ?? 0));
+        const waiting = Math.max(0, use.waiting - (was?.waiting ?? 0));
+        total += running + (running >= interval / 100 ? waiting : 0);
+    }
+    for (const [pid, reaped] of now.reaped) total += Math.max(0, reaped - (before.reaped.get(pid) ?? 0));
+    return total;
+}
+
+/**
+ * The Gradle daemons, by their process IDs, from Linux's `/proc`: the processes whose command line runs GradleDaemon,
+ * but none that this extension host runs under, as a daemon of the build that runs the playbook or the tour, whose
+ * processes are the window's own.
+ */
+async function gradleDaemons(): Promise<number[]> {
+    const ancestors = new Set<number>();
+    for (let pid = process.pid, depth = 0; pid > 1 && depth < 64; depth++) {
+        ancestors.add(pid);
+        const stat = await fs.readFile(`/proc/${pid}/stat`, 'utf8').catch(() => '');
+        // the parent's ID, the 4th field, the 2nd after the command
+        pid = Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[1]) || 0;
+    }
+    const pids = (await fs.readdir('/proc').catch(() => [] as string[])).filter(name => /^\d+$/.test(name)).map(Number)
+        .filter(pid => !ancestors.has(pid));
+    const daemons = await Promise.all(pids.map(async pid =>
+        (await fs.readFile(`/proc/${pid}/cmdline`, 'utf8').catch(() => '')).includes('GradleDaemon') ? pid : undefined));
+    return daemons.filter((pid): pid is number => pid !== undefined);
 }
 
 /**
@@ -322,16 +495,22 @@ async function closeReader(): Promise<void> {
     await (await open?.catch(() => undefined))?.browser.close().catch(() => undefined);
 }
 
+/** What the terminals that [page] shows show, the active one's first: a terminal draws in the page, which has its rows' text. */
+export async function terminalRows(page: Page): Promise<string> {
+    return (await page.locator('.terminal-wrapper.active .xterm-rows, .terminal-wrapper .xterm-rows').filter({ visible: true })
+        .allInnerTexts()).join('\n');
+}
+
 /**
  * While a process's task runs, as Gradle's, the tasks' names and what the active terminal shows, which such a task
  * prints into, as the window draws it with `terminal.integrated.gpuAcceleration` off, through its DevTools
- * (`XTC_PLAYBOOK_UI_PORT`); a connection or a read that does not answer within [TRY_MS] reads nothing, and the next
- * look tries again. Without such a task, the connection closes.
+ * (`XTC_PLAYBOOK_UI_PORT`), or through [page], the tour's own connection's; a connection or a read that does not answer
+ * within [TRY_MS] reads nothing, and the next look tries again. Without such a task, the connection closes.
  */
-export async function taskTerminal(): Promise<TerminalShows | undefined> {
+export async function taskTerminal(page?: Page): Promise<TerminalShows | undefined> {
     const tasks = vscode.tasks.taskExecutions.filter(processTask).map(each => each.task.name);
     const port = Number(process.env.XTC_PLAYBOOK_UI_PORT);
-    if (tasks.length === 0 || !Number.isInteger(port) || port <= 0) {
+    if (tasks.length === 0 || (!page && (!Number.isInteger(port) || port <= 0))) {
         await closeReader();
         return undefined;
     }
@@ -340,20 +519,21 @@ export async function taskTerminal(): Promise<TerminalShows | undefined> {
         delay(TRY_MS, undefined, { signal: timer.signal }).catch(() => undefined)]);
     try {
         // one connection for every look, also two at once
-        reader ??= within(chromium.connectOverCDP(`http://127.0.0.1:${port}`, { timeout: TRY_MS })).then(async browser => {
-            const page = browser?.contexts().flatMap(context => context.pages()).find(each => each.url().includes('/workbench/'));
-            if (browser && page) return { browser, page };
-            await browser?.close().catch(() => undefined);
-            return undefined;
-        });
-        const open = await reader;
+        if (!page) {
+            reader ??= within(chromium.connectOverCDP(`http://127.0.0.1:${port}`, { timeout: TRY_MS })).then(async browser => {
+                const workbench = browser?.contexts().flatMap(context => context.pages()).find(each => each.url().includes('/workbench/'));
+                if (browser && workbench) return { browser, page: workbench };
+                await browser?.close().catch(() => undefined);
+                return undefined;
+            });
+        }
+        const open = page ?? (await reader)?.page;
         if (!open) {
             reader = undefined;
             return undefined;
         }
-        const texts = await within(open.page.locator('.terminal-wrapper.active .xterm-rows, .terminal-wrapper .xterm-rows')
-            .filter({ visible: true }).allInnerTexts());
-        return texts === undefined ? undefined : { tasks, text: texts.join('\n') };
+        const text = await within(terminalRows(open));
+        return text === undefined ? undefined : { tasks, text };
     } finally {
         timer.abort();
     }

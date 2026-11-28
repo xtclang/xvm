@@ -6,8 +6,9 @@ import { State, type LanguageClient } from 'vscode-languageclient/node';
 import { terminateTask } from '../../task-termination';
 import { waitsUnderWay } from '../progress';
 import { recordSettings, restoreSettings } from '../settings';
-import { answered, Happenings, leftOver, playbookWork, taskTerminal, untilTakes, whileUnderWay, type Workbench } from '../uiWait';
+import { answered, leftOver, playbookWork, taskTerminal, untilTakes, whileUnderWay, type ProcessUse } from '../uiWait';
 import { PlaybookFinal, progress, QUIET_MS, runCase } from '../wait';
+import { quietWorkbench, record } from './records';
 
 /**
  * Whether the harness runs in the tour's window, before the tour's first step: the tests here act on the window, its
@@ -15,6 +16,14 @@ import { PlaybookFinal, progress, QUIET_MS, runCase } from '../wait';
  * playbook's window and in the harness's own only.
  */
 const tourWindow = process.env.XTC_TOUR_REPORT_DIR !== undefined;
+
+/** What a followed process used, as [ProcessUse] has it: each thread's time on a CPU and waiting, and its children's. */
+function use(threads: Record<string, [number, number]>, reaped: Record<number, number> = {}): ProcessUse {
+    return {
+        threads: new Map(Object.entries(threads).map(([thread, [running, waiting]]) => [thread, { running, waiting }])),
+        reaped: new Map(Object.entries(reaped).map(([pid, time]) => [Number(pid), time])),
+    };
+}
 
 /**
  * A test that acts on the window, and so waits on VS Code: it goes on while it progresses, as a playbook case does
@@ -26,24 +35,6 @@ function windowTest(title: string, body: () => Promise<void>): void {
         const failure = await runCase(body, line => progress(`the harness's "${title}" ${line}`), waitsUnderWay, playbookWork, async () => undefined);
         if (failure !== undefined) throw failure;
     });
-}
-
-/**
- * A record of what happened whose clock, terminal, client, starting server and workbench the test gives it, which hears
- * only what the test feeds it: by default a workbench of which nothing fires ([quietWorkbench]). A real event, such as
- * the window's, noted at a test's clock that has stopped, would be under way for good.
- */
-function record(sources: ConstructorParameters<typeof Happenings>[0] = {}): Happenings {
-    return new Happenings({ terminal: async () => undefined, language: () => undefined, workbench: quietWorkbench(), ...sources });
-}
-
-/** VS Code's workbench as a test gives a record: none of its events fires but those that [given] holds, the test's. */
-function quietWorkbench(given: { window?: object; workspace?: object; languages?: object } = {}): Workbench {
-    const never: vscode.Event<unknown> = () => new vscode.Disposable(() => undefined);
-    const quiet = (events: object = {}): object => new Proxy(events, {
-        get: (target, name) => Reflect.get(target, name) ?? (name === 'tabGroups' ? quiet() : never),
-    });
-    return { window: quiet(given.window), workspace: quiet(given.workspace), languages: quiet(given.languages) } as unknown as Workbench;
 }
 
 if (!tourWindow) suite("What the playbook's waits count as under way, in the window", () => {
@@ -113,6 +104,8 @@ if (!tourWindow) suite("What the playbook's waits count as under way, in the win
         const reads: ({ tasks: string[]; text: string } | undefined)[] = [
             { tasks: ['Build'], text: '<====---> 50% EXECUTING [1s]\n> :compileXtc' },
             { tasks: ['Build'], text: '<====---> 50% EXECUTING [2s]\n> :compileXtc' },
+            // no process's task runs
+            undefined,
             { tasks: ['Build'], text: '<=====--> 60% EXECUTING [3s]\n> :runXtc' },
         ];
         const happenings = record({ terminal: async () => reads.shift() });
@@ -121,6 +114,8 @@ if (!tourWindow) suite("What the playbook's waits count as under way, in the win
             const printed = happenings.happenings();
             await happenings.look();
             assert.strictEqual(happenings.happenings(), printed, 'Only the clock counted on');
+            await happenings.look();
+            assert.strictEqual(happenings.happenings(), printed, 'No task printed');
             await happenings.look();
             assert.strictEqual(happenings.happenings(), printed + 1);
         } finally {
@@ -158,16 +153,134 @@ if (!tourWindow) suite("What the playbook's waits count as under way, in the win
                 const computing = spawn('/bin/sh', ['-c', 'while :; do :; done']);
                 try {
                     happenings.watch(computing, 'a silent process of the harness');
-                    const counted = happenings.happenings();
+                    // as the record's own wait, whose first process's end is within the minute: its first look takes
+                    //  the process's runnable time, and one a second later finds that it computes, which nothing else
+                    //  that happens, as the client that the first look finds, stands for
                     await whileUnderWay(async () => {
                         await happenings.look();
-                        return happenings.happenings();
-                    }, count => count > counted, "The silent process's time counts");
+                        return happenings.latest().what;
+                    }, what => what === 'a silent process of the harness computes', "The silent process computes", { seen: happenings, server: async () => [] });
                 } finally {
                     computing.kill();
                 }
             }
         } finally {
+            happenings.dispose();
+        }
+    });
+
+    test('a followed process computes while it is busy half the time: a thread that ends and a child that ended count, not one that wakes or is throttled', async () => {
+        // what the process used, a second apart: a thread that only wakes, as an idle JVM's do; then one that waits for a
+        //  CPU that a quota gives it little of; then a thread with a long history ends, and a child that ended used most
+        //  of the second, as a shell's loop of short compiles does
+        let clock = 0;
+        const samples = [
+            use({ '1:1': [100, 10], '1:2': [5_000, 0] }),
+            use({ '1:1': [130, 12], '1:2': [5_000, 0] }),
+            use({ '1:1': [135, 912], '1:2': [5_000, 0] }),
+            use({ '1:1': [140, 912] }, { 1: 600 }),
+        ];
+        const happenings = record({ now: () => clock, use: async () => samples.shift() });
+        const computes = () => happenings.latest().what === 'a process of the harness computes';
+        try {
+            happenings.follow(4_242, 'a process of the harness');
+            await happenings.look();
+            for (const expected of [false, false, true]) {
+                clock += 1_000;
+                await happenings.look();
+                assert.strictEqual(computes(), expected, `at ${clock} ms: ${happenings.latest().what}`);
+            }
+        } finally {
+            happenings.dispose();
+        }
+    });
+
+    test('a followed process is compared a second apart at least, and a sample from before a pause of the looks compares nothing', async () => {
+        // a thread busy for 90% of the first second, then for 60% of three, before which the looks paused, then idle
+        let clock = 0;
+        const samples = [use({ '1:1': [0, 0] }), use({ '1:1': [900, 0] }), use({ '1:1': [2_700, 0] }), use({ '1:1': [2_700, 0] })];
+        const happenings = record({ now: () => clock, use: async () => samples.shift() });
+        const computes = () => happenings.latest().what === 'a process of the harness computes';
+        try {
+            happenings.follow(4_242, 'a process of the harness');
+            await happenings.look();
+            // looks within the second take no sample: one that did would compare 900 ms over 400 ms
+            for (const at of [400, 800]) {
+                clock = at;
+                await happenings.look();
+                assert.ok(!computes(), `at ${at} ms`);
+            }
+            clock = 1_000;
+            await happenings.look();
+            assert.ok(computes(), 'at 1000 ms');
+            happenings.happened('a mark');
+            // after the pause, the three seconds' 60% are what it did before: it takes a sample only, and is idle after
+            for (const at of [4_000, 5_000]) {
+                clock = at;
+                await happenings.look();
+                assert.strictEqual(happenings.latest().what, 'a mark', `at ${at} ms`);
+            }
+        } finally {
+            happenings.dispose();
+        }
+    });
+
+    test('while a Gradle task runs, the Gradle daemons, which its build runs in, are followed too, and no longer once it has ended', async () => {
+        const start = new vscode.EventEmitter<vscode.TaskProcessStartEvent>();
+        const end = new vscode.EventEmitter<vscode.TaskProcessEndEvent>();
+        const execution = (command: string) => ({
+            task: new vscode.Task({ type: 'harness' }, vscode.TaskScope.Workspace, 'Build', 'harness', new vscode.ShellExecution(command)),
+        }) as unknown as vscode.TaskExecution;
+        let clock = 0;
+        let found = 0;
+        // the daemon busy for 80% of each second, the task's own process idle
+        const happenings = record({
+            now: () => clock, workbench: quietWorkbench({ tasks: { onDidStartTaskProcess: start.event, onDidEndTaskProcess: end.event } }),
+            daemons: async () => { found++; return [9_001]; },
+            use: async pid => use({ [`${pid}:${pid}`]: [pid === 9_001 ? 0.8 * clock : 0, 0] }),
+        });
+        const settled = () => new Promise(resolve => setImmediate(resolve));
+        try {
+            start.fire({ execution: execution('echo the harness'), processId: 4_242 });
+            await settled();
+            assert.strictEqual(found, 0, 'A task that runs no Gradle follows no daemon');
+            const gradle = execution('./gradlew build');
+            start.fire({ execution: gradle, processId: 4_243 });
+            await settled();
+            await happenings.look();
+            clock = 1_000;
+            await happenings.look();
+            assert.strictEqual(happenings.latest().what, 'the Gradle daemon 9001 computes');
+            end.fire({ execution: gradle, exitCode: 0 });
+            happenings.happened('a mark');
+            clock = 2_000;
+            await happenings.look();
+            assert.strictEqual(happenings.latest().what, 'a mark', 'No daemon is followed once no Gradle task runs');
+        } finally {
+            happenings.dispose();
+            start.dispose();
+            end.dispose();
+        }
+    });
+
+    // /proc is Linux's: elsewhere, no process computes as the record sees it
+    (process.platform === 'linux' ? windowTest : test.skip)("a process's task counts while its process computes, though its terminal shows nothing new", async () => {
+        // the record hears the real tasks' processes start, and nothing else of the window's
+        const happenings = record({ workbench: quietWorkbench({ tasks: { onDidStartTaskProcess: vscode.tasks.onDidStartTaskProcess } }) });
+        const folder = vscode.workspace.workspaceFolders![0];
+        const name = 'Harness computes';
+        const execution = await vscode.tasks.executeTask(new vscode.Task({ type: 'harness' }, folder, name, 'harness',
+            new vscode.ShellExecution('while :; do :; done')));
+        try {
+            await whileUnderWay(async () => {
+                await happenings.look();
+                return happenings.latest().what;
+            }, what => what === `the task ${name}'s process computes`, "The task's process computes", { seen: happenings, server: async () => [] });
+        } finally {
+            terminateTask(execution);
+            await whileUnderWay(async () => vscode.tasks.taskExecutions.includes(execution), running => !running, 'The task ends');
+            vscode.window.terminals.filter(terminal => terminal.name.includes(name)).forEach(terminal => terminal.dispose());
+            await vscode.commands.executeCommand('workbench.action.closePanel');
             happenings.dispose();
         }
     });
