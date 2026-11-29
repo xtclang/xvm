@@ -24,10 +24,10 @@ import java.util.stream.Stream;
 import org.jetbrains.annotations.Nullable;
 
 import org.xvm.api.EmbeddingSupport.Compilation;
-import org.xvm.api.SourceSet.Member;
-import org.xvm.api.SourceSet.Plan;
-import org.xvm.api.SourceSetBuild.Outcome;
-import org.xvm.api.SourceSetBuild.Status;
+import org.xvm.api.ModuleSet.Member;
+import org.xvm.api.ModuleSet.Plan;
+import org.xvm.api.ModuleSetBuild.Outcome;
+import org.xvm.api.ModuleSetBuild.Status;
 
 import org.xvm.asm.ErrorListener;
 import org.xvm.asm.ErrorListener.ErrorInfo;
@@ -75,7 +75,7 @@ import static org.xvm.asm.Constants.TURTLE_MODULE;
 import static org.xvm.asm.ErrorListener.NOWHERE;
 
 /**
- * Compiles a {@link SourceSet} against a core repository, as {@link EmbeddingSupport#compileSourceSet}
+ * Compiles a {@link ModuleSet} against a core repository, as {@link EmbeddingSupport#compileModuleSet}
  * describes: it loads every module's sources, orders the modules by their imports into groups of
  * modules that import each other, and compiles the groups in order, each in an attempt of its own
  * that the command-line compiler's pipeline runs, against what the groups before it compiled to.
@@ -85,13 +85,13 @@ import static org.xvm.asm.ErrorListener.NOWHERE;
  * Once the host has heard a group's outcomes, the call holds nothing of the group's modules: not
  * the ModuleInfo that each member's supplier answered, nor its source trees, compilers or
  * structures, which link to the group's copies of its dependencies, ecstasy among them; only the
- * modules read back, for the later groups, and their bytes, for {@link SourceSetBuild#write}. One
+ * modules read back, for the later groups, and their bytes, for {@link ModuleSetBuild#write}. One
  * instance compiles one set once, on the calling thread.
  */
-final class SourceSetCompiler {
+final class ModuleSetCompiler {
     private final ModuleRepository   core;
-    private final SourceSet          set;
-    private final SourceSet.Listener listener;
+    private final ModuleSet          set;
+    private final ModuleSet.Listener listener;
     private final CompilerFactory    compilers;
     private final ModuleFiles        files;
 
@@ -112,7 +112,7 @@ final class SourceSetCompiler {
      * @param set       the modules to compile
      * @param listener  what the host hears and decides as the compilation goes
      */
-    SourceSetCompiler(ModuleRepository core, SourceSet set, SourceSet.Listener listener) {
+    ModuleSetCompiler(ModuleRepository core, ModuleSet set, ModuleSet.Listener listener) {
         this(core, set, listener, Compiler::new, ModuleFiles.STANDARD);
     }
 
@@ -123,7 +123,7 @@ final class SourceSetCompiler {
      * @param compilers  makes each module's compiler; a test's can fail where it wants a failure
      * @param files      writes and reads the modules' files; a test's can fail too
      */
-    SourceSetCompiler(ModuleRepository core, SourceSet set, SourceSet.Listener listener, CompilerFactory compilers,
+    ModuleSetCompiler(ModuleRepository core, ModuleSet set, ModuleSet.Listener listener, CompilerFactory compilers,
                       ModuleFiles files) {
         this.core      = core;
         this.set       = set;
@@ -193,7 +193,7 @@ final class SourceSetCompiler {
      *
      * @return each module's outcome
      */
-    SourceSetBuild compile() {
+    ModuleSetBuild compile() {
         // the groups to come, each taken off as its turn comes, so that nothing of the call holds
         // a group's modules, their sources, compilers and structures, after its outcomes are
         // heard, but the modules it compiled to, which the later groups link against
@@ -227,7 +227,7 @@ final class SourceSetCompiler {
             done.forEach(result -> listener.finished(result.outcome(), result.compilation()));
             throwWhatListenersThrew(group);
         }
-        return new SourceSetBuild(outcomes, compiled, set.options().qualifiedNames());
+        return new ModuleSetBuild(outcomes, compiled, set.options().qualifiedNames());
     }
 
     /**
@@ -724,7 +724,7 @@ final class SourceSetCompiler {
      */
     private List<Result> notCompiled(List<Unit> group, List<String> names, @Nullable Throwable failure) {
         // decided before anything below is logged, which raises what a module heard
-        boolean strict = set.options().warnings() == SourceSet.Warnings.ERRORS;
+        boolean strict = set.options().warnings() == ModuleSet.Warnings.ERRORS;
         var stopped = group.stream().filter(Unit::cancelled).toList();
         var warned = group.stream()
                 .filter(unit -> strict && !stopped.contains(unit) && !unit.failedOnItsOwn()
@@ -817,7 +817,7 @@ final class SourceSetCompiler {
      */
     private static final class Diagnostics {
         private final ErrorListener      host;
-        private final SourceSet.Warnings warnings;
+        private final ModuleSet.Warnings warnings;
         private final ErrorListener      listener;
         private volatile Severity        worst = Severity.NONE;
 
@@ -827,7 +827,7 @@ final class SourceSetCompiler {
          */
         private volatile @Nullable Throwable thrown;
 
-        Diagnostics(ErrorListener host, SourceSet.Warnings warnings) {
+        Diagnostics(ErrorListener host, ModuleSet.Warnings warnings) {
             this.host     = host;
             this.warnings = warnings;
             this.listener = ErrorListener.cancellable(ErrorListener.collecting(this::deliver), host::isAbortDesired);
@@ -855,7 +855,7 @@ final class SourceSetCompiler {
         }
 
         private void deliver(ErrorInfo err) {
-            if (err.getSeverity() == Severity.WARNING && warnings == SourceSet.Warnings.SUPPRESS || thrown != null) {
+            if (err.getSeverity() == Severity.WARNING && warnings == ModuleSet.Warnings.SUPPRESS || thrown != null) {
                 return;
             }
             worst = Severity.worstOf(worst, err.getSeverity());

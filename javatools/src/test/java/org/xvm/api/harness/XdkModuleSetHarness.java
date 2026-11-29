@@ -26,11 +26,11 @@ import java.util.stream.Stream;
 
 import org.xvm.api.EmbeddingSupport;
 import org.xvm.api.EmbeddingSupport.Compilation;
-import org.xvm.api.SourceSet;
-import org.xvm.api.SourceSet.Member;
-import org.xvm.api.SourceSet.Plan;
-import org.xvm.api.SourceSetBuild;
-import org.xvm.api.SourceSetBuild.Outcome;
+import org.xvm.api.ModuleSet;
+import org.xvm.api.ModuleSet.Member;
+import org.xvm.api.ModuleSet.Plan;
+import org.xvm.api.ModuleSetBuild;
+import org.xvm.api.ModuleSetBuild.Outcome;
 
 import org.xvm.asm.Component;
 import org.xvm.asm.DirRepository;
@@ -41,7 +41,7 @@ import org.xvm.asm.ModuleRepository;
 import org.xvm.compiler.BuildRepository;
 
 /**
- * Compiles the XDK's libraries in one JVM through {@link EmbeddingSupport#compileSourceSet}, times
+ * Compiles the XDK's libraries in one JVM through {@link EmbeddingSupport#compileModuleSet}, times
  * it, and checks what it wrote against what Gradle's build of the same sources wrote. Not a test:
  * it needs the XDK built by Gradle first ({@code ./gradlew xdk:installDist}), and more heap than
  * the test task gives. Its package is not the API's, which the javatools jar seals. From the
@@ -49,7 +49,7 @@ import org.xvm.compiler.BuildRepository;
  *
  * <pre>
  * java -Xmx4g -cp xdk/build/install/xdk/javatools/javatools.jar:javatools/build/classes/java/test \
- *     org.xvm.api.harness.XdkSourceSetHarness . build/source-set-harness all 3
+ *     org.xvm.api.harness.XdkModuleSetHarness . build/module-set-harness all 3
  * </pre>
  *
  * <p>The arguments are the repository's root, a directory to write to, what to compile, and how
@@ -60,8 +60,8 @@ import org.xvm.compiler.BuildRepository;
  * doc/errs/remaining.md, section 7, did. Each module is stamped with the version and the time of
  * Gradle's {@code ecstasy.xtc}.
  */
-public final class XdkSourceSetHarness {
-    private XdkSourceSetHarness() {}
+public final class XdkModuleSetHarness {
+    private XdkModuleSetHarness() {}
 
     /**
      * A module of the XDK: its source file, the resource directories Gradle passes for it, and the
@@ -71,13 +71,13 @@ public final class XdkSourceSetHarness {
 
     public static void main(String[] args) throws IOException {
         var root  = new File(args.length > 0 ? args[0] : ".").getCanonicalFile();
-        var out   = new File(args.length > 1 ? args[1] : "build/source-set-harness");
+        var out   = new File(args.length > 1 ? args[1] : "build/module-set-harness");
         var all   = !(args.length > 2 && args[2].equals("libraries"));
         int times = args.length > 3 ? Integer.parseInt(args[3]) : 3;
 
         var libraries = libraries(root, all);
         var gradleEcstasy = new FileStructure(new File(root, "lib_ecstasy/build/xtc/main/lib/ecstasy.xtc")).getModule();
-        var options = SourceSet.Options.DEFAULT.withVersion(gradleEcstasy.getVersion());
+        var options = ModuleSet.Options.DEFAULT.withVersion(gradleEcstasy.getVersion());
         if (gradleEcstasy.getTimestamp() != null) {
             options = options.withTimestamp(Instant.parse(gradleEcstasy.getTimestamp().getValueString()
                     .replaceAll("^.*'(.*)'.*$", "$1")));
@@ -89,7 +89,7 @@ public final class XdkSourceSetHarness {
         System.out.printf("%d modules, %s, version %s, %d times%n", libraries.size(),
                 all ? "all from source" : "libraries against Gradle's ecstasy.xtc", options.version().orElseThrow(), times);
         try (var support = new EmbeddingSupport(core)) {
-            SourceSetBuild last = null;
+            ModuleSetBuild last = null;
             for (int time = 1; time <= times; ++time) {
                 var errs    = new LinkedHashMap<String, ErrorList>();
                 var members = libraries.stream()
@@ -99,7 +99,7 @@ public final class XdkSourceSetHarness {
                             return Member.of(library.source(), library.resources(), list);
                         })
                         .toList();
-                var timer   = new Timer(members.size(), time == times ? XdkSourceSetHarness::histogram : () -> {});
+                var timer   = new Timer(members.size(), time == times ? XdkModuleSetHarness::histogram : () -> {});
                 var pools   = ManagementFactory.getMemoryPoolMXBeans().stream()
                         .filter(pool -> pool.getType() == MemoryType.HEAP)
                         .toList();
@@ -107,7 +107,7 @@ public final class XdkSourceSetHarness {
                 last = null;
                 pools.forEach(MemoryPoolMXBean::resetPeakUsage);
                 long start = System.nanoTime();
-                last = support.compileSourceSet(new SourceSet(members, null, options), timer);
+                last = support.compileModuleSet(new ModuleSet(members, null, options), timer);
                 long millis = (System.nanoTime() - start) / 1_000_000;
                 var runtime = Runtime.getRuntime();
                 // the pools' peaks, summed: no more than that was in use at once, whatever the collector did
@@ -196,7 +196,7 @@ public final class XdkSourceSetHarness {
      * Compare what the harness wrote with what Gradle wrote: byte for byte, and where the bytes
      * differ, component by component.
      */
-    private static void compare(SourceSetBuild build, List<Library> libraries, File out) throws IOException {
+    private static void compare(ModuleSetBuild build, List<Library> libraries, File out) throws IOException {
         int same = 0;
         var differ = new ArrayList<String>();
         for (var library : libraries) {
@@ -250,7 +250,7 @@ public final class XdkSourceSetHarness {
      * modules' loading only for the first.
      */
     private static final class Timer
-            implements SourceSet.Listener {
+            implements ModuleSet.Listener {
         private final Map<String, Long> millis = new LinkedHashMap<>();
         private final int               modules;
         private final Runnable          lastPlan;

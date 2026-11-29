@@ -26,7 +26,7 @@ import org.xvm.asm.Version;
 import org.xvm.tool.ModuleInfo;
 
 /**
- * Source modules to compile in one call of {@link EmbeddingSupport#compileSourceSet}, with what the
+ * Source modules to compile in one call of {@link EmbeddingSupport#compileModuleSet}, with what the
  * command-line compiler's options say for all of them.
  *
  * <p>The call orders the modules by their imports: each one compiles after the modules of the set
@@ -41,8 +41,8 @@ import org.xvm.tool.ModuleInfo;
  *                 the set's own modules and before the core repository; null for none
  * @param options  the options for all the modules
  */
-public record SourceSet(List<Member> members, @Nullable ModuleRepository input, Options options) {
-    public SourceSet {
+public record ModuleSet(List<Member> members, @Nullable ModuleRepository input, Options options) {
+    public ModuleSet {
         members = List.copyOf(members);
         requireNonNull(options, "options");
         // the members' sources are not asked for before the call
@@ -59,7 +59,7 @@ public record SourceSet(List<Member> members, @Nullable ModuleRepository input, 
      *
      * @param members  the modules, each with the listener for its own diagnostics
      */
-    public SourceSet(List<Member> members) {
+    public ModuleSet(List<Member> members) {
         this(members, null, Options.DEFAULT);
     }
 
@@ -117,7 +117,7 @@ public record SourceSet(List<Member> members, @Nullable ModuleRepository input, 
      * @param version         the version to stamp on each compiled module, as {@code --set-version}
      * @param timestamp       the time to stamp on each compiled module, as {@code --timestamp}
      * @param warnings        what warnings do, as {@code --nowarn} and {@code --strict} say
-     * @param qualifiedNames  true to name the files that {@link SourceSetBuild#write} writes after
+     * @param qualifiedNames  true to name the files that {@link ModuleSetBuild#write} writes after
      *                        the modules' qualified names, as {@code --qualify}
      */
     public record Options(Optional<Version> version, Optional<Instant> timestamp, Warnings warnings,
@@ -200,7 +200,7 @@ public record SourceSet(List<Member> members, @Nullable ModuleRepository input, 
         Plan COMPILE = new Compile();
 
         /**
-         * Do not compile the module: it ends {@link SourceSetBuild.Status#SKIPPED}, and so does every
+         * Do not compile the module: it ends {@link ModuleSetBuild.Status#SKIPPED}, and so does every
          * module that imports it. The host says why, if it wants it said.
          */
         Plan SKIP = new Skip();
@@ -290,7 +290,7 @@ public record SourceSet(List<Member> members, @Nullable ModuleRepository input, 
             }
 
             @Override
-            public void finished(SourceSetBuild.Outcome outcome, Compilation compilation) {}
+            public void finished(ModuleSetBuild.Outcome outcome, Compilation compilation) {}
         };
 
         /**
@@ -314,10 +314,10 @@ public record SourceSet(List<Member> members, @Nullable ModuleRepository input, 
          *                     module's sources or of this compilation, the ModuleInfo it was given
          *                     included: only the module it compiled to, read back, which the groups
          *                     after it link against, and its bytes, for
-         *                     {@link SourceSetBuild#write}. What the host keeps of it, such as the
+         *                     {@link ModuleSetBuild#write}. What the host keeps of it, such as the
          *                     compilation, with its source trees and the structures they link to,
          *                     is the host's to keep
          */
-        void finished(SourceSetBuild.Outcome outcome, @Nullable Compilation compilation);
+        void finished(ModuleSetBuild.Outcome outcome, @Nullable Compilation compilation);
     }
 }

@@ -1,8 +1,8 @@
 package org.xvm.lsp.adapter.xdk
 
 import org.xvm.api.EmbeddingSupport
-import org.xvm.api.SourceSet
-import org.xvm.api.SourceSetBuild
+import org.xvm.api.ModuleSet
+import org.xvm.api.ModuleSetBuild
 import org.xvm.asm.ErrorListener
 import org.xvm.asm.ModuleRepository
 import org.xvm.compiler.Source
@@ -20,7 +20,7 @@ internal class CompilerCalls(
         ModuleRepository?,
         ErrorListener,
     ) -> EmbeddingSupport.PartialAnalysis,
-    private val setCompiler: (SourceSet, SourceSet.Listener) -> SourceSetBuild,
+    private val setCompiler: (ModuleSet, ModuleSet.Listener) -> ModuleSetBuild,
 ) {
     fun compileSource(
         source: Source,
@@ -54,13 +54,13 @@ internal class CompilerCalls(
             cursorCompiler(source, sources, cursor, repository, errors)
         }
 
-    /** An embedded build's compile of its modules, as one source set, which [scope] names in the trace. */
+    /** An embedded build's compile of its modules, as one module set, which [scope] names in the trace. */
     fun compileSet(
         scope: String,
-        set: SourceSet,
-        listener: SourceSet.Listener,
-    ): SourceSetBuild =
-        ExecutionTrace.api("EmbeddingSupport.compileSourceSet", scope) {
+        set: ModuleSet,
+        listener: ModuleSet.Listener,
+    ): ModuleSetBuild =
+        ExecutionTrace.api("EmbeddingSupport.compileModuleSet", scope) {
             setCompiler(set, listener)
         }
 }

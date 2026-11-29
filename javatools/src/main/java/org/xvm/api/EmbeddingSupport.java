@@ -1207,10 +1207,10 @@ public class EmbeddingSupport
      *
      * @return each module's outcome, and the modules that compiled
      *
-     * @see #compileSourceSet(SourceSet, SourceSet.Listener)
+     * @see #compileModuleSet(ModuleSet, ModuleSet.Listener)
      */
-    public SourceSetBuild compileSourceSet(@NotNull SourceSet set) {
-        return compileSourceSet(set, SourceSet.Listener.COMPILE_ALL);
+    public ModuleSetBuild compileModuleSet(@NotNull ModuleSet set) {
+        return compileModuleSet(set, ModuleSet.Listener.COMPILE_ALL);
     }
 
     /**
@@ -1232,7 +1232,7 @@ public class EmbeddingSupport
      * why, including one that is skipped for a module it needs, except one that the host's plan
      * skips, of which the host knows why, and one that is cancelled. The listener's
      * {@link ErrorListener#isAbortDesired()} cancels its module, and its group with it, before or
-     * while the group compiles: the module ends {@link SourceSetBuild.Status#CANCELLED} and hears
+     * while the group compiles: the module ends {@link ModuleSetBuild.Status#CANCELLED} and hears
      * nothing more, and the modules that need it hear that it was cancelled. So a host cancels the
      * call by making every module's listener ask to stop; it is not asked to plan a group whose
      * listeners all do. The call runs as the instance's one compilation at a time.
@@ -1245,13 +1245,13 @@ public class EmbeddingSupport
      *
      * @throws IllegalStateException if this instance is closed or not configured
      */
-    public SourceSetBuild compileSourceSet(@NotNull SourceSet set, @NotNull SourceSet.Listener listener) {
+    public ModuleSetBuild compileModuleSet(@NotNull ModuleSet set, @NotNull ModuleSet.Listener listener) {
         requireNonNull(set, "set");
         requireNonNull(listener, "listener");
         compileLock.lock();
         try {
             verifyConfigured();
-            return new SourceSetCompiler(cfgRepo, set, listener).compile();
+            return new ModuleSetCompiler(cfgRepo, set, listener).compile();
         } finally {
             compileLock.unlock();
         }
@@ -1809,31 +1809,31 @@ public class EmbeddingSupport
      */
     public static final String ERR_MODULE_SOURCE        = "EMB-8";
     /**
-     * "%1" - name of the module of a source set that was not compiled
+     * "%1" - name of the module of a module set that was not compiled
      * "%2" - the modules of the set that it needs and that did not compile
      * "%3" - where their failure began, if not with them: " because %modules% did not", or empty
      */
     public static final String ERR_DEPENDENCY_FAILED    = "EMB-9";
     /**
-     * "%1" - a module name that more than one module of a source set has
+     * "%1" - a module name that more than one module of a module set has
      */
     public static final String ERR_DUPLICATE_MODULE     = "EMB-10";
     /**
-     * "%1" - name of a module of a source set whose group stopped at a warning in strict mode
+     * "%1" - name of a module of a module set whose group stopped at a warning in strict mode
      */
     public static final String ERR_STRICT_WARNINGS      = "EMB-11";
     /**
-     * "%1" - name of the module of a source set for which no source file was found
+     * "%1" - name of the module of a module set for which no source file was found
      * "%2" - the file specification that the module was given by
      */
     public static final String ERR_SOURCE_MISSING       = "EMB-12";
     /**
-     * "%1" - name of the module of a source set that was not compiled
+     * "%1" - name of the module of a module set that was not compiled
      * "%2" - the modules of the set that it needs and whose compilation was cancelled
      */
     public static final String ERR_DEPENDENCY_CANCELLED = "EMB-13";
     /**
-     * "%1" - name of the module of a source set that the host's plan reuses
+     * "%1" - name of the module of a module set that the host's plan reuses
      * "%2" - the name of the module that the plan gave to reuse
      */
     public static final String ERR_REUSED_NAME          = "EMB-14";

@@ -1,8 +1,8 @@
 package org.xvm.lsp.adapter.xdk
 
 import org.xvm.api.EmbeddingSupport
-import org.xvm.api.SourceSet
-import org.xvm.api.SourceSetBuild
+import org.xvm.api.ModuleSet
+import org.xvm.api.ModuleSetBuild
 import org.xvm.asm.ConstantPool
 import org.xvm.asm.ErrorList
 import org.xvm.asm.ErrorListener
@@ -108,11 +108,11 @@ class XdkAdapter
          */
         debounce: ((Runnable) -> Future<*>)? = null,
         /**
-         * Compiles an embedded build's modules as one source set; the bundle's embedding's call unless a test passes
+         * Compiles an embedded build's modules as one module set; the bundle's embedding's call unless a test passes
          * one that it holds or counts, as it does [compileTree] for an editor's compile.
          */
-        compileSet: (SourceSet, SourceSet.Listener) -> SourceSetBuild = { set, listener ->
-            XdkLibraries.support.compileSourceSet(set, listener)
+        compileSet: (ModuleSet, ModuleSet.Listener) -> ModuleSetBuild = { set, listener ->
+            XdkLibraries.support.compileModuleSet(set, listener)
         },
     ) : AbstractAdapter() {
         private val compiler = CompilerCalls(compileSource, compileTree, analyzeCursor, compileSet)
@@ -2259,7 +2259,7 @@ class XdkAdapter
 
         /**
          * Compiles [order], a dependency-ordered closure, for an embedded build, as [compileClosure] does for an editor's
-         * compile, but in one call of the embedding's source-set compile: each module compiles against what the modules
+         * compile, but in one call of the embedding's module-set compile: each module compiles against what the modules
          * before it compiled to, in memory, and the embedding orders them by their imports. The server still decides each
          * module's turn as [compileInClosure] does: a module that lacks a declared dependency is skipped, one whose
          * sources and dependency revisions match an earlier compile is answered from it when [reusable] allows, and every
@@ -2277,7 +2277,7 @@ class XdkAdapter
             // A source-owned module must never fall back to an older host-supplied binary.
             var artifacts = request.dependencies.modules.filterKeys { it !in request.project.modules }
             val kept = HashMap<String, T>()
-            val turns = IdentityHashMap<SourceSet.Member, BuildTurn>()
+            val turns = IdentityHashMap<ModuleSet.Member, BuildTurn>()
             val members =
                 order.mapNotNull { module ->
                     captured.getValue(module).getOrNull()?.let { sources ->
@@ -2285,7 +2285,7 @@ class XdkAdapter
                         val errs = ErrorListener.cancellable(heard) { isStale(request) }
                         // the call asks for a fresh replay of the captured sources, which it owns and drops with the module's
                         // group; the server keeps the captured sources, from which it answers, and the compilation it is handed
-                        SourceSet.Member({ sources.freshCompilationInput() }, errs).also { turns[it] = BuildTurn(module, sources, heard) }
+                        ModuleSet.Member({ sources.freshCompilationInput() }, errs).also { turns[it] = BuildTurn(module, sources, heard) }
                     }
                 }
 
@@ -2303,9 +2303,9 @@ class XdkAdapter
             val build =
                 compiler.compileSet(
                     request.scope,
-                    SourceSet(members, binaries.repository, SourceSet.Options.DEFAULT),
-                    object : SourceSet.Listener {
-                        override fun plan(member: SourceSet.Member): SourceSet.Plan {
+                    ModuleSet(members, binaries.repository, ModuleSet.Options.DEFAULT),
+                    object : ModuleSet.Listener {
+                        override fun plan(member: ModuleSet.Member): ModuleSet.Plan {
                             if (isStale(request)) throw CancellationException()
                             val turn = turns.getValue(member)
                             val step = closureStep(request, turn.module, Result.success(turn.sources), artifacts, reusable)
@@ -2313,25 +2313,25 @@ class XdkAdapter
                             turn.started = System.nanoTime()
                             turn.heapBefore = heapInUse()
                             return when {
-                                step.missing.isNotEmpty() -> SourceSet.Plan.SKIP
+                                step.missing.isNotEmpty() -> ModuleSet.Plan.SKIP
 
                                 step.cached != null ->
-                                    step.cached.artifact?.let { SourceSet.Plan.reuse(it.bytes()) }
-                                        ?: SourceSet.Plan.SKIP
+                                    step.cached.artifact?.let { ModuleSet.Plan.reuse(it.bytes()) }
+                                        ?: ModuleSet.Plan.SKIP
 
-                                else -> SourceSet.Plan.COMPILE
+                                else -> ModuleSet.Plan.COMPILE
                             }
                         }
 
                         override fun finished(
-                            outcome: SourceSetBuild.Outcome,
+                            outcome: ModuleSetBuild.Outcome,
                             compilation: EmbeddingSupport.Compilation?,
                         ) {
                             val turn = turns.getValue(outcome.member())
                             // a module that the embedding skipped for a failed dependency was never planned
                             val step = turn.step ?: closureStep(request, turn.module, Result.success(turn.sources), artifacts, reusable)
                             val analysis = builtAnalysis(request, turn, step, outcome, compilation)
-                            finish(step, analysis, outcome.status() == SourceSetBuild.Status.REUSED)
+                            finish(step, analysis, outcome.status() == ModuleSetBuild.Status.REUSED)
                         }
                     },
                 )
@@ -2363,13 +2363,13 @@ class XdkAdapter
             request: Request,
             turn: BuildTurn,
             step: ClosureStep,
-            outcome: SourceSetBuild.Outcome,
+            outcome: ModuleSetBuild.Outcome,
             compilation: EmbeddingSupport.Compilation?,
         ): ModuleAnalysis {
             val closure = request.project.buildOrder(turn.module.uri).mapTo(hashSetOf()) { it.name }
             val outside = { name: String -> name in request.project.modules && name !in closure }
             return when (outcome.status()) {
-                SourceSetBuild.Status.COMPILED, SourceSetBuild.Status.FAILED -> {
+                ModuleSetBuild.Status.COMPILED, ModuleSetBuild.Status.FAILED -> {
                     val built = checkNotNull(compilation) { "The embedding compiled ${turn.module.name} without its compilation" }
                     val linked =
                         built
@@ -2392,15 +2392,15 @@ class XdkAdapter
                     }
                 }
 
-                SourceSetBuild.Status.REUSED ->
+                ModuleSetBuild.Status.REUSED ->
                     checkNotNull(
                         uncompiledAnalysis(step),
                     ) { "${turn.module.name} was reused without its earlier compile" }
 
                 // its listener asks to stop only once the request is stale
-                SourceSetBuild.Status.CANCELLED -> throw CancellationException()
+                ModuleSetBuild.Status.CANCELLED -> throw CancellationException()
 
-                SourceSetBuild.Status.SKIPPED -> {
+                ModuleSetBuild.Status.SKIPPED -> {
                     val failed = outcome.failedDependencies()
                     when {
                         // the server's own skip, from its plan: a lacking dependency, or an earlier compile's failure

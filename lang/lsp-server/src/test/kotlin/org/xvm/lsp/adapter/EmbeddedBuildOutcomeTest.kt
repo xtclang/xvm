@@ -4,8 +4,8 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.xvm.api.EmbeddingSupport
-import org.xvm.api.SourceSet
-import org.xvm.api.SourceSetBuild
+import org.xvm.api.ModuleSet
+import org.xvm.api.ModuleSetBuild
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.adapter.xdk.XdkBuildResult
 import org.xvm.lsp.adapter.xdk.XdkBuiltModule
@@ -18,7 +18,7 @@ import java.nio.file.Path
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * An embedded build answers each module as the embedding's compile of its source set did, and each module sees only its
+ * An embedded build answers each module as the embedding's compile of its module set did, and each module sees only its
  * own configured closure there, as in a compile of its own and in Gradle's build: a module is never reported built from
  * an earlier compile where the embedding skipped it, and one that imports a project module that its configuration does
  * not declare fails as it does alone, so that no module is reused against a module it was never keyed by.
@@ -93,22 +93,22 @@ class EmbeddedBuildOutcomeTest {
             { sources, repository, errors -> support.compileModule(sources, repository, errors) },
             { source, _, cursor, repository, errors -> support.analyzeIncomplete(source, cursor, repository, errors) },
             compileSet = { set, listener ->
-                support.compileSourceSet(
+                support.compileModuleSet(
                     set,
-                    object : SourceSet.Listener {
-                        override fun plan(member: SourceSet.Member): SourceSet.Plan = listener.plan(member)
+                    object : ModuleSet.Listener {
+                        override fun plan(member: ModuleSet.Member): ModuleSet.Plan = listener.plan(member)
 
                         override fun finished(
-                            outcome: SourceSetBuild.Outcome,
+                            outcome: ModuleSetBuild.Outcome,
                             compilation: EmbeddingSupport.Compilation?,
                         ) = if (skipUser.get() && outcome.name() == "User") {
                             listener.finished(
-                                SourceSetBuild.Outcome(
+                                ModuleSetBuild.Outcome(
                                     outcome.member(),
                                     outcome.name(),
                                     outcome.source(),
                                     outcome.sourceFile(),
-                                    SourceSetBuild.Status.SKIPPED,
+                                    ModuleSetBuild.Status.SKIPPED,
                                     null,
                                     outcome.group(),
                                     setOf("Library"),

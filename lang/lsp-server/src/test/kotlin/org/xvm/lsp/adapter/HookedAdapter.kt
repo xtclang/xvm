@@ -1,8 +1,8 @@
 package org.xvm.lsp.adapter
 
 import org.xvm.api.EmbeddingSupport
-import org.xvm.api.SourceSet
-import org.xvm.api.SourceSetBuild
+import org.xvm.api.ModuleSet
+import org.xvm.api.ModuleSetBuild
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.tool.ModuleInfo
 
@@ -24,23 +24,23 @@ internal fun hookedAdapter(beforeCompile: (ModuleInfo) -> Unit): XdkAdapter {
 }
 
 /**
- * The embedding's source-set compile, as an embedded build calls it, which runs [beforeCompile] with each module that is
+ * The embedding's module-set compile, as an embedded build calls it, which runs [beforeCompile] with each module that is
  * to compile, before its group compiles, as a test's hook of an editor's compile runs before it. A hook that needs the
  * module's sources asks the member's supplier, which answers a replay of its own.
  */
 internal fun hookedSet(
     support: EmbeddingSupport,
-    beforeCompile: (SourceSet.Member) -> Unit,
-): (SourceSet, SourceSet.Listener) -> SourceSetBuild =
+    beforeCompile: (ModuleSet.Member) -> Unit,
+): (ModuleSet, ModuleSet.Listener) -> ModuleSetBuild =
     { set, listener ->
-        support.compileSourceSet(
+        support.compileModuleSet(
             set,
-            object : SourceSet.Listener {
-                override fun plan(member: SourceSet.Member): SourceSet.Plan =
-                    listener.plan(member).also { if (it is SourceSet.Plan.Compile) beforeCompile(member) }
+            object : ModuleSet.Listener {
+                override fun plan(member: ModuleSet.Member): ModuleSet.Plan =
+                    listener.plan(member).also { if (it is ModuleSet.Plan.Compile) beforeCompile(member) }
 
                 override fun finished(
-                    outcome: SourceSetBuild.Outcome,
+                    outcome: ModuleSetBuild.Outcome,
                     compilation: EmbeddingSupport.Compilation?,
                 ) = listener.finished(outcome, compilation)
             },

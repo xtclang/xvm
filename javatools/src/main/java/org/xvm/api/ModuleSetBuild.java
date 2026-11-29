@@ -20,11 +20,11 @@ import org.jetbrains.annotations.Nullable;
 import org.xvm.asm.ModuleStructure;
 
 /**
- * What {@link EmbeddingSupport#compileSourceSet} made of a {@link SourceSet}: the outcome of each of
+ * What {@link EmbeddingSupport#compileModuleSet} made of a {@link ModuleSet}: the outcome of each of
  * its modules, in build order, and the modules that compiled, which it can write as the command
  * line does.
  */
-public final class SourceSetBuild {
+public final class ModuleSetBuild {
     private final List<Outcome>       outcomes;
     private final Map<String, byte[]> compiled;
     private final boolean             qualifiedNames;
@@ -34,7 +34,7 @@ public final class SourceSetBuild {
      * @param compiled        the bytes of each module that compiled, by name
      * @param qualifiedNames  true to name written files after the modules' qualified names
      */
-    SourceSetBuild(List<Outcome> outcomes, Map<String, byte[]> compiled, boolean qualifiedNames) {
+    ModuleSetBuild(List<Outcome> outcomes, Map<String, byte[]> compiled, boolean qualifiedNames) {
         this.outcomes       = List.copyOf(outcomes);
         this.compiled       = Map.copyOf(compiled);
         this.qualifiedNames = qualifiedNames;
@@ -49,7 +49,7 @@ public final class SourceSetBuild {
          */
         COMPILED,
         /**
-         * The host's earlier module took its place ({@link SourceSet.Plan#reuse}).
+         * The host's earlier module took its place ({@link ModuleSet.Plan#reuse}).
          */
         REUSED,
         /**
@@ -57,7 +57,7 @@ public final class SourceSetBuild {
          */
         FAILED,
         /**
-         * It was not compiled: the host said so ({@link SourceSet.Plan#SKIP}), or a module of the set
+         * It was not compiled: the host said so ({@link ModuleSet.Plan#SKIP}), or a module of the set
          * that it imports or compiles with did not compile.
          */
         SKIPPED,
@@ -93,7 +93,7 @@ public final class SourceSetBuild {
      * @param failedDependencies  the modules of the set whose failure kept it from compiling, in name
      *                            order
      */
-    public record Outcome(SourceSet.Member member, @Nullable String name, String source, @Nullable String sourceFile,
+    public record Outcome(ModuleSet.Member member, @Nullable String name, String source, @Nullable String sourceFile,
                           Status status, @Nullable ModuleStructure module, List<String> group,
                           Set<String> failedDependencies) {
         public Outcome {

@@ -311,13 +311,13 @@ class EmbeddingInstancesTest {
         var otherSet = set("Other");
         try (var threads = Executors.newSingleThreadExecutor()) {
             // the first compile holds the instance from its plan until it is released
-            var first = threads.submit(() -> support.compileSourceSet(heldSet, planning(() -> {
+            var first = threads.submit(() -> support.compileModuleSet(heldSet, planning(() -> {
                 held.countDown();
                 Await.await(release, "the release of the held compile");
             })));
             assertTrue(Await.await(held, "the held compile"));
 
-            var other   = refusedOnceClosed(() -> support.compileSourceSet(otherSet, planning(() -> second.set(true))));
+            var other   = refusedOnceClosed(() -> support.compileModuleSet(otherSet, planning(() -> second.set(true))));
             var closing = refusedOnceClosed(support::close);
             Await.until(() -> second.get() || waits(other), "the second compile's wait");
             assertFalse(second.get(), "the second compile ran while the first was in progress");
@@ -357,29 +357,29 @@ class EmbeddingInstancesTest {
     /**
      * @return a set of one module of that name, in a directory of its own
      */
-    private SourceSet set(String name) throws IOException {
+    private ModuleSet set(String name) throws IOException {
         var dir = Files.createDirectories(work.resolve("set").resolve(name));
         var source = Files.writeString(dir.resolve(name + ".x"), "module " + name + " {}\n").toFile();
-        return new SourceSet(List.of(SourceSet.Member.of(source, List.of(), new ErrorList(25))));
+        return new ModuleSet(List.of(ModuleSet.Member.of(source, List.of(), new ErrorList(25))));
     }
 
     /**
      * @return a listener that runs the action as it plans each module, and compiles it
      */
-    private static SourceSet.Listener planning(Watchdog.Action action) {
-        return new SourceSet.Listener() {
+    private static ModuleSet.Listener planning(Watchdog.Action action) {
+        return new ModuleSet.Listener() {
             @Override
-            public SourceSet.Plan plan(SourceSet.Member member) {
+            public ModuleSet.Plan plan(ModuleSet.Member member) {
                 try {
                     action.run();
                 } catch (Throwable e) {
                     throw new IllegalStateException(e);
                 }
-                return SourceSet.Plan.COMPILE;
+                return ModuleSet.Plan.COMPILE;
             }
 
             @Override
-            public void finished(SourceSetBuild.Outcome outcome, EmbeddingSupport.Compilation compilation) {}
+            public void finished(ModuleSetBuild.Outcome outcome, EmbeddingSupport.Compilation compilation) {}
         };
     }
 
