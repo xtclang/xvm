@@ -40,6 +40,7 @@ import org.xvm.compiler.CompilerException;
 
 import org.xvm.compiler.Token.Id;
 import org.xvm.compiler.ast.StatementBlock;
+import org.xvm.compiler.ast.TypeCompositionStatement;
 import org.xvm.compiler.ast.bindings.InvocationBinding;
 
 import org.xvm.tool.Launcher.LauncherException;
@@ -77,6 +78,7 @@ final class SourceSetCompiler {
     private final ModuleRepository   core;
     private final SourceSet          set;
     private final SourceSet.Listener listener;
+    private final CompilerFactory    compilers;
 
     /**
      * The modules that compiled or were reused, read back, which the later groups link against.
@@ -89,9 +91,35 @@ final class SourceSetCompiler {
      * @param listener  what the host hears and decides as the compilation goes
      */
     SourceSetCompiler(ModuleRepository core, SourceSet set, SourceSet.Listener listener) {
-        this.core     = core;
-        this.set      = set;
-        this.listener = listener;
+        this(core, set, listener, Compiler::new);
+    }
+
+    /**
+     * @param core       the core repository of the EmbeddingSupport
+     * @param set        the modules to compile
+     * @param listener   what the host hears and decides as the compilation goes
+     * @param compilers  makes each module's compiler; a test's can fail where it wants a failure
+     */
+    SourceSetCompiler(ModuleRepository core, SourceSet set, SourceSet.Listener listener, CompilerFactory compilers) {
+        this.core      = core;
+        this.set       = set;
+        this.listener  = listener;
+        this.compilers = compilers;
+    }
+
+    /**
+     * Makes the compiler of a module of the set.
+     */
+    @FunctionalInterface
+    interface CompilerFactory {
+        /**
+         * @param module    the module's declaration
+         * @param errs      the listener of the module's diagnostics
+         * @param bindings  the call facts of its compilation
+         *
+         * @return the module's compiler
+         */
+        Compiler create(TypeCompositionStatement module, ErrorListener errs, InvocationBinding.Collector bindings);
     }
 
     /**
@@ -199,7 +227,7 @@ final class SourceSetCompiler {
         }
 
         var ast      = (StatementBlock) node.ast();
-        var compiler = new Compiler(type, errs, bindings);
+        var compiler = compilers.create(type, errs, bindings);
         FileStructure file;
         try {
             file = compiler.generateInitialFileStructure();
