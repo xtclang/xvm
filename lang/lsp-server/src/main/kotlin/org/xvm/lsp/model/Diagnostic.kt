@@ -53,6 +53,9 @@ data class Diagnostic(
 
         /** The editor sent changes the server could not apply, so its text no longer matches the editor's. */
         const val DOCUMENT_OUT_OF_SYNC = "DOCUMENT-OUT-OF-SYNC"
+
+        /** An embedded build stopped: its modules' files changed on disk while it compiled, every time it tried. */
+        const val BUILD_INPUTS_CHANGED = "BUILD-INPUTS-CHANGED"
     }
 
     companion object {

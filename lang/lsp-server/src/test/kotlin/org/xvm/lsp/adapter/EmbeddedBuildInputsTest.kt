@@ -4,6 +4,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.xvm.lsp.adapter.xdk.XdkSourceModule
+import org.xvm.lsp.model.Diagnostic
 import org.xvm.testing.awaited
 import java.nio.file.Path
 import java.util.concurrent.atomic.AtomicInteger
@@ -45,7 +46,32 @@ class EmbeddedBuildInputsTest {
         }
     }
 
+    @Test
+    fun `a build whose files change on disk while each of its compiles runs stops, and says why`(
+        @TempDir directory: Path,
+    ) {
+        CompilerTestSupport.configure()
+        val workspace = directory.toRealPath()
+        val sources = workspace.resolve("src/main/x")
+        val app = sources.resolve("App.x").apply { parent.createDirectories() }.apply { writeText(APP) }
+        val part = sources.resolve("App/Part.x").apply { parent.createDirectories() }.apply { writeText(PART) }
+        val compiles = AtomicInteger()
+        // the editor saves Part.x again once each of the build's compiles has read the module's files
+        hookedAdapter { part.writeText("$PART// saved ${compiles.incrementAndGet()}\n") }.use {
+            it.initializeWorkspace(listOf(workspace.toString()))
+            it.replaceSourceModules(listOf(XdkSourceModule("App", app.toUri().toString())))
+            val build = it.buildAsync("App", rebuild = false).awaited()
+
+            assertThat(build.cancelled).isTrue()
+            assertThat(build.diagnostics.map { diagnostic -> diagnostic.code }).containsExactly(Diagnostic.Codes.BUILD_INPUTS_CHANGED)
+            assertThat(compiles.get()).isEqualTo(MAX_BUILD_ATTEMPTS)
+        }
+    }
+
     private companion object {
+        /** XdkAdapter's attempts at a build whose files change while it compiles. */
+        const val MAX_BUILD_ATTEMPTS = 3
+
         const val APP = "module App {\n    Int run() = Part.half(8);\n}\n"
 
         // a division, which the lexer cannot tell from a file literal's path, makes the source directory a resource
