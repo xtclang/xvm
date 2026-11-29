@@ -555,11 +555,11 @@ class SourceSetTest {
         var throwing = ErrorListener.collecting(err -> {
             throw new IllegalStateException("thrown " + thrown.incrementAndGet());
         });
-        var pong  = new ErrorList(25);
-        var heard = new ArrayList<String>();
-        var set   = new SourceSet(List.of(new Member(new ModuleInfo(write("Ping", withLast(PING, BROKEN)), false), throwing),
+        var pong     = new ErrorList(25);
+        var heard    = new ArrayList<String>();
+        var set      = new SourceSet(List.of(new Member(new ModuleInfo(write("Ping", withLast(PING, BROKEN)), false), throwing),
                 new Member(new ModuleInfo(write("Pong", PONG), false), pong)));
-        var e = assertThrows(IllegalStateException.class, () -> support.compileSourceSet(set, listener(Map.of(), heard)));
+        var e        = assertThrows(IllegalStateException.class, () -> support.compileSourceSet(set, listener(Map.of(), heard)));
 
         assertEquals("thrown 1", e.getMessage());
         assertEquals(1, thrown.get());
@@ -593,9 +593,9 @@ class SourceSetTest {
 
     @Test
     void aSetWhoseListenersAllAskToStopIsNotPlannedAndHearsNothing() throws IOException {
-        var heard  = new ArrayList<String>();
-        var errs   = new HashMap<String, ErrorList>();
-        var stop   = new ArrayList<Member>();
+        var heard = new ArrayList<String>();
+        var errs  = new HashMap<String, ErrorList>();
+        var stop  = new ArrayList<Member>();
         for (var module : List.of(member("Importer", IMPORTER, errs), member("Library", LIBRARY, errs))) {
             stop.add(new Member(module.sources(), ErrorListener.cancellable(module.errs(), () -> true)));
         }

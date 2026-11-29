@@ -104,7 +104,7 @@ public final class XdkSourceSetHarness {
                 // nothing of the compile before is kept during this one
                 last = null;
                 pools.forEach(MemoryPoolMXBean::resetPeakUsage);
-                long start  = System.nanoTime();
+                long start = System.nanoTime();
                 last = support.compileSourceSet(new SourceSet(members, null, options), timer);
                 long millis = (System.nanoTime() - start) / 1_000_000;
                 var runtime = Runtime.getRuntime();

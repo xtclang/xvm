@@ -303,10 +303,10 @@ class EmbeddingInstancesTest {
 
     @Test
     void anInstanceCompilesOneSetAtATimeAndItsCloseWaitsForTheCompileInProgress() throws Exception {
-        var support = new EmbeddingSupport(new DirRepository(modules(), true));
-        var held    = new CountDownLatch(1);
-        var release = new CountDownLatch(1);
-        var second  = new AtomicBoolean();
+        var support  = new EmbeddingSupport(new DirRepository(modules(), true));
+        var held     = new CountDownLatch(1);
+        var release  = new CountDownLatch(1);
+        var second   = new AtomicBoolean();
         var heldSet  = set("Held");
         var otherSet = set("Other");
         try (var threads = Executors.newSingleThreadExecutor()) {
