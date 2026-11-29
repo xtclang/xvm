@@ -348,10 +348,12 @@ final class ModuleSetCompiler {
         }
 
         /**
-         * @return true if its host's listener asks to stop, which cancels the module
+         * @return true if its host's listener asks to stop, which cancels the module, unless the
+         *         module heard an error of its own, for which a listener such as an ErrorList asks
+         *         to stop as well: the module failed
          */
         boolean cancelled() {
-            return member.errs().isAbortDesired();
+            return member.errs().isAbortDesired() && !failedOnItsOwn();
         }
 
         Unit failed() {

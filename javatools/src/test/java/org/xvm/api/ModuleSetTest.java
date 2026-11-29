@@ -765,6 +765,20 @@ class ModuleSetTest {
     }
 
     @Test
+    void aModuleWhoseListenerAsksToStopForItsOwnErrorsFailedAndWasNotCancelled() throws IOException {
+        // an ErrorList asks to stop once it heard a fatal error, or as many errors as it holds
+        var fatal  = new ErrorList(25);
+        var budget = new ErrorList(1);
+        var build  = support.compileModuleSet(new ModuleSet(List.of(
+                member("Lost", "module Lost { package missing import Nowhere; Int run() = 1; }\n", fatal),
+                member("Library", withLast(LIBRARY, BROKEN), budget))));
+
+        assertTrue(fatal.isAbortDesired() && budget.isAbortDesired());
+        assertEquals(Status.FAILED, build.outcome("Lost").orElseThrow().status(), fatal::toString);
+        assertEquals(Status.FAILED, build.outcome("Library").orElseThrow().status(), budget::toString);
+    }
+
+    @Test
     void aModuleThatNeedsACancelledModuleHearsThatItWasCancelled() throws IOException {
         var importer = new ErrorList(25);
         var build    = support.compileModuleSet(new ModuleSet(List.of(
