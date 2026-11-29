@@ -61,21 +61,12 @@ internal object XdkLibraries {
     val moduleNames: Set<String> by lazy { immutableSet(bundle.repository.moduleNames) }
 
     /**
-     * The embedding of the bundled libraries, which the server compiles and runs with: an instance of its own over the
-     * bundle, as a host makes one for each core repository it serves. It lasts as long as the server. Making it also
-     * configures the process default with the bundle, as the server's first compile did when it compiled through that.
+     * The embedding of the bundled libraries, which the server compiles and runs with: the process default, configured
+     * with the bundle, so that one object, and its one compilation at a time, stands for the bundle's repository, as the
+     * code and the tests that still ask for [EmbeddingSupport.instance] compile through it too. It lasts as long as the
+     * server; it becomes an instance of its own over the bundle once those have moved to it.
      */
     val support: EmbeddingSupport by lazy {
-        configured
-        ExecutionTrace.api("EmbeddingSupport(bundle)") { EmbeddingSupport(bundle.repository) }
-    }
-
-    /**
-     * The process default configured with the same bundle, for code that still asks for [EmbeddingSupport.instance]:
-     * compiling through it is compiling against the same libraries as through [support], whose source modules both
-     * read, so the two are serialized as one.
-     */
-    private val configured by lazy {
         ExecutionTrace.api("EmbeddingSupport.configure") {
             EmbeddingSupport.instance().configure(bundle.repository, null)
         }
@@ -243,7 +234,7 @@ internal object XdkLibraries {
 
     internal fun revision(name: String): String = bundle.revisions.getValue(name)
 
-    /** Reads the bundle and configures [support] and the process default with it, or fails if the bundle cannot be read. */
+    /** Reads the bundle and configures [support], the process default, with it, or fails if the bundle cannot be read. */
     fun configure() {
         support
     }
