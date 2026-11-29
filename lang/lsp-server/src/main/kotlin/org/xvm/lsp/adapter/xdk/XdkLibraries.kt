@@ -2,6 +2,7 @@ package org.xvm.lsp.adapter.xdk
 
 import org.slf4j.LoggerFactory
 import org.xvm.api.EmbeddingSupport
+import org.xvm.asm.BuildInfo
 import org.xvm.asm.FileStructure
 import org.xvm.compiler.BuildRepository
 import org.xvm.lsp.util.ExecutionTrace
@@ -75,6 +76,19 @@ internal object XdkLibraries {
     internal val version: String? by lazy {
         val info = XdkLibraries::class.java.getResourceAsStream("/lsp-version.properties") ?: return@lazy null
         info.use { Properties().apply { load(it) } }.getProperty("lsp.version")
+    }
+
+    /**
+     * Where the bundled XDK was built, as the build information of the javatools jar that the server bundles,
+     * `build-info.properties`, names it: the commit and the branch, each none where it does not say. Messages show it
+     * beside the version, which every build of a snapshot has; it takes no part in telling XDKs apart ([bundles]).
+     */
+    internal val build: XdkBuildModel.Build by lazy {
+        val info = Properties()
+        BuildInfo::class.java.getResourceAsStream("/build-info.properties")?.use { info.load(it) }
+
+        fun text(key: String) = info.getProperty(key)?.trim()?.takeIf { it.isNotEmpty() }
+        XdkBuildModel.Build(text("git.commit"), text("git.status"))
     }
 
     /**

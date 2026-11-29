@@ -1784,10 +1784,10 @@ interface XdkProject {
  * Runs [command] with [args] in [cwd], a process of the case's own: under way while it prints or computes, and ended
  * with the case once that is given up on.
  */
-async function caseProcess(command: string, args: string[], cwd?: string): Promise<void> {
+async function caseProcess(command: string, args: string[], cwd?: string): Promise<string> {
     const running = promisify(execFile)(command, args, { cwd, signal: caseSignal() });
     watchProcess(running.child, command);
-    await running;
+    return (await running).stdout;
 }
 
 /**
@@ -1883,6 +1883,15 @@ export function otherXdkCases(): void {
         assert.ok(version, `An XDK version in ${data.versionFile}`);
         const installed = path.join(tree, data.installed);
         assert.ok(await exists(path.join(installed, 'javatools', 'javatools.jar')), `X366 makes its XDKs from ${data.installed}; run ./gradlew xdk:installDist first`);
+        // the first ten digits of the commit and the branch that the installed javatools.jar was built at, as its build
+        // information names them, which the other XDK's javatools keeps, as the case adds only its marker: what the
+        // server's reason names the other XDK's build by
+        const info = await caseProcess('unzip', ['-p', path.join(installed, 'javatools', 'javatools.jar'), 'build-info.properties']);
+        const commit = /^git\.commit=(.*)$/m.exec(info)?.[1]?.trim() ?? '';
+        const branch = /^git\.status=(.*)$/m.exec(info)?.[1]?.trim() ?? '';
+        assert.ok(/^[0-9a-f]{7,64}$/.test(commit) && branch.length > 0,
+            `X366 needs an installed XDK whose build information names its commit and branch: ${info}`);
+        const said = (template: string) => scenarioText(template, commit.slice(0, 10), branch);
         // the XTC plugin
         await requireMavenLocal('X366', data.mavenLocal, version);
         const projects: [XdkProject, string][] = [[data.other, data.otherVersion], [data.bundled, version]];
@@ -1933,7 +1942,7 @@ export function otherXdkCases(): void {
 
             // the server says why the folder on the other XDK builds with Gradle, and gives the other folder no reason
             await eventually(async () => ({ server: await gradleFolders(), client: gradleReason(other) }),
-                value => value.server?.length === 1 && value.server[0].startsWith(data.reason) && value.client === value.server[0],
+                value => value.server?.length === 1 && value.server[0].startsWith(said(data.reason)) && value.client === value.server[0],
                 'The language server says why OtherXdk builds with Gradle');
             assert.strictEqual(gradleReason(bundled), undefined, 'BundledXdk has no reason to build with Gradle');
             assert.deepStrictEqual([buildMode(other), buildMode(bundled)], ['gradle', 'embedded']);
@@ -1943,11 +1952,11 @@ export function otherXdkCases(): void {
             const ui = await WorkbenchUi.connect();
             try {
                 await vscode.commands.executeCommand('notifications.showList');
-                await ui.shows(ui.page.locator('.notification-list-item').filter({ hasText: data.vscodeNotice }).first(), 'The notice that OtherXdk builds with Gradle');
+                await ui.shows(ui.page.locator('.notification-list-item').filter({ hasText: said(data.vscodeNotice) }).first(), 'The notice that OtherXdk builds with Gradle');
                 await vscode.commands.executeCommand('notifications.hideList');
                 const picking = vscode.commands.executeCommand('xtc.selectBuildMode', undefined, other.uri);
                 try {
-                    await ui.shows(ui.page.locator('.quick-input-widget:visible .monaco-list-row').filter({ hasText: data.picker }).first(),
+                    await ui.shows(ui.page.locator('.quick-input-widget:visible .monaco-list-row').filter({ hasText: said(data.picker) }).first(),
                         "The picker's embedded compiler, not available in OtherXdk");
                 } finally {
                     await vscode.commands.executeCommand('workbench.action.closeQuickOpen');
@@ -1965,7 +1974,7 @@ export function otherXdkCases(): void {
             };
             const otherModule = await show(other, data.other);
             await eventually(async () => ({ text: buildModeStatus(), tooltip: buildModeTooltip() }),
-                status => status.text === data.statusGradle && !!status.tooltip?.includes(data.tooltip),
+                status => status.text === data.statusGradle && !!status.tooltip?.includes(said(data.tooltip)),
                 'The status bar says that OtherXdk builds with Gradle, and why');
 
             // Gradle builds and runs OtherXdk, with the other XDK

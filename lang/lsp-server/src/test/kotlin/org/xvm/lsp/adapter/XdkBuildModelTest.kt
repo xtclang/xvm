@@ -274,10 +274,14 @@ class XdkBuildModelTest {
         assertThat(inputs.modules.map { it.name }).hasSize(8)
         assertThat(inputs.xdks.keys).containsExactlyInAnyOrder("Other", "Snapshot", "Composite", "Unfetched", "Malformed")
         val reasons = inputs.xdks.mapValues { (name, xdk) -> xdk.noEmbedded(name).reason }
-        val against = "the bundled XDK ${XdkLibraries.version}"
+        // the bundled XDK with where it was built, as far as its build information says
+        val ours = XdkLibraries.build.noted
+        val against = "the bundled XDK ${XdkLibraries.version}$ours"
         val unknown = "which the language server cannot compare with $against"
         assertThat(reasons.getValue("Other")).isEqualTo("builds with XDK 9.9.9, not $against")
-        assertThat(reasons.getValue("Snapshot")).isEqualTo("builds with another build of XDK ${XdkLibraries.version} than the bundled one")
+        assertThat(
+            reasons.getValue("Snapshot"),
+        ).isEqualTo("builds with another build of XDK ${XdkLibraries.version} than the bundled one$ours")
         assertThat(
             reasons.getValue("Composite"),
         ).isEqualTo("builds with XDK ${XdkLibraries.version} that the build's own project :xdk makes, $unknown")
@@ -291,6 +295,60 @@ class XdkBuildModelTest {
                 .noEmbedded("Other")
                 .refusal,
         ).startsWith("The module Other builds with XDK 9.9.9, not $against")
+    }
+
+    @Test
+    fun `another XDK's message names where it and the bundled one were built, as far as each one's build information says`() {
+        fun lib(project: String) = directory.resolve("$project/build/xtc/xdk/lib").toFile()
+        val commit = "9ef548a06695da8d26fe38cadae319589f6825d8"
+        val inputs =
+            model(
+                entry("other", "main", listOf(source("other/Other.x", "module Other {}"))).with(
+                    mapOf(
+                        "xdk" to
+                            CompilerTestSupport.xdk(lib("other"), "0.5.0", listOf("0".repeat(64))) +
+                            mapOf("commit" to commit, "branch" to "lagergren/errs"),
+                    ),
+                ),
+                entry("snapshot", "main", listOf(source("snapshot/Snapshot.x", "module Snapshot {}"))).with(
+                    mapOf(
+                        "xdk" to
+                            CompilerTestSupport.xdk(lib("snapshot"), "0.4.4-SNAPSHOT", javatools = "1".repeat(64)) +
+                            mapOf("commit" to commit),
+                    ),
+                ),
+                // a commit that is no hash, as a build outside git names, which is not shown, and a malformed branch
+                entry("unknown", "main", listOf(source("unknown/Unknown.x", "module Unknown {}"))).with(
+                    mapOf(
+                        "xdk" to
+                            CompilerTestSupport.xdk(lib("unknown"), "0.5.0", listOf("0".repeat(64))) +
+                            mapOf("commit" to "unknown", "branch" to listOf("master")),
+                    ),
+                ),
+            ).resolve()
+        val xdks = inputs.xdks
+        assertThat(xdks.getValue("Other").build).isEqualTo(XdkBuildModel.Build(commit, "lagergren/errs"))
+        assertThat(xdks.getValue("Unknown").build).isEqualTo(XdkBuildModel.Build("unknown"))
+        val bundled = XdkBuildModel.Build("c459577e98f2112f7b34a1d1b0e2c3d4e5f60718", "master")
+        assertThat(xdks.getValue("Other").described("0.4.4", bundled))
+            .isEqualTo("XDK 0.5.0 (9ef548a066, lagergren/errs), not the bundled XDK 0.4.4 (c459577e98, master)")
+        // a commit without a branch, against a bundled XDK of the same version
+        assertThat(xdks.getValue("Snapshot").described("0.4.4-SNAPSHOT", bundled))
+            .isEqualTo("another build of XDK 0.4.4-SNAPSHOT (9ef548a066) than the bundled one (c459577e98, master)")
+        assertThat(xdks.getValue("Unknown").described("0.4.4", bundled))
+            .isEqualTo("XDK 0.5.0, not the bundled XDK 0.4.4 (c459577e98, master)")
+        // where nothing is known of a build, its message has nothing of it, as before
+        assertThat(xdks.getValue("Other").described("0.4.4", XdkBuildModel.Build()))
+            .isEqualTo("XDK 0.5.0 (9ef548a066, lagergren/errs), not the bundled XDK 0.4.4")
+        assertThat(xdks.getValue("Snapshot").copy(build = XdkBuildModel.Build()).described("0.4.4-SNAPSHOT", XdkBuildModel.Build()))
+            .isEqualTo("another build of XDK 0.4.4-SNAPSHOT than the bundled one")
+        // a branch without a commit
+        assertThat(xdks.getValue("Unknown").copy(build = XdkBuildModel.Build(branch = "master")).described("0.4.4", XdkBuildModel.Build()))
+            .isEqualTo("XDK 0.5.0 (master), not the bundled XDK 0.4.4")
+        // and the reason that a module's folder builds with Gradle has them, the bundled XDK's as its javatools says
+        assertThat(xdks.getValue("Other").noEmbedded("Other").reason).isEqualTo(
+            "builds with XDK 0.5.0 (9ef548a066, lagergren/errs), not the bundled XDK ${XdkLibraries.version}${XdkLibraries.build.noted}",
+        )
     }
 
     @Test
@@ -311,7 +369,7 @@ class XdkBuildModelTest {
         XdkAdapter().use { adapter ->
             adapter.initializeWorkspace(listOf(foreign.path, consumer.path))
             adapter.replaceBuildInputs(inputs)
-            val reason = "builds with XDK 9.9.9, not the bundled XDK ${XdkLibraries.version}"
+            val reason = "builds with XDK 9.9.9, not the bundled XDK ${XdkLibraries.version}${XdkLibraries.build.noted}"
             assertThat(adapter.gradleFolders()).isEqualTo(
                 mapOf(foreign.toURI().toString() to reason, consumer.toURI().toString() to "depends on the module App, which $reason"),
             )

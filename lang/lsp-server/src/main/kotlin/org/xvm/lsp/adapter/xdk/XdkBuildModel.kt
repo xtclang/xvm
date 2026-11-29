@@ -31,9 +31,10 @@ internal class XdkBuildModel private constructor(
      * The XDK that a source set's project compiles and runs with, as the model says it: its [version]; the directory of
      * its [libraries], where the plugin extracts `ecstasy.xtc` and the other core modules for the project's builds and
      * runs; and what it holds, as the export read it from the XDK's distribution, the SHA-256 of each of its module files,
-     * its [modules], and of its `javatools.jar`, its [javatools]. Where the export could not say what it holds, it has
-     * either the [project] of the build tree that makes it, which the export neither builds nor reads, or the [problem]
-     * that kept the export from reading it; null [modules] with neither is a model that does not say.
+     * its [modules], and of its `javatools.jar`, its [javatools], with where that jar was built, its [build]. Where the
+     * export could not say what it holds, it has either the [project] of the build tree that makes it, which the export
+     * neither builds nor reads, or the [problem] that kept the export from reading it; null [modules] with neither is a
+     * model that does not say.
      */
     data class Xdk(
         val version: String?,
@@ -42,6 +43,8 @@ internal class XdkBuildModel private constructor(
         val javatools: String? = null,
         val project: String? = null,
         val problem: String? = null,
+        /** Where its javatools was built, for people to read, as the model names it: none from an older plugin. */
+        val build: Build = Build(),
     ) {
         /** Whether this is the bundled XDK: its modules and javatools are the bundled ones ([XdkLibraries.bundles]). */
         val bundled: Boolean get() = project == null && problem == null && modules != null && XdkLibraries.bundles(modules, javatools)
@@ -66,18 +69,55 @@ internal class XdkBuildModel private constructor(
                 )
             }
 
-        /** This XDK against the bundled one, as a module builds with it: `XDK 0.5.0, not the bundled XDK 0.4.4`. */
-        private fun described(): String {
-            val bundled = XdkLibraries.version?.let { "the bundled XDK $it" } ?: "the bundled XDK"
-            val named = version?.let { "XDK $it" } ?: "an XDK"
+        /**
+         * This XDK against the bundled one, of [bundledVersion] and [bundledBuild], as a module builds with it, each with
+         * what is known of where it was built ([Build.noted]), as in
+         * `XDK 0.5.0 (abc1234567, master), not the bundled XDK 0.4.4 (9ef548a066, lagergren/errs)` or
+         * `another build of XDK 0.4.4-SNAPSHOT (abc1234567) than the bundled one`.
+         */
+        internal fun described(
+            bundledVersion: String? = XdkLibraries.version,
+            bundledBuild: Build = XdkLibraries.build,
+        ): String {
+            val ours = bundledBuild.noted
+            val theirs = build.noted
+            val bundled = (bundledVersion?.let { "the bundled XDK $it" } ?: "the bundled XDK") + ours
+            val named = (version?.let { "XDK $it" } ?: "an XDK") + theirs
             val unknown = "which the language server cannot compare with $bundled"
             return when {
                 project != null -> "$named that the build's own project $project makes, $unknown"
                 problem != null -> "$named, $unknown, as $problem"
                 modules == null -> "$named, $unknown, as the Gradle model does not say what it holds"
-                version != null && version == XdkLibraries.version -> "another build of XDK $version than the bundled one"
+                version != null && version == bundledVersion -> "another build of XDK $version$theirs than the bundled one$ours"
                 else -> "$named, not $bundled"
             }
+        }
+    }
+
+    /**
+     * Where a build of an XDK was made, as the build information of its javatools names it, for people to read: the
+     * [commit] it was built at and the [branch] it was built from, each null where not known. Neither takes part in
+     * telling XDKs apart, which their files do: a build of a tree with uncommitted changes names the same commit as a
+     * build of a clean one.
+     */
+    data class Build(
+        val commit: String? = null,
+        val branch: String? = null,
+    ) {
+        /**
+         * What is known of it, as a message names an XDK with it: ` (9ef548a066, lagergren/errs)`, with the first ten
+         * digits of the commit; ` (9ef548a066)` with a commit alone; nothing where nothing is known. A commit that is not
+         * a hash, as the `unknown` of a build outside git, is not known.
+         */
+        val noted: String
+            get() =
+                listOfNotNull(commit?.takeIf(HASH::matches)?.take(10), branch)
+                    .takeIf { it.isNotEmpty() }
+                    ?.joinToString(", ", " (", ")")
+                    .orEmpty()
+
+        private companion object {
+            val HASH = Regex("[0-9a-f]{7,64}")
         }
     }
 
@@ -394,6 +434,8 @@ internal class XdkBuildModel private constructor(
                     text("javatools"),
                     text("project"),
                     text("problem"),
+                    // where its javatools was built, which only messages show
+                    Build(text("commit"), text("branch")),
                 )
             if (read.modules == null && read.project == null && read.problem == null) {
                 notes.add("build model: the XDK of $project is malformed, and taken for another than the bundled one")
