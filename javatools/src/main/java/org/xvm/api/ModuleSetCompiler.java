@@ -151,11 +151,11 @@ final class ModuleSetCompiler {
      */
     ModuleSetCompiler(ModuleRepository core, ModuleSet set, ModuleSet.Listener listener, CompilerFactory compilers,
                       ModuleFiles files) {
-        this.core      = core;
-        this.set       = set;
-        this.listener  = listener;
-        this.compilers = compilers;
-        this.files     = files;
+        this.core       = core;
+        this.set        = set;
+        this.listener   = listener;
+        this.compilers  = compilers;
+        this.files      = files;
         this.inputNames = set.input() == null ? Set.of() : Set.copyOf(set.input().getModuleNames());
         this.coreNames  = Set.copyOf(core.getModuleNames());
     }
@@ -424,7 +424,7 @@ final class ModuleSetCompiler {
      * @param errs  where its diagnostics go
      */
     private Unit load(Member member, Diagnostics diagnostics, ModuleInfo info, ErrorListener errs) {
-        var bindings    = new InvocationBinding.Collector();
+        var bindings = new InvocationBinding.Collector();
 
         if (info.getSourceFile() == null) {
             // a source file that cannot be read is reported as it is read; one that the module's
