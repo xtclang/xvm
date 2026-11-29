@@ -552,25 +552,51 @@ final class SourceSetCompiler {
         if (!attempt.compiled()) {
             return notCompiled(group, names, attempt.failure());
         }
+        return writtenBack(group, names);
+    }
 
+    /**
+     * A module of a compiled group, stamped, written and read back.
+     *
+     * @param unit    the module
+     * @param module  the module that it compiled to
+     * @param read    the module read back from its bytes
+     * @param bytes   its file's bytes
+     */
+    private record Written(Unit unit, ModuleStructure module, ModuleStructure read, byte[] bytes) {}
+
+    /**
+     * Stamp, write and read back each module of a group that compiled, all or none: the later
+     * groups link against the group's modules only if every one of them was written and read
+     * back. Otherwise the module that could not be failed, and the rest of the group is skipped
+     * for it.
+     */
+    private List<Result> writtenBack(List<Unit> group, List<String> names) {
         var options = set.options();
-        return group.stream().map(unit -> {
-            var module = unit.file().getModule();
-            options.version().ifPresent(module::setVersion);
-            options.timestamp().ifPresent(time ->
-                    module.setTimestamp(module.getConstantPool().ensureTimeConstant(time)));
+        var written = new ArrayList<Written>();
+        for (var unit : group) {
+            var    module = unit.file().getModule();
+            String step   = "Writing the module " + unit.name();
             try {
+                options.version().ifPresent(module::setVersion);
+                options.timestamp().ifPresent(time ->
+                        module.setTimestamp(module.getConstantPool().ensureTimeConstant(time)));
                 var bytes = files.write(unit.file());
-                var read  = files.read(bytes);
-                store(read);
-                return new Result(unit, outcome(unit, Status.COMPILED, read, names, Set.of()),
-                        unit.compilation(module), bytes);
-            } catch (IOException | RuntimeException e) {
-                unit.errs().error(ERR_INTERNAL, NOWHERE, e, "Writing the module " + unit.name() + " failed");
-                return new Result(unit, outcome(unit, Status.FAILED, null, names, Set.of()),
-                        unit.compilation(null), null);
+                step = "Reading the module " + unit.name() + " back from the bytes it was written to";
+                written.add(new Written(unit, module, files.read(bytes), bytes));
+            } catch (IOException | RuntimeException | AssertionError e) {
+                unit.errs().error(ERR_INTERNAL, NOWHERE, e, step + " failed");
+                var failed = new TreeSet<>(Set.of(unit.name()));
+                return group.stream().map(mate -> mate == unit
+                        ? new Result(mate, outcome(mate, Status.FAILED, null, names, Set.of()), mate.compilation(null), null)
+                        : skipped(mate, names, failed, false)).toList();
             }
-        }).toList();
+        }
+        written.forEach(module -> store(module.read()));
+        return written.stream()
+                .map(module -> new Result(module.unit(), outcome(module.unit(), Status.COMPILED, module.read(), names, Set.of()),
+                        module.unit().compilation(module.module()), module.bytes()))
+                .toList();
     }
 
     /**

@@ -38,6 +38,7 @@ import org.xvm.asm.DirRepository;
 import org.xvm.asm.ErrorList;
 import org.xvm.asm.ErrorListener;
 import org.xvm.asm.FileStructure;
+import org.xvm.asm.ModuleStructure;
 import org.xvm.asm.Version;
 
 import org.xvm.compiler.Compiler;
@@ -284,6 +285,60 @@ class SourceSetTest {
 
         assertEquals(Status.FAILED, build.outcomes().getFirst().status());
         assertEquals(List.of(EmbeddingSupport.ERR_SOURCE_MISSING), codes(errs));
+    }
+
+    @Test
+    void aGroupWhoseModuleCannotBeWrittenIsWrittenBackNotAtAll() throws IOException {
+        var errs  = new HashMap<String, ErrorList>();
+        var set   = new SourceSet(List.of(member("Ping", PING, errs), member("Pong", PONG, errs),
+                member("UsesPing", "module UsesPing { package ping import Ping; Int run() = ping.ping(2); }\n", errs)));
+        var build = new SourceSetCompiler(support.getConfiguredRepository(), set, SourceSet.Listener.COMPILE_ALL,
+                Compiler::new, new SourceSetCompiler.ModuleFiles() {
+                    @Override
+                    public byte[] write(FileStructure file) throws IOException {
+                        if (file.getModuleId().getName().equals("Pong")) {
+                            throw new IOException("injected");
+                        }
+                        return SourceSetCompiler.ModuleFiles.STANDARD.write(file);
+                    }
+
+                    @Override
+                    public ModuleStructure read(byte[] bytes) throws IOException {
+                        return SourceSetCompiler.ModuleFiles.STANDARD.read(bytes);
+                    }
+                }).compile();
+
+        assertAll(
+                () -> assertEquals(Status.FAILED, build.outcome("Pong").orElseThrow().status()),
+                () -> assertEquals(List.of(EmbeddingSupport.ERR_INTERNAL), codes(errs.get("Pong"))),
+                () -> assertEquals(Status.SKIPPED, build.outcome("Ping").orElseThrow().status()),
+                () -> assertEquals(Set.of("Pong"), build.outcome("Ping").orElseThrow().failedDependencies()),
+                // the group's modules were not kept for later groups to link against
+                () -> assertEquals(Status.SKIPPED, build.outcome("UsesPing").orElseThrow().status()),
+                () -> assertEquals(Set.of("Ping"), build.outcome("UsesPing").orElseThrow().failedDependencies()));
+    }
+
+    @Test
+    void aModuleThatCannotBeReadBackHearsThatAndNotThatItCannotBeWritten() throws IOException {
+        var errs  = new HashMap<String, ErrorList>();
+        var set   = new SourceSet(List.of(member("Library", LIBRARY, errs)));
+        var build = new SourceSetCompiler(support.getConfiguredRepository(), set, SourceSet.Listener.COMPILE_ALL,
+                Compiler::new, new SourceSetCompiler.ModuleFiles() {
+                    @Override
+                    public byte[] write(FileStructure file) throws IOException {
+                        return SourceSetCompiler.ModuleFiles.STANDARD.write(file);
+                    }
+
+                    @Override
+                    public ModuleStructure read(byte[] bytes) {
+                        throw new AssertionError("injected");
+                    }
+                }).compile();
+
+        assertEquals(Status.FAILED, build.outcomes().getFirst().status());
+        var internal = errs.get("Library").getErrors();
+        assertEquals(List.of(EmbeddingSupport.ERR_INTERNAL), codes(errs.get("Library")));
+        assertTrue(internal.getFirst().getMessage().contains("back from the bytes"), internal::toString);
     }
 
     @Test
