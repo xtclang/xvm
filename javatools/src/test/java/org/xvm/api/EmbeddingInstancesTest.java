@@ -162,6 +162,48 @@ class EmbeddingInstancesTest {
                 () -> EmbeddingSupport.forModulePath(List.of(new File(modules(), "missing"))));
     }
 
+    @Test
+    void onlyOneInstanceRunsModulesUntilItIsClosedAndAskingAboutARuntimeStartsNone() throws Exception {
+        var repo = new DirRepository(modules(), true);
+        try (var idle = new EmbeddingSupport(repo)) {
+            // asking about a runtime that the instance never started starts none, so claims nothing
+            assertEquals(0, idle.registeredConsoles());
+            assertEquals(0, idle.poolThreads());
+            try (var running = new EmbeddingSupport(repo)) {
+                running.ensureConnector();
+                var refused = assertThrows(IllegalStateException.class, idle::ensureConnector);
+                assertTrue(refused.getMessage().contains("runs modules in this JVM"), refused::getMessage);
+            }
+            // closing the one that runs lets another start its interpreter
+            assertNotNull(idle.ensureConnector());
+        }
+    }
+
+    @Test
+    void ofTwoInstancesThatStartTheirInterpretersAtOnceOneStartsAndTheOtherIsRefused() throws Exception {
+        var repo  = new DirRepository(modules(), true);
+        var start = new CyclicBarrier(2);
+        try (var first   = new EmbeddingSupport(repo);
+             var second  = new EmbeddingSupport(repo);
+             var threads = Executors.newFixedThreadPool(2)) {
+            var futures = Stream.of(first, second)
+                    .map(support -> threads.submit(() -> {
+                        Await.await(start, "the other instance's start");
+                        try {
+                            return support.ensureConnector() != null;
+                        } catch (IllegalStateException e) {
+                            return false;
+                        }
+                    }))
+                    .toList();
+            int started = 0;
+            for (var future : futures) {
+                started += Await.get(future, "an instance's start") ? 1 : 0;
+            }
+            assertEquals(1, started);
+        }
+    }
+
     private static File modules() throws URISyntaxException {
         var modules = EmbeddingInstancesTest.class.getResource("/xdk-modules");
         assertNotNull(modules, "the build puts the compiled XDK modules in the test resources");

@@ -22,6 +22,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
+import java.util.concurrent.atomic.AtomicReference;
+
 import java.util.function.Function;
 
 import java.util.stream.Stream;
@@ -101,8 +103,10 @@ import static org.xvm.util.Severity.ERROR;
  * the template constructors assign static fields such as {@code xObject.INSTANCE} and
  * {@code xObject.CLASS}; there are about 280 such assignments in the {@code org.xvm.runtime}
  * classes. A second interpreter in the same JVM would overwrite them underneath the first. So,
- * while any number of instances may compile, only one instance in a JVM may run modules, and
- * closing it is what lets another one start its interpreter. The restriction could be removed by
+ * while any number of instances may compile, only one instance in a JVM may run modules: a run of
+ * another one throws IllegalStateException, and closing the first is what lets another one start
+ * its interpreter. The command-line runner's connectors are not counted. The restriction could be
+ * removed by
  * making the static runtime state belong to the runtime that creates it: the templates and class
  * compositions that are now in static fields would be held by the NativeContainer, which already
  * maps types to their templates, and reached through the container that each template already
@@ -162,6 +166,19 @@ public class EmbeddingSupport
      * Guards this instance's configuration and its connector.
      */
     private final Object lock = new Object();
+
+    /**
+     * The instance whose interpreter runs in this JVM, if one does. Starting an interpreter
+     * constructs its native container, which assigns the templates' static fields, such as
+     * {@code xBoolean.TRUE}, so a second one would overwrite them under the first.
+     */
+    private static final AtomicReference<EmbeddingSupport> RUNTIME_OWNER = new AtomicReference<>();
+
+    /**
+     * Serializes the start of an interpreter across instances: the owner's claim and the
+     * construction of its native container, which writes those statics, happen as one.
+     */
+    private static final Object RUNTIME_LOCK = new Object();
 
     /**
      * The console of the compiles that run here: what the command line prints goes nowhere, and
@@ -297,32 +314,57 @@ public class EmbeddingSupport
     }
 
     /**
+     * Start this instance's interpreter, if it has none yet. Only one instance in a JVM may have
+     * one: the interpreter keeps JVM-wide state.
+     *
      * @return the Connector instance
      *
-     * @throws IllegalStateException if this instance is closed
+     * @throws IllegalStateException if this instance is closed, or if another instance's
+     *                               interpreter runs in this JVM
      */
-    public Connector ensureConnector() {
+    Connector ensureConnector() {
         synchronized (lock) {
             verifyOpen();
             if (connector == null) {
-                this.connector = useJit()
-                        ? JitControl.createConnector(cfgRepo)
-                        : InterpreterControl.createConnector(cfgRepo);
+                synchronized (RUNTIME_LOCK) {
+                    var owner = RUNTIME_OWNER.get();
+                    if (owner != null && owner != this) {
+                        throw new IllegalStateException("Another EmbeddingSupport, over "
+                                + owner.getConfiguredRepository() + ", runs modules in this JVM: an"
+                                + " interpreter's runtime state is JVM-wide, so only one instance may"
+                                + " run modules until that one is closed");
+                    }
+                    RUNTIME_OWNER.set(this);
+                    try {
+                        this.connector = useJit()
+                                ? JitControl.createConnector(cfgRepo)
+                                : InterpreterControl.createConnector(cfgRepo);
+                    } finally {
+                        if (connector == null) {
+                            RUNTIME_OWNER.compareAndSet(this, null);
+                        }
+                    }
+                }
             }
             return connector;
         }
     }
 
     /**
-     * Shut down this instance's interpreter, if it has one, so that its runtime can be collected;
-     * a later run starts another. The singleton's interpreter lasts as long as the JVM; this is for
-     * the tests, which make instances of their own.
+     * Shut down this instance's interpreter, if it has one, so that its runtime can be collected
+     * and another instance can start one; a later run of this instance starts another. The
+     * singleton's interpreter lasts as long as the JVM; this is for the tests, which make
+     * instances of their own.
      */
     void shutdownInterpreter() {
         synchronized (lock) {
             if (connector != null) {
-                connector.shutdown();
-                connector = null;
+                try {
+                    connector.shutdown();
+                } finally {
+                    connector = null;
+                    RUNTIME_OWNER.compareAndSet(this, null);
+                }
             }
         }
     }
@@ -359,12 +401,15 @@ public class EmbeddingSupport
      * registered and that are still registered. A run releases its console when it ends, so this is
      * zero between runs; JIT runs register none.
      *
-     * @return the number of registered external consoles
+     * @return the number of registered external consoles; zero if this instance has not started
+     *         its interpreter, which this does not start
      */
     public int registeredConsoles() {
-        return ensureConnector() instanceof InterpreterConnector interpreter
-                ? xExternalConsole.registeredCount(interpreter.getNativeContainer())
-                : 0;
+        synchronized (lock) {
+            return connector instanceof InterpreterConnector interpreter
+                    ? xExternalConsole.registeredCount(interpreter.getNativeContainer())
+                    : 0;
+        }
     }
 
     /**
@@ -373,12 +418,15 @@ public class EmbeddingSupport
      * A thread that a pool thread starts, such as the JDK's for a CompletableFuture's timeout,
      * joins the pool's thread group but is not one of these; JIT runs have no pool.
      *
-     * @return the number of threads in the runtime's pool
+     * @return the number of threads in the runtime's pool; zero if this instance has not started
+     *         its interpreter, which this does not start
      */
     public int poolThreads() {
-        return ensureConnector() instanceof InterpreterConnector interpreter
-                ? interpreter.getNativeContainer().f_runtime.f_executorXVM.getPoolSize()
-                : 0;
+        synchronized (lock) {
+            return connector instanceof InterpreterConnector interpreter
+                    ? interpreter.getNativeContainer().f_runtime.f_executorXVM.getPoolSize()
+                    : 0;
+        }
     }
 
     // ----- API -----------------------------------------------------------------------------------

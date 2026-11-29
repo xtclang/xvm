@@ -85,12 +85,12 @@ public class ServiceShutdownTest {
     static void startRuntime() throws Exception {
         URL modules = ServiceShutdownTest.class.getResource("/xdk-modules");
         assertNotNull(modules, "the build puts the compiled XDK modules in the test resources");
-        // an interpreter of the test's own, as the API's tests make: its constructor is the API package's
-        var make = EmbeddingSupport.class.getDeclaredConstructor();
-        make.setAccessible(true);
-        connector = make.newInstance()
-                .configure(new DirRepository(new File(modules.toURI()), true), null)
-                .ensureConnector();
+        // an interpreter of the test's own, as the API's tests make; it starts it as runs do, through
+        // the API package's ensureConnector, and closing the instance shuts it down
+        support = new EmbeddingSupport(new DirRepository(new File(modules.toURI()), true));
+        var ensure = EmbeddingSupport.class.getDeclaredMethod("ensureConnector");
+        ensure.setAccessible(true);
+        var connector = (Connector) ensure.invoke(support);
         var field = connector.getClass().getDeclaredField("f_containerNative");
         field.setAccessible(true);
         container = (NativeContainer) field.get(connector);
@@ -98,9 +98,9 @@ public class ServiceShutdownTest {
 
     @AfterAll
     static void stopRuntime() {
-        connector.shutdown();
+        support.close();
     }
 
-    private static Connector       connector;
-    private static NativeContainer container;
+    private static EmbeddingSupport support;
+    private static NativeContainer  container;
 }
