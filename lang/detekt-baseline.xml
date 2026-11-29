@@ -133,7 +133,7 @@
     <ID>CyclomaticComplexMethod:XdkAdapter.kt:XdkAdapter$fun buildAsync: CompletableFuture&lt;XdkBuildResult&gt;</ID>
     <ID>CyclomaticComplexMethod:XdkAdapter.kt:XdkAdapter$override fun getLinkedEditingRanges: LinkedEditingRanges?</ID>
     <ID>CyclomaticComplexMethod:XdkAdapter.kt:XdkAdapter$private fun &lt;T&gt; projectQuery: CompletableFuture&lt;T&gt;</ID>
-    <ID>CyclomaticComplexMethod:XdkAdapter.kt:XdkAdapter$private fun compileOne: ModuleAnalysis</ID>
+    <ID>CyclomaticComplexMethod:XdkAdapter.kt:XdkAdapter$private fun analyzeCompiled: ModuleAnalysis</ID>
     <ID>CyclomaticComplexMethod:XdkAdapter.kt:XdkAdapter$private fun proveRename: WorkspaceEdit?</ID>
     <ID>CyclomaticComplexMethod:XdkBuildModel.kt:XdkBuildModel.Companion$private fun runs: Runs?</ID>
     <ID>CyclomaticComplexMethod:XdkCrossModuleMissingMethodsTest.kt:XdkCrossModuleMissingMethodsTest$private fun query</ID>
@@ -254,8 +254,7 @@
     <ID>LongMethod:VimGenerator.kt:VimGenerator$fun generate: String</ID>
     <ID>LongMethod:XdkAdapter.kt:XdkAdapter$fun buildAsync: CompletableFuture&lt;XdkBuildResult&gt;</ID>
     <ID>LongMethod:XdkAdapter.kt:XdkAdapter$private fun &lt;T&gt; projectQuery: CompletableFuture&lt;T&gt;</ID>
-    <ID>LongMethod:XdkAdapter.kt:XdkAdapter$private fun compileInClosure: Pair&lt;ModuleAnalysis, Boolean&gt;</ID>
-    <ID>LongMethod:XdkAdapter.kt:XdkAdapter$private fun compileOne: ModuleAnalysis</ID>
+    <ID>LongMethod:XdkAdapter.kt:XdkAdapter$private fun analyzeCompiled: ModuleAnalysis</ID>
     <ID>LongMethod:XdkAttachedSources.kt:XdkAttachedSources$fun read: Index</ID>
     <ID>LongMethod:XdkCursorQueries.kt:XdkCursorQueries$fun completions: List&lt;CompletionItem&gt;</ID>
     <ID>LongMethod:XdkCursorQueries.kt:XdkCursorQueries$fun signatureHelp: SignatureHelp?</ID>
@@ -512,7 +511,7 @@
     <ID>SwallowedException:XtcTextDocumentService.kt:XtcTextDocumentService$e: IllegalArgumentException</ID>
     <ID>ThrowsCount:AttachedProgram.kt:AttachedProgram.Companion$private fun answer: AttachedProgram</ID>
     <ID>ThrowsCount:XdkAdapter.kt:XdkAdapter$private fun &lt;T&gt; projectQuery: CompletableFuture&lt;T&gt;</ID>
-    <ID>ThrowsCount:XdkAdapter.kt:XdkAdapter$private fun compileOne: ModuleAnalysis</ID>
+    <ID>ThrowsCount:XdkAdapter.kt:XdkAdapter$private fun analyzeCompiled: ModuleAnalysis</ID>
     <ID>ThrowsCount:XdkAdapter.kt:XdkAdapter$private fun runCompilation</ID>
     <ID>ThrowsCount:XdkAdapter.kt:XdkAdapter$private fun runCursorAnalysis</ID>
     <ID>ThrowsCount:XtcTextDocumentService.kt:XtcTextDocumentService$private fun &lt;T, R&gt; startQuery: CompletableFuture&lt;R&gt;</ID>

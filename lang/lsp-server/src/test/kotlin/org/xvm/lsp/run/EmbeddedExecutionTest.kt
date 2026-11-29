@@ -21,10 +21,12 @@ import org.slf4j.LoggerFactory
 import org.xvm.api.EmbeddingSupport
 import org.xvm.asm.DirRepository
 import org.xvm.asm.ErrorList
+import org.xvm.asm.ErrorListener
 import org.xvm.debug.ProgramEvents
 import org.xvm.lsp.Heavy
 import org.xvm.lsp.Slow
 import org.xvm.lsp.adapter.CompilerTestSupport
+import org.xvm.lsp.adapter.hookedSet
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.adapter.xdk.XdkBuild
 import org.xvm.lsp.adapter.xdk.XdkRunSettings
@@ -42,6 +44,7 @@ import org.xvm.lsp.server.XtcLanguageServer
 import org.xvm.lsp.server.launchStdio
 import org.xvm.testing.awaitUntil
 import org.xvm.testing.awaited
+import org.xvm.tool.ModuleInfo
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -773,17 +776,21 @@ class EmbeddedExecutionTest {
         debounce: ((Runnable) -> Future<*>)? = null,
     ): XdkAdapter {
         val support = EmbeddingSupport.instance()
+        val hold = { sources: ModuleInfo, errors: ErrorListener ->
+            if (sources.simpleModuleName == module && compiling.complete(Unit)) {
+                awaitUntil("the stop's cancellation reaches the compile") { errors.isAbortDesired }
+                aborted.complete(Unit)
+            }
+        }
         return XdkAdapter(
             { source, repository, errors -> support.compileModule(source, repository, errors) },
             { sources, repository, errors ->
-                if (sources.simpleModuleName == module && compiling.complete(Unit)) {
-                    awaitUntil("the stop's cancellation reaches the compile") { errors.isAbortDesired }
-                    aborted.complete(Unit)
-                }
+                hold(sources, errors)
                 support.compileModule(sources, repository, errors)
             },
             { source, _, cursor, repository, errors -> support.analyzeIncomplete(source, cursor, repository, errors) },
             debounce,
+            hookedSet(support) { hold(it.sources, it.errs) },
         )
     }
 
