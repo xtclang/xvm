@@ -163,7 +163,11 @@ public class EmbeddingSupport
      */
     private final Object lock = new Object();
 
-    private static final Console SILENT_CONSOLE = new Console() {
+    /**
+     * The console of the compiles that run here: what the command line prints goes nowhere, and
+     * the diagnostics go to the caller's listeners.
+     */
+    static final Console SILENT_CONSOLE = new Console() {
         @Override
         public String out(Object value) {
             return String.valueOf(value);
@@ -1089,6 +1093,53 @@ public class EmbeddingSupport
     }
 
     /**
+     * Compile a set of source modules, as the command-line compiler compiles the modules it is
+     * given, against the configured core repository, and compile every one of them.
+     *
+     * @param set  the modules, each with the listener for its diagnostics, and the options
+     *
+     * @return each module's outcome, and the modules that compiled
+     *
+     * @see #compileSourceSet(SourceSet, SourceSet.Listener)
+     */
+    public SourceSetBuild compileSourceSet(@NotNull SourceSet set) {
+        return compileSourceSet(set, SourceSet.Listener.COMPILE_ALL);
+    }
+
+    /**
+     * Compile a set of source modules, as the command-line compiler compiles the modules it is
+     * given, against the configured core repository.
+     *
+     * <p>Every module's sources are loaded first, which names the modules each one imports. The
+     * modules then compile group by group: each group is the modules that import each other, or a
+     * single module, and compiles after the groups it imports, in an attempt of its own, against
+     * what they compiled to. A module of the set comes before a module of the same name in the
+     * input or core repository. As on the command line, a group stops at the end of the first
+     * compiler stage after which one of its modules has an error. Unlike the command line, which
+     * writes nothing when any module fails, the other groups go on: those that import a failed
+     * module are skipped, and the others compile. Each module that compiles is stamped as the
+     * options say and read back from the bytes it compiled to, which is the module that later
+     * groups link against and that the outcome holds.
+     *
+     * <p>A module's diagnostics go to its own listener; a module that does not compile has heard
+     * why, including one that is skipped. The listener's {@link ErrorListener#isAbortDesired()}
+     * stops its module's group, so a host cancels the call by making every module's listener ask
+     * to stop. Hosts must serialize this call with the instance's other compilations.
+     *
+     * @param set       the modules, each with the listener for its diagnostics, and the options
+     * @param listener  what the host decides of each module before it compiles, and hears of it
+     *                  after
+     *
+     * @return each module's outcome, in build order, and the modules that compiled
+     *
+     * @throws IllegalStateException if this instance is closed or not configured
+     */
+    public SourceSetBuild compileSourceSet(@NotNull SourceSet set, @NotNull SourceSet.Listener listener) {
+        verifyConfigured();
+        return new SourceSetCompiler(cfgRepo, requireNonNull(set, "set"), requireNonNull(listener, "listener")).compile();
+    }
+
+    /**
      * Adapter that supplies the source and repositories to the standard compiler pipeline and
      * captures its single compiled module instead of writing it to disk.
      */
@@ -1624,4 +1675,17 @@ public class EmbeddingSupport
      * The source does not contain a module declaration.
      */
     public static final String ERR_MODULE_SOURCE        = "EMB-8";
+    /**
+     * "%1" - name of the module of a source set that was not compiled
+     * "%2" - the modules of the set that it needs and that did not compile
+     */
+    public static final String ERR_DEPENDENCY_FAILED    = "EMB-9";
+    /**
+     * "%1" - a module name that more than one module of a source set has
+     */
+    public static final String ERR_DUPLICATE_MODULE     = "EMB-10";
+    /**
+     * "%1" - name of a module of a source set whose group stopped at a warning in strict mode
+     */
+    public static final String ERR_STRICT_WARNINGS      = "EMB-11";
 }

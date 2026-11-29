@@ -1,0 +1,603 @@
+package org.xvm.api;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.IOException;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
+
+import org.jetbrains.annotations.Nullable;
+
+import org.xvm.api.EmbeddingSupport.Compilation;
+import org.xvm.api.SourceSet.Member;
+import org.xvm.api.SourceSet.Plan;
+import org.xvm.api.SourceSetBuild.Outcome;
+import org.xvm.api.SourceSetBuild.Status;
+
+import org.xvm.asm.ErrorListener;
+import org.xvm.asm.ErrorListener.ErrorInfo;
+import org.xvm.asm.FileStructure;
+import org.xvm.asm.LinkedRepository;
+import org.xvm.asm.ModuleRepository;
+import org.xvm.asm.ModuleStructure;
+
+import org.xvm.asm.constants.ModuleConstant;
+
+import org.xvm.compiler.BuildRepository;
+import org.xvm.compiler.Compiler;
+import org.xvm.compiler.CompilerException;
+
+import org.xvm.compiler.Token.Id;
+import org.xvm.compiler.ast.StatementBlock;
+import org.xvm.compiler.ast.bindings.InvocationBinding;
+
+import org.xvm.tool.Launcher.LauncherException;
+import org.xvm.tool.LauncherOptions.CompilerOptions;
+import org.xvm.tool.ModuleInfo;
+
+import org.xvm.util.Severity;
+
+import static java.util.stream.Collectors.groupingBy;
+import static java.util.stream.Collectors.toCollection;
+
+import static org.xvm.api.EmbeddingSupport.ERR_DEPENDENCY_FAILED;
+import static org.xvm.api.EmbeddingSupport.ERR_DUPLICATE_MODULE;
+import static org.xvm.api.EmbeddingSupport.ERR_INTERNAL;
+import static org.xvm.api.EmbeddingSupport.ERR_MODULE_SOURCE;
+import static org.xvm.api.EmbeddingSupport.ERR_STRICT_WARNINGS;
+import static org.xvm.api.EmbeddingSupport.SILENT_CONSOLE;
+
+import static org.xvm.asm.Constants.ECSTASY_MODULE;
+import static org.xvm.asm.Constants.TURTLE_MODULE;
+import static org.xvm.asm.ErrorListener.NOWHERE;
+
+/**
+ * Compiles a {@link SourceSet} against a core repository, as {@link EmbeddingSupport#compileSourceSet}
+ * describes: it loads every module's sources, orders the modules by their imports into groups of
+ * modules that import each other, and compiles the groups in order, each in an attempt of its own
+ * that the command-line compiler's pipeline runs, against what the groups before it compiled to.
+ *
+ * <p>What a group compiled to is written to bytes and read back, as a module the command line wrote
+ * would be, so that the groups after it link against the same module that its file would hold, and
+ * none of the group's own structures, which link to the group's copies of its dependencies, outlive
+ * the group. One instance compiles one set once, on the calling thread.
+ */
+final class SourceSetCompiler {
+    private final ModuleRepository   core;
+    private final SourceSet          set;
+    private final SourceSet.Listener listener;
+
+    /**
+     * The modules that compiled or were reused, read back, which the later groups link against.
+     */
+    private final BuildRepository outputs = new BuildRepository();
+
+    /**
+     * @param core      the core repository of the EmbeddingSupport
+     * @param set       the modules to compile
+     * @param listener  what the host hears and decides as the compilation goes
+     */
+    SourceSetCompiler(ModuleRepository core, SourceSet set, SourceSet.Listener listener) {
+        this.core     = core;
+        this.set      = set;
+        this.listener = listener;
+    }
+
+    /**
+     * Compile the set.
+     *
+     * @return each module's outcome
+     */
+    SourceSetBuild compile() {
+        var units    = set.members().stream().map(this::load).toList();
+        var outcomes = new ArrayList<Outcome>();
+        var statuses = new HashMap<String, Status>();
+        var compiled = new HashMap<String, byte[]>();
+        for (var group : groups(duplicatesFailed(units))) {
+            var done = compileGroup(group, statuses);
+            done.forEach(result -> {
+                var outcome = result.outcome();
+                outcomes.add(outcome);
+                // of two modules of one name, which both fail, the one that the name gives is
+                // either: neither has a module
+                statuses.put(outcome.name(), outcome.status());
+                if (result.bytes() != null) {
+                    compiled.put(outcome.name(), result.bytes());
+                }
+            });
+            // the host hears each module only once the whole group is done, so that what it hears
+            // of a module never changes after it heard it
+            done.forEach(result -> listener.finished(result.outcome(), result.compilation()));
+        }
+        return new SourceSetBuild(outcomes, compiled, set.options().qualifiedNames());
+    }
+
+    // ----- loading -------------------------------------------------------------------------------
+
+    /**
+     * A module of the set, loaded: its sources parsed and its structure registered, which names it
+     * and its imports. A module that did not load has no compiler.
+     *
+     * @param member       the module as the set holds it
+     * @param diagnostics  where its diagnostics go
+     * @param name         its name, or its file's when it did not load
+     * @param imports      the names of the modules it imports, in name order
+     * @param compiler     its compiler, or null if it did not load
+     * @param ast          its assembled source tree, or null if that failed
+     * @param sourceTrees  the trees of its source files, also of those that did not parse
+     * @param bindings     the call facts of its compilation
+     */
+    private record Unit(Member member, Diagnostics diagnostics, String name, List<String> imports,
+                        @Nullable Compiler compiler, @Nullable StatementBlock ast,
+                        List<StatementBlock> sourceTrees, InvocationBinding.Collector bindings) {
+        boolean loaded() {
+            return compiler != null;
+        }
+
+        @Nullable FileStructure file() {
+            return compiler == null ? null : compiler.getFileStructure();
+        }
+
+        ErrorListener errs() {
+            return diagnostics.listener();
+        }
+
+        Unit failed() {
+            return new Unit(member, diagnostics, name, imports, null, ast, sourceTrees, bindings);
+        }
+
+        /**
+         * @param module  the compiled module, or null if it did not compile
+         *
+         * @return everything this module's attempt produced
+         */
+        Compilation compilation(@Nullable ModuleStructure module) {
+            var facts = bindings.finishFacts(ast == null ? List.of() : List.of(ast));
+            return new Compilation(module, file(), ast, sourceTrees, facts.methods(), facts.functions(),
+                    facts.constructors(), facts.initializers());
+        }
+    }
+
+    /**
+     * Load a module: assemble and parse its sources and register its structure, which needs no
+     * repository, so the modules can be ordered before any of them compiles.
+     */
+    private Unit load(Member member) {
+        var diagnostics = new Diagnostics(member.errs(), set.options().warnings());
+        var errs        = diagnostics.listener();
+        var info        = member.sources();
+        var bindings    = new InvocationBinding.Collector();
+        var fallback    = fileName(info);
+
+        ModuleInfo.Node node;
+        try {
+            node = info.getSourceTree(errs);
+        } catch (CompilerException e) {
+            node = null;
+        } catch (RuntimeException | AssertionError e) {
+            errs.error(ERR_INTERNAL, NOWHERE, e, "Loading the sources of " + fallback + " failed");
+            node = null;
+        }
+        var trees = info.getParsedSources();
+        var type  = node == null ? null : node.type();
+        if (type == null || type.getCategory().getId() != Id.MODULE) {
+            if (!errs.hasSeriousErrors() && !errs.isAbortDesired()) {
+                errs.error(ERR_MODULE_SOURCE, NOWHERE);
+            }
+            return new Unit(member, diagnostics, fallback, List.of(), null, null, trees, bindings);
+        }
+
+        var ast      = (StatementBlock) node.ast();
+        var compiler = new Compiler(type, errs, bindings);
+        FileStructure file;
+        try {
+            file = compiler.generateInitialFileStructure();
+        } catch (CompilerException e) {
+            file = null;
+        } catch (RuntimeException | AssertionError e) {
+            errs.error(ERR_INTERNAL, NOWHERE, e, "Creating the module " + fallback + " failed");
+            file = null;
+        }
+        if (file == null || errs.hasSeriousErrors() || errs.isAbortDesired()) {
+            return new Unit(member, diagnostics, fallback, List.of(), null, ast, trees, bindings);
+        }
+
+        var name = file.getModuleId().getName();
+        // in name order: the order of a set's elements can change with each JVM, and the order
+        // of the imports decides the order of the groups where the imports leave it free
+        var imports = file.moduleIds().stream()
+                .map(ModuleConstant::getName)
+                .filter(id -> !id.equals(name))
+                .sorted()
+                .distinct()
+                .toList();
+        return new Unit(member, diagnostics, name, imports, compiler, ast, trees, bindings);
+    }
+
+    /**
+     * @return the name a module's sources go by before they load: the module name that its source
+     *         declares, or else its file's
+     */
+    private static String fileName(ModuleInfo info) {
+        try {
+            return info.getQualifiedModuleName();
+        } catch (RuntimeException e) {
+            File file = info.getSourceFile();
+            return file == null ? String.valueOf(info.getFileSpec()) : file.getName();
+        }
+    }
+
+    /**
+     * Fail every module whose name another module of the set has too, as the command line does.
+     */
+    private static List<Unit> duplicatesFailed(List<Unit> units) {
+        var byName = units.stream().filter(Unit::loaded).collect(groupingBy(Unit::name));
+        return units.stream().map(unit -> {
+            if (unit.loaded() && byName.get(unit.name()).size() > 1) {
+                unit.errs().error(ERR_DUPLICATE_MODULE, NOWHERE, unit.name());
+                return unit.failed();
+            }
+            return unit;
+        }).toList();
+    }
+
+    // ----- ordering ------------------------------------------------------------------------------
+
+    /**
+     * Order the modules into groups that compile together: the strongly connected components of
+     * the import graph, each after the groups it imports, and otherwise in the set's order, depth
+     * first. Every module needs the system modules besides what it imports: the compiler links
+     * both into every compile, so a system module of the set is imported by all the others, and
+     * the two of them, which need each other, are one group.
+     */
+    private static List<List<Unit>> groups(List<Unit> units) {
+        var positions = new HashMap<String, Integer>();
+        IntStream.range(0, units.size())
+                .filter(at -> units.get(at).loaded())
+                .forEach(at -> positions.put(units.get(at).name(), at));
+        var edges = units.stream()
+                .map(unit -> Stream.concat(unit.imports().stream(), Stream.of(ECSTASY_MODULE, TURTLE_MODULE))
+                        .filter(name -> !name.equals(unit.name()))
+                        .distinct()
+                        .map(positions::get)
+                        .filter(at -> at != null)
+                        .toList())
+                .toList();
+        return new Components(edges).ordered().stream()
+                .map(component -> component.stream().map(units::get).toList())
+                .toList();
+    }
+
+    /**
+     * Tarjan's algorithm for the strongly connected components of a graph of positions, which
+     * finishes a component only once every component it reaches has finished: for an import graph,
+     * dependencies first.
+     */
+    private static final class Components {
+        private final List<List<Integer>> edges;
+        private final int[]               index;
+        private final int[]               lowLink;
+        private final boolean[]           onStack;
+        private final List<Integer>       stack    = new ArrayList<>();
+        private final List<List<Integer>> finished = new ArrayList<>();
+        private int                       visited;
+
+        /**
+         * @param edges  for each position, the positions it leads to
+         */
+        Components(List<List<Integer>> edges) {
+            this.edges   = edges;
+            this.index   = new int[edges.size()];
+            this.lowLink = new int[edges.size()];
+            this.onStack = new boolean[edges.size()];
+            Arrays.fill(index, -1);
+            for (int at = 0; at < edges.size(); ++at) {
+                if (index[at] < 0) {
+                    visit(at);
+                }
+            }
+        }
+
+        /**
+         * @return the components, each sorted by position, dependencies first
+         */
+        List<List<Integer>> ordered() {
+            return List.copyOf(finished);
+        }
+
+        private void visit(int at) {
+            index[at] = lowLink[at] = visited++;
+            stack.add(at);
+            onStack[at] = true;
+            for (int next : edges.get(at)) {
+                if (index[next] < 0) {
+                    visit(next);
+                    lowLink[at] = Math.min(lowLink[at], lowLink[next]);
+                } else if (onStack[next]) {
+                    lowLink[at] = Math.min(lowLink[at], index[next]);
+                }
+            }
+            if (lowLink[at] == index[at]) {
+                var component = new TreeSet<Integer>();
+                int member;
+                do {
+                    member = stack.removeLast();
+                    onStack[member] = false;
+                    component.add(member);
+                } while (member != at);
+                finished.add(List.copyOf(component));
+            }
+        }
+    }
+
+    // ----- compiling -----------------------------------------------------------------------------
+
+    /**
+     * A module's outcome, what its attempt produced for the host, and the bytes it compiled to.
+     */
+    private record Result(Outcome outcome, @Nullable Compilation compilation, @Nullable byte[] bytes) {}
+
+    /**
+     * Decide and do what a group needs, in the order of the cases: a module that did not load
+     * fails; a group with a failed dependency is skipped; the host's plans then skip, reuse or
+     * compile it.
+     */
+    private List<Result> compileGroup(List<Unit> group, Map<String, Status> done) {
+        var names = group.stream().map(Unit::name).toList();
+        if (group.stream().anyMatch(unit -> !unit.loaded())) {
+            return group.stream().map(unit -> unit.loaded()
+                    ? skipped(unit, names, notLoaded(group))
+                    : new Result(outcome(unit, Status.FAILED, null, names, Set.of()), unit.compilation(null), null)).toList();
+        }
+
+        var failed = group.stream()
+                .flatMap(unit -> unit.imports().stream())
+                .filter(name -> !names.contains(name) && done.containsKey(name) && !done.get(name).hasModule())
+                .collect(toCollection(TreeSet::new));
+        if (!failed.isEmpty()) {
+            return group.stream().map(unit -> skipped(unit, names, failed)).toList();
+        }
+
+        var plans = group.stream().map(unit -> listener.plan(unit.member())).toList();
+        if (plans.stream().anyMatch(plan -> plan instanceof Plan.Skip)) {
+            var skippedByHost = IntStream.range(0, group.size())
+                    .filter(at -> plans.get(at) instanceof Plan.Skip)
+                    .mapToObj(at -> group.get(at).name())
+                    .collect(toCollection(TreeSet::new));
+            return group.stream().map(unit -> skippedByHost.contains(unit.name())
+                    ? new Result(outcome(unit, Status.SKIPPED, null, names, Set.of()), null, null)
+                    : skipped(unit, names, skippedByHost)).toList();
+        }
+        if (plans.stream().allMatch(plan -> plan instanceof Plan.Reuse)) {
+            return IntStream.range(0, group.size()).mapToObj(at -> {
+                var module = ((Plan.Reuse) plans.get(at)).module();
+                store(module);
+                return new Result(outcome(group.get(at), Status.REUSED, module, names, Set.of()), null, null);
+            }).toList();
+        }
+        return compiled(group, names);
+    }
+
+    /**
+     * Compile a group, and stamp, write and read back each of its modules if it compiled.
+     */
+    private List<Result> compiled(List<Unit> group, List<String> names) {
+        boolean succeeded = new GroupCompiler(group).compileGroup();
+        if (!succeeded) {
+            return group.stream()
+                    .map(unit -> new Result(outcome(unit, Status.FAILED, null, names, Set.of()),
+                            unit.compilation(null), null))
+                    .toList();
+        }
+
+        var options = set.options();
+        return group.stream().map(unit -> {
+            var module = unit.file().getModule();
+            options.version().ifPresent(module::setVersion);
+            options.timestamp().ifPresent(time ->
+                    module.setTimestamp(module.getConstantPool().ensureTimeConstant(time)));
+            try {
+                var out = new ByteArrayOutputStream();
+                unit.file().writeTo(out);
+                var bytes = out.toByteArray();
+                var read  = new FileStructure(new ByteArrayInputStream(bytes)).getModule();
+                store(read);
+                return new Result(outcome(unit, Status.COMPILED, read, names, Set.of()),
+                        unit.compilation(module), bytes);
+            } catch (IOException | RuntimeException e) {
+                unit.errs().error(ERR_INTERNAL, NOWHERE, e, "Writing the module " + unit.name() + " failed");
+                return new Result(outcome(unit, Status.FAILED, null, names, Set.of()),
+                        unit.compilation(null), null);
+            }
+        }).toList();
+    }
+
+    /**
+     * The modules of a group that did not load, which keep the rest of it from compiling.
+     */
+    private static Set<String> notLoaded(List<Unit> group) {
+        return group.stream().filter(unit -> !unit.loaded()).map(Unit::name).collect(toCollection(TreeSet::new));
+    }
+
+    /**
+     * A module that is not compiled because modules it needs did not compile; its listener hears so.
+     */
+    private static Result skipped(Unit unit, List<String> names, Set<String> failed) {
+        unit.errs().error(ERR_DEPENDENCY_FAILED, NOWHERE, unit.name(), String.join(", ", failed));
+        return new Result(outcome(unit, Status.SKIPPED, null, names, failed), null, null);
+    }
+
+    private static Outcome outcome(Unit unit, Status status, @Nullable ModuleStructure module,
+                                   List<String> names, Set<String> failed) {
+        return new Outcome(unit.member(), unit.name(), status, module, names, failed);
+    }
+
+    private void store(ModuleStructure module) {
+        outputs.storeModule(module);
+    }
+
+    // ----- diagnostics ---------------------------------------------------------------------------
+
+    /**
+     * A module's diagnostics on their way to its host listener. What the warnings option drops is
+     * not delivered, and the worst severity delivered decides, with the host's abort policy, what
+     * the module's group does.
+     */
+    private static final class Diagnostics {
+        private final ErrorListener      host;
+        private final SourceSet.Warnings warnings;
+        private final ErrorListener      listener;
+        private volatile Severity        worst = Severity.NONE;
+
+        Diagnostics(ErrorListener host, SourceSet.Warnings warnings) {
+            this.host     = host;
+            this.warnings = warnings;
+            this.listener = ErrorListener.cancellable(ErrorListener.collecting(this::deliver), host::isAbortDesired);
+        }
+
+        /**
+         * @return the listener that the module's compiler logs to
+         */
+        ErrorListener listener() {
+            return listener;
+        }
+
+        /**
+         * @return the worst severity delivered so far
+         */
+        Severity worst() {
+            return worst;
+        }
+
+        private void deliver(ErrorInfo err) {
+            if (err.getSeverity() == Severity.WARNING && warnings == SourceSet.Warnings.SUPPRESS) {
+                return;
+            }
+            worst = Severity.worstOf(worst, err.getSeverity());
+            host.log(err);
+        }
+    }
+
+    /**
+     * The command-line compiler's pipeline, over one group of loaded modules: each module's
+     * compiler logs to its own listener, and the group stops, as the command line does, at the
+     * end of the first stage after which a module of the group has an error, or a warning when
+     * warnings are errors, or its listener asks to stop.
+     */
+    private final class GroupCompiler
+            extends org.xvm.tool.Compiler {
+        private final List<Unit> group;
+
+        GroupCompiler(List<Unit> group) {
+            super(CompilerOptions.builder().build(), SILENT_CONSOLE, fanOut(group));
+            this.group = group;
+            strictLevel = switch (set.options().warnings()) {
+                case SUPPRESS -> Strictness.Suppressed;
+                case REPORT   -> Strictness.Normal;
+                case ERRORS   -> Strictness.Stickler;
+            };
+        }
+
+        /**
+         * Compile the group, and report a failure that its modules did not hear of to each of them.
+         *
+         * @return true if the group compiled
+         */
+        boolean compileGroup() {
+            try {
+                return process() == 0 && !isAbortDesired() && !hasSeriousErrors();
+            } catch (LauncherException e) {
+                // a stage that ended in errors already reported them, and a cancellation needs no
+                // report; what is left is a warning that strict mode made fatal, or a tool failure
+                if (!hasSeriousErrors() && group.stream().noneMatch(unit -> unit.member().errs().isAbortDesired())) {
+                    group.forEach(unit -> {
+                        if (worstOfGroup() == Severity.WARNING) {
+                            unit.errs().error(ERR_STRICT_WARNINGS, NOWHERE, unit.name());
+                        } else {
+                            unit.errs().error(ERR_INTERNAL, NOWHERE, e, "Compilation failed");
+                        }
+                    });
+                }
+            } catch (RuntimeException | AssertionError e) {
+                // as for a single module: an earlier error must not hide a compiler failure
+                group.forEach(unit -> unit.errs().error(ERR_INTERNAL, NOWHERE, e, "Compilation failed"));
+            }
+            return false;
+        }
+
+        @Override
+        protected int process() {
+            var repoLib = ensureLibraryRepo();
+            checkErrors("repository setup");
+
+            // a group that compiles a system module from source links it as it compiles it, as the
+            // command line does when it is among its targets
+            if (group.stream().map(Unit::name).noneMatch(name -> name.equals(ECSTASY_MODULE) || name.equals(TURTLE_MODULE))) {
+                prelinkSystemLibraries(repoLib);
+            }
+            checkErrors("system library linking");
+
+            for (var unit : group) {
+                try {
+                    repoLib.storeModule(unit.file().getModule());
+                } catch (IOException e) {
+                    unit.errs().error(ERR_INTERNAL, NOWHERE, e, "Storing the module " + unit.name() + " failed");
+                }
+            }
+            checkErrors("module storage");
+
+            return compile(group.stream().map(Unit::compiler).toList(), repoLib);
+        }
+
+        /**
+         * The build repository first, then what the groups before this one compiled to, then the
+         * set's input and the core repository: a module of the set comes before one of the same
+         * name in those.
+         */
+        @Override
+        protected ModuleRepository configureLibraryRepo(List<File> ignore) {
+            return new LinkedRepository(true, new BuildRepository(), outputs, set.input(), core);
+        }
+
+        @Override
+        public boolean isAbortDesired() {
+            return isBadEnoughToAbort(worstOfGroup())
+                    || group.stream().anyMatch(unit -> unit.errs().isAbortDesired());
+        }
+
+        @Override
+        public boolean hasSeriousErrors() {
+            return worstOfGroup().isAtLeast(Severity.ERROR);
+        }
+
+        /**
+         * @return the worst severity of the tool's own messages and the group's diagnostics
+         */
+        private Severity worstOfGroup() {
+            return group.stream()
+                    .map(unit -> unit.diagnostics().worst())
+                    .reduce(m_sevWorst, Severity::worstOf);
+        }
+    }
+
+    /**
+     * @return a listener for the tool's own diagnostics, which concern every module of the group
+     */
+    private static ErrorListener fanOut(Collection<Unit> group) {
+        return group.stream()
+                .map(Unit::errs)
+                .reduce(ErrorListener::tee)
+                .orElseThrow();
+    }
+}
