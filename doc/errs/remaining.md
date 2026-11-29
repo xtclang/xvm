@@ -194,6 +194,18 @@ the few worth revisiting are under [beyond the current scope](#beyond-the-curren
   `RunWorkerProcess.defaultCommand` and `RunWorkerIdentity`, which take only the bundled XDK), and
   telling a build tree's own XDK apart from the bundled one, which the import does not build.
   Deferred 2026-11-28 to xtclang/xvm#822, after the first LSP/DAP release: a working own-XDK mode, off by default, is on branch `lagergren/own-xdk-embedded` (pushed, no PR; 9 commits, about 1.9k lines and 1.4k lines of tests, reviewed, X366 green in both editors), not merged as its worker must speak the server's worker protocol, which no released XDK does, and language features stay on the bundled compiler. Two common pieces of it are taken on their own (`lagergren/lock-stop`): a bounded wait for the shared-directory lock, and a Stop that cancels a run's build.
+  Step taken 2026-11-29 (`lagergren/xdk-commit`): the model and the reason say which build each XDK
+  is, as every snapshot has been 0.4.4-SNAPSHOT for two years. `99b9481bcd`: the XTC plugin's `xdk`
+  entry has `commit` and `branch`, the `git.commit` and `git.status` lines of the build-info.properties
+  of the XDK's javatools.jar, read in the export's one pass over the jar, for people to read and out
+  of identity, which stays the module hashes and the javatools revision (master's PR #823, branch
+  `lagergren/xdk-model`: `25e8056e5d`, the cherry-picked `009a7901f2`, and `9d7bc16640`, this one).
+  `9d1c861888`: the server names both XDKs with the commit's first ten digits and the branch, as
+  "another build of XDK 0.4.4-SNAPSHOT (9ef548a066, lagergren/errs) than the bundled one
+  (c459577e98, master)", the bundled XDK's from the build-info.properties of its javatools
+  (`XdkLibraries.build`), a commit that is no hash, as "unknown", left out; X366's expectations in
+  both editors read the other XDK's from the installed javatools.jar (container 2026-11-29, both
+  passed: IntelliJ run-5130098937644669909, VS Code run-F222dD). Not taken: a dirty mark (`git.dirty`). It needs git wherever javatools is built, which can't be assumed, and a value source feeding `generateBuildInfo` discarded the configuration cache entry whenever the tree went dirty or clean. The master PR is xtclang/xvm#823 (`lagergren/xdk-model`), with Gene and Cam.
 - [x] Renames of an XDK library's symbols in such a workspace are still proven against the bundled
   library (`CompilerRenameFacts.kt:358`), so they treat the repository's `ecstasy` as the bundle.
   Done 2026-11-24: the rename facts prove a replaced library as sources (`XdkReplacedLibraryTest`),
