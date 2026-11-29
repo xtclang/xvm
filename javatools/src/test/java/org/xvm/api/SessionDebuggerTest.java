@@ -22,6 +22,8 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Timer;
+import java.util.TimerTask;
 
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
@@ -98,7 +100,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * other fibers waiting while the program is stopped, with their variables, fibers yielding to each
  * other while breakpoints are set and while one steps, steps into and out of another service's
  * calls, handles that last only until the program resumes, reads asked for as it resumes, a
- * reset that drops what the host asked for, closing a stopped run, and what the worker protocol's
+ * reset that drops what the host asked for, closing a stopped run, the host's calls into the
+ * runtime's own services, which the debugger leaves alone, and what the worker protocol's
  * {@link DebugCommands} hold of a run once they let go of it. The compiled XDK modules
  * come from the test resources, as for {@link EmbeddingSupportTest}.
  */
@@ -484,6 +487,31 @@ public class SessionDebuggerTest {
                     @Inject Console console;
                     console.print("spinning");
                     console.print("stepped");
+                }
+            }
+            """;
+
+    /**
+     * A module whose run() starts a Reader service that reads a line of console input on line 5,
+     * and returns; nothing calls unused(), whose console.print() is on line 16.
+     */
+    private static final String POLLS = """
+            module Polls {
+                service Reader {
+                    void read() {
+                        @Inject Console console;
+                        console.readLine();
+                    }
+                }
+
+                void run() {
+                    Reader reader = new Reader();
+                    reader.read^();
+                }
+
+                void unused() {
+                    @Inject Console console;
+                    console.print("unused");
                 }
             }
             """;
@@ -2988,6 +3016,53 @@ public class SessionDebuggerTest {
         Await.run(after::join);
         // the close is what waits on that clock, so it too has a limit, outside a try-with-resources
         Await.run(after::close);
+    }
+
+    @Test
+    public void theHostsCallsToTheRuntimesClockGoOnWhileTheProgramIsStoppedForGood() throws Exception {
+        Path  source  = compile("Polls", POLLS);
+        Stops stops   = new Stops();
+        var   session = debugger(stops);
+        session.addModule(input().loadModule("Polls"));
+        // a breakpoint that nothing reaches: the program's lines are checked all along
+        assertTrue(session.setBreakpoints(source.toString(), List.of(new Line(1, 16))).getFirst().verified());
+
+        // the runner sets each alarm of its own on the clock's Java timer, and this one counts them
+        Timer     timer     = xLocalClock.TIMER;
+        Semaphore scheduled = new Semaphore(0);
+        Timer     counting  = new Timer("ecstasy:LocalClock", true) {
+            @Override
+            public void schedule(TimerTask task, long delay) {
+                super.schedule(task, delay);
+                scheduled.release();
+            }
+        };
+        BlockingQueue<String> lines   = new LinkedBlockingQueue<>();
+        Semaphore             reading = new Semaphore(0);
+        xLocalClock.TIMER = counting;
+        try {
+            Control control = run("Polls", new StringWriter(), session, echo -> {
+                reading.release();
+                return typed(lines).readLine(echo);
+            });
+            // the reader waits for a line, so the runner polls the program's container, asking the clock
+            // for the time, until the container has nothing left to do
+            assertTrue(Await.tryAcquire(reading));
+
+            // a close stops the program for good first, and replaces the debugger after that: the polls
+            // in between are the host's, and go on, so that the runner ends the run once it is killed
+            session.terminate();
+            scheduled.drainPermits();
+            assertTrue(Await.tryAcquire(scheduled, 2, "two of the runner's polls once the program is stopped for good"));
+            Await.run(control::close);
+            assertFalse(control.running());
+        } finally {
+            // the clock's own timer back first, so that no alarm of another runtime meets a canceled one
+            xLocalClock.TIMER = timer;
+            counting.cancel();
+            // the reader's read, which the close left waiting on its own thread
+            lines.add("");
+        }
     }
 
     @Test

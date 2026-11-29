@@ -2011,8 +2011,9 @@ public final class SessionDebugger implements Debugger {
 
     /**
      * Leave the host's own code alone, such as the runner that calls the program: frames of the
-     * specified container are never stopped, held or ended, and the stacks, the exception's
-     * included, end where the host calls the program. Set before the program starts.
+     * specified container, and those of the runtime's own services that its code calls, such as
+     * the clock, are never stopped, held or ended, and the stacks, the exception's included, end
+     * where the host calls the program. Set before the program starts.
      *
      * @param container  the container of the host's own code
      */
@@ -2238,11 +2239,24 @@ public final class SessionDebugger implements Debugger {
     }
 
     /**
-     * @return true if the frame runs the host's own code, which this debugger leaves alone
+     * @return true if the frame runs the host's own code, which this debugger leaves alone: in the
+     *         host's container, or in a service of the runtime's own, such as its clock, for a call
+     *         that the host's code made
      */
     private boolean isHost(Frame frame) {
         Container host = hostContainer;
-        return host != null && frame.f_context.f_container == host;
+        if (host == null) {
+            return false;
+        }
+        // the native container's services run code for whoever calls them: for the host, when the
+        // fibers that called them, through such services, began in the host's container
+        for (Fiber fiber = frame.getFiber(); fiber != null; fiber = fiber.traceCaller()) {
+            Container container = fiber.getContext().getContainer();
+            if (!(container instanceof NativeContainer)) {
+                return container == host;
+            }
+        }
+        return false;
     }
 
     /**
