@@ -1336,10 +1336,27 @@ And, after that entry, a new entry:
   chord (the tour's action log has it) and the Language Servers window never opened, nothing in progress for a minute.
   Not a hide from the step before that had not taken (a wait for the window to be hidden still failed once in three,
   `216f7bd6f6`, not landed), not the IDE's age at the chord, not the Starter's screenshot heartbeat; the IDE log has
-  nothing at the chord. Twelve runs since, with a log of the keys, passed it (`run-tour-16779832607197269589` to
-  `run-tour-551983453023407263`), 2 failures in 17 runs of the section that day. Open: the check's failure now says what
-  the IDE got of the keys (`8c084d0e6d`, KeyLog: each key as the IDE's event queue takes it, the focus's moves and the
-  actions that ran), so the next failure shows whether the keys reached the IDE and whether the action ran.
+  nothing at the chord. Not reproduced since: twelve runs on 2026-11-27 with the key log (`0924ebc963`) and eleven on
+  2026-11-29, the section alone in the container on `670e4e8e14` (`run-tour-8572662735447674782`,
+  `run-tour-9880137358172854827`, `run-tour-18117948747771125322`, `run-tour-8994276367237332218`,
+  `run-tour-2098474808192004596`, `run-tour-2585745964179245765`, `run-tour-7027658035912610982`,
+  `run-tour-617416864994199210`, `run-tour-10486995413595781142`, `run-tour-6151407069218426610`,
+  `run-tour-6713174120320504520`), all passed it. The leading candidate is IntelliJ's own: IdeKeyEventDispatcher's
+  second-keystroke timeout (`actionSystem.secondKeystrokeTimeout`, 2000 ms) is a coroutine of GlobalScope on the
+  default dispatcher, which counts from when the IDE takes a chord's first key, whatever the EDT does: when the EDT, or
+  the whole JVM in a collection's pause, takes the second key 2 s or more after the first, the timeout has reset the
+  chord, and the second key goes to the editor as a typed "l", no action runs, and the IDE logs nothing. A throwaway
+  that held the EDT after the first key until the timeout had reset the chord, with a latch and the dispatcher's
+  `isWaitingForSecondKeyStroke` (`run-tour-12900933037271724458`), failed the check with the failures' message, the log
+  empty and nothing in progress for a minute; its key log has X taken at +69 ms, L at +2176 ms, and no action. Open:
+  whether the two failures were this. The next failure's key log says it: L taken 2 s or more after X, with no action,
+  is the timeout; L soon after X with no action is something else. Not fixed: if it is this, a second key pressed in
+  time is dropped because the IDE takes it late, which is IntelliJ's to fix, not the tour's to work around (raising the
+  registry value in the tour's IDE would be a raised timeout). Also found in that throwaway run: the probe's
+  `TourUi.heldDiagnostics`, which a failed diagnostics wait's message calls (there "the server comes back when its
+  process dies", after the stray "l"), fails with `NoSuchMethodError` on `org.eclipse.lsp4j.Diagnostic.getMessage()`:
+  it is compiled against lsp4j 1.0.0, not the lsp4j that LSP4IJ 0.30.1 brings; not fixed.
+  A register row for `doc/errs/errs-upstream-issues.md`, if the next failure's key log confirms the candidate, not filed yet: IntelliJ IdeKeyEventDispatcher drops a chord's second keystroke that was pressed in time when the EDT takes it 2 s or more after the first (`actionSystem.secondKeystrokeTimeout` runs on GlobalScope's default dispatcher, not on the keys' own times), and the key goes to the editor; seen forced in `run-tour-12900933037271724458`.
 - [x] Found 2026-11-26: a checkout's copied-back VS Code reports include every run the slot's work volume keeps,
   other checkouts' too, and since the shared queue from both slots; a script that took the newest copied run as its
   own took another agent's tour run (`run-y0hT9c` in wt-video). Fix: copy back only the runs this container made, as
@@ -1695,7 +1712,19 @@ And, after that entry, a new entry:
   - VS Code X26–X28 on the reviewed version: run-RYVtfc, all passed, and the guard fired once in X27, before the
     watcher's event of Bad.x came.
   - On the first version: run-fjrQSd. On the final tree: run-r48BIk, all passed; the watcher was in time and the guard did not fire.
-- [ ] Found 2026-11-28 on `lagergren/own-xdk-embedded` (code it doesn't touch): EmbeddedExecutionTest's soak ("repeated builds, runs, stops and debug sessions on one worker") failed once with "one worker served every run: 2": the worker reported "1 ended runs still tracked" after a debug session was terminated while console code ran, in round 1, so the next round got a new worker. It passed on rerun and in the whole suite. The worker's count of a terminated run's debugger is the suspect; see whether it shares a cause with the CI close hang of 2026-11-23 (`SessionDebuggerTest`, R5–R13's one open item).
+- [x] Found 2026-11-28 on `lagergren/own-xdk-embedded` (code it doesn't touch): EmbeddedExecutionTest's soak
+  ("repeated builds, runs, stops and debug sessions on one worker") failed once with "one worker served every run: 2":
+  the worker reported "1 ended runs still tracked" after a debug session was terminated while console code ran, in
+  round 1, so the next round got a new worker. Cause: the worker counts what a run kept as soon as the run's close
+  returns, and `DebugCommands.held()` counted a `RunCode` until its answer completed; the close ends the code, and the
+  debugger answers ended code with `completeAsync` on the common pool, which nothing orders before the count. Fixed
+  (`2f81845c26`): `DebugCommands` holds code by its run and request, and `remove(id)`, as the run ends, lets go of the
+  run's code with its debugger, whether or not its answer has come; a late answer removes only its own entry. The new
+  `SessionDebuggerTest.theWorkersCommandsHoldNothingOfARunTheyLetGoOfAlsoCodeWhoseAnswerIsStillToCome` forces the
+  order (code that runs until the close, so its answer comes after the commands let go of the run): without the fix
+  `held()` is 1, with it 0. The soak, 20 runs with the fix, partly with every core busy: all passed; it was not run
+  without the fix, and its failure was not reproduced. It does not share a cause with the CI close hang of 2026-11-23
+  (above).
 
 ### Playbook cases for formatting from .editorconfig and a folder on another XDK (X361–X366)
 
@@ -1854,8 +1883,16 @@ BuildModePageTest), `--rerun-tasks`: 23 tests, 0 skipped, 0 failures; verifyPlug
 - [ ] X366's other XDK is still this tree's XDK with one entry more in its `javatools.jar`, not a second XDK version
   built for the case; both editors make it from xdk:installDist, so the bundled half holds where this checkout's
   installDist is of its current sources.
-- [ ] XtcFormattingService's line separator has no unit test; X364 covers Reformat Code's asynchronous path in the
-  container, and the synchronous path (format on save, headless formatting) has no case of its own.
+- [x] XtcFormattingService's line separator has no unit test; X364 covers Reformat Code's asynchronous path in the
+  container, and the synchronous path (format on save, headless formatting) has no case of its own. Done
+  (`41956274f7`): `XtcFormattingServiceTest`, a light test whose headless IDE formats synchronously, with the stub as
+  the Ecstasy server, which gains document and range formatting and `xtc/endOfLine`: a format that changes the text
+  gives the file the `.editorconfig`'s CRLF, which the save writes; a format on save that changes nothing gives a
+  document with changes CRLF, which the save writes with them; a format that changes nothing of a saved file leaves its
+  LF. An explicit format saves its document first (`AsyncDocumentFormattingService.prepareForFormatting`), so the
+  format-on-save case holds saves off with a `FileDocumentSynchronizationVetoer` while its format runs, as the save in
+  progress does; the test does not run IntelliJ's Actions on Save itself. Each case fails on a throwaway copy of the
+  service without the behavior it checks.
 - [ ] X303 still makes its project with the New Project wizard's creator, not through the wizard's pages (partial).
 - [ ] TourUi.kt, the tour's probe, changed in `77172bbfec` (work, activity, busy and serverState over every open
   project): a tour change to the same functions would meet it in a merge.
@@ -2066,23 +2103,27 @@ three commits are separate [integration bursts](errs-integration-plan.md#r6r7-in
   handler that carries the session over the language server connection (`69c2ff2f8`; X304 in
   IntelliJ `run-6846671860304618586`). LSP4IJ's DAP API is experimental, which Plugin Verifier reports
   without failing the build.
-- [ ] Closing a run hung once in CI after a stop that held a spinning service (2026-11-23, #693 at
+- [x] Closing a run hung once in CI after a stop that held a spinning service (2026-11-23, #693 at
   `89870a4272`, run 45245467896): `SessionDebuggerTest`'s
   `anotherServicesWaitingFiberHasItsVariablesAndStandsStillAndAStepEndsInTheSteppedFiber` failed at
-  `Await.run(control::close)`, after a step over and `resume()`, with the spinner meant to spin on. The
-  whole javatools test task took 3 minutes, so the watchdog did not find a livelock, which would have
-  taken 10 minutes: it found a deadlock, or a minute in which nothing used CPU, so the spinner no longer
-  spun while the close waited. The stop's wait (`waitWhile`) and `release()` both run under the
-  debugger's monitor and check `halt` again, so it is not a lost wakeup there. Not reproduced: alone 10
-  times, with every core busy 20 times, and the javatools suite with the language server's in parallel,
-  as CI runs them, 3 times, all passed. The CI run kept no javatools results, as its diagnostics step
-  copies none (nor on master), so the watchdog's verdict and thread dumps were lost. Since 2026-11-23
-  CI keeps them (`a2e343cdc7`, on master as #800): the watchdog's failure message, in the test's JUnit
-  XML, holds every thread's dump, so the next failure shows where the close waits. Not seen again by
-  2026-11-25: #693's runs since have passed or were cancelled, and run 45409340006 (2026-11-24) failed
-  on another test, the runner's frame in an exception's stack, fixed (recorded below). To do:
-  read the dumps the next time it fails. Its other failure (2026-10-28, `errs-integration-plan.md`) was
-  a different line, a stop before `count` existed.
+  `Await.run(control::close)`, after a step over and `resume()`, the watchdog finding a minute in which nothing used
+  CPU. Reproduced 2026-11-29 on a throwaway copy of `670e4e8e14`: the test's steps repeated in one JVM, with the
+  runtime's pool at four threads, CI's, and every core busy, hung in the round between 150 and 199: the close waited for
+  the run's completion (`InterpreterControl.close:281`), the runner's Task waited in `start()` for it, and the runtime
+  had printed "Service terminated: LocalClock" at `LocalClock.now.get()`, called from the runner's `endWhenIdle`
+  (`runner.x:317`). Cause: a close stops the program for good (`SessionDebugger.terminate()`) before it replaces the
+  debugger; while the spinner keeps the program's container busy after `run()` has returned, the runner polls it every
+  10 ms, asking the runtime's clock for the time, and the clock is a service of the native container, whose code
+  (`_native`'s `LocalClock.x`) has lines. The debugger took every frame outside the runner's container for the
+  program's, so a poll between the terminate and the replacement had its clock call ended, `endWhenIdle` threw before
+  it ended the task or polled again, and the close waited for good. Fixed (`c1f4eb58a8`): a frame of a native
+  container's service is the host's, which the debugger leaves alone, when the fibers that called it began in the
+  host's container; a program's own calls into those services stay the program's. The new
+  `theHostsCallsToTheRuntimesClockGoOnWhileTheProgramIsStoppedForGood` holds that window open (it terminates the
+  debugger as a close does first, and counts the runner's alarms on the clock's timer): without the fix it hangs with
+  the same exception, with it it passes. The throwaway repeat with the fix: 600 rounds passed; the CI test alone, 50
+  runs, all passed. That the CI hang was this one is inferred from the reproduction, as the CI run kept no dumps. Not
+  the cause of the soak's "one worker served every run: 2" (2026-11-28), which has its own (`2f81845c26`, below).
 
 ### R9–R13: debugger features beyond R7
 
