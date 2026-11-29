@@ -36,13 +36,10 @@ internal fun hookedSet(
         support.compileModuleSet(
             set,
             object : ModuleSet.Listener {
-                override fun plan(member: ModuleSet.Member): ModuleSet.Plan =
-                    listener.plan(member).also { if (it is ModuleSet.Plan.Compile) beforeCompile(member) }
+                override fun plan(turn: ModuleSet.Turn): ModuleSet.Plan =
+                    listener.plan(turn).also { if (it is ModuleSet.Plan.Compile) beforeCompile(turn.member()) }
 
-                override fun finished(
-                    outcome: ModuleSetBuild.Outcome,
-                    compilation: EmbeddingSupport.Compilation?,
-                ) = listener.finished(outcome, compilation)
+                override fun finished(done: ModuleSet.Done) = listener.finished(done)
             },
         )
     }

@@ -9,7 +9,9 @@ import java.time.Instant;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 
 import java.util.function.Supplier;
 
@@ -271,6 +273,48 @@ public record ModuleSet(List<Member> members, @Nullable ModuleRepository input, 
     }
 
     /**
+     * What the host is told of a module whose turn has come, to plan what to do with it.
+     *
+     * <p>The name of this context is open.
+     *
+     * @param member   the module
+     * @param name     its name, as its source declares it
+     * @param imports  the modules of the set that it needs and whose groups came before its own,
+     *                 by name, in name order, each with its outcome: those it imports, and the
+     *                 system modules of the set, which every module links. So a host can tell,
+     *                 before it reuses the module, whether one of them compiled again
+     */
+    public record Turn(Member member, String name, Map<String, ModuleSetBuild.Outcome> imports) {
+        public Turn {
+            requireNonNull(member, "member");
+            requireNonNull(name, "name");
+            imports = Collections.unmodifiableSortedMap(new TreeMap<>(imports));
+        }
+    }
+
+    /**
+     * What the host is told of a module once its group is done.
+     *
+     * <p>The name of this context is open.
+     *
+     * @param outcome      the module's outcome
+     * @param compilation  everything the attempt to load and compile it produced, as
+     *                     {@link EmbeddingSupport#compileModule(ModuleInfo, ModuleRepository, ErrorListener)}
+     *                     answers it, or null when it was reused, skipped or cancelled before its
+     *                     group compiled
+     * @param errs         the listener that the module's compile logged to, which a host's later
+     *                     phase of the same compilation, such as an analysis of its structures,
+     *                     logs to as well: it delivers to the member's listener what the warnings
+     *                     option lets through, and answers for what the compile delivered too
+     */
+    public record Done(ModuleSetBuild.Outcome outcome, @Nullable Compilation compilation, ErrorListener errs) {
+        public Done {
+            requireNonNull(outcome, "outcome");
+            requireNonNull(errs, "errs");
+        }
+    }
+
+    /**
      * What a host hears of a set's compilation as it goes, on the thread that compiles it.
      *
      * <p>Modules are taken group by group, in build order. Before a group compiles, {@link #plan}
@@ -285,39 +329,34 @@ public record ModuleSet(List<Member> members, @Nullable ModuleRepository input, 
          */
         Listener COMPILE_ALL = new Listener() {
             @Override
-            public Plan plan(Member member) {
+            public Plan plan(Turn turn) {
                 return Plan.COMPILE;
             }
 
             @Override
-            public void finished(ModuleSetBuild.Outcome outcome, Compilation compilation) {}
+            public void finished(Done done) {}
         };
 
         /**
          * Decide what to do with a module whose turn has come. It is asked only of a module whose
          * sources loaded and whose dependencies in the set compiled or were reused.
          *
-         * @param member  the module
+         * @param turn  the module, its name, and the outcomes of the modules of the set it needs
          *
          * @return what to do with it; never null
          */
-        Plan plan(Member member);
+        Plan plan(Turn turn);
 
         /**
-         * Hear a module's outcome, as soon as its group is done.
+         * Hear a module's outcome, as soon as its group is done. Once this returns, the call holds
+         * nothing of the module's sources or of its compilation, the ModuleInfo it was given
+         * included: only the module it compiled to, read back, which the groups after it link
+         * against, and its bytes, for {@link ModuleSetBuild#write}. What the host keeps, such as
+         * the compilation, with its source trees and the structures they link to, is the host's to
+         * keep.
          *
-         * @param outcome      the module's outcome
-         * @param compilation  everything the attempt to load and compile it produced, as
-         *                     {@link EmbeddingSupport#compileModule(ModuleInfo, ModuleRepository, ErrorListener)}
-         *                     answers it, or null when it was reused, skipped or cancelled before
-         *                     its group compiled. Once this returns, the call holds nothing of the
-         *                     module's sources or of this compilation, the ModuleInfo it was given
-         *                     included: only the module it compiled to, read back, which the groups
-         *                     after it link against, and its bytes, for
-         *                     {@link ModuleSetBuild#write}. What the host keeps of it, such as the
-         *                     compilation, with its source trees and the structures they link to,
-         *                     is the host's to keep
+         * @param done  the module's outcome, its compilation, and the listener its compile used
          */
-        void finished(ModuleSetBuild.Outcome outcome, @Nullable Compilation compilation);
+        void finished(Done done);
     }
 }

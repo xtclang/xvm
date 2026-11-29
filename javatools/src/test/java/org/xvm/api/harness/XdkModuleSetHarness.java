@@ -25,7 +25,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
 import org.xvm.api.EmbeddingSupport;
-import org.xvm.api.EmbeddingSupport.Compilation;
 import org.xvm.api.ModuleSet;
 import org.xvm.api.ModuleSet.Member;
 import org.xvm.api.ModuleSet.Plan;
@@ -267,7 +266,7 @@ public final class XdkModuleSetHarness {
         }
 
         @Override
-        public Plan plan(Member member) {
+        public Plan plan(ModuleSet.Turn turn) {
             if (++plans == modules) {
                 lastPlan.run();
             }
@@ -275,8 +274,9 @@ public final class XdkModuleSetHarness {
         }
 
         @Override
-        public void finished(Outcome outcome, Compilation compilation) {
-            long now = System.nanoTime();
+        public void finished(ModuleSet.Done done) {
+            var  outcome = done.outcome();
+            long now     = System.nanoTime();
             if (outcome.group().getFirst().equals(outcome.name())) {
                 millis.put(outcome.group().size() == 1 ? outcome.name() : String.join("+", outcome.group()),
                         (now - last) / 1_000_000);

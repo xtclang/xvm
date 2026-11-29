@@ -23,7 +23,6 @@ import java.time.Instant;
 
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -121,11 +120,6 @@ class ModuleSetTest {
      * The number of the next module's source directory.
      */
     private int sources;
-
-    /**
-     * The name of each member that {@link #member} made.
-     */
-    private final Map<Member, String> named = new IdentityHashMap<>();
 
     @BeforeEach
     void configure() throws URISyntaxException {
@@ -500,16 +494,68 @@ class ModuleSetTest {
     }
 
     @Test
+    void aModulesTurnNamesItAndTheOutcomesOfTheModulesItNeedsFromTheGroupsBeforeIt() throws IOException {
+        var turns = new ArrayList<ModuleSet.Turn>();
+        var build = support.compileModuleSet(new ModuleSet(List.of(
+                member("Importer", IMPORTER, new HashMap<>()), member("Library", LIBRARY, new HashMap<>()))),
+                new ModuleSet.Listener() {
+                    @Override
+                    public Plan plan(ModuleSet.Turn turn) {
+                        turns.add(turn);
+                        return Plan.COMPILE;
+                    }
+
+                    @Override
+                    public void finished(ModuleSet.Done done) {}
+                });
+
+        assertTrue(build.succeeded());
+        assertEquals(List.of("Library", "Importer"), turns.stream().map(ModuleSet.Turn::name).toList());
+        assertEquals(Map.of(), turns.getFirst().imports());
+        var importer = turns.getLast().imports();
+        assertEquals(Set.of("Library"), importer.keySet());
+        assertSame(build.outcome("Library").orElseThrow(), importer.get("Library"));
+    }
+
+    @Test
+    void theListenerThatAModulesCompileUsedIsTheOneTheHostHearsItsLaterPhaseThrough() throws IOException {
+        var heard = new ErrorList(25);
+        var dones = new ArrayList<ModuleSet.Done>();
+        var source = "module Library { Boolean warned(Int n) = n.is(Int); Int broken() = missing(); }\n";
+        support.compileModuleSet(new ModuleSet(List.of(member("Library", source, heard)),
+                null, ModuleSet.Options.DEFAULT.withWarnings(ModuleSet.Warnings.SUPPRESS)), new ModuleSet.Listener() {
+                    @Override
+                    public Plan plan(ModuleSet.Turn turn) {
+                        return Plan.COMPILE;
+                    }
+
+                    @Override
+                    public void finished(ModuleSet.Done done) {
+                        dones.add(done);
+                    }
+                });
+
+        var errs = dones.getFirst().errs();
+        // it answers for what the compile delivered, and drops warnings as the options say
+        assertTrue(errs.hasSeriousErrors());
+        int before = heard.getErrors().size();
+        errs.warn(EmbeddingSupport.ERR_INTERNAL, ErrorListener.NOWHERE, null, "a later phase's warning");
+        assertEquals(before, heard.getErrors().size());
+        errs.error(EmbeddingSupport.ERR_INTERNAL, ErrorListener.NOWHERE, null, "a later phase's error");
+        assertEquals(before + 1, heard.getErrors().size());
+    }
+
+    @Test
     void aNullPlanIsRefused() throws IOException {
         var set = new ModuleSet(List.of(member("Library", LIBRARY, new HashMap<>())));
         assertThrows(NullPointerException.class, () -> support.compileModuleSet(set, new ModuleSet.Listener() {
             @Override
-            public Plan plan(Member member) {
+            public Plan plan(ModuleSet.Turn turn) {
                 return null;
             }
 
             @Override
-            public void finished(Outcome outcome, Compilation compilation) {}
+            public void finished(ModuleSet.Done done) {}
         }));
     }
 
@@ -659,13 +705,13 @@ class ModuleSetTest {
         support.compileModuleSet(new ModuleSet(List.of(member("Library", LIBRARY.replace("\"positive\"", "missing()"), errs))),
                 new ModuleSet.Listener() {
                     @Override
-                    public Plan plan(Member member) {
+                    public Plan plan(ModuleSet.Turn turn) {
                         return Plan.COMPILE;
                     }
 
                     @Override
-                    public void finished(Outcome outcome, Compilation compilation) {
-                        compilations.put(outcome.name(), compilation);
+                    public void finished(ModuleSet.Done done) {
+                        compilations.put(done.outcome().name(), done.compilation());
                     }
                 });
         var compilation = compilations.get("Library");
@@ -709,14 +755,11 @@ class ModuleSetTest {
     }
 
     /**
-     * A module in a directory of its own, whose supplier makes a new ModuleInfo of it each time,
-     * and which {@link #listener} knows by its name without asking for its sources.
+     * A module in a directory of its own, whose supplier makes a new ModuleInfo of it each time.
      */
     private Member member(String name, String source, ErrorListener errs) throws IOException {
-        var file   = write(name, source);
-        var member = new Member(() -> new ModuleInfo(file, false), errs);
-        named.put(member, name);
-        return member;
+        var file = write(name, source);
+        return new Member(() -> new ModuleInfo(file, false), errs);
     }
 
     private File write(String name, String source) throws IOException {
@@ -742,15 +785,15 @@ class ModuleSetTest {
     private ModuleSet.Listener listener(Map<String, Plan> plans, List<String> heard) {
         return new ModuleSet.Listener() {
             @Override
-            public Plan plan(Member member) {
-                var name = named.get(member);
-                heard.add("plan " + name);
-                return plans.getOrDefault(name, Plan.COMPILE);
+            public Plan plan(ModuleSet.Turn turn) {
+                heard.add("plan " + turn.name());
+                return plans.getOrDefault(turn.name(), Plan.COMPILE);
             }
 
             @Override
-            public void finished(Outcome outcome, Compilation compilation) {
-                heard.add("finished " + outcome.name() + " " + outcome.status() + (compilation == null ? " without" : " with"));
+            public void finished(ModuleSet.Done done) {
+                var outcome = done.outcome();
+                heard.add("finished " + outcome.name() + " " + outcome.status() + (done.compilation() == null ? " without" : " with"));
             }
         };
     }

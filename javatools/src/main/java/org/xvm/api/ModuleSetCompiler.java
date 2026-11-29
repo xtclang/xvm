@@ -108,6 +108,12 @@ final class ModuleSetCompiler {
     private final Map<String, Set<String>> causes = new HashMap<>();
 
     /**
+     * The outcome of each module, by known name, whose group is done; of two of one name, the one
+     * with a module, if either has one.
+     */
+    private final Map<String, Outcome> outcomesByName = new HashMap<>();
+
+    /**
      * @param core      the core repository of the EmbeddingSupport
      * @param set       the modules to compile
      * @param listener  what the host hears and decides as the compilation goes
@@ -212,6 +218,7 @@ final class ModuleSetCompiler {
                 var known = result.unit().known();
                 if (known != null) {
                     statuses.merge(known, outcome.status(), (was, now) -> was.hasModule() ? was : now);
+                    outcomesByName.merge(known, outcome, (was, now) -> was.status().hasModule() ? was : now);
                     if (!outcome.status().hasModule()) {
                         causes.put(known, outcome.failedDependencies().isEmpty()
                                 ? Set.of(known)
@@ -224,7 +231,10 @@ final class ModuleSetCompiler {
             });
             // the host hears each module only once the whole group is done, so that what it hears
             // of a module never changes after it heard it
-            done.forEach(result -> listener.finished(result.outcome(), result.compilation()));
+            done.forEach(result -> listener.finished(
+                    new ModuleSet.Done(result.outcome(), result.compilation(), result.unit().errs())));
+            // a host that logs to a module's listener after its turn hears what its listener throws
+            group.forEach(unit -> unit.diagnostics().end());
             throwWhatListenersThrew(group);
         }
         return new ModuleSetBuild(outcomes, compiled, set.options().qualifiedNames());
@@ -594,7 +604,8 @@ final class ModuleSetCompiler {
         }
 
         var plans = group.stream()
-                .map(unit -> requireNonNull(listener.plan(unit.member()), () -> "The host's plan for " + unit.name() + " is null"))
+                .map(unit -> requireNonNull(listener.plan(new ModuleSet.Turn(unit.member(), unit.name(), needed(unit, names))),
+                        () -> "The host's plan for " + unit.name() + " is null"))
                 .toList();
         if (plans.stream().anyMatch(plan -> plan instanceof Plan.Skip)) {
             var skippedByHost = IntStream.range(0, group.size())
@@ -609,6 +620,18 @@ final class ModuleSetCompiler {
             return reused(group, names, plans);
         }
         return compiled(group, names);
+    }
+
+    /**
+     * @return the modules of the set that a module needs and whose groups came before its own,
+     *         with their outcomes
+     */
+    private Map<String, Outcome> needed(Unit unit, List<String> group) {
+        var needed = new HashMap<String, Outcome>();
+        needs(unit).stream()
+                .filter(name -> !group.contains(name) && outcomesByName.containsKey(name))
+                .forEach(name -> needed.put(name, outcomesByName.get(name)));
+        return needed;
     }
 
     /**
@@ -827,6 +850,12 @@ final class ModuleSetCompiler {
          */
         private volatile @Nullable Throwable thrown;
 
+        /**
+         * True once the module's turn is over: what the host listener throws then, as the host's
+         * own later phase logs to it, is the host's.
+         */
+        private volatile boolean ended;
+
         Diagnostics(ErrorListener host, ModuleSet.Warnings warnings) {
             this.host     = host;
             this.warnings = warnings;
@@ -854,11 +883,22 @@ final class ModuleSetCompiler {
             return worst;
         }
 
+        /**
+         * End the module's turn.
+         */
+        void end() {
+            ended = true;
+        }
+
         private void deliver(ErrorInfo err) {
             if (err.getSeverity() == Severity.WARNING && warnings == ModuleSet.Warnings.SUPPRESS || thrown != null) {
                 return;
             }
             worst = Severity.worstOf(worst, err.getSeverity());
+            if (ended) {
+                host.log(err);
+                return;
+            }
             try {
                 host.log(err);
             } catch (RuntimeException | AssertionError e) {

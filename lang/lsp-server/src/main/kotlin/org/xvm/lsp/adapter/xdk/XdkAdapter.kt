@@ -2305,13 +2305,13 @@ class XdkAdapter
                     request.scope,
                     ModuleSet(members, binaries.repository, ModuleSet.Options.DEFAULT),
                     object : ModuleSet.Listener {
-                        override fun plan(member: ModuleSet.Member): ModuleSet.Plan {
+                        override fun plan(turn: ModuleSet.Turn): ModuleSet.Plan {
                             if (isStale(request)) throw CancellationException()
-                            val turn = turns.getValue(member)
-                            val step = closureStep(request, turn.module, Result.success(turn.sources), artifacts, reusable)
-                            turn.step = step
-                            turn.started = System.nanoTime()
-                            turn.heapBefore = heapInUse()
+                            val state = turns.getValue(turn.member())
+                            val step = closureStep(request, state.module, Result.success(state.sources), artifacts, reusable)
+                            state.step = step
+                            state.started = System.nanoTime()
+                            state.heapBefore = heapInUse()
                             return when {
                                 step.missing.isNotEmpty() -> ModuleSet.Plan.SKIP
 
@@ -2323,15 +2323,12 @@ class XdkAdapter
                             }
                         }
 
-                        override fun finished(
-                            outcome: ModuleSetBuild.Outcome,
-                            compilation: EmbeddingSupport.Compilation?,
-                        ) {
-                            val turn = turns.getValue(outcome.member())
+                        override fun finished(done: ModuleSet.Done) {
+                            val state = turns.getValue(done.outcome().member())
                             // a module that the embedding skipped for a failed dependency was never planned
-                            val step = turn.step ?: closureStep(request, turn.module, Result.success(turn.sources), artifacts, reusable)
-                            val analysis = builtAnalysis(request, turn, step, outcome, compilation)
-                            finish(step, analysis, outcome.status() == ModuleSetBuild.Status.REUSED)
+                            val step = state.step ?: closureStep(request, state.module, Result.success(state.sources), artifacts, reusable)
+                            val analysis = builtAnalysis(request, state, step, done)
+                            finish(step, analysis, done.outcome().status() == ModuleSetBuild.Status.REUSED)
                         }
                     },
                 )
@@ -2363,9 +2360,10 @@ class XdkAdapter
             request: Request,
             turn: BuildTurn,
             step: ClosureStep,
-            outcome: ModuleSetBuild.Outcome,
-            compilation: EmbeddingSupport.Compilation?,
+            done: ModuleSet.Done,
         ): ModuleAnalysis {
+            val outcome = done.outcome()
+            val compilation = done.compilation()
             val closure = request.project.buildOrder(turn.module.uri).mapTo(hashSetOf()) { it.name }
             val outside = { name: String -> name in request.project.modules && name !in closure }
             return when (outcome.status()) {
@@ -2387,7 +2385,8 @@ class XdkAdapter
                             turn.sources,
                             step.inputs,
                             turn.module.name,
-                            Compiled(built, turn.heard, outcome.member().errs(), step.inputs.open(), turn.started, turn.heapBefore),
+                            // the listener the compile logged to, which the semantic views' phase logs to as well
+                            Compiled(built, turn.heard, done.errs(), step.inputs.open(), turn.started, turn.heapBefore),
                         )
                     }
                 }

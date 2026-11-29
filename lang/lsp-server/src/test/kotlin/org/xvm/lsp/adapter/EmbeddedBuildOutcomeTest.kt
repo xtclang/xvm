@@ -96,27 +96,30 @@ class EmbeddedBuildOutcomeTest {
                 support.compileModuleSet(
                     set,
                     object : ModuleSet.Listener {
-                        override fun plan(member: ModuleSet.Member): ModuleSet.Plan = listener.plan(member)
+                        override fun plan(turn: ModuleSet.Turn): ModuleSet.Plan = listener.plan(turn)
 
-                        override fun finished(
-                            outcome: ModuleSetBuild.Outcome,
-                            compilation: EmbeddingSupport.Compilation?,
-                        ) = if (skipUser.get() && outcome.name() == "User") {
+                        override fun finished(done: ModuleSet.Done) {
+                            val outcome = done.outcome()
                             listener.finished(
-                                ModuleSetBuild.Outcome(
-                                    outcome.member(),
-                                    outcome.name(),
-                                    outcome.source(),
-                                    outcome.sourceFile(),
-                                    ModuleSetBuild.Status.SKIPPED,
-                                    null,
-                                    outcome.group(),
-                                    setOf("Library"),
-                                ),
-                                null,
+                                if (skipUser.get() && outcome.name() == "User") {
+                                    ModuleSet.Done(
+                                        ModuleSetBuild.Outcome(
+                                            outcome.member(),
+                                            outcome.name(),
+                                            outcome.source(),
+                                            outcome.sourceFile(),
+                                            ModuleSetBuild.Status.SKIPPED,
+                                            null,
+                                            outcome.group(),
+                                            setOf("Library"),
+                                        ),
+                                        null,
+                                        done.errs(),
+                                    )
+                                } else {
+                                    done
+                                },
                             )
-                        } else {
-                            listener.finished(outcome, compilation)
                         }
                     },
                 )

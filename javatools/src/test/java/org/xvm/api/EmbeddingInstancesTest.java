@@ -369,7 +369,7 @@ class EmbeddingInstancesTest {
     private static ModuleSet.Listener planning(Watchdog.Action action) {
         return new ModuleSet.Listener() {
             @Override
-            public ModuleSet.Plan plan(ModuleSet.Member member) {
+            public ModuleSet.Plan plan(ModuleSet.Turn turn) {
                 try {
                     action.run();
                 } catch (Throwable e) {
@@ -379,7 +379,7 @@ class EmbeddingInstancesTest {
             }
 
             @Override
-            public void finished(ModuleSetBuild.Outcome outcome, EmbeddingSupport.Compilation compilation) {}
+            public void finished(ModuleSet.Done done) {}
         };
     }
 
