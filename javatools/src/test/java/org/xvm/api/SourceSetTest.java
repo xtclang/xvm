@@ -40,6 +40,8 @@ import org.xvm.asm.ErrorListener;
 import org.xvm.asm.FileStructure;
 import org.xvm.asm.Version;
 
+import org.xvm.compiler.Compiler;
+
 import org.xvm.tool.ModuleInfo;
 
 import org.xvm.util.Severity;
@@ -65,6 +67,32 @@ class SourceSetTest {
                 String run() = library.describe(1);
             }
             """;
+
+    private static final String PING = """
+            module Ping {
+                package pong import Pong;
+
+                Int ping(Int n) = n <= 0 ? 0 : pong.pong(n - 1);
+            }
+            """;
+
+    private static final String PONG = """
+            module Pong {
+                package ping import Ping;
+
+                Int pong(Int n) = n <= 0 ? 1 : ping.ping(n - 1);
+            }
+            """;
+
+    /**
+     * A method that compiles with a warning, which a module's last brace takes.
+     */
+    private static final String WARNED = "Boolean warned(Int n) = n.is(Int);\n}";
+
+    /**
+     * A method that does not compile, which a module's last brace takes.
+     */
+    private static final String BROKEN = "Int broken() = missing();\n}";
 
     @TempDir
     Path work;
@@ -101,21 +129,7 @@ class SourceSetTest {
     void modulesThatImportEachOtherCompileTogether() throws IOException {
         var errs  = new HashMap<String, ErrorList>();
         var build = support.compileSourceSet(new SourceSet(List.of(
-                member("Ping", """
-                        module Ping {
-                            package pong import Pong;
-
-                            Int ping(Int n) = n <= 0 ? 0 : pong.pong(n - 1);
-                        }
-                        """, errs),
-                member("Pong", """
-                        module Pong {
-                            package ping import Ping;
-
-                            Int pong(Int n) = n <= 0 ? 1 : ping.ping(n - 1);
-                        }
-                        """, errs),
-                member("Library", LIBRARY, errs))));
+                member("Ping", PING, errs), member("Pong", PONG, errs), member("Library", LIBRARY, errs))));
 
         assertTrue(build.succeeded(), errs::toString);
         assertEquals(List.of("Ping", "Pong", "Library"), names(build));
@@ -144,6 +158,63 @@ class SourceSetTest {
                 () -> assertEquals(List.of(EmbeddingSupport.ERR_DEPENDENCY_FAILED), codes(errs.get("Importer"))),
                 () -> assertEquals(Status.COMPILED, other.status()),
                 () -> assertEquals(List.of(), codes(errs.get("Other"))));
+    }
+
+    @Test
+    void aModuleThatFailsKeepsTheModulesItCompilesWithFromCompilingAndEachHearsWhy() throws IOException {
+        var errs  = new HashMap<String, ErrorList>();
+        var build = support.compileSourceSet(new SourceSet(List.of(
+                member("Ping", withLast(PING, BROKEN), errs), member("Pong", PONG, errs))));
+
+        var ping = build.outcome("Ping").orElseThrow();
+        var pong = build.outcome("Pong").orElseThrow();
+        assertAll(
+                () -> assertEquals(Status.FAILED, ping.status()),
+                () -> assertTrue(errs.get("Ping").hasSeriousErrors(), errs::toString),
+                () -> assertFalse(errs.get("Ping").hasError(EmbeddingSupport.ERR_INTERNAL), errs::toString),
+                () -> assertEquals(Status.SKIPPED, pong.status()),
+                () -> assertEquals(Set.of("Ping"), pong.failedDependencies()),
+                () -> assertEquals(List.of(EmbeddingSupport.ERR_DEPENDENCY_FAILED), codes(errs.get("Pong"))));
+    }
+
+    @Test
+    void aFailureToGenerateCodeReachesEveryModuleOfTheGroupWithItsCause() throws IOException {
+        var errs  = new HashMap<String, ErrorList>();
+        var set   = new SourceSet(List.of(member("Ping", PING, errs), member("Pong", PONG, errs)));
+        var build = new SourceSetCompiler(support.getConfiguredRepository(), set, SourceSet.Listener.COMPILE_ALL,
+                (module, listener, bindings) -> new Compiler(module, listener, bindings) {
+                    @Override
+                    public boolean generateCode(boolean lastAttempt) {
+                        throw new IllegalStateException("injected into " + module.getName());
+                    }
+                }).compile();
+
+        for (var name : List.of("Ping", "Pong")) {
+            assertEquals(Status.FAILED, build.outcome(name).orElseThrow().status(), name);
+            var internal = errs.get(name).getErrors().stream()
+                    .filter(err -> err.getCode().equals(EmbeddingSupport.ERR_INTERNAL))
+                    .toList();
+            assertFalse(internal.isEmpty(), () -> name + ": " + errs.get(name));
+            assertTrue(internal.stream().allMatch(err -> err.getMessage().contains("injected into")),
+                    () -> name + ": " + internal);
+        }
+    }
+
+    @Test
+    void inStrictModeTheModuleWithTheWarningHearsSoAndTheModulesItCompilesWithHearWhichFailed() throws IOException {
+        var errs  = new HashMap<String, ErrorList>();
+        var build = support.compileSourceSet(new SourceSet(
+                List.of(member("Ping", PING, errs), member("Pong", withLast(PONG, WARNED), errs)),
+                null, SourceSet.Options.DEFAULT.withWarnings(SourceSet.Warnings.ERRORS)));
+
+        assertAll(
+                () -> assertEquals(Status.FAILED, build.outcome("Pong").orElseThrow().status()),
+                () -> assertTrue(errs.get("Pong").hasError(EmbeddingSupport.ERR_STRICT_WARNINGS), errs::toString),
+                () -> assertEquals(Status.SKIPPED, build.outcome("Ping").orElseThrow().status()),
+                () -> assertEquals(Set.of("Pong"), build.outcome("Ping").orElseThrow().failedDependencies()),
+                () -> assertEquals(List.of(EmbeddingSupport.ERR_DEPENDENCY_FAILED), codes(errs.get("Ping"))),
+                () -> assertFalse(errs.values().stream().anyMatch(list -> list.hasError(EmbeddingSupport.ERR_INTERNAL)),
+                        errs::toString));
     }
 
     @Test
@@ -308,6 +379,13 @@ class SourceSetTest {
     private File write(String name, String source) throws IOException {
         var dir = Files.createDirectories(work.resolve("src").resolve(name + "-" + sources++));
         return Files.writeString(dir.resolve(name + ".x"), source).toFile();
+    }
+
+    /**
+     * @return the module's source with a declaration added before its last brace
+     */
+    private static String withLast(String module, String declaration) {
+        return module.substring(0, module.lastIndexOf('}')) + declaration + "\n";
     }
 
     private static List<String> names(SourceSetBuild build) {

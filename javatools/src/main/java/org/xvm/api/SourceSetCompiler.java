@@ -43,6 +43,7 @@ import org.xvm.compiler.ast.StatementBlock;
 import org.xvm.compiler.ast.TypeCompositionStatement;
 import org.xvm.compiler.ast.bindings.InvocationBinding;
 
+import org.xvm.tool.Console;
 import org.xvm.tool.Launcher.LauncherException;
 import org.xvm.tool.LauncherOptions.CompilerOptions;
 import org.xvm.tool.ModuleInfo;
@@ -179,6 +180,13 @@ final class SourceSetCompiler {
 
         ErrorListener errs() {
             return diagnostics.listener();
+        }
+
+        /**
+         * @return true if its own listener heard an error, or asked to stop
+         */
+        boolean failedOnItsOwn() {
+            return diagnostics.worst().isAtLeast(Severity.ERROR) || errs().isAbortDesired();
         }
 
         Unit failed() {
@@ -421,12 +429,9 @@ final class SourceSetCompiler {
      * Compile a group, and stamp, write and read back each of its modules if it compiled.
      */
     private List<Result> compiled(List<Unit> group, List<String> names) {
-        boolean succeeded = new GroupCompiler(group).compileGroup();
-        if (!succeeded) {
-            return group.stream()
-                    .map(unit -> new Result(outcome(unit, Status.FAILED, null, names, Set.of()),
-                            unit.compilation(null), null))
-                    .toList();
+        var attempt = new GroupCompiler(group).attempt();
+        if (!attempt.compiled()) {
+            return notCompiled(group, names, attempt.failure());
         }
 
         var options = set.options();
@@ -448,6 +453,38 @@ final class SourceSetCompiler {
                 return new Result(outcome(unit, Status.FAILED, null, names, Set.of()),
                         unit.compilation(null), null);
             }
+        }).toList();
+    }
+
+    /**
+     * The outcomes of a group that did not compile, each decided by what its own module's listener
+     * heard, so that no module ends without hearing why: a module that heard an error, or whose
+     * listener asked to stop, failed; one whose warning stopped the group in strict mode hears so;
+     * one that heard nothing of the kind is skipped for the modules of the group that failed, and,
+     * if none did, hears the failure of the compile itself.
+     *
+     * @param failure  what ended the group's compile, if anything did
+     */
+    private List<Result> notCompiled(List<Unit> group, List<String> names, @Nullable Throwable failure) {
+        // decided before anything below is logged, which raises what a module heard
+        boolean strict = set.options().warnings() == SourceSet.Warnings.ERRORS;
+        var warned = group.stream()
+                .filter(unit -> strict && !unit.failedOnItsOwn() && unit.diagnostics().worst() == Severity.WARNING)
+                .toList();
+        var failed = group.stream()
+                .filter(unit -> unit.failedOnItsOwn() || warned.contains(unit))
+                .map(Unit::name)
+                .collect(toCollection(TreeSet::new));
+        return group.stream().map(unit -> {
+            if (warned.contains(unit)) {
+                unit.errs().error(ERR_STRICT_WARNINGS, NOWHERE, unit.name());
+            } else if (!unit.failedOnItsOwn()) {
+                if (!failed.isEmpty()) {
+                    return skipped(unit, names, failed);
+                }
+                unit.errs().error(ERR_INTERNAL, NOWHERE, failure, "Compilation failed");
+            }
+            return new Result(outcome(unit, Status.FAILED, null, names, Set.of()), unit.compilation(null), null);
         }).toList();
     }
 
@@ -518,10 +555,19 @@ final class SourceSetCompiler {
     }
 
     /**
+     * What compiling a group came to.
+     *
+     * @param compiled  true if the group compiled
+     * @param failure   what ended the compile, if anything did
+     */
+    private record Attempt(boolean compiled, @Nullable Throwable failure) {}
+
+    /**
      * The command-line compiler's pipeline, over one group of loaded modules: each module's
      * compiler logs to its own listener, and the group stops, as the command line does, at the
      * end of the first stage after which a module of the group has an error, or a warning when
-     * warnings are errors, or its listener asks to stop.
+     * warnings are errors, or its listener asks to stop. What the tool itself reports as an error,
+     * such as a failure to generate a module's code, each module of the group hears.
      */
     private final class GroupCompiler
             extends org.xvm.tool.Compiler {
@@ -538,30 +584,21 @@ final class SourceSetCompiler {
         }
 
         /**
-         * Compile the group, and report a failure that its modules did not hear of to each of them.
+         * Compile the group.
          *
-         * @return true if the group compiled
+         * @return whether it compiled, and what ended it if it did not
          */
-        boolean compileGroup() {
+        Attempt attempt() {
             try {
-                return process() == 0 && !isAbortDesired() && !hasSeriousErrors();
+                return new Attempt(process() == 0 && !isAbortDesired() && !hasSeriousErrors(), null);
             } catch (LauncherException e) {
-                // a stage that ended in errors already reported them, and a cancellation needs no
-                // report; what is left is a warning that strict mode made fatal, or a tool failure
-                if (!hasSeriousErrors() && group.stream().noneMatch(unit -> unit.member().errs().isAbortDesired())) {
-                    group.forEach(unit -> {
-                        if (worstOfGroup() == Severity.WARNING) {
-                            unit.errs().error(ERR_STRICT_WARNINGS, NOWHERE, unit.name());
-                        } else {
-                            unit.errs().error(ERR_INTERNAL, NOWHERE, e, "Compilation failed");
-                        }
-                    });
-                }
+                // a stage that ended in errors already reported them to the modules that had them
+                return new Attempt(false, e);
             } catch (RuntimeException | AssertionError e) {
                 // as for a single module: an earlier error must not hide a compiler failure
                 group.forEach(unit -> unit.errs().error(ERR_INTERNAL, NOWHERE, e, "Compilation failed"));
+                return new Attempt(false, e);
             }
-            return false;
         }
 
         @Override
@@ -596,6 +633,38 @@ final class SourceSetCompiler {
         @Override
         protected ModuleRepository configureLibraryRepo(List<File> ignore) {
             return new LinkedRepository(true, new BuildRepository(), outputs, set.input(), core);
+        }
+
+        /**
+         * The tool's own messages, which the command line prints: an error or worse, such as a
+         * failure to generate a module's code, which the tool reports with its exception among the
+         * parameters, reaches each module of the group, so that a group never fails unheard.
+         */
+        @Override
+        protected void log(Severity sev, Throwable cause, String template, Object... params) {
+            if (sev.isAtLeast(Severity.ERROR) && !errorsSuspended()) {
+                var reason = cause != null ? cause : Arrays.stream(params)
+                        .filter(Throwable.class::isInstance)
+                        .map(Throwable.class::cast)
+                        .findFirst()
+                        .orElse(null);
+                var message = Console.formatTemplate(template, params);
+                group.forEach(unit -> unit.errs().error(ERR_INTERNAL, NOWHERE, reason, message));
+            }
+            super.log(sev, cause, template, params);
+        }
+
+        /**
+         * A diagnostic logged to the tool reaches the group's modules through the listener it is
+         * logged to, and is not then logged again as a message of the tool's own.
+         */
+        @Override
+        public void log(ErrorInfo err) {
+            m_sevWorst = Severity.worstOf(m_sevWorst, err.getSeverity());
+            m_errors.log(err);
+            if (err.getSeverity() == Severity.FATAL) {
+                throw new LauncherException(true, err.toString(), null);
+            }
         }
 
         @Override
