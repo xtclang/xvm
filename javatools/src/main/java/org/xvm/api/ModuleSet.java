@@ -93,9 +93,11 @@ public record ModuleSet(List<Member> members, @Nullable ModuleRepository input, 
      * <p>A member says which modules it may see, as a Gradle project's dependencies say which
      * modules its module path holds: the modules of the set and those of the input repository
      * that its {@link Visibility} names, besides the core repository's and the system modules,
-     * which every module sees. A module that imports a module that it may not see fails, also
-     * when that module failed; it is not skipped for it. Its group links only the modules that its
-     * modules may see.
+     * which every module sees. A module that imports a module of the set or of the input
+     * repository that it may not see fails with {@link EmbeddingSupport#ERR_NOT_VISIBLE}, which
+     * names both and says that a dependency on the imported one is missing, also when that module
+     * failed; it is not skipped for it. A module that imports a module that is nowhere hears the
+     * compiler's "Cannot find a module". Its group links only the modules that its modules may see.
      *
      * @param sources  supplies the module's sources, when the call asks for them
      * @param errs     the listener for this module's diagnostics

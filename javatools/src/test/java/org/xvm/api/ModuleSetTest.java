@@ -388,7 +388,7 @@ class ModuleSetTest {
     }
 
     @Test
-    void aModuleThatImportsAModuleItMayNotSeeCannotFindItAsInGradlesBuild() throws IOException {
+    void aModuleThatImportsASetModuleItMayNotSeeHearsThatADependencyOnItIsMissing() throws IOException {
         var blind  = new ErrorList(25);
         var seeing = new ErrorList(25);
         var json   = new ErrorList(25);
@@ -402,21 +402,49 @@ class ModuleSetTest {
 
         assertEquals(Status.COMPILED, build.outcome("Library").orElseThrow().status());
         assertEquals(Status.FAILED, build.outcome("Importer").orElseThrow().status());
-        assertEquals(List.of(Compiler.MODULE_MISSING), codes(blind));
-        assertTrue(blind.getErrors().getFirst().getMessage().contains("Library"), blind::toString);
+        assertNotVisible(blind, "Importer", "Library");
         assertEquals(Status.COMPILED, build.outcome("Seeing").orElseThrow().status(), seeing::toString);
         assertEquals(Status.COMPILED, build.outcome("UsesJson").orElseThrow().status(), json::toString);
     }
 
     @Test
-    void aModuleThatImportsAFailedModuleItMayNotSeeCannotFindItAndIsNotSkippedForIt() throws IOException {
+    void aModuleThatImportsAFailedModuleItMayNotSeeHearsThatAndIsNotSkippedForIt() throws IOException {
         var blind = new ErrorList(25);
         var build = support.compileModuleSet(new ModuleSet(List.of(
-                member("Library", withLast(LIBRARY, BROKEN), new HashMap<>()), seeing("Importer", IMPORTER, blind, ModuleSet.Visibility.NONE))));
+                member("Library", withLast(LIBRARY, BROKEN), new HashMap<>()),
+                seeing("Importer", IMPORTER, blind, ModuleSet.Visibility.NONE))));
 
         assertEquals(Status.FAILED, build.outcome("Library").orElseThrow().status());
         assertEquals(Status.FAILED, build.outcome("Importer").orElseThrow().status());
-        assertEquals(List.of(Compiler.MODULE_MISSING), codes(blind));
+        assertNotVisible(blind, "Importer", "Library");
+    }
+
+    @Test
+    void aModuleOfTheInputItMayNotSeeIsMissingAsADependencyAndOneThatIsNowhereCannotBeFound() throws IOException {
+        var input = support.compileModuleSet(new ModuleSet(List.of(member("Library", LIBRARY, new HashMap<>()))))
+                .write(work.resolve("input").toFile());
+        var blind   = new ErrorList(25);
+        var nowhere = new ErrorList(25);
+        var build   = support.compileModuleSet(new ModuleSet(List.of(
+                seeing("Importer", IMPORTER, blind, ModuleSet.Visibility.NONE),
+                seeing("Lost", "module Lost { package missing import Nowhere; Int run() = 1; }\n", nowhere, ModuleSet.Visibility.NONE)),
+                new DirRepository(input.getFirst().getParentFile(), true), ModuleSet.Options.DEFAULT));
+
+        assertEquals(Status.FAILED, build.outcome("Importer").orElseThrow().status());
+        assertNotVisible(blind, "Importer", "Library");
+        assertEquals(Status.FAILED, build.outcome("Lost").orElseThrow().status());
+        assertTrue(codes(nowhere).contains(Compiler.MODULE_MISSING), nowhere::toString);
+        assertFalse(codes(nowhere).contains(EmbeddingSupport.ERR_NOT_VISIBLE), nowhere::toString);
+    }
+
+    /**
+     * The importer heard EMB-16 alone, naming both modules.
+     */
+    private static void assertNotVisible(ErrorList heard, String importer, String imported) {
+        assertEquals(List.of(EmbeddingSupport.ERR_NOT_VISIBLE), codes(heard));
+        var message = heard.getErrors().getFirst().getMessage();
+        assertTrue(message.contains('"' + importer + '"') && message.contains('"' + imported + '"'), message);
+        assertTrue(message.contains("a dependency of"), message);
     }
 
     @Test

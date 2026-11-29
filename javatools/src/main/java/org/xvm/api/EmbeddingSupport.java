@@ -1843,4 +1843,9 @@ public class EmbeddingSupport
      * "%2" - how they changed: what the module imports, or its name, now and when the set was ordered
      */
     public static final String ERR_SOURCES_CHANGED      = "EMB-15";
+    /**
+     * "%1" - name of the module of a module set that imports a module it may not see
+     * "%2" - the module it imports, which the set or the input repository holds
+     */
+    public static final String ERR_NOT_VISIBLE          = "EMB-16";
 }

@@ -21,7 +21,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  * An embedded build answers each module as the embedding's compile of its module set did, and each module sees only its
  * own configured closure there, as in a compile of its own and in Gradle's build: a module is never reported built from
  * an earlier compile where the embedding skipped it, and one that imports a project module that its configuration does
- * not declare fails as it does alone, so that no module is reused against a module it was never keyed by.
+ * not declare fails, and hears that a dependency on that module is missing, so that no module is reused against a module
+ * it was never keyed by.
  */
 class EmbeddedBuildOutcomeTest {
     @TempDir lateinit var directory: Path
@@ -52,7 +53,7 @@ class EmbeddedBuildOutcomeTest {
     }
 
     @Test
-    fun `a module that imports a project module its configuration does not declare cannot find it, as when it compiles alone`() {
+    fun `a module that imports a project module its configuration does not declare hears that a dependency on it is missing`() {
         CompilerTestSupport.configure()
         val library = directory.source("Library", LIBRARY)
         // Undeclared imports Library, which its configuration leaves out, as a Gradle project without the dependency does
@@ -69,7 +70,7 @@ class EmbeddedBuildOutcomeTest {
             val first = adapter.buildAsync("Top", rebuild = false).awaited()
             assertThat(first.module("Library").succeeded).isTrue()
             assertThat(first.module("Undeclared").succeeded).isFalse()
-            assertThat(first.diagnostics.filter { it.location.uri == undeclared }.map { it.code }).contains(MODULE_MISSING)
+            assertThat(first.diagnostics.filter { it.location.uri == undeclared }.map { it.code }).contains(NOT_VISIBLE)
             assertThat(first.module("Top").succeeded).isFalse()
 
             // after a change of Library that Undeclared no longer compiles against, Undeclared is still not built
@@ -78,7 +79,7 @@ class EmbeddedBuildOutcomeTest {
             val second = adapter.buildAsync("Top", rebuild = false).awaited()
             assertThat(second.module("Undeclared").succeeded).isFalse()
             assertThat(second.module("Undeclared").artifact).isNull()
-            assertThat(second.diagnostics.filter { it.location.uri == undeclared }.map { it.code }).contains(MODULE_MISSING)
+            assertThat(second.diagnostics.filter { it.location.uri == undeclared }.map { it.code }).contains(NOT_VISIBLE)
         }
     }
 
@@ -130,8 +131,11 @@ class EmbeddedBuildOutcomeTest {
     private fun XdkBuildResult.module(name: String): XdkBuiltModule = modules.single { it.name == name }
 
     private companion object {
-        /** The compiler's "Cannot find a module". */
-        const val MODULE_MISSING = "COMPILER-24"
+        /**
+         * The embedding's "imports a module that it may not see": the server knows that the module is in the build, where
+         * Gradle's own build can only say "Cannot find a module", COMPILER-24, as the module is not on its module path.
+         */
+        const val NOT_VISIBLE = "EMB-16"
 
         const val LIBRARY = "module Library { static Int value() = 1; }\n"
 

@@ -68,6 +68,7 @@ import static org.xvm.api.EmbeddingSupport.ERR_DEPENDENCY_FAILED;
 import static org.xvm.api.EmbeddingSupport.ERR_DUPLICATE_MODULE;
 import static org.xvm.api.EmbeddingSupport.ERR_INTERNAL;
 import static org.xvm.api.EmbeddingSupport.ERR_MODULE_SOURCE;
+import static org.xvm.api.EmbeddingSupport.ERR_NOT_VISIBLE;
 import static org.xvm.api.EmbeddingSupport.ERR_REUSED_NAME;
 import static org.xvm.api.EmbeddingSupport.ERR_SOURCES_CHANGED;
 import static org.xvm.api.EmbeddingSupport.ERR_SOURCE_MISSING;
@@ -686,8 +687,8 @@ final class ModuleSetCompiler {
                     .toList();
         }
 
-        // a module that imports a module that it may not see fails as the compiler does when it
-        // cannot find it, not skipped for it, also when that module failed
+        // a module that imports a module that it may not see fails, and hears that a dependency on
+        // it is missing; it is not skipped for it, also when that module failed
         if (group.stream().anyMatch(unit -> !unseen(unit).isEmpty())) {
             var blind = group.stream().filter(unit -> !unseen(unit).isEmpty()).map(Unit::name).collect(toCollection(TreeSet::new));
             return group.stream().map(unit -> {
@@ -698,7 +699,7 @@ final class ModuleSetCompiler {
                 if (unseen.isEmpty()) {
                     return skipped(unit, names, blind, false);
                 }
-                unseen.forEach(name -> unit.errs().error(Compiler.MODULE_MISSING, NOWHERE, name));
+                unseen.forEach(name -> unit.errs().error(ERR_NOT_VISIBLE, NOWHERE, unit.name(), name));
                 return new Result(unit, outcome(unit, Status.FAILED, null, names, Set.of()), unit.compilation(null), null);
             }).toList();
         }
