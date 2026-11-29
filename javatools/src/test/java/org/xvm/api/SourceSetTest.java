@@ -365,6 +365,17 @@ class SourceSetTest {
     }
 
     @Test
+    void writingDeletesTheEarlierFileOfAModuleThatDidNotCompile() throws IOException {
+        var out   = Files.createDirectories(work.resolve("out"));
+        var stale = Files.writeString(out.resolve("Library.xtc"), "an earlier Library");
+        var build = support.compileSourceSet(new SourceSet(List.of(
+                member("Library", withLast(LIBRARY, BROKEN), new HashMap<>()), member("Other", "module Other {}\n", new HashMap<>()))));
+
+        assertEquals(List.of("Other.xtc"), build.write(out.toFile()).stream().map(File::getName).toList());
+        assertFalse(Files.exists(stale));
+    }
+
+    @Test
     void writtenFilesTakeTheSourceFilesOrTheQualifiedName() throws IOException {
         // as runnerClient.x holds runner_client.xtclang.org, whose file is runnerClient.xtc
         var source = "module lib.example.org { Int run() = 1; }\n";

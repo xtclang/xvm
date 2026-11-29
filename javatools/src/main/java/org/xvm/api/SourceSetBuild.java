@@ -151,21 +151,24 @@ public final class SourceSetBuild {
 
     /**
      * Write each module that compiled or was reused into a directory, named as
-     * {@link Outcome#fileName} says for the set's options; a module that did not compile writes
-     * nothing.
+     * {@link Outcome#fileName} says for the set's options. A module that did not compile writes
+     * nothing, and the file of its name that the directory holds from before, if any, is deleted,
+     * so that no earlier module is taken for it.
      *
      * @param directory  the directory, which is created if it does not exist
      *
      * @return the files written, in build order
      *
-     * @throws IOException if a file cannot be written
+     * @throws IOException if a file cannot be written or deleted
      */
     public List<File> write(File directory) throws IOException {
         Files.createDirectories(directory.toPath());
         var written = new ArrayList<File>();
         for (var outcome : outcomes) {
-            if (outcome.status().hasModule()) {
-                var file  = new File(directory, outcome.fileName(qualifiedNames));
+            var file = new File(directory, outcome.fileName(qualifiedNames));
+            if (!outcome.status().hasModule()) {
+                Files.deleteIfExists(file.toPath());
+            } else {
                 var bytes = compiled.get(outcome.name());
                 if (bytes == null) {
                     outcome.module().getFileStructure().writeTo(file);
