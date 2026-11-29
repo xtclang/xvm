@@ -77,42 +77,79 @@ import static org.xvm.util.Handy.resolveFile;
 import static org.xvm.util.Severity.ERROR;
 
 /**
- * A class used to support embedding Ecstasy tools. This implementation uses the Connector API to
- * run a long-running Ecstasy application (in "Container Zero") that is responsible for spinning up
- * any number of child containers to "run()" modules. EmbeddingSupport is a singleton, but it does
- * require configuration; specifically, it requires a Module Repository from which to load the core
- * Ecstasy classes. Without configuration, EmbeddingSupport will attempt to locate the core Ecstasy
- * classes using the "XDK_HOME" OS property.
+ * A class used to support embedding Ecstasy tools: compiling modules, and running them through the
+ * Connector API, which runs a long-running Ecstasy application (in "Container Zero") that is
+ * responsible for spinning up any number of child containers to "run()" modules.
  *
- * <p>Hosts must serialize compilations that share this instance's configured repository. Configuration
- * must complete before compilation or execution begins.
+ * <p>An EmbeddingSupport belongs to one core repository, the Module Repository from which it loads
+ * the core Ecstasy classes and the other libraries that the modules it compiles and runs import.
+ * A host makes one with {@link #EmbeddingSupport(ModuleRepository)} or {@link #forModulePath} for
+ * each core repository it serves, keeps it as long as it serves that repository, and closes it
+ * with {@link #close()}. Instances share nothing but what the JVM shares: two instances with
+ * different core repositories compile independently, also at the same time on different threads.
+ * {@link #instance()} is the process default, for a host with a single core repository: it is
+ * configured once, by {@link #configure} or, without that, from the "XDK_HOME" environment
+ * variable, and lasts as long as the JVM.
  *
- * <p>EmbeddingSupport is a singleton because running a module requires the interpreter, and the
- * interpreter keeps JVM-wide state. When the Connector creates its NativeContainer, the container
- * constructs every native class template, and the template constructors assign static fields such
- * as {@code xObject.INSTANCE} and {@code xObject.CLASS}; there are about 150 such assignments in
- * the {@code org.xvm.runtime} classes. A second interpreter in the same JVM would overwrite them
- * underneath the first, so there can be only one interpreter, and therefore only one
- * EmbeddingSupport, whose core repository can be configured only once.
+ * <p>Hosts must serialize compilations that share an instance: compilations read the source
+ * modules of its core repository, and a few objects that those modules hand to every copy of
+ * them are not safe for concurrent use. Configuration must complete before compilation or
+ * execution begins.
  *
- * <p>Compiling does not use the interpreter, so it does not need the singleton: a
- * {@link ModuleCompiler} can be created for any core repository, any number of times. The compile
- * methods here are a convenience that compile against the configured core repository.
- *
- * <p>The restriction could be removed by making the static runtime state belong to the runtime
- * that creates it: the templates and class compositions that are now in static fields would be
- * held by the NativeContainer, which already maps types to their templates, and reached through
- * the container that each template already refers to. With no JVM-wide state left, a Connector,
- * and with it EmbeddingSupport, could be an ordinary object created for a given core repository,
- * and {@link #configure} would become a constructor.
+ * <p>Running a module needs the interpreter, and the interpreter keeps JVM-wide state. When the
+ * Connector creates its NativeContainer, the container constructs every native class template, and
+ * the template constructors assign static fields such as {@code xObject.INSTANCE} and
+ * {@code xObject.CLASS}; there are about 280 such assignments in the {@code org.xvm.runtime}
+ * classes. A second interpreter in the same JVM would overwrite them underneath the first. So,
+ * while any number of instances may compile, only one instance in a JVM may run modules, and
+ * closing it is what lets another one start its interpreter. The restriction could be removed by
+ * making the static runtime state belong to the runtime that creates it: the templates and class
+ * compositions that are now in static fields would be held by the NativeContainer, which already
+ * maps types to their templates, and reached through the container that each template already
+ * refers to.
  */
-public class EmbeddingSupport {
+public class EmbeddingSupport
+        implements AutoCloseable {
     // ----- internal (construction etc.) ----------------------------------------------------------
 
     /**
-     * Internal constructor.
+     * Internal constructor, for the default instance, which is configured later.
      */
     EmbeddingSupport() {}
+
+    /**
+     * Construct an EmbeddingSupport for a core repository. It is configured with that repository
+     * and the built-in default injector: {@link #configure} accepts only the same configuration
+     * again.
+     *
+     * @param coreRepo  the ModuleRepository to load the core libraries from
+     */
+    public EmbeddingSupport(@NotNull ModuleRepository coreRepo) {
+        configure(requireNonNull(coreRepo, "coreRepo"), null);
+    }
+
+    /**
+     * Construct an EmbeddingSupport for a module path, as the command line's {@code -L} gives one:
+     * the core libraries come from the path's directories and {@code .xtc} files, searched in order.
+     *
+     * @param path  the module path; each entry must exist
+     *
+     * @return a new instance for that module path
+     *
+     * @throws IllegalArgumentException if the path is empty or an entry does not exist
+     */
+    public static EmbeddingSupport forModulePath(@NotNull List<File> path) {
+        if (path.isEmpty()) {
+            throw new IllegalArgumentException("The module path is empty");
+        }
+        path.stream().filter(file -> !file.exists()).findFirst().ifPresent(file -> {
+            throw new IllegalArgumentException("The module path entry " + file + " does not exist");
+        });
+        var repos = path.stream()
+                .map(file -> ModuleRepository.of(file, true))
+                .toArray(ModuleRepository[]::new);
+        return new EmbeddingSupport(repos.length == 1 ? repos[0] : new LinkedRepository(repos));
+    }
 
     /**
      * Internal singleton implementation.
@@ -121,7 +158,10 @@ public class EmbeddingSupport {
         static final EmbeddingSupport instance = new EmbeddingSupport();
     }
 
-    private static final Object LOCK = new Object();
+    /**
+     * Guards this instance's configuration and its connector.
+     */
+    private final Object lock = new Object();
 
     private static final Console SILENT_CONSOLE = new Console() {
         @Override
@@ -136,6 +176,7 @@ public class EmbeddingSupport {
     };
 
     private volatile boolean configured;
+    private volatile boolean closed;
     private ModuleRepository cfgRepo;
     private String           cfgInjector;
     private Connector        connector;
@@ -210,6 +251,7 @@ public class EmbeddingSupport {
      * @throws IllegalStateException if not configured
      */
     private boolean verifyConfigured() {
+        verifyOpen();
         if (!configured) {
             // attempt to auto-configure
             String home = System.getenv("XDK_HOME");
@@ -242,10 +284,22 @@ public class EmbeddingSupport {
     }
 
     /**
+     * @throws IllegalStateException if this instance is closed
+     */
+    private void verifyOpen() {
+        if (closed) {
+            throw new IllegalStateException("EmbeddingSupport has been closed");
+        }
+    }
+
+    /**
      * @return the Connector instance
+     *
+     * @throws IllegalStateException if this instance is closed
      */
     public Connector ensureConnector() {
-        synchronized (LOCK) {
+        synchronized (lock) {
+            verifyOpen();
             if (connector == null) {
                 this.connector = useJit()
                         ? JitControl.createConnector(cfgRepo)
@@ -261,12 +315,39 @@ public class EmbeddingSupport {
      * the tests, which make instances of their own.
      */
     void shutdownInterpreter() {
-        synchronized (LOCK) {
+        synchronized (lock) {
             if (connector != null) {
                 connector.shutdown();
                 connector = null;
             }
         }
+    }
+
+    /**
+     * Close this instance: shut down its interpreter, if it started one, so that its runtime can be
+     * collected and another instance can run modules. Close the Controls of its runs first; a run
+     * still going when its runtime shuts down is stopped with it. Closing again does nothing. Once
+     * closed, compiling and running throw IllegalStateException; a compilation that is in progress
+     * on another thread completes.
+     *
+     * @throws UnsupportedOperationException for the default instance, which lasts as long as the JVM
+     */
+    @Override
+    public void close() {
+        if (this == Singleton.instance) {
+            throw new UnsupportedOperationException("The default EmbeddingSupport lasts as long as the JVM");
+        }
+        synchronized (lock) {
+            closed = true;
+            shutdownInterpreter();
+        }
+    }
+
+    /**
+     * @return true once {@link #close()} has been called
+     */
+    public boolean isClosed() {
+        return closed;
     }
 
     /**
@@ -299,7 +380,12 @@ public class EmbeddingSupport {
     // ----- API -----------------------------------------------------------------------------------
 
     /**
-     * @return the singleton EmbeddingSupport instance
+     * The process default, for a host with a single core repository. It is configured once, by
+     * {@link #configure}, or else from the "XDK_HOME" environment variable on first use, and it
+     * cannot be closed. A host that serves more than one core repository, or that wants to release
+     * one, makes an instance of its own for each with {@link #EmbeddingSupport(ModuleRepository)}.
+     *
+     * @return the default EmbeddingSupport instance
      */
     public static EmbeddingSupport instance() {
         return Singleton.instance;
@@ -308,7 +394,8 @@ public class EmbeddingSupport {
     /**
      * Provide configuration for the underlying Ecstasy tools and libraries before compiling or
      * running a module. Repeating the same configuration is allowed; a conflicting configuration
-     * is rejected. Passive configuration and footprint queries do not require initialization.
+     * is rejected. Passive configuration and footprint queries do not require initialization. An
+     * instance constructed for a core repository is configured already, with that repository.
      *
      * @param coreRepo        the ModuleRepository to load the core libraries from
      * @param customInjector  (optional) "module:class" name of a custom injector implementation to
@@ -318,7 +405,7 @@ public class EmbeddingSupport {
      * @return this configured host support instance
      */
     public EmbeddingSupport configure(ModuleRepository coreRepo, String customInjector) {
-        synchronized (LOCK) {
+        synchronized (lock) {
             if (configured) {
                 if (!(Objects.equals(coreRepo, cfgRepo) && Objects.equals(customInjector, cfgInjector))) {
                     throw new IllegalStateException("configuration has been performed, and cannot be modified");
