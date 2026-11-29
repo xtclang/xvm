@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -35,6 +36,7 @@ import org.xvm.asm.FileStructure;
 import org.xvm.asm.LinkedRepository;
 import org.xvm.asm.ModuleRepository;
 import org.xvm.asm.ModuleStructure;
+import org.xvm.asm.Version;
 
 import org.xvm.asm.constants.ModuleConstant;
 
@@ -102,6 +104,18 @@ final class ModuleSetCompiler {
     private final ModuleFiles        files;
 
     /**
+     * The names of the modules of the input repository, and of the core repository, which every
+     * module sees.
+     */
+    private final Set<String> inputNames;
+    private final Set<String> coreNames;
+
+    /**
+     * The known names of the set's modules, once they are ordered.
+     */
+    private final Set<String> setNames = new HashSet<>();
+
+    /**
      * The modules that compiled or were reused, read back, which the later groups link against.
      */
     private final BuildRepository outputs = new BuildRepository();
@@ -142,6 +156,8 @@ final class ModuleSetCompiler {
         this.listener  = listener;
         this.compilers = compilers;
         this.files     = files;
+        this.inputNames = set.input() == null ? Set.of() : Set.copyOf(set.input().getModuleNames());
+        this.coreNames  = Set.copyOf(core.getModuleNames());
     }
 
     /**
@@ -209,7 +225,7 @@ final class ModuleSetCompiler {
         // the groups to come, each taken off as its turn comes, so that nothing of the call holds
         // a group's modules, their sources, compilers and structures, after its outcomes are
         // heard, but the modules it compiled to, which the later groups link against
-        var pending  = new ArrayDeque<>(groups(duplicatesFailed(set.members().stream().map(this::order).toList())));
+        var pending  = new ArrayDeque<>(orderedGroups());
         var outcomes = new ArrayList<Outcome>();
         var statuses = new HashMap<String, Status>();
         var compiled = new HashMap<String, byte[]>();
@@ -261,6 +277,15 @@ final class ModuleSetCompiler {
             throw e;
         }
         throw (Error) first;
+    }
+
+    /**
+     * @return the set's modules, each loaded once to order them, in their groups, in build order
+     */
+    private List<List<Unit>> orderedGroups() {
+        var units = duplicatesFailed(set.members().stream().map(this::order).toList());
+        units.stream().map(Unit::known).filter(Objects::nonNull).forEach(setNames::add);
+        return groups(units);
     }
 
     // ----- loading -------------------------------------------------------------------------------
@@ -549,6 +574,19 @@ final class ModuleSetCompiler {
     }
 
     /**
+     * @return the modules that a module imports and may not see, in name order: modules of the set
+     *         or of the input repository outside its visible modules, which the core repository
+     *         does not hold; the system modules every module sees
+     */
+    private List<String> unseen(Unit unit) {
+        var member = unit.member();
+        return unit.imports().stream()
+                .filter(name -> !member.sees(name) && (setNames.contains(name) || inputNames.contains(name)))
+                .filter(name -> !coreNames.contains(name) && !name.equals(ECSTASY_MODULE) && !name.equals(TURTLE_MODULE))
+                .toList();
+    }
+
+    /**
      * @return the names of the modules that a module needs to have compiled before it: those it
      *         imports, and the system modules, which the compiler links into every compile
      */
@@ -644,6 +682,23 @@ final class ModuleSetCompiler {
                             ? skipped(unit, names, notLoaded(group), onlyCancelled)
                             : new Result(unit, outcome(unit, Status.FAILED, null, names, Set.of()), unit.compilation(null), null))
                     .toList();
+        }
+
+        // a module that imports a module that it may not see fails as the compiler does when it
+        // cannot find it, not skipped for it, also when that module failed
+        if (group.stream().anyMatch(unit -> !unseen(unit).isEmpty())) {
+            var blind = group.stream().filter(unit -> !unseen(unit).isEmpty()).map(Unit::name).collect(toCollection(TreeSet::new));
+            return group.stream().map(unit -> {
+                if (unit.cancelled()) {
+                    return cancelled(unit, names, null);
+                }
+                var unseen = unseen(unit);
+                if (unseen.isEmpty()) {
+                    return skipped(unit, names, blind, false);
+                }
+                unseen.forEach(name -> unit.errs().error(Compiler.MODULE_MISSING, NOWHERE, name));
+                return new Result(unit, outcome(unit, Status.FAILED, null, names, Set.of()), unit.compilation(null), null);
+            }).toList();
         }
 
         var failed = group.stream()
@@ -1061,7 +1116,15 @@ final class ModuleSetCompiler {
          */
         @Override
         protected ModuleRepository configureLibraryRepo(List<File> ignore) {
-            return new LinkedRepository(true, new BuildRepository(), outputs, set.input(), core);
+            // the group links only the modules that its modules may see
+            var visible = group.stream().map(unit -> unit.member().visible()).toList();
+            if (visible.contains(null)) {
+                return new LinkedRepository(true, new BuildRepository(), outputs, set.input(), core);
+            }
+            var names = visible.stream().flatMap(Set::stream).collect(toCollection(HashSet::new));
+            names.addAll(List.of(ECSTASY_MODULE, TURTLE_MODULE));
+            return new LinkedRepository(true, new BuildRepository(), new Seen(outputs, names),
+                    set.input() == null ? null : new Seen(set.input(), names), core);
         }
 
         /**
@@ -1114,6 +1177,35 @@ final class ModuleSetCompiler {
             return group.stream()
                     .map(unit -> unit.diagnostics().worst())
                     .reduce(m_sevWorst, Severity::worstOf);
+        }
+    }
+
+    /**
+     * A repository that offers only the modules of the given names, read only.
+     *
+     * @param repository  the repository
+     * @param names       the names of the modules it offers
+     */
+    private record Seen(ModuleRepository repository, Set<String> names)
+            implements ModuleRepository {
+        @Override
+        public Set<String> getModuleNames() {
+            return repository.getModuleNames().stream().filter(names::contains).collect(toCollection(HashSet::new));
+        }
+
+        @Override
+        public @Nullable ModuleStructure loadModule(String name) {
+            return names.contains(name) ? repository.loadModule(name) : null;
+        }
+
+        @Override
+        public @Nullable ModuleStructure loadModule(String name, Version version, boolean exact) {
+            return names.contains(name) ? repository.loadModule(name, version, exact) : null;
+        }
+
+        @Override
+        public void storeModule(ModuleStructure module) throws IOException {
+            throw new IOException("The repository of the modules a group sees is read only");
         }
     }
 

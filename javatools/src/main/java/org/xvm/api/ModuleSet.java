@@ -11,6 +11,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 
 import java.util.function.Supplier;
@@ -89,13 +90,44 @@ public record ModuleSet(List<Member> members, @Nullable ModuleRepository input, 
      * compile out of its order. A supplier that throws, or answers null, ends the call with that
      * exception, or a NullPointerException, as a {@link Listener} method that throws does.
      *
+     * <p>A member may say which modules it may see, as a Gradle project's dependencies say which
+     * modules its module path holds: the modules of the set and those of the input repository by
+     * those names, besides the core repository's and the system modules, which every module sees.
+     * A module that imports a module that it may not see fails with the compiler's "Cannot find a
+     * module", as Gradle's build does, also when that module failed; it is not skipped for it. Its
+     * group links only the modules that its modules may see.
+     *
      * @param sources  supplies the module's sources, when the call asks for them
      * @param errs     the listener for this module's diagnostics
+     * @param visible  the names of the modules of the set and of the input repository that it may
+     *                 see; null for all of them, as on the command line
      */
-    public record Member(Supplier<ModuleInfo> sources, ErrorListener errs) {
+    public record Member(Supplier<ModuleInfo> sources, ErrorListener errs, @Nullable Set<String> visible) {
         public Member {
             requireNonNull(sources, "sources");
             requireNonNull(errs, "errs");
+            visible = visible == null ? null : Set.copyOf(visible);
+        }
+
+        /**
+         * A member that may see every module of the set and of the input repository, as on the
+         * command line.
+         *
+         * @param sources  supplies the module's sources, when the call asks for them
+         * @param errs     the listener for this module's diagnostics
+         */
+        public Member(Supplier<ModuleInfo> sources, ErrorListener errs) {
+            this(sources, errs, null);
+        }
+
+        /**
+         * @param name  a module's name
+         *
+         * @return true if this module may see the module of the set or of the input repository
+         *         of that name
+         */
+        public boolean sees(String name) {
+            return visible == null || visible.contains(name);
         }
 
         /**

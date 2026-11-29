@@ -376,6 +376,38 @@ class ModuleSetTest {
     }
 
     @Test
+    void aModuleThatImportsAModuleItMayNotSeeCannotFindItAsInGradlesBuild() throws IOException {
+        var blind  = new ErrorList(25);
+        var seeing = new ErrorList(25);
+        var json   = new ErrorList(25);
+        var build  = support.compileModuleSet(new ModuleSet(List.of(
+                member("Library", LIBRARY, new HashMap<>()),
+                seeing("Importer", IMPORTER, blind, Set.of()),
+                seeing("Seeing", IMPORTER.replace("module Importer", "module Seeing"), seeing, Set.of("Library")),
+                // the core repository's modules every module sees
+                seeing("UsesJson", "module UsesJson { package json import json.xtclang.org; String run() = json.Printer.DEFAULT.render(\"text\"); }\n",
+                        json, Set.of()))));
+
+        assertEquals(Status.COMPILED, build.outcome("Library").orElseThrow().status());
+        assertEquals(Status.FAILED, build.outcome("Importer").orElseThrow().status());
+        assertEquals(List.of(Compiler.MODULE_MISSING), codes(blind));
+        assertTrue(blind.getErrors().getFirst().getMessage().contains("Library"), blind::toString);
+        assertEquals(Status.COMPILED, build.outcome("Seeing").orElseThrow().status(), seeing::toString);
+        assertEquals(Status.COMPILED, build.outcome("UsesJson").orElseThrow().status(), json::toString);
+    }
+
+    @Test
+    void aModuleThatImportsAFailedModuleItMayNotSeeCannotFindItAndIsNotSkippedForIt() throws IOException {
+        var blind = new ErrorList(25);
+        var build = support.compileModuleSet(new ModuleSet(List.of(
+                member("Library", withLast(LIBRARY, BROKEN), new HashMap<>()), seeing("Importer", IMPORTER, blind, Set.of()))));
+
+        assertEquals(Status.FAILED, build.outcome("Library").orElseThrow().status());
+        assertEquals(Status.FAILED, build.outcome("Importer").orElseThrow().status());
+        assertEquals(List.of(Compiler.MODULE_MISSING), codes(blind));
+    }
+
+    @Test
     void theVersionAndTheTimeAreStampedOnEachModuleAndItsFile() throws IOException {
         var version = new Version("1.2.3");
         var time    = Instant.parse("2026-01-02T03:04:05Z");
@@ -812,6 +844,14 @@ class ModuleSetTest {
     private Member member(String name, String source, ErrorListener errs) throws IOException {
         var file = write(name, source);
         return new Member(() -> new ModuleInfo(file, false), errs);
+    }
+
+    /**
+     * A module in a directory of its own that may see only the modules of the set given.
+     */
+    private Member seeing(String name, String source, ErrorListener errs, Set<String> visible) throws IOException {
+        var file = write(name, source);
+        return new Member(() -> new ModuleInfo(file, false), errs, visible);
     }
 
     private File write(String name, String source) throws IOException {

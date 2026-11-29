@@ -2276,6 +2276,8 @@ class XdkAdapter
             val captured = captureClosure(request, order)
             // A source-owned module must never fall back to an older host-supplied binary.
             var artifacts = request.dependencies.modules.filterKeys { it !in request.project.modules }
+            // the binary dependencies, which every module of the set sees, as each of them would in a compile of its own
+            val binaryNames = artifacts.keys.toSet()
             val kept = HashMap<String, T>()
             val turns = IdentityHashMap<ModuleSet.Member, BuildTurn>()
             val members =
@@ -2285,7 +2287,11 @@ class XdkAdapter
                         val errs = ErrorListener.cancellable(heard) { isStale(request) }
                         // the call asks for a fresh replay of the captured sources, which it owns and drops with the module's
                         // group; the server keeps the captured sources, from which it answers, and the compilation it is handed
-                        ModuleSet.Member({ sources.freshCompilationInput() }, errs).also { turns[it] = BuildTurn(module, sources, heard) }
+                        // each module sees its configured closure and the binary dependencies, as Gradle's build of it does
+                        val visible = request.project.buildOrder(module.uri).mapTo(hashSetOf()) { it.name } + binaryNames
+                        ModuleSet.Member({ sources.freshCompilationInput() }, errs, visible).also {
+                            turns[it] = BuildTurn(module, sources, heard)
+                        }
                     }
                 }
 
@@ -2332,8 +2338,7 @@ class XdkAdapter
                         }
                     },
                 )
-            // the server keeps no module where the embedding has none; it may keep none where the embedding has one, for a
-            // module that imports a module of the set outside its own closure
+            // the server keeps no module where the embedding has none
             build.outcomes().forEach { outcome ->
                 val module = turns.getValue(outcome.member()).module
                 check(outcome.status().hasModule() || module.name !in artifacts) {
@@ -2349,12 +2354,11 @@ class XdkAdapter
         }
 
         /**
-         * The analysis of a module of an embedded build, as the embedding's [outcome] for it says, never an earlier compile's
-         * in place of what the embedding did: what it compiled or failed to compile, the earlier compile it reused, the
-         * dependencies whose failure skipped it, or the server's own skip of [step]. A module whose compile linked, or whose
-         * skip came from, a module of the set outside its own closure, which only an import that its configuration does
-         * not declare reaches, is compiled again against its closure alone, as a compile of its own does, which fails as
-         * Gradle's does: a module never depends on more than its configuration says, also for its reuse.
+         * The analysis of a module of an embedded build, as the embedding's outcome in [done] says, never an earlier
+         * compile's in place of what the embedding did: what it compiled or failed to compile, the earlier compile it
+         * reused, the dependencies whose failure skipped it, or the server's own skip of [step]. Each module sees only its
+         * configured closure and the binary dependencies there, which its member says, so an import that its
+         * configuration does not declare fails as Gradle's build does, and nothing it links is outside its reuse key.
          */
         private fun builtAnalysis(
             request: Request,
@@ -2363,32 +2367,18 @@ class XdkAdapter
             done: ModuleSet.Done,
         ): ModuleAnalysis {
             val outcome = done.outcome()
-            val compilation = done.compilation()
-            val closure = request.project.buildOrder(turn.module.uri).mapTo(hashSetOf()) { it.name }
-            val outside = { name: String -> name in request.project.modules && name !in closure }
             return when (outcome.status()) {
                 ModuleSetBuild.Status.COMPILED, ModuleSetBuild.Status.FAILED -> {
-                    val built = checkNotNull(compilation) { "The embedding compiled ${turn.module.name} without its compilation" }
-                    val linked =
-                        built
-                            .file()
-                            ?.moduleIds()
-                            ?.map { it.name }
-                            .orEmpty()
-                            .filter { it != turn.module.name }
-                    if (linked.any(outside)) {
-                        compileOne(request, step.uri, step.sources, step.inputs, turn.module.name)
-                    } else {
-                        analyzeCompiled(
-                            request,
-                            step.uri,
-                            turn.sources,
-                            step.inputs,
-                            turn.module.name,
-                            // the listener the compile logged to, which the semantic views' phase logs to as well
-                            Compiled(built, turn.heard, done.errs(), step.inputs.open(), turn.started, turn.heapBefore),
-                        )
-                    }
+                    val built = checkNotNull(done.compilation()) { "The embedding compiled ${turn.module.name} without its compilation" }
+                    analyzeCompiled(
+                        request,
+                        step.uri,
+                        turn.sources,
+                        step.inputs,
+                        turn.module.name,
+                        // the listener the compile logged to, which the semantic views' phase logs to as well
+                        Compiled(built, turn.heard, done.errs(), step.inputs.open(), turn.started, turn.heapBefore),
+                    )
                 }
 
                 ModuleSetBuild.Status.REUSED ->
@@ -2405,11 +2395,8 @@ class XdkAdapter
                         // the server's own skip, from its plan: a lacking dependency, or an earlier compile's failure
                         failed.isEmpty() -> checkNotNull(uncompiledAnalysis(step)) { "${turn.module.name} was skipped unplanned" }
 
-                        step.missing.isEmpty() && failed.all(outside) ->
-                            compileOne(request, step.uri, step.sources, step.inputs, turn.module.name)
-
                         else -> {
-                            val unavailable = step.missing.ifEmpty { failed.filter { it in closure } }.ifEmpty { failed.toList() }
+                            val unavailable = step.missing.ifEmpty { failed.toList() }
                             unavailableProjectModule(
                                 step.uri,
                                 step.inputs,
