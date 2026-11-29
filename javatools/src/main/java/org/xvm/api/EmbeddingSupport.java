@@ -1217,8 +1217,9 @@ public class EmbeddingSupport
      * Compile a set of source modules, as the command-line compiler compiles the modules it is
      * given, against the configured core repository.
      *
-     * <p>Every module's sources are loaded first, which names the modules each one imports. The
-     * modules then compile group by group: each group is the modules that import each other, or a
+     * <p>Every module's sources are loaded first, which names the modules each one imports, and
+     * dropped again, as {@link ModuleSet.Member} says. The modules then compile group by group,
+     * each group from its sources loaded again as its turn comes: each group is the modules that import each other, or a
      * single module, and compiles after the groups it imports, in an attempt of its own, against
      * what they compiled to. A module of the set comes before a module of the same name in the
      * input or core repository. As on the command line, a group stops at the end of the first
@@ -1837,4 +1838,9 @@ public class EmbeddingSupport
      * "%2" - the name of the module that the plan gave to reuse
      */
     public static final String ERR_REUSED_NAME          = "EMB-14";
+    /**
+     * "%1" - name of the module of a module set whose sources changed during the call
+     * "%2" - how they changed: what the module imports, or its name, now and when the set was ordered
+     */
+    public static final String ERR_SOURCES_CHANGED      = "EMB-15";
 }

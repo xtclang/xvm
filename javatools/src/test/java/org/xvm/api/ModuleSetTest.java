@@ -608,7 +608,7 @@ class ModuleSetTest {
     }
 
     @Test
-    void theCallAsksEachMemberForItsSourcesOnceAsItCompilesNotBefore() throws IOException {
+    void theCallAsksEachMemberForItsSourcesOnlyWhileItRunsOnceToOrderItAndOnceToCompileIt() throws IOException {
         var asked   = new LinkedHashMap<String, AtomicInteger>();
         var members = new ArrayList<Member>();
         for (var module : Map.of("Importer", IMPORTER, "Library", LIBRARY).entrySet()) {
@@ -621,12 +621,64 @@ class ModuleSetTest {
             }, new ErrorList(25)));
         }
         var set = new ModuleSet(members);
-        assertTrue(asked.values().stream().allMatch(count -> count.get() == 0), asked::toString);
+        assertEquals(Map.of("Importer", 0, "Library", 0), counts(asked));
 
         assertTrue(support.compileModuleSet(set).succeeded());
-        assertTrue(asked.values().stream().allMatch(count -> count.get() == 1), asked::toString);
-        assertTrue(support.compileModuleSet(set).succeeded());
-        assertTrue(asked.values().stream().allMatch(count -> count.get() == 2), asked::toString);
+        assertEquals(Map.of("Importer", 2, "Library", 2), counts(asked));
+        // a module that its group's turn reuses is not asked again
+        var earlier = support.compileModuleSet(new ModuleSet(List.of(member("Library", LIBRARY, new HashMap<>()))))
+                .outcomes().getFirst().module();
+        assertTrue(support.compileModuleSet(set, listener(Map.of("Library", Plan.reuse(earlier)), new ArrayList<>())).succeeded());
+        assertEquals(Map.of("Importer", 4, "Library", 3), counts(asked));
+    }
+
+    @Test
+    void aGroupsSourcesLoadAtItsTurnAfterTheGroupBeforeItIsHeard() throws IOException {
+        var events  = new ArrayList<String>();
+        var members = new ArrayList<Member>();
+        for (var module : List.of(List.of("Top", "module Top { package importer import Importer; String run() = importer.run(); }\n"),
+                List.of("Importer", IMPORTER), List.of("Library", LIBRARY))) {
+            var file = write(module.get(0), module.get(1));
+            members.add(new Member(() -> {
+                events.add("asked " + module.get(0));
+                return new ModuleInfo(file, false);
+            }, new ErrorList(25)));
+        }
+        var build = support.compileModuleSet(new ModuleSet(members), new ModuleSet.Listener() {
+            @Override
+            public Plan plan(ModuleSet.Turn turn) {
+                return Plan.COMPILE;
+            }
+
+            @Override
+            public void finished(ModuleSet.Done done) {
+                events.add("finished " + done.outcome().name());
+            }
+        });
+
+        assertTrue(build.succeeded());
+        // each once to order them, in the order given; then each group's at its turn, after the one before
+        assertEquals(List.of("asked Top", "asked Importer", "asked Library",
+                "asked Library", "finished Library", "asked Importer", "finished Importer", "asked Top", "finished Top"), events);
+    }
+
+    @Test
+    void aModuleWhoseImportsChangeDuringTheCallFailsInsteadOfCompilingOutOfOrder() throws IOException {
+        var before  = write("Changing", "module Changing { Int run() = 1; }\n");
+        var after   = write("Changing", "module Changing { package library import Library; String run() = library.describe(1); }\n");
+        var answers = new AtomicInteger();
+        var heard   = new ErrorList(25);
+        var build   = support.compileModuleSet(new ModuleSet(List.of(
+                new Member(() -> new ModuleInfo(answers.getAndIncrement() == 0 ? before : after, false), heard),
+                member("Library", LIBRARY, new HashMap<>()))));
+
+        var changing = build.outcome("Changing").orElseThrow();
+        assertEquals(Status.FAILED, changing.status());
+        assertEquals(List.of(EmbeddingSupport.ERR_SOURCES_CHANGED), codes(heard));
+        assertTrue(heard.getErrors().getFirst().getMessage().endsWith(
+                "it imports Library now, which it did not when the set was ordered."),
+                heard::toString);
+        assertEquals(Status.COMPILED, build.outcome("Library").orElseThrow().status());
     }
 
     @Test
@@ -772,6 +824,12 @@ class ModuleSetTest {
      */
     private static String withLast(String module, String declaration) {
         return module.substring(0, module.lastIndexOf('}')) + declaration + "\n";
+    }
+
+    private static Map<String, Integer> counts(Map<String, AtomicInteger> asked) {
+        var counts = new HashMap<String, Integer>();
+        asked.forEach((name, count) -> counts.put(name, count.get()));
+        return counts;
     }
 
     private static List<String> names(ModuleSetBuild build) {

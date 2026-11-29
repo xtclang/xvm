@@ -258,7 +258,8 @@ public final class XdkModuleSetHarness {
 
         /**
          * @param modules   how many modules the set has, each of which the call plans
-         * @param lastPlan  what to do as the call plans its last module, as the last group begins
+         * @param lastPlan  what to do as the call plans its last module, as the last group begins,
+         *                  or, with the system property harness.histogramAtFirst, its first
          */
         Timer(int modules, Runnable lastPlan) {
             this.modules  = modules;
@@ -267,7 +268,13 @@ public final class XdkModuleSetHarness {
 
         @Override
         public Plan plan(ModuleSet.Turn turn) {
-            if (++plans == modules) {
+            if (plans == 0) {
+                // the call has loaded every module and ordered them
+                millis.put("loaded and ordered", (System.nanoTime() - last) / 1_000_000);
+                last = System.nanoTime();
+            }
+            // with the system property harness.histogramAtFirst, as the first group begins instead
+            if (++plans == (Boolean.getBoolean("harness.histogramAtFirst") ? 1 : modules)) {
                 lastPlan.run();
             }
             return Plan.COMPILE;

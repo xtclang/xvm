@@ -73,16 +73,21 @@ public record ModuleSet(List<Member> members, @Nullable ModuleRepository input, 
      * <p>A {@link ModuleInfo} supplies the sources, as for
      * {@link EmbeddingSupport#compileModule(ModuleInfo, ModuleRepository, ErrorListener)}: the
      * module's file, its directory of member files, and its resource directories. The member
-     * holds a supplier of it, not the ModuleInfo, which keeps the source trees that it loads: the
-     * call asks the supplier once, as it loads the module, never before the call, and owns the
-     * ModuleInfo it answers, which it drops, with the trees and what they compiled to, once the
-     * module's group is done and the host has heard its outcome. So a member holds nothing of a
-     * compile, nor does an outcome, which holds the member.
+     * holds a supplier of it, not the ModuleInfo, which keeps the source trees that it loads, so a
+     * member holds nothing of a compile, nor does an outcome, which holds the member.
      *
-     * <p>Each answer must be a fresh ModuleInfo, which no other member answers and whose sources
-     * have not been loaded; the call refuses any other with IllegalArgumentException, before any
-     * module compiles. A supplier that throws, or answers null, ends the call with that exception,
-     * or a NullPointerException, as a {@link Listener} method that throws does.
+     * <p>The call asks the supplier only while it runs, never before, at most twice: once as it
+     * orders the modules, when it loads the module to learn its name and its imports and then
+     * drops it, and once more when the module's group comes to compile, when it loads the module
+     * again, and drops it once the host has heard the group's outcomes. A module that does not
+     * load the first time, or that its group's turn skips, reuses or cancels, is not asked again.
+     * So only the compiling group's source trees are held at a time. Each answer must be a fresh
+     * ModuleInfo of the same sources, which no other member answers and whose sources have not
+     * been loaded; the call refuses any other with IllegalArgumentException. A module whose
+     * sources, loaded at its turn, have another name or other imports than they had when the set
+     * was ordered, as when they changed during the call, fails, and hears how, rather than
+     * compile out of its order. A supplier that throws, or answers null, ends the call with that
+     * exception, or a NullPointerException, as a {@link Listener} method that throws does.
      *
      * @param sources  supplies the module's sources, when the call asks for them
      * @param errs     the listener for this module's diagnostics
