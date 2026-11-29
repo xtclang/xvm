@@ -32,6 +32,8 @@ import org.eclipse.lsp4j.DidOpenTextDocumentParams
 import org.eclipse.lsp4j.DidSaveTextDocumentParams
 import org.eclipse.lsp4j.DocumentDiagnosticParams
 import org.eclipse.lsp4j.DocumentDiagnosticReport
+import org.eclipse.lsp4j.DocumentFormattingParams
+import org.eclipse.lsp4j.DocumentRangeFormattingParams
 import org.eclipse.lsp4j.Hover
 import org.eclipse.lsp4j.HoverParams
 import org.eclipse.lsp4j.InitializeParams
@@ -46,6 +48,7 @@ import org.eclipse.lsp4j.SignatureHelp
 import org.eclipse.lsp4j.SignatureHelpOptions
 import org.eclipse.lsp4j.SignatureHelpParams
 import org.eclipse.lsp4j.SymbolKind
+import org.eclipse.lsp4j.TextDocumentIdentifier
 import org.eclipse.lsp4j.TextDocumentSyncKind
 import org.eclipse.lsp4j.TextEdit
 import org.eclipse.lsp4j.WorkspaceDiagnosticParams
@@ -87,12 +90,14 @@ import java.util.concurrent.Future
  * report has the [reported] ones. With [codeActions] it has a code action provider that resolves actions, as the real
  * server does, and offers none of its own: a test gives LSP4IJ the action that it resolves. With [hover] it has a hover
  * provider, which answers as [hovers] says. With [callHierarchy] it has a call hierarchy provider, which prepares the
- * word at the position as a method, and answers its callers as [incomingCalls] says. With [xtc] LSP4IJ's proxy of it
- * is the Ecstasy server's, which asks it for a rename with xtc/rename, as the plugin asks the real server, and it answers
- * with [renameEdit]'s edit and the hash of each changed document's text as it read it. The client it connects to is the
- * [client] that LSP4IJ makes, by default LSP4IJ's own. Each connection runs [connecting] as it starts, on LSP4IJ's
- * thread, where a test can hold it. [LightEditor] connects it as the Ecstasy server, with the plugin's own client
- * features, so LSP4IJ's code runs as it does against the real server.
+ * word at the position as a method, and answers its callers as [incomingCalls] says. With [formatting] it formats a
+ * whole document with [formats]' edits, and a range of one with none, as the real server formats both. With [xtc]
+ * LSP4IJ's proxy of it is the Ecstasy server's, which asks it for a rename with xtc/rename, as the plugin asks the real
+ * server, and it answers with [renameEdit]'s edit and the hash of each changed document's text as it read it, and for a
+ * file's line ending with xtc/endOfLine, which it answers with [endOfLine]. The client it connects to is the [client]
+ * that LSP4IJ makes, by default LSP4IJ's own. Each connection runs [connecting] as it starts, on LSP4IJ's thread, where
+ * a test can hold it. [LightEditor] connects it as the Ecstasy server, with the plugin's own client features, so
+ * LSP4IJ's code runs as it does against the real server.
  */
 class StubLanguageServer(
     val completions: List<String> = emptyList(),
@@ -103,6 +108,7 @@ class StubLanguageServer(
     val codeActions: Boolean = false,
     val hover: Boolean = false,
     val callHierarchy: Boolean = false,
+    val formatting: Boolean = false,
     val xtc: Boolean = false,
     val client: (Project) -> LanguageClientImpl = ::LanguageClientImpl,
     val connecting: () -> Unit = {},
@@ -171,6 +177,14 @@ class StubLanguageServer(
         CompletableFuture.completedFuture(emptyList())
     }
 
+    /** The edits with which the server answers textDocument/formatting: by default, none. */
+    @Volatile
+    var formats: (DocumentFormattingParams) -> List<TextEdit> = { emptyList() }
+
+    /** The line ending that xtc/endOfLine answers for a file's URI, as `.editorconfig`'s `end_of_line` names it: none. */
+    @Volatile
+    var endOfLine: (String) -> String? = { null }
+
     /** How the server answers textDocument/rename: by default, with no edit. */
     @Volatile
     var renameEdit: (RenameParams) -> WorkspaceEdit? = { null }
@@ -207,6 +221,10 @@ class StubLanguageServer(
                     }
                     if (callHierarchy) {
                         setCallHierarchyProvider(true)
+                    }
+                    if (formatting) {
+                        setDocumentFormattingProvider(true)
+                        setDocumentRangeFormattingProvider(true)
                     }
                 },
             ),
@@ -345,6 +363,16 @@ class StubLanguageServer(
         return CompletableFuture.completedFuture(resolve(unresolved))
     }
 
+    override fun formatting(params: DocumentFormattingParams): CompletableFuture<List<TextEdit>> {
+        requests += "textDocument/formatting"
+        return CompletableFuture.completedFuture(formats(params))
+    }
+
+    override fun rangeFormatting(params: DocumentRangeFormattingParams): CompletableFuture<List<TextEdit>> {
+        requests += "textDocument/rangeFormatting"
+        return CompletableFuture.completedFuture(emptyList())
+    }
+
     override fun rename(params: RenameParams): CompletableFuture<WorkspaceEdit?> {
         requests += "textDocument/rename"
         return CompletableFuture.completedFuture(renameEdit(params))
@@ -375,6 +403,13 @@ class StubLanguageServer(
                 )
             }
         return CompletableFuture.completedFuture(proposal)
+    }
+
+    /** xtc/endOfLine, which the plugin asks with [xtc] as it formats a whole file: [endOfLine]. */
+    @JsonRequest("xtc/endOfLine")
+    fun endOfLine(params: TextDocumentIdentifier): CompletableFuture<String?> {
+        requests += "xtc/endOfLine"
+        return CompletableFuture.completedFuture(endOfLine(params.uri))
     }
 
     /** xtc/languageServiceStatus, which the plugin's client asks for with [xtc] as the server starts: no status. */
