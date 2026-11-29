@@ -861,6 +861,15 @@ public class ModuleInfo {
     }
 
     /**
+     * @return true once {@link #getSourceTree} has begun to assemble this module's sources,
+     *         whatever came of it: the sources it read stay with this ModuleInfo, which therefore
+     *         serves one attempt
+     */
+    public boolean isSourceTreeLoaded() {
+        return sourceNode != null;
+    }
+
+    /**
      * Read the source trees retained by the last loading attempt, including recovered syntax
      * when {@link #getSourceTree(ErrorListener)} could not assemble the module. This does not load,
      * parse, register names or link trees. Synthetic package sources are excluded.

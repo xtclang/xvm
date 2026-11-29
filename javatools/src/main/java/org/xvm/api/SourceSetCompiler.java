@@ -183,6 +183,10 @@ final class SourceSetCompiler {
      * @return each module's outcome
      */
     SourceSetBuild compile() {
+        set.members().stream().filter(member -> member.sources().isSourceTreeLoaded()).findFirst().ifPresent(member -> {
+            throw new IllegalArgumentException("The sources " + member.sources().getFileSpec()
+                    + " were loaded before: a ModuleInfo serves one call");
+        });
         var units    = set.members().stream().map(this::load).toList();
         var outcomes = new ArrayList<Outcome>();
         var statuses = new HashMap<String, Status>();

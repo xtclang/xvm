@@ -497,6 +497,17 @@ class SourceSetTest {
     }
 
     @Test
+    void aMemberAndItsSourcesServeOneModuleOfOneCall() throws IOException {
+        var library = member("Library", LIBRARY, new HashMap<>());
+        assertThrows(IllegalArgumentException.class, () -> new SourceSet(List.of(library, library)));
+        assertThrows(IllegalArgumentException.class,
+                () -> new SourceSet(List.of(library, new Member(library.sources(), new ErrorList(25)))));
+
+        assertTrue(support.compileSourceSet(new SourceSet(List.of(library))).succeeded());
+        assertThrows(IllegalArgumentException.class, () -> support.compileSourceSet(new SourceSet(List.of(library))));
+    }
+
+    @Test
     void aListenerThatAsksToStopCancelsItsModuleWhichHearsNothing() throws IOException {
         var heard = new ErrorList(25);
         var build = support.compileSourceSet(new SourceSet(List.of(

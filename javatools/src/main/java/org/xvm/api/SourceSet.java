@@ -6,6 +6,8 @@ import java.io.File;
 
 import java.time.Instant;
 
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Optional;
 
@@ -31,7 +33,8 @@ import org.xvm.tool.ModuleInfo;
  * the imports leave the order free, it is the order given. A module that the set does not hold
  * comes from the input repository, and then from the core repository of the EmbeddingSupport.
  *
- * @param members  the modules, each with the listener for its own diagnostics
+ * @param members  the modules, each with the listener for its own diagnostics; neither a member
+ *                 nor its sources may be in the set twice
  * @param input    the repository of compiled modules that the sources may import, searched after
  *                 the set's own modules and before the core repository; null for none
  * @param options  the options for all the modules
@@ -40,6 +43,13 @@ public record SourceSet(List<Member> members, @Nullable ModuleRepository input, 
     public SourceSet {
         members = List.copyOf(members);
         requireNonNull(options, "options");
+        // a member's sources load once, for one module
+        var seen = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (var member : members) {
+            if (!seen.add(member) || !seen.add(member.sources())) {
+                throw new IllegalArgumentException("The set holds the sources " + member.sources().getFileSpec() + " twice");
+            }
+        }
     }
 
     /**
@@ -58,7 +68,7 @@ public record SourceSet(List<Member> members, @Nullable ModuleRepository input, 
      * <p>A {@link ModuleInfo} supplies the sources, as for
      * {@link EmbeddingSupport#compileModule(ModuleInfo, ModuleRepository, ErrorListener)}: the
      * module's file, its directory of member files, and its resource directories. Use a fresh one
-     * for each call.
+     * for each call: the call refuses one whose sources were loaded before.
      *
      * @param sources  the module's sources
      * @param errs     the listener for this module's diagnostics
