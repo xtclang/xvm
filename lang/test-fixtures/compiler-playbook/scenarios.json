@@ -11292,7 +11292,8 @@
       "manual": [
         "Needs ./gradlew xdk:installDist and publishLocal first, as X303 does. Each editor's case makes both XDKs from this tree's xdk:installDist, in a Maven repository of its own, each as the distribution archive that publishLocal would publish: as this tree's version, the XDK that the language server bundles, which BundledXdk builds with, and as version otherVersion with one entry more in its javatools.jar, the language server's tell of another XDK, as building a second XDK for the case would take as long as the XDK's whole build. Neither comes from mavenLocal, whose XDK publishLocal of another checkout or of an older tree may have put there. Both projects' builds take the XTC Gradle plugin from mavenLocal, which only publishLocal puts there.",
         "VS Code's case reads the Gradle run's output in the task terminal, as Terminal: Select All and Copy give it, after the run's command line (18a.9), besides the Build and Run tasks' exit codes and that the Gradle build extracted the other XDK.",
-        "Each editor gives the notice once a session for each of its folders or projects: VS Code for each folder while it is in the window, IntelliJ for each project, and IntelliJ's case opens the project on the other XDK as a new one; so the case checks it whatever cases ran before it."
+        "Each editor gives the notice once a session for each of its folders or projects: VS Code for each folder while it is in the window, IntelliJ for each project, and IntelliJ's case opens the project on the other XDK as a new one; so the case checks it whatever cases ran before it.",
+        "The reason names the other XDK's build, ${0} the first ten digits of its commit and ${1} its branch, as the build information of its javatools.jar names them, which are those of this tree's installed javatools.jar, as the case adds only its marker; so the case needs an installed XDK built in a git checkout, or with XTC_COMMIT and XTC_BRANCH, as the container's is."
       ],
       "values": {
         "repository": "xdk-repository",
@@ -11330,13 +11331,13 @@
           "source": "module BundledXdk {\n    void run() {\n        @Inject Console console;\n        console.print(\"BundledXdk runs embedded\");\n    }\n}\n",
           "output": "BundledXdk runs embedded"
         },
-        "reason": "builds with XDK 0.9.0, not the bundled XDK",
-        "vscodeNotice": "The folder OtherXdk builds with XDK 0.9.0, not the bundled XDK",
-        "intellijNotice": "This project builds with XDK 0.9.0, not the bundled XDK",
+        "reason": "builds with XDK 0.9.0 (${0}, ${1}), not the bundled XDK",
+        "vscodeNotice": "The folder OtherXdk builds with XDK 0.9.0 (${0}, ${1}), not the bundled XDK",
+        "intellijNotice": "This project builds with XDK 0.9.0 (${0}, ${1}), not the bundled XDK",
         "noticeTitle": "Ecstasy builds and runs use Gradle",
-        "picker": "Not available: this folder builds with XDK 0.9.0, not the bundled XDK",
-        "popup": "Embedded compiler (not available: this project builds with XDK 0.9.0, not the bundled XDK",
-        "tooltip": "through its Gradle build, as it builds with XDK 0.9.0, not the bundled XDK",
+        "picker": "Not available: this folder builds with XDK 0.9.0 (${0}, ${1}), not the bundled XDK",
+        "popup": "Embedded compiler (not available: this project builds with XDK 0.9.0 (${0}, ${1}), not the bundled XDK",
+        "tooltip": "through its Gradle build, as it builds with XDK 0.9.0 (${0}, ${1}), not the bundled XDK",
         "statusGradle": "$(tools) Gradle build",
         "statusEmbedded": "$(tools) Embedded build",
         "embeddedBuild": "with the embedded compiler",
