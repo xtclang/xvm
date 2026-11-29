@@ -20,6 +20,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
 
+import java.util.concurrent.TimeUnit;
+
 import java.util.stream.Stream;
 
 import org.xvm.api.EmbeddingSupport;
@@ -97,7 +99,7 @@ public final class XdkSourceSetHarness {
                             return Member.of(library.source(), library.resources(), list);
                         })
                         .toList();
-                var timer   = new Timer();
+                var timer   = new Timer(members.size(), time == times ? XdkSourceSetHarness::histogram : () -> {});
                 var pools   = ManagementFactory.getMemoryPoolMXBeans().stream()
                         .filter(pool -> pool.getType() == MemoryType.HEAP)
                         .toList();
@@ -127,6 +129,35 @@ public final class XdkSourceSetHarness {
             var written = last.write(out);
             System.out.printf("wrote %d modules to %s%n", written.size(), out);
             compare(last, libraries, out);
+        }
+    }
+
+    /**
+     * Write the class histogram of the JVM's live objects, which {@code jcmd} takes after a full
+     * collection, into the file that the system property {@code harness.histogram} names, if it
+     * names one: a figure of what a compile holds, not a test.
+     */
+    private static void histogram() {
+        var file = System.getProperty("harness.histogram");
+        if (file == null) {
+            return;
+        }
+        var jcmd = ProcessHandle.current().info().command()
+                .map(java -> new File(new File(java).getParentFile(), "jcmd").getPath())
+                .orElse("jcmd");
+        try {
+            var process = new ProcessBuilder(jcmd, String.valueOf(ProcessHandle.current().pid()), "GC.class_histogram")
+                    .redirectErrorStream(true)
+                    .redirectOutput(new File(file))
+                    .start();
+            if (!process.waitFor(5, TimeUnit.MINUTES)) {
+                process.destroyForcibly();
+                System.out.println("  the histogram took more than five minutes");
+            }
+        } catch (IOException e) {
+            System.out.println("  no histogram: " + e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
     }
 
@@ -221,10 +252,25 @@ public final class XdkSourceSetHarness {
     private static final class Timer
             implements SourceSet.Listener {
         private final Map<String, Long> millis = new LinkedHashMap<>();
+        private final int               modules;
+        private final Runnable          lastPlan;
         private long last = System.nanoTime();
+        private int  plans;
+
+        /**
+         * @param modules   how many modules the set has, each of which the call plans
+         * @param lastPlan  what to do as the call plans its last module, as the last group begins
+         */
+        Timer(int modules, Runnable lastPlan) {
+            this.modules  = modules;
+            this.lastPlan = lastPlan;
+        }
 
         @Override
         public Plan plan(Member member) {
+            if (++plans == modules) {
+                lastPlan.run();
+            }
             return Plan.COMPILE;
         }
 
