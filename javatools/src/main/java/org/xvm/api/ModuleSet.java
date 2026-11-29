@@ -90,44 +90,33 @@ public record ModuleSet(List<Member> members, @Nullable ModuleRepository input, 
      * compile out of its order. A supplier that throws, or answers null, ends the call with that
      * exception, or a NullPointerException, as a {@link Listener} method that throws does.
      *
-     * <p>A member may say which modules it may see, as a Gradle project's dependencies say which
-     * modules its module path holds: the modules of the set and those of the input repository by
-     * those names, besides the core repository's and the system modules, which every module sees.
-     * A module that imports a module that it may not see fails with the compiler's "Cannot find a
-     * module", as Gradle's build does, also when that module failed; it is not skipped for it. Its
-     * group links only the modules that its modules may see.
+     * <p>A member says which modules it may see, as a Gradle project's dependencies say which
+     * modules its module path holds: the modules of the set and those of the input repository
+     * that its {@link Visibility} names, besides the core repository's and the system modules,
+     * which every module sees. A module that imports a module that it may not see fails, also
+     * when that module failed; it is not skipped for it. Its group links only the modules that its
+     * modules may see.
      *
      * @param sources  supplies the module's sources, when the call asks for them
      * @param errs     the listener for this module's diagnostics
-     * @param visible  the names of the modules of the set and of the input repository that it may
-     *                 see; null for all of them, as on the command line
+     * @param visible  the modules of the set and of the input repository that it may see
      */
-    public record Member(Supplier<ModuleInfo> sources, ErrorListener errs, @Nullable Set<String> visible) {
+    public record Member(Supplier<ModuleInfo> sources, ErrorListener errs, Visibility visible) {
         public Member {
             requireNonNull(sources, "sources");
             requireNonNull(errs, "errs");
-            visible = visible == null ? null : Set.copyOf(visible);
+            requireNonNull(visible, "visible");
         }
 
         /**
          * A member that may see every module of the set and of the input repository, as on the
-         * command line.
+         * command line: {@link Visibility#ALL}.
          *
          * @param sources  supplies the module's sources, when the call asks for them
          * @param errs     the listener for this module's diagnostics
          */
         public Member(Supplier<ModuleInfo> sources, ErrorListener errs) {
-            this(sources, errs, null);
-        }
-
-        /**
-         * @param name  a module's name
-         *
-         * @return true if this module may see the module of the set or of the input repository
-         *         of that name
-         */
-        public boolean sees(String name) {
-            return visible == null || visible.contains(name);
+            this(sources, errs, Visibility.ALL);
         }
 
         /**
@@ -147,6 +136,79 @@ public record ModuleSet(List<Member> members, @Nullable ModuleRepository input, 
             requireNonNull(source, "source");
             var directories = List.copyOf(resources);
             return new Member(() -> new ModuleInfo(source, false, directories, null), errs);
+        }
+    }
+
+    /**
+     * Which modules of the set and of the input repository a member may see. Every member sees the
+     * core repository's modules and the system modules, whatever its visibility says.
+     */
+    public sealed interface Visibility {
+        /**
+         * Every module of the set and of the input repository, as on the command line.
+         */
+        Visibility ALL = new All();
+
+        /**
+         * No module of the set or of the input repository: only the core repository's and the
+         * system modules.
+         */
+        Visibility NONE = new None();
+
+        /**
+         * @param names  the names of the modules of the set and of the input repository to see
+         *
+         * @return the visibility of those modules alone; {@link #NONE} for no names, which says
+         *         the same
+         */
+        static Visibility only(Set<String> names) {
+            return names.isEmpty() ? NONE : new Only(names);
+        }
+
+        /**
+         * @param name  the name of a module of the set or of the input repository
+         *
+         * @return true if a member of this visibility may see it
+         */
+        boolean sees(String name);
+
+        /**
+         * Every module of the set and of the input repository.
+         */
+        record All() implements Visibility {
+            @Override
+            public boolean sees(String name) {
+                return true;
+            }
+        }
+
+        /**
+         * No module of the set or of the input repository.
+         */
+        record None() implements Visibility {
+            @Override
+            public boolean sees(String name) {
+                return false;
+            }
+        }
+
+        /**
+         * The modules of the set and of the input repository of the given names.
+         *
+         * @param names  their names, at least one, as {@link #NONE} stands for none
+         */
+        record Only(Set<String> names) implements Visibility {
+            public Only {
+                names = Set.copyOf(names);
+                if (names.isEmpty()) {
+                    throw new IllegalArgumentException("No names: that is Visibility.NONE");
+                }
+            }
+
+            @Override
+            public boolean sees(String name) {
+                return names.contains(name);
+            }
         }
     }
 

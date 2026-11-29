@@ -2289,7 +2289,7 @@ class XdkAdapter
                         // group; the server keeps the captured sources, from which it answers, and the compilation it is handed
                         // each module sees its configured closure and the binary dependencies, as Gradle's build of it does
                         val visible = request.project.buildOrder(module.uri).mapTo(hashSetOf()) { it.name } + binaryNames
-                        ModuleSet.Member({ sources.freshCompilationInput() }, errs, visible).also {
+                        ModuleSet.Member({ sources.freshCompilationInput() }, errs, ModuleSet.Visibility.only(visible)).also {
                             turns[it] = BuildTurn(module, sources, heard)
                         }
                     }

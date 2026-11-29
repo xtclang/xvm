@@ -376,17 +376,29 @@ class ModuleSetTest {
     }
 
     @Test
+    void aVisibilityIsAllNoneOrSomeNamedModules() {
+        assertTrue(ModuleSet.Visibility.ALL.sees("Library"));
+        assertFalse(ModuleSet.Visibility.NONE.sees("Library"));
+        assertSame(ModuleSet.Visibility.NONE, ModuleSet.Visibility.only(Set.of()));
+        assertThrows(IllegalArgumentException.class, () -> new ModuleSet.Visibility.Only(Set.of()));
+        var only = ModuleSet.Visibility.only(Set.of("Library"));
+        assertTrue(only.sees("Library"));
+        assertFalse(only.sees("Other"));
+        assertSame(ModuleSet.Visibility.ALL, new Member(() -> null, new ErrorList(25)).visible());
+    }
+
+    @Test
     void aModuleThatImportsAModuleItMayNotSeeCannotFindItAsInGradlesBuild() throws IOException {
         var blind  = new ErrorList(25);
         var seeing = new ErrorList(25);
         var json   = new ErrorList(25);
         var build  = support.compileModuleSet(new ModuleSet(List.of(
                 member("Library", LIBRARY, new HashMap<>()),
-                seeing("Importer", IMPORTER, blind, Set.of()),
-                seeing("Seeing", IMPORTER.replace("module Importer", "module Seeing"), seeing, Set.of("Library")),
+                seeing("Importer", IMPORTER, blind, ModuleSet.Visibility.NONE),
+                seeing("Seeing", IMPORTER.replace("module Importer", "module Seeing"), seeing, ModuleSet.Visibility.only(Set.of("Library"))),
                 // the core repository's modules every module sees
                 seeing("UsesJson", "module UsesJson { package json import json.xtclang.org; String run() = json.Printer.DEFAULT.render(\"text\"); }\n",
-                        json, Set.of()))));
+                        json, ModuleSet.Visibility.NONE))));
 
         assertEquals(Status.COMPILED, build.outcome("Library").orElseThrow().status());
         assertEquals(Status.FAILED, build.outcome("Importer").orElseThrow().status());
@@ -400,7 +412,7 @@ class ModuleSetTest {
     void aModuleThatImportsAFailedModuleItMayNotSeeCannotFindItAndIsNotSkippedForIt() throws IOException {
         var blind = new ErrorList(25);
         var build = support.compileModuleSet(new ModuleSet(List.of(
-                member("Library", withLast(LIBRARY, BROKEN), new HashMap<>()), seeing("Importer", IMPORTER, blind, Set.of()))));
+                member("Library", withLast(LIBRARY, BROKEN), new HashMap<>()), seeing("Importer", IMPORTER, blind, ModuleSet.Visibility.NONE))));
 
         assertEquals(Status.FAILED, build.outcome("Library").orElseThrow().status());
         assertEquals(Status.FAILED, build.outcome("Importer").orElseThrow().status());
@@ -849,7 +861,7 @@ class ModuleSetTest {
     /**
      * A module in a directory of its own that may see only the modules of the set given.
      */
-    private Member seeing(String name, String source, ErrorListener errs, Set<String> visible) throws IOException {
+    private Member seeing(String name, String source, ErrorListener errs, ModuleSet.Visibility visible) throws IOException {
         var file = write(name, source);
         return new Member(() -> new ModuleInfo(file, false), errs, visible);
     }

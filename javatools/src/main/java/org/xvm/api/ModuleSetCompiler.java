@@ -581,7 +581,7 @@ final class ModuleSetCompiler {
     private List<String> unseen(Unit unit) {
         var member = unit.member();
         return unit.imports().stream()
-                .filter(name -> !member.sees(name) && (setNames.contains(name) || inputNames.contains(name)))
+                .filter(name -> !member.visible().sees(name) && (setNames.contains(name) || inputNames.contains(name)))
                 .filter(name -> !coreNames.contains(name) && !name.equals(ECSTASY_MODULE) && !name.equals(TURTLE_MODULE))
                 .toList();
     }
@@ -1118,10 +1118,12 @@ final class ModuleSetCompiler {
         protected ModuleRepository configureLibraryRepo(List<File> ignore) {
             // the group links only the modules that its modules may see
             var visible = group.stream().map(unit -> unit.member().visible()).toList();
-            if (visible.contains(null)) {
+            if (visible.stream().anyMatch(ModuleSet.Visibility.All.class::isInstance)) {
                 return new LinkedRepository(true, new BuildRepository(), outputs, set.input(), core);
             }
-            var names = visible.stream().flatMap(Set::stream).collect(toCollection(HashSet::new));
+            var names = visible.stream()
+                    .flatMap(only -> only instanceof ModuleSet.Visibility.Only(var seen) ? seen.stream() : Stream.empty())
+                    .collect(toCollection(HashSet::new));
             names.addAll(List.of(ECSTASY_MODULE, TURTLE_MODULE));
             return new LinkedRepository(true, new BuildRepository(), new Seen(outputs, names),
                     set.input() == null ? null : new Seen(set.input(), names), core);
