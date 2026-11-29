@@ -2277,79 +2277,134 @@ class XdkAdapter
             fun finish(
                 step: ClosureStep,
                 analysis: ModuleAnalysis,
+                reused: Boolean,
             ) {
                 recordStep(request, step, analysis)
                 analysis.artifact?.let { artifacts = artifacts + (step.module.name to it) }
-                kept[step.module.name] = keep(step.module, analysis, step.cached != null, step.sources)
+                kept[step.module.name] = keep(step.module, analysis, reused, step.sources)
             }
             // the binary dependencies, which every module of the set may import, as each of them would in a compile of its own
             val binaries = XdkDependencies(artifacts.values.toList()).open()
-            compiler.compileSet(
-                request.scope,
-                SourceSet(members, binaries.repository, SourceSet.Options.DEFAULT),
-                object : SourceSet.Listener {
-                    override fun plan(member: SourceSet.Member): SourceSet.Plan {
-                        if (isStale(request)) throw CancellationException()
-                        val turn = turns.getValue(member)
-                        val step = closureStep(request, turn.module, Result.success(turn.sources), artifacts, reusable)
-                        turn.step = step
-                        turn.started = System.nanoTime()
-                        turn.heapBefore = heapInUse()
-                        return when {
-                            step.missing.isNotEmpty() -> SourceSet.Plan.SKIP
+            val build =
+                compiler.compileSet(
+                    request.scope,
+                    SourceSet(members, binaries.repository, SourceSet.Options.DEFAULT),
+                    object : SourceSet.Listener {
+                        override fun plan(member: SourceSet.Member): SourceSet.Plan {
+                            if (isStale(request)) throw CancellationException()
+                            val turn = turns.getValue(member)
+                            val step = closureStep(request, turn.module, Result.success(turn.sources), artifacts, reusable)
+                            turn.step = step
+                            turn.started = System.nanoTime()
+                            turn.heapBefore = heapInUse()
+                            return when {
+                                step.missing.isNotEmpty() -> SourceSet.Plan.SKIP
 
-                            step.cached != null ->
-                                step.cached.artifact?.let { SourceSet.Plan.reuse(it.open().module) }
-                                    ?: SourceSet.Plan.SKIP
+                                step.cached != null ->
+                                    step.cached.artifact?.let { SourceSet.Plan.reuse(it.open().module) }
+                                        ?: SourceSet.Plan.SKIP
 
-                            else -> SourceSet.Plan.COMPILE
-                        }
-                    }
-
-                    override fun finished(
-                        outcome: SourceSetBuild.Outcome,
-                        compilation: EmbeddingSupport.Compilation?,
-                    ) {
-                        val turn = turns.getValue(outcome.member())
-                        // a module that the embedding skipped for a failed dependency was never planned
-                        val step = turn.step ?: closureStep(request, turn.module, Result.success(turn.sources), artifacts, reusable)
-                        val analysis =
-                            if (compilation != null && step.missing.isEmpty() && step.cached == null) {
-                                analyzeCompiled(
-                                    request,
-                                    step.uri,
-                                    turn.sources,
-                                    step.inputs,
-                                    turn.module.name,
-                                    Compiled(
-                                        compilation,
-                                        turn.heard,
-                                        outcome.member().errs(),
-                                        step.inputs.open(),
-                                        turn.started,
-                                        turn.heapBefore,
-                                    ),
-                                )
-                            } else {
-                                uncompiledAnalysis(step) ?: unavailableProjectModule(
-                                    step.uri,
-                                    step.inputs,
-                                    Diagnostic.Codes.DEPENDENCY_FAILED,
-                                    "Dependencies unavailable: ${outcome.failedDependencies().joinToString()}",
-                                    turn.sources.documentUris,
-                                    structure = turn.sources,
-                                )
+                                else -> SourceSet.Plan.COMPILE
                             }
-                        finish(step, analysis)
-                    }
-                },
-            )
+                        }
+
+                        override fun finished(
+                            outcome: SourceSetBuild.Outcome,
+                            compilation: EmbeddingSupport.Compilation?,
+                        ) {
+                            val turn = turns.getValue(outcome.member())
+                            // a module that the embedding skipped for a failed dependency was never planned
+                            val step = turn.step ?: closureStep(request, turn.module, Result.success(turn.sources), artifacts, reusable)
+                            val analysis = builtAnalysis(request, turn, step, outcome, compilation)
+                            finish(step, analysis, outcome.status() == SourceSetBuild.Status.REUSED)
+                        }
+                    },
+                )
+            // the server keeps no module where the embedding has none; it may keep none where the embedding has one, for a
+            // module that imports a module of the set outside its own closure
+            build.outcomes().forEach { outcome ->
+                val module = turns.getValue(outcome.member()).module
+                check(outcome.status().hasModule() || module.name !in artifacts) {
+                    "The embedded build kept an artifact of ${module.name}, which ended ${outcome.status()}"
+                }
+            }
             // the modules whose sources could not be read, which need nothing that was compiled
             order.filter { it.name !in kept }.forEach { module ->
                 val step = closureStep(request, module, captured.getValue(module), artifacts, reusable)
-                finish(step, checkNotNull(uncompiledAnalysis(step)) { "${module.name} was neither built nor unreadable" })
+                finish(step, checkNotNull(uncompiledAnalysis(step)) { "${module.name} was neither built nor unreadable" }, false)
             }
             return order.map { kept.getValue(it.name) }
+        }
+
+        /**
+         * The analysis of a module of an embedded build, as the embedding's [outcome] for it says, never an earlier compile's
+         * in place of what the embedding did: what it compiled or failed to compile, the earlier compile it reused, the
+         * dependencies whose failure skipped it, or the server's own skip of [step]. A module whose compile linked, or whose
+         * skip came from, a module of the set outside its own closure, which only an import that its configuration does
+         * not declare reaches, is compiled again against its closure alone, as a compile of its own does, which fails as
+         * Gradle's does: a module never depends on more than its configuration says, also for its reuse.
+         */
+        private fun builtAnalysis(
+            request: Request,
+            turn: BuildTurn,
+            step: ClosureStep,
+            outcome: SourceSetBuild.Outcome,
+            compilation: EmbeddingSupport.Compilation?,
+        ): ModuleAnalysis {
+            val closure = request.project.buildOrder(turn.module.uri).mapTo(hashSetOf()) { it.name }
+            val outside = { name: String -> name in request.project.modules && name !in closure }
+            return when (outcome.status()) {
+                SourceSetBuild.Status.COMPILED, SourceSetBuild.Status.FAILED -> {
+                    val built = checkNotNull(compilation) { "The embedding compiled ${turn.module.name} without its compilation" }
+                    val linked =
+                        built
+                            .file()
+                            ?.moduleIds()
+                            ?.map { it.name }
+                            .orEmpty()
+                            .filter { it != turn.module.name }
+                    if (linked.any(outside)) {
+                        compileOne(request, step.uri, step.sources, step.inputs, turn.module.name)
+                    } else {
+                        analyzeCompiled(
+                            request,
+                            step.uri,
+                            turn.sources,
+                            step.inputs,
+                            turn.module.name,
+                            Compiled(built, turn.heard, outcome.member().errs(), step.inputs.open(), turn.started, turn.heapBefore),
+                        )
+                    }
+                }
+
+                SourceSetBuild.Status.REUSED ->
+                    checkNotNull(
+                        uncompiledAnalysis(step),
+                    ) { "${turn.module.name} was reused without its earlier compile" }
+
+                SourceSetBuild.Status.SKIPPED -> {
+                    val failed = outcome.failedDependencies()
+                    when {
+                        // the server's own skip, from its plan: a lacking dependency, or an earlier compile's failure
+                        failed.isEmpty() -> checkNotNull(uncompiledAnalysis(step)) { "${turn.module.name} was skipped unplanned" }
+
+                        step.missing.isEmpty() && failed.all(outside) ->
+                            compileOne(request, step.uri, step.sources, step.inputs, turn.module.name)
+
+                        else -> {
+                            val unavailable = step.missing.ifEmpty { failed.filter { it in closure } }.ifEmpty { failed.toList() }
+                            unavailableProjectModule(
+                                step.uri,
+                                step.inputs,
+                                Diagnostic.Codes.DEPENDENCY_FAILED,
+                                "Dependencies unavailable: ${unavailable.joinToString()}",
+                                turn.sources.documentUris,
+                                structure = turn.sources,
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         /** A module's turn in an embedded build: its sources, the diagnostics heard of it, and what its turn found. */

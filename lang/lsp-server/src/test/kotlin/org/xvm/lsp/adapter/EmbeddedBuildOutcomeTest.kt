@@ -1,0 +1,140 @@
+package org.xvm.lsp.adapter
+
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import org.xvm.api.EmbeddingSupport
+import org.xvm.api.SourceSet
+import org.xvm.api.SourceSetBuild
+import org.xvm.lsp.adapter.xdk.XdkAdapter
+import org.xvm.lsp.adapter.xdk.XdkBuildResult
+import org.xvm.lsp.adapter.xdk.XdkBuiltModule
+import org.xvm.lsp.adapter.xdk.XdkSourceModule
+import org.xvm.lsp.model.Diagnostic
+import org.xvm.testing.awaited
+import java.io.File
+import java.net.URI
+import java.nio.file.Path
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * An embedded build answers each module as the embedding's compile of its source set did, and each module sees only its
+ * own configured closure there, as in a compile of its own and in Gradle's build: a module is never reported built from
+ * an earlier compile where the embedding skipped it, and one that imports a project module that its configuration does
+ * not declare fails as it does alone, so that no module is reused against a module it was never keyed by.
+ */
+class EmbeddedBuildOutcomeTest {
+    @TempDir lateinit var directory: Path
+
+    @Test
+    fun `a module that the embedding skips is not reported built from an earlier compile of the same inputs`() {
+        CompilerTestSupport.configure()
+        val library = directory.source("Library", LIBRARY)
+        val user = directory.source("User", user("User"))
+        val skipUser = AtomicBoolean()
+        skipping(skipUser).use { adapter ->
+            adapter.replaceSourceModules(
+                listOf(XdkSourceModule("Library", library), XdkSourceModule("User", user, setOf("Library"))),
+            )
+            val first = adapter.buildAsync("User", rebuild = false).awaited()
+            assertThat(first.module("User").succeeded).describedAs(first.diagnostics.toString()).isTrue()
+
+            // the embedding skips User for its failed dependency, while the server keeps User's earlier success
+            skipUser.set(true)
+            val second = adapter.buildAsync("User", rebuild = false).awaited()
+            val skipped = second.module("User")
+            assertThat(skipped.succeeded).isFalse()
+            assertThat(skipped.reused).isFalse()
+            assertThat(skipped.artifact).isNull()
+            assertThat(second.diagnostics.filter { it.location.uri == user }.map { it.code })
+                .containsExactly(Diagnostic.Codes.DEPENDENCY_FAILED)
+        }
+    }
+
+    @Test
+    fun `a module that imports a project module its configuration does not declare cannot find it, as when it compiles alone`() {
+        CompilerTestSupport.configure()
+        val library = directory.source("Library", LIBRARY)
+        // Undeclared imports Library, which its configuration leaves out, as a Gradle project without the dependency does
+        val undeclared = directory.source("Undeclared", user("Undeclared"))
+        val top = directory.source("Top", TOP)
+        XdkAdapter().use { adapter ->
+            adapter.replaceSourceModules(
+                listOf(
+                    XdkSourceModule("Library", library),
+                    XdkSourceModule("Undeclared", undeclared),
+                    XdkSourceModule("Top", top, setOf("Library", "Undeclared")),
+                ),
+            )
+            val first = adapter.buildAsync("Top", rebuild = false).awaited()
+            assertThat(first.module("Library").succeeded).isTrue()
+            assertThat(first.module("Undeclared").succeeded).isFalse()
+            assertThat(first.diagnostics.filter { it.location.uri == undeclared }.map { it.code }).contains(MODULE_MISSING)
+            assertThat(first.module("Top").succeeded).isFalse()
+
+            // after a change of Library that Undeclared no longer compiles against, Undeclared is still not built
+            File(URI(library)).writeText(LIBRARY.replace("Int value()", "String value()").replace("= 1", "= \"one\""))
+            adapter.didChangeWatchedFile(library, 2)
+            val second = adapter.buildAsync("Top", rebuild = false).awaited()
+            assertThat(second.module("Undeclared").succeeded).isFalse()
+            assertThat(second.module("Undeclared").artifact).isNull()
+            assertThat(second.diagnostics.filter { it.location.uri == undeclared }.map { it.code }).contains(MODULE_MISSING)
+        }
+    }
+
+    /**
+     * An adapter whose embedded builds tell the server that the embedding skipped User for its failed dependency Library
+     * once [skipUser] is set, whatever the embedding did with it.
+     */
+    private fun skipping(skipUser: AtomicBoolean): XdkAdapter {
+        val support = EmbeddingSupport.instance()
+        return XdkAdapter(
+            { source, repository, errors -> support.compileModule(source, repository, errors) },
+            { sources, repository, errors -> support.compileModule(sources, repository, errors) },
+            { source, _, cursor, repository, errors -> support.analyzeIncomplete(source, cursor, repository, errors) },
+            compileSet = { set, listener ->
+                support.compileSourceSet(
+                    set,
+                    object : SourceSet.Listener {
+                        override fun plan(member: SourceSet.Member): SourceSet.Plan = listener.plan(member)
+
+                        override fun finished(
+                            outcome: SourceSetBuild.Outcome,
+                            compilation: EmbeddingSupport.Compilation?,
+                        ) = if (skipUser.get() && outcome.name() == "User") {
+                            listener.finished(
+                                SourceSetBuild.Outcome(
+                                    outcome.member(),
+                                    outcome.name(),
+                                    SourceSetBuild.Status.SKIPPED,
+                                    null,
+                                    outcome.group(),
+                                    setOf("Library"),
+                                ),
+                                null,
+                            )
+                        } else {
+                            listener.finished(outcome, compilation)
+                        }
+                    },
+                )
+            },
+        )
+    }
+
+    private fun XdkBuildResult.module(name: String): XdkBuiltModule = modules.single { it.name == name }
+
+    private companion object {
+        /** The compiler's "Cannot find a module". */
+        const val MODULE_MISSING = "COMPILER-24"
+
+        const val LIBRARY = "module Library { static Int value() = 1; }\n"
+
+        const val TOP =
+            "module Top {\n    package lib import Library;\n    package undeclared import Undeclared;\n\n" +
+                "    Int run() = lib.value() + undeclared.twice();\n}\n"
+
+        /** A module that imports Library and uses its value as an Int. */
+        fun user(name: String) = "module $name {\n    package lib import Library;\n\n    Int twice() = lib.value() * 2;\n}\n"
+    }
+}
