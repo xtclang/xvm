@@ -2301,7 +2301,7 @@ class XdkAdapter
                                 step.missing.isNotEmpty() -> SourceSet.Plan.SKIP
 
                                 step.cached != null ->
-                                    step.cached.artifact?.let { SourceSet.Plan.reuse(it.open().module) }
+                                    step.cached.artifact?.let { SourceSet.Plan.reuse(it.bytes()) }
                                         ?: SourceSet.Plan.SKIP
 
                                 else -> SourceSet.Plan.COMPILE

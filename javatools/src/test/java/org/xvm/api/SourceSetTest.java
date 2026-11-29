@@ -5,7 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.File;
@@ -432,6 +434,66 @@ class SourceSetTest {
         assertEquals(Set.of("Library"), skipped.outcome("Importer").orElseThrow().failedDependencies());
         // the importer is not planned: a module it imports is not there
         assertEquals(List.of("plan Library", "finished Library SKIPPED without", "finished Importer SKIPPED without"), heard);
+    }
+
+    @Test
+    void aReusedModuleOfAnotherNameFailsItsModule() throws IOException {
+        var other = support.compileSourceSet(new SourceSet(List.of(member("Other", "module Other {}\n", new HashMap<>()))))
+                .outcomes().getFirst().module();
+        var errs  = new HashMap<String, ErrorList>();
+        var build = support.compileSourceSet(new SourceSet(List.of(
+                member("Importer", IMPORTER, errs), member("Library", LIBRARY, errs))),
+                listener(Map.of("Library", Plan.reuse(other)), new ArrayList<>()));
+
+        assertEquals(Status.FAILED, build.outcome("Library").orElseThrow().status());
+        assertEquals(List.of(EmbeddingSupport.ERR_REUSED_NAME), codes(errs.get("Library")));
+        assertEquals(Status.SKIPPED, build.outcome("Importer").orElseThrow().status());
+    }
+
+    @Test
+    void aNullPlanIsRefused() throws IOException {
+        var set = new SourceSet(List.of(member("Library", LIBRARY, new HashMap<>())));
+        assertThrows(NullPointerException.class, () -> support.compileSourceSet(set, new SourceSet.Listener() {
+            @Override
+            public Plan plan(Member member) {
+                return null;
+            }
+
+            @Override
+            public void finished(Outcome outcome, Compilation compilation) {}
+        }));
+    }
+
+    @Test
+    void aModuleReusedFromTheBytesOfItsFileIsReadAfreshForEachCall() throws IOException {
+        var bytes = Files.readAllBytes(support.compileSourceSet(new SourceSet(List.of(member("Library", LIBRARY, new HashMap<>()))))
+                .write(work.resolve("earlier").toFile()).getFirst().toPath());
+        var plans = Map.of("Library", Plan.reuse(bytes));
+        var once  = support.compileSourceSet(new SourceSet(List.of(member("Library", LIBRARY, new HashMap<>()))),
+                listener(plans, new ArrayList<>())).outcome("Library").orElseThrow();
+        var again = support.compileSourceSet(new SourceSet(List.of(member("Library", LIBRARY, new HashMap<>()))),
+                listener(plans, new ArrayList<>())).outcome("Library").orElseThrow();
+
+        assertEquals(Status.REUSED, once.status());
+        assertEquals(Status.REUSED, again.status());
+        assertNotSame(once.module(), again.module());
+        assertEquals("Library", again.module().getName());
+    }
+
+    @Test
+    void aReusedModuleIsStampedWithTheVersionAsACopy() throws IOException {
+        var earlier = support.compileSourceSet(new SourceSet(List.of(member("Library", LIBRARY, new HashMap<>()))))
+                .outcomes().getFirst().module();
+        var before  = earlier.getVersion();
+        var version = new Version("4.5.6");
+        var build   = support.compileSourceSet(new SourceSet(List.of(member("Library", LIBRARY, new HashMap<>())), null,
+                SourceSet.Options.DEFAULT.withVersion(version)), listener(Map.of("Library", Plan.reuse(earlier)), new ArrayList<>()));
+
+        var reused = build.outcome("Library").orElseThrow();
+        assertEquals(Status.REUSED, reused.status());
+        assertEquals(version, reused.module().getVersion());
+        assertEquals(before, earlier.getVersion());
+        assertEquals(version, new FileStructure(build.write(work.resolve("stamped").toFile()).getFirst()).getModule().getVersion());
     }
 
     @Test

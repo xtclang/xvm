@@ -1796,4 +1796,9 @@ public class EmbeddingSupport
      * "%2" - the modules of the set that it needs and whose compilation was cancelled
      */
     public static final String ERR_DEPENDENCY_CANCELLED = "EMB-13";
+    /**
+     * "%1" - name of the module of a source set that the host's plan reuses
+     * "%2" - the name of the module that the plan gave to reuse
+     */
+    public static final String ERR_REUSED_NAME          = "EMB-14";
 }

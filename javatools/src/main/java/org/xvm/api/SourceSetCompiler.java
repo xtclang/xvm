@@ -53,6 +53,8 @@ import org.xvm.tool.ModuleInfo;
 
 import org.xvm.util.Severity;
 
+import static java.util.Objects.requireNonNull;
+
 import static java.util.stream.Collectors.counting;
 import static java.util.stream.Collectors.groupingBy;
 import static java.util.stream.Collectors.toCollection;
@@ -62,6 +64,7 @@ import static org.xvm.api.EmbeddingSupport.ERR_DEPENDENCY_FAILED;
 import static org.xvm.api.EmbeddingSupport.ERR_DUPLICATE_MODULE;
 import static org.xvm.api.EmbeddingSupport.ERR_INTERNAL;
 import static org.xvm.api.EmbeddingSupport.ERR_MODULE_SOURCE;
+import static org.xvm.api.EmbeddingSupport.ERR_REUSED_NAME;
 import static org.xvm.api.EmbeddingSupport.ERR_SOURCE_MISSING;
 import static org.xvm.api.EmbeddingSupport.ERR_STRICT_WARNINGS;
 import static org.xvm.api.EmbeddingSupport.SILENT_CONSOLE;
@@ -524,7 +527,9 @@ final class SourceSetCompiler {
                     .toList();
         }
 
-        var plans = group.stream().map(unit -> listener.plan(unit.member())).toList();
+        var plans = group.stream()
+                .map(unit -> requireNonNull(listener.plan(unit.member()), () -> "The host's plan for " + unit.name() + " is null"))
+                .toList();
         if (plans.stream().anyMatch(plan -> plan instanceof Plan.Skip)) {
             var skippedByHost = IntStream.range(0, group.size())
                     .filter(at -> plans.get(at) instanceof Plan.Skip)
@@ -534,14 +539,59 @@ final class SourceSetCompiler {
                     ? new Result(unit, outcome(unit, Status.SKIPPED, null, names, Set.of()), null, null)
                     : skipped(unit, names, skippedByHost, false)).toList();
         }
-        if (plans.stream().allMatch(plan -> plan instanceof Plan.Reuse)) {
-            return IntStream.range(0, group.size()).mapToObj(at -> {
-                var module = ((Plan.Reuse) plans.get(at)).module();
-                store(module);
-                return new Result(group.get(at), outcome(group.get(at), Status.REUSED, module, names, Set.of()), null, null);
-            }).toList();
+        if (plans.stream().allMatch(plan -> plan instanceof Plan.Reuse || plan instanceof Plan.ReuseFile)) {
+            return reused(group, names, plans);
         }
         return compiled(group, names);
+    }
+
+    /**
+     * Take the earlier modules that the host's plans give for a group, all or none: each must have
+     * its module's name, and with a version in the options it is a copy, stamped with it, as the
+     * command line stamps a module that is up to date. Otherwise the module whose earlier module
+     * cannot be taken fails, and the rest of the group is skipped for it.
+     */
+    private List<Result> reused(List<Unit> group, List<String> names, List<Plan> plans) {
+        var version = set.options().version();
+        var modules = new ArrayList<ModuleStructure>();
+        for (int at = 0; at < group.size(); ++at) {
+            var unit = group.get(at);
+            ModuleStructure module;
+            try {
+                module = switch (plans.get(at)) {
+                    case Plan.Reuse(var given) when version.isEmpty() -> given;
+                    case Plan.Reuse(var given) -> files.read(files.write(given.getFileStructure()));
+                    case Plan.ReuseFile file -> files.read(file.bytes());
+                    default -> throw new IllegalStateException("Not a reuse: " + plans.get(at));
+                };
+                version.ifPresent(module::setVersion);
+            } catch (IOException | RuntimeException | AssertionError e) {
+                unit.errs().error(ERR_INTERNAL, NOWHERE, e, "Reading the module that the host gave to reuse for "
+                        + unit.name() + " failed");
+                return failedWith(group, names, unit);
+            }
+            if (!module.getName().equals(unit.name())) {
+                unit.errs().error(ERR_REUSED_NAME, NOWHERE, unit.name(), module.getName());
+                return failedWith(group, names, unit);
+            }
+            modules.add(module);
+        }
+        modules.forEach(this::store);
+        return IntStream.range(0, group.size())
+                .mapToObj(at -> new Result(group.get(at), outcome(group.get(at), Status.REUSED, modules.get(at), names, Set.of()),
+                        null, null))
+                .toList();
+    }
+
+    /**
+     * The outcomes of a group in which one module failed after it compiled or was given: it fails,
+     * and the rest of the group is skipped for it.
+     */
+    private static List<Result> failedWith(List<Unit> group, List<String> names, Unit failed) {
+        var name = new TreeSet<>(Set.of(failed.name()));
+        return group.stream().map(unit -> unit == failed
+                ? new Result(unit, outcome(unit, Status.FAILED, null, names, Set.of()), unit.compilation(null), null)
+                : skipped(unit, names, name, false)).toList();
     }
 
     /**
@@ -586,10 +636,7 @@ final class SourceSetCompiler {
                 written.add(new Written(unit, module, files.read(bytes), bytes));
             } catch (IOException | RuntimeException | AssertionError e) {
                 unit.errs().error(ERR_INTERNAL, NOWHERE, e, step + " failed");
-                var failed = new TreeSet<>(Set.of(unit.name()));
-                return group.stream().map(mate -> mate == unit
-                        ? new Result(mate, outcome(mate, Status.FAILED, null, names, Set.of()), mate.compilation(null), null)
-                        : skipped(mate, names, failed, false)).toList();
+                return failedWith(group, names, unit);
             }
         }
         written.forEach(module -> store(module.read()));

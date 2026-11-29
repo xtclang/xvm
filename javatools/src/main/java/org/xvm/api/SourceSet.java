@@ -181,6 +181,9 @@ public record SourceSet(List<Member> members, @Nullable ModuleRepository input, 
 
         /**
          * Use a module that the host compiled earlier from the same inputs, instead of compiling it.
+         * It must have the module's name, or the module fails. With a version in the options, the
+         * call stamps a copy of it, as the command line stamps a module that is up to date, and
+         * leaves the host's module as it is; without one, the outcome holds the host's module.
          *
          * @param module  the module to use, which the modules that import it compile against
          *
@@ -188,6 +191,19 @@ public record SourceSet(List<Member> members, @Nullable ModuleRepository input, 
          */
         static Plan reuse(ModuleStructure module) {
             return new Reuse(module);
+        }
+
+        /**
+         * Use a module that the host compiled earlier from the same inputs, given by the bytes of its
+         * file, instead of compiling it: the call reads a module of its own from them each time, so
+         * no module of the host's is linked against or stamped. It must have the module's name.
+         *
+         * @param bytes  the bytes of the module's file, which the call copies
+         *
+         * @return the plan
+         */
+        static Plan reuse(byte[] bytes) {
+            return new ReuseFile(bytes);
         }
 
         /**
@@ -208,6 +224,22 @@ public record SourceSet(List<Member> members, @Nullable ModuleRepository input, 
         record Reuse(ModuleStructure module) implements Plan {
             public Reuse {
                 requireNonNull(module, "module");
+            }
+        }
+
+        /**
+         * Use an earlier module, read from the bytes of its file, instead of compiling this one.
+         *
+         * @param bytes  the bytes of the module's file
+         */
+        record ReuseFile(byte[] bytes) implements Plan {
+            public ReuseFile {
+                bytes = requireNonNull(bytes, "bytes").clone();
+            }
+
+            @Override
+            public byte[] bytes() {
+                return bytes.clone();
             }
         }
     }
@@ -241,7 +273,7 @@ public record SourceSet(List<Member> members, @Nullable ModuleRepository input, 
          *
          * @param member  the module
          *
-         * @return what to do with it
+         * @return what to do with it; never null
          */
         Plan plan(Member member);
 
