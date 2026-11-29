@@ -421,7 +421,7 @@ class ModuleSetTest {
 
     @Test
     void aModuleOfTheInputItMayNotSeeIsMissingAsADependencyAndOneThatIsNowhereCannotBeFound() throws IOException {
-        var input = support.compileModuleSet(new ModuleSet(List.of(member("Library", LIBRARY, new HashMap<>()))))
+        var input   = support.compileModuleSet(new ModuleSet(List.of(member("Library", LIBRARY, new HashMap<>()))))
                 .write(work.resolve("input").toFile());
         var blind   = new ErrorList(25);
         var nowhere = new ErrorList(25);
