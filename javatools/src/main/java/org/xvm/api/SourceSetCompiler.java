@@ -209,8 +209,26 @@ final class SourceSetCompiler {
             // the host hears each module only once the whole group is done, so that what it hears
             // of a module never changes after it heard it
             done.forEach(result -> listener.finished(result.outcome(), result.compilation()));
+            throwWhatListenersThrew(group);
         }
         return new SourceSetBuild(outcomes, compiled, set.options().qualifiedNames());
+    }
+
+    /**
+     * End the call with what a host listener of the group's modules threw as it heard a
+     * diagnostic, the first module's, with the others' suppressed, once the group is done.
+     */
+    private static void throwWhatListenersThrew(List<Unit> group) {
+        var thrown = group.stream().map(unit -> unit.diagnostics().thrown()).filter(Objects::nonNull).toList();
+        if (thrown.isEmpty()) {
+            return;
+        }
+        var first = thrown.getFirst();
+        thrown.stream().skip(1).forEach(first::addSuppressed);
+        if (first instanceof RuntimeException e) {
+            throw e;
+        }
+        throw (Error) first;
     }
 
     // ----- loading -------------------------------------------------------------------------------
@@ -734,7 +752,9 @@ final class SourceSetCompiler {
     /**
      * A module's diagnostics on their way to its host listener. What the warnings option drops is
      * not delivered, and the worst severity delivered decides, with the host's abort policy, what
-     * the module's group does.
+     * the module's group does. A host listener that throws as it hears a diagnostic hears nothing
+     * more: the module fails, its group stops, and the call throws what it threw once the group
+     * is done, so that each module of the group, however its listener behaves, hears its own.
      */
     private static final class Diagnostics {
         private final ErrorListener      host;
@@ -742,10 +762,23 @@ final class SourceSetCompiler {
         private final ErrorListener      listener;
         private volatile Severity        worst = Severity.NONE;
 
+        /**
+         * What the host listener threw, after which it hears nothing more; null while it has thrown
+         * nothing.
+         */
+        private volatile @Nullable Throwable thrown;
+
         Diagnostics(ErrorListener host, SourceSet.Warnings warnings) {
             this.host     = host;
             this.warnings = warnings;
             this.listener = ErrorListener.cancellable(ErrorListener.collecting(this::deliver), host::isAbortDesired);
+        }
+
+        /**
+         * @return what the host listener threw first, or null if it threw nothing
+         */
+        @Nullable Throwable thrown() {
+            return thrown;
         }
 
         /**
@@ -763,11 +796,16 @@ final class SourceSetCompiler {
         }
 
         private void deliver(ErrorInfo err) {
-            if (err.getSeverity() == Severity.WARNING && warnings == SourceSet.Warnings.SUPPRESS) {
+            if (err.getSeverity() == Severity.WARNING && warnings == SourceSet.Warnings.SUPPRESS || thrown != null) {
                 return;
             }
             worst = Severity.worstOf(worst, err.getSeverity());
-            host.log(err);
+            try {
+                host.log(err);
+            } catch (RuntimeException | AssertionError e) {
+                thrown = e;
+                worst  = Severity.FATAL;
+            }
         }
     }
 

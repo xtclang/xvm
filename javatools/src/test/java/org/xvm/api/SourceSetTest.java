@@ -26,6 +26,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import java.util.concurrent.atomic.AtomicInteger;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -505,6 +507,25 @@ class SourceSetTest {
 
         assertTrue(support.compileSourceSet(new SourceSet(List.of(library))).succeeded());
         assertThrows(IllegalArgumentException.class, () -> support.compileSourceSet(new SourceSet(List.of(library))));
+    }
+
+    @Test
+    void aListenerThatThrowsFailsItsModuleAndTheCallThrowsItOnceTheGroupIsDone() throws IOException {
+        var thrown   = new AtomicInteger();
+        var throwing = ErrorListener.collecting(err -> {
+            throw new IllegalStateException("thrown " + thrown.incrementAndGet());
+        });
+        var pong  = new ErrorList(25);
+        var heard = new ArrayList<String>();
+        var set   = new SourceSet(List.of(new Member(new ModuleInfo(write("Ping", withLast(PING, BROKEN)), false), throwing),
+                new Member(new ModuleInfo(write("Pong", PONG), false), pong)));
+        var e = assertThrows(IllegalStateException.class, () -> support.compileSourceSet(set, listener(Map.of(), heard)));
+
+        assertEquals("thrown 1", e.getMessage());
+        assertEquals(1, thrown.get());
+        // Pong still heard why it was not compiled, and the host still heard both outcomes
+        assertEquals(List.of(EmbeddingSupport.ERR_DEPENDENCY_FAILED), codes(pong));
+        assertEquals(List.of("plan Ping", "plan Pong", "finished Ping FAILED with", "finished Pong SKIPPED without"), heard);
     }
 
     @Test
