@@ -2283,7 +2283,9 @@ class XdkAdapter
                     captured.getValue(module).getOrNull()?.let { sources ->
                         val heard = ErrorList()
                         val errs = ErrorListener.cancellable(heard) { isStale(request) }
-                        SourceSet.Member(sources.freshCompilationInput(), errs).also { turns[it] = BuildTurn(module, sources, heard) }
+                        // the call asks for a fresh replay of the captured sources, which it owns and drops with the module's
+                        // group; the server keeps the captured sources, from which it answers, and the compilation it is handed
+                        SourceSet.Member({ sources.freshCompilationInput() }, errs).also { turns[it] = BuildTurn(module, sources, heard) }
                     }
                 }
 

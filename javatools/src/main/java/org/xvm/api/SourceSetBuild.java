@@ -83,6 +83,8 @@ public final class SourceSetBuild {
      *                            when it did not load; null if its source declares none
      * @param source              the name of the module's source file, or of its file
      *                            specification when it has none
+     * @param sourceFile          the name of the module's source file, after which
+     *                            {@link #fileName} names its file; null when it has none
      * @param status              how it ended
      * @param module              the module, read back from what it compiled to and stamped as the
      *                            options say, or the host's when reused; null when it has none
@@ -91,8 +93,8 @@ public final class SourceSetBuild {
      * @param failedDependencies  the modules of the set whose failure kept it from compiling, in name
      *                            order
      */
-    public record Outcome(SourceSet.Member member, @Nullable String name, String source, Status status,
-                          @Nullable ModuleStructure module, List<String> group,
+    public record Outcome(SourceSet.Member member, @Nullable String name, String source, @Nullable String sourceFile,
+                          Status status, @Nullable ModuleStructure module, List<String> group,
                           Set<String> failedDependencies) {
         public Outcome {
             requireNonNull(member, "member");
@@ -124,9 +126,8 @@ public final class SourceSetBuild {
             if (qualified && name != null) {
                 return name + ".xtc";
             }
-            var file = member.sources().getSourceFile();
-            if (file != null && file.getName().endsWith(".x")) {
-                return file.getName().substring(0, file.getName().length() - 2) + ".xtc";
+            if (sourceFile != null && sourceFile.endsWith(".x")) {
+                return sourceFile.substring(0, sourceFile.length() - 2) + ".xtc";
             }
             var base = name == null ? source : name;
             int dot  = base.indexOf('.');

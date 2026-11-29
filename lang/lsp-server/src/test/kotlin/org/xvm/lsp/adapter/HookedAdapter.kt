@@ -19,13 +19,14 @@ internal fun hookedAdapter(beforeCompile: (ModuleInfo) -> Unit): XdkAdapter {
             support.compileModule(sources, repository, errors)
         },
         { source, _, cursor, repository, errors -> support.analyzeIncomplete(source, cursor, repository, errors) },
-        compileSet = hookedSet(support) { beforeCompile(it.sources) },
+        compileSet = hookedSet(support) { beforeCompile(it.sources.get()) },
     )
 }
 
 /**
  * The embedding's source-set compile, as an embedded build calls it, which runs [beforeCompile] with each module that is
- * to compile, before its group compiles, as a test's hook of an editor's compile runs before it.
+ * to compile, before its group compiles, as a test's hook of an editor's compile runs before it. A hook that needs the
+ * module's sources asks the member's supplier, which answers a replay of its own.
  */
 internal fun hookedSet(
     support: EmbeddingSupport,

@@ -81,10 +81,12 @@ import static org.xvm.asm.ErrorListener.NOWHERE;
  * that the command-line compiler's pipeline runs, against what the groups before it compiled to.
  *
  * <p>What a group compiled to is written to bytes and read back, as a module the command line wrote
- * would be, so that the groups after it link against the same module that its file would hold, and
- * the call keeps none of the group's own structures, which link to the group's copies of its
- * dependencies, once the group's outcomes are heard. One instance compiles one set once, on the
- * calling thread.
+ * would be, so that the groups after it link against the same module that its file would hold.
+ * Once the host has heard a group's outcomes, the call holds nothing of the group's modules: not
+ * the ModuleInfo that each member's supplier answered, nor its source trees, compilers or
+ * structures, which link to the group's copies of its dependencies, ecstasy among them; only the
+ * modules read back, for the later groups, and their bytes, for {@link SourceSetBuild#write}. One
+ * instance compiles one set once, on the calling thread.
  */
 final class SourceSetCompiler {
     private final ModuleRepository   core;
@@ -192,13 +194,9 @@ final class SourceSetCompiler {
      * @return each module's outcome
      */
     SourceSetBuild compile() {
-        set.members().stream().filter(member -> member.sources().isSourceTreeLoaded()).findFirst().ifPresent(member -> {
-            throw new IllegalArgumentException("The sources " + member.sources().getFileSpec()
-                    + " were loaded before: a ModuleInfo serves one call");
-        });
         // the groups to come, each taken off as its turn comes, so that nothing of the call holds
-        // a group's modules, their compilers and structures, after its outcomes are heard, but the
-        // modules it compiled to, which the later groups link against
+        // a group's modules, their sources, compilers and structures, after its outcomes are
+        // heard, but the modules it compiled to, which the later groups link against
         var pending  = new ArrayDeque<>(groups(duplicatesFailed(set.members().stream().map(this::load).toList())));
         var outcomes = new ArrayList<Outcome>();
         var statuses = new HashMap<String, Status>();
@@ -260,6 +258,7 @@ final class SourceSetCompiler {
      * @param known        its name as it compiled or as its source declares it, even if it did not
      *                     load; null if neither says
      * @param source       the name of its source file, or of its file specification if it has none
+     * @param sourceFile   the name of its source file; null if it has none
      * @param imports      the names of the modules it imports, in name order
      * @param compiler     its compiler, or null if it did not load
      * @param ast          its assembled source tree, or null if that failed
@@ -267,7 +266,8 @@ final class SourceSetCompiler {
      * @param bindings     the call facts of its compilation
      */
     private record Unit(Member member, Diagnostics diagnostics, @Nullable String known, String source,
-                        List<String> imports, @Nullable Compiler compiler, @Nullable StatementBlock ast,
+                        @Nullable String sourceFile, List<String> imports, @Nullable Compiler compiler,
+                        @Nullable StatementBlock ast,
                         List<StatementBlock> sourceTrees, InvocationBinding.Collector bindings) {
         boolean loaded() {
             return compiler != null;
@@ -303,7 +303,7 @@ final class SourceSetCompiler {
         }
 
         Unit failed() {
-            return new Unit(member, diagnostics, known, source, imports, null, ast, sourceTrees, bindings);
+            return new Unit(member, diagnostics, known, source, sourceFile, imports, null, ast, sourceTrees, bindings);
         }
 
         /**
@@ -325,7 +325,7 @@ final class SourceSetCompiler {
     private Unit load(Member member) {
         var diagnostics = new Diagnostics(member.errs(), set.options().warnings());
         var errs        = diagnostics.listener();
-        var info        = member.sources();
+        var info        = sources(member);
         var bindings    = new InvocationBinding.Collector();
 
         if (info.getSourceFile() == null) {
@@ -333,7 +333,7 @@ final class SourceSetCompiler {
             // file specification does not name at all is not
             var spec = info.getFileSpec();
             errs.error(ERR_SOURCE_MISSING, NOWHERE, spec.getName(), spec);
-            return new Unit(member, diagnostics, null, spec.getName(), List.of(), null, null, List.of(), bindings);
+            return new Unit(member, diagnostics, null, spec.getName(), null, List.of(), null, null, List.of(), bindings);
         }
         var source   = info.getSourceFile().getName();
         var declared = declaredName(info, errs, source);
@@ -355,7 +355,7 @@ final class SourceSetCompiler {
             if (!errs.hasSeriousErrors() && !errs.isAbortDesired()) {
                 errs.error(ERR_MODULE_SOURCE, NOWHERE);
             }
-            return new Unit(member, diagnostics, declared, source, List.of(), null, null, trees, bindings);
+            return new Unit(member, diagnostics, declared, source, source, List.of(), null, null, trees, bindings);
         }
 
         var ast      = (StatementBlock) node.ast();
@@ -374,7 +374,7 @@ final class SourceSetCompiler {
             unheard(errs, null, "Creating the module " + fallback + " failed");
         }
         if (file == null || errs.hasSeriousErrors() || errs.isAbortDesired()) {
-            return new Unit(member, diagnostics, declared, source, List.of(), null, ast, trees, bindings);
+            return new Unit(member, diagnostics, declared, source, source, List.of(), null, ast, trees, bindings);
         }
 
         var name = file.getModuleId().getName();
@@ -386,7 +386,23 @@ final class SourceSetCompiler {
                 .sorted()
                 .distinct()
                 .toList();
-        return new Unit(member, diagnostics, name, source, imports, compiler, ast, trees, bindings);
+        return new Unit(member, diagnostics, name, source, source, imports, compiler, ast, trees, bindings);
+    }
+
+    /**
+     * Ask a member for its sources, which the call then owns. They must be a ModuleInfo whose
+     * sources were not loaded before, by another member of the set or by an earlier call; the
+     * modules load one after the other, so a ModuleInfo that two members answer is one of those.
+     *
+     * @throws IllegalArgumentException if the sources were loaded before
+     */
+    private static ModuleInfo sources(Member member) {
+        var info = requireNonNull(member.sources().get(), "A member's supplier answered no sources");
+        if (info.isSourceTreeLoaded()) {
+            throw new IllegalArgumentException("The sources " + info.getFileSpec() + " were loaded before, by another"
+                    + " member or an earlier call: a member's supplier must answer a fresh ModuleInfo");
+        }
+        return info;
     }
 
     /**
@@ -783,7 +799,7 @@ final class SourceSetCompiler {
 
     private static Outcome outcome(Unit unit, Status status, @Nullable ModuleStructure module,
                                    List<String> names, Set<String> failed) {
-        return new Outcome(unit.member(), unit.known(), unit.source(), status, module, names, failed);
+        return new Outcome(unit.member(), unit.known(), unit.source(), unit.sourceFile(), status, module, names, failed);
     }
 
     private void store(ModuleStructure module) {

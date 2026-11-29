@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -22,6 +23,8 @@ import java.time.Instant;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -118,6 +121,11 @@ class SourceSetTest {
      * The number of the next module's source directory.
      */
     private int sources;
+
+    /**
+     * The name of each member that {@link #member} made.
+     */
+    private final Map<Member, String> named = new IdentityHashMap<>();
 
     @BeforeEach
     void configure() throws URISyntaxException {
@@ -257,8 +265,7 @@ class SourceSetTest {
         var parsed   = new ErrorList(25);
         var unparsed = new ErrorList(25);
         var build    = support.compileSourceSet(new SourceSet(List.of(
-                new Member(new ModuleInfo(write("Library", LIBRARY), false), parsed),
-                new Member(new ModuleInfo(write("Library", UNPARSED), false), unparsed))));
+                member("Library", LIBRARY, parsed), member("Library", UNPARSED, unparsed))));
 
         assertTrue(build.outcomes().stream().allMatch(outcome -> outcome.status() == Status.FAILED), build.outcomes()::toString);
         assertTrue(parsed.hasError(EmbeddingSupport.ERR_DUPLICATE_MODULE), parsed::toString);
@@ -285,7 +292,7 @@ class SourceSetTest {
     void aModuleWithoutASourceFileHearsSoAndNotThatItsSourceDeclaresNoModule() throws IOException {
         var errs  = new ErrorList(25);
         var empty = Files.createDirectories(work.resolve("empty")).toFile();
-        var build = support.compileSourceSet(new SourceSet(List.of(new Member(new ModuleInfo(empty, false), errs))));
+        var build = support.compileSourceSet(new SourceSet(List.of(new Member(() -> new ModuleInfo(empty, false), errs))));
 
         assertEquals(Status.FAILED, build.outcomes().getFirst().status());
         assertEquals(List.of(EmbeddingSupport.ERR_SOURCE_MISSING), codes(errs));
@@ -539,14 +546,52 @@ class SourceSetTest {
     }
 
     @Test
-    void aMemberAndItsSourcesServeOneModuleOfOneCall() throws IOException {
+    void aMemberServesOneModuleAndItsSuppliersAnswerServesOneLoad() throws IOException {
         var library = member("Library", LIBRARY, new HashMap<>());
         assertThrows(IllegalArgumentException.class, () -> new SourceSet(List.of(library, library)));
-        assertThrows(IllegalArgumentException.class,
-                () -> new SourceSet(List.of(library, new Member(library.sources(), new ErrorList(25)))));
 
+        // two members that answer one ModuleInfo, and a member that answers one loaded before
+        var info = new ModuleInfo(write("Library", LIBRARY), false);
+        assertThrows(IllegalArgumentException.class, () -> support.compileSourceSet(new SourceSet(List.of(
+                new Member(() -> info, new ErrorList(25)), new Member(() -> info, new ErrorList(25))))));
+        assertThrows(IllegalArgumentException.class,
+                () -> support.compileSourceSet(new SourceSet(List.of(new Member(() -> info, new ErrorList(25))))));
+        // a member whose supplier answers a fresh ModuleInfo each time serves call after call
         assertTrue(support.compileSourceSet(new SourceSet(List.of(library))).succeeded());
-        assertThrows(IllegalArgumentException.class, () -> support.compileSourceSet(new SourceSet(List.of(library))));
+        assertTrue(support.compileSourceSet(new SourceSet(List.of(library))).succeeded());
+    }
+
+    @Test
+    void theCallAsksEachMemberForItsSourcesOnceAsItCompilesNotBefore() throws IOException {
+        var asked   = new LinkedHashMap<String, AtomicInteger>();
+        var members = new ArrayList<Member>();
+        for (var module : Map.of("Importer", IMPORTER, "Library", LIBRARY).entrySet()) {
+            var file  = write(module.getKey(), module.getValue());
+            var count = new AtomicInteger();
+            asked.put(module.getKey(), count);
+            members.add(new Member(() -> {
+                count.incrementAndGet();
+                return new ModuleInfo(file, false);
+            }, new ErrorList(25)));
+        }
+        var set = new SourceSet(members);
+        assertTrue(asked.values().stream().allMatch(count -> count.get() == 0), asked::toString);
+
+        assertTrue(support.compileSourceSet(set).succeeded());
+        assertTrue(asked.values().stream().allMatch(count -> count.get() == 1), asked::toString);
+        assertTrue(support.compileSourceSet(set).succeeded());
+        assertTrue(asked.values().stream().allMatch(count -> count.get() == 2), asked::toString);
+    }
+
+    @Test
+    void aSupplierThatThrowsOrAnswersNothingEndsTheCall() throws IOException {
+        var thrown = new IllegalStateException("no sources");
+        var throwing = new SourceSet(List.of(member("Library", LIBRARY, new HashMap<>()), new Member(() -> {
+            throw thrown;
+        }, new ErrorList(25))));
+        assertSame(thrown, assertThrows(IllegalStateException.class, () -> support.compileSourceSet(throwing)));
+        assertThrows(NullPointerException.class,
+                () -> support.compileSourceSet(new SourceSet(List.of(new Member(() -> null, new ErrorList(25))))));
     }
 
     @Test
@@ -557,8 +602,7 @@ class SourceSetTest {
         });
         var pong     = new ErrorList(25);
         var heard    = new ArrayList<String>();
-        var set      = new SourceSet(List.of(new Member(new ModuleInfo(write("Ping", withLast(PING, BROKEN)), false), throwing),
-                new Member(new ModuleInfo(write("Pong", PONG), false), pong)));
+        var set      = new SourceSet(List.of(member("Ping", withLast(PING, BROKEN), throwing), member("Pong", PONG, pong)));
         var e        = assertThrows(IllegalStateException.class, () -> support.compileSourceSet(set, listener(Map.of(), heard)));
 
         assertEquals("thrown 1", e.getMessage());
@@ -572,7 +616,7 @@ class SourceSetTest {
     void aListenerThatAsksToStopCancelsItsModuleWhichHearsNothing() throws IOException {
         var heard = new ErrorList(25);
         var build = support.compileSourceSet(new SourceSet(List.of(
-                new Member(new ModuleInfo(write("Library", LIBRARY), false), ErrorListener.cancellable(heard, () -> true)))));
+                member("Library", LIBRARY, ErrorListener.cancellable(heard, () -> true)))));
         assertEquals(Status.CANCELLED, build.outcomes().getFirst().status());
         assertFalse(build.succeeded());
         assertEquals(List.of(), codes(heard));
@@ -582,8 +626,8 @@ class SourceSetTest {
     void aModuleThatNeedsACancelledModuleHearsThatItWasCancelled() throws IOException {
         var importer = new ErrorList(25);
         var build    = support.compileSourceSet(new SourceSet(List.of(
-                new Member(new ModuleInfo(write("Importer", IMPORTER), false), importer),
-                new Member(new ModuleInfo(write("Library", LIBRARY), false), ErrorListener.cancellable(new ErrorList(25), () -> true)))));
+                member("Importer", IMPORTER, importer),
+                member("Library", LIBRARY, ErrorListener.cancellable(new ErrorList(25), () -> true)))));
 
         assertEquals(Status.CANCELLED, build.outcome("Library").orElseThrow().status());
         assertEquals(Status.SKIPPED, build.outcome("Importer").orElseThrow().status());
@@ -596,8 +640,9 @@ class SourceSetTest {
         var heard = new ArrayList<String>();
         var errs  = new HashMap<String, ErrorList>();
         var stop  = new ArrayList<Member>();
-        for (var module : List.of(member("Importer", IMPORTER, errs), member("Library", LIBRARY, errs))) {
-            stop.add(new Member(module.sources(), ErrorListener.cancellable(module.errs(), () -> true)));
+        for (var name : List.of("Importer", "Library")) {
+            var list = errs.computeIfAbsent(name, _ -> new ErrorList(25));
+            stop.add(member(name, name.equals("Importer") ? IMPORTER : LIBRARY, ErrorListener.cancellable(list, () -> true)));
         }
         var build = support.compileSourceSet(new SourceSet(stop), listener(Map.of(), heard));
 
@@ -651,7 +696,7 @@ class SourceSetTest {
     private Compiled compileWith(SourceSet.Warnings warnings, String source) throws IOException {
         var errs  = new ErrorList(25);
         var build = support.compileSourceSet(new SourceSet(
-                List.of(new Member(new ModuleInfo(write("Warned", source), false), errs)),
+                List.of(member("Warned", source, errs)),
                 null, SourceSet.Options.DEFAULT.withWarnings(warnings)));
         return new Compiled(build.outcomes().getFirst(), errs);
     }
@@ -660,8 +705,18 @@ class SourceSetTest {
      * A module in a directory of its own, whose listener goes into {@code errs} under its name.
      */
     private Member member(String name, String source, Map<String, ErrorList> errs) throws IOException {
-        var list = errs.computeIfAbsent(name, _ -> new ErrorList(25));
-        return new Member(new ModuleInfo(write(name, source), false), list);
+        return member(name, source, errs.computeIfAbsent(name, _ -> new ErrorList(25)));
+    }
+
+    /**
+     * A module in a directory of its own, whose supplier makes a new ModuleInfo of it each time,
+     * and which {@link #listener} knows by its name without asking for its sources.
+     */
+    private Member member(String name, String source, ErrorListener errs) throws IOException {
+        var file   = write(name, source);
+        var member = new Member(() -> new ModuleInfo(file, false), errs);
+        named.put(member, name);
+        return member;
     }
 
     private File write(String name, String source) throws IOException {
@@ -684,11 +739,11 @@ class SourceSetTest {
         return errs.getErrors().stream().map(ErrorListener.ErrorInfo::getCode).toList();
     }
 
-    private static SourceSet.Listener listener(Map<String, Plan> plans, List<String> heard) {
+    private SourceSet.Listener listener(Map<String, Plan> plans, List<String> heard) {
         return new SourceSet.Listener() {
             @Override
             public Plan plan(Member member) {
-                var name = member.sources().getQualifiedModuleName();
+                var name = named.get(member);
                 heard.add("plan " + name);
                 return plans.getOrDefault(name, Plan.COMPILE);
             }

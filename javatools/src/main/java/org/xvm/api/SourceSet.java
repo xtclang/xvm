@@ -11,6 +11,8 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Optional;
 
+import java.util.function.Supplier;
+
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -33,8 +35,8 @@ import org.xvm.tool.ModuleInfo;
  * the imports leave the order free, it is the order given. A module that the set does not hold
  * comes from the input repository, and then from the core repository of the EmbeddingSupport.
  *
- * @param members  the modules, each with the listener for its own diagnostics; neither a member
- *                 nor its sources may be in the set twice
+ * @param members  the modules, each with the listener for its own diagnostics; a member may not be
+ *                 in the set twice
  * @param input    the repository of compiled modules that the sources may import, searched after
  *                 the set's own modules and before the core repository; null for none
  * @param options  the options for all the modules
@@ -43,11 +45,11 @@ public record SourceSet(List<Member> members, @Nullable ModuleRepository input, 
     public SourceSet {
         members = List.copyOf(members);
         requireNonNull(options, "options");
-        // a member's sources load once, for one module
+        // the members' sources are not asked for before the call
         var seen = Collections.newSetFromMap(new IdentityHashMap<>());
         for (var member : members) {
-            if (!seen.add(member) || !seen.add(member.sources())) {
-                throw new IllegalArgumentException("The set holds the sources " + member.sources().getFileSpec() + " twice");
+            if (!seen.add(member)) {
+                throw new IllegalArgumentException("The set holds a member twice: " + member);
             }
         }
     }
@@ -62,18 +64,28 @@ public record SourceSet(List<Member> members, @Nullable ModuleRepository input, 
     }
 
     /**
-     * One module of a set: its sources, and the listener that hears its diagnostics and decides,
-     * through {@link ErrorListener#isAbortDesired()}, when its compilation stops.
+     * One module of a set: where its sources come from, and the listener that hears its
+     * diagnostics and decides, through {@link ErrorListener#isAbortDesired()}, when its
+     * compilation stops.
      *
      * <p>A {@link ModuleInfo} supplies the sources, as for
      * {@link EmbeddingSupport#compileModule(ModuleInfo, ModuleRepository, ErrorListener)}: the
-     * module's file, its directory of member files, and its resource directories. Use a fresh one
-     * for each call: the call refuses one whose sources were loaded before.
+     * module's file, its directory of member files, and its resource directories. The member
+     * holds a supplier of it, not the ModuleInfo, which keeps the source trees that it loads: the
+     * call asks the supplier once, as it loads the module, never before the call, and owns the
+     * ModuleInfo it answers, which it drops, with the trees and what they compiled to, once the
+     * module's group is done and the host has heard its outcome. So a member holds nothing of a
+     * compile, nor does an outcome, which holds the member.
      *
-     * @param sources  the module's sources
+     * <p>Each answer must be a fresh ModuleInfo, which no other member answers and whose sources
+     * have not been loaded; the call refuses any other with IllegalArgumentException, before any
+     * module compiles. A supplier that throws, or answers null, ends the call with that exception,
+     * or a NullPointerException, as a {@link Listener} method that throws does.
+     *
+     * @param sources  supplies the module's sources, when the call asks for them
      * @param errs     the listener for this module's diagnostics
      */
-    public record Member(ModuleInfo sources, ErrorListener errs) {
+    public record Member(Supplier<ModuleInfo> sources, ErrorListener errs) {
         public Member {
             requireNonNull(sources, "sources");
             requireNonNull(errs, "errs");
@@ -88,10 +100,14 @@ public record SourceSet(List<Member> members, @Nullable ModuleRepository input, 
          * @param resources  the resource directories, in search order; each must exist
          * @param errs       the listener for this module's diagnostics
          *
-         * @return the member
+         * @return the member, whose supplier makes a new ModuleInfo of these each time it is asked;
+         *         one whose source does not name a module directory ends the call with
+         *         IllegalArgumentException
          */
         public static Member of(File source, List<File> resources, @NotNull ErrorListener errs) {
-            return new Member(new ModuleInfo(source, false, resources, null), errs);
+            requireNonNull(source, "source");
+            var directories = List.copyOf(resources);
+            return new Member(() -> new ModuleInfo(source, false, directories, null), errs);
         }
     }
 
@@ -294,12 +310,13 @@ public record SourceSet(List<Member> members, @Nullable ModuleRepository input, 
          * @param compilation  everything the attempt to load and compile it produced, as
          *                     {@link EmbeddingSupport#compileModule(ModuleInfo, ModuleRepository, ErrorListener)}
          *                     answers it, or null when it was reused, skipped or cancelled before
-         *                     its group compiled. The call drops its own references to it once the
-         *                     module's group is done, and keeps only the module it compiled to,
-         *                     read back, for the groups after it. The module's ModuleInfo keeps the
-         *                     source trees it loaded, and they the structures they were compiled to
-         *                     and those the copies of the modules they link to; so whatever holds
-         *                     the member, as the set and each outcome do, holds all of it
+         *                     its group compiled. Once this returns, the call holds nothing of the
+         *                     module's sources or of this compilation, the ModuleInfo it was given
+         *                     included: only the module it compiled to, read back, which the groups
+         *                     after it link against, and its bytes, for
+         *                     {@link SourceSetBuild#write}. What the host keeps of it, such as the
+         *                     compilation, with its source trees and the structures they link to,
+         *                     is the host's to keep
          */
         void finished(SourceSetBuild.Outcome outcome, @Nullable Compilation compilation);
     }

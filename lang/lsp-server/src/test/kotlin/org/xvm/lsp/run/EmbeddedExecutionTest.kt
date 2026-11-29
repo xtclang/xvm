@@ -790,7 +790,7 @@ class EmbeddedExecutionTest {
             },
             { source, _, cursor, repository, errors -> support.analyzeIncomplete(source, cursor, repository, errors) },
             debounce,
-            hookedSet(support) { hold(it.sources, it.errs) },
+            hookedSet(support) { hold(it.sources.get(), it.errs) },
         )
     }
 
