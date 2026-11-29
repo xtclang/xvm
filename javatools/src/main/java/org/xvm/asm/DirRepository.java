@@ -15,8 +15,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 
-import java.nio.file.attribute.PosixFilePermissions;
-
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 
@@ -62,12 +60,14 @@ public class DirRepository
     }
 
     /**
-     * Construct a File System ModuleRepository with the given persistent cache directory.
+     * Construct a File System ModuleRepository that saves its index of module names in
+     * {@code dirCache}, so that a later process reads the index instead of every module file.
      *
      * @param dir        the directory that contains the repository contents
      * @param fReadOnly  true to make the repository "read-only"
-     * @param dirCache   the directory for the persistent cache, or null for none
-     * @param dirTemp    the real path of a directory whose repositories are not cached, or null
+     * @param dirCache   the directory to save the index in, or null to save none
+     * @param dirTemp    the real path of the temporary directory, or null; a repository in it, such
+     *                   as a test's, is deleted soon after it is used, so its index is not saved
      */
     DirRepository(File dir, boolean fReadOnly, Path dirCache, Path dirTemp) {
         assert dir != null && dir.isDirectory();
@@ -294,12 +294,7 @@ public class DirRepository
         Path pathTemp  = null;
         try {
             Path pathDir = pathCache.getParent();
-            if (pathDir.getFileSystem().supportedFileAttributeViews().contains("posix")) {
-                Files.createDirectories(pathDir, PosixFilePermissions.asFileAttribute(
-                        PosixFilePermissions.fromString("rwx------")));
-            } else {
-                Files.createDirectories(pathDir);
-            }
+            Files.createDirectories(pathDir);
             pathTemp = Files.createTempFile(pathDir, fileCache.getName(), ".tmp");
 
             try (DataOutputStream out = new DataOutputStream(
@@ -369,27 +364,19 @@ public class DirRepository
     }
 
     /**
-     * @param sOS    the operating system name
-     * @param env    the environment variables
      * @param sHome  the user's home directory, or null
      *
-     * @return the user's directory for this cache, or null if there is no usable one
+     * @return the directory for this cache in the user's home directory, the same on every
+     *         platform, or null if there is no usable home directory
      */
-    static Path getUserCacheDir(String sOS, Map<String, String> env, String sHome) {
+    static Path getUserCacheDir(String sHome) {
         try {
-            Optional<Path> home = absolute(sHome);
-            Optional<Path> base = sOS.startsWith("Windows") ? absolute(env.get("LOCALAPPDATA"))
-                    : sOS.startsWith("Mac") ? home.map(dir -> dir.resolve("Library/Caches"))
-                    : absolute(env.get("XDG_CACHE_HOME"))
-                            .or(() -> home.map(dir -> dir.resolve(".cache")));
-            return base.map(dir -> dir.resolve("xtclang").resolve("dir-repository")).orElse(null);
+            return sHome != null && new File(sHome).isAbsolute()
+                    ? Path.of(sHome, ".xtclang", "cache", "dir-repository")
+                    : null;
         } catch (RuntimeException _) {
             return null;
         }
-    }
-
-    private static Optional<Path> absolute(String sPath) {
-        return Optional.ofNullable(sPath).map(File::new).filter(File::isAbsolute).map(File::toPath);
     }
 
     private static Path getTempDir() {
@@ -503,8 +490,8 @@ public class DirRepository
     private static final int    MIN_CACHE_HEADER_SIZE = Integer.BYTES * 3 + Short.BYTES;
     private static final int    MIN_CACHE_ENTRY_SIZE  = Long.BYTES * 2 + Short.BYTES + Byte.BYTES;
     private static final String CACHE_SUFFIX          = ".cache";
-    private static final Path   USER_CACHE_DIR        = getUserCacheDir(
-            System.getProperty("os.name", ""), System.getenv(), System.getProperty("user.home"));
+    private static final Path   USER_CACHE_DIR        =
+            getUserCacheDir(System.getProperty("user.home"));
     private static final Path   TEMP_DIR              = getTempDir();
 
     // ----- fields --------------------------------------------------------------------------------

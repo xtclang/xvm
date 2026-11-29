@@ -6,10 +6,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-import java.nio.file.attribute.PosixFilePermissions;
-
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 import java.util.stream.Stream;
@@ -29,49 +26,32 @@ public class DirRepositoryCacheTest {
     Path temp;
 
     /**
-     * The cache is in the platform's cache directory for the user, and there is none without a
-     * usable home or local application data directory.
+     * The cache is in the user's home directory, in the same place on every platform, and there is
+     * none without a usable home directory.
      */
     @Test
-    public void userCacheDirIsThePlatforms() {
-        Path   home     = temp.resolve("home");
-        Path   xdg      = temp.resolve("xdg");
-        Path   local    = temp.resolve("local");
-        String homePath = home.toString();
+    public void userCacheDirIsInTheHomeDirectory() {
+        Path home = temp.resolve("home");
 
-        assertEquals(xdg.resolve("xtclang/dir-repository"), DirRepository.getUserCacheDir(
-                "Linux", Map.of("XDG_CACHE_HOME", xdg.toString()), homePath));
-        assertEquals(home.resolve(".cache/xtclang/dir-repository"), DirRepository.getUserCacheDir(
-                "Linux", Map.of("XDG_CACHE_HOME", "relative"), homePath));
-        assertEquals(home.resolve("Library/Caches/xtclang/dir-repository"),
-                DirRepository.getUserCacheDir("Mac OS X", Map.of("XDG_CACHE_HOME", xdg.toString()), homePath));
-        assertEquals(local.resolve("xtclang/dir-repository"), DirRepository.getUserCacheDir(
-                "Windows 11", Map.of("LOCALAPPDATA", local.toString()), homePath));
+        assertEquals(home.resolve(".xtclang/cache/dir-repository"),
+                DirRepository.getUserCacheDir(home.toString()));
 
-        assertNull(DirRepository.getUserCacheDir("Linux", Map.of(), "?"));
-        assertNull(DirRepository.getUserCacheDir("Linux", Map.of(), null));
-        assertNull(DirRepository.getUserCacheDir("Mac OS X", Map.of(), null));
-        assertNull(DirRepository.getUserCacheDir("Windows 11", Map.of(), homePath));
+        assertNull(DirRepository.getUserCacheDir("relative"));
+        assertNull(DirRepository.getUserCacheDir(null));
     }
 
     /**
-     * A repository writes its cache, in directories made for their owner alone, and a later
-     * repository for the same directory reads it back instead of loading the module files.
+     * A repository writes its cache, making the directories it needs, and a later repository for
+     * the same directory reads it back instead of loading the module files.
      */
     @Test
     public void cacheIsWrittenAndReadBack() throws IOException {
-        Path dirCache = temp.resolve("cache/xtclang/dir-repository");
+        Path dirCache = temp.resolve("home/.xtclang/cache/dir-repository");
         Path dirRepo  = repository("repo", "one", "two");
 
         assertEquals(Set.of(name("one"), name("two")),
                 new CountingRepository(dirRepo, dirCache).getModuleNames());
         assertEquals(1, cacheFiles(dirCache).size());
-        if (temp.getFileSystem().supportedFileAttributeViews().contains("posix")) {
-            for (Path dir : List.of(temp.resolve("cache"), dirCache.getParent(), dirCache)) {
-                assertEquals("rwx------",
-                        PosixFilePermissions.toString(Files.getPosixFilePermissions(dir)), dir.toString());
-            }
-        }
 
         CountingRepository repo = new CountingRepository(dirRepo, dirCache);
         assertEquals(Set.of(name("one"), name("two")), repo.getModuleNames());
