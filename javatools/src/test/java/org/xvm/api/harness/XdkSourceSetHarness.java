@@ -3,6 +3,10 @@ package org.xvm.api.harness;
 import java.io.File;
 import java.io.IOException;
 
+import java.lang.management.ManagementFactory;
+import java.lang.management.MemoryPoolMXBean;
+import java.lang.management.MemoryType;
+
 import java.nio.file.Files;
 import java.nio.file.Path;
 
@@ -94,12 +98,21 @@ public final class XdkSourceSetHarness {
                         })
                         .toList();
                 var timer   = new Timer();
+                var pools   = ManagementFactory.getMemoryPoolMXBeans().stream()
+                        .filter(pool -> pool.getType() == MemoryType.HEAP)
+                        .toList();
+                // nothing of the compile before is kept during this one
+                last = null;
+                pools.forEach(MemoryPoolMXBean::resetPeakUsage);
                 long start  = System.nanoTime();
                 last = support.compileSourceSet(new SourceSet(members, null, options), timer);
                 long millis = (System.nanoTime() - start) / 1_000_000;
                 var runtime = Runtime.getRuntime();
-                System.out.printf("compile %d: %.1f s, %s, heap in use after %d MB%n", time, millis / 1000.0,
-                        last.succeeded() ? "succeeded" : "FAILED", (runtime.totalMemory() - runtime.freeMemory()) >> 20);
+                // the pools' peaks, summed: no more than that was in use at once, whatever the collector did
+                long peak = pools.stream().mapToLong(pool -> pool.getPeakUsage().getUsed()).sum();
+                System.out.printf("compile %d: %.1f s, %s, heap in use after %d MB, pools' peaks %d MB%n", time,
+                        millis / 1000.0, last.succeeded() ? "succeeded" : "FAILED",
+                        (runtime.totalMemory() - runtime.freeMemory()) >> 20, peak >> 20);
                 System.out.println("  " + timer);
                 if (!last.succeeded()) {
                     errs.forEach((name, list) -> {

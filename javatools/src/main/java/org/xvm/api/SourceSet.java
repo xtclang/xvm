@@ -293,9 +293,13 @@ public record SourceSet(List<Member> members, @Nullable ModuleRepository input, 
          * @param outcome      the module's outcome
          * @param compilation  everything the attempt to load and compile it produced, as
          *                     {@link EmbeddingSupport#compileModule(ModuleInfo, ModuleRepository, ErrorListener)}
-         *                     answers it, or null when it was reused or skipped. The call keeps no
-         *                     reference to it, so the host decides how long its source trees and
-         *                     structures stay
+         *                     answers it, or null when it was reused, skipped or cancelled before
+         *                     its group compiled. The call drops its own references to it once the
+         *                     module's group is done, and keeps only the module it compiled to,
+         *                     read back, for the groups after it. The module's ModuleInfo keeps the
+         *                     source trees it loaded, and they the structures they were compiled to
+         *                     and those the copies of the modules they link to; so whatever holds
+         *                     the member, as the set and each outcome do, holds all of it
          */
         void finished(SourceSetBuild.Outcome outcome, @Nullable Compilation compilation);
     }

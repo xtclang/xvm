@@ -5,6 +5,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -81,8 +82,9 @@ import static org.xvm.asm.ErrorListener.NOWHERE;
  *
  * <p>What a group compiled to is written to bytes and read back, as a module the command line wrote
  * would be, so that the groups after it link against the same module that its file would hold, and
- * none of the group's own structures, which link to the group's copies of its dependencies, outlive
- * the group. One instance compiles one set once, on the calling thread.
+ * the call keeps none of the group's own structures, which link to the group's copies of its
+ * dependencies, once the group's outcomes are heard. One instance compiles one set once, on the
+ * calling thread.
  */
 final class SourceSetCompiler {
     private final ModuleRepository   core;
@@ -194,12 +196,16 @@ final class SourceSetCompiler {
             throw new IllegalArgumentException("The sources " + member.sources().getFileSpec()
                     + " were loaded before: a ModuleInfo serves one call");
         });
-        var units    = set.members().stream().map(this::load).toList();
+        // the groups to come, each taken off as its turn comes, so that nothing of the call holds
+        // a group's modules, their compilers and structures, after its outcomes are heard, but the
+        // modules it compiled to, which the later groups link against
+        var pending  = new ArrayDeque<>(groups(duplicatesFailed(set.members().stream().map(this::load).toList())));
         var outcomes = new ArrayList<Outcome>();
         var statuses = new HashMap<String, Status>();
         var compiled = new HashMap<String, byte[]>();
-        for (var group : groups(duplicatesFailed(units))) {
-            var done = compileGroup(group, statuses);
+        while (!pending.isEmpty()) {
+            var group = pending.removeFirst();
+            var done  = compileGroup(group, statuses);
             done.forEach(result -> {
                 var outcome = result.outcome();
                 outcomes.add(outcome);
