@@ -3651,6 +3651,19 @@ with one pass for the XDK; in-process compiles for the XDK's own build in the me
   server's embedded build on it.
 - [ ] The Gradle plugin's in-process compile on it, and one pass over the XDK's libraries.
 - [ ] Meanwhile, if wanted: `ExecutionMode.DIRECT` for the XDK's own build, its compiles serialized.
+- [ ] A proof of concept of the first two steps, done 2026-11-29 on the local branch `lagergren/embedding-instances`
+  (`cb36d21489`, on errs `670e4e8e14`), waits on the user's evaluation and goes to no other branch before it:
+  `EmbeddingSupport` instances, `compileSourceSet`, and the language server's embedded build on it; the XDK's 24
+  modules compiled in one JVM are byte-identical to Gradle's, with `-ea`. Open with it: `TypeConstant.s_setRecursions`,
+  an unsynchronized `HashSet` that two instances compiling at once share, and running modules stays one instance per
+  JVM, not enforced.
+- [ ] [#824](https://github.com/xtclang/xvm/issues/824), found by that proof of concept: `xtc build --qualify`, and
+  the plugin's `qualifiedOutputName`, change no output file name; `emitModules` reads the option only where no output
+  repository is given, and `process()` always gives one.
+- [ ] [#825](https://github.com/xtclang/xvm/issues/825), found by it too: the compiler's output depends on `-ea`
+  (`runner.xtc`, 18,725 bytes with and 18,731 without, the same `xtc disass` both ways); the cause, likely an assert
+  with side effects in `org.xvm.asm`, isn't located. Until it's fixed, a compile in process that is compared with the
+  build's runs with the build's setting.
 
 ## 8. The user guide's known limitations
 
