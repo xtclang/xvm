@@ -61,6 +61,7 @@ import static org.xvm.api.EmbeddingSupport.ERR_DEPENDENCY_FAILED;
 import static org.xvm.api.EmbeddingSupport.ERR_DUPLICATE_MODULE;
 import static org.xvm.api.EmbeddingSupport.ERR_INTERNAL;
 import static org.xvm.api.EmbeddingSupport.ERR_MODULE_SOURCE;
+import static org.xvm.api.EmbeddingSupport.ERR_SOURCE_MISSING;
 import static org.xvm.api.EmbeddingSupport.ERR_STRICT_WARNINGS;
 import static org.xvm.api.EmbeddingSupport.SILENT_CONSOLE;
 
@@ -225,10 +226,18 @@ final class SourceSetCompiler {
         var bindings    = new InvocationBinding.Collector();
         var fallback    = fileName(info);
 
+        if (info.getSourceFile() == null) {
+            // a source file that cannot be read is reported as it is read; one that the module's
+            // file specification does not name at all is not
+            errs.error(ERR_SOURCE_MISSING, NOWHERE, fallback, info.getFileSpec());
+            return new Unit(member, diagnostics, fallback, null, List.of(), null, null, List.of(), bindings);
+        }
+
         ModuleInfo.Node node;
         try {
             node = info.getSourceTree(errs);
         } catch (CompilerException e) {
+            unheard(errs, e, "Loading the sources of " + fallback + " failed");
             node = null;
         } catch (RuntimeException | AssertionError e) {
             errs.error(ERR_INTERNAL, NOWHERE, e, "Loading the sources of " + fallback + " failed");
@@ -240,7 +249,7 @@ final class SourceSetCompiler {
             if (!errs.hasSeriousErrors() && !errs.isAbortDesired()) {
                 errs.error(ERR_MODULE_SOURCE, NOWHERE);
             }
-            return new Unit(member, diagnostics, fallback, declaredName(info), List.of(), null, null, trees, bindings);
+            return new Unit(member, diagnostics, fallback, info.getDeclaredModuleName(), List.of(), null, null, trees, bindings);
         }
 
         var ast      = (StatementBlock) node.ast();
@@ -250,12 +259,16 @@ final class SourceSetCompiler {
             file = compiler.generateInitialFileStructure();
         } catch (CompilerException e) {
             file = null;
+            unheard(errs, e, "Creating the module " + fallback + " failed");
         } catch (RuntimeException | AssertionError e) {
             errs.error(ERR_INTERNAL, NOWHERE, e, "Creating the module " + fallback + " failed");
             file = null;
         }
+        if (file == null) {
+            unheard(errs, null, "Creating the module " + fallback + " failed");
+        }
         if (file == null || errs.hasSeriousErrors() || errs.isAbortDesired()) {
-            return new Unit(member, diagnostics, fallback, declaredName(info), List.of(), null, ast, trees, bindings);
+            return new Unit(member, diagnostics, fallback, info.getDeclaredModuleName(), List.of(), null, ast, trees, bindings);
         }
 
         var name = file.getModuleId().getName();
@@ -271,6 +284,17 @@ final class SourceSetCompiler {
     }
 
     /**
+     * Report a failure that a module's listener has not heard of, such as a compiler's exception
+     * that it threw without logging why, as an internal error with its cause; a failure that the
+     * listener heard of, or a cancellation, needs no report.
+     */
+    private static void unheard(ErrorListener errs, @Nullable Throwable cause, String what) {
+        if (!errs.hasSeriousErrors() && !errs.isAbortDesired()) {
+            errs.error(ERR_INTERNAL, NOWHERE, cause, what);
+        }
+    }
+
+    /**
      * @return the name a module's sources go by before they load: the module name that its source
      *         declares, or else its file's
      */
@@ -281,15 +305,6 @@ final class SourceSetCompiler {
             File file = info.getSourceFile();
             return file == null ? String.valueOf(info.getFileSpec()) : file.getName();
         }
-    }
-
-    /**
-     * @return the module name that a module's source declares, as a scan of its header finds it,
-     *         whether or not the source loads; null if it declares none
-     */
-    private static @Nullable String declaredName(ModuleInfo info) {
-        var file = info.getSourceFile();
-        return file == null ? null : ModuleInfo.extractModuleName(file);
     }
 
     /**

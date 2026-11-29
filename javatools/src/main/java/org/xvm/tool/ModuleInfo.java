@@ -454,6 +454,17 @@ public class ModuleInfo {
     }
 
     /**
+     * @return the module name that the module's source declares, as a scan of its header finds it
+     *         or as the host that supplies the source names it; null if the source declares none,
+     *         where {@link #getQualifiedModuleName()} guesses one from the compiled module or the
+     *         names of the files
+     */
+    public String getDeclaredModuleName() {
+        String name = getQualifiedModuleName();
+        return sourceContent == Content.Module ? name : null;
+    }
+
+    /**
      * Determine if the specified module node represents a system module.
      *
      * @return true iff this module is for the Ecstasy or native prototype module

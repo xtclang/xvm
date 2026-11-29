@@ -1688,4 +1688,9 @@ public class EmbeddingSupport
      * "%1" - name of a module of a source set whose group stopped at a warning in strict mode
      */
     public static final String ERR_STRICT_WARNINGS      = "EMB-11";
+    /**
+     * "%1" - name of the module of a source set for which no source file was found
+     * "%2" - the file specification that the module was given by
+     */
+    public static final String ERR_SOURCE_MISSING       = "EMB-12";
 }

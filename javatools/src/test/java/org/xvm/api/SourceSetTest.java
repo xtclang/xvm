@@ -41,6 +41,7 @@ import org.xvm.asm.FileStructure;
 import org.xvm.asm.Version;
 
 import org.xvm.compiler.Compiler;
+import org.xvm.compiler.CompilerException;
 
 import org.xvm.tool.ModuleInfo;
 
@@ -257,6 +258,32 @@ class SourceSetTest {
         assertTrue(build.outcomes().stream().allMatch(outcome -> outcome.status() == Status.FAILED), build.outcomes()::toString);
         assertTrue(parsed.hasError(EmbeddingSupport.ERR_DUPLICATE_MODULE), parsed::toString);
         assertTrue(unparsed.hasError(EmbeddingSupport.ERR_DUPLICATE_MODULE), unparsed::toString);
+    }
+
+    @Test
+    void aModuleThatTheCompilerCannotCreateWithoutSayingWhyHearsAnInternalError() throws IOException {
+        var errs  = new HashMap<String, ErrorList>();
+        var set   = new SourceSet(List.of(member("Library", LIBRARY, errs)));
+        var build = new SourceSetCompiler(support.getConfiguredRepository(), set, SourceSet.Listener.COMPILE_ALL,
+                (module, listener, bindings) -> new Compiler(module, listener, bindings) {
+                    @Override
+                    public FileStructure generateInitialFileStructure() {
+                        throw new CompilerException("failed to create module");
+                    }
+                }).compile();
+
+        assertEquals(Status.FAILED, build.outcomes().getFirst().status());
+        assertEquals(List.of(EmbeddingSupport.ERR_INTERNAL), codes(errs.get("Library")));
+    }
+
+    @Test
+    void aModuleWithoutASourceFileHearsSoAndNotThatItsSourceDeclaresNoModule() throws IOException {
+        var errs  = new ErrorList(25);
+        var empty = Files.createDirectories(work.resolve("empty")).toFile();
+        var build = support.compileSourceSet(new SourceSet(List.of(new Member(new ModuleInfo(empty, false), errs))));
+
+        assertEquals(Status.FAILED, build.outcomes().getFirst().status());
+        assertEquals(List.of(EmbeddingSupport.ERR_SOURCE_MISSING), codes(errs));
     }
 
     @Test
