@@ -1,12 +1,16 @@
 package org.xvm.api;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
+import java.io.PrintStream;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 
 import java.net.URISyntaxException;
 import java.net.URL;
+
+import java.nio.charset.StandardCharsets;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -69,6 +73,10 @@ import org.xvm.runtime.SessionDebugger.ThreadInfo;
 import org.xvm.runtime.SessionDebugger.Variable;
 import org.xvm.runtime.SessionDebugger.Watchable;
 
+import org.xvm.runtime.debug.DebugChannel;
+import org.xvm.runtime.debug.DebugCommands;
+import org.xvm.runtime.debug.DebugProtocol.RunCode;
+
 import org.xvm.runtime.template._native.temporal.xLocalClock;
 import org.xvm.testing.Await;
 import org.xvm.testing.Watchdog;
@@ -90,7 +98,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * other fibers waiting while the program is stopped, with their variables, fibers yielding to each
  * other while breakpoints are set and while one steps, steps into and out of another service's
  * calls, handles that last only until the program resumes, reads asked for as it resumes, a
- * reset that drops what the host asked for, and closing a stopped run. The compiled XDK modules
+ * reset that drops what the host asked for, closing a stopped run, and what the worker protocol's
+ * {@link DebugCommands} hold of a run once they let go of it. The compiled XDK modules
  * come from the test resources, as for {@link EmbeddingSupportTest}.
  */
 public class SessionDebuggerTest {
@@ -2979,6 +2988,34 @@ public class SessionDebuggerTest {
         Await.run(after::join);
         // the close is what waits on that clock, so it too has a limit, outside a try-with-resources
         Await.run(after::close);
+    }
+
+    @Test
+    public void theWorkersCommandsHoldNothingOfARunTheyLetGoOfAlsoCodeWhoseAnswerIsStillToCome() throws Exception {
+        Path  source  = compile("Lets", ENDS.replace("Ends", "Lets"));
+        Stops stops   = new Stops();
+        var   session = debugger(stops);
+        session.addModule(input().loadModule("Lets"));
+        session.setBreakpoints(source.toString(), List.of(new Line(1, 5)));
+
+        var     sent     = new ByteArrayOutputStream();
+        var     commands = new DebugCommands(new DebugChannel(new PrintStream(sent, true, StandardCharsets.UTF_8)));
+        Control control  = run("Lets", new StringWriter(), session);
+        commands.start(1, session, null);
+        Stop stop  = stops.next();
+        int  frame = session.stackTrace(stop.threadId()).getFirst().id();
+
+        // forever() runs until the run is closed, so its answer comes after the worker lets go of the run, as the
+        // answer of code that a close ends can, which the debugger gives on another thread
+        commands.handle(new RunCode(1, 7, frame, "forever(n)", Await.LIVELOCK.toMillis(), false, false));
+        assertEquals(2, commands.held());
+        assertEquals(session, commands.remove(1));
+        assertEquals(0, commands.held());
+
+        // not in a try-with-resources: closing again after a close that timed out would wait without a limit
+        Await.run(control::close);
+        Await.until(() -> sent.toString(StandardCharsets.UTF_8).contains("\"request\":7"), "the code's answer");
+        assertEquals(0, commands.held());
     }
 
     @Test

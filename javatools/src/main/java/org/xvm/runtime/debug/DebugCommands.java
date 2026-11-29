@@ -70,9 +70,9 @@ public class DebugCommands {
     private final Map<Long, SessionDebugger> debuggers = new ConcurrentHashMap<>();
 
     /**
-     * Code that runs on a stopped fiber, by the request that ran it, which a {@link Cancel} names.
+     * Code that runs on a stopped fiber, by the run and the request that ran it, which a {@link Cancel} names.
      */
-    private final Map<Long, CompletableFuture<Variable>> running = new ConcurrentHashMap<>();
+    private final Map<Code, CompletableFuture<Variable>> running = new ConcurrentHashMap<>();
 
     public DebugCommands(DebugChannel channel) {
         this.channel = channel;
@@ -147,12 +147,17 @@ public class DebugCommands {
     }
 
     /**
+     * Lets go of a run that has ended: its debugger, and the code it ran, also code whose answer is still to come, as
+     * the debugger answers code that a close ended on another thread.
+     *
      * @param id  the run's ID
      *
      * @return the run's debugger, which no command asks from now on, or null if it has none
      */
     public SessionDebugger remove(long id) {
-        return debuggers.remove(id);
+        var debugger = debuggers.remove(id);
+        running.keySet().removeIf(code -> code.run() == id);
+        return debugger;
     }
 
     /**
@@ -182,7 +187,8 @@ public class DebugCommands {
             case Completions complete       -> later(complete, debugger -> debugger.completions(complete.frameId(),
                                                        complete.text(), complete.offset()));
             case RunCode run                -> runCode(run);
-            case Cancel cancel              -> Optional.ofNullable(running.get(cancel.request())).ifPresent(code -> code.cancel(false));
+            case Cancel cancel              -> Optional.ofNullable(running.get(new Code(cancel.id(), cancel.request())))
+                                                       .ifPresent(code -> code.cancel(false));
             case ExceptionInfo info         -> reply(info, debugger -> debugger.exceptionInfo(info.threadId()));
             case Step step                  -> reply(step, debugger -> debugger.step(step.threadId(), step.step(), step.alone()));
             case StepInTargets targets      -> reply(targets, debugger -> debugger.stepInTargets(targets.frameId()));
@@ -206,8 +212,13 @@ public class DebugCommands {
     private void runCode(RunCode run) {
         later(run, debugger -> {
             var code = debugger.run(run.frameId(), run.expression(), Duration.ofMillis(run.limit()), run.program(), run.hex());
-            running.put(run.request(), code);
-            return code.whenComplete((_, _) -> running.remove(run.request()));
+            var key  = new Code(run.id(), run.request());
+            running.put(key, code);
+            if (!debuggers.containsKey(run.id())) {
+                // the run was let go of while its code started
+                running.remove(key, code);
+            }
+            return code.whenComplete((_, _) -> running.remove(key, code));
         });
     }
 
@@ -265,5 +276,11 @@ public class DebugCommands {
      */
     private static <T> List<T> list(List<T> list) {
         return list == null ? List.of() : list;
+    }
+
+    /**
+     * Code that a run's {@link RunCode} request runs: the run's ID and the request's number.
+     */
+    private record Code(long run, long request) {
     }
 }
