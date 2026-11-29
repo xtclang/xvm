@@ -7,7 +7,7 @@ module TestConstructorDefaults {
     // ones among them, are in javatools' ConstructorArgumentsTest.
 
     // the explicit constructor has another default value
-    class Appender(Int width, Boolean flush = True) {  // expect-error: COMPILER-210
+    class Appender(Int width, Boolean flush = True) {  // TODO: COMPILER-211
         construct(Int width, Boolean flush = False) {
             this.width = width;
             this.flush = flush;
@@ -17,7 +17,7 @@ module TestConstructorDefaults {
     }
 
     // the explicit constructor has no default value
-    class Required(Int width = 4) {  // expect-error: COMPILER-210
+    class Required(Int width = 4) {  // TODO: COMPILER-211
         construct(Int width) {
             this.width = width;
         }

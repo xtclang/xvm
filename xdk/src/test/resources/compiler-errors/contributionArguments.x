@@ -9,16 +9,15 @@ module TestContributionArguments {
         construct(Int n) {}
     }
 
-    // the arguments name nothing: no constructor passes them, so nothing compiles them
-    class Unresolvable extends Base(noSuchName, alsoMissing) {  // expect-error: COMPILER-188
+    // there is no shorthand default constructor
+    class Unresolvable extends Base(noSuchName, alsoMissing) {  // expect-error: COMPILER-210
         construct(Int n) {
             construct Base(n);
         }
     }
 
-    // the shape of jsondb's JsonLogStoreBase: the name looks like the constructor's parameter, but
-    // no constructor takes the synthetic one's place, so it names no parameter
-    class Store extends Base(n) {  // expect-error: COMPILER-188
+    // there is no shorthand default constructor
+    class Store extends Base(n) {  // expect-error: COMPILER-210
         construct(Int n) {
             construct Base(n);
         }
@@ -55,8 +54,7 @@ module TestContributionArguments {
         }
     }
 
-    // an enum value has no compositions, which the check failed on with an internal error; the
-    // error that remains is that an enum value needs a constructor without parameters
+    // an enum value needs a constructor without parameters
     enum Color {
         Red {
             construct(Int n = 0) {}
