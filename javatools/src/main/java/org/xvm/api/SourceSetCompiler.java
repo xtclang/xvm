@@ -86,6 +86,7 @@ final class SourceSetCompiler {
     private final SourceSet          set;
     private final SourceSet.Listener listener;
     private final CompilerFactory    compilers;
+    private final ModuleFiles        files;
 
     /**
      * The modules that compiled or were reused, read back, which the later groups link against.
@@ -98,7 +99,7 @@ final class SourceSetCompiler {
      * @param listener  what the host hears and decides as the compilation goes
      */
     SourceSetCompiler(ModuleRepository core, SourceSet set, SourceSet.Listener listener) {
-        this(core, set, listener, Compiler::new);
+        this(core, set, listener, Compiler::new, ModuleFiles.STANDARD);
     }
 
     /**
@@ -106,12 +107,15 @@ final class SourceSetCompiler {
      * @param set        the modules to compile
      * @param listener   what the host hears and decides as the compilation goes
      * @param compilers  makes each module's compiler; a test's can fail where it wants a failure
+     * @param files      writes and reads the modules' files; a test's can fail too
      */
-    SourceSetCompiler(ModuleRepository core, SourceSet set, SourceSet.Listener listener, CompilerFactory compilers) {
+    SourceSetCompiler(ModuleRepository core, SourceSet set, SourceSet.Listener listener, CompilerFactory compilers,
+                      ModuleFiles files) {
         this.core      = core;
         this.set       = set;
         this.listener  = listener;
         this.compilers = compilers;
+        this.files     = files;
     }
 
     /**
@@ -127,6 +131,47 @@ final class SourceSetCompiler {
          * @return the module's compiler
          */
         Compiler create(TypeCompositionStatement module, ErrorListener errs, InvocationBinding.Collector bindings);
+    }
+
+    /**
+     * Writes a compiled module's file to the bytes that the command line's file would hold, and
+     * reads a module back from such bytes.
+     */
+    interface ModuleFiles {
+        /**
+         * Writing and reading as {@link FileStructure} does.
+         */
+        ModuleFiles STANDARD = new ModuleFiles() {
+            @Override
+            public byte[] write(FileStructure file) throws IOException {
+                var out = new ByteArrayOutputStream();
+                file.writeTo(out);
+                return out.toByteArray();
+            }
+
+            @Override
+            public ModuleStructure read(byte[] bytes) throws IOException {
+                return new FileStructure(new ByteArrayInputStream(bytes)).getModule();
+            }
+        };
+
+        /**
+         * @param file  a module's file structure
+         *
+         * @return the bytes of its file
+         *
+         * @throws IOException if it cannot be written
+         */
+        byte[] write(FileStructure file) throws IOException;
+
+        /**
+         * @param bytes  the bytes of a module's file
+         *
+         * @return a module of its own read from them
+         *
+         * @throws IOException if they cannot be read
+         */
+        ModuleStructure read(byte[] bytes) throws IOException;
     }
 
     /**
@@ -515,10 +560,8 @@ final class SourceSetCompiler {
             options.timestamp().ifPresent(time ->
                     module.setTimestamp(module.getConstantPool().ensureTimeConstant(time)));
             try {
-                var out = new ByteArrayOutputStream();
-                unit.file().writeTo(out);
-                var bytes = out.toByteArray();
-                var read  = new FileStructure(new ByteArrayInputStream(bytes)).getModule();
+                var bytes = files.write(unit.file());
+                var read  = files.read(bytes);
                 store(read);
                 return new Result(unit, outcome(unit, Status.COMPILED, read, names, Set.of()),
                         unit.compilation(module), bytes);

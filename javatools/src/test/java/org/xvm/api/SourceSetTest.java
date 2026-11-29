@@ -197,7 +197,7 @@ class SourceSetTest {
                     public boolean generateCode(boolean lastAttempt) {
                         throw new IllegalStateException("injected into " + module.getName());
                     }
-                }).compile();
+                }, SourceSetCompiler.ModuleFiles.STANDARD).compile();
 
         for (var name : List.of("Ping", "Pong")) {
             assertEquals(Status.FAILED, build.outcome(name).orElseThrow().status(), name);
@@ -270,7 +270,7 @@ class SourceSetTest {
                     public FileStructure generateInitialFileStructure() {
                         throw new CompilerException("failed to create module");
                     }
-                }).compile();
+                }, SourceSetCompiler.ModuleFiles.STANDARD).compile();
 
         assertEquals(Status.FAILED, build.outcomes().getFirst().status());
         assertEquals(List.of(EmbeddingSupport.ERR_INTERNAL), codes(errs.get("Library")));
