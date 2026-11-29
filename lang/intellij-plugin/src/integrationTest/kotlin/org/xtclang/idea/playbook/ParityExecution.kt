@@ -22,6 +22,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.nio.file.attribute.PosixFilePermission
+import java.util.Properties
 import java.util.concurrent.TimeUnit
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
@@ -1398,7 +1399,7 @@ internal fun ParityScenarios.otherXdkCases() {
                 val opened = with(driver) { openBeside(otherRoot) }.also { other = it }
                 val otherProtocol = ClientProtocol(driver) { opened }
                 importOtherXdk(builds, execution, opened, otherProtocol)
-                checkGradleReason(data, opened, otherProtocol)
+                checkGradleReason(builds, opened, otherProtocol)
                 // the project on the bundled XDK still builds and runs embedded, beside the one on the other XDK
                 runBundledXdk(builds, execution, project)
                 runOtherXdk(data, execution, opened)
@@ -1616,6 +1617,24 @@ private class XdkBuilds(
                 ?.get(1),
         ) { "An XDK version in ${data.string("versionFile")}" }
 
+    /**
+     * The first ten digits of the commit and the branch that this tree's installed javatools.jar was built at, as its
+     * build information names them, which the other XDK's javatools keeps, as the case adds only its marker: what the
+     * server's reason names the other XDK's build by.
+     */
+    val built: List<String> by lazy {
+        val info =
+            ZipFile(tree.resolve(data.string("installed")).resolve(JAVATOOLS_JAR).toFile()).use { jar ->
+                Properties().apply { jar.getInputStream(jar.getEntry("build-info.properties")).use(::load) }
+            }
+        val commit = info.getProperty("git.commit").orEmpty()
+        val branch = info.getProperty("git.status").orEmpty()
+        check(Regex("[0-9a-f]{7,64}").matches(commit) && branch.isNotBlank()) {
+            "X366 needs an installed XDK whose build information names its commit and branch: $info"
+        }
+        listOf(commit.take(10), branch)
+    }
+
     /** The other XDK's repository, beside the project rather than in it. */
     fun repository(projectRoot: Path): Path = projectRoot.parent.resolve("X366-${data.string("repository")}")
 
@@ -1728,15 +1747,18 @@ private fun ParityWorkspace.importModel(
 /**
  * Checks what says why [project], on another XDK, builds with Gradle: the server's reason and, by [protocol], its status,
  * the notice, which the project is given as the session's first of it, the Build and Run page, and Select Ecstasy Build
- * Mode's popup, from its module's editor.
+ * Mode's popup, from its module's editor, each naming the other XDK's build as [builds] has it.
  */
 private fun ParityWorkspace.checkGradleReason(
-    data: JsonObject,
+    builds: XdkBuilds,
     project: Project,
     protocol: ClientProtocol,
 ) {
+    val data = builds.data
+
+    fun said(key: String) = SharedScenarios.text(data.string(key), *builds.built.toTypedArray())
     val reason = gradleReasons(project).single()
-    check(reason.startsWith(data.string("reason"))) { reason }
+    check(reason.startsWith(said("reason"))) { reason }
     check(gradleFolders(protocol) == listOf(reason)) { "The server's status: ${gradleFolders(protocol)}" }
     with(driver) {
         val modes = utility(BuildModeProbe::class)
@@ -1746,7 +1768,7 @@ private fun ParityWorkspace.checkGradleReason(
         check(
             withinOrFail(HANG_LIMIT, "$id: the notice says why the project builds with Gradle") {
                 notices().any {
-                    data.string("intellijNotice") in
+                    said("intellijNotice") in
                         it
                 }
             },
@@ -1771,7 +1793,7 @@ private fun ParityWorkspace.checkGradleReason(
             },
         ) { "No Select Ecstasy Build Mode popup; ${Quiescence.stuck}" }
         dismissPopups()
-        check(rows.orEmpty().any { it.startsWith(data.string("popup")) }) { "Select Ecstasy Build Mode: $rows" }
+        check(rows.orEmpty().any { it.startsWith(said("popup")) }) { "Select Ecstasy Build Mode: $rows" }
     }
 }
 

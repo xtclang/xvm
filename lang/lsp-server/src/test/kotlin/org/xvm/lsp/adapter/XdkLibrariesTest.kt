@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.xvm.api.EmbeddingSupport
 import org.xvm.lsp.adapter.xdk.XdkAdapter
+import org.xvm.lsp.adapter.xdk.XdkBuildModel
 import org.xvm.lsp.adapter.xdk.XdkDependencies
 import org.xvm.lsp.adapter.xdk.XdkDependency
 import org.xvm.lsp.adapter.xdk.XdkLibraries
@@ -25,6 +26,7 @@ import java.nio.file.attribute.PosixFilePermission
 import java.security.MessageDigest
 import java.time.Duration
 import java.util.HexFormat
+import java.util.Properties
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.ZipFile
 
@@ -224,6 +226,17 @@ class XdkLibrariesTest {
         check(written.parent.toFile().deleteRecursively())
         Files.createDirectories(written)
         XdkLibraries.packagedResources.forEach { Files.writeString(written.resolve(it), "another module") }
+    }
+
+    @Test
+    fun `the bundled XDK was built where the build information of the javatools jar that the server bundles says`() {
+        val jar =
+            File(
+                EmbeddingSupport::class.java.protectionDomain.codeSource.location
+                    .toURI(),
+            )
+        val info = ZipFile(jar).use { zip -> Properties().apply { zip.getInputStream(zip.getEntry("build-info.properties")).use(::load) } }
+        assertThat(XdkLibraries.build).isEqualTo(XdkBuildModel.Build(info.getProperty("git.commit"), info.getProperty("git.status")))
     }
 
     /** The SHA-256 of each file in [directory], by its name; an entry that is no file, not followed, has none. */

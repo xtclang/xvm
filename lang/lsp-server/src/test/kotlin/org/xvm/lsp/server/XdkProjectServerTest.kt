@@ -646,7 +646,7 @@ class XdkProjectServerTest {
                             )
                     },
                 ).awaited()
-            val reason = "builds with XDK 9.9.9, not the bundled XDK ${XdkLibraries.version}"
+            val reason = "builds with XDK 9.9.9, not the bundled XDK ${XdkLibraries.version}${XdkLibraries.build.noted}"
             // the foreign folder alone builds and runs with Gradle, for its XDK, as no library is replaced
             awaitAsserted {
                 assertThat(
@@ -655,7 +655,7 @@ class XdkProjectServerTest {
             }
             assertThat(server.languageServiceStatus().awaited()["gradleFolders"]).isEqualTo(mapOf(foreignUri to reason))
             // its module has no embedded build, by module or as its folder, and no embedded run, which builds it first
-            val refusal = "The module App builds with XDK 9.9.9, not the bundled XDK ${XdkLibraries.version}"
+            val refusal = "The module App builds with XDK 9.9.9, not the bundled XDK ${XdkLibraries.version}${XdkLibraries.build.noted}"
             for (refused in listOf(
                 { server.build(BuildParams("App")) },
                 { server.build(BuildParams(folder = foreignUri)) },
