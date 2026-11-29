@@ -205,7 +205,7 @@ the few worth revisiting are under [beyond the current scope](#beyond-the-curren
   (c459577e98, master)", the bundled XDK's from the build-info.properties of its javatools
   (`XdkLibraries.build`), a commit that is no hash, as "unknown", left out; X366's expectations in
   both editors read the other XDK's from the installed javatools.jar (container 2026-11-29, both
-  passed: IntelliJ run-5130098937644669909, VS Code run-F222dD). Not taken: a dirty mark (`git.dirty`). It needs git wherever javatools is built, which can't be assumed, and a value source feeding `generateBuildInfo` discarded the configuration cache entry whenever the tree went dirty or clean. The master PR is xtclang/xvm#823 (`lagergren/xdk-model`), with Gene and Cam.
+  passed: IntelliJ run-5130098937644669909, VS Code run-F222dD). Not taken: a dirty mark (`git.dirty`). It needs git wherever javatools is built, which can't be assumed, and a value source feeding `generateBuildInfo` discarded the configuration cache entry whenever the tree went dirty or clean. The master PR, xtclang/xvm#823 (`lagergren/xdk-model`), merged 2026-11-29 as `4bbdfdfcca`; errs and #693 were rebased onto it without their copies of its two commits.
 - [x] Renames of an XDK library's symbols in such a workspace are still proven against the bundled
   library (`CompilerRenameFacts.kt:358`), so they treat the repository's `ecstasy` as the bundle.
   Done 2026-11-24: the rename facts prove a replaced library as sources (`XdkReplacedLibraryTest`),
