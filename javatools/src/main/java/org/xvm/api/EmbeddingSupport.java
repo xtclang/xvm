@@ -203,6 +203,12 @@ public class EmbeddingSupport
     private Connector        connector;
 
     /**
+     * Under the lock: the runs that this instance started and that their hosts have not closed,
+     * which closing the instance closes before it shuts its interpreter down.
+     */
+    private final Set<InterpreterControl> runs = new HashSet<>();
+
+    /**
      * Build a read-only repository over whichever of the given directories exist.
      *
      * @param dirs  the directories, in search order
@@ -370,11 +376,12 @@ public class EmbeddingSupport
     }
 
     /**
-     * Close this instance: shut down its interpreter, if it started one, so that its runtime can be
-     * collected and another instance can run modules. Close the Controls of its runs first; a run
-     * still going when its runtime shuts down is stopped with it. Closing again does nothing. Once
-     * closed, compiling and running throw IllegalStateException; a compilation that is in progress
-     * on another thread completes.
+     * Close this instance: close the Controls of its runs that their hosts have not closed, which
+     * stops a run still going and waits for it to end, as {@link Control#close()} does, and then
+     * shut down its interpreter, if it started one, so that its runtime can be collected and
+     * another instance can run modules. Closing again does nothing. Once closed, compiling and
+     * running throw IllegalStateException; a compilation that is in progress on another thread
+     * completes.
      *
      * @throws UnsupportedOperationException for the default instance, which lasts as long as the JVM
      */
@@ -383,9 +390,31 @@ public class EmbeddingSupport
         if (this == Singleton.instance) {
             throw new UnsupportedOperationException("The default EmbeddingSupport lasts as long as the JVM");
         }
+        List<InterpreterControl> open;
         synchronized (lock) {
+            if (closed) {
+                return;
+            }
             closed = true;
-            shutdownInterpreter();
+            open = List.copyOf(runs);
+        }
+        // a run's close waits for the run to end, without this instance's lock, which no new run
+        // can take now: every run ends before its runtime shuts down, so none is left waiting
+        RuntimeException failure = null;
+        for (var run : open) {
+            try {
+                run.close();
+            } catch (RuntimeException e) {
+                if (failure == null) {
+                    failure = e;
+                } else {
+                    failure.addSuppressed(e);
+                }
+            }
+        }
+        shutdownInterpreter();
+        if (failure != null) {
+            throw failure;
         }
     }
 
@@ -456,8 +485,10 @@ public class EmbeddingSupport
      *
      * @return this configured host support instance
      */
-    public EmbeddingSupport configure(ModuleRepository coreRepo, String customInjector) {
+    public EmbeddingSupport configure(@NotNull ModuleRepository coreRepo, String customInjector) {
+        requireNonNull(coreRepo, "coreRepo");
         synchronized (lock) {
+            verifyOpen();
             if (configured) {
                 if (!(Objects.equals(coreRepo, cfgRepo) && Objects.equals(customInjector, cfgInjector))) {
                     throw new IllegalStateException("configuration has been performed, and cannot be modified");
@@ -1601,19 +1632,34 @@ public class EmbeddingSupport
             throw new UnsupportedOperationException("Custom injectors are not implemented yet");
         }
 
-        try {
-            var connector = ensureConnector();
-            return useJit()
-                    ? JitControl.create(connector, module, repository, console, rootDir, errs)
-                    : InterpreterControl.create(connector, module, repository, entry, console,
-                            consoleIn, rootDir, debugger, errs);
-        } catch (RuntimeException | AssertionError e) {
-            // an AssertionError is an Error, so the RuntimeException guard alone let a tripped
-            // assertion in the structure code past this report and out to the host. Errors are
-            // not caught wholesale: a VirtualMachineError says the JVM is in trouble, not that
-            // this module failed to start, and handling one is not something to rely on
-            errs.error(ERR_CREATE_APP_CONTAINER, at(module), e, "Unable to start " + moduleName);
-            return null;
+        // the lock is held from the connector to the run, so that a close on another thread comes
+        // before the run, which then is refused, or after it, which it then closes
+        synchronized (lock) {
+            verifyOpen();
+            Control control;
+            try {
+                var connector = ensureConnector();
+                control = useJit()
+                        ? JitControl.create(connector, module, repository, console, rootDir, errs)
+                        : InterpreterControl.create(connector, module, repository, entry, console,
+                                consoleIn, rootDir, debugger, errs);
+            } catch (RuntimeException | AssertionError e) {
+                // an AssertionError is an Error, so the RuntimeException guard alone let a tripped
+                // assertion in the structure code past this report and out to the host. Errors are
+                // not caught wholesale: a VirtualMachineError says the JVM is in trouble, not that
+                // this module failed to start, and handling one is not something to rely on
+                errs.error(ERR_CREATE_APP_CONTAINER, at(module), e, "Unable to start " + moduleName);
+                return null;
+            }
+            if (control instanceof InterpreterControl run) {
+                runs.add(run);
+                run.released().thenRun(() -> {
+                    synchronized (lock) {
+                        runs.remove(run);
+                    }
+                });
+            }
+            return control;
         }
     }
 

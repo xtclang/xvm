@@ -10,7 +10,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
+import java.io.PrintWriter;
 import java.io.UncheckedIOException;
+import java.io.Writer;
 
 import java.net.URISyntaxException;
 
@@ -20,6 +22,8 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -29,8 +33,17 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import org.xvm.api.EmbeddingSupport.ConsoleInput;
+import org.xvm.api.EmbeddingSupport.Control;
+import org.xvm.api.EmbeddingSupport.EntryPoint;
+
 import org.xvm.asm.DirRepository;
 import org.xvm.asm.ErrorList;
+import org.xvm.asm.ErrorListener;
+import org.xvm.asm.ErrorListener.ErrorInfo;
+import org.xvm.asm.ModuleStructure;
+
+import org.xvm.compiler.InstantRepository;
 
 import org.xvm.testing.Await;
 
@@ -67,6 +80,29 @@ class EmbeddingInstancesTest {
                 package json import json.xtclang.org;
 
                 String run() = json.marker();
+            }
+            """;
+
+    /**
+     * A run that never ends on its own, once it has said that it started.
+     */
+    private static final String SPINS = """
+            module Spins {
+                service Spinner {
+                    Int spins;
+
+                    void spin() {
+                        for (Int count = 0; count >= 0; ++count) {
+                            ++spins;
+                        }
+                    }
+                }
+
+                void run() {
+                    @Inject Console console;
+                    console.print("started");
+                    new Spinner().spin();
+                }
             }
             """;
 
@@ -202,6 +238,98 @@ class EmbeddingInstancesTest {
             }
             assertEquals(1, started);
         }
+    }
+
+    @Test
+    void closingAnInstanceStopsItsRunThatIsStillGoingBeforeItsRuntimeEnds() throws Exception {
+        var repo    = new DirRepository(modules(), true);
+        var support = new EmbeddingSupport(repo);
+        var started = new CountDownLatch(1);
+        var errs    = new ErrorList(25);
+        var control = support.run(spins(support), console(started), null, null, errs);
+        assertNotNull(control, errs::toString);
+        assertTrue(Await.await(started, "the run's start"));
+
+        Await.run("the instance's close", support::close);
+        assertFalse(control.running());
+        Await.run("the run's end", control::join);
+        // its runtime is gone: another instance may run
+        try (var next = new EmbeddingSupport(repo)) {
+            assertNotNull(next.ensureConnector());
+        }
+    }
+
+    @Test
+    void aCloseThatComesWhileARunStartsWaitsForTheRunAndThenStopsIt() throws Exception {
+        var support = new EmbeddingSupport(new DirRepository(modules(), true));
+        var module  = spins(support);
+        var heard   = new CopyOnWriteArrayList<ErrorInfo>();
+        var closing = new CopyOnWriteArrayList<Thread>();
+        // the run's start warns, while it starts, that run() takes no arguments: the close comes then,
+        // on another thread, and the start goes on once that close waits, or is done
+        ErrorListener errs = ErrorListener.collecting(err -> {
+            heard.add(err);
+            if (err.getCode().equals(EmbeddingSupport.WARN_ARGUMENTS_IGNORED)) {
+                var close = new Thread(support::close, "close");
+                closing.add(close);
+                close.start();
+                Await.until(() -> close.getState() == Thread.State.BLOCKED || close.getState() == Thread.State.TERMINATED,
+                        "the close's wait");
+            }
+        });
+        Control control = Await.call("the run's start", () -> support.runMethod(new InstantRepository(module),
+                module.getName(), null, new EntryPoint("run", List.of("ignored")), console(new CountDownLatch(1)),
+                ConsoleInput.NONE, null, errs));
+
+        assertNotNull(control, heard::toString);
+        assertTrue(heard.stream().noneMatch(err -> err.getCode().equals(EmbeddingSupport.ERR_CREATE_APP_CONTAINER)),
+                heard::toString);
+        Await.join(closing.getFirst(), "the close");
+        assertTrue(support.isClosed());
+        assertFalse(control.running());
+        assertThrows(IllegalStateException.class, () -> support.run(module, console(new CountDownLatch(1)), null, null, errs));
+    }
+
+    @Test
+    void aClosedInstanceRefusesConfigurationAndConfigurationNeedsARepository() throws URISyntaxException {
+        var repo   = new DirRepository(modules(), true);
+        var closed = new EmbeddingSupport(repo);
+        closed.close();
+        assertThrows(IllegalStateException.class, () -> closed.configure(repo, null));
+        assertThrows(NullPointerException.class, () -> new EmbeddingSupport().configure(null, null));
+    }
+
+    /**
+     * @return the module {@link #SPINS}, compiled by the instance
+     */
+    private static ModuleStructure spins(EmbeddingSupport support) {
+        var errs   = new ErrorList(25);
+        var module = support.compile(SPINS, null, errs);
+        assertNotNull(module, errs::toString);
+        return module;
+    }
+
+    /**
+     * @return a console that counts the latch down once the run has printed "started"
+     */
+    private static PrintWriter console(CountDownLatch started) {
+        return new PrintWriter(new Writer() {
+            private final StringBuilder text = new StringBuilder();
+
+            @Override
+            public synchronized void write(char[] chars, int offset, int length) {
+                text.append(chars, offset, length);
+                if (text.indexOf("started") >= 0) {
+                    started.countDown();
+                }
+            }
+
+            @Override
+            public void flush() {}
+
+            @Override
+            public void close() {}
+        }, true);
     }
 
     private static File modules() throws URISyntaxException {
