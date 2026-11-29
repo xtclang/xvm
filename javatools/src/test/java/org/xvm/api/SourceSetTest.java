@@ -68,6 +68,15 @@ class SourceSetTest {
             }
             """;
 
+    /**
+     * Library, with a syntax error after its declaration's name.
+     */
+    private static final String UNPARSED = """
+            module Library {
+                String describe(Int n) = ;
+            }
+            """;
+
     private static final String PING = """
             module Ping {
                 package pong import Pong;
@@ -215,6 +224,39 @@ class SourceSetTest {
                 () -> assertEquals(List.of(EmbeddingSupport.ERR_DEPENDENCY_FAILED), codes(errs.get("Ping"))),
                 () -> assertFalse(errs.values().stream().anyMatch(list -> list.hasError(EmbeddingSupport.ERR_INTERNAL)),
                         errs::toString));
+    }
+
+    @Test
+    void aModuleThatDoesNotParseStillComesBeforeItsImportersWhichAreSkippedNotCompiledAgainstAnother() throws IOException {
+        // the input holds an earlier Library, which the importer must not compile against
+        var stale = support.compileSourceSet(new SourceSet(List.of(member("Library", LIBRARY, new HashMap<>()))))
+                .write(work.resolve("stale").toFile());
+        var errs  = new HashMap<String, ErrorList>();
+        var build = support.compileSourceSet(new SourceSet(
+                List.of(member("Importer", IMPORTER, errs), member("Library", UNPARSED, errs)),
+                new DirRepository(stale.getFirst().getParentFile(), true), SourceSet.Options.DEFAULT));
+
+        var importer = build.outcome("Importer").orElseThrow();
+        assertAll(
+                () -> assertEquals(List.of("Library", "Importer"), names(build)),
+                () -> assertEquals(Status.FAILED, build.outcome("Library").orElseThrow().status()),
+                () -> assertTrue(errs.get("Library").hasSeriousErrors(), errs::toString),
+                () -> assertEquals(Status.SKIPPED, importer.status()),
+                () -> assertEquals(Set.of("Library"), importer.failedDependencies()),
+                () -> assertEquals(List.of(EmbeddingSupport.ERR_DEPENDENCY_FAILED), codes(errs.get("Importer"))));
+    }
+
+    @Test
+    void twoModulesOfOneNameBothFailAlsoWhenOneDoesNotParse() throws IOException {
+        var parsed   = new ErrorList(25);
+        var unparsed = new ErrorList(25);
+        var build    = support.compileSourceSet(new SourceSet(List.of(
+                new Member(new ModuleInfo(write("Library", LIBRARY), false), parsed),
+                new Member(new ModuleInfo(write("Library", UNPARSED), false), unparsed))));
+
+        assertTrue(build.outcomes().stream().allMatch(outcome -> outcome.status() == Status.FAILED), build.outcomes()::toString);
+        assertTrue(parsed.hasError(EmbeddingSupport.ERR_DUPLICATE_MODULE), parsed::toString);
+        assertTrue(unparsed.hasError(EmbeddingSupport.ERR_DUPLICATE_MODULE), unparsed::toString);
     }
 
     @Test

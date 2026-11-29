@@ -11,8 +11,11 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
+
+import java.util.function.Function;
 
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -50,6 +53,7 @@ import org.xvm.tool.ModuleInfo;
 
 import org.xvm.util.Severity;
 
+import static java.util.stream.Collectors.counting;
 import static java.util.stream.Collectors.groupingBy;
 import static java.util.stream.Collectors.toCollection;
 
@@ -138,9 +142,12 @@ final class SourceSetCompiler {
             done.forEach(result -> {
                 var outcome = result.outcome();
                 outcomes.add(outcome);
-                // of two modules of one name, which both fail, the one that the name gives is
-                // either: neither has a module
-                statuses.put(outcome.name(), outcome.status());
+                // modules of one name all fail, so none of them has a module to keep; what a
+                // module of a name ended as never takes the place of a module that another did
+                var known = result.unit().known();
+                if (known != null) {
+                    statuses.merge(known, outcome.status(), (was, now) -> was.hasModule() ? was : now);
+                }
                 if (result.bytes() != null) {
                     compiled.put(outcome.name(), result.bytes());
                 }
@@ -161,14 +168,16 @@ final class SourceSetCompiler {
      * @param member       the module as the set holds it
      * @param diagnostics  where its diagnostics go
      * @param name         its name, or its file's when it did not load
+     * @param known        its name as it compiled or as its source declares it, even if it did not
+     *                     load; null if neither says
      * @param imports      the names of the modules it imports, in name order
      * @param compiler     its compiler, or null if it did not load
      * @param ast          its assembled source tree, or null if that failed
      * @param sourceTrees  the trees of its source files, also of those that did not parse
      * @param bindings     the call facts of its compilation
      */
-    private record Unit(Member member, Diagnostics diagnostics, String name, List<String> imports,
-                        @Nullable Compiler compiler, @Nullable StatementBlock ast,
+    private record Unit(Member member, Diagnostics diagnostics, String name, @Nullable String known,
+                        List<String> imports, @Nullable Compiler compiler, @Nullable StatementBlock ast,
                         List<StatementBlock> sourceTrees, InvocationBinding.Collector bindings) {
         boolean loaded() {
             return compiler != null;
@@ -190,7 +199,7 @@ final class SourceSetCompiler {
         }
 
         Unit failed() {
-            return new Unit(member, diagnostics, name, imports, null, ast, sourceTrees, bindings);
+            return new Unit(member, diagnostics, name, known, imports, null, ast, sourceTrees, bindings);
         }
 
         /**
@@ -231,7 +240,7 @@ final class SourceSetCompiler {
             if (!errs.hasSeriousErrors() && !errs.isAbortDesired()) {
                 errs.error(ERR_MODULE_SOURCE, NOWHERE);
             }
-            return new Unit(member, diagnostics, fallback, List.of(), null, null, trees, bindings);
+            return new Unit(member, diagnostics, fallback, declaredName(info), List.of(), null, null, trees, bindings);
         }
 
         var ast      = (StatementBlock) node.ast();
@@ -246,7 +255,7 @@ final class SourceSetCompiler {
             file = null;
         }
         if (file == null || errs.hasSeriousErrors() || errs.isAbortDesired()) {
-            return new Unit(member, diagnostics, fallback, List.of(), null, ast, trees, bindings);
+            return new Unit(member, diagnostics, fallback, declaredName(info), List.of(), null, ast, trees, bindings);
         }
 
         var name = file.getModuleId().getName();
@@ -258,7 +267,7 @@ final class SourceSetCompiler {
                 .sorted()
                 .distinct()
                 .toList();
-        return new Unit(member, diagnostics, name, imports, compiler, ast, trees, bindings);
+        return new Unit(member, diagnostics, name, name, imports, compiler, ast, trees, bindings);
     }
 
     /**
@@ -275,13 +284,26 @@ final class SourceSetCompiler {
     }
 
     /**
-     * Fail every module whose name another module of the set has too, as the command line does.
+     * @return the module name that a module's source declares, as a scan of its header finds it,
+     *         whether or not the source loads; null if it declares none
+     */
+    private static @Nullable String declaredName(ModuleInfo info) {
+        var file = info.getSourceFile();
+        return file == null ? null : ModuleInfo.extractModuleName(file);
+    }
+
+    /**
+     * Fail every module whose name another module of the set has too, as the command line does,
+     * also when one of them did not load: its source still declares the name.
      */
     private static List<Unit> duplicatesFailed(List<Unit> units) {
-        var byName = units.stream().filter(Unit::loaded).collect(groupingBy(Unit::name));
+        var counts = units.stream()
+                .map(Unit::known)
+                .filter(Objects::nonNull)
+                .collect(groupingBy(Function.identity(), counting()));
         return units.stream().map(unit -> {
-            if (unit.loaded() && byName.get(unit.name()).size() > 1) {
-                unit.errs().error(ERR_DUPLICATE_MODULE, NOWHERE, unit.name());
+            if (unit.known() != null && counts.get(unit.known()) > 1) {
+                unit.errs().error(ERR_DUPLICATE_MODULE, NOWHERE, unit.known());
                 return unit.failed();
             }
             return unit;
@@ -298,20 +320,32 @@ final class SourceSetCompiler {
      * the two of them, which need each other, are one group.
      */
     private static List<List<Unit>> groups(List<Unit> units) {
+        // a module that did not load has a place too, by the name its source declares: a module
+        // that imports it then compiles after it, and so does not compile against a module of
+        // that name from the input or core repository
         var positions = new HashMap<String, Integer>();
         IntStream.range(0, units.size())
-                .filter(at -> units.get(at).loaded())
-                .forEach(at -> positions.put(units.get(at).name(), at));
+                .filter(at -> units.get(at).known() != null)
+                .forEach(at -> positions.put(units.get(at).known(), at));
         var edges = units.stream()
-                .map(unit -> Stream.concat(unit.imports().stream(), Stream.of(ECSTASY_MODULE, TURTLE_MODULE))
-                        .filter(name -> !name.equals(unit.name()))
-                        .distinct()
+                .map(unit -> needs(unit).stream()
                         .map(positions::get)
-                        .filter(at -> at != null)
+                        .filter(Objects::nonNull)
                         .toList())
                 .toList();
         return new Components(edges).ordered().stream()
                 .map(component -> component.stream().map(units::get).toList())
+                .toList();
+    }
+
+    /**
+     * @return the names of the modules that a module needs to have compiled before it: those it
+     *         imports, and the system modules, which the compiler links into every compile
+     */
+    private static List<String> needs(Unit unit) {
+        return Stream.concat(unit.imports().stream(), Stream.of(ECSTASY_MODULE, TURTLE_MODULE))
+                .filter(name -> !name.equals(unit.known()))
+                .distinct()
                 .toList();
     }
 
@@ -382,7 +416,7 @@ final class SourceSetCompiler {
     /**
      * A module's outcome, what its attempt produced for the host, and the bytes it compiled to.
      */
-    private record Result(Outcome outcome, @Nullable Compilation compilation, @Nullable byte[] bytes) {}
+    private record Result(Unit unit, Outcome outcome, @Nullable Compilation compilation, @Nullable byte[] bytes) {}
 
     /**
      * Decide and do what a group needs, in the order of the cases: a module that did not load
@@ -394,11 +428,11 @@ final class SourceSetCompiler {
         if (group.stream().anyMatch(unit -> !unit.loaded())) {
             return group.stream().map(unit -> unit.loaded()
                     ? skipped(unit, names, notLoaded(group))
-                    : new Result(outcome(unit, Status.FAILED, null, names, Set.of()), unit.compilation(null), null)).toList();
+                    : new Result(unit, outcome(unit, Status.FAILED, null, names, Set.of()), unit.compilation(null), null)).toList();
         }
 
         var failed = group.stream()
-                .flatMap(unit -> unit.imports().stream())
+                .flatMap(unit -> needs(unit).stream())
                 .filter(name -> !names.contains(name) && done.containsKey(name) && !done.get(name).hasModule())
                 .collect(toCollection(TreeSet::new));
         if (!failed.isEmpty()) {
@@ -412,14 +446,14 @@ final class SourceSetCompiler {
                     .mapToObj(at -> group.get(at).name())
                     .collect(toCollection(TreeSet::new));
             return group.stream().map(unit -> skippedByHost.contains(unit.name())
-                    ? new Result(outcome(unit, Status.SKIPPED, null, names, Set.of()), null, null)
+                    ? new Result(unit, outcome(unit, Status.SKIPPED, null, names, Set.of()), null, null)
                     : skipped(unit, names, skippedByHost)).toList();
         }
         if (plans.stream().allMatch(plan -> plan instanceof Plan.Reuse)) {
             return IntStream.range(0, group.size()).mapToObj(at -> {
                 var module = ((Plan.Reuse) plans.get(at)).module();
                 store(module);
-                return new Result(outcome(group.get(at), Status.REUSED, module, names, Set.of()), null, null);
+                return new Result(group.get(at), outcome(group.get(at), Status.REUSED, module, names, Set.of()), null, null);
             }).toList();
         }
         return compiled(group, names);
@@ -446,11 +480,11 @@ final class SourceSetCompiler {
                 var bytes = out.toByteArray();
                 var read  = new FileStructure(new ByteArrayInputStream(bytes)).getModule();
                 store(read);
-                return new Result(outcome(unit, Status.COMPILED, read, names, Set.of()),
+                return new Result(unit, outcome(unit, Status.COMPILED, read, names, Set.of()),
                         unit.compilation(module), bytes);
             } catch (IOException | RuntimeException e) {
                 unit.errs().error(ERR_INTERNAL, NOWHERE, e, "Writing the module " + unit.name() + " failed");
-                return new Result(outcome(unit, Status.FAILED, null, names, Set.of()),
+                return new Result(unit, outcome(unit, Status.FAILED, null, names, Set.of()),
                         unit.compilation(null), null);
             }
         }).toList();
@@ -484,7 +518,7 @@ final class SourceSetCompiler {
                 }
                 unit.errs().error(ERR_INTERNAL, NOWHERE, failure, "Compilation failed");
             }
-            return new Result(outcome(unit, Status.FAILED, null, names, Set.of()), unit.compilation(null), null);
+            return new Result(unit, outcome(unit, Status.FAILED, null, names, Set.of()), unit.compilation(null), null);
         }).toList();
     }
 
@@ -500,7 +534,7 @@ final class SourceSetCompiler {
      */
     private static Result skipped(Unit unit, List<String> names, Set<String> failed) {
         unit.errs().error(ERR_DEPENDENCY_FAILED, NOWHERE, unit.name(), String.join(", ", failed));
-        return new Result(outcome(unit, Status.SKIPPED, null, names, failed), null, null);
+        return new Result(unit, outcome(unit, Status.SKIPPED, null, names, failed), null, null);
     }
 
     private static Outcome outcome(Unit unit, Status status, @Nullable ModuleStructure module,
