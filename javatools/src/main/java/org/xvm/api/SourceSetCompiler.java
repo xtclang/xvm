@@ -97,6 +97,13 @@ final class SourceSetCompiler {
     private final BuildRepository outputs = new BuildRepository();
 
     /**
+     * For each module, by known name, that did not compile, the modules where its failure began:
+     * itself, if it failed, was cancelled or the host skipped it, or else those of the modules it
+     * needs that did not compile.
+     */
+    private final Map<String, Set<String>> causes = new HashMap<>();
+
+    /**
      * @param core      the core repository of the EmbeddingSupport
      * @param set       the modules to compile
      * @param listener  what the host hears and decides as the compilation goes
@@ -201,6 +208,11 @@ final class SourceSetCompiler {
                 var known = result.unit().known();
                 if (known != null) {
                     statuses.merge(known, outcome.status(), (was, now) -> was.hasModule() ? was : now);
+                    if (!outcome.status().hasModule()) {
+                        causes.put(known, outcome.failedDependencies().isEmpty()
+                                ? Set.of(known)
+                                : causesOf(outcome.failedDependencies()));
+                    }
                 }
                 if (result.bytes() != null) {
                     compiled.put(outcome.name(), result.bytes());
@@ -544,7 +556,7 @@ final class SourceSetCompiler {
                 .filter(name -> !names.contains(name) && done.containsKey(name) && !done.get(name).hasModule())
                 .collect(toCollection(TreeSet::new));
         if (!failed.isEmpty()) {
-            boolean onlyCancelled = failed.stream().allMatch(name -> done.get(name) == Status.CANCELLED);
+            boolean onlyCancelled = causesOf(failed).stream().allMatch(name -> done.get(name) == Status.CANCELLED);
             return group.stream()
                     .map(unit -> unit.cancelled() ? cancelled(unit, names, null) : skipped(unit, names, failed, onlyCancelled))
                     .toList();
@@ -619,7 +631,7 @@ final class SourceSetCompiler {
      * The outcomes of a group in which one module failed after it compiled or was given: it fails,
      * and the rest of the group is skipped for it.
      */
-    private static List<Result> failedWith(List<Unit> group, List<String> names, Unit failed) {
+    private List<Result> failedWith(List<Unit> group, List<String> names, Unit failed) {
         var name = new TreeSet<>(Set.of(failed.name()));
         return group.stream().map(unit -> unit == failed
                 ? new Result(unit, outcome(unit, Status.FAILED, null, names, Set.of()), unit.compilation(null), null)
@@ -737,15 +749,30 @@ final class SourceSetCompiler {
     }
 
     /**
-     * A module that is not compiled because modules it needs did not compile; its listener hears so.
+     * A module that is not compiled because modules it needs did not compile; its listener hears so,
+     * and, if their failure began elsewhere, where it began.
      *
      * @param failed     the modules it needs that did not compile
      * @param cancelled  true if each of them was cancelled, which its listener hears instead
      */
-    private static Result skipped(Unit unit, List<String> names, Set<String> failed, boolean cancelled) {
-        unit.errs().error(cancelled ? ERR_DEPENDENCY_CANCELLED : ERR_DEPENDENCY_FAILED, NOWHERE, unit.name(),
-                String.join(", ", failed));
+    private Result skipped(Unit unit, List<String> names, Set<String> failed, boolean cancelled) {
+        if (cancelled) {
+            unit.errs().error(ERR_DEPENDENCY_CANCELLED, NOWHERE, unit.name(), String.join(", ", failed));
+        } else {
+            var began = causesOf(failed);
+            unit.errs().error(ERR_DEPENDENCY_FAILED, NOWHERE, unit.name(), String.join(", ", failed),
+                    began.equals(failed) ? "" : " because " + String.join(", ", began) + " did not");
+        }
         return new Result(unit, outcome(unit, Status.SKIPPED, null, names, failed), null, null);
+    }
+
+    /**
+     * @return the modules where the failure of the given modules began, in name order
+     */
+    private Set<String> causesOf(Set<String> failed) {
+        return failed.stream()
+                .flatMap(name -> causes.getOrDefault(name, Set.of(name)).stream())
+                .collect(toCollection(TreeSet::new));
     }
 
     private static Outcome outcome(Unit unit, Status status, @Nullable ModuleStructure module,

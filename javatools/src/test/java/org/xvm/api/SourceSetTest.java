@@ -358,6 +358,23 @@ class SourceSetTest {
     }
 
     @Test
+    void aModuleSkippedForAModuleThatWasSkippedHearsWhereTheFailureBegan() throws IOException {
+        var errs  = new HashMap<String, ErrorList>();
+        var build = support.compileSourceSet(new SourceSet(List.of(
+                member("Library", withLast(LIBRARY, BROKEN), errs), member("Importer", IMPORTER, errs),
+                member("Top", "module Top { package importer import Importer; String run() = importer.run(); }\n", errs))));
+
+        assertEquals(Set.of("Importer"), build.outcome("Top").orElseThrow().failedDependencies());
+        var heard = errs.get("Top").getErrors();
+        assertEquals(List.of(EmbeddingSupport.ERR_DEPENDENCY_FAILED), codes(errs.get("Top")));
+        assertTrue(heard.getFirst().getMessage().contains("it needs Importer, which did not compile because Library did not"),
+                heard::toString);
+        // the module that needs the failed one hears no more than that
+        assertTrue(errs.get("Importer").getErrors().getFirst().getMessage().endsWith("it needs Library, which did not compile."),
+                errs.get("Importer")::toString);
+    }
+
+    @Test
     void theVersionAndTheTimeAreStampedOnEachModuleAndItsFile() throws IOException {
         var version = new Version("1.2.3");
         var time    = Instant.parse("2026-01-02T03:04:05Z");

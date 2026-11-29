@@ -1776,6 +1776,7 @@ public class EmbeddingSupport
     /**
      * "%1" - name of the module of a source set that was not compiled
      * "%2" - the modules of the set that it needs and that did not compile
+     * "%3" - where their failure began, if not with them: " because %modules% did not", or empty
      */
     public static final String ERR_DEPENDENCY_FAILED    = "EMB-9";
     /**
