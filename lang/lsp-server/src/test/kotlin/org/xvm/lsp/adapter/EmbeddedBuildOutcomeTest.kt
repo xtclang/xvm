@@ -106,6 +106,7 @@ class EmbeddedBuildOutcomeTest {
                                 SourceSetBuild.Outcome(
                                     outcome.member(),
                                     outcome.name(),
+                                    outcome.source(),
                                     SourceSetBuild.Status.SKIPPED,
                                     null,
                                     outcome.group(),

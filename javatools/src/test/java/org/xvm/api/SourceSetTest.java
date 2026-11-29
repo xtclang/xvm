@@ -346,6 +346,18 @@ class SourceSetTest {
     }
 
     @Test
+    void aModuleWhoseSourceDeclaresNoNameIsNotFoundByTheNameOfItsFile() throws IOException {
+        var build = support.compileSourceSet(new SourceSet(List.of(
+                member("Library", "class NotAModule {}\n", new HashMap<>()), member("Library", LIBRARY, new HashMap<>()))));
+
+        var unnamed = build.outcomes().getFirst();
+        assertNull(unnamed.name());
+        assertEquals("Library.x", unnamed.source());
+        assertEquals(Status.FAILED, unnamed.status());
+        assertEquals(Status.COMPILED, build.outcome("Library").orElseThrow().status());
+    }
+
+    @Test
     void theVersionAndTheTimeAreStampedOnEachModuleAndItsFile() throws IOException {
         var version = new Version("1.2.3");
         var time    = Instant.parse("2026-01-02T03:04:05Z");

@@ -239,20 +239,27 @@ final class SourceSetCompiler {
      *
      * @param member       the module as the set holds it
      * @param diagnostics  where its diagnostics go
-     * @param name         its name, or its file's when it did not load
      * @param known        its name as it compiled or as its source declares it, even if it did not
      *                     load; null if neither says
+     * @param source       the name of its source file, or of its file specification if it has none
      * @param imports      the names of the modules it imports, in name order
      * @param compiler     its compiler, or null if it did not load
      * @param ast          its assembled source tree, or null if that failed
      * @param sourceTrees  the trees of its source files, also of those that did not parse
      * @param bindings     the call facts of its compilation
      */
-    private record Unit(Member member, Diagnostics diagnostics, String name, @Nullable String known,
+    private record Unit(Member member, Diagnostics diagnostics, @Nullable String known, String source,
                         List<String> imports, @Nullable Compiler compiler, @Nullable StatementBlock ast,
                         List<StatementBlock> sourceTrees, InvocationBinding.Collector bindings) {
         boolean loaded() {
             return compiler != null;
+        }
+
+        /**
+         * @return the name it goes by in messages and groups: its known name, or else its source's
+         */
+        String name() {
+            return known == null ? source : known;
         }
 
         @Nullable FileStructure file() {
@@ -278,7 +285,7 @@ final class SourceSetCompiler {
         }
 
         Unit failed() {
-            return new Unit(member, diagnostics, name, known, imports, null, ast, sourceTrees, bindings);
+            return new Unit(member, diagnostics, known, source, imports, null, ast, sourceTrees, bindings);
         }
 
         /**
@@ -302,14 +309,17 @@ final class SourceSetCompiler {
         var errs        = diagnostics.listener();
         var info        = member.sources();
         var bindings    = new InvocationBinding.Collector();
-        var fallback    = fileName(info);
 
         if (info.getSourceFile() == null) {
             // a source file that cannot be read is reported as it is read; one that the module's
             // file specification does not name at all is not
-            errs.error(ERR_SOURCE_MISSING, NOWHERE, fallback, info.getFileSpec());
-            return new Unit(member, diagnostics, fallback, null, List.of(), null, null, List.of(), bindings);
+            var spec = info.getFileSpec();
+            errs.error(ERR_SOURCE_MISSING, NOWHERE, spec.getName(), spec);
+            return new Unit(member, diagnostics, null, spec.getName(), List.of(), null, null, List.of(), bindings);
         }
+        var source   = info.getSourceFile().getName();
+        var declared = declaredName(info, errs, source);
+        var fallback = declared == null ? source : declared;
 
         ModuleInfo.Node node;
         try {
@@ -327,7 +337,7 @@ final class SourceSetCompiler {
             if (!errs.hasSeriousErrors() && !errs.isAbortDesired()) {
                 errs.error(ERR_MODULE_SOURCE, NOWHERE);
             }
-            return new Unit(member, diagnostics, fallback, info.getDeclaredModuleName(), List.of(), null, null, trees, bindings);
+            return new Unit(member, diagnostics, declared, source, List.of(), null, null, trees, bindings);
         }
 
         var ast      = (StatementBlock) node.ast();
@@ -346,7 +356,7 @@ final class SourceSetCompiler {
             unheard(errs, null, "Creating the module " + fallback + " failed");
         }
         if (file == null || errs.hasSeriousErrors() || errs.isAbortDesired()) {
-            return new Unit(member, diagnostics, fallback, info.getDeclaredModuleName(), List.of(), null, ast, trees, bindings);
+            return new Unit(member, diagnostics, declared, source, List.of(), null, ast, trees, bindings);
         }
 
         var name = file.getModuleId().getName();
@@ -358,7 +368,7 @@ final class SourceSetCompiler {
                 .sorted()
                 .distinct()
                 .toList();
-        return new Unit(member, diagnostics, name, name, imports, compiler, ast, trees, bindings);
+        return new Unit(member, diagnostics, name, source, imports, compiler, ast, trees, bindings);
     }
 
     /**
@@ -373,15 +383,15 @@ final class SourceSetCompiler {
     }
 
     /**
-     * @return the name a module's sources go by before they load: the module name that its source
-     *         declares, or else its file's
+     * @return the module name that a module's source declares, or null if it declares none or if
+     *         that cannot be found, which its listener then hears of
      */
-    private static String fileName(ModuleInfo info) {
+    private static @Nullable String declaredName(ModuleInfo info, ErrorListener errs, String source) {
         try {
-            return info.getQualifiedModuleName();
+            return info.getDeclaredModuleName();
         } catch (RuntimeException e) {
-            File file = info.getSourceFile();
-            return file == null ? String.valueOf(info.getFileSpec()) : file.getName();
+            errs.error(ERR_INTERNAL, NOWHERE, e, "Finding the module name that " + source + " declares failed");
+            return null;
         }
     }
 
@@ -740,7 +750,7 @@ final class SourceSetCompiler {
 
     private static Outcome outcome(Unit unit, Status status, @Nullable ModuleStructure module,
                                    List<String> names, Set<String> failed) {
-        return new Outcome(unit.member(), unit.name(), status, module, names, failed);
+        return new Outcome(unit.member(), unit.known(), unit.source(), status, module, names, failed);
     }
 
     private void store(ModuleStructure module) {

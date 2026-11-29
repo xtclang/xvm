@@ -79,25 +79,31 @@ public final class SourceSetBuild {
      * The outcome of one module of the set.
      *
      * @param member              the module as the set holds it
-     * @param name                the module's name, or its file's when its sources did not load
+     * @param name                the module's name, as it compiled or as its source declares it
+     *                            when it did not load; null if its source declares none
+     * @param source              the name of the module's source file, or of its file
+     *                            specification when it has none
      * @param status              how it ended
      * @param module              the module, read back from what it compiled to and stamped as the
      *                            options say, or the host's when reused; null when it has none
      * @param group               the modules that compiled together with it, itself included, in
-     *                            the set's order
+     *                            the set's order, each by its name, or by its source if it has none
      * @param failedDependencies  the modules of the set whose failure kept it from compiling, in name
      *                            order
      */
-    public record Outcome(SourceSet.Member member, String name, Status status,
+    public record Outcome(SourceSet.Member member, @Nullable String name, String source, Status status,
                           @Nullable ModuleStructure module, List<String> group,
                           Set<String> failedDependencies) {
         public Outcome {
             requireNonNull(member, "member");
-            requireNonNull(name, "name");
+            requireNonNull(source, "source");
             requireNonNull(status, "status");
             if (status.hasModule() != (module != null)) {
                 throw new IllegalArgumentException("A " + status + " outcome "
-                        + (module == null ? "needs" : "has no") + " module: " + name);
+                        + (module == null ? "needs" : "has no") + " module: " + source);
+            }
+            if (status.hasModule() && name == null) {
+                throw new IllegalArgumentException("A " + status + " outcome needs a name: " + source);
             }
             group              = List.copyOf(group);
             failedDependencies = Collections.unmodifiableSortedSet(new TreeSet<>(failedDependencies));
@@ -107,22 +113,24 @@ public final class SourceSetBuild {
          * The name of the module's file, as the command line names it: after its source file,
          * such as {@code runnerClient.xtc} for {@code runner_client.xtclang.org}, or with
          * {@code qualified}, after the module's qualified name; a module whose sources are not in a
-         * file takes the part of its name before the first dot.
+         * file takes the part of its name before the first dot, and one without a name its
+         * source's.
          *
          * @param qualified  true for the qualified name, as {@code --qualify}
          *
          * @return the file name
          */
         public String fileName(boolean qualified) {
-            if (qualified) {
+            if (qualified && name != null) {
                 return name + ".xtc";
             }
-            var source = member.sources().getSourceFile();
-            if (source != null && source.getName().endsWith(".x")) {
-                return source.getName().substring(0, source.getName().length() - 2) + ".xtc";
+            var file = member.sources().getSourceFile();
+            if (file != null && file.getName().endsWith(".x")) {
+                return file.getName().substring(0, file.getName().length() - 2) + ".xtc";
             }
-            int dot = name.indexOf('.');
-            return (dot < 0 ? name : name.substring(0, dot)) + ".xtc";
+            var base = name == null ? source : name;
+            int dot  = base.indexOf('.');
+            return (dot < 0 ? base : base.substring(0, dot)) + ".xtc";
         }
     }
 
@@ -136,10 +144,11 @@ public final class SourceSetBuild {
     /**
      * @param name  a module's name
      *
-     * @return that module's outcome, if the set has a module of that name
+     * @return that module's outcome, if the set has a module of that name, as it compiled or as its
+     *         source declares it
      */
     public Optional<Outcome> outcome(String name) {
-        return outcomes.stream().filter(outcome -> outcome.name().equals(name)).findFirst();
+        return outcomes.stream().filter(outcome -> name.equals(outcome.name())).findFirst();
     }
 
     /**
