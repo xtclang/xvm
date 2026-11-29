@@ -8705,12 +8705,13 @@ public abstract class TypeConstant
     private transient TypeConstant m_typeNormalized;
 
     /**
-     * The cache of recursion pairs.
+     * The cache of recursion pairs; concurrent, as compiles on different EmbeddingSupport instances
+     * may reject a recursion at the same time.
      */
     private static final Set<String> s_setRecursions;
     static {
         // add well known recursions
-        s_setRecursions = new HashSet<>();
+        s_setRecursions = ConcurrentHashMap.newKeySet();
         s_setRecursions.add("left=this:class(Array); right=this:class(Hashable)");
     }
 
