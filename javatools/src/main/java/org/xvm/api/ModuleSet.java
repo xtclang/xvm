@@ -399,14 +399,18 @@ public record ModuleSet(List<Member> members, @Nullable ModuleRepository input, 
      * <p>The name of this context is open.
      *
      * @param outcome      the module's outcome
-     * @param compilation  everything the attempt to load and compile it produced, as
+     * @param compilation  everything the attempts to load and compile it produced, as
      *                     {@link EmbeddingSupport#compileModule(ModuleInfo, ModuleRepository, ErrorListener)}
-     *                     answers it, or null when it was reused, skipped or cancelled before its
-     *                     group compiled
+     *                     answers it, or null when it was reused, skipped, or cancelled before its
+     *                     group compiled. A module that failed before its group compiled, as one
+     *                     that did not load or that imports a module it may not see, has what its
+     *                     loading produced, which may be nothing
      * @param errs         the listener that the module's compile logged to, which a host's later
      *                     phase of the same compilation, such as an analysis of its structures,
      *                     logs to as well: it delivers to the member's listener what the warnings
-     *                     option lets through, and answers for what the compile delivered too
+     *                     option lets through, and answers for what the compile delivered too.
+     *                     What the member's listener throws as the host logs to it after the call
+     *                     has told it of the module is the host's: it propagates
      */
     public record Done(ModuleSetBuild.Outcome outcome, @Nullable Compilation compilation, ErrorListener errs) {
         public Done {
