@@ -713,7 +713,20 @@ class XdkAdapter
                     MAX_BUILD_ATTEMPTS,
                 )
             }
-            return XdkBuild.cancelled(folder)
+            // the build says why it stopped, which no one cancelled, and not only the log
+            return XdkBuild.cancelled(folder).copy(
+                diagnostics =
+                    listOf(
+                        Diagnostic(
+                            Location(scope, 0, 0, 0, 0),
+                            Diagnostic.Severity.ERROR,
+                            "The build stopped: its modules' files changed on disk while it compiled, each of the " +
+                                "$MAX_BUILD_ATTEMPTS times it compiled them",
+                            Diagnostic.Codes.BUILD_INPUTS_CHANGED,
+                            Diagnostic.SOURCE,
+                        ),
+                    ),
+            )
         }
 
         /**
