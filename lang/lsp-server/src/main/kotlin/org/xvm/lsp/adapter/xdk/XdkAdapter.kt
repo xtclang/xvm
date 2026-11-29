@@ -2382,6 +2382,9 @@ class XdkAdapter
                         uncompiledAnalysis(step),
                     ) { "${turn.module.name} was reused without its earlier compile" }
 
+                // its listener asks to stop only once the request is stale
+                SourceSetBuild.Status.CANCELLED -> throw CancellationException()
+
                 SourceSetBuild.Status.SKIPPED -> {
                     val failed = outcome.failedDependencies()
                     when {

@@ -57,6 +57,7 @@ import static java.util.stream.Collectors.counting;
 import static java.util.stream.Collectors.groupingBy;
 import static java.util.stream.Collectors.toCollection;
 
+import static org.xvm.api.EmbeddingSupport.ERR_DEPENDENCY_CANCELLED;
 import static org.xvm.api.EmbeddingSupport.ERR_DEPENDENCY_FAILED;
 import static org.xvm.api.EmbeddingSupport.ERR_DUPLICATE_MODULE;
 import static org.xvm.api.EmbeddingSupport.ERR_INTERNAL;
@@ -193,10 +194,17 @@ final class SourceSetCompiler {
         }
 
         /**
-         * @return true if its own listener heard an error, or asked to stop
+         * @return true if its own listener heard an error
          */
         boolean failedOnItsOwn() {
-            return diagnostics.worst().isAtLeast(Severity.ERROR) || errs().isAbortDesired();
+            return diagnostics.worst().isAtLeast(Severity.ERROR);
+        }
+
+        /**
+         * @return true if its host's listener asks to stop, which cancels the module
+         */
+        boolean cancelled() {
+            return member.errs().isAbortDesired();
         }
 
         Unit failed() {
@@ -441,9 +449,14 @@ final class SourceSetCompiler {
     private List<Result> compileGroup(List<Unit> group, Map<String, Status> done) {
         var names = group.stream().map(Unit::name).toList();
         if (group.stream().anyMatch(unit -> !unit.loaded())) {
-            return group.stream().map(unit -> unit.loaded()
-                    ? skipped(unit, names, notLoaded(group))
-                    : new Result(unit, outcome(unit, Status.FAILED, null, names, Set.of()), unit.compilation(null), null)).toList();
+            // a module whose listener asked to stop as it loaded is cancelled, not failed
+            boolean onlyCancelled = group.stream().filter(unit -> !unit.loaded()).allMatch(Unit::cancelled);
+            return group.stream().map(unit -> unit.cancelled()
+                    ? cancelled(unit, names, null)
+                    : unit.loaded()
+                            ? skipped(unit, names, notLoaded(group), onlyCancelled)
+                            : new Result(unit, outcome(unit, Status.FAILED, null, names, Set.of()), unit.compilation(null), null))
+                    .toList();
         }
 
         var failed = group.stream()
@@ -451,7 +464,19 @@ final class SourceSetCompiler {
                 .filter(name -> !names.contains(name) && done.containsKey(name) && !done.get(name).hasModule())
                 .collect(toCollection(TreeSet::new));
         if (!failed.isEmpty()) {
-            return group.stream().map(unit -> skipped(unit, names, failed)).toList();
+            boolean onlyCancelled = failed.stream().allMatch(name -> done.get(name) == Status.CANCELLED);
+            return group.stream()
+                    .map(unit -> unit.cancelled() ? cancelled(unit, names, null) : skipped(unit, names, failed, onlyCancelled))
+                    .toList();
+        }
+
+        // a module whose listener asks to stop is cancelled, and hears nothing more; so is its
+        // group, whose host is not asked what to do with it
+        var cancelled = group.stream().filter(Unit::cancelled).map(Unit::name).collect(toCollection(TreeSet::new));
+        if (!cancelled.isEmpty()) {
+            return group.stream()
+                    .map(unit -> unit.cancelled() ? cancelled(unit, names, null) : skipped(unit, names, cancelled, true))
+                    .toList();
         }
 
         var plans = group.stream().map(unit -> listener.plan(unit.member())).toList();
@@ -462,7 +487,7 @@ final class SourceSetCompiler {
                     .collect(toCollection(TreeSet::new));
             return group.stream().map(unit -> skippedByHost.contains(unit.name())
                     ? new Result(unit, outcome(unit, Status.SKIPPED, null, names, Set.of()), null, null)
-                    : skipped(unit, names, skippedByHost)).toList();
+                    : skipped(unit, names, skippedByHost, false)).toList();
         }
         if (plans.stream().allMatch(plan -> plan instanceof Plan.Reuse)) {
             return IntStream.range(0, group.size()).mapToObj(at -> {
@@ -507,34 +532,53 @@ final class SourceSetCompiler {
 
     /**
      * The outcomes of a group that did not compile, each decided by what its own module's listener
-     * heard, so that no module ends without hearing why: a module that heard an error, or whose
-     * listener asked to stop, failed; one whose warning stopped the group in strict mode hears so;
-     * one that heard nothing of the kind is skipped for the modules of the group that failed, and,
-     * if none did, hears the failure of the compile itself.
+     * heard, so that no module ends without hearing why: a module whose listener asked to stop is
+     * cancelled; one that heard an error failed; one whose warning stopped the group in strict mode
+     * hears so; one that heard nothing of the kind is skipped for the modules of the group that
+     * failed, or else for those that were cancelled, and, if there are none, hears the failure of
+     * the compile itself.
      *
      * @param failure  what ended the group's compile, if anything did
      */
     private List<Result> notCompiled(List<Unit> group, List<String> names, @Nullable Throwable failure) {
         // decided before anything below is logged, which raises what a module heard
         boolean strict = set.options().warnings() == SourceSet.Warnings.ERRORS;
+        var stopped = group.stream().filter(Unit::cancelled).toList();
         var warned = group.stream()
-                .filter(unit -> strict && !unit.failedOnItsOwn() && unit.diagnostics().worst() == Severity.WARNING)
+                .filter(unit -> strict && !stopped.contains(unit) && !unit.failedOnItsOwn()
+                        && unit.diagnostics().worst() == Severity.WARNING)
                 .toList();
         var failed = group.stream()
-                .filter(unit -> unit.failedOnItsOwn() || warned.contains(unit))
+                .filter(unit -> !stopped.contains(unit) && (unit.failedOnItsOwn() || warned.contains(unit)))
                 .map(Unit::name)
                 .collect(toCollection(TreeSet::new));
+        var cancelled = stopped.stream().map(Unit::name).collect(toCollection(TreeSet::new));
         return group.stream().map(unit -> {
+            if (stopped.contains(unit)) {
+                return cancelled(unit, names, unit.compilation(null));
+            }
             if (warned.contains(unit)) {
                 unit.errs().error(ERR_STRICT_WARNINGS, NOWHERE, unit.name());
             } else if (!unit.failedOnItsOwn()) {
                 if (!failed.isEmpty()) {
-                    return skipped(unit, names, failed);
+                    return skipped(unit, names, failed, false);
+                }
+                if (!cancelled.isEmpty()) {
+                    return skipped(unit, names, cancelled, true);
                 }
                 unit.errs().error(ERR_INTERNAL, NOWHERE, failure, "Compilation failed");
             }
             return new Result(unit, outcome(unit, Status.FAILED, null, names, Set.of()), unit.compilation(null), null);
         }).toList();
+    }
+
+    /**
+     * A module whose listener asked to stop; it hears nothing more.
+     *
+     * @param compilation  what its attempt produced, if its group got as far as compiling
+     */
+    private static Result cancelled(Unit unit, List<String> names, @Nullable Compilation compilation) {
+        return new Result(unit, outcome(unit, Status.CANCELLED, null, names, Set.of()), compilation, null);
     }
 
     /**
@@ -546,9 +590,13 @@ final class SourceSetCompiler {
 
     /**
      * A module that is not compiled because modules it needs did not compile; its listener hears so.
+     *
+     * @param failed     the modules it needs that did not compile
+     * @param cancelled  true if each of them was cancelled, which its listener hears instead
      */
-    private static Result skipped(Unit unit, List<String> names, Set<String> failed) {
-        unit.errs().error(ERR_DEPENDENCY_FAILED, NOWHERE, unit.name(), String.join(", ", failed));
+    private static Result skipped(Unit unit, List<String> names, Set<String> failed, boolean cancelled) {
+        unit.errs().error(cancelled ? ERR_DEPENDENCY_CANCELLED : ERR_DEPENDENCY_FAILED, NOWHERE, unit.name(),
+                String.join(", ", failed));
         return new Result(unit, outcome(unit, Status.SKIPPED, null, names, failed), null, null);
     }
 

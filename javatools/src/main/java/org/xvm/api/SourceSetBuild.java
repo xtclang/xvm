@@ -60,7 +60,12 @@ public final class SourceSetBuild {
          * It was not compiled: the host said so ({@link SourceSet.Plan#SKIP}), or a module of the set
          * that it imports or compiles with did not compile.
          */
-        SKIPPED;
+        SKIPPED,
+        /**
+         * Its listener asked to stop ({@link org.xvm.asm.ErrorListener#isAbortDesired()}), before its
+         * group compiled or while it did; it heard nothing more of the call.
+         */
+        CANCELLED;
 
         /**
          * @return true if a module came out of it

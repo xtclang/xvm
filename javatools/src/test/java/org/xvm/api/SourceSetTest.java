@@ -380,12 +380,42 @@ class SourceSetTest {
     }
 
     @Test
-    void aListenerThatAsksToStopEndsItsModuleWithoutAnError() throws IOException {
-        var stop  = ErrorListener.cancellable(new ErrorList(25), () -> true);
+    void aListenerThatAsksToStopCancelsItsModuleWhichHearsNothing() throws IOException {
+        var heard = new ErrorList(25);
         var build = support.compileSourceSet(new SourceSet(List.of(
-                new Member(new ModuleInfo(write("Library", LIBRARY), false), stop))));
-        assertEquals(Status.FAILED, build.outcomes().getFirst().status());
-        assertFalse(stop.hasSeriousErrors());
+                new Member(new ModuleInfo(write("Library", LIBRARY), false), ErrorListener.cancellable(heard, () -> true)))));
+        assertEquals(Status.CANCELLED, build.outcomes().getFirst().status());
+        assertFalse(build.succeeded());
+        assertEquals(List.of(), codes(heard));
+    }
+
+    @Test
+    void aModuleThatNeedsACancelledModuleHearsThatItWasCancelled() throws IOException {
+        var importer = new ErrorList(25);
+        var build    = support.compileSourceSet(new SourceSet(List.of(
+                new Member(new ModuleInfo(write("Importer", IMPORTER), false), importer),
+                new Member(new ModuleInfo(write("Library", LIBRARY), false), ErrorListener.cancellable(new ErrorList(25), () -> true)))));
+
+        assertEquals(Status.CANCELLED, build.outcome("Library").orElseThrow().status());
+        assertEquals(Status.SKIPPED, build.outcome("Importer").orElseThrow().status());
+        assertEquals(Set.of("Library"), build.outcome("Importer").orElseThrow().failedDependencies());
+        assertEquals(List.of(EmbeddingSupport.ERR_DEPENDENCY_CANCELLED), codes(importer));
+    }
+
+    @Test
+    void aSetWhoseListenersAllAskToStopIsNotPlannedAndHearsNothing() throws IOException {
+        var heard  = new ArrayList<String>();
+        var errs   = new HashMap<String, ErrorList>();
+        var stop   = new ArrayList<Member>();
+        for (var module : List.of(member("Importer", IMPORTER, errs), member("Library", LIBRARY, errs))) {
+            stop.add(new Member(module.sources(), ErrorListener.cancellable(module.errs(), () -> true)));
+        }
+        var build = support.compileSourceSet(new SourceSet(stop), listener(Map.of(), heard));
+
+        assertTrue(build.outcomes().stream().allMatch(outcome -> outcome.status() == Status.CANCELLED), build.outcomes()::toString);
+        // no plan: only the outcomes, in the order given, as modules that did not load have no imports
+        assertEquals(List.of("finished Importer CANCELLED without", "finished Library CANCELLED without"), heard);
+        assertTrue(errs.values().stream().allMatch(list -> list.getErrors().isEmpty()), errs::toString);
     }
 
     @Test

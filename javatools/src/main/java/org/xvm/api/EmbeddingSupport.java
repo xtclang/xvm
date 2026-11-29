@@ -1201,9 +1201,13 @@ public class EmbeddingSupport
      * groups link against and that the outcome holds.
      *
      * <p>A module's diagnostics go to its own listener; a module that does not compile has heard
-     * why, including one that is skipped. The listener's {@link ErrorListener#isAbortDesired()}
-     * stops its module's group, so a host cancels the call by making every module's listener ask
-     * to stop. Hosts must serialize this call with the instance's other compilations.
+     * why, including one that is skipped for a module it needs, except one that the host's plan
+     * skips, of which the host knows why, and one that is cancelled. The listener's
+     * {@link ErrorListener#isAbortDesired()} cancels its module, and its group with it, before or
+     * while the group compiles: the module ends {@link SourceSetBuild.Status#CANCELLED} and hears
+     * nothing more, and the modules that need it hear that it was cancelled. So a host cancels the
+     * call by making every module's listener ask to stop; it is not asked to plan a group whose
+     * listeners all do. Hosts must serialize this call with the instance's other compilations.
      *
      * @param set       the modules, each with the listener for its diagnostics, and the options
      * @param listener  what the host decides of each module before it compiles, and hears of it
@@ -1787,4 +1791,9 @@ public class EmbeddingSupport
      * "%2" - the file specification that the module was given by
      */
     public static final String ERR_SOURCE_MISSING       = "EMB-12";
+    /**
+     * "%1" - name of the module of a source set that was not compiled
+     * "%2" - the modules of the set that it needs and whose compilation was cancelled
+     */
+    public static final String ERR_DEPENDENCY_CANCELLED = "EMB-13";
 }
