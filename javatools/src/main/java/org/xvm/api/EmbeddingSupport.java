@@ -24,6 +24,8 @@ import java.util.Set;
 
 import java.util.concurrent.atomic.AtomicReference;
 
+import java.util.concurrent.locks.ReentrantLock;
+
 import java.util.function.Function;
 
 import java.util.stream.Stream;
@@ -93,10 +95,12 @@ import static org.xvm.util.Severity.ERROR;
  * configured once, by {@link #configure} or, without that, from the "XDK_HOME" environment
  * variable, and lasts as long as the JVM.
  *
- * <p>Hosts must serialize compilations that share an instance: compilations read the source
- * modules of its core repository, and a few objects that those modules hand to every copy of
- * them are not safe for concurrent use. Configuration must complete before compilation or
- * execution begins.
+ * <p>An instance runs one compilation at a time: compilations read the source modules of its
+ * core repository, and a few objects that those modules hand to every copy of them are not safe
+ * for concurrent use, so a compilation on another thread waits for the one in progress. What a
+ * host reads of a compilation's structures after the call has returned shares those objects too,
+ * so a host that reads them while it compiles on another thread must serialize the two itself.
+ * Configuration must complete before compilation or execution begins.
  *
  * <p>Running a module needs the interpreter, and the interpreter keeps JVM-wide state. When the
  * Connector creates its NativeContainer, the container constructs every native class template, and
@@ -166,6 +170,12 @@ public class EmbeddingSupport
      * Guards this instance's configuration and its connector.
      */
     private final Object lock = new Object();
+
+    /**
+     * Held by the compilation in progress, and by {@link #close()}, which waits for it; taken
+     * before {@link #lock} where both are.
+     */
+    private final ReentrantLock compileLock = new ReentrantLock();
 
     /**
      * The instance whose interpreter runs in this JVM, if one does. Starting an interpreter
@@ -376,12 +386,13 @@ public class EmbeddingSupport
     }
 
     /**
-     * Close this instance: close the Controls of its runs that their hosts have not closed, which
-     * stops a run still going and waits for it to end, as {@link Control#close()} does, and then
-     * shut down its interpreter, if it started one, so that its runtime can be collected and
-     * another instance can run modules. Closing again does nothing. Once closed, compiling and
-     * running throw IllegalStateException; a compilation that is in progress on another thread
-     * completes.
+     * Close this instance: wait for a compilation in progress on another thread to finish, close
+     * the Controls of its runs that their hosts have not closed, which stops a run still going and
+     * waits for it to end, as {@link Control#close()} does, and then shut down its interpreter, if
+     * it started one, so that its runtime can be collected and another instance can run modules.
+     * Once it returns, nothing of this instance reads its core repository any more, except what a
+     * host still does with a compilation it got. Closing again does nothing. Once closed,
+     * compiling and running throw IllegalStateException.
      *
      * @throws UnsupportedOperationException for the default instance, which lasts as long as the JVM
      */
@@ -390,6 +401,18 @@ public class EmbeddingSupport
         if (this == Singleton.instance) {
             throw new UnsupportedOperationException("The default EmbeddingSupport lasts as long as the JVM");
         }
+        compileLock.lock();
+        try {
+            closeRunsAndRuntime();
+        } finally {
+            compileLock.unlock();
+        }
+    }
+
+    /**
+     * Close this instance's runs and its interpreter, as {@link #close()} says.
+     */
+    private void closeRunsAndRuntime() {
         List<InterpreterControl> open;
         synchronized (lock) {
             if (closed) {
@@ -1127,22 +1150,27 @@ public class EmbeddingSupport
     private CompilerAttempt runCompiler(Function<ErrorListener, ParsedSources> parse,
                                        ModuleRepository input, ErrorListener errs,
                                        CursorBinding.Collector cursors, CompilationGoal goal) {
-        verifyConfigured();
         requireNonNull(errs, "errs");
-        var compiler = new EmbeddingCompiler(parse, input, cfgRepo, errs, cursors, goal);
+        compileLock.lock();
         try {
-            return new CompilerAttempt(compiler, !errs.isAbortDesired() && compiler.process() == 0
-                    && !errs.hasSeriousErrors() && !errs.isAbortDesired());
-        } catch (LauncherException e) {
-            // Expected aborts already have diagnostics or a cancellation request.
-            if (!errs.hasSeriousErrors() && !errs.isAbortDesired()) {
+            verifyConfigured();
+            var compiler = new EmbeddingCompiler(parse, input, cfgRepo, errs, cursors, goal);
+            try {
+                return new CompilerAttempt(compiler, !errs.isAbortDesired() && compiler.process() == 0
+                        && !errs.hasSeriousErrors() && !errs.isAbortDesired());
+            } catch (LauncherException e) {
+                // Expected aborts already have diagnostics or a cancellation request.
+                if (!errs.hasSeriousErrors() && !errs.isAbortDesired()) {
+                    errs.error(ERR_INTERNAL, NOWHERE, e, "Compilation failed");
+                }
+            } catch (RuntimeException | AssertionError e) {
+                // An earlier source error must not hide an unexpected compiler failure.
                 errs.error(ERR_INTERNAL, NOWHERE, e, "Compilation failed");
             }
-        } catch (RuntimeException | AssertionError e) {
-            // An earlier source error must not hide an unexpected compiler failure.
-            errs.error(ERR_INTERNAL, NOWHERE, e, "Compilation failed");
+            return new CompilerAttempt(compiler, false);
+        } finally {
+            compileLock.unlock();
         }
-        return new CompilerAttempt(compiler, false);
     }
 
     /**
@@ -1207,7 +1235,7 @@ public class EmbeddingSupport
      * while the group compiles: the module ends {@link SourceSetBuild.Status#CANCELLED} and hears
      * nothing more, and the modules that need it hear that it was cancelled. So a host cancels the
      * call by making every module's listener ask to stop; it is not asked to plan a group whose
-     * listeners all do. Hosts must serialize this call with the instance's other compilations.
+     * listeners all do. The call runs as the instance's one compilation at a time.
      *
      * @param set       the modules, each with the listener for its diagnostics, and the options
      * @param listener  what the host decides of each module before it compiles, and hears of it
@@ -1218,8 +1246,15 @@ public class EmbeddingSupport
      * @throws IllegalStateException if this instance is closed or not configured
      */
     public SourceSetBuild compileSourceSet(@NotNull SourceSet set, @NotNull SourceSet.Listener listener) {
-        verifyConfigured();
-        return new SourceSetCompiler(cfgRepo, requireNonNull(set, "set"), requireNonNull(listener, "listener")).compile();
+        requireNonNull(set, "set");
+        requireNonNull(listener, "listener");
+        compileLock.lock();
+        try {
+            verifyConfigured();
+            return new SourceSetCompiler(cfgRepo, set, listener).compile();
+        } finally {
+            compileLock.unlock();
+        }
     }
 
     /**

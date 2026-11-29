@@ -27,6 +27,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import java.util.stream.Stream;
 
@@ -46,6 +47,7 @@ import org.xvm.asm.ModuleStructure;
 import org.xvm.compiler.InstantRepository;
 
 import org.xvm.testing.Await;
+import org.xvm.testing.Watchdog;
 
 /**
  * Two EmbeddingSupport instances in one JVM, each over its own copy of the built libraries, one of
@@ -297,6 +299,88 @@ class EmbeddingInstancesTest {
         closed.close();
         assertThrows(IllegalStateException.class, () -> closed.configure(repo, null));
         assertThrows(NullPointerException.class, () -> new EmbeddingSupport().configure(null, null));
+    }
+
+    @Test
+    void anInstanceCompilesOneSetAtATimeAndItsCloseWaitsForTheCompileInProgress() throws Exception {
+        var support = new EmbeddingSupport(new DirRepository(modules(), true));
+        var held    = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var second  = new AtomicBoolean();
+        var heldSet  = set("Held");
+        var otherSet = set("Other");
+        try (var threads = Executors.newSingleThreadExecutor()) {
+            // the first compile holds the instance from its plan until it is released
+            var first = threads.submit(() -> support.compileSourceSet(heldSet, planning(() -> {
+                held.countDown();
+                Await.await(release, "the release of the held compile");
+            })));
+            assertTrue(Await.await(held, "the held compile"));
+
+            var other   = refusedOnceClosed(() -> support.compileSourceSet(otherSet, planning(() -> second.set(true))));
+            var closing = refusedOnceClosed(support::close);
+            Await.until(() -> second.get() || waits(other), "the second compile's wait");
+            assertFalse(second.get(), "the second compile ran while the first was in progress");
+            Await.until(() -> support.isClosed() || waits(closing), "the close's wait");
+            assertFalse(support.isClosed(), "the close returned while a compile was in progress");
+
+            release.countDown();
+            assertTrue(Await.get(first, "the held compile").succeeded());
+            Await.join(other, "the second compile");
+            Await.join(closing, "the close");
+            assertTrue(support.isClosed());
+        }
+    }
+
+    /**
+     * @return a thread that runs the action, which an instance that the test closed may refuse
+     */
+    private static Thread refusedOnceClosed(Runnable action) {
+        var thread = new Thread(() -> {
+            try {
+                action.run();
+            } catch (IllegalStateException e) {
+                // the close came first
+            }
+        });
+        thread.start();
+        return thread;
+    }
+
+    /**
+     * @return true if the thread waits on a lock
+     */
+    private static boolean waits(Thread thread) {
+        return thread.getState() == Thread.State.WAITING;
+    }
+
+    /**
+     * @return a set of one module of that name, in a directory of its own
+     */
+    private SourceSet set(String name) throws IOException {
+        var dir = Files.createDirectories(work.resolve("set").resolve(name));
+        var source = Files.writeString(dir.resolve(name + ".x"), "module " + name + " {}\n").toFile();
+        return new SourceSet(List.of(SourceSet.Member.of(source, List.of(), new ErrorList(25))));
+    }
+
+    /**
+     * @return a listener that runs the action as it plans each module, and compiles it
+     */
+    private static SourceSet.Listener planning(Watchdog.Action action) {
+        return new SourceSet.Listener() {
+            @Override
+            public SourceSet.Plan plan(SourceSet.Member member) {
+                try {
+                    action.run();
+                } catch (Throwable e) {
+                    throw new IllegalStateException(e);
+                }
+                return SourceSet.Plan.COMPILE;
+            }
+
+            @Override
+            public void finished(SourceSetBuild.Outcome outcome, EmbeddingSupport.Compilation compilation) {}
+        };
     }
 
     /**
