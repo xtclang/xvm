@@ -1,6 +1,6 @@
 # EmbeddingSupport, second round: instances and module-set compiles
 
-The design of branch `lagergren/embedding-instances`, as its code stands at `c24201f8df`: what it does, why we need it,
+The design of branch `lagergren/embedding-instances`, as its code stands at `efba6e61bc`: what it does, why we need it,
 what it costs and saves, which decisions were made and why, and what is left to design. The code diffs are in the
 appendices.
 
@@ -109,7 +109,7 @@ Since then:
 | How it is keyed | By the host. There is no registry, which would be JVM-wide state of its own, with the question of who closes what. A host that serves several module paths, such as a Gradle build service, keeps a `Map<List<File>, EmbeddingSupport>`. |
 | How it is closed | It is `AutoCloseable`, and `close()` may be called more than once. It closes the instance's runs that their hosts have not closed, waits for a compile in progress, and shuts down the instance's interpreter. After that, compiles and runs throw `IllegalStateException`. The default instance refuses `close()`: it lasts as long as the JVM. |
 | What it owns | Its configuration (core repository and injector), its connector (the interpreter, if it ran something) and its lock. Every compile already makes its own repositories for each attempt. |
-| Threading | One compile at a time per instance: a per-instance lock, which `close()` also takes. Compiles on instances with different core repositories may run at the same time, and a test does that. |
+| Threading | One compile at a time per core repository object: every instance over that object shares one compile lock, which `close()` also takes (section 3.8). Instances over different repository objects compile at the same time, and a test does that. |
 | Runs | One instance per JVM may run modules at a time. This is enforced: the first instance to start an interpreter claims the runtime, a second one gets an exception, and closing the first releases the claim. The claim and the connector's creation are under one static lock, so two instances that start at once cannot both get in. |
 | Default instance | `EmbeddingSupport.instance()` and `configure` stay, with unchanged behavior, documented as the process default for a host with one core repository. |
 
@@ -137,7 +137,7 @@ The call runs in these steps:
    is one of:
    - `COMPILE`;
    - `SKIP`;
-   - `reuse(module)` or `reuse(bytes)`: a module the host compiled earlier from the same inputs.
+   - `reuse(bytes)`: the file of a module the host compiled earlier from the same inputs.
 
    A group compiles when one of its modules is to be compiled. It is skipped when one is to be skipped, and reused
    only when all of them are.
@@ -161,7 +161,7 @@ The call runs in these steps:
 | Status | Meaning |
 |---|---|
 | `COMPILED` | It compiled, and its module is in its outcome. |
-| `REUSED` | The host's earlier module took its place. |
+| `REUSED` | A module read from the bytes the host gave took its place. |
 | `FAILED` | Its sources did not load, or its group did not compile. Its listener heard why. A module whose own listener asks to stop because of the module's own errors, a fatal error or a full error budget, also ends here (commit `e3b4bd751a`). |
 | `SKIPPED` | The host said so, or a module it imports or compiles with did not compile. It hears EMB-9, which names where the failure began. |
 | `CANCELLED` | The host's listener asked to stop for the host's own reason, such as a stale request, and the module heard nothing more. A module that needs it hears EMB-13. |
@@ -235,16 +235,20 @@ The supplier's contract, from Member's Javadoc:
 ```java
 public sealed interface Plan {
     Plan COMPILE;  Plan SKIP;
-    static Plan reuse(ModuleStructure module);   // a module the host holds: stamped as a copy if a version is set
-    static Plan reuse(byte[] bytes);             // a module's file: read fresh by the call each time
+    static Plan reuse(byte[] bytes);             // a module's file: the call reads a module of its own each time
+    record Compile();  record Skip();  record ReuseFile(byte[] bytes);
 }
 ```
 
+- **A module to reuse is given as the bytes of its file, never as a module object.** The copies a compile makes
+  of a module it links share a few objects with it that are not safe for concurrent use (section 3.8). So a
+  module object of the host's would be shared by the call and by whatever else used it at the same time.
+  `reuse(ModuleStructure)` was dropped for that reason (`a6444cb288`).
+- **The bytes are also what both hosts have:** the server its artifact cache, and Gradle the previous `.xtc`
+  file.
 - **The reused module's name must match**, or the module fails with EMB-14.
-- **`reuse(bytes)`** is what the server uses. It is also what Gradle has, in the previous `.xtc` file. No module
-  object is then shared between calls.
 - **The host's reuse key must cover the options,** because a reused module is not compiled again with them. With
-  a version set, the call stamps a copy and leaves the host's module unchanged.
+  a version set, the call stamps its own module with it.
 
 ### 3.5 Visibility
 
@@ -341,6 +345,32 @@ closure, is gone.
     Gradle's build (section 3.5). The first version of the port compiled it.
   - **Reused modules are parsed.** The call needs every module's imports to order the set, so a reused module's
     sources are parsed. Before, they were not read at all. Section 6 gives the cost.
+
+### 3.8 Concurrency: parallel-compiler.md, checked
+
+`doc/parallel-compiler.md` describes what compiles in one JVM share and when sharing is unsafe. Level by level,
+for this branch:
+
+| Level | What compiles share, per parallel-compiler.md | On this branch |
+|---|---|---|
+| (a) Instances over different core repositories | Only the JVM-wide statics (its 3.4) | **Safe.** `s_setRecursions` is concurrent, here and in #826. The `_` counter that made output depend on earlier compiles is gone (#778). The label counters are atomic and never reach the bytes, and the `PackedInteger` cache is benignly racy. `EmbeddingInstancesTest` runs two instances through six concurrent rounds. A pass shows no interference, not its absence. |
+| (b) Compiles that share a core repository | The source modules (3.2). Objects that `Constant.adoptedBy`'s shallow clone carries into every copy, such as `TypeConstant.m_cRecursiveDepth`, which can raise a spurious "Infinite loop" in another compile (3.3). The versioned-import path that skips the copy (2.5). | **Not fixed; avoided.** One compile at a time per core repository object: every instance over that object shares one compile lock (`d8c4d98ba6`), and the module-set call holds it for the whole call. Before that commit, two instances over one repository object each had a lock of their own and could compile at once. The versioned-import defect exists even for serial compiles, as on master, but no source in the tree uses `import … v:`. |
+| (c) A compile during a run | The source modules, the clone-carried objects and the statics. In addition, a run writes the module it is given, which renumbers its constants. | **Unchanged.** The language server runs programs in worker JVMs, as before. For other hosts nothing changed. A future in-daemon Gradle mode keeps runs on the Runner, or serializes them (section 13.2). |
+| (d) Parallelism inside one compile | — | **None.** Groups compile one after another on the calling thread, and each copies what earlier groups compiled to. |
+
+Three API rules follow from (b) and (c):
+- **No module object of the host's reaches the call** (`a6444cb288`). `Plan.reuse` takes the bytes of a module's
+  file, and the call reads a module of its own from them each time. A host's module object would have been a
+  source that the call copies, shared with the call's copies and with whatever else used it.
+- **The modules in a build's outcomes are the call's own,** read back from bytes (`efba6e61bc`). If a host later
+  compiles against one, through an input repository or by reading it, or runs one, while another compile runs,
+  the module is a source both share. That use must be serialized with the instance's compiles, or the host reads
+  a module of its own from the bytes. `ModuleSetBuild.write` is such a use for a reused module (section 13.1).
+- **Equal but distinct repository objects count as two.** Two `DirRepository` objects over one directory, for
+  example, each load modules of their own, so they share nothing.
+
+The fix plan in parallel-compiler.md would make concurrent compiles on one repository safe, which parallel
+groups need (section 13.1). This branch does not attempt it.
 
 ## 4. Records, and why they could have been classes
 
@@ -576,7 +606,7 @@ An earlier measurement, at the first version, gave the same picture.
   every run above that completed. Without `-ea`, runner.xtc differs by 6 bytes with the same structure (#825).
 - **Tests.**
   - The embedding API's classes, with ServiceShutdownTest and SharedCompilerStateTest:
-    187 tests at the head, 0 failures, 0 skipped.
+    189 tests at the head, 0 failures, 0 skipped.
   - The language server's 19 affected classes, with all tags: 335 tests, 0 failures, 0 skipped.
   - In the review round, the whole javatools suite and the whole lsp-server suite without slow and heavy tests:
     691 and 2844 tests, 0 failures. They have not been rerun since.
@@ -688,11 +718,12 @@ workspace, is the way to measure it.
 - **`configure` refuses a null repository and a closed instance.** Before, it accepted both and failed later
   somewhere else.
 
-The remaining breaks are all on the branch's own API, which was never published. Its shape changed four times:
+The remaining breaks are all on the branch's own API, which was never published. Its shape changed five times:
 - `SourceSet` became `ModuleSet`;
 - `Member(ModuleInfo)` became `Member(Supplier<ModuleInfo>)`;
 - `plan(Member)` and `finished(Outcome, Compilation)` became `plan(Turn)` and `finished(Done)`;
-- the nullable visibility set became a sealed type.
+- the nullable visibility set became a sealed type;
+- `Plan.reuse(ModuleStructure)` was dropped, leaving `reuse(bytes)` (section 3.8).
 
 Each of these is breaking for any host written against the earlier shape: today that is only the language server's
 port and the tests, all moved in the same commits. The decisions still open in section 13 are breaking changes of
@@ -757,8 +788,12 @@ connector down, because its process ends. That is listed in section 13.
    - The default instance, once it runs, holds the claim until the JVM ends.
    - The command-line Runner builds its own connector and is not counted.
    - One test, ServiceShutdownTest, leaked a runtime and now closes its instance.
-4. **One compile per instance at a time.** A second compile on the same instance waits, and `close()` waits for
-   the compile in progress. The server compiles on one worker thread, so the lock never waits there.
+4. **One compile at a time per core repository object.**
+   - A second compile waits, whether it is on the same instance or on another instance over the same repository
+     object.
+   - `close()` waits for a compile in progress on any of those instances.
+   - The server compiles on one worker thread, so the lock never waits there.
+   - Section 3.8 says why: compiles that share a repository's source modules are not safe at the same time.
 5. **The host's sources must be replayable.** A supplier is asked up to twice and must answer the same sources
    each time. A host whose sources change in between gets EMB-15, not a wrong order. The server replays the
    sources it captured.
@@ -792,6 +827,7 @@ connector down, because its process ends. That is listed in section 13.
 | `ModuleSet`, `ModuleSetBuild` (new) | The public API: records, a sealed `Plan`, a `Listener` with context objects, and a sealed `Visibility`. | Section 3. |
 | `ModuleInfo` | `getDeclaredModuleName()`: the header's name, null where `getQualifiedModuleName()` would guess. `isSourceTreeLoaded()`: single use. | Ordering and duplicate checks for modules that do not load; single-use sources. |
 | Shared compiler state | `TypeConstant.s_setRecursions` made concurrent; `Op.NO_ARGS` made final. | The one real race between concurrent compiles. |
+| `EmbeddingSupport`: `CompileLocks` | A weak-identity registry of compile locks, one per core repository object. It holds its keys weakly, so it never keeps a repository alive. It compares by identity, because three repositories override `equals`, and a `WeakHashMap` keyed by one of two equal repositories would lose the lock when that one is collected. | Instances over one repository object must compile one at a time (section 3.8). |
 | Server: `XdkLibraries` | `support` is an instance over the bundle and also the configured default. | One object per repository: two objects over one repository must be serialized as one. |
 | Server: `XdkAdapter` | `compileInClosure` split into `closureStep`, `uncompiledAnalysis` and `recordStep`; `compileOne` into the compile and `analyzeCompiled`. `buildClosure` builds the embedded build on the call, and `builtAnalysis` maps each status. | So that the call's path and the editor's per-module path share the server's decisions and analysis code. |
 | Server: `CompilerCalls` | `compileSet`, a boundary the tests can hook. | The tests hold or count compiles. |
@@ -808,7 +844,7 @@ connector down, because its process ends. That is listed in section 13.
 | Server build that compiles | 211 to 323 ms (cardGame, warm) | 220 to 308 ms | section 6.2, back to back |
 | Server build that reuses everything | 2 to 3 ms (cardGame) | 5 to 7 ms | one load of each reused module, for its imports |
 | Second load per compiled module (design B) | | 0.2 to 0.7 s for the XDK's 24, within the noise | section 3.3 |
-| Code | | main code +2688 −170 lines in 16 files (javatools, the server and the detekt baseline), tests +1945 −14 in 10 files; Javadoc is a large share | appendices C and D |
+| Code | | main code +2792 −170 lines in 16 files (javatools, the server and the detekt baseline), tests +2026 −14 in 10 files; Javadoc is a large share | appendices C and D |
 | Migration of existing uses | | none required | 208 uses keep working |
 
 ## 11. Decisions made, and why
@@ -831,7 +867,8 @@ connector down, because its process ends. That is listed in section 13.
 | Visibility | A per-member set in the API, not the server's second compile | Lets Gradle and the server express the same rule; no second compile. | user, 2026-11-29 |
 | Visibility's type | A sealed type for all, none, or a set of names | A nullable set cannot say "all" without null, and an empty set already means none. | user, 2026-11-29 |
 | A module that exists but may not be seen | Its own error (EMB-16), naming both modules; COMPILER-24 stays for a module that exists nowhere | The call knows the module exists, so the message can say a dependency is missing, not that the module is. | user, 2026-11-29 |
-| Reuse | `reuse(bytes)` read fresh each call, with a name check | No shared module objects between calls; Gradle has files. | review fix |
+| Reuse | Only `reuse(bytes)`, read fresh each call, with a name check; `reuse(ModuleStructure)` dropped | A host's module object would be a source the call copies, shared with the call's copies and with whatever else uses it (section 3.8). Gradle has files, and the server has bytes. | review fix; the object form dropped in `a6444cb288` |
+| Compiles that share a core repository | One compile lock per repository object, shared by every instance over it | Two instances over one repository object could otherwise compile at once and hit the hazards of parallel-compiler.md (section 3.8). | `d8c4d98ba6` |
 | A module whose own listener stops it for its own errors | FAILED, not CANCELLED | CANCELLED means the host stopped it. The server treats CANCELLED as a stale request, so a build with a fatal error would have been compiled again as if its files had changed. Found in this round, `e3b4bd751a`. | fix |
 
 ## 12. Gradle: existing builds, where the call fits, and an output API
@@ -1068,6 +1105,9 @@ work still lacks, and what the Gradle port needs, of which nothing exists yet.
 - **Unmeasured:** the server's own peak heap for a multi-module embedded build. The probe's `MemoryUi`, run in the
   container, measures it.
 - **The harness** keeps a 6.3 MB copy of Gradle's ecstasy for its whole run. That is a test-only fix.
+- **`ModuleSetBuild.write` writes a reused outcome's module with `writeTo`,** which renumbers that module's
+  constants. Compiled outcomes keep their bytes and are not touched. The Javadoc says `write` is a use that must
+  be serialized with compiles. Keeping a reused module's bytes too would make `write` touch no outcome module.
 
 **Larger, later:**
 - **Several running instances** need the runtime statics gone: the 285 per-runtime fields in 155 classes, the
@@ -1078,6 +1118,13 @@ work still lacks, and what the Gradle port needs, of which nothing exists yet.
   threads. That needs the ordering promise weakened, and the compiler's shared state per core repository settled
   first: parallel-compiler.md 3.3 says compiles on one core repository must be serialized.
 - **The 416m floor** is the compiler's own: smaller type-info maps (section 7).
+- **Concurrent compiles on one core repository,** which parallel groups or a less serialized server need. That is
+  parallel-compiler.md's fix plan, which this branch does not attempt (section 3.8):
+  - reset the clone-carried objects on adoption;
+  - make the counters per compile;
+  - make the versioned import copy;
+  - freeze the shared sources with `ensureReadOnly`;
+  - add a parallel-against-serial stress test.
 - **Compiler bugs found on the way:** #824 (`--qualify` does nothing) and #825 (`-ea` changes the output).
 
 ### 13.2 For Gradle and the build daemon: nothing exists yet
@@ -1145,6 +1192,8 @@ it, and a default change only on evidence. Here is what each needs.
 | Visibility as a sealed type | 1 | `cfff39112a` |
 | This document | 1 | `da54fdb617` |
 | EMB-16, the FAILED/CANCELLED fix, Done's Javadoc, spotless | 4 | `c24201f8df` |
+| Documents: the Gradle sections, what is missing, the runtime statics | 3 | `941786f02c` |
+| parallel-compiler.md checked: one compile lock per repository object, reuse from bytes only, outcome modules documented | 3 | `efba6e61bc` |
 
 Each commit's message carries its validation. The per-commit tables, with the test that fails without each fix,
 are in the proof of concept's working report, which is kept outside the repository. Every fix has a test
@@ -1199,9 +1248,8 @@ public record ModuleSet(List<Member> members, @Nullable ModuleRepository input, 
 
     public sealed interface Plan {
         Plan COMPILE;  Plan SKIP;
-        static Plan reuse(ModuleStructure module);
-        static Plan reuse(byte[] bytes);
-        record Compile();  record Skip();  record Reuse(ModuleStructure module);  record ReuseFile(byte[] bytes);
+        static Plan reuse(byte[] bytes);                                 // never a module object (section 3.8)
+        record Compile();  record Skip();  record ReuseFile(byte[] bytes);
     }
 
     public record Turn(Member member, String name, Map<String, ModuleSetBuild.Outcome> imports)          // name open
@@ -1692,14 +1740,30 @@ The bridge's classes are loaded per `Xvm` through a class loader of their own, s
 
 ## Appendix C: the main code diff
 
-`git diff 670e4e8e14 c24201f8df -- javatools/src/main lang/lsp-server/src/main lang/detekt-baseline.xml`
+`git diff 670e4e8e14 efba6e61bc -- javatools/src/main lang/lsp-server/src/main lang/detekt-baseline.xml`
 
 `````diff
 diff --git a/javatools/src/main/java/org/xvm/api/EmbeddingSupport.java b/javatools/src/main/java/org/xvm/api/EmbeddingSupport.java
-index 54af91d973..4c8ba0f497 100644
+index 54af91d973..8a96dabf2f 100644
 --- a/javatools/src/main/java/org/xvm/api/EmbeddingSupport.java
 +++ b/javatools/src/main/java/org/xvm/api/EmbeddingSupport.java
-@@ -22,6 +22,10 @@ import java.util.Objects;
+@@ -10,10 +10,15 @@ import java.io.File;
+ import java.io.IOException;
+ import java.io.PrintWriter;
+ 
++import java.lang.ref.Reference;
++import java.lang.ref.ReferenceQueue;
++import java.lang.ref.WeakReference;
++
+ import java.time.Instant;
+ 
+ import java.util.Arrays;
+ import java.util.Collections;
++import java.util.HashMap;
+ import java.util.HashSet;
+ import java.util.IdentityHashMap;
+ import java.util.List;
+@@ -22,6 +27,10 @@ import java.util.Objects;
  import java.util.Optional;
  import java.util.Set;
  
@@ -1710,7 +1774,7 @@ index 54af91d973..4c8ba0f497 100644
  import java.util.function.Function;
  
  import java.util.stream.Stream;
-@@ -77,43 +81,84 @@ import static org.xvm.util.Handy.resolveFile;
+@@ -77,43 +86,87 @@ import static org.xvm.util.Handy.resolveFile;
  import static org.xvm.util.Severity.ERROR;
  
  /**
@@ -1720,21 +1784,12 @@ index 54af91d973..4c8ba0f497 100644
 - * require configuration; specifically, it requires a Module Repository from which to load the core
 - * Ecstasy classes. Without configuration, EmbeddingSupport will attempt to locate the core Ecstasy
 - * classes using the "XDK_HOME" OS property.
+- *
+- * <p>Hosts must serialize compilations that share this instance's configured repository. Configuration
+- * must complete before compilation or execution begins.
 + * A class used to support embedding Ecstasy tools: compiling modules, and running them through the
 + * Connector API, which runs a long-running Ecstasy application (in "Container Zero") that is
 + * responsible for spinning up any number of child containers to "run()" modules.
-  *
-- * <p>Hosts must serialize compilations that share this instance's configured repository. Configuration
-- * must complete before compilation or execution begins.
-+ * <p>An EmbeddingSupport belongs to one core repository, the Module Repository from which it loads
-+ * the core Ecstasy classes and the other libraries that the modules it compiles and runs import.
-+ * A host makes one with {@link #EmbeddingSupport(ModuleRepository)} or {@link #forModulePath} for
-+ * each core repository it serves, keeps it as long as it serves that repository, and closes it
-+ * with {@link #close()}. Instances share nothing but what the JVM shares: two instances with
-+ * different core repositories compile independently, also at the same time on different threads.
-+ * {@link #instance()} is the process default, for a host with a single core repository: it is
-+ * configured once, by {@link #configure} or, without that, from the "XDK_HOME" environment
-+ * variable, and lasts as long as the JVM.
   *
 - * <p>EmbeddingSupport is a singleton because running a module requires the interpreter, and the
 - * interpreter keeps JVM-wide state. When the Connector creates its NativeContainer, the container
@@ -1743,17 +1798,29 @@ index 54af91d973..4c8ba0f497 100644
 - * the {@code org.xvm.runtime} classes. A second interpreter in the same JVM would overwrite them
 - * underneath the first, so there can be only one interpreter, and therefore only one
 - * EmbeddingSupport, whose core repository can be configured only once.
-+ * <p>An instance runs one compilation at a time: compilations read the source modules of its
-+ * core repository, and a few objects that those modules hand to every copy of them are not safe
-+ * for concurrent use, so a compilation on another thread waits for the one in progress. What a
-+ * host reads of a compilation's structures after the call has returned shares those objects too,
-+ * so a host that reads them while it compiles on another thread must serialize the two itself.
-+ * Configuration must complete before compilation or execution begins.
++ * <p>An EmbeddingSupport belongs to one core repository, the Module Repository from which it loads
++ * the core Ecstasy classes and the other libraries that the modules it compiles and runs import.
++ * A host makes one with {@link #EmbeddingSupport(ModuleRepository)} or {@link #forModulePath} for
++ * each core repository it serves, keeps it as long as it serves that repository, and closes it
++ * with {@link #close()}. Two instances over different core repository objects compile
++ * independently, also at the same time on different threads; instances over the same object
++ * compile one at a time, as one instance would. {@link #instance()} is the process default, for a
++ * host with a single core repository: it is configured once, by {@link #configure} or, without
++ * that, from the "XDK_HOME" environment variable, and lasts as long as the JVM.
   *
 - * <p>Compiling does not use the interpreter, so it does not need the singleton: a
 - * {@link ModuleCompiler} can be created for any core repository, any number of times. The compile
 - * methods here are a convenience that compile against the configured core repository.
-- *
++ * <p>An instance runs one compilation at a time, and so do all the instances over one core
++ * repository object: compilations read the source modules of the core repository, and a few
++ * objects that those modules hand to every copy of them are not safe for concurrent use, so a
++ * compilation on another thread waits for the one in progress, whichever of those instances runs
++ * it. Two repository objects that are equal but distinct, such as two DirRepository objects over
++ * one directory, count as two: each loads modules of its own. What a host reads of a
++ * compilation's structures after the call has returned shares those objects too, so a host that
++ * reads them while it compiles on another thread must serialize the two itself. Configuration
++ * must complete before compilation or execution begins.
+  *
 - * <p>The restriction could be removed by making the static runtime state belong to the runtime
 - * that creates it: the templates and class compositions that are now in static fields would be
 - * held by the NativeContainer, which already maps types to their templates, and reached through
@@ -1822,7 +1889,7 @@ index 54af91d973..4c8ba0f497 100644
      /**
       * Internal singleton implementation.
       */
-@@ -121,9 +166,35 @@ public class EmbeddingSupport {
+@@ -121,9 +174,94 @@ public class EmbeddingSupport {
          static final EmbeddingSupport instance = new EmbeddingSupport();
      }
  
@@ -1833,10 +1900,69 @@ index 54af91d973..4c8ba0f497 100644
 +    private final Object lock = new Object();
 +
 +    /**
-+     * Held by the compilation in progress, and by {@link #close()}, which waits for it; taken
-+     * before {@link #lock} where both are.
++     * The compile lock of this instance's core repository, which every instance over that
++     * repository object shares: held by the compilation in progress, and by {@link #close()},
++     * which waits for it; taken before {@link #lock} where both are. Null until this instance is
++     * configured; set under {@link #lock} before {@link #configured}, which publishes it.
 +     */
-+    private final ReentrantLock compileLock = new ReentrantLock();
++    private ReentrantLock compileLock;
++
++    /**
++     * The compile locks of the core repositories, one for each repository object, by identity:
++     * the compilations of the instances over one repository share the objects that its source
++     * modules hand to every copy of them, so they take turns, as one instance's do. Each
++     * repository is held weakly, so its entry lasts as long as the repository, which every
++     * instance over it holds. A WeakHashMap would compare by equals, which DirRepository,
++     * FileRepository and ModuleInfoRepository override: its entry for one of two equal
++     * repositories would go when that one is collected, while the instances over the other still
++     * hold that lock, and a new instance over the other would get another lock. Two equal
++     * repositories that are distinct objects load modules of their own, so they need no common
++     * lock.
++     */
++    private static final class CompileLocks {
++        private static final Map<Key, ReentrantLock>          LOCKS   = new HashMap<>();
++        private static final ReferenceQueue<ModuleRepository> CLEARED = new ReferenceQueue<>();
++
++        private CompileLocks() {}
++
++        /**
++         * @param repo  a core repository
++         *
++         * @return the compile lock of that repository object
++         */
++        static synchronized ReentrantLock of(ModuleRepository repo) {
++            Reference<? extends ModuleRepository> cleared;
++            while ((cleared = CLEARED.poll()) != null) {
++                LOCKS.remove(cleared);
++            }
++            return LOCKS.computeIfAbsent(new Key(repo, CLEARED), _ -> new ReentrantLock());
++        }
++
++        /**
++         * A repository, held weakly and compared by identity. Once cleared, a key is equal only to
++         * itself, so the key that the queue gives back removes its own entry and no other.
++         */
++        private static final class Key
++                extends WeakReference<ModuleRepository> {
++            private final int hash;
++
++            Key(ModuleRepository repo, ReferenceQueue<ModuleRepository> queue) {
++                super(repo, queue);
++                hash = System.identityHashCode(repo);
++            }
++
++            @Override
++            public int hashCode() {
++                return hash;
++            }
++
++            @Override
++            public boolean equals(Object obj) {
++                var repo = get();
++                return obj == this || repo != null && obj instanceof Key that && repo == that.get();
++            }
++        }
++    }
 +
 +    /**
 +     * The instance whose interpreter runs in this JVM, if one does. Starting an interpreter
@@ -1844,14 +1970,14 @@ index 54af91d973..4c8ba0f497 100644
 +     * {@code xBoolean.TRUE}, so a second one would overwrite them under the first.
 +     */
 +    private static final AtomicReference<EmbeddingSupport> RUNTIME_OWNER = new AtomicReference<>();
-+
+ 
+-    private static final Console SILENT_CONSOLE = new Console() {
 +    /**
 +     * Serializes the start of an interpreter across instances: the owner's claim and the
 +     * construction of its native container, which writes those statics, happen as one.
 +     */
 +    private static final Object RUNTIME_LOCK = new Object();
- 
--    private static final Console SILENT_CONSOLE = new Console() {
++
 +    /**
 +     * The console of the compiles that run here: what the command line prints goes nowhere, and
 +     * the diagnostics go to the caller's listeners.
@@ -1860,7 +1986,7 @@ index 54af91d973..4c8ba0f497 100644
          @Override
          public String out(Object value) {
              return String.valueOf(value);
-@@ -136,10 +207,17 @@ public class EmbeddingSupport {
+@@ -136,10 +274,17 @@ public class EmbeddingSupport {
      };
  
      private volatile boolean configured;
@@ -1878,7 +2004,7 @@ index 54af91d973..4c8ba0f497 100644
      /**
       * Build a read-only repository over whichever of the given directories exist.
       *
-@@ -210,6 +288,7 @@ public class EmbeddingSupport {
+@@ -210,6 +355,7 @@ public class EmbeddingSupport {
       * @throws IllegalStateException if not configured
       */
      private boolean verifyConfigured() {
@@ -1886,7 +2012,7 @@ index 54af91d973..4c8ba0f497 100644
          if (!configured) {
              // attempt to auto-configure
              String home = System.getenv("XDK_HOME");
-@@ -242,44 +321,147 @@ public class EmbeddingSupport {
+@@ -242,44 +388,158 @@ public class EmbeddingSupport {
      }
  
      /**
@@ -1961,17 +2087,19 @@ index 54af91d973..4c8ba0f497 100644
 +                    connector = null;
 +                    RUNTIME_OWNER.compareAndSet(this, null);
 +                }
-+            }
-+        }
-+    }
-+
+             }
+         }
+     }
+ 
 +    /**
-+     * Close this instance: wait for a compilation in progress on another thread to finish, close
-+     * the Controls of its runs that their hosts have not closed, which stops a run still going and
-+     * waits for it to end, as {@link Control#close()} does, and then shut down its interpreter, if
-+     * it started one, so that its runtime can be collected and another instance can run modules.
-+     * Once it returns, nothing of this instance reads its core repository any more, except what a
-+     * host still does with a compilation it got. Closing again does nothing. Once closed,
++     * Close this instance: wait for a compilation in progress on another thread over its core
++     * repository to finish, whether this instance or another one over that repository object runs
++     * it, close the Controls of its runs that their hosts have not closed, which stops a run still
++     * going and waits for it to end, as {@link Control#close()} does, and then shut down its
++     * interpreter, if it started one, so that its runtime can be collected and another instance
++     * can run modules. Once it returns, nothing of this instance reads its core repository any
++     * more, except what a host still does with a compilation it got; the other instances over
++     * that repository go on compiling one at a time. Closing again does nothing. Once closed,
 +     * compiling and running throw IllegalStateException.
 +     *
 +     * @throws UnsupportedOperationException for the default instance, which lasts as long as the JVM
@@ -1981,11 +2109,20 @@ index 54af91d973..4c8ba0f497 100644
 +        if (this == Singleton.instance) {
 +            throw new UnsupportedOperationException("The default EmbeddingSupport lasts as long as the JVM");
 +        }
-+        compileLock.lock();
++        ReentrantLock compiling;
++        synchronized (lock) {
++            compiling = compileLock;
++            if (compiling == null) {
++                // never configured, so nothing compiled or ran here, and a later configure is refused
++                closed = true;
++                return;
++            }
++        }
++        compiling.lock();
 +        try {
 +            closeRunsAndRuntime();
 +        } finally {
-+            compileLock.unlock();
++            compiling.unlock();
 +        }
 +    }
 +
@@ -1997,7 +2134,7 @@ index 54af91d973..4c8ba0f497 100644
 +        synchronized (lock) {
 +            if (closed) {
 +                return;
-             }
++            }
 +            closed = true;
 +            open = List.copyOf(runs);
 +        }
@@ -2018,9 +2155,9 @@ index 54af91d973..4c8ba0f497 100644
 +        shutdownInterpreter();
 +        if (failure != null) {
 +            throw failure;
-         }
-     }
- 
++        }
++    }
++
 +    /**
 +     * @return true once {@link #close()} has been called
 +     */
@@ -2049,7 +2186,7 @@ index 54af91d973..4c8ba0f497 100644
      }
  
      /**
-@@ -288,18 +470,26 @@ public class EmbeddingSupport {
+@@ -288,18 +548,26 @@ public class EmbeddingSupport {
       * A thread that a pool thread starts, such as the JDK's for a CompletableFuture's timeout,
       * joins the pool's thread group but is not one of these; JIT runs have no pool.
       *
@@ -2081,17 +2218,19 @@ index 54af91d973..4c8ba0f497 100644
       */
      public static EmbeddingSupport instance() {
          return Singleton.instance;
-@@ -308,7 +498,8 @@ public class EmbeddingSupport {
+@@ -308,7 +576,10 @@ public class EmbeddingSupport {
      /**
       * Provide configuration for the underlying Ecstasy tools and libraries before compiling or
       * running a module. Repeating the same configuration is allowed; a conflicting configuration
 -     * is rejected. Passive configuration and footprint queries do not require initialization.
 +     * is rejected. Passive configuration and footprint queries do not require initialization. An
 +     * instance constructed for a core repository is configured already, with that repository.
++     * The first configuration gives this instance the compile lock of the repository object,
++     * which the other instances over that object share.
       *
       * @param coreRepo        the ModuleRepository to load the core libraries from
       * @param customInjector  (optional) "module:class" name of a custom injector implementation to
-@@ -317,8 +508,10 @@ public class EmbeddingSupport {
+@@ -317,8 +588,10 @@ public class EmbeddingSupport {
       *
       * @return this configured host support instance
       */
@@ -2104,21 +2243,28 @@ index 54af91d973..4c8ba0f497 100644
              if (configured) {
                  if (!(Objects.equals(coreRepo, cfgRepo) && Objects.equals(customInjector, cfgInjector))) {
                      throw new IllegalStateException("configuration has been performed, and cannot be modified");
-@@ -957,22 +1150,27 @@ public class EmbeddingSupport {
+@@ -326,6 +599,7 @@ public class EmbeddingSupport {
+             } else {
+                 cfgRepo     = coreRepo;
+                 cfgInjector = customInjector;
++                compileLock = CompileLocks.of(coreRepo);
+                 configured  = true;
+             }
+         }
+@@ -957,22 +1231,49 @@ public class EmbeddingSupport {
      private CompilerAttempt runCompiler(Function<ErrorListener, ParsedSources> parse,
                                         ModuleRepository input, ErrorListener errs,
                                         CursorBinding.Collector cursors, CompilationGoal goal) {
 -        verifyConfigured();
          requireNonNull(errs, "errs");
 -        var compiler = new EmbeddingCompiler(parse, input, cfgRepo, errs, cursors, goal);
-+        compileLock.lock();
++        var compiling = lockCompiles();
          try {
 -            return new CompilerAttempt(compiler, !errs.isAbortDesired() && compiler.process() == 0
 -                    && !errs.hasSeriousErrors() && !errs.isAbortDesired());
 -        } catch (LauncherException e) {
 -            // Expected aborts already have diagnostics or a cancellation request.
 -            if (!errs.hasSeriousErrors() && !errs.isAbortDesired()) {
-+            verifyConfigured();
 +            var compiler = new EmbeddingCompiler(parse, input, cfgRepo, errs, cursors, goal);
 +            try {
 +                return new CompilerAttempt(compiler, !errs.isAbortDesired() && compiler.process() == 0
@@ -2137,13 +2283,36 @@ index 54af91d973..4c8ba0f497 100644
 -            errs.error(ERR_INTERNAL, NOWHERE, e, "Compilation failed");
 +            return new CompilerAttempt(compiler, false);
 +        } finally {
-+            compileLock.unlock();
++            compiling.unlock();
++        }
++    }
++
++    /**
++     * Take the compile lock of this instance's core repository, which every instance over that
++     * repository object shares, and so wait for the compilation in progress, if there is one. The
++     * default instance is configured first, if it is not yet.
++     *
++     * @return the lock, held, for the caller to unlock
++     *
++     * @throws IllegalStateException if this instance is not configured, or is closed, also by a
++     *                               close that came while this waited
++     */
++    private ReentrantLock lockCompiles() {
++        verifyConfigured();
++        var compiling = compileLock;
++        compiling.lock();
++        try {
++            verifyOpen();
++        } catch (IllegalStateException e) {
++            compiling.unlock();
++            throw e;
          }
 -        return new CompilerAttempt(compiler, false);
++        return compiling;
      }
  
      /**
-@@ -1001,6 +1199,65 @@ public class EmbeddingSupport {
+@@ -1001,6 +1302,65 @@ public class EmbeddingSupport {
          return ModuleCompiler.storeCompiled(module, output, errs);
      }
  
@@ -2184,7 +2353,8 @@ index 54af91d973..4c8ba0f497 100644
 +     * while the group compiles: the module ends {@link ModuleSetBuild.Status#CANCELLED} and hears
 +     * nothing more, and the modules that need it hear that it was cancelled. So a host cancels the
 +     * call by making every module's listener ask to stop; it is not asked to plan a group whose
-+     * listeners all do. The call runs as the instance's one compilation at a time.
++     * listeners all do. The call runs as one of the compilations that the instances over the core
++     * repository object run one at a time.
 +     *
 +     * @param set       the modules, each with the listener for its diagnostics, and the options
 +     * @param listener  what the host decides of each module before it compiles, and hears of it
@@ -2197,19 +2367,18 @@ index 54af91d973..4c8ba0f497 100644
 +    public ModuleSetBuild compileModuleSet(@NotNull ModuleSet set, @NotNull ModuleSet.Listener listener) {
 +        requireNonNull(set, "set");
 +        requireNonNull(listener, "listener");
-+        compileLock.lock();
++        var compiling = lockCompiles();
 +        try {
-+            verifyConfigured();
 +            return new ModuleSetCompiler(cfgRepo, set, listener).compile();
 +        } finally {
-+            compileLock.unlock();
++            compiling.unlock();
 +        }
 +    }
 +
      /**
       * Adapter that supplies the source and repositories to the standard compiler pipeline and
       * captures its single compiled module instead of writing it to disk.
-@@ -1415,19 +1672,34 @@ public class EmbeddingSupport {
+@@ -1415,19 +1775,34 @@ public class EmbeddingSupport {
              throw new UnsupportedOperationException("Custom injectors are not implemented yet");
          }
  
@@ -2257,7 +2426,7 @@ index 54af91d973..4c8ba0f497 100644
          }
      }
  
-@@ -1537,4 +1809,43 @@ public class EmbeddingSupport {
+@@ -1537,4 +1912,43 @@ public class EmbeddingSupport {
       * The source does not contain a module declaration.
       */
      public static final String ERR_MODULE_SOURCE        = "EMB-8";
@@ -2321,10 +2490,10 @@ index 3bd32d5b7a..d3edf9e52c 100644
       *         task has ended and is no longer registered
 diff --git a/javatools/src/main/java/org/xvm/api/ModuleSet.java b/javatools/src/main/java/org/xvm/api/ModuleSet.java
 new file mode 100644
-index 0000000000..c063bb65b5
+index 0000000000..80dec35386
 --- /dev/null
 +++ b/javatools/src/main/java/org/xvm/api/ModuleSet.java
-@@ -0,0 +1,467 @@
+@@ -0,0 +1,450 @@
 +package org.xvm.api;
 +
 +import static java.util.Objects.requireNonNull;
@@ -2350,7 +2519,6 @@ index 0000000000..c063bb65b5
 +
 +import org.xvm.asm.ErrorListener;
 +import org.xvm.asm.ModuleRepository;
-+import org.xvm.asm.ModuleStructure;
 +import org.xvm.asm.Version;
 +
 +import org.xvm.tool.ModuleInfo;
@@ -2622,6 +2790,12 @@ index 0000000000..c063bb65b5
 +
 +    /**
 +     * What the host wants done with a module whose turn has come.
++     *
++     * <p>A module to reuse is given as the bytes of its file, never as a module object: the copies
++     * that a compile makes of a module that it links against share a few objects with it that are
++     * not safe for concurrent use, as those of the core repository's modules do, so a module
++     * object of the host's would be shared by the call and by whatever else uses it at the same
++     * time. The call reads a module of its own from the bytes, each time.
 +     */
 +    public sealed interface Plan {
 +        /**
@@ -2636,23 +2810,12 @@ index 0000000000..c063bb65b5
 +        Plan SKIP = new Skip();
 +
 +        /**
-+         * Use a module that the host compiled earlier from the same inputs, instead of compiling it.
-+         * It must have the module's name, or the module fails. With a version in the options, the
-+         * call stamps a copy of it, as the command line stamps a module that is up to date, and
-+         * leaves the host's module as it is; without one, the outcome holds the host's module.
-+         *
-+         * @param module  the module to use, which the modules that import it compile against
-+         *
-+         * @return the plan
-+         */
-+        static Plan reuse(ModuleStructure module) {
-+            return new Reuse(module);
-+        }
-+
-+        /**
 +         * Use a module that the host compiled earlier from the same inputs, given by the bytes of its
-+         * file, instead of compiling it: the call reads a module of its own from them each time, so
-+         * no module of the host's is linked against or stamped. It must have the module's name.
++         * file, instead of compiling it. The call reads a module of its own from them each time,
++         * which the modules that import it compile against and its outcome holds, so no module of
++         * the host's is linked against or stamped. It must have the module's name, or the module
++         * fails. With a version in the options, the call stamps its module with it, as the command
++         * line stamps a module that is up to date.
 +         *
 +         * @param bytes  the bytes of the module's file, which the call copies
 +         *
@@ -2671,17 +2834,6 @@ index 0000000000..c063bb65b5
 +         * Do not compile the module.
 +         */
 +        record Skip() implements Plan {}
-+
-+        /**
-+         * Use an earlier module instead of compiling this one.
-+         *
-+         * @param module  the module to use
-+         */
-+        record Reuse(ModuleStructure module) implements Plan {
-+            public Reuse {
-+                requireNonNull(module, "module");
-+            }
-+        }
 +
 +        /**
 +         * Use an earlier module, read from the bytes of its file, instead of compiling this one.
@@ -2794,10 +2946,10 @@ index 0000000000..c063bb65b5
 +}
 diff --git a/javatools/src/main/java/org/xvm/api/ModuleSetBuild.java b/javatools/src/main/java/org/xvm/api/ModuleSetBuild.java
 new file mode 100644
-index 0000000000..5c42e1030c
+index 0000000000..405769b581
 --- /dev/null
 +++ b/javatools/src/main/java/org/xvm/api/ModuleSetBuild.java
-@@ -0,0 +1,193 @@
+@@ -0,0 +1,215 @@
 +package org.xvm.api;
 +
 +import static java.util.Objects.requireNonNull;
@@ -2823,6 +2975,14 @@ index 0000000000..5c42e1030c
 + * What {@link EmbeddingSupport#compileModuleSet} made of a {@link ModuleSet}: the outcome of each of
 + * its modules, in build order, and the modules that compiled, which it can write as the command
 + * line does.
++ *
++ * <p>The outcomes' modules are the call's own, and nothing of the call uses them once it has
++ * returned. If a host later uses one of them while another compile runs, by compiling against it,
++ * through an input repository or by reading it, or by running it, the module is a source that both
++ * share, as compiles share the core repository's modules; {@link Outcome} says why that is unsafe.
++ * Such use must be serialized with the instance's compiles; or else the host reads a module of its
++ * own, for each use, from the bytes that {@link #write} writes. {@link #write} writes a reused
++ * module from the module itself, which renumbers its constants, so it is such a use too.
 + */
 +public final class ModuleSetBuild {
 +    private final List<Outcome>       outcomes;
@@ -2849,7 +3009,8 @@ index 0000000000..5c42e1030c
 +         */
 +        COMPILED,
 +        /**
-+         * The host's earlier module took its place ({@link ModuleSet.Plan#reuse}).
++         * A module that the host compiled earlier took its place, read from the bytes of its file
++         * that the host gave ({@link ModuleSet.Plan#reuse}).
 +         */
 +        REUSED,
 +        /**
@@ -2878,6 +3039,15 @@ index 0000000000..5c42e1030c
 +    /**
 +     * The outcome of one module of the set.
 +     *
++     * <p>Its module is the call's own. If a host later uses it while another compile runs, by
++     * compiling against it, through an input repository or by reading it, or by running it, the
++     * module is a source that both share, as compiles share the core repository's modules: the
++     * copies that a compile makes of a module that it links against share a few objects with it
++     * that are not safe for concurrent use, and a run writes the module it is given, which
++     * renumbers its constants. Such use must be serialized with the compiles of the instance that
++     * made it; or else the host reads a module of its own, for each use, from the bytes that
++     * {@link ModuleSetBuild#write} writes.
++     *
 +     * @param member              the module as the set holds it
 +     * @param name                the module's name, as it compiled or as its source declares it
 +     *                            when it did not load; null if its source declares none
@@ -2887,7 +3057,11 @@ index 0000000000..5c42e1030c
 +     *                            {@link #fileName} names its file; null when it has none
 +     * @param status              how it ended
 +     * @param module              the module, read back from what it compiled to and stamped as the
-+     *                            options say, or the host's when reused; null when it has none
++     *                            options say, or when reused, read from the bytes that the host
++     *                            gave and stamped with the options' version, if any; null when it
++     *                            has none. It is the call's own: a host that compiles against it
++     *                            or runs it later serializes that with the instance's compiles, or
++     *                            reads a module of its own from the bytes, as said above
 +     * @param group               the modules that compiled together with it, itself included, in
 +     *                            the set's order, each by its name, or by its source if it has none
 +     * @param failedDependencies  the modules of the set whose failure kept it from compiling, in name
@@ -2993,10 +3167,10 @@ index 0000000000..5c42e1030c
 +}
 diff --git a/javatools/src/main/java/org/xvm/api/ModuleSetCompiler.java b/javatools/src/main/java/org/xvm/api/ModuleSetCompiler.java
 new file mode 100644
-index 0000000000..5b36d65c05
+index 0000000000..760efcecd4
 --- /dev/null
 +++ b/javatools/src/main/java/org/xvm/api/ModuleSetCompiler.java
-@@ -0,0 +1,1226 @@
+@@ -0,0 +1,1222 @@
 +package org.xvm.api;
 +
 +import java.io.ByteArrayInputStream;
@@ -3736,8 +3910,8 @@ index 0000000000..5b36d65c05
 +                    ? new Result(unit, outcome(unit, Status.SKIPPED, null, names, Set.of()), null, null)
 +                    : skipped(unit, names, skippedByHost, false)).toList();
 +        }
-+        if (plans.stream().allMatch(plan -> plan instanceof Plan.Reuse || plan instanceof Plan.ReuseFile)) {
-+            return reused(group, names, plans);
++        if (plans.stream().allMatch(plan -> plan instanceof Plan.ReuseFile)) {
++            return reused(group, names, plans.stream().map(Plan.ReuseFile.class::cast).toList());
 +        }
 +
 +        // the group's sources load now, and are dropped once its outcomes are heard
@@ -3767,24 +3941,20 @@ index 0000000000..5b36d65c05
 +    }
 +
 +    /**
-+     * Take the earlier modules that the host's plans give for a group, all or none: each must have
-+     * its module's name, and with a version in the options it is a copy, stamped with it, as the
-+     * command line stamps a module that is up to date. Otherwise the module whose earlier module
-+     * cannot be taken fails, and the rest of the group is skipped for it.
++     * Take the earlier modules that the host's plans give for a group, all or none: each is read
++     * from the bytes that the host gave, must have its module's name, and with a version in the
++     * options is stamped with it, as the command line stamps a module that is up to date.
++     * Otherwise the module whose earlier module cannot be taken fails, and the rest of the group is
++     * skipped for it.
 +     */
-+    private List<Result> reused(List<Unit> group, List<String> names, List<Plan> plans) {
++    private List<Result> reused(List<Unit> group, List<String> names, List<Plan.ReuseFile> plans) {
 +        var version = set.options().version();
 +        var modules = new ArrayList<ModuleStructure>();
 +        for (int at = 0; at < group.size(); ++at) {
 +            var unit = group.get(at);
 +            ModuleStructure module;
 +            try {
-+                module = switch (plans.get(at)) {
-+                    case Plan.Reuse(var given) when version.isEmpty() -> given;
-+                    case Plan.Reuse(var given) -> files.read(files.write(given.getFileStructure()));
-+                    case Plan.ReuseFile file -> files.read(file.bytes());
-+                    default -> throw new IllegalStateException("Not a reuse: " + plans.get(at));
-+                };
++                module = files.read(plans.get(at).bytes());
 +                version.ifPresent(module::setVersion);
 +            } catch (IOException | RuntimeException | AssertionError e) {
 +                unit.errs().error(ERR_INTERNAL, NOWHERE, e, "Reading the module that the host gave to reuse for "
@@ -5007,15 +5177,15 @@ index f8c182a225..80ee60e294 100644
 
 ## Appendix D: the test diff
 
-`git diff 670e4e8e14 c24201f8df -- javatools/src/test lang/lsp-server/src/test`
+`git diff 670e4e8e14 efba6e61bc -- javatools/src/test lang/lsp-server/src/test`
 
 `````diff
 diff --git a/javatools/src/test/java/org/xvm/api/EmbeddingInstancesTest.java b/javatools/src/test/java/org/xvm/api/EmbeddingInstancesTest.java
 new file mode 100644
-index 0000000000..bf1c05b3ef
+index 0000000000..5b08dab797
 --- /dev/null
 +++ b/javatools/src/test/java/org/xvm/api/EmbeddingInstancesTest.java
-@@ -0,0 +1,438 @@
+@@ -0,0 +1,506 @@
 +package org.xvm.api;
 +
 +import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -5032,6 +5202,8 @@ index 0000000000..bf1c05b3ef
 +import java.io.UncheckedIOException;
 +import java.io.Writer;
 +
++import java.lang.management.ManagementFactory;
++
 +import java.net.URISyntaxException;
 +
 +import java.nio.file.Files;
@@ -5046,6 +5218,7 @@ index 0000000000..bf1c05b3ef
 +import java.util.concurrent.Executors;
 +import java.util.concurrent.Future;
 +import java.util.concurrent.atomic.AtomicBoolean;
++import java.util.concurrent.atomic.AtomicReference;
 +
 +import java.util.stream.Stream;
 +
@@ -5350,6 +5523,60 @@ index 0000000000..bf1c05b3ef
 +        }
 +    }
 +
++    @Test
++    void instancesOverOneRepositoryObjectCompileOneAtATimeAlsoOnceOneOfThemIsClosed() throws Exception {
++        var repo = new DirRepository(modules(), true);
++        // the second is configured after it is made, as the default instance is
++        try (var first = new EmbeddingSupport(repo); var second = new EmbeddingSupport().configure(repo, null)) {
++            assertWaitsForTheHeldCompile(first, second);
++            first.close();
++            try (var third = new EmbeddingSupport(repo)) {
++                assertWaitsForTheHeldCompile(second, third);
++            }
++        }
++    }
++
++    /**
++     * Hold a compile of the first instance in its plan, and check that a compile of the second
++     * waits on a lock that the held compile holds, without planning anything, until the held one
++     * returns, and then compiles.
++     */
++    private void assertWaitsForTheHeldCompile(EmbeddingSupport first, EmbeddingSupport second) throws Exception {
++        var held     = new CountDownLatch(1);
++        var release  = new CountDownLatch(1);
++        var holder   = new AtomicReference<Thread>();
++        var waiter   = new AtomicReference<Thread>();
++        var planned  = new AtomicBoolean();
++        var heldSet  = set("Held");
++        var otherSet = set("Other");
++        try (var threads = Executors.newFixedThreadPool(2)) {
++            try {
++                var firstBuild = threads.submit(() -> first.compileModuleSet(heldSet, planning(() -> {
++                    holder.set(Thread.currentThread());
++                    held.countDown();
++                    Await.await(release, "the release of the held compile");
++                })));
++                assertTrue(Await.await(held, "the held compile"));
++
++                var secondBuild = threads.submit(() -> {
++                    waiter.set(Thread.currentThread());
++                    return second.compileModuleSet(otherSet, planning(() -> planned.set(true)));
++                });
++                Await.until(() -> planned.get() || secondBuild.isDone() || waitsOn(waiter.get(), holder.get()),
++                        "the second compile's wait");
++                assertFalse(planned.get() || secondBuild.isDone(), "the second compile ran while the first was in progress");
++
++                release.countDown();
++                assertTrue(Await.get(firstBuild, "the held compile").succeeded());
++                assertTrue(Await.get(secondBuild, "the second compile").succeeded());
++                assertTrue(planned.get());
++            } finally {
++                // a failed check must not leave the first compile held, which the pool's close waits for
++                release.countDown();
++            }
++        }
++    }
++
 +    /**
 +     * @return a thread that runs the action, which an instance that the test closed may refuse
 +     */
@@ -5370,6 +5597,17 @@ index 0000000000..bf1c05b3ef
 +     */
 +    private static boolean waits(Thread thread) {
 +        return thread.getState() == Thread.State.WAITING;
++    }
++
++    /**
++     * @return true if the thread, once there is one, waits on a lock that the holder holds
++     */
++    private static boolean waitsOn(Thread thread, Thread holder) {
++        if (thread == null) {
++            return false;
++        }
++        var info = ManagementFactory.getThreadMXBean().getThreadInfo(thread.threadId());
++        return info != null && info.getLockOwnerId() == holder.threadId();
 +    }
 +
 +    /**
@@ -5456,10 +5694,10 @@ index 0000000000..bf1c05b3ef
 +}
 diff --git a/javatools/src/test/java/org/xvm/api/ModuleSetTest.java b/javatools/src/test/java/org/xvm/api/ModuleSetTest.java
 new file mode 100644
-index 0000000000..b713be1c8b
+index 0000000000..79d3c19f40
 --- /dev/null
 +++ b/javatools/src/test/java/org/xvm/api/ModuleSetTest.java
-@@ -0,0 +1,952 @@
+@@ -0,0 +1,965 @@
 +package org.xvm.api;
 +
 +import static org.junit.jupiter.api.Assertions.assertAll;
@@ -5484,6 +5722,7 @@ index 0000000000..b713be1c8b
 +import java.time.Instant;
 +
 +import java.util.ArrayList;
++import java.util.Arrays;
 +import java.util.HashMap;
 +import java.util.LinkedHashMap;
 +import java.util.List;
@@ -5987,8 +6226,7 @@ index 0000000000..b713be1c8b
 +
 +    @Test
 +    void theHostsPlanReusesOrSkipsAModuleBeforeItsGroupCompiles() throws IOException {
-+        var first = support.compileModuleSet(new ModuleSet(List.of(member("Library", LIBRARY, new HashMap<>()))));
-+        var earlier = first.outcome("Library").orElseThrow().module();
++        var earlier = compiledBytes("Library", LIBRARY);
 +
 +        var heard  = new ArrayList<String>();
 +        var errs   = new HashMap<String, ErrorList>();
@@ -5997,7 +6235,7 @@ index 0000000000..b713be1c8b
 +                listener(Map.of("Library", Plan.reuse(earlier)), heard));
 +        assertTrue(reused.succeeded(), errs::toString);
 +        assertEquals(Status.REUSED, reused.outcome("Library").orElseThrow().status());
-+        assertEquals(earlier, reused.outcome("Library").orElseThrow().module());
++        assertEquals("Library", reused.outcome("Library").orElseThrow().module().getName());
 +        assertEquals(Status.COMPILED, reused.outcome("Importer").orElseThrow().status());
 +        // the plan of each module before its group, and its outcome after, with no compilation for one reused
 +        assertEquals(List.of("plan Library", "finished Library REUSED without", "plan Importer",
@@ -6015,8 +6253,7 @@ index 0000000000..b713be1c8b
 +
 +    @Test
 +    void aReusedModuleOfAnotherNameFailsItsModule() throws IOException {
-+        var other = support.compileModuleSet(new ModuleSet(List.of(member("Other", "module Other {}\n", new HashMap<>()))))
-+                .outcomes().getFirst().module();
++        var other = compiledBytes("Other", "module Other {}\n");
 +        var errs  = new HashMap<String, ErrorList>();
 +        var build = support.compileModuleSet(new ModuleSet(List.of(
 +                member("Importer", IMPORTER, errs), member("Library", LIBRARY, errs))),
@@ -6094,10 +6331,17 @@ index 0000000000..b713be1c8b
 +    }
 +
 +    @Test
++    void aPlanGivesAModuleToReuseOnlyAsTheBytesOfItsFile() {
++        // the copies that a compile makes of a module object of the host's would share objects with it that are
++        // not safe for concurrent use
++        assertEquals(Set.of(Plan.Compile.class, Plan.Skip.class, Plan.ReuseFile.class), Set.of(Plan.class.getPermittedSubclasses()));
++        assertTrue(Arrays.stream(Plan.class.getDeclaredMethods())
++                .noneMatch(method -> List.of(method.getParameterTypes()).contains(ModuleStructure.class)));
++    }
++
++    @Test
 +    void aModuleReusedFromTheBytesOfItsFileIsReadAfreshForEachCall() throws IOException {
-+        var bytes = Files.readAllBytes(support.compileModuleSet(new ModuleSet(List.of(member("Library", LIBRARY, new HashMap<>()))))
-+                .write(work.resolve("earlier").toFile()).getFirst().toPath());
-+        var plans = Map.of("Library", Plan.reuse(bytes));
++        var plans = Map.of("Library", Plan.reuse(compiledBytes("Library", LIBRARY)));
 +        var once  = support.compileModuleSet(new ModuleSet(List.of(member("Library", LIBRARY, new HashMap<>()))),
 +                listener(plans, new ArrayList<>())).outcome("Library").orElseThrow();
 +        var again = support.compileModuleSet(new ModuleSet(List.of(member("Library", LIBRARY, new HashMap<>()))),
@@ -6111,9 +6355,8 @@ index 0000000000..b713be1c8b
 +
 +    @Test
 +    void aReusedModuleIsStampedWithTheVersionAsACopy() throws IOException {
-+        var earlier = support.compileModuleSet(new ModuleSet(List.of(member("Library", LIBRARY, new HashMap<>()))))
-+                .outcomes().getFirst().module();
-+        var before  = earlier.getVersion();
++        var earlier = compiledBytes("Library", LIBRARY);
++        var given   = earlier.clone();
 +        var version = new Version("4.5.6");
 +        var build   = support.compileModuleSet(new ModuleSet(List.of(member("Library", LIBRARY, new HashMap<>())), null,
 +                ModuleSet.Options.DEFAULT.withVersion(version)), listener(Map.of("Library", Plan.reuse(earlier)), new ArrayList<>()));
@@ -6121,7 +6364,7 @@ index 0000000000..b713be1c8b
 +        var reused = build.outcome("Library").orElseThrow();
 +        assertEquals(Status.REUSED, reused.status());
 +        assertEquals(version, reused.module().getVersion());
-+        assertEquals(before, earlier.getVersion());
++        assertArrayEquals(given, earlier);
 +        assertEquals(version, new FileStructure(build.write(work.resolve("stamped").toFile()).getFirst()).getModule().getVersion());
 +    }
 +
@@ -6160,8 +6403,7 @@ index 0000000000..b713be1c8b
 +        assertTrue(support.compileModuleSet(set).succeeded());
 +        assertEquals(Map.of("Importer", 2, "Library", 2), counts(asked));
 +        // a module that its group's turn reuses is not asked again
-+        var earlier = support.compileModuleSet(new ModuleSet(List.of(member("Library", LIBRARY, new HashMap<>()))))
-+                .outcomes().getFirst().module();
++        var earlier = compiledBytes("Library", LIBRARY);
 +        assertTrue(support.compileModuleSet(set, listener(Map.of("Library", Plan.reuse(earlier)), new ArrayList<>())).succeeded());
 +        assertEquals(Map.of("Importer", 4, "Library", 3), counts(asked));
 +    }
@@ -6368,6 +6610,15 @@ index 0000000000..b713be1c8b
 +    private Member seeing(String name, String source, ErrorListener errs, ModuleSet.Visibility visible) throws IOException {
 +        var file = write(name, source);
 +        return new Member(() -> new ModuleInfo(file, false), errs, visible);
++    }
++
++    /**
++     * @return the bytes of the file that the module compiles to, as a host keeps them to reuse it
++     */
++    private byte[] compiledBytes(String name, String source) throws IOException {
++        var build = support.compileModuleSet(new ModuleSet(List.of(member(name, source, new HashMap<>()))));
++        assertTrue(build.succeeded(), name);
++        return Files.readAllBytes(build.write(work.resolve("earlier").resolve(name).toFile()).getFirst().toPath());
 +    }
 +
 +    private File write(String name, String source) throws IOException {
