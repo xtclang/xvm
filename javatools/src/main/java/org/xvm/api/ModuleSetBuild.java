@@ -2,50 +2,120 @@ package org.xvm.api;
 
 import static java.util.Objects.requireNonNull;
 
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
 
 import java.nio.file.Files;
+import java.nio.file.Path;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 
 import org.jetbrains.annotations.Nullable;
 
+import org.xvm.asm.FileStructure;
 import org.xvm.asm.ModuleStructure;
 
 /**
  * What {@link EmbeddingSupport#compileModuleSet} made of a {@link ModuleSet}: the outcome of each of
- * its modules, in build order, and the modules that compiled, which it can write as the command
- * line does.
+ * its modules, in build order, with the file of each module that compiled or was reused, which it
+ * can write as the command line does.
  *
- * <p>The outcomes' modules are the call's own, and nothing of the call uses them once it has
- * returned. If a host later uses one of them while another compile runs, by compiling against it,
- * through an input repository or by reading it, or by running it, the module is a source that both
- * share, as compiles share the core repository's modules; {@link Outcome} says why that is unsafe.
- * Such use must be serialized with the instance's compiles; or else the host reads a module of its
- * own, for each use, from the bytes that {@link #write} writes. {@link #write} writes a reused
- * module from the module itself, which renumbers its constants, so it is such a use too.
+ * <p>An outcome holds its module's file, the bytes that the command line would write, and no
+ * module: once the call has returned it holds no module of its own, and nothing that the host gets
+ * of it is shared with a compile. A host that wants a module reads one of its own from the file,
+ * with {@link ModuleFile#read()}, for each use; {@link #write} writes only the bytes.
  */
 public final class ModuleSetBuild {
-    private final List<Outcome>       outcomes;
-    private final Map<String, byte[]> compiled;
-    private final boolean             qualifiedNames;
+    private final List<Outcome> outcomes;
 
     /**
-     * @param outcomes        each module's outcome, in build order
-     * @param compiled        the bytes of each module that compiled, by name
-     * @param qualifiedNames  true to name written files after the modules' qualified names
+     * @param outcomes  each module's outcome, in build order
      */
-    ModuleSetBuild(List<Outcome> outcomes, Map<String, byte[]> compiled, boolean qualifiedNames) {
-        this.outcomes       = List.copyOf(outcomes);
-        this.compiled       = Map.copyOf(compiled);
-        this.qualifiedNames = qualifiedNames;
+    ModuleSetBuild(List<Outcome> outcomes) {
+        this.outcomes = List.copyOf(outcomes);
+    }
+
+    /**
+     * The file that a module compiled to, or that the host gave to reuse, as the bytes that the
+     * command line would write: the module that the later groups of the call linked against,
+     * stamped as the options say. It holds bytes and no module, so it shares nothing with a
+     * compile, and each {@link #read()} reads a module of the caller's own.
+     *
+     * @param bytes  the bytes of the module's file, which the record copies
+     */
+    public record ModuleFile(byte[] bytes) {
+        public ModuleFile {
+            bytes = requireNonNull(bytes, "bytes").clone();
+        }
+
+        /**
+         * @return a copy of the bytes of the module's file
+         */
+        @Override
+        public byte[] bytes() {
+            return bytes.clone();
+        }
+
+        /**
+         * Write the bytes into a file, which is created or replaced.
+         *
+         * @param file  the file to write
+         *
+         * @throws IOException if the file cannot be written
+         */
+        public void writeTo(Path file) throws IOException {
+            Files.write(file, bytes);
+        }
+
+        /**
+         * Read a module from the bytes: a new one each time, which is the caller's own and shares
+         * nothing with the call or with another read.
+         *
+         * @return the module
+         *
+         * @throws IOException if the bytes cannot be read as a module's file
+         */
+        public ModuleStructure read() throws IOException {
+            return new FileStructure(new ByteArrayInputStream(bytes)).getModule();
+        }
+
+        @Override
+        public boolean equals(Object obj) {
+            return obj instanceof ModuleFile that && Arrays.equals(bytes, that.bytes);
+        }
+
+        @Override
+        public int hashCode() {
+            return Arrays.hashCode(bytes);
+        }
+
+        @Override
+        public String toString() {
+            return "ModuleFile[" + bytes.length + " bytes]";
+        }
+    }
+
+    /**
+     * How {@link #write} names the modules' files, as the command line does.
+     */
+    public enum Naming {
+        /**
+         * After the module's source file, such as {@code runnerClient.xtc} for
+         * {@code runner_client.xtclang.org}: the command line's default.
+         */
+        SOURCE_FILE,
+        /**
+         * After the module's qualified name, such as {@code runner_client.xtclang.org.xtc}, as
+         * {@code --qualify} does.
+         */
+        QUALIFIED
     }
 
     /**
@@ -53,7 +123,7 @@ public final class ModuleSetBuild {
      */
     public enum Status {
         /**
-         * It compiled, and its module is in its outcome.
+         * It compiled, and its file is in its outcome.
          */
         COMPILED,
         /**
@@ -77,7 +147,7 @@ public final class ModuleSetBuild {
         CANCELLED;
 
         /**
-         * @return true if a module came out of it
+         * @return true if a module came out of it, whose file its outcome holds
          */
         public boolean hasModule() {
             return this == COMPILED || this == REUSED;
@@ -87,14 +157,12 @@ public final class ModuleSetBuild {
     /**
      * The outcome of one module of the set.
      *
-     * <p>Its module is the call's own. If a host later uses it while another compile runs, by
-     * compiling against it, through an input repository or by reading it, or by running it, the
-     * module is a source that both share, as compiles share the core repository's modules: the
-     * copies that a compile makes of a module that it links against share a few objects with it
-     * that are not safe for concurrent use, and a run writes the module it is given, which
-     * renumbers its constants. Such use must be serialized with the compiles of the instance that
-     * made it; or else the host reads a module of its own, for each use, from the bytes that
-     * {@link ModuleSetBuild#write} writes.
+     * <p>A module that compiled or was reused has its file, the bytes that the command line would
+     * write for it, and not a module: a module that the call read back is shared, by the copies
+     * that a compile makes of a module it links against, with every compile that links against
+     * it, through objects that are not safe for concurrent use, and a run writes the module it is
+     * given, which renumbers its constants. So a host that compiles against the module, or runs
+     * it, reads a module of its own with {@link ModuleFile#read()}, for each use.
      *
      * @param sourceModule        the module as the set holds it
      * @param name                the module's name, as it compiled or as its source declares it
@@ -104,27 +172,25 @@ public final class ModuleSetBuild {
      * @param sourceFile          the name of the module's source file, after which
      *                            {@link #fileName} names its file; null when it has none
      * @param status              how it ended
-     * @param module              the module, read back from what it compiled to and stamped as the
-     *                            options say, or when reused, read from the bytes that the host
-     *                            gave and stamped with the options' version, if any; null when it
-     *                            has none. It is the call's own: a host that compiles against it
-     *                            or runs it later serializes that with the instance's compiles, or
-     *                            reads a module of its own from the bytes, as said above
+     * @param file                the module's file: the bytes it compiled to, stamped as the options
+     *                            say, or when reused, the bytes that the host gave, or with a
+     *                            version in the options, those stamped with it; null when it has
+     *                            none
      * @param group               the modules that compiled together with it, itself included, in
      *                            the set's order, each by its name, or by its source if it has none
      * @param failedDependencies  the modules of the set whose failure kept it from compiling, in name
      *                            order
      */
     public record Outcome(ModuleSet.SourceModule sourceModule, @Nullable String name, String source, @Nullable String sourceFile,
-                          Status status, @Nullable ModuleStructure module, List<String> group,
+                          Status status, @Nullable ModuleFile file, List<String> group,
                           Set<String> failedDependencies) {
         public Outcome {
             requireNonNull(sourceModule, "sourceModule");
             requireNonNull(source, "source");
             requireNonNull(status, "status");
-            if (status.hasModule() != (module != null)) {
+            if (status.hasModule() != (file != null)) {
                 throw new IllegalArgumentException("A " + status + " outcome "
-                        + (module == null ? "needs" : "has no") + " module: " + source);
+                        + (file == null ? "needs" : "has no") + " file: " + source);
             }
             if (status.hasModule() && name == null) {
                 throw new IllegalArgumentException("A " + status + " outcome needs a name: " + source);
@@ -136,16 +202,16 @@ public final class ModuleSetBuild {
         /**
          * The name of the module's file, as the command line names it: after its source file,
          * such as {@code runnerClient.xtc} for {@code runner_client.xtclang.org}, or with
-         * {@code qualified}, after the module's qualified name; a module whose sources are not in a
-         * file takes the part of its name before the first dot, and one without a name its
-         * source's.
+         * {@link Naming#QUALIFIED}, after the module's qualified name; a module whose sources are
+         * not in a file takes the part of its name before the first dot, and one without a name
+         * its source's.
          *
-         * @param qualified  true for the qualified name, as {@code --qualify}
+         * @param naming  how to name it
          *
          * @return the file name
          */
-        public String fileName(boolean qualified) {
-            if (qualified && name != null) {
+        public String fileName(Naming naming) {
+            if (naming == Naming.QUALIFIED && name != null) {
                 return name + ".xtc";
             }
             if (sourceFile != null && sourceFile.endsWith(".x")) {
@@ -182,31 +248,28 @@ public final class ModuleSetBuild {
     }
 
     /**
-     * Write each module that compiled or was reused into a directory, named as
-     * {@link Outcome#fileName} says for the set's options. A module that did not compile writes
-     * nothing, and the file of its name that the directory holds from before, if any, is deleted,
-     * so that no earlier module is taken for it.
+     * Write the file of each module that compiled or was reused into a directory, named as
+     * {@link Outcome#fileName} says: exactly the bytes of its outcome's {@link ModuleFile}, so no
+     * module is written again. A module that has no file writes nothing, and the file of its name
+     * that the directory holds from before, if any, is deleted, so that no earlier module is taken
+     * for it.
      *
-     * @param directory  the directory, which is created if it does not exist
+     * @param dir     the directory, which is created if it does not exist
+     * @param naming  how to name the files
      *
      * @return the files written, in build order
      *
      * @throws IOException if a file cannot be written or deleted
      */
-    public List<File> write(File directory) throws IOException {
-        Files.createDirectories(directory.toPath());
+    public List<File> write(File dir, Naming naming) throws IOException {
+        Files.createDirectories(dir.toPath());
         var written = new ArrayList<File>();
         for (var outcome : outcomes) {
-            var file = new File(directory, outcome.fileName(qualifiedNames));
-            if (!outcome.status().hasModule()) {
+            var file = new File(dir, outcome.fileName(naming));
+            if (outcome.file() == null) {
                 Files.deleteIfExists(file.toPath());
             } else {
-                var bytes = compiled.get(outcome.name());
-                if (bytes == null) {
-                    outcome.module().getFileStructure().writeTo(file);
-                } else {
-                    Files.write(file.toPath(), bytes);
-                }
+                outcome.file().writeTo(file.toPath());
                 written.add(file);
             }
         }

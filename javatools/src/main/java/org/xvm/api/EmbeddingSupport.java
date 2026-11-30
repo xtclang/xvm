@@ -1330,7 +1330,8 @@ public class EmbeddingSupport
      * writes nothing when any module fails, the other groups go on: those that import a failed
      * module are skipped, and the others compile. Each module that compiles is stamped as the
      * options say and read back from the bytes it compiled to, which is the module that later
-     * groups link against and that the outcome holds.
+     * groups link against, kept only while a later group imports it; the outcome holds the bytes,
+     * as its file.
      *
      * <p>A module's diagnostics go to its own listener; a module that does not compile has heard
      * why, including one that is skipped for a module it needs, except one that the host's plan

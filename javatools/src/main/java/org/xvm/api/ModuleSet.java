@@ -218,19 +218,15 @@ public record ModuleSet(List<SourceModule> modules, @Nullable ModuleRepository i
     /**
      * What the command-line compiler's options say for every module of a set.
      *
-     * @param version         the version to stamp on each compiled module, as {@code --set-version}
-     * @param timestamp       the time to stamp on each compiled module, as {@code --timestamp}
-     * @param warnings        what warnings do, as {@code --nowarn} and {@code --strict} say
-     * @param qualifiedNames  true to name the files that {@link ModuleSetBuild#write} writes after
-     *                        the modules' qualified names, as {@code --qualify}
+     * @param version    the version to stamp on each compiled module, as {@code --set-version}
+     * @param timestamp  the time to stamp on each compiled module, as {@code --timestamp}
+     * @param warnings   what warnings do, as {@code --nowarn} and {@code --strict} say
      */
-    public record Options(Optional<Version> version, Optional<Instant> timestamp, Warnings warnings,
-                          boolean qualifiedNames) {
+    public record Options(Optional<Version> version, Optional<Instant> timestamp, Warnings warnings) {
         /**
-         * The command line's defaults: no stamps, warnings reported, simple file names.
+         * The command line's defaults: no stamps, warnings reported.
          */
-        public static final Options DEFAULT =
-                new Options(Optional.empty(), Optional.empty(), Warnings.REPORT, false);
+        public static final Options DEFAULT = new Options(Optional.empty(), Optional.empty(), Warnings.REPORT);
 
         public Options {
             requireNonNull(version, "version");
@@ -244,7 +240,7 @@ public record ModuleSet(List<SourceModule> modules, @Nullable ModuleRepository i
          * @return these options, with that version
          */
         public Options withVersion(Version version) {
-            return new Options(Optional.of(version), timestamp, warnings, qualifiedNames);
+            return new Options(Optional.of(version), timestamp, warnings);
         }
 
         /**
@@ -253,7 +249,7 @@ public record ModuleSet(List<SourceModule> modules, @Nullable ModuleRepository i
          * @return these options, with that time
          */
         public Options withTimestamp(Instant timestamp) {
-            return new Options(version, Optional.of(timestamp), warnings, qualifiedNames);
+            return new Options(version, Optional.of(timestamp), warnings);
         }
 
         /**
@@ -262,16 +258,7 @@ public record ModuleSet(List<SourceModule> modules, @Nullable ModuleRepository i
          * @return these options, with that
          */
         public Options withWarnings(Warnings warnings) {
-            return new Options(version, timestamp, warnings, qualifiedNames);
-        }
-
-        /**
-         * @param qualifiedNames  true to name written files after the modules' qualified names
-         *
-         * @return these options, with that
-         */
-        public Options withQualifiedNames(boolean qualifiedNames) {
-            return new Options(version, timestamp, warnings, qualifiedNames);
+            return new Options(version, timestamp, warnings);
         }
     }
 
@@ -318,10 +305,12 @@ public record ModuleSet(List<SourceModule> modules, @Nullable ModuleRepository i
         /**
          * Use a module that the host compiled earlier from the same inputs, given by the bytes of its
          * file, instead of compiling it. The call reads a module of its own from them each time,
-         * which the modules that import it compile against and its outcome holds, so no module of
-         * the host's is linked against or stamped. It must have the module's name, or the module
-         * fails. With a version in the options, the call stamps its module with it, as the command
-         * line stamps a module that is up to date.
+         * which the modules that import it compile against, so no module of the host's is linked
+         * against or stamped. It must have the module's name, or the module fails. With a version in
+         * the options, the call stamps its module with it, as the command line stamps a module that
+         * is up to date, and writes it and reads it back, as a compiled module. The outcome's file
+         * holds the bytes of the module that the later groups link against: these bytes, or the
+         * stamped ones.
          *
          * @param bytes  the bytes of the module's file, which the call copies
          *
@@ -438,10 +427,9 @@ public record ModuleSet(List<SourceModule> modules, @Nullable ModuleRepository i
         /**
          * Hear a module's outcome, as soon as its group is done. Once this returns, the call holds
          * nothing of the module's sources or of its compilation, the ModuleInfo it was given
-         * included: only the module it compiled to, read back, which the groups after it link
-         * against, and its bytes, for {@link ModuleSetBuild#write}. What the host keeps, such as
-         * the compilation, with its source trees and the structures they link to, is the host's to
-         * keep.
+         * included: only its file, in its outcome, and the module it compiled to, read back, as
+         * long as a group after it imports it. What the host keeps, such as the compilation, with
+         * its source trees and the structures they link to, is the host's to keep.
          *
          * @param done  the module's outcome, its compilation, and the listener its compile used
          */

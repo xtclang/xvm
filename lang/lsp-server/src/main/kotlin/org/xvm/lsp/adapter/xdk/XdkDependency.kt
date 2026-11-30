@@ -194,13 +194,18 @@ class XdkDependency
                 return XdkDependency(file.module.name, owned, emptyMap())
             }
 
+            /**
+             * The artifact of a successful [compilation]: the bytes that an embedded build wrote its module to, its [emitted]
+             * file, or else its module, written now.
+             */
             internal fun capture(
                 compilation: EmbeddingSupport.Compilation,
                 locations: Map<IdentityConstant, SemanticModel.SourceLocation>,
                 parameters: Map<IdentityConstant, Map<String, SemanticModel.Range>>,
+                emitted: ByteArray? = null,
             ): XdkDependency {
                 val artifact =
-                    ByteArrayOutputStream()
+                    emitted ?: ByteArrayOutputStream()
                         .also {
                             ExecutionTrace.api("FileStructure.writeTo") {
                                 compilation.file().writeTo(it)

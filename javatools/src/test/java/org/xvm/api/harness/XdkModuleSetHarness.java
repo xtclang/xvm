@@ -125,7 +125,7 @@ public final class XdkModuleSetHarness {
                 }
             }
 
-            var written = last.write(out);
+            var written = last.write(out, ModuleSetBuild.Naming.SOURCE_FILE);
             System.out.printf("wrote %d modules to %s%n", written.size(), out);
             compare(last, libraries, out);
         }

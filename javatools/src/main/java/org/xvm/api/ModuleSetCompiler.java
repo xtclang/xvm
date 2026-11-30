@@ -11,6 +11,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -27,6 +28,7 @@ import org.jetbrains.annotations.Nullable;
 import org.xvm.api.EmbeddingSupport.Compilation;
 import org.xvm.api.ModuleSet.Plan;
 import org.xvm.api.ModuleSet.SourceModule;
+import org.xvm.api.ModuleSetBuild.ModuleFile;
 import org.xvm.api.ModuleSetBuild.Outcome;
 import org.xvm.api.ModuleSetBuild.Status;
 
@@ -91,11 +93,11 @@ import static org.xvm.asm.ErrorListener.NOWHERE;
  * would be, so that the groups after it link against the same module that its file would hold.
  * Only the compiling group's sources are held at a time, and those of the modules that did not
  * load, for their outcomes' compilations. Once the host has heard a group's outcomes, the call
- * holds nothing of the group's modules: not
- * the ModuleInfo that each source module's supplier answered, nor its source trees, compilers or
- * structures, which link to the group's copies of its dependencies, ecstasy among them; only the
- * modules read back, for the later groups, and their bytes, for {@link ModuleSetBuild#write}. One
- * instance compiles one set once, on the calling thread.
+ * holds nothing of the group's modules: not the ModuleInfo that each source module's supplier
+ * answered, nor its source trees, compilers or structures, which link to the group's copies of its
+ * dependencies, ecstasy among them; only each module's file, in its outcome, and the module read
+ * back, as long as a later group imports it. One instance compiles one set once, on the calling
+ * thread.
  */
 final class ModuleSetCompiler {
     private final ModuleRepository  core;
@@ -117,9 +119,10 @@ final class ModuleSetCompiler {
     private final Set<String> setNames = new HashSet<>();
 
     /**
-     * The modules that compiled or were reused, read back, which the later groups link against.
+     * The modules that compiled or were reused, read back, which the later groups link against, by
+     * name: each only until the last group that needs it is done.
      */
-    private final BuildRepository outputs = new BuildRepository();
+    private final Map<String, ModuleStructure> outputs = new LinkedHashMap<>();
 
     /**
      * For each module, by known name, that did not compile, the modules where its failure began:
@@ -225,12 +228,13 @@ final class ModuleSetCompiler {
     ModuleSetBuild compile() {
         // the groups to come, each taken off as its turn comes, so that nothing of the call holds
         // a group's modules, their sources, compilers and structures, after its outcomes are
-        // heard, but the modules it compiled to, which the later groups link against
-        var pending  = new ArrayDeque<>(orderedGroups());
+        // heard, but the modules it compiled to, while a later group links against them
+        var groups   = orderedGroups();
+        var lastUse  = lastUses(groups);
+        var pending  = new ArrayDeque<>(groups);
         var outcomes = new ArrayList<Outcome>();
         var statuses = new HashMap<String, Status>();
-        var compiled = new HashMap<String, byte[]>();
-        while (!pending.isEmpty()) {
+        for (int turn = 0; !pending.isEmpty(); ++turn) {
             var group = pending.removeFirst();
             var done  = compileGroup(group, statuses);
             done.forEach(result -> {
@@ -248,10 +252,10 @@ final class ModuleSetCompiler {
                                 : causesOf(outcome.failedDependencies()));
                     }
                 }
-                if (result.bytes() != null) {
-                    compiled.put(outcome.name(), result.bytes());
-                }
             });
+            // a module read back is kept only for the groups to come that need it
+            int at = turn;
+            outputs.keySet().removeIf(name -> lastUse.getOrDefault(name, -1) <= at);
             // the host hears each module only once the whole group is done, so that what it hears
             // of a module never changes after it heard it
             done.forEach(result -> planner.finished(
@@ -260,7 +264,41 @@ final class ModuleSetCompiler {
             group.forEach(unit -> unit.diagnostics().end());
             throwWhatListenersThrew(group);
         }
-        return new ModuleSetBuild(outcomes, compiled, set.options().qualifiedNames());
+        return new ModuleSetBuild(outcomes);
+    }
+
+    /**
+     * @return for each module that a group needs, by name, the position of the last group that
+     *         needs it: a group links the modules its modules need, and those that they need in
+     *         turn, and the system modules are needed by every group
+     */
+    private static Map<String, Integer> lastUses(List<List<Unit>> groups) {
+        var needed = new HashMap<String, List<String>>();
+        groups.forEach(group -> group.stream()
+                .filter(unit -> unit.known() != null)
+                .forEach(unit -> needed.put(unit.known(), needs(unit))));
+        var lastUse = new HashMap<String, Integer>();
+        for (int at = 0; at < groups.size(); ++at) {
+            var reached = new HashSet<String>();
+            var pending = new ArrayDeque<String>();
+            groups.get(at).forEach(unit -> pending.addAll(needs(unit)));
+            while (!pending.isEmpty()) {
+                var name = pending.removeFirst();
+                if (reached.add(name)) {
+                    pending.addAll(needed.getOrDefault(name, List.of()));
+                }
+            }
+            int turn = at;
+            reached.forEach(name -> lastUse.put(name, turn));
+        }
+        return lastUse;
+    }
+
+    /**
+     * @return the names of the modules read back that the call holds now for the groups to come
+     */
+    Set<String> outputNames() {
+        return Set.copyOf(outputs.keySet());
     }
 
     /**
@@ -668,9 +706,9 @@ final class ModuleSetCompiler {
     // ----- compiling -----------------------------------------------------------------------------
 
     /**
-     * A module's outcome, what its attempt produced for the host, and the bytes it compiled to.
+     * A module's outcome, and what its attempt produced for the host.
      */
-    private record Result(Unit unit, Outcome outcome, @Nullable Compilation compilation, @Nullable byte[] bytes) {}
+    private record Result(Unit unit, Outcome outcome, @Nullable Compilation compilation) {}
 
     /**
      * Decide and do what a group needs, in the order of the cases: a module that did not load
@@ -686,7 +724,7 @@ final class ModuleSetCompiler {
                     ? cancelled(unit, names, null)
                     : unit.loaded()
                             ? skipped(unit, names, notLoaded(group), onlyCancelled)
-                            : new Result(unit, outcome(unit, Status.FAILED, null, names, Set.of()), unit.compilation(null), null))
+                            : new Result(unit, outcome(unit, Status.FAILED, null, names, Set.of()), unit.compilation(null)))
                     .toList();
         }
 
@@ -703,7 +741,7 @@ final class ModuleSetCompiler {
                     return skipped(unit, names, blind, false);
                 }
                 unseen.forEach(name -> unit.errs().error(ERR_NOT_VISIBLE, NOWHERE, unit.name(), name));
-                return new Result(unit, outcome(unit, Status.FAILED, null, names, Set.of()), unit.compilation(null), null);
+                return new Result(unit, outcome(unit, Status.FAILED, null, names, Set.of()), unit.compilation(null));
             }).toList();
         }
 
@@ -737,7 +775,7 @@ final class ModuleSetCompiler {
                     .mapToObj(at -> group.get(at).name())
                     .collect(toCollection(TreeSet::new));
             return group.stream().map(unit -> skippedByHost.contains(unit.name())
-                    ? new Result(unit, outcome(unit, Status.SKIPPED, null, names, Set.of()), null, null)
+                    ? new Result(unit, outcome(unit, Status.SKIPPED, null, names, Set.of()), null)
                     : skipped(unit, names, skippedByHost, false)).toList();
         }
         if (plans.stream().allMatch(plan -> plan instanceof Plan.ReuseFile)) {
@@ -752,7 +790,7 @@ final class ModuleSetCompiler {
                     ? cancelled(unit, names, unit.loaded() ? null : unit.compilation(null))
                     : unit.loaded()
                             ? skipped(unit, names, unloaded, false)
-                            : new Result(unit, outcome(unit, Status.FAILED, null, names, Set.of()), unit.compilation(null), null))
+                            : new Result(unit, outcome(unit, Status.FAILED, null, names, Set.of()), unit.compilation(null)))
                     .toList();
         }
         return compiled(loaded, names);
@@ -771,36 +809,52 @@ final class ModuleSetCompiler {
     }
 
     /**
+     * A module that the host gave to reuse, as the later groups link against it, and the bytes of
+     * its file.
+     *
+     * @param module  the module read from the bytes
+     * @param bytes   its file's bytes
+     */
+    private record Taken(ModuleStructure module, byte[] bytes) {}
+
+    /**
      * Take the earlier modules that the host's plans give for a group, all or none: each is read
-     * from the bytes that the host gave, must have its module's name, and with a version in the
-     * options is stamped with it, as the command line stamps a module that is up to date.
-     * Otherwise the module whose earlier module cannot be taken fails, and the rest of the group is
-     * skipped for it.
+     * from the bytes that the host gave and must have its module's name. With a version in the
+     * options, it is stamped with it, as the command line stamps a module that is up to date, and
+     * then written and read back, as a compiled module is, so that its file holds the module that
+     * the later groups link against. Otherwise the module whose earlier module cannot be taken
+     * fails, and the rest of the group is skipped for it.
      */
     private List<Result> reused(List<Unit> group, List<String> names, List<Plan.ReuseFile> plans) {
         var version = set.options().version();
-        var modules = new ArrayList<ModuleStructure>();
+        var taken   = new ArrayList<Taken>();
         for (int at = 0; at < group.size(); ++at) {
-            var unit = group.get(at);
+            var    unit  = group.get(at);
+            var    bytes = plans.get(at).bytes();
+            String step  = "Reading the module that the host gave to reuse for " + unit.name();
             ModuleStructure module;
             try {
-                module = files.read(plans.get(at).bytes());
-                version.ifPresent(module::setVersion);
+                module = files.read(bytes);
+                if (version.isPresent()) {
+                    step = "Stamping the module that the host gave to reuse for " + unit.name();
+                    module.setVersion(version.get());
+                    bytes  = files.write(module.getFileStructure());
+                    module = files.read(bytes);
+                }
             } catch (IOException | RuntimeException | AssertionError e) {
-                unit.errs().error(ERR_INTERNAL, NOWHERE, e, "Reading the module that the host gave to reuse for "
-                        + unit.name() + " failed");
+                unit.errs().error(ERR_INTERNAL, NOWHERE, e, step + " failed");
                 return failedWith(group, names, unit);
             }
             if (!module.getName().equals(unit.name())) {
                 unit.errs().error(ERR_REUSED_NAME, NOWHERE, unit.name(), module.getName());
                 return failedWith(group, names, unit);
             }
-            modules.add(module);
+            taken.add(new Taken(module, bytes));
         }
-        modules.forEach(this::store);
+        taken.forEach(module -> store(module.module()));
         return IntStream.range(0, group.size())
-                .mapToObj(at -> new Result(group.get(at), outcome(group.get(at), Status.REUSED, modules.get(at), names, Set.of()),
-                        null, null))
+                .mapToObj(at -> new Result(group.get(at), outcome(group.get(at), Status.REUSED,
+                        new ModuleFile(taken.get(at).bytes()), names, Set.of()), null))
                 .toList();
     }
 
@@ -811,7 +865,7 @@ final class ModuleSetCompiler {
     private List<Result> failedWith(List<Unit> group, List<String> names, Unit failed) {
         var name = new TreeSet<>(Set.of(failed.name()));
         return group.stream().map(unit -> unit == failed
-                ? new Result(unit, outcome(unit, Status.FAILED, null, names, Set.of()), unit.compilation(null), null)
+                ? new Result(unit, outcome(unit, Status.FAILED, null, names, Set.of()), unit.compilation(null))
                 : skipped(unit, names, name, false)).toList();
     }
 
@@ -862,8 +916,8 @@ final class ModuleSetCompiler {
         }
         written.forEach(module -> store(module.read()));
         return written.stream()
-                .map(module -> new Result(module.unit(), outcome(module.unit(), Status.COMPILED, module.read(), names, Set.of()),
-                        module.unit().compilation(module.module()), module.bytes()))
+                .map(module -> new Result(module.unit(), outcome(module.unit(), Status.COMPILED, new ModuleFile(module.bytes()),
+                        names, Set.of()), module.unit().compilation(module.module())))
                 .toList();
     }
 
@@ -905,7 +959,7 @@ final class ModuleSetCompiler {
                 }
                 unit.errs().error(ERR_INTERNAL, NOWHERE, failure, "Compilation failed");
             }
-            return new Result(unit, outcome(unit, Status.FAILED, null, names, Set.of()), unit.compilation(null), null);
+            return new Result(unit, outcome(unit, Status.FAILED, null, names, Set.of()), unit.compilation(null));
         }).toList();
     }
 
@@ -915,7 +969,7 @@ final class ModuleSetCompiler {
      * @param compilation  what its attempt produced, if its group got as far as compiling
      */
     private static Result cancelled(Unit unit, List<String> names, @Nullable Compilation compilation) {
-        return new Result(unit, outcome(unit, Status.CANCELLED, null, names, Set.of()), compilation, null);
+        return new Result(unit, outcome(unit, Status.CANCELLED, null, names, Set.of()), compilation);
     }
 
     /**
@@ -940,7 +994,7 @@ final class ModuleSetCompiler {
             unit.errs().error(ERR_DEPENDENCY_FAILED, NOWHERE, unit.name(), String.join(", ", failed),
                     began.equals(failed) ? "" : " because " + String.join(", ", began) + " did not");
         }
-        return new Result(unit, outcome(unit, Status.SKIPPED, null, names, failed), null, null);
+        return new Result(unit, outcome(unit, Status.SKIPPED, null, names, failed), null);
     }
 
     /**
@@ -952,13 +1006,13 @@ final class ModuleSetCompiler {
                 .collect(toCollection(TreeSet::new));
     }
 
-    private static Outcome outcome(Unit unit, Status status, @Nullable ModuleStructure module,
+    private static Outcome outcome(Unit unit, Status status, @Nullable ModuleFile file,
                                    List<String> names, Set<String> failed) {
-        return new Outcome(unit.sourceModule(), unit.known(), unit.source(), unit.sourceFile(), status, module, names, failed);
+        return new Outcome(unit.sourceModule(), unit.known(), unit.source(), unit.sourceFile(), status, file, names, failed);
     }
 
     private void store(ModuleStructure module) {
-        outputs.storeModule(module);
+        outputs.put(module.getName(), module);
     }
 
     // ----- diagnostics ---------------------------------------------------------------------------
@@ -1118,16 +1172,18 @@ final class ModuleSetCompiler {
          */
         @Override
         protected ModuleRepository configureLibraryRepo(List<File> ignore) {
+            var linked = new BuildRepository();
+            outputs.values().forEach(linked::storeModule);
             // the group links only the modules that its modules may see
             var visible = group.stream().map(unit -> unit.sourceModule().visible()).toList();
             if (visible.stream().anyMatch(ModuleSet.Visibility.All.class::isInstance)) {
-                return new LinkedRepository(true, new BuildRepository(), outputs, set.input(), core);
+                return new LinkedRepository(true, new BuildRepository(), linked, set.input(), core);
             }
             var names = visible.stream()
                     .flatMap(only -> only instanceof ModuleSet.Visibility.Only(var seen) ? seen.stream() : Stream.empty())
                     .collect(toCollection(HashSet::new));
             names.addAll(List.of(ECSTASY_MODULE, TURTLE_MODULE));
-            return new LinkedRepository(true, new BuildRepository(), new Seen(outputs, names),
+            return new LinkedRepository(true, new BuildRepository(), new Seen(linked, names),
                     set.input() == null ? null : new Seen(set.input(), names), core);
         }
 

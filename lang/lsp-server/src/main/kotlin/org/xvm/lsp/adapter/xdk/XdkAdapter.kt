@@ -2376,8 +2376,17 @@ class XdkAdapter
                         turn.sources,
                         step.inputs,
                         turn.module.name,
-                        // the listener the compile logged to, which the semantic views' phase logs to as well
-                        Compiled(built, turn.heard, done.errs(), step.inputs.open(), turn.started, turn.heapBefore),
+                        // the listener the compile logged to, which the semantic views' phase logs to as well, and the
+                        // file the embedding wrote the module to, which is the artifact
+                        Compiled(
+                            built,
+                            turn.heard,
+                            done.errs(),
+                            step.inputs.open(),
+                            turn.started,
+                            turn.heapBefore,
+                            outcome.file()?.bytes(),
+                        ),
                     )
                 }
 
@@ -2624,7 +2633,8 @@ class XdkAdapter
 
         /**
          * What one module's compile produced, with what its analysis needs: the diagnostics heard, the listener that heard
-         * them, the dependencies opened for it, and when and at what heap it started.
+         * them, the dependencies opened for it, when and at what heap it started, and for a module of an embedded build that
+         * compiled, the bytes the build wrote it to.
          */
         private class Compiled(
             val compilation: EmbeddingSupport.Compilation,
@@ -2633,6 +2643,7 @@ class XdkAdapter
             val dependencies: XdkDependencies.Open,
             val started: Long,
             val heapBefore: Long,
+            val emitted: ByteArray? = null,
         )
 
         /** Copy all source views of a module's [compiled] compile on the single worker, as [compileOne] does once it compiled. */
@@ -2678,6 +2689,7 @@ class XdkAdapter
                     errs,
                     navigation = moduleName != null && !library,
                     library = library,
+                    emitted = compiled.emitted,
                 )
             val navigation = semantics.navigation
             val views = semantics.models
