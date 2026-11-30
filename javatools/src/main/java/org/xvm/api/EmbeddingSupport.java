@@ -10,10 +10,15 @@ import java.io.File;
 import java.io.IOException;
 import java.io.PrintWriter;
 
+import java.lang.ref.Reference;
+import java.lang.ref.ReferenceQueue;
+import java.lang.ref.WeakReference;
+
 import java.time.Instant;
 
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -89,18 +94,21 @@ import static org.xvm.util.Severity.ERROR;
  * the core Ecstasy classes and the other libraries that the modules it compiles and runs import.
  * A host makes one with {@link #EmbeddingSupport(ModuleRepository)} or {@link #forModulePath} for
  * each core repository it serves, keeps it as long as it serves that repository, and closes it
- * with {@link #close()}. Instances share nothing but what the JVM shares: two instances with
- * different core repositories compile independently, also at the same time on different threads.
- * {@link #instance()} is the process default, for a host with a single core repository: it is
- * configured once, by {@link #configure} or, without that, from the "XDK_HOME" environment
- * variable, and lasts as long as the JVM.
+ * with {@link #close()}. Two instances over different core repository objects compile
+ * independently, also at the same time on different threads; instances over the same object
+ * compile one at a time, as one instance would. {@link #instance()} is the process default, for a
+ * host with a single core repository: it is configured once, by {@link #configure} or, without
+ * that, from the "XDK_HOME" environment variable, and lasts as long as the JVM.
  *
- * <p>An instance runs one compilation at a time: compilations read the source modules of its
- * core repository, and a few objects that those modules hand to every copy of them are not safe
- * for concurrent use, so a compilation on another thread waits for the one in progress. What a
- * host reads of a compilation's structures after the call has returned shares those objects too,
- * so a host that reads them while it compiles on another thread must serialize the two itself.
- * Configuration must complete before compilation or execution begins.
+ * <p>An instance runs one compilation at a time, and so do all the instances over one core
+ * repository object: compilations read the source modules of the core repository, and a few
+ * objects that those modules hand to every copy of them are not safe for concurrent use, so a
+ * compilation on another thread waits for the one in progress, whichever of those instances runs
+ * it. Two repository objects that are equal but distinct, such as two DirRepository objects over
+ * one directory, count as two: each loads modules of its own. What a host reads of a
+ * compilation's structures after the call has returned shares those objects too, so a host that
+ * reads them while it compiles on another thread must serialize the two itself. Configuration
+ * must complete before compilation or execution begins.
  *
  * <p>Running a module needs the interpreter, and the interpreter keeps JVM-wide state. When the
  * Connector creates its NativeContainer, the container constructs every native class template, and
@@ -172,10 +180,69 @@ public class EmbeddingSupport
     private final Object lock = new Object();
 
     /**
-     * Held by the compilation in progress, and by {@link #close()}, which waits for it; taken
-     * before {@link #lock} where both are.
+     * The compile lock of this instance's core repository, which every instance over that
+     * repository object shares: held by the compilation in progress, and by {@link #close()},
+     * which waits for it; taken before {@link #lock} where both are. Null until this instance is
+     * configured; set under {@link #lock} before {@link #configured}, which publishes it.
      */
-    private final ReentrantLock compileLock = new ReentrantLock();
+    private ReentrantLock compileLock;
+
+    /**
+     * The compile locks of the core repositories, one for each repository object, by identity:
+     * the compilations of the instances over one repository share the objects that its source
+     * modules hand to every copy of them, so they take turns, as one instance's do. Each
+     * repository is held weakly, so its entry lasts as long as the repository, which every
+     * instance over it holds. A WeakHashMap would compare by equals, which DirRepository,
+     * FileRepository and ModuleInfoRepository override: its entry for one of two equal
+     * repositories would go when that one is collected, while the instances over the other still
+     * hold that lock, and a new instance over the other would get another lock. Two equal
+     * repositories that are distinct objects load modules of their own, so they need no common
+     * lock.
+     */
+    private static final class CompileLocks {
+        private static final Map<Key, ReentrantLock>          LOCKS   = new HashMap<>();
+        private static final ReferenceQueue<ModuleRepository> CLEARED = new ReferenceQueue<>();
+
+        private CompileLocks() {}
+
+        /**
+         * @param repo  a core repository
+         *
+         * @return the compile lock of that repository object
+         */
+        static synchronized ReentrantLock of(ModuleRepository repo) {
+            Reference<? extends ModuleRepository> cleared;
+            while ((cleared = CLEARED.poll()) != null) {
+                LOCKS.remove(cleared);
+            }
+            return LOCKS.computeIfAbsent(new Key(repo, CLEARED), _ -> new ReentrantLock());
+        }
+
+        /**
+         * A repository, held weakly and compared by identity. Once cleared, a key is equal only to
+         * itself, so the key that the queue gives back removes its own entry and no other.
+         */
+        private static final class Key
+                extends WeakReference<ModuleRepository> {
+            private final int hash;
+
+            Key(ModuleRepository repo, ReferenceQueue<ModuleRepository> queue) {
+                super(repo, queue);
+                hash = System.identityHashCode(repo);
+            }
+
+            @Override
+            public int hashCode() {
+                return hash;
+            }
+
+            @Override
+            public boolean equals(Object obj) {
+                var repo = get();
+                return obj == this || repo != null && obj instanceof Key that && repo == that.get();
+            }
+        }
+    }
 
     /**
      * The instance whose interpreter runs in this JVM, if one does. Starting an interpreter
@@ -386,12 +453,14 @@ public class EmbeddingSupport
     }
 
     /**
-     * Close this instance: wait for a compilation in progress on another thread to finish, close
-     * the Controls of its runs that their hosts have not closed, which stops a run still going and
-     * waits for it to end, as {@link Control#close()} does, and then shut down its interpreter, if
-     * it started one, so that its runtime can be collected and another instance can run modules.
-     * Once it returns, nothing of this instance reads its core repository any more, except what a
-     * host still does with a compilation it got. Closing again does nothing. Once closed,
+     * Close this instance: wait for a compilation in progress on another thread over its core
+     * repository to finish, whether this instance or another one over that repository object runs
+     * it, close the Controls of its runs that their hosts have not closed, which stops a run still
+     * going and waits for it to end, as {@link Control#close()} does, and then shut down its
+     * interpreter, if it started one, so that its runtime can be collected and another instance
+     * can run modules. Once it returns, nothing of this instance reads its core repository any
+     * more, except what a host still does with a compilation it got; the other instances over
+     * that repository go on compiling one at a time. Closing again does nothing. Once closed,
      * compiling and running throw IllegalStateException.
      *
      * @throws UnsupportedOperationException for the default instance, which lasts as long as the JVM
@@ -401,11 +470,20 @@ public class EmbeddingSupport
         if (this == Singleton.instance) {
             throw new UnsupportedOperationException("The default EmbeddingSupport lasts as long as the JVM");
         }
-        compileLock.lock();
+        ReentrantLock compiling;
+        synchronized (lock) {
+            compiling = compileLock;
+            if (compiling == null) {
+                // never configured, so nothing compiled or ran here, and a later configure is refused
+                closed = true;
+                return;
+            }
+        }
+        compiling.lock();
         try {
             closeRunsAndRuntime();
         } finally {
-            compileLock.unlock();
+            compiling.unlock();
         }
     }
 
@@ -500,6 +578,8 @@ public class EmbeddingSupport
      * running a module. Repeating the same configuration is allowed; a conflicting configuration
      * is rejected. Passive configuration and footprint queries do not require initialization. An
      * instance constructed for a core repository is configured already, with that repository.
+     * The first configuration gives this instance the compile lock of the repository object,
+     * which the other instances over that object share.
      *
      * @param coreRepo        the ModuleRepository to load the core libraries from
      * @param customInjector  (optional) "module:class" name of a custom injector implementation to
@@ -519,6 +599,7 @@ public class EmbeddingSupport
             } else {
                 cfgRepo     = coreRepo;
                 cfgInjector = customInjector;
+                compileLock = CompileLocks.of(coreRepo);
                 configured  = true;
             }
         }
@@ -1151,9 +1232,8 @@ public class EmbeddingSupport
                                        ModuleRepository input, ErrorListener errs,
                                        CursorBinding.Collector cursors, CompilationGoal goal) {
         requireNonNull(errs, "errs");
-        compileLock.lock();
+        var compiling = lockCompiles();
         try {
-            verifyConfigured();
             var compiler = new EmbeddingCompiler(parse, input, cfgRepo, errs, cursors, goal);
             try {
                 return new CompilerAttempt(compiler, !errs.isAbortDesired() && compiler.process() == 0
@@ -1169,8 +1249,31 @@ public class EmbeddingSupport
             }
             return new CompilerAttempt(compiler, false);
         } finally {
-            compileLock.unlock();
+            compiling.unlock();
         }
+    }
+
+    /**
+     * Take the compile lock of this instance's core repository, which every instance over that
+     * repository object shares, and so wait for the compilation in progress, if there is one. The
+     * default instance is configured first, if it is not yet.
+     *
+     * @return the lock, held, for the caller to unlock
+     *
+     * @throws IllegalStateException if this instance is not configured, or is closed, also by a
+     *                               close that came while this waited
+     */
+    private ReentrantLock lockCompiles() {
+        verifyConfigured();
+        var compiling = compileLock;
+        compiling.lock();
+        try {
+            verifyOpen();
+        } catch (IllegalStateException e) {
+            compiling.unlock();
+            throw e;
+        }
+        return compiling;
     }
 
     /**
@@ -1236,7 +1339,8 @@ public class EmbeddingSupport
      * while the group compiles: the module ends {@link ModuleSetBuild.Status#CANCELLED} and hears
      * nothing more, and the modules that need it hear that it was cancelled. So a host cancels the
      * call by making every module's listener ask to stop; it is not asked to plan a group whose
-     * listeners all do. The call runs as the instance's one compilation at a time.
+     * listeners all do. The call runs as one of the compilations that the instances over the core
+     * repository object run one at a time.
      *
      * @param set       the modules, each with the listener for its diagnostics, and the options
      * @param listener  what the host decides of each module before it compiles, and hears of it
@@ -1249,12 +1353,11 @@ public class EmbeddingSupport
     public ModuleSetBuild compileModuleSet(@NotNull ModuleSet set, @NotNull ModuleSet.Listener listener) {
         requireNonNull(set, "set");
         requireNonNull(listener, "listener");
-        compileLock.lock();
+        var compiling = lockCompiles();
         try {
-            verifyConfigured();
             return new ModuleSetCompiler(cfgRepo, set, listener).compile();
         } finally {
-            compileLock.unlock();
+            compiling.unlock();
         }
     }
 

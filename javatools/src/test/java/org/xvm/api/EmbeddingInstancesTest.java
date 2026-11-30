@@ -14,6 +14,8 @@ import java.io.PrintWriter;
 import java.io.UncheckedIOException;
 import java.io.Writer;
 
+import java.lang.management.ManagementFactory;
+
 import java.net.URISyntaxException;
 
 import java.nio.file.Files;
@@ -28,6 +30,7 @@ import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 import java.util.stream.Stream;
 
@@ -332,6 +335,60 @@ class EmbeddingInstancesTest {
         }
     }
 
+    @Test
+    void instancesOverOneRepositoryObjectCompileOneAtATimeAlsoOnceOneOfThemIsClosed() throws Exception {
+        var repo = new DirRepository(modules(), true);
+        // the second is configured after it is made, as the default instance is
+        try (var first = new EmbeddingSupport(repo); var second = new EmbeddingSupport().configure(repo, null)) {
+            assertWaitsForTheHeldCompile(first, second);
+            first.close();
+            try (var third = new EmbeddingSupport(repo)) {
+                assertWaitsForTheHeldCompile(second, third);
+            }
+        }
+    }
+
+    /**
+     * Hold a compile of the first instance in its plan, and check that a compile of the second
+     * waits on a lock that the held compile holds, without planning anything, until the held one
+     * returns, and then compiles.
+     */
+    private void assertWaitsForTheHeldCompile(EmbeddingSupport first, EmbeddingSupport second) throws Exception {
+        var held     = new CountDownLatch(1);
+        var release  = new CountDownLatch(1);
+        var holder   = new AtomicReference<Thread>();
+        var waiter   = new AtomicReference<Thread>();
+        var planned  = new AtomicBoolean();
+        var heldSet  = set("Held");
+        var otherSet = set("Other");
+        try (var threads = Executors.newFixedThreadPool(2)) {
+            try {
+                var firstBuild = threads.submit(() -> first.compileModuleSet(heldSet, planning(() -> {
+                    holder.set(Thread.currentThread());
+                    held.countDown();
+                    Await.await(release, "the release of the held compile");
+                })));
+                assertTrue(Await.await(held, "the held compile"));
+
+                var secondBuild = threads.submit(() -> {
+                    waiter.set(Thread.currentThread());
+                    return second.compileModuleSet(otherSet, planning(() -> planned.set(true)));
+                });
+                Await.until(() -> planned.get() || secondBuild.isDone() || waitsOn(waiter.get(), holder.get()),
+                        "the second compile's wait");
+                assertFalse(planned.get() || secondBuild.isDone(), "the second compile ran while the first was in progress");
+
+                release.countDown();
+                assertTrue(Await.get(firstBuild, "the held compile").succeeded());
+                assertTrue(Await.get(secondBuild, "the second compile").succeeded());
+                assertTrue(planned.get());
+            } finally {
+                // a failed check must not leave the first compile held, which the pool's close waits for
+                release.countDown();
+            }
+        }
+    }
+
     /**
      * @return a thread that runs the action, which an instance that the test closed may refuse
      */
@@ -352,6 +409,17 @@ class EmbeddingInstancesTest {
      */
     private static boolean waits(Thread thread) {
         return thread.getState() == Thread.State.WAITING;
+    }
+
+    /**
+     * @return true if the thread, once there is one, waits on a lock that the holder holds
+     */
+    private static boolean waitsOn(Thread thread, Thread holder) {
+        if (thread == null) {
+            return false;
+        }
+        var info = ManagementFactory.getThreadMXBean().getThreadInfo(thread.threadId());
+        return info != null && info.getLockOwnerId() == holder.threadId();
     }
 
     /**
