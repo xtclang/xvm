@@ -87,6 +87,7 @@ import org.xvm.lsp.protocol.DebugSessionParams
 import org.xvm.lsp.protocol.DebugSessionResponse
 import org.xvm.lsp.protocol.DiscoverConsumersParams
 import org.xvm.lsp.protocol.GradleProjectsParams
+import org.xvm.lsp.protocol.HeapReportParams
 import org.xvm.lsp.protocol.HeapReportResponse
 import org.xvm.lsp.protocol.ModuleTests
 import org.xvm.lsp.protocol.RenameProposal
@@ -1543,10 +1544,11 @@ class XtcLanguageServer internal constructor(
         )
     }
 
-    override fun heapReport(): CompletableFuture<HeapReportResponse> {
-        logger.info("xtc/heapReport: walking the caches")
+    override fun heapReport(params: HeapReportParams?): CompletableFuture<HeapReportResponse> {
+        val dump = params?.dump == true
+        logger.info("xtc/heapReport: walking the caches{}", if (dump) ", after a full collection, a heap dump and its parse" else "")
         val started = System.nanoTime()
-        return heapReports.report().whenComplete { response, failure ->
+        return heapReports.report(dump, params?.keepDump == true).whenComplete { response, failure ->
             val elapsed = (System.nanoTime() - started).nanoseconds
             if (failure == null) {
                 logger.info("xtc/heapReport: {} in {}", response.summary, elapsed)

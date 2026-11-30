@@ -187,9 +187,11 @@ class HeapReport(
             )
 
         /** [number] with thousands separators, as in 1,234,567. */
+        @JvmStatic
         fun count(number: Long): String = "%,d".format(Locale.ROOT, number)
 
         /** [bytes] in B, KB, MB or GB, of 1024 each. */
+        @JvmStatic
         fun size(bytes: Long): String {
             if (bytes < KB) return "$bytes B"
             var value = bytes / KB

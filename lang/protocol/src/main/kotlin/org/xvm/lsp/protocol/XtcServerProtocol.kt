@@ -32,10 +32,11 @@ interface XtcServerProtocol : LanguageServer {
 
     /**
      * A heap report: what the server's caches hold, by workspace folder, module and cache, walked on the compiler's worker
-     * between compiles, which the server logs and writes to a file in its log directory.
+     * between compiles, which the server logs and writes to a file in its log directory. Only with [HeapReportParams.dump]
+     * does it also dump the heap and analyze the dump in a JVM of its own, which is heavy; no parameters is a walk alone.
      */
     @JsonRequest("xtc/heapReport")
-    fun heapReport(): CompletableFuture<HeapReportResponse>
+    fun heapReport(params: HeapReportParams?): CompletableFuture<HeapReportResponse>
 
     /** The source modules the compiler works with, for the host's configuration views and explicit overrides. */
     @JsonRequest("xtc/compilerSourceModules")

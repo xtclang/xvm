@@ -158,6 +158,11 @@
                 "command": "xtc.heapReport",
                 "title": "Server Heap Report",
                 "category": "Ecstasy"
+            },
+            {
+                "command": "xtc.heapDumpReport",
+                "title": "Server Heap Report with a Heap Dump (Slow)",
+                "category": "Ecstasy"
             }
         ],
         "walkthroughs": [

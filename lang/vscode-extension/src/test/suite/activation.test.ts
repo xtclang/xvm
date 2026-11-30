@@ -27,6 +27,7 @@ const EXPECTED_COMMANDS = [
     'xtc.openLanguageSettings',
     'xtc.showLanguageServiceStatus',
     'xtc.heapReport',
+    'xtc.heapDumpReport',
 ];
 
 suite('Extension activation surfaces', () => {
