@@ -778,8 +778,8 @@ final class ModuleSetCompiler {
                     ? new Result(unit, outcome(unit, Status.SKIPPED, null, names, Set.of()), null)
                     : skipped(unit, names, skippedByHost, false)).toList();
         }
-        if (plans.stream().allMatch(plan -> plan instanceof Plan.ReuseFile)) {
-            return reused(group, names, plans.stream().map(Plan.ReuseFile.class::cast).toList());
+        if (plans.stream().allMatch(plan -> plan instanceof Plan.Reuse)) {
+            return reused(group, names, plans.stream().map(Plan.Reuse.class::cast).toList());
         }
 
         // the group's sources load now, and are dropped once its outcomes are heard
@@ -825,7 +825,7 @@ final class ModuleSetCompiler {
      * the later groups link against. Otherwise the module whose earlier module cannot be taken
      * fails, and the rest of the group is skipped for it.
      */
-    private List<Result> reused(List<Unit> group, List<String> names, List<Plan.ReuseFile> plans) {
+    private List<Result> reused(List<Unit> group, List<String> names, List<Plan.Reuse> plans) {
         var version = set.options().version();
         var taken   = new ArrayList<Taken>();
         for (int at = 0; at < group.size(); ++at) {

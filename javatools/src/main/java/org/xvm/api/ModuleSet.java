@@ -317,7 +317,7 @@ public record ModuleSet(List<SourceModule> modules, @Nullable ModuleRepository i
          * @return the plan
          */
         static Plan reuse(byte[] bytes) {
-            return new ReuseFile(bytes);
+            return new Reuse(bytes);
         }
 
         /**
@@ -335,8 +335,8 @@ public record ModuleSet(List<SourceModule> modules, @Nullable ModuleRepository i
          *
          * @param bytes  the bytes of the module's file
          */
-        record ReuseFile(byte[] bytes) implements Plan {
-            public ReuseFile {
+        record Reuse(byte[] bytes) implements Plan {
+            public Reuse {
                 bytes = requireNonNull(bytes, "bytes").clone();
             }
 

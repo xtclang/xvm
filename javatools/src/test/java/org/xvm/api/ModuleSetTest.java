@@ -656,7 +656,7 @@ class ModuleSetTest {
     void aPlanGivesAModuleToReuseOnlyAsTheBytesOfItsFile() {
         // the copies that a compile makes of a module object of the host's would share objects with it that are
         // not safe for concurrent use
-        assertEquals(Set.of(Plan.Compile.class, Plan.Skip.class, Plan.ReuseFile.class), Set.of(Plan.class.getPermittedSubclasses()));
+        assertEquals(Set.of(Plan.Compile.class, Plan.Skip.class, Plan.Reuse.class), Set.of(Plan.class.getPermittedSubclasses()));
         assertTrue(Arrays.stream(Plan.class.getDeclaredMethods())
                 .noneMatch(method -> List.of(method.getParameterTypes()).contains(ModuleStructure.class)));
     }
