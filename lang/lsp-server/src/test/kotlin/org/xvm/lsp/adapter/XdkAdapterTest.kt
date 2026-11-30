@@ -261,8 +261,8 @@ class XdkAdapterTest {
     }
 
     /**
-     * A type parameter without `extends` is a parameter with a name and no type, whose end the compiler reads from the
-     * type it lacks (xvm#835): its selection starts at its name, and each step out takes a strictly larger range.
+     * A type parameter without `extends` is a parameter with a name and no type, whose end the compiler once read from
+     * the type it lacks (xvm#835): its selection starts at its name, and each step out takes a strictly larger range.
      */
     @Test
     fun `a selection at a type parameter without a bound starts at its name and widens at each step`() {
