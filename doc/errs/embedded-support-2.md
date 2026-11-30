@@ -25,8 +25,9 @@ against that commit.
 13. [What remains to be designed and planned](#13-what-remains-to-be-designed-and-planned)
 14. [History of the branch](#14-history-of-the-branch)
 
-Appendices: [A, the API as it reads](#appendix-a-the-api-as-it-reads), [B, the main code diff](#appendix-b-the-main-code-diff),
-[C, the test diff](#appendix-c-the-test-diff).
+Appendices: [A, the API as it reads](#appendix-a-the-api-as-it-reads),
+[B, the runtime's JVM-wide statics](#appendix-b-the-runtimes-jvm-wide-statics),
+[C, the main code diff](#appendix-c-the-main-code-diff), [D, the test diff](#appendix-d-the-test-diff).
 
 ## 1. Summary
 
@@ -309,8 +310,9 @@ closure, is gone.
   label counters are atomic and transient, and `PackedInteger.CACHE` is a benign racy cache. Per-thread pools stay
   per thread. Two instances over the same repository object share its source modules' lazy state, so they must be
   serialized as one.
-- **The runtime side.** About 285 per-runtime statics in 155 classes remain (parallel-runtime.md). That is why
-  only one instance runs modules at a time, now enforced. Running from several instances at once needs those
+- **The runtime side.** 285 per-runtime statics in 155 classes remain, listed field by field in
+  [appendix B](#appendix-b-the-runtimes-jvm-wide-statics) (and by class in parallel-runtime.md). That is why only
+  one instance runs modules at a time, now enforced. Running from several instances at once needs those
   statics gone first, estimated at 25 to 35 engineer-days.
 - **Process effects.** The terminal, `System.exit` on Ctrl-C, `xvm.*` system properties and the failure reporter
   are per process, whatever the instance.
@@ -750,7 +752,8 @@ connector down, because its process ends. That is listed in section 13.
    them in main code, now on `XdkLibraries.support` in the server. Nothing is deprecated.
 3. **Running modules is one instance at a time, enforced.**
    - A host that runs from two instances must close the first; otherwise the second gets an exception, where it
-     used to corrupt the first.
+     used to corrupt the first. The statics that make it so are listed in
+     [appendix B](#appendix-b-the-runtimes-jvm-wide-statics).
    - The default instance, once it runs, holds the claim until the JVM ends.
    - The command-line Runner builds its own connector and is not counted.
    - One test, ServiceShutdownTest, leaked a runtime and now closes its instance.
@@ -805,7 +808,7 @@ connector down, because its process ends. That is listed in section 13.
 | Server build that compiles | 211 to 323 ms (cardGame, warm) | 220 to 308 ms | section 6.2, back to back |
 | Server build that reuses everything | 2 to 3 ms (cardGame) | 5 to 7 ms | one load of each reused module, for its imports |
 | Second load per compiled module (design B) | | 0.2 to 0.7 s for the XDK's 24, within the noise | section 3.3 |
-| Code | | main code +2688 −170 lines in 16 files (javatools, the server and the detekt baseline), tests +1945 −14 in 10 files; Javadoc is a large share | appendices B and C |
+| Code | | main code +2688 −170 lines in 16 files (javatools, the server and the detekt baseline), tests +1945 −14 in 10 files; Javadoc is a large share | appendices C and D |
 | Migration of existing uses | | none required | 208 uses keep working |
 
 ## 11. Decisions made, and why
@@ -1067,7 +1070,10 @@ work still lacks, and what the Gradle port needs, of which nothing exists yet.
 - **The harness** keeps a 6.3 MB copy of Gradle's ecstasy for its whole run. That is a test-only fix.
 
 **Larger, later:**
-- **Several running instances** need the runtime statics gone: parallel-runtime.md, 25 to 35 engineer-days.
+- **Several running instances** need the runtime statics gone: the 285 per-runtime fields in 155 classes, the
+  global threads and registries, and a policy for the process-level ones. They are listed field by field, with
+  what each category needs, in [appendix B](#appendix-b-the-runtimes-jvm-wide-statics). parallel-runtime.md
+  estimates 25 to 35 engineer-days.
 - **Parallel groups.** Independent groups, such as most XDK libraries after ecstasy, could compile on several
   threads. That needs the ordering promise weakened, and the compiler's shared state per core repository settled
   first: parallel-compiler.md 3.3 says compiles on one core repository must be serialized.
@@ -1226,10 +1232,465 @@ public String getDeclaredModuleName()                  // the header's name, nul
 public boolean isSourceTreeLoaded()
 ```
 
-The full source, with its Javadoc, is in appendix B: `ModuleSet.java`, `ModuleSetBuild.java` and the changes to
+The full source, with its Javadoc, is in appendix C: `ModuleSet.java`, `ModuleSetBuild.java` and the changes to
 `EmbeddingSupport.java`.
 
-## Appendix B: the main code diff
+## Appendix B: the runtime's JVM-wide statics
+
+This is every static field of the interpreter's runtime (`org.xvm.runtime`) that is not final, field by field, plus the static finals and thread-locals whose contents are not the same in every runtime. It is what stands between today's one interpreter per class loader and several running instances in one JVM (sections 3.6 and 13.1).
+
+**How it was produced.**
+- `javap -p` over the 573 class files of `org.xvm.runtime`, compiled from the branch at `c24201f8df`. The branch does not touch `org.xvm.runtime`, so this is also errs' runtime at `670e4e8e14`.
+- Every field that is static and not final.
+- Each field classified by the categories of `doc/parallel-runtime.md` section 2, and its declaration line taken from the sources. Paths are under `javatools/src/main/java/org/xvm/runtime/`.
+
+The result matches `parallel-runtime.md`, which was counted at `d2ecd0a254`: 301 fields, 285 of them per-runtime state in 155 classes. The same pass over `api`, `asm`, `compiler`, `javajit`, `tool` and `type` finds one more, `Compiler.EXPRESSION_UNREACHABLE`. That is a String constant that should be final, and it is not runtime state.
+
+**What "removed" means for each category:**
+- **(ii), per-runtime state stored statically.** The 285 fields move off their classes, into a per-runtime holder that code reaches through its runtime or container. Section 4 of parallel-runtime.md gives the design and the stages, and estimates 25 to 35 engineer-days. This is the work.
+- **(i), immutable but not final.** The fields only need to be made final.
+- **(iii), global threads and registries.** They become per runtime, or are owned and shut down by whoever starts them.
+- **(iv), process-level.** These need a policy for the terminal and the process's streams, which one process owns whatever the runtime.
+
+| Category | Kind | Fields |
+|---|---|---|
+| (ii) per-runtime | Template references | 156 |
+| (ii) per-runtime | Maps of templates | 4 |
+| (ii) per-runtime | Handles | 15 |
+| (ii) per-runtime | Compositions | 29 |
+| (ii) per-runtime | Pool-bound structures and constants | 79 |
+| (ii) per-runtime | Values derived from the core modules | 2 |
+| (i) immutable, not final | | 8 |
+| (iii) global threads and registries | | 2 |
+| (iv) process-level | | 6 |
+| **Total** | | **301** |
+
+Classes that declare per-runtime fields: 155.
+
+Of the 145 `INSTANCE` fields, 36 are never read, and 4 are never assigned, because they are declared on abstract bases (`BitBasedArray`, `LongBasedBitView`, `LongDelegate`, `LongLongDelegate`). Those can go outright, according to parallel-runtime.md 2.3.
+
+### B.1 Per-runtime state stored statically, category (ii)
+
+#### Template references (156)
+
+The `INSTANCE` of each template, other templates such as `Utils.ANNOTATION_TEMPLATE`, and the enum templates. Assigned by `INSTANCE = this` in template constructors, or in `registerNativeTemplates` and `initNative`, when a runtime boots.
+
+| Field | Type | Declared at |
+|---|---|---|
+| `Utils.ANNOTATION_TEMPLATE` | `ClassTemplate` | `Utils.java:1775` |
+| `Utils.ANNOTATION_TEMPLATE_TEMPLATE` | `ClassTemplate` | `Utils.java:1776` |
+| `Utils.ARGUMENT_TEMPLATE` | `ClassTemplate` | `Utils.java:1777` |
+| `Utils.RT_PARAMETER_TEMPLATE` | `ClassTemplate` | `Utils.java:1778` |
+| `Identity.INSTANCE` | `Identity` | `template/Identity.java:23` |
+| `Proxy.INSTANCE` | `Proxy` | `template/Proxy.java:33` |
+| `xConst.INSTANCE` | `xConst` | `template/xConst.java:58` |
+| `xEnum.INSTANCE` | `xEnum` | `template/xEnum.java:37` |
+| `xEnum.RANGE_TEMPLATE` | `ClassTemplate` | `template/xEnum.java:441` |
+| `xException.INSTANCE` | `xException` | `template/xException.java:30` |
+| `xObject.INSTANCE` | `xObject` | `template/xObject.java:14` |
+| `xService.INSTANCE` | `xService` | `template/xService.java:47` |
+| `xService.SYNCHRONICITY` | `xEnum` | `template/xService.java:566` |
+| `xRTServiceControl.INSTANCE` | `xRTServiceControl` | `template/_native/xRTServiceControl.java:29` |
+| `xRTServiceControl.SERVICE_STATUS` | `xEnum` | `template/_native/xRTServiceControl.java:141` |
+| `xBasicHashCollector.INSTANCE` | `xBasicHashCollector` | `template/_native/collections/xBasicHashCollector.java:26` |
+| `LongBasedBitView.INSTANCE` | `LongBasedBitView` | `template/_native/collections/arrays/LongBasedBitView.java:27` |
+| `LongDelegate.INSTANCE` | `LongDelegate` | `template/_native/collections/arrays/LongDelegate.java:18` |
+| `LongLongDelegate.INSTANCE` | `LongLongDelegate` | `template/_native/collections/arrays/LongLongDelegate.java:31` |
+| `xRTBitDelegate.INSTANCE` | `xRTBitDelegate` | `template/_native/collections/arrays/xRTBitDelegate.java:21` |
+| `xRTBooleanDelegate.INSTANCE` | `xRTBooleanDelegate` | `template/_native/collections/arrays/xRTBooleanDelegate.java:21` |
+| `xRTCharDelegate.INSTANCE` | `xRTCharDelegate` | `template/_native/collections/arrays/xRTCharDelegate.java:31` |
+| `xRTDelegate.INSTANCE` | `xRTDelegate` | `template/_native/collections/arrays/xRTDelegate.java:43` |
+| `xRTFloat64Delegate.INSTANCE` | `xRTFloat64Delegate` | `template/_native/collections/arrays/xRTFloat64Delegate.java:30` |
+| `xRTInt128Delegate.INSTANCE` | `xRTInt128Delegate` | `template/_native/collections/arrays/xRTInt128Delegate.java:19` |
+| `xRTInt16Delegate.INSTANCE` | `xRTInt16Delegate` | `template/_native/collections/arrays/xRTInt16Delegate.java:21` |
+| `xRTInt32Delegate.INSTANCE` | `xRTInt32Delegate` | `template/_native/collections/arrays/xRTInt32Delegate.java:21` |
+| `xRTInt64Delegate.INSTANCE` | `xRTInt64Delegate` | `template/_native/collections/arrays/xRTInt64Delegate.java:18` |
+| `xRTInt8Delegate.INSTANCE` | `xRTInt8Delegate` | `template/_native/collections/arrays/xRTInt8Delegate.java:19` |
+| `xRTNibbleDelegate.INSTANCE` | `xRTNibbleDelegate` | `template/_native/collections/arrays/xRTNibbleDelegate.java:20` |
+| `xRTSlicingDelegate.INSTANCE` | `xRTSlicingDelegate` | `template/_native/collections/arrays/xRTSlicingDelegate.java:23` |
+| `xRTStringDelegate.INSTANCE` | `xRTStringDelegate` | `template/_native/collections/arrays/xRTStringDelegate.java:32` |
+| `xRTUInt128Delegate.INSTANCE` | `xRTUInt128Delegate` | `template/_native/collections/arrays/xRTUInt128Delegate.java:19` |
+| `xRTUInt16Delegate.INSTANCE` | `xRTUInt16Delegate` | `template/_native/collections/arrays/xRTUInt16Delegate.java:19` |
+| `xRTUInt32Delegate.INSTANCE` | `xRTUInt32Delegate` | `template/_native/collections/arrays/xRTUInt32Delegate.java:19` |
+| `xRTUInt64Delegate.INSTANCE` | `xRTUInt64Delegate` | `template/_native/collections/arrays/xRTUInt64Delegate.java:18` |
+| `xRTUInt8Delegate.INSTANCE` | `xRTUInt8Delegate` | `template/_native/collections/arrays/xRTUInt8Delegate.java:19` |
+| `xRTViewFromBit.INSTANCE` | `xRTViewFromBit` | `template/_native/collections/arrays/xRTViewFromBit.java:17` |
+| `xRTViewFromBitToBoolean.INSTANCE` | `xRTViewFromBitToBoolean` | `template/_native/collections/arrays/xRTViewFromBitToBoolean.java:26` |
+| `xRTViewFromBitToByte.INSTANCE` | `xRTViewFromBitToByte` | `template/_native/collections/arrays/xRTViewFromBitToByte.java:27` |
+| `xRTViewFromBitToNibble.INSTANCE` | `xRTViewFromBitToNibble` | `template/_native/collections/arrays/xRTViewFromBitToNibble.java:27` |
+| `xRTViewFromByte.INSTANCE` | `xRTViewFromByte` | `template/_native/collections/arrays/xRTViewFromByte.java:18` |
+| `xRTViewFromByteToFloat64.INSTANCE` | `xRTViewFromByteToFloat64` | `template/_native/collections/arrays/xRTViewFromByteToFloat64.java:25` |
+| `xRTViewFromByteToInt16.INSTANCE` | `xRTViewFromByteToInt16` | `template/_native/collections/arrays/xRTViewFromByteToInt16.java:24` |
+| `xRTViewFromByteToInt64.INSTANCE` | `xRTViewFromByteToInt64` | `template/_native/collections/arrays/xRTViewFromByteToInt64.java:26` |
+| `xRTViewFromByteToInt8.INSTANCE` | `xRTViewFromByteToInt8` | `template/_native/collections/arrays/xRTViewFromByteToInt8.java:24` |
+| `xRTViewToBit.INSTANCE` | `xRTViewToBit` | `template/_native/collections/arrays/xRTViewToBit.java:21` |
+| `xRTViewToBitFromFloat64.INSTANCE` | `xRTViewToBitFromFloat64` | `template/_native/collections/arrays/xRTViewToBitFromFloat64.java:36` |
+| `xRTViewToBitFromInt128.INSTANCE` | `xRTViewToBitFromInt128` | `template/_native/collections/arrays/xRTViewToBitFromInt128.java:15` |
+| `xRTViewToBitFromInt16.INSTANCE` | `xRTViewToBitFromInt16` | `template/_native/collections/arrays/xRTViewToBitFromInt16.java:15` |
+| `xRTViewToBitFromInt32.INSTANCE` | `xRTViewToBitFromInt32` | `template/_native/collections/arrays/xRTViewToBitFromInt32.java:15` |
+| `xRTViewToBitFromInt64.INSTANCE` | `xRTViewToBitFromInt64` | `template/_native/collections/arrays/xRTViewToBitFromInt64.java:15` |
+| `xRTViewToBitFromInt8.INSTANCE` | `xRTViewToBitFromInt8` | `template/_native/collections/arrays/xRTViewToBitFromInt8.java:15` |
+| `xRTViewToBitFromNibble.INSTANCE` | `xRTViewToBitFromNibble` | `template/_native/collections/arrays/xRTViewToBitFromNibble.java:15` |
+| `xRTViewToBitFromUInt128.INSTANCE` | `xRTViewToBitFromUInt128` | `template/_native/collections/arrays/xRTViewToBitFromUInt128.java:15` |
+| `xRTViewToBitFromUInt16.INSTANCE` | `xRTViewToBitFromUInt16` | `template/_native/collections/arrays/xRTViewToBitFromUInt16.java:15` |
+| `xRTViewToBitFromUInt32.INSTANCE` | `xRTViewToBitFromUInt32` | `template/_native/collections/arrays/xRTViewToBitFromUInt32.java:15` |
+| `xRTViewToBitFromUInt64.INSTANCE` | `xRTViewToBitFromUInt64` | `template/_native/collections/arrays/xRTViewToBitFromUInt64.java:15` |
+| `xRTViewToBitFromUInt8.INSTANCE` | `xRTViewToBitFromUInt8` | `template/_native/collections/arrays/xRTViewToBitFromUInt8.java:15` |
+| `xRTAlgorithms.INSTANCE` | `xRTAlgorithms` | `template/_native/crypto/xRTAlgorithms.java:55` |
+| `xRTCertificateManager.INSTANCE` | `xRTCertificateManager` | `template/_native/crypto/xRTCertificateManager.java:75` |
+| `xRTDecryptor.INSTANCE` | `xRTDecryptor` | `template/_native/crypto/xRTDecryptor.java:33` |
+| `xRTHasher.INSTANCE` | `xRTHasher` | `template/_native/crypto/xRTHasher.java:28` |
+| `xRTKeyGenerator.INSTANCE` | `xRTKeyGenerator` | `template/_native/crypto/xRTKeyGenerator.java:24` |
+| `xRTKeyStore.INSTANCE` | `xRTKeyStore` | `template/_native/crypto/xRTKeyStore.java:83` |
+| `xRTSigner.INSTANCE` | `xRTSigner` | `template/_native/crypto/xRTSigner.java:39` |
+| `xOSDirectory.INSTANCE` | `xOSDirectory` | `template/_native/fs/xOSDirectory.java:31` |
+| `xOSFile.INSTANCE` | `xOSFile` | `template/_native/fs/xOSFile.java:54` |
+| `xRawOSFileChannel.INSTANCE` | `xRawOSFileChannel` | `template/_native/fs/xRawOSFileChannel.java:50` |
+| `xExternalConsole.INSTANCE` | `xExternalConsole` | `template/_native/io/xExternalConsole.java:36` |
+| `xRTBuffer.INSTANCE` | `xRTBuffer` | `template/_native/io/xRTBuffer.java:26` |
+| `xTerminalConsole.INSTANCE` | `xTerminalConsole` | `template/_native/io/xTerminalConsole.java:47` |
+| `xRTCompiler.INSTANCE` | `xRTCompiler` | `template/_native/lang/src/xRTCompiler.java:65` |
+| `xContainerControl.INSTANCE` | `xContainerControl` | `template/_native/mgmt/xContainerControl.java:42` |
+| `xContainerLinker.INSTANCE` | `xContainerLinker` | `template/_native/mgmt/xContainerLinker.java:51` |
+| `xCoreRepository.INSTANCE` | `xCoreRepository` | `template/_native/mgmt/xCoreRepository.java:34` |
+| `xRTNameService.INSTANCE` | `xRTNameService` | `template/_native/net/xRTNameService.java:51` |
+| `xRTNetwork.INSTANCE` | `xRTNetwork` | `template/_native/net/xRTNetwork.java:38` |
+| `xRTNetworkInterface.INSTANCE` | `xRTNetworkInterface` | `template/_native/net/xRTNetworkInterface.java:29` |
+| `xRTSocket.INSTANCE` | `xRTSocket` | `template/_native/net/xRTSocket.java:52` |
+| `xRTRandom.INSTANCE` | `xRTRandom` | `template/_native/numbers/xRTRandom.java:49` |
+| `xRTClassTemplate.ACTION_TEMPLATE` | `xEnum` | `template/_native/reflect/xRTClassTemplate.java:584` |
+| `xRTClassTemplate.INSTANCE` | `xRTClassTemplate` | `template/_native/reflect/xRTClassTemplate.java:50` |
+| `xRTComponentTemplate.INSTANCE` | `xRTComponentTemplate` | `template/_native/reflect/xRTComponentTemplate.java:38` |
+| `xRTFileTemplate.INSTANCE` | `xRTFileTemplate` | `template/_native/reflect/xRTFileTemplate.java:53` |
+| `xRTFunction.INSTANCE` | `xRTFunction` | `template/_native/reflect/xRTFunction.java:49` |
+| `xRTMethod.INSTANCE` | `xRTMethod` | `template/_native/reflect/xRTMethod.java:39` |
+| `xRTMethodTemplate.INSTANCE` | `xRTMethodTemplate` | `template/_native/reflect/xRTMethodTemplate.java:32` |
+| `xRTModuleTemplate.INSTANCE` | `xRTModuleTemplate` | `template/_native/reflect/xRTModuleTemplate.java:34` |
+| `xRTPackageTemplate.INSTANCE` | `xRTPackageTemplate` | `template/_native/reflect/xRTPackageTemplate.java:17` |
+| `xRTProperty.INSTANCE` | `xRTProperty` | `template/_native/reflect/xRTProperty.java:39` |
+| `xRTPropertyClassTemplate.INSTANCE` | `xRTPropertyClassTemplate` | `template/_native/reflect/xRTPropertyClassTemplate.java:33` |
+| `xRTPropertyTemplate.INSTANCE` | `xRTPropertyTemplate` | `template/_native/reflect/xRTPropertyTemplate.java:30` |
+| `xRTSignature.INSTANCE` | `xRTSignature` | `template/_native/reflect/xRTSignature.java:37` |
+| `xRTType.INSTANCE` | `xRTType` | `template/_native/reflect/xRTType.java:79` |
+| `xRTTypeTemplate.INSTANCE` | `xRTTypeTemplate` | `template/_native/reflect/xRTTypeTemplate.java:51` |
+| `xLocalClock.INSTANCE` | `xLocalClock` | `template/_native/temporal/xLocalClock.java:39` |
+| `xNanosTimer.INSTANCE` | `xNanosTimer` | `template/_native/temporal/xNanosTimer.java:40` |
+| `xRTConnector.INSTANCE` | `xRTConnector` | `template/_native/web/xRTConnector.java:69` |
+| `xRTServer.INSTANCE` | `xRTServer` | `template/_native/web/xRTServer.java:109` |
+| `xAtomic.INSTANCE` | `xAtomic` | `template/annotations/xAtomic.java:34` |
+| `xAtomicIntNumber.INSTANCE` | `xAtomicIntNumber` | `template/annotations/xAtomicIntNumber.java:27` |
+| `xFuture.COMPLETION` | `xEnum` | `template/annotations/xFuture.java:44` |
+| `xFuture.INSTANCE` | `xFuture` | `template/annotations/xFuture.java:42` |
+| `xInject.INSTANCE` | `xInject` | `template/annotations/xInject.java:34` |
+| `BitBasedArray.INSTANCE` | `BitBasedArray` | `template/collections/BitBasedArray.java:12` |
+| `xArray.INSTANCE` | `xArray` | `template/collections/xArray.java:63` |
+| `xArray.MUTABILITY` | `xEnum` | `template/collections/xArray.java:64` |
+| `xBitArray.INSTANCE` | `xBitArray` | `template/collections/xBitArray.java:31` |
+| `xByteArray.INSTANCE` | `xByteArray` | `template/collections/xByteArray.java:32` |
+| `xNibbleArray.INSTANCE` | `xNibbleArray` | `template/collections/xNibbleArray.java:24` |
+| `xTuple.INSTANCE` | `xTuple` | `template/collections/xTuple.java:44` |
+| `xListMap.INSTANCE` | `xListMap` | `template/maps/xListMap.java:30` |
+| `xBFloat16.INSTANCE` | `xBFloat16` | `template/numbers/xBFloat16.java:16` |
+| `xCheckedInt16.INSTANCE` | `xCheckedInt16` | `template/numbers/xCheckedInt16.java:12` |
+| `xCheckedInt32.INSTANCE` | `xCheckedInt32` | `template/numbers/xCheckedInt32.java:12` |
+| `xCheckedInt64.INSTANCE` | `xCheckedInt64` | `template/numbers/xCheckedInt64.java:12` |
+| `xCheckedInt8.INSTANCE` | `xCheckedInt8` | `template/numbers/xCheckedInt8.java:12` |
+| `xCheckedUInt16.INSTANCE` | `xCheckedUInt16` | `template/numbers/xCheckedUInt16.java:12` |
+| `xCheckedUInt32.INSTANCE` | `xCheckedUInt32` | `template/numbers/xCheckedUInt32.java:12` |
+| `xCheckedUInt64.INSTANCE` | `xCheckedUInt64` | `template/numbers/xCheckedUInt64.java:15` |
+| `xCheckedUInt8.INSTANCE` | `xCheckedUInt8` | `template/numbers/xCheckedUInt8.java:12` |
+| `xDec128.INSTANCE` | `xDec128` | `template/numbers/xDec128.java:21` |
+| `xDec32.INSTANCE` | `xDec32` | `template/numbers/xDec32.java:21` |
+| `xDec64.INSTANCE` | `xDec64` | `template/numbers/xDec64.java:21` |
+| `xFPLiteral.INSTANCE` | `xFPLiteral` | `template/numbers/xFPLiteral.java:33` |
+| `xFloat16.INSTANCE` | `xFloat16` | `template/numbers/xFloat16.java:16` |
+| `xFloat32.INSTANCE` | `xFloat32` | `template/numbers/xFloat32.java:19` |
+| `xFloat64.INSTANCE` | `xFloat64` | `template/numbers/xFloat64.java:16` |
+| `xInt128.INSTANCE` | `xInt128` | `template/numbers/xInt128.java:11` |
+| `xInt16.INSTANCE` | `xInt16` | `template/numbers/xInt16.java:12` |
+| `xInt32.INSTANCE` | `xInt32` | `template/numbers/xInt32.java:12` |
+| `xInt64.INSTANCE` | `xInt64` | `template/numbers/xInt64.java:16` |
+| `xInt8.INSTANCE` | `xInt8` | `template/numbers/xInt8.java:15` |
+| `xIntLiteral.INSTANCE` | `xIntLiteral` | `template/numbers/xIntLiteral.java:41` |
+| `xIntN.INSTANCE` | `xIntN` | `template/numbers/xIntN.java:19` |
+| `xNibble.INSTANCE` | `xNibble` | `template/numbers/xNibble.java:23` |
+| `xUInt128.INSTANCE` | `xUInt128` | `template/numbers/xUInt128.java:10` |
+| `xUInt16.INSTANCE` | `xUInt16` | `template/numbers/xUInt16.java:12` |
+| `xUInt32.INSTANCE` | `xUInt32` | `template/numbers/xUInt32.java:12` |
+| `xUInt64.INSTANCE` | `xUInt64` | `template/numbers/xUInt64.java:21` |
+| `xUInt8.INSTANCE` | `xUInt8` | `template/numbers/xUInt8.java:19` |
+| `xUIntN.INSTANCE` | `xUIntN` | `template/numbers/xUIntN.java:12` |
+| `xClass.INSTANCE` | `xClass` | `template/reflect/xClass.java:53` |
+| `xClassTemplate.INSTANCE` | `xClassTemplate` | `template/reflect/xClassTemplate.java:21` |
+| `xEnumValue.INSTANCE` | `xEnumValue` | `template/reflect/xEnumValue.java:20` |
+| `xEnumeration.INSTANCE` | `xEnumeration` | `template/reflect/xEnumeration.java:31` |
+| `xInjector.INSTANCE` | `xInjector` | `template/reflect/xInjector.java:23` |
+| `xModule.INSTANCE` | `xModule` | `template/reflect/xModule.java:48` |
+| `xPackage.INSTANCE` | `xPackage` | `template/reflect/xPackage.java:47` |
+| `xPackage.LIST_MAP_TEMPLATE` | `ClassTemplate` | `template/reflect/xPackage.java:311` |
+| `xRef.INSTANCE` | `xRef` | `template/reflect/xRef.java:62` |
+| `xVar.INSTANCE` | `xVar` | `template/reflect/xVar.java:30` |
+| `xChar.INSTANCE` | `xChar` | `template/text/xChar.java:41` |
+| `xRegEx.INSTANCE` | `xRegEx` | `template/text/xRegEx.java:43` |
+| `xString.INSTANCE` | `xString` | `template/text/xString.java:46` |
+
+#### Maps of templates (4)
+
+Filled when a runtime boots.
+
+| Field | Type | Declared at |
+|---|---|---|
+| `xRTDelegate.DELEGATES` | `xRTDelegate>` | `template/_native/collections/arrays/xRTDelegate.java:943` |
+| `xRTViewToBit.VIEWS` | `xRTViewToBit>` | `template/_native/collections/arrays/xRTViewToBit.java:107` |
+| `xAtomic.NUMBER_TEMPLATES` | `xAtomic>` | `template/annotations/xAtomic.java:249` |
+| `xArray.ARRAY_TEMPLATES` | `xArray>` | `template/collections/xArray.java:1054` |
+
+#### Handles (15)
+
+Objects of the runtime's type system, such as `xBoolean.TRUE` and `xNullable.NULL`, which code compares by identity.
+
+| Field | Type | Declared at |
+|---|---|---|
+| `xBoolean.FALSE` | `xBoolean.BooleanHandle` | `template/xBoolean.java:19` |
+| `xBoolean.TRUE` | `xBoolean.BooleanHandle` | `template/xBoolean.java:18` |
+| `xNullable.NULL` | `xEnum.EnumHandle` | `template/xNullable.java:14` |
+| `xOrdered.EQUAL` | `xEnum.EnumHandle` | `template/xOrdered.java:17` |
+| `xOrdered.GREATER` | `xEnum.EnumHandle` | `template/xOrdered.java:18` |
+| `xOrdered.LESSER` | `xEnum.EnumHandle` | `template/xOrdered.java:16` |
+| `xRTFunction.NATIVE_NO_OP` | `xRTFunction.FunctionHandle` | `template/_native/reflect/xRTFunction.java:1584` |
+| `xRTFunction.FullyBoundHandle.NO_OP` | `xRTFunction.FullyBoundHandle` | `template/_native/reflect/xRTFunction.java:1016` |
+| `xTuple.H_VOID` | `xTuple.TupleHandle` | `template/collections/xTuple.java:46` |
+| `xBit.ONE` | `ObjectHandle.JavaLong` | `template/numbers/xBit.java:196` |
+| `xBit.ZERO` | `ObjectHandle.JavaLong` | `template/numbers/xBit.java:195` |
+| `xString.EMPTY_ARRAY` | `xString.StringHandle` | `template/text/xString.java:440` |
+| `xString.EMPTY_STRING` | `xString.StringHandle` | `template/text/xString.java:439` |
+| `xString.ONE` | `xString.StringHandle` | `template/text/xString.java:442` |
+| `xString.ZERO` | `xString.StringHandle` | `template/text/xString.java:441` |
+
+#### Compositions (29)
+
+Class compositions made from the core module when a runtime boots.
+
+| Field | Type | Declared at |
+|---|---|---|
+| `xException.s_clzAccessDeniedException` | `ClassComposition` | `template/xException.java:368` |
+| `xException.s_clzDeadlock` | `ClassComposition` | `template/xException.java:351` |
+| `xException.s_clzDivisionByZero` | `ClassComposition` | `template/xException.java:365` |
+| `xException.s_clzException` | `ClassComposition` | `template/xException.java:352` |
+| `xException.s_clzFileAlreadyExistsException` | `ClassComposition` | `template/xException.java:369` |
+| `xException.s_clzFileNotFoundException` | `ClassComposition` | `template/xException.java:367` |
+| `xException.s_clzIOException` | `ClassComposition` | `template/xException.java:370` |
+| `xException.s_clzIOIllegalUTF` | `ClassComposition` | `template/xException.java:371` |
+| `xException.s_clzIllegalArgument` | `ClassComposition` | `template/xException.java:353` |
+| `xException.s_clzIllegalState` | `ClassComposition` | `template/xException.java:354` |
+| `xException.s_clzInvalidType` | `ClassComposition` | `template/xException.java:355` |
+| `xException.s_clzNotImplemented` | `ClassComposition` | `template/xException.java:356` |
+| `xException.s_clzOutOfBounds` | `ClassComposition` | `template/xException.java:357` |
+| `xException.s_clzOutOfMemory` | `ClassComposition` | `template/xException.java:358` |
+| `xException.s_clzPathException` | `ClassComposition` | `template/xException.java:366` |
+| `xException.s_clzReadOnly` | `ClassComposition` | `template/xException.java:359` |
+| `xException.s_clzSizeLimited` | `ClassComposition` | `template/xException.java:360` |
+| `xException.s_clzStackOverflow` | `ClassComposition` | `template/xException.java:361` |
+| `xException.s_clzTimedOut` | `ClassComposition` | `template/xException.java:362` |
+| `xException.s_clzTypeMismatch` | `ClassComposition` | `template/xException.java:363` |
+| `xException.s_clzUnsupported` | `ClassComposition` | `template/xException.java:364` |
+| `xObject.CLASS` | `ClassComposition` | `template/xObject.java:15` |
+| `xRTPropertyClassTemplate.PROPERTY_CLASS_TEMPLATE_COMP` | `TypeComposition` | `template/_native/reflect/xRTPropertyClassTemplate.java:275` |
+| `xArray.BIT_ARRAY_CLZ` | `TypeComposition` | `template/collections/xArray.java:1044` |
+| `xArray.BOOLEAN_ARRAY_CLZ` | `TypeComposition` | `template/collections/xArray.java:1045` |
+| `xArray.BYTE_ARRAY_CLZ` | `TypeComposition` | `template/collections/xArray.java:1046` |
+| `xArray.CHAR_ARRAY_CLZ` | `TypeComposition` | `template/collections/xArray.java:1047` |
+| `xArray.OBJECT_ARRAY_CLZ` | `TypeComposition` | `template/collections/xArray.java:1042` |
+| `xArray.STRING_ARRAY_CLZ` | `TypeComposition` | `template/collections/xArray.java:1043` |
+
+#### Pool-bound structures and constants (79)
+
+Structures and constants of the core module, bound to the constant pool of the runtime that booted.
+
+| Field | Type | Declared at |
+|---|---|---|
+| `Utils.ANNOTATION_ARRAY_TYPE` | `TypeConstant` | `Utils.java:1785` |
+| `Utils.ANNOTATION_CONSTRUCT` | `MethodStructure` | `Utils.java:1779` |
+| `Utils.ANNOTATION_TEMPLATE_CONSTRUCT` | `MethodStructure` | `Utils.java:1780` |
+| `Utils.ARGUMENT_ARRAY_TYPE` | `TypeConstant` | `Utils.java:1786` |
+| `Utils.ARGUMENT_CONSTRUCT` | `MethodStructure` | `Utils.java:1781` |
+| `Utils.CONST_HELPER` | `ClassStructure` | `Utils.java:1774` |
+| `Utils.LIST_MAP_CONSTRUCT` | `MethodStructure` | `Utils.java:1783` |
+| `Utils.RT_PARAMETER_CONSTRUCT` | `MethodStructure` | `Utils.java:1782` |
+| `Utils.SIG_FREEZE` | `SignatureConstant` | `Utils.java:1787` |
+| `Utils.SIG_GET_RESOURCE` | `SignatureConstant` | `Utils.java:1788` |
+| `Utils.SIG_INJECT` | `SignatureConstant` | `Utils.java:1789` |
+| `Utils.STRING_VALUE_OF` | `MethodStructure` | `Utils.java:1784` |
+| `Identity.INCEPTION_CLASS` | `ClassConstant` | `template/Identity.java:24` |
+| `xConst.DATE_CONSTRUCT` | `MethodStructure` | `template/xConst.java:799` |
+| `xConst.DURATION_CONSTRUCT` | `MethodStructure` | `template/xConst.java:802` |
+| `xConst.FN_APPEND_TO` | `MethodStructure` | `template/xConst.java:794` |
+| `xConst.FN_ESTIMATE_LENGTH` | `MethodStructure` | `template/xConst.java:793` |
+| `xConst.FN_FREEZE` | `MethodStructure` | `template/xConst.java:795` |
+| `xConst.HASH_SIG` | `SignatureConstant` | `template/xConst.java:806` |
+| `xConst.NIBBLE_CONSTRUCT` | `MethodStructure` | `template/xConst.java:797` |
+| `xConst.PATH_CONSTRUCT` | `MethodStructure` | `template/xConst.java:804` |
+| `xConst.RANGE_CONSTRUCT` | `MethodStructure` | `template/xConst.java:796` |
+| `xConst.TIMEOFDAY_CONSTRUCT` | `MethodStructure` | `template/xConst.java:800` |
+| `xConst.TIMEZONE_CONSTRUCT` | `MethodStructure` | `template/xConst.java:801` |
+| `xConst.TIME_CONSTRUCT` | `MethodStructure` | `template/xConst.java:798` |
+| `xConst.VERSION_CONSTRUCT` | `MethodStructure` | `template/xConst.java:803` |
+| `xEnum.RANGE_CTOR` | `MethodStructure` | `template/xEnum.java:442` |
+| `xService.INCEPTION_CLASS` | `ClassConstant` | `template/xService.java:48` |
+| `xService.REMAINING_TIME` | `PropertyConstant` | `template/xService.java:576` |
+| `xRTKeyStore.s_typeNamedPassword` | `TypeConstant` | `template/_native/crypto/xRTKeyStore.java:574` |
+| `xCPDirectory.s_constructor` | `MethodStructure` | `template/_native/fs/xCPDirectory.java:53` |
+| `xCPFile.s_constructor` | `MethodStructure` | `template/_native/fs/xCPFile.java:53` |
+| `xCPFileStore.s_constructor` | `MethodStructure` | `template/_native/fs/xCPFileStore.java:155` |
+| `xOSDirectory.s_constructor` | `MethodStructure` | `template/_native/fs/xOSDirectory.java:128` |
+| `xOSFile.s_constructor` | `MethodStructure` | `template/_native/fs/xOSFile.java:502` |
+| `xOSStorage.s_methodOnEvent` | `MethodStructure` | `template/_native/fs/xOSStorage.java:364` |
+| `xRTBuffer.PROP_RAW_BYTES` | `PropertyConstant` | `template/_native/io/xRTBuffer.java:97` |
+| `xRTCompiler.GET_MODULE_ID` | `MethodConstant` | `template/_native/lang/src/xRTCompiler.java:498` |
+| `xContainerLinker.GET_RESOURCE` | `SignatureConstant` | `template/_native/mgmt/xContainerLinker.java:315` |
+| `xRTNameService.BYTE_ARRAY_ARRAY_TYPE` | `TypeConstant` | `template/_native/net/xRTNameService.java:281` |
+| `xRTClassTemplate.ANNOTATION_ARRAY_TYPE` | `TypeConstant` | `template/_native/reflect/xRTClassTemplate.java:579` |
+| `xRTClassTemplate.CLASS_TEMPLATE_ARRAY_TYPE` | `TypeConstant` | `template/_native/reflect/xRTClassTemplate.java:576` |
+| `xRTClassTemplate.CLASS_TEMPLATE_TYPE` | `TypeConstant` | `template/_native/reflect/xRTClassTemplate.java:575` |
+| `xRTClassTemplate.CONTRIBUTION_ARRAY_TYPE` | `TypeConstant` | `template/_native/reflect/xRTClassTemplate.java:580` |
+| `xRTClassTemplate.CREATE_CONTRIB_METHOD` | `MethodStructure` | `template/_native/reflect/xRTClassTemplate.java:585` |
+| `xRTClassTemplate.CREATE_TYPE_PARAMETERS_METHOD` | `MethodStructure` | `template/_native/reflect/xRTClassTemplate.java:586` |
+| `xRTClassTemplate.EMPTY_PARAMETER_ARRAY` | `ArrayConstant` | `template/_native/reflect/xRTClassTemplate.java:582` |
+| `xRTClassTemplate.METHOD_ARRAY_TYPE` | `TypeConstant` | `template/_native/reflect/xRTClassTemplate.java:578` |
+| `xRTClassTemplate.MULTI_METHOD_ARRAY_TYPE` | `TypeConstant` | `template/_native/reflect/xRTClassTemplate.java:577` |
+| `xRTFileTemplate.FILE_TEMPLATE_TYPE` | `TypeConstant` | `template/_native/reflect/xRTFileTemplate.java:328` |
+| `xRTFileTemplate.LINK_MODULES_METHOD` | `MethodStructure` | `template/_native/reflect/xRTFileTemplate.java:329` |
+| `xRTFunction.EMPTY_FUNCTION_ARRAY` | `ArrayConstant` | `template/_native/reflect/xRTFunction.java:1587` |
+| `xRTFunction.FUNCTION_ARRAY_TYPE` | `TypeConstant` | `template/_native/reflect/xRTFunction.java:1586` |
+| `xRTFunction.TO_ARRAY` | `MethodStructure` | `template/_native/reflect/xRTFunction.java:1595` |
+| `xRTModuleTemplate.MODULE_TEMPLATE_TYPE` | `TypeConstant` | `template/_native/reflect/xRTModuleTemplate.java:174` |
+| `xRTPackageTemplate.PACKAGE_TEMPLATE_TYPE` | `TypeConstant` | `template/_native/reflect/xRTPackageTemplate.java:52` |
+| `xRTProperty.EMPTY_PROPERTY_ARRAY` | `ArrayConstant` | `template/_native/reflect/xRTProperty.java:390` |
+| `xRTType.EMPTY_TYPE_ARRAY` | `ArrayConstant` | `template/_native/reflect/xRTType.java:1921` |
+| `xRTType.PROP_CALCULATE` | `PropertyConstant` | `template/_native/reflect/xRTType.java:1927` |
+| `xRTType.PROP_HASHER` | `PropertyConstant` | `template/_native/reflect/xRTType.java:1928` |
+| `xRTType.TYPE_ARRAY_TYPE` | `TypeConstant` | `template/_native/reflect/xRTType.java:1920` |
+| `xRTTypeTemplate.CREATE_COMPOSITION_METHOD` | `MethodStructure` | `template/_native/reflect/xRTTypeTemplate.java:860` |
+| `xRTTypeTemplate.TEMPLATE_ARRAY_TYPE` | `TypeConstant` | `template/_native/reflect/xRTTypeTemplate.java:581` |
+| `xFuture.TYPE` | `TypeConstant` | `template/annotations/xFuture.java:43` |
+| `xArray.CALCULATE_HASH` | `MethodStructure` | `template/collections/xArray.java:1052` |
+| `xArray.CREATE_LIST_SET` | `MethodStructure` | `template/collections/xArray.java:1049` |
+| `xArray.FILL_FROM_ITERABLE` | `MethodStructure` | `template/collections/xArray.java:1050` |
+| `xArray.LIST_INDEX_OF` | `MethodStructure` | `template/collections/xArray.java:1051` |
+| `xTuple.INCEPTION_CLASS` | `ClassConstant` | `template/collections/xTuple.java:45` |
+| `xClass.CLASS_ARRAY_TYPE` | `TypeConstant` | `template/reflect/xClass.java:497` |
+| `xModule.EMPTY_MODULE_ARRAY` | `ArrayConstant` | `template/reflect/xModule.java:344` |
+| `xModule.MODULE_ARRAY_TYPE` | `TypeConstant` | `template/reflect/xModule.java:343` |
+| `xModule.VERSION_DEFAULT` | `VersionConstant` | `template/reflect/xModule.java:345` |
+| `xPackage.LIST_MAP_TYPE` | `TypeConstant` | `template/reflect/xPackage.java:310` |
+| `xRef.INCEPTION_CLASS` | `ClassConstant` | `template/reflect/xRef.java:63` |
+| `xRef.s_sigGet` | `SignatureConstant` | `template/reflect/xRef.java:1181` |
+| `xVar.INCEPTION_CLASS` | `ClassConstant` | `template/reflect/xVar.java:31` |
+| `xVar.s_sigSet` | `SignatureConstant` | `template/reflect/xVar.java:257` |
+| `xString.METHOD_APPEND_TO` | `MethodStructure` | `template/text/xString.java:444` |
+
+#### Values derived from the core modules (2)
+
+Computed from the core module of the runtime that booted.
+
+| Field | Type | Declared at |
+|---|---|---|
+| `xService.s_setAtomicProperties` | `Set<…>` | `template/xService.java:571` |
+| `xRTConnector.s_sAgent` | `String` | `template/_native/web/xRTConnector.java:382` |
+
+### B.2 Immutable but not final, category (i)
+
+These are never reassigned, and the seven `ClassTemplate` arrays are never read. They only need `final`.
+
+| Field | Type | Declared at |
+|---|---|---|
+| `ClassTemplate.BOOLEAN` | `String[]` | `ClassTemplate.java:2434` |
+| `ClassTemplate.BYTES` | `String[]` | `ClassTemplate.java:2435` |
+| `ClassTemplate.INT` | `String[]` | `ClassTemplate.java:2432` |
+| `ClassTemplate.OBJECT` | `String[]` | `ClassTemplate.java:2431` |
+| `ClassTemplate.STRING` | `String[]` | `ClassTemplate.java:2433` |
+| `ClassTemplate.THIS` | `String[]` | `ClassTemplate.java:2430` |
+| `ClassTemplate.VOID` | `String[]` | `ClassTemplate.java:2429` |
+| `xRTClassTemplate.NO_TEMPLATES` | `xRTComponentTemplate.ComponentTemplateHandle[]` | `template/_native/reflect/xRTClassTemplate.java:573` |
+
+### B.3 Global threads and registries, category (iii)
+
+These are non-final. The static finals of this category are listed in B.5.
+
+| Field | Type | Declared at |
+|---|---|---|
+| `xOSStorage.s_daemonWatch` | `xOSStorage.WatchServiceDaemon` | `template/_native/fs/xOSStorage.java:366` |
+| `xLocalClock.TIMER` | `Timer` | `template/_native/temporal/xLocalClock.java:319` |
+
+### B.4 Process-level, category (iv)
+
+These are JLine's reader and terminal, in two classes; `DebugConsole`'s reader; and `Runtime.s_failureReporter`, a JVM-wide setter. The process effects that are not fields are listed in parallel-runtime.md 2.3 (iv): `System.exit`, the captured process streams, system properties and files.
+
+| Field | Type | Declared at |
+|---|---|---|
+| `DebugConsole.LINE_READER` | `LineReader` | `DebugConsole.java:2421` |
+| `DebugConsole.READER` | `BufferedReader` | `DebugConsole.java:2431` |
+| `DebugConsole.TERMINAL` | `Terminal` | `DebugConsole.java:2426` |
+| `Runtime.s_failureReporter` | `Consumer<…>` | `Runtime.java:202` |
+| `xTerminalConsole.READER` | `LineReader` | `template/_native/io/xTerminalConsole.java:228` |
+| `xTerminalConsole.TERMINAL` | `Terminal` | `template/_native/io/xTerminalConsole.java:229` |
+
+### B.5 Static finals whose contents are not the same in every runtime
+
+| Field | What it holds | Declared at |
+|---|---|---|
+| `xArray.CONSTRUCTORS` | per-runtime: `MethodConstant`s that `initNative` fills | `template/collections/xArray.java:1038` |
+| `xTerminalConsole.CONSOLE_LOG` | global: an unsynchronized 1,024-line ring buffer of the terminal console's output | `template/_native/io/xTerminalConsole.java:227` |
+| `DebugConsole.INSTANCE` | global: the console debugger, every runtime's default debugger, with its breakpoints and step mode | `DebugConsole.java:2416` |
+| `Fiber.s_counter`, `ObjectHandle.TransientId.s_hashCode`, `xExternalConsole.CONSOLE_ID` | global, but harmless: atomic, monotonic id counters | `Fiber.java:696`, `ObjectHandle.java:993`, `template/_native/io/xExternalConsole.java:224` |
+| `TypeConstant.s_setRecursions` (in `org.xvm.asm`) | global: the log-deduplicating set of rejected `isA()` recursions; made concurrent on this branch and in #826 | `asm/constants/TypeConstant.java:8711` |
+
+### B.6 Thread-locals
+
+| Field | Scope | Declared at |
+|---|---|---|
+| `ServiceContext.s_tloContext` | per thread; set and restored around each drain | `ServiceContext.java:2323` |
+| `ConstantPool.s_tloPool` (in `org.xvm.asm`) | per thread; booting a runtime sets it without restoring it | `asm/ConstantPool.java:3829` |
+| `MultiMethodStructure.s_tloIgnoreNative` (in `org.xvm.asm`) | per thread | `asm/MultiMethodStructure.java:407` |
+| `JumpNSample.f_rnd` (in `org.xvm.asm.op`) | `ThreadLocalRandom.current()` captured once in a static and used from every pool thread; correlated sampling, not unsafe | `asm/op/JumpNSample.java:65` |
+
+The paths that start with `asm/` are under `javatools/src/main/java/org/xvm/`.
+
+### B.7 The JIT bridge (24, per JIT instance already)
+
+The bridge's classes are loaded per `Xvm` through a class loader of their own, so these statics are per JIT instance already, as long as the bridge stays off javatools' class path (parallel-runtime.md appendix A). They are listed for completeness.
+- `NanosTimer.TIMER` is one `Timer` thread per `Xvm`, which is never cancelled.
+- `RTRandom.THREAD_LOCAL` is one generator per `Xvm`.
+- The rest are `$INSTANCE` singletons of enum values. parallel-runtime.md counted 14 at `d2ecd0a254`; `File.WriteOption`'s ten values have been added since.
+
+| Field | Declared at, under `javatools_jitbridge/src/main/java/org/xtclang/` |
+|---|---|
+| `RTRandom.THREAD_LOCAL` | `_native/numbers/RTRandom.java:233` |
+| `NanosTimer.TIMER` | `_native/temporal/NanosTimer.java:63` |
+| `Ordered.Equal.$INSTANCE` | `ecstasy/Ordered.java:56` |
+| `Ordered.Greater.$INSTANCE` | `ecstasy/Ordered.java:63` |
+| `Ordered.Lesser.$INSTANCE` | `ecstasy/Ordered.java:49` |
+| `Array.Mutability.Constant.$INSTANCE` | `ecstasy/collections/Array.java:113` |
+| `Array.Mutability.Fixed.$INSTANCE` | `ecstasy/collections/Array.java:127` |
+| `Array.Mutability.Mutable.$INSTANCE` | `ecstasy/collections/Array.java:134` |
+| `Array.Mutability.Persistent.$INSTANCE` | `ecstasy/collections/Array.java:120` |
+| `File.WriteOption.Append.$INSTANCE` | `ecstasy/fs/File.java:137` |
+| `File.WriteOption.Create.$INSTANCE` | `ecstasy/fs/File.java:109` |
+| `File.WriteOption.Ensure.$INSTANCE` | `ecstasy/fs/File.java:102` |
+| `File.WriteOption.Exclusive.$INSTANCE` | `ecstasy/fs/File.java:144` |
+| `File.WriteOption.Sparse.$INSTANCE` | `ecstasy/fs/File.java:116` |
+| `File.WriteOption.SyncAll.$INSTANCE` | `ecstasy/fs/File.java:158` |
+| `File.WriteOption.SyncData.$INSTANCE` | `ecstasy/fs/File.java:151` |
+| `File.WriteOption.Temp.$INSTANCE` | `ecstasy/fs/File.java:123` |
+| `File.WriteOption.Truncate.$INSTANCE` | `ecstasy/fs/File.java:130` |
+| `File.WriteOption.Write.$INSTANCE` | `ecstasy/fs/File.java:95` |
+| `FPNumber.Rounding.TiesToAway.$INSTANCE` | `ecstasy/numbers/FPNumber.java:490` |
+| `FPNumber.Rounding.TiesToEven.$INSTANCE` | `ecstasy/numbers/FPNumber.java:483` |
+| `FPNumber.Rounding.TowardNegative.$INSTANCE` | `ecstasy/numbers/FPNumber.java:511` |
+| `FPNumber.Rounding.TowardPositive.$INSTANCE` | `ecstasy/numbers/FPNumber.java:497` |
+| `FPNumber.Rounding.TowardZero.$INSTANCE` | `ecstasy/numbers/FPNumber.java:504` |
+
+## Appendix C: the main code diff
 
 `git diff 670e4e8e14 c24201f8df -- javatools/src/main lang/lsp-server/src/main lang/detekt-baseline.xml`
 
@@ -4544,7 +5005,7 @@ index f8c182a225..80ee60e294 100644
          fun stopAll(limit: Duration) {
 `````
 
-## Appendix C: the test diff
+## Appendix D: the test diff
 
 `git diff 670e4e8e14 c24201f8df -- javatools/src/test lang/lsp-server/src/test`
 
