@@ -775,9 +775,10 @@ val buildPlugin =
         }
     }
 
-// Installs the zip, with LSP4IJ, into the installed IntelliJ IDE that org.xtclang.idea.home names (set it in
-// ~/.gradle/gradle.properties), replacing an earlier install; the IDE must be closed. org.xtclang.idea.pluginsDir
-// names its plugins directory when the IDE's own report of it fails.
+// Installs the zip, with the LSP4IJ the build uses (the catalog's, or the one -Plsp4ijVersion, -Plsp4ijChannel or
+// -Plsp4ijPlugin names), into the installed IntelliJ IDE that org.xtclang.idea.home names (set it in
+// ~/.gradle/gradle.properties), replacing an earlier install of each, a newer LSP4IJ too; the IDE must be closed.
+// org.xtclang.idea.pluginsDir names its plugins directory when the IDE's own report of it fails.
 val installPlugin =
     tasks.register<InstallIntellijPluginTask>("installPlugin") {
         group = "intellij platform"
@@ -785,7 +786,7 @@ val installPlugin =
         ideHome.set(providers.gradleProperty("org.xtclang.idea.home"))
         pluginsDirectory.set(providers.gradleProperty("org.xtclang.idea.pluginsDir"))
         pluginZip.set(tasks.named<Zip>("buildPlugin").flatMap { it.archiveFile })
-        dependencyIds.add("com.redhat.devtools.lsp4ij")
+        dependencyPlugins.from(configurations.named(Constants.Configurations.INTELLIJ_PLATFORM_PLUGIN))
         sinceBuild.set(intellijSinceBuild)
         workDirectory.set(layout.buildDirectory.dir("tmp/installPlugin"))
     }
