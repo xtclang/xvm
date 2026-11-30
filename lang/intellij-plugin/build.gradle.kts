@@ -6,9 +6,9 @@ import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFile
 import org.gradle.api.tasks.TaskAction
+import org.jetbrains.intellij.platform.gradle.Constants
 import org.jetbrains.intellij.platform.gradle.IntelliJPlatformType
 import org.jetbrains.intellij.platform.gradle.TestFrameworkType
-import org.jetbrains.intellij.platform.gradle.models.ProductRelease
 import org.jetbrains.intellij.platform.gradle.tasks.PrepareSandboxTask
 import org.jetbrains.intellij.platform.gradle.tasks.VerifyPluginTask
 import java.io.File
@@ -243,7 +243,7 @@ abstract class SummarizeSearchableOptionsTask : DefaultTask() {
 // IntelliJ IDE Resolution
 // =============================================================================
 // The IntelliJ Platform Gradle Plugin downloads each IDE (the one the plugin compiles
-// against and the one Plugin Verifier checks) into the Gradle cache, keyed by version,
+// against, and the next one, both of which Plugin Verifier checks) into the Gradle cache, keyed by version,
 // so changing the version in libs.versions.toml downloads the new one on the next build.
 // Where the IDE is extracted is set by `caching.ides` below.
 
@@ -599,15 +599,11 @@ intellijPlatform {
         channels = listOf(releaseChannel)
     }
 
-    // Plugin Verifier statically analyses the built plugin against real IDE
-    // distributions to catch binary-incompat regressions (removed APIs, missing
-    // classes, signature changes) before users hit them. It checks a single IDE: the
-    // latest stable IntelliJ IDEA release at or above the plugin's since-build, which
-    // JetBrains' release feed resolves on each run. The plugin compiles against the
-    // minimum (lang-intellij-ide), so this pairs the oldest API with the newest stable
-    // one. Verifying every build in range (`recommended()`) also downloaded EAPs and
-    // cost ~1 GB and a verification per IDE. failureLevel is explicit so the build fails
-    // on real breaks but not on every deprecated/experimental API touch.
+    // Plugin Verifier statically analyzes the built plugin against real IDE distributions to catch binary-incompatible
+    // changes (removed APIs, missing classes, changed signatures) before users hit them. It verifies against the
+    // catalog's IDEs, the one the plugin compiles against and the playbook's next one, and the catalog's LSP4IJ (see
+    // verifyPlugin below), so a new IDE or LSP4IJ is only ever a deliberate catalog bump. failureLevel is explicit so
+    // the build fails on real breaks but not on every deprecated or experimental API use.
     //
     // Internal API reports are checked by verifyPluginInternalApis below. LSP4IJ marks
     // several required integration points internal; a version-bound list names those
@@ -615,11 +611,8 @@ intellijPlatform {
     // still fail, and the complete usage report remains available for review.
     pluginVerification {
         ides {
-            latest {
-                types = listOf(IntelliJPlatformType.IntellijIdea)
-                channels = listOf(ProductRelease.Channel.RELEASE)
-                sinceBuild = intellijSinceBuild
-            }
+            create(IntelliJPlatformType.IntellijIdea, ideVersion)
+            create(IntelliJPlatformType.IntellijIdea, nextIdeVersion)
         }
         failureLevel =
             listOf(
@@ -647,7 +640,32 @@ val summarizeSearchableOptions =
         manifestFile.set(layout.buildDirectory.file("tmp/buildSearchableOptions/content.json"))
     }
 
-val verifyPlugin = tasks.named<VerifyPluginTask>("verifyPlugin")
+// The Plugin Verifier resolves the plugin's dependencies that the IDE doesn't bundle itself, by default as the newest
+// Marketplace release that the IDE accepts: LSP4IJ 0.30.2 on the day it came out, when the plugin builds against
+// 0.30.1. Offline it takes them from the loaded-plugins directory of its home instead, so verifyPlugin runs offline
+// with a home whose loaded-plugins holds the plugins this build resolves and installs into its sandbox: the catalog's
+// LSP4IJ, or the one that -Plsp4ijVersion, -Plsp4ijChannel or -Plsp4ijPlugin names. Offline, it also no longer fetches
+// the newest Marketplace plugins that the IDE's bundled plugins optionally depend on, such as Android and Rust.
+val pluginVerifierHome: Provider<Directory> = layout.buildDirectory.dir("pluginVerifierHome")
+val preparePluginVerifierHome =
+    tasks.register<Sync>("preparePluginVerifierHome") {
+        description = "Lay out the plugins that verifyPlugin resolves the plugin's dependencies from"
+        from(configurations.named(Constants.Configurations.INTELLIJ_PLATFORM_PLUGIN))
+        into(pluginVerifierHome.map { it.dir("loaded-plugins") })
+    }
+
+val verifyPlugin =
+    tasks.named<VerifyPluginTask>("verifyPlugin") {
+        offline = true
+        // the Verifier adds an empty .downloads directory to loaded-plugins, which says nothing about the plugins
+        inputs
+            .files(preparePluginVerifierHome)
+            .withPropertyName("verifierPlugins")
+            .withPathSensitivity(PathSensitivity.RELATIVE)
+            .ignoreEmptyDirectories()
+        val home = pluginVerifierHome
+        jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-Dplugin.verifier.home.dir=${home.get().asFile.absolutePath}") })
+    }
 val verifyPluginInternalApis =
     tasks.register<VerifyPluginInternalApis>("verifyPluginInternalApis") {
         group = "verification"

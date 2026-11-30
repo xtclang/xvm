@@ -65,8 +65,10 @@ class InternalApiPolicyTest {
     @Test
     fun `rejects both configured and verifier-resolved dependency upgrades`() {
         report("IDE", listOf(usage(api)), dependency = "0.22.0")
-        assertThrows(IllegalArgumentException::class.java) { InternalApiPolicy.verify(reports, policy, "0.22.0") }
-        assertThrows(IllegalStateException::class.java) { InternalApiPolicy.verify(reports, policy, "0.21.0") }
+        val unreviewed = assertThrows(IllegalArgumentException::class.java) { InternalApiPolicy.verify(reports, policy, "0.22.0") }
+        assertTrue(unreviewed.message!!.contains("reviews LSP4IJ 0.21.0, not LSP4IJ 0.22.0"), unreviewed.message)
+        val resolved = assertThrows(IllegalStateException::class.java) { InternalApiPolicy.verify(reports, policy, "0.21.0") }
+        assertTrue(resolved.message!!.contains("has LSP4IJ 0.22.0, not the reviewed LSP4IJ 0.21.0"), resolved.message)
     }
 
     @Test
