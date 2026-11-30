@@ -238,6 +238,9 @@ class XdkAdapter
                 }
                 buildList {
                     XdkLibraries.loadedModules().forEach { add(HeapRoot(HeapRoot.BUNDLED, it.name, "module", listOf(it))) }
+                    // the compiler's singleton, with the repository and the connector that it is configured with, before the
+                    // libraries' statics, whose configuration holds it too
+                    add(HeapRoot(HeapRoot.BUNDLED, "", "embedding support", listOf(EmbeddingSupport.instance())))
                     add(
                         HeapRoot(
                             HeapRoot.BUNDLED,
@@ -246,7 +249,6 @@ class XdkAdapter
                             listOf(XdkLibraries::class.java, XdkLibrarySources::class.java, XdkAutoImports::class.java),
                         ),
                     )
-                    add(HeapRoot(HeapRoot.BUNDLED, "", "embedding support", listOf(EmbeddingSupport::class.java)))
                     dependencies.modules.forEach { (name, artifact) ->
                         add(HeapRoot(HeapRoot.BINARIES, name, "artifact", listOf(artifact)))
                     }
