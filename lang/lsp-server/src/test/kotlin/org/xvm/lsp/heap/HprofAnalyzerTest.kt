@@ -25,8 +25,9 @@ class HprofAnalyzerTest {
         val dump = dumped()
         HprofAnalyzer.read(dump).use { heap ->
             val report = HprofAnalyzer(heap).roots()
-            assertThat(report.roots.map { it.label }).containsExactly("folder / first / cache", "folder / second / cache")
-            val (first, second) = report.roots
+            assertThat(report.roots.map { it.label })
+                .containsExactly("folder / first / cache", "folder / second / cache", "folder / third / cache")
+            val (first, second, third) = report.roots
             // the holder and its array; the second holder, its weak reference and its copy, and its root's name of the array
             assertThat(first.objects to first.byteArrays).isEqualTo(2L to 1L)
             assertThat(second.objects to second.byteArrays).isEqualTo(3L to 1L)
@@ -37,6 +38,10 @@ class HprofAnalyzerTest {
             assertThat(first.retained!!).isGreaterThan(first.byteArrayBytes)
             assertThat(second.retained!!).isGreaterThan(second.byteArrayBytes).isLessThan(second.byteArrayBytes + first.byteArrayBytes)
             assertThat(report.classes.map { it.name }).contains("byte[]", HeapDumpFixture.Holder::class.java.name)
+            // the third's syntax tree: its nodes, the trees among them, and its source
+            assertThat(third.astNodes).isGreaterThan(1)
+            assertThat(third.astTrees).isPositive()
+            assertThat(third.sources).isEqualTo(1)
 
             val text = HprofAnalyzer(heap).report()
             assertThat(text)

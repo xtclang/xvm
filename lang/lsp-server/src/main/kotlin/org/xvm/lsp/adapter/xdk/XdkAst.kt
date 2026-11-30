@@ -5,6 +5,7 @@ import org.xvm.compiler.Source
 import org.xvm.compiler.ast.AstNode
 import org.xvm.compiler.ast.ImportStatement
 import org.xvm.compiler.ast.MethodDeclarationStatement
+import org.xvm.compiler.ast.Parameter
 import org.xvm.compiler.ast.PropertyDeclarationStatement
 import org.xvm.compiler.ast.StatementBlock
 import org.xvm.compiler.ast.TypeCompositionStatement
@@ -95,42 +96,56 @@ internal object XdkAst {
             root?.let(::visit)
         }
 
+    /** What folding and selection read of [root], a source's tree, kept once the tree is gone. */
+    fun outline(root: AstNode): XdkOutline =
+        XdkOutline(root.source?.toRawString(), foldingRegions(root), importRegions(root), span(root, root))
+
     /**
-     * The chain of nodes containing a position, outermost first, innermost last.
-     *
-     * Empty if the position is outside the document or the document did not parse.
+     * The span of [node], of [root]'s tree, with those of the children that a selection expands into: the children of
+     * [root]'s own source within [node]'s span. Recovery and generated wrappers can overlap; never expand into a child
+     * outside its written parent's span.
      */
-    fun chainAt(
-        root: AstNode?,
-        line: Int,
-        column: Int,
-    ): List<AstNode> =
-        generateSequence(root?.takeIf { it.contains(line, column) }) { node ->
-            // Recovery and generated wrappers can overlap. At a sibling boundary prefer the
-            // node starting there; never expand into a child outside its written parent's span.
+    private fun span(
+        node: AstNode,
+        root: AstNode,
+    ): XdkOutline.Span {
+        val (start, end) = extent(node)
+        val children =
             node
-                .childNodes()
-                .filter {
-                    it.belongsTo(requireNotNull(root)) && it.contains(line, column) &&
-                        it.startPosition >= node.startPosition && it.endPosition <= node.endPosition
-                }.minWithOrNull(compareByDescending<AstNode> { it.startPosition }.thenBy { it.endPosition })
-        }.toList()
+                .childList()
+                .filter { it.belongsTo(root) }
+                .map { span(it, root) }
+                .filter { it.start >= start && it.end <= end }
+        return XdkOutline.Span(start, end, children.ifEmpty { emptyList() })
+    }
+
+    /**
+     * Where [node] starts and ends in its source. A parameter with a name and no type ends where its name does, as every
+     * type parameter without `extends` is one: `Parser.parseTypeParameterList` gives the `Element` of `class Box<Element>`
+     * no type.
+     */
+    private fun extent(node: AstNode): Pair<Long, Long> =
+        // TODO: xvm#835 (fixed by #836): Parameter.getEndPosition throws for a parameter with no type; use the plain getters once errs has it
+        if (node is Parameter && node.type == null && node.value == null) {
+            node.nameToken.startPosition to node.nameToken.endPosition
+        } else {
+            node.startPosition to node.endPosition
+        }
 
     /**
      * The regions worth collapsing: anything that spans more than one line and is a block or a
      * declaration. An editor offers a fold per region, so a region per expression would be noise.
      */
-    fun foldingRegions(root: AstNode?): List<FoldingRange> {
+    private fun foldingRegions(root: AstNode): List<FoldingRange> {
         val found = linkedMapOf<Pair<Int, Int>, FoldingRange>()
         val lines =
-            root
-                ?.source
+            root.source
                 ?.toRawString()
                 ?.lines()
                 .orEmpty()
 
         fun walk(node: AstNode) {
-            if (root != null && !node.belongsTo(root)) return
+            if (!node.belongsTo(root)) return
             if (
                 node is StatementBlock ||
                 node is TypeCompositionStatement ||
@@ -156,16 +171,16 @@ internal object XdkAst {
             }
             node.childList().forEach(::walk)
         }
-        root?.let(::walk)
+        walk(root)
         return found.values.toList()
     }
 
     /** Each run of imports of a parent on consecutive lines, as a region to collapse, when it has more than one. */
-    fun importRegions(root: AstNode?): List<FoldingRange> {
+    private fun importRegions(root: AstNode): List<FoldingRange> {
         val runs = mutableListOf<List<ImportStatement>>()
 
         fun walk(node: AstNode) {
-            if (root != null && !node.belongsTo(root)) return
+            if (!node.belongsTo(root)) return
             val children = node.childList()
             children.filterIsInstance<ImportStatement>().forEach { statement ->
                 val run = runs.lastOrNull()
@@ -179,13 +194,11 @@ internal object XdkAst {
             }
             children.forEach(::walk)
         }
-        root?.let(::walk)
+        walk(root)
         return runs
             .filter { it.size > 1 }
             .map { FoldingRange(lineOf(it.first().startPosition), lineOf(it.last().endPosition), FoldingRange.FoldingKind.IMPORTS) }
     }
-
-    fun rangeOf(node: AstNode): Range = spanOf(node.startPosition, node.endPosition)
 
     fun spanOf(
         start: Long,
@@ -209,21 +222,6 @@ internal object XdkAst {
      * wants a list, taken once.
      */
     private fun AstNode.childList(): List<AstNode> = childNodes().toList()
-
-    private fun AstNode.contains(
-        line: Int,
-        column: Int,
-    ): Boolean {
-        val startLine = lineOf(startPosition)
-        val endLine = lineOf(endPosition)
-        if (line !in startLine..endLine) {
-            return false
-        }
-        if (line == startLine && column < columnOf(startPosition)) {
-            return false
-        }
-        return !(line == endLine && column > columnOf(endPosition))
-    }
 }
 
 /** The node and every node under it, depth first, in source order. */

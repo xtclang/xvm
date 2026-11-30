@@ -1853,13 +1853,13 @@ class XdkAdapter
         }
 
         /**
-         * Compiler output assembled for publication; AST and semantic data may be absent after a failed
-         * attempt.
+         * Compiler output assembled for publication; the outline and semantic data may be absent after a failed
+         * attempt. It keeps no syntax tree, which would keep the compile, with its copies of the libraries it links.
          */
         private data class Analysis(
             val diagnostics: List<Diagnostic> = emptyList(),
             val symbols: List<SymbolInfo> = emptyList(),
-            val ast: AstNode? = null,
+            val outline: XdkOutline? = null,
             val semantics: SemanticModel? = null,
         )
 
@@ -2227,7 +2227,7 @@ class XdkAdapter
 
         /**
          * Capture the complete dependency closure before compiling any of it. Retain detached
-         * dependency outputs; only the target analysis needs a live AST after this loop.
+         * dependency outputs; the target's analysis keeps its documents' outlines, and no tree.
          */
         private fun compileNow(request: Request): ModuleAnalysis {
             request.problem?.let {
@@ -2443,7 +2443,7 @@ class XdkAdapter
                     ExecutionTrace.api("Parser.parseSource(structure)", uri) {
                         runCatching { Parser(Source(text, file.path), ErrorList(MAX_STRUCTURE_ERRORS)).parseSource() }.getOrNull()
                     }
-                uri to Analysis(diagnostics.filter { it.location.uri == uri }, XdkSymbols.of(uri, ast), ast)
+                uri to Analysis(diagnostics.filter { it.location.uri == uri }, XdkSymbols.of(uri, ast), ast?.let(XdkAst::outline))
             }
 
         /** Compile and copy all source views on the single worker. */
@@ -2514,7 +2514,7 @@ class XdkAdapter
                     Analysis(
                         diagnostics.filter { it.location.uri == uri },
                         XdkSymbols.of(uri, ast),
-                        ast,
+                        ast?.let(XdkAst::outline),
                         views.firstOrNull { it.sourceName == sourceName },
                     )
                 }
@@ -2678,8 +2678,7 @@ class XdkAdapter
                 XdkPresentation.tokens(it, XdkLexical.tokens(currentText(uri).orEmpty()))
             }
 
-        private fun currentText(uri: String): String? =
-            analysis(uri)?.ast?.source?.toRawString() ?: synchronized(lifecycle) { overlays[uri] }
+        private fun currentText(uri: String): String? = analysis(uri)?.outline?.text ?: synchronized(lifecycle) { overlays[uri] }
 
         override fun formatDocument(
             uri: String,
@@ -2757,7 +2756,7 @@ class XdkAdapter
             val document = module?.document(uri)
             val links =
                 document
-                    ?.takeIf { it.ast?.source?.toRawString() == content }
+                    ?.takeIf { it.outline?.text == content }
                     ?.semantics
                     ?.sourceLinks
                     .orEmpty()
@@ -2862,11 +2861,7 @@ class XdkAdapter
          * An editor offers a fold per region, so a region per expression would be noise rather than help;
          * and one that takes its folds from the server, as VS Code does, folds nothing else.
          */
-        override fun getFoldingRanges(uri: String): List<FoldingRange> {
-            val ast = analysis(uri)?.ast
-            val text = ast?.source?.toRawString() ?: return XdkAst.foldingRegions(ast)
-            return XdkAst.foldingRegions(ast) + XdkLexical.commentRegions(text) + XdkAst.importRegions(ast)
-        }
+        override fun getFoldingRanges(uri: String): List<FoldingRange> = analysis(uri)?.outline?.foldingRanges().orEmpty()
 
         /**
          * Expanding a selection walks out through the tree, which is exactly what the parent chain of
@@ -2876,9 +2871,9 @@ class XdkAdapter
             uri: String,
             positions: List<Position>,
         ): List<SelectionRange> {
-            val ast = analysis(uri)?.ast
+            val outline = analysis(uri)?.outline
             return positions.map { position ->
-                XdkAst.chainAt(ast, position.line, position.column).map(XdkAst::rangeOf).distinct().fold(null as SelectionRange?) {
+                outline?.chainAt(position.line, position.column).orEmpty().distinct().fold(null as SelectionRange?) {
                     parent,
                     range,
                     ->
