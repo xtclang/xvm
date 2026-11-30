@@ -701,6 +701,15 @@ public class PropertyStructure
         m_aRefAnno  = null;
     }
 
+    @Override
+    protected void replaceHeldAnnotation(Annotation annoOld, Annotation annoNew) {
+        super.replaceHeldAnnotation(annoOld, annoNew);
+
+        // clear the cache
+        m_aPropAnno = null;
+        m_aRefAnno  = null;
+    }
+
     // ----- XvmStructure methods ------------------------------------------------------------------
 
     @Override
