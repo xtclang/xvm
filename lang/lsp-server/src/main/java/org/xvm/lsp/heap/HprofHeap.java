@@ -14,6 +14,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeSet;
 
 /**
@@ -99,6 +100,10 @@ final class HprofHeap
     String[] rootLabelOf;
     int[] superSucc;
 
+    // the references that the dominator tree leaves out: those of these objects, and those of these field codes
+    boolean[] cutFrom;
+    boolean[] cutCode;
+
     // dominators, in DFS-number space; node n is the super root
     int[] dfn;
     int[] vtx;
@@ -115,21 +120,25 @@ final class HprofHeap
     }
 
     /**
-     * Read the dump at {@code path}: its objects, the graph of their references and its dominator tree.
+     * Read the dump at {@code path}: its objects, the graph of their references and its dominator tree. The tree leaves
+     * out the references of the instances of the {@code detached} classes, which describe the heap rather than hold it,
+     * and the fields of {@code java.lang.ref.Reference}, whose referent a weak or soft reference does not keep alive.
      *
-     * @param path  an HPROF file, as {@code HotSpotDiagnosticMXBean.dumpHeap} or {@code jcmd GC.heap_dump} writes it
+     * @param path      an HPROF file, as {@code HotSpotDiagnosticMXBean.dumpHeap} or {@code jcmd GC.heap_dump} writes it
+     * @param detached  the names of the classes whose instances' references the dominator tree leaves out
      *
      * @return the heap, which maps the file until it is closed
      *
      * @throws IOException  if the file cannot be read
      */
-    static HprofHeap read(Path path) throws IOException {
+    static HprofHeap read(Path path, Set<String> detached) throws IOException {
         var channel = FileChannel.open(path, StandardOpenOption.READ);
         var arena   = Arena.ofConfined();
         try {
             var heap = new HprofHeap(arena, channel, channel.map(FileChannel.MapMode.READ_ONLY, 0, channel.size(), arena));
             heap.parse();
             heap.buildGraph();
+            heap.detach(detached);
             heap.dominators();
             return heap;
         } catch (IOException | RuntimeException e) {
@@ -600,6 +609,26 @@ final class HprofHeap
 
     // ------------------------------------------------------------------ dominators
 
+    /**
+     * Leave out of the dominator tree the references of the instances of the {@code detached} classes, and the fields
+     * of {@code java.lang.ref.Reference}.
+     */
+    void detach(Set<String> detached) {
+        cutFrom = new boolean[n];
+        for (int i = 0; i < n; ++i) {
+            cutFrom[i] = okind[i] == INST && detached.contains(classes.get(ocls[i]).name);
+        }
+        cutCode = new boolean[codeLabels.size()];
+        for (int code = 0; code < cutCode.length; ++code) {
+            cutCode[code] = codeLabels.get(code).startsWith("java.lang.ref.Reference.");
+        }
+    }
+
+    /** Whether the dominator tree follows the reference {@code e}, of the object {@code from}. */
+    private boolean follows(int from, int e) {
+        return !cutFrom[from] && !cutCode[edgeCode[e]];
+    }
+
     void dominators() {
         int total = n + 1;
         int sr = n;
@@ -624,6 +653,9 @@ final class HprofHeap
             int lim = v == sr ? superSucc.length : edgeStart[v + 1] - edgeStart[v];
             if (e < lim) {
                 stackEdge[sp - 1] = e + 1;
+                if (v != sr && !follows(v, edgeStart[v] + e)) {
+                    continue;
+                }
                 int w = v == sr ? superSucc[e] : edgeTo[edgeStart[v] + e];
                 if (dfn[w] < 0) {
                     dfn[w] = count;
@@ -660,7 +692,7 @@ final class HprofHeap
             }
             for (int e = predStart[node]; e < predStart[node + 1]; ++e) {
                 int v = dfn[predFrom[e]];
-                if (v < 0) {
+                if (v < 0 || cutFrom[predFrom[e]] || cutCode[predCode[e]]) {
                     continue;
                 }
                 int u = eval(v, ancestor, label, semi, cstack);

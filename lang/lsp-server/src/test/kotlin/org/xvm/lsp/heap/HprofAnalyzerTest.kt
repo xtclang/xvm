@@ -21,16 +21,19 @@ class HprofAnalyzerTest {
     @Test
     fun `the dump's roots count each object once, for the first root, and the report has the dump's sections`() {
         val dump = dumped()
-        HprofHeap.read(dump).use { heap ->
+        HprofAnalyzer.read(dump).use { heap ->
             val report = HprofAnalyzer(heap).roots()
             assertThat(report.roots.map { it.label }).containsExactly("folder / first / cache", "folder / second / cache")
             val (first, second) = report.roots
-            // the holder and the shared array; the second's holder and its copy, and its reference into the first's
+            // the holder and its array; the second holder, its weak reference and its copy, and its root's name of the array
             assertThat(first.objects to first.byteArrays).isEqualTo(2L to 1L)
-            assertThat(second.objects to second.byteArrays).isEqualTo(2L to 1L)
+            assertThat(second.objects to second.byteArrays).isEqualTo(3L to 1L)
             assertThat(first.shares).isEmpty()
             assertThat(second.shares).isEqualTo(mapOf(0 to 1L))
-            assertThat(listOf(first.retained, second.retained)).doesNotContainNull()
+            // the first holder alone keeps its array alive: neither the weak reference nor the roots' description does,
+            // and the second retains its copy but not the array that it names, which the first holds
+            assertThat(first.retained!!).isGreaterThan(first.byteArrayBytes)
+            assertThat(second.retained!!).isGreaterThan(second.byteArrayBytes).isLessThan(second.byteArrayBytes + first.byteArrayBytes)
             assertThat(report.classes.map { it.name }).contains("byte[]", HeapDumpFixture.Holder::class.java.name)
 
             val text = HprofAnalyzer(heap).report()

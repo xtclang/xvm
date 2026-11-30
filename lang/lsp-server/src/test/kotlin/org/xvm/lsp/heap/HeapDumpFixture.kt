@@ -1,16 +1,23 @@
 package org.xvm.lsp.heap
 
 import org.xvm.lsp.server.HeapDumps
+import java.lang.ref.WeakReference
 import java.nio.file.Path
 
 /**
- * A small JVM's heap dump with a heap report's roots, for [HprofAnalyzerTest]: run as a main class, it holds two roots
- * that share an array, the second with a copy of that array beside it, and dumps its heap, as the server does
- * ([HeapDumps]), to the file that its argument names.
+ * A small JVM's heap dump with a heap report's roots, for [HprofAnalyzerTest]: run as a main class, it holds two
+ * holders in a static field, as the server's caches hold their objects, and dumps its heap, as the server does
+ * ([HeapDumps]), to the file that its argument names. The first holds an array; the second a weak reference to that
+ * array and a copy of it, and its root names the array too, as a description of the roots may name what another root
+ * holds: neither keeps the array alive, which only the first holder does.
  */
 object HeapDumpFixture {
     /** The arrays' length: large enough that their copy leads the dump's duplicates. */
     const val LENGTH = 1 shl 20
+
+    /** What the fixture's cache holds, apart from the roots that describe it. */
+    @Suppress("unused")
+    private var held: List<Holder> = emptyList()
 
     /** What a root holds, in a class that the dump names. */
     class Holder(
@@ -38,12 +45,18 @@ object HeapDumpFixture {
 
     @JvmStatic
     fun main(args: Array<String>) {
-        val shared = ByteArray(LENGTH) { it.toByte() }
-        val roots =
-            listOf(
-                HeapRoot("folder", "first", "cache", listOf(Holder(shared))),
-                HeapRoot("folder", "second", "cache", listOf(Holder(shared, shared.copyOf()))),
-            )
-        HeapDumps().dump(roots, emptyList(), Path.of(args.single()))
+        HeapDumps().dump(roots(), emptyList(), Path.of(args.single()))
+    }
+
+    /** The cache's roots, built where no frame of the dumping thread holds what they name but through them. */
+    private fun roots(): List<HeapRoot> {
+        val array = ByteArray(LENGTH) { it.toByte() }
+        val first = Holder(array)
+        val second = Holder(WeakReference(array), array.copyOf())
+        held = listOf(first, second)
+        return listOf(
+            HeapRoot("folder", "first", "cache", listOf(first)),
+            HeapRoot("folder", "second", "cache", listOf(second, array)),
+        )
     }
 }
