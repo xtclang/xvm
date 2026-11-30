@@ -120,6 +120,7 @@ import org.xvm.lsp.adapter.mapFailureCancellable
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.adapter.xdk.XdkRenameProposal
 import org.xvm.lsp.adapter.xdk.XdkSources
+import org.xvm.lsp.heap.HeapRoot
 import org.xvm.lsp.model.CompilationResult
 import org.xvm.lsp.model.Diagnostic
 import org.xvm.lsp.model.SymbolInfo
@@ -243,6 +244,21 @@ class XtcTextDocumentService(
      * a document's open or close that leaves its text as the file has it, as [diagnosticRevision] has.
      */
     private var resolveRevision = 0L
+
+    /** The documents and what the service keeps of its answers about them, as a heap report's roots ([HeapRoot]). */
+    internal fun heapRoots(): List<HeapRoot> =
+        listOf(
+            HeapRoot(HeapRoot.DOCUMENTS, "", "open documents", listOf(openDocuments)),
+            HeapRoot(HeapRoot.DOCUMENTS, "", "diagnostic reports", listOf(diagnosticReports)),
+            HeapRoot(HeapRoot.DOCUMENTS, "", "semantic tokens", listOf(semanticTokenReports)),
+            HeapRoot(
+                HeapRoot.DOCUMENTS,
+                "",
+                "resolve handles",
+                listOf(completionReports, actionReports, lensReports, linkReports, hintReports, symbolReports),
+            ),
+            HeapRoot(HeapRoot.DOCUMENTS, "", "traced answers", listOf(tracedAnswers)),
+        )
 
     private fun clearResolveReports() {
         resolveRevision++

@@ -75,6 +75,7 @@ import org.xvm.lsp.adapter.xdk.XdkLibraries
 import org.xvm.lsp.adapter.xdk.XdkRunSettings
 import org.xvm.lsp.adapter.xdk.XdkSourceModule
 import org.xvm.lsp.adapter.xdk.XdkSources
+import org.xvm.lsp.heap.HeapRoot
 import org.xvm.lsp.model.Diagnostic
 import org.xvm.lsp.model.toLsp
 import org.xvm.lsp.protocol.BuildParams
@@ -86,6 +87,7 @@ import org.xvm.lsp.protocol.DebugSessionParams
 import org.xvm.lsp.protocol.DebugSessionResponse
 import org.xvm.lsp.protocol.DiscoverConsumersParams
 import org.xvm.lsp.protocol.GradleProjectsParams
+import org.xvm.lsp.protocol.HeapReportResponse
 import org.xvm.lsp.protocol.ModuleTests
 import org.xvm.lsp.protocol.RenameProposal
 import org.xvm.lsp.protocol.ReplacedLibrariesParams
@@ -113,6 +115,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit.SECONDS
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.measureTimedValue
 
 /** The request that asks whether the server has work in hand, which its own answer leaves out. */
@@ -289,6 +292,8 @@ class XtcLanguageServer internal constructor(
 
     private val textDocumentService = XtcTextDocumentService(this, adapter)
     private val workspaceService = XtcWorkspaceService(this, adapter)
+    internal val heapReports =
+        HeapReports(adapter, ::heapRoots, listOf(adapter, textDocumentService, workspaceService, this), ServerLogs.directory)
     private val shutdownRequested = AtomicBoolean()
 
     /**
@@ -1537,6 +1542,30 @@ class XtcLanguageServer internal constructor(
             ),
         )
     }
+
+    override fun heapReport(): CompletableFuture<HeapReportResponse> {
+        logger.info("xtc/heapReport: walking the caches")
+        val started = System.nanoTime()
+        return heapReports.report().whenComplete { response, failure ->
+            val elapsed = (System.nanoTime() - started).nanoseconds
+            if (failure == null) {
+                logger.info("xtc/heapReport: {} in {}", response.summary, elapsed)
+            } else {
+                logger.warn("xtc/heapReport: failed after {}", elapsed, failure)
+            }
+        }
+    }
+
+    /** The server's own heap report roots, which follow the adapter's: its documents, then the rest of its services. */
+    private fun heapRoots(): List<HeapRoot> =
+        textDocumentService.heapRoots() +
+            listOf(
+                HeapRoot(HeapRoot.DOCUMENTS, "", "read-only documents", listOf(readOnlyDocuments)),
+                HeapRoot(HeapRoot.REMAINDER, "", "adapter", listOf(adapter)),
+                HeapRoot(HeapRoot.REMAINDER, "", "text documents", listOf(textDocumentService)),
+                HeapRoot(HeapRoot.REMAINDER, "", "workspace", listOf(workspaceService)),
+                HeapRoot(HeapRoot.REMAINDER, "", "server", listOf(this)),
+            )
 
     override fun exportLogs(): CompletableFuture<Map<String, String>> =
         supplyAsync("xtc/exportLogs", "bounded server log archive") {

@@ -30,6 +30,13 @@ interface XtcServerProtocol : LanguageServer {
     @JsonRequest("xtc/exportLogs")
     fun exportLogs(): CompletableFuture<Map<String, String>>
 
+    /**
+     * A heap report: what the server's caches hold, by workspace folder, module and cache, walked on the compiler's worker
+     * between compiles, which the server logs and writes to a file in its log directory.
+     */
+    @JsonRequest("xtc/heapReport")
+    fun heapReport(): CompletableFuture<HeapReportResponse>
+
     /** The source modules the compiler works with, for the host's configuration views and explicit overrides. */
     @JsonRequest("xtc/compilerSourceModules")
     fun compilerSourceModules(): CompletableFuture<List<SourceModuleConfiguration>>

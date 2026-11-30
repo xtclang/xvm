@@ -153,6 +153,11 @@
                 "command": "xtc.exportServerLogs",
                 "title": "Export Server Logs",
                 "category": "Ecstasy"
+            },
+            {
+                "command": "xtc.heapReport",
+                "title": "Server Heap Report",
+                "category": "Ecstasy"
             }
         ],
         "walkthroughs": [

@@ -4,6 +4,7 @@ import org.slf4j.LoggerFactory
 import org.xvm.api.EmbeddingSupport
 import org.xvm.asm.BuildInfo
 import org.xvm.asm.FileStructure
+import org.xvm.asm.ModuleStructure
 import org.xvm.compiler.BuildRepository
 import org.xvm.lsp.util.ExecutionTrace
 import org.xvm.lsp.util.SessionLock
@@ -34,26 +35,29 @@ internal object XdkLibraries {
             .sorted()
     }
 
-    private val bundle by lazy {
-        val index = Properties().apply { resource("modules.properties").use { load(it) } }
-        val names =
-            checkNotNull(index.getProperty("modules")) { "Bundled XDK module index is missing" }
-        val repository = BuildRepository()
-        val revisions =
-            names.split(',').associate { name ->
-                val bytes = resource(name).use { it.readBytes() }
-                val module =
-                    ExecutionTrace.api("FileStructure.read(bundled-library)", name) {
-                        FileStructure(bytes.inputStream()).module
-                    }
-                repository.storeModule(module)
-                module.name to revision(bytes)
+    private val loaded =
+        lazy {
+            val index = Properties().apply { resource("modules.properties").use { load(it) } }
+            val names =
+                checkNotNull(index.getProperty("modules")) { "Bundled XDK module index is missing" }
+            val repository = BuildRepository()
+            val revisions =
+                names.split(',').associate { name ->
+                    val bytes = resource(name).use { it.readBytes() }
+                    val module =
+                        ExecutionTrace.api("FileStructure.read(bundled-library)", name) {
+                            FileStructure(bytes.inputStream()).module
+                        }
+                    repository.storeModule(module)
+                    module.name to revision(bytes)
+                }
+            for (module in listOf(ECSTASY, "mack.xtclang.org", "_native.xtclang.org")) {
+                checkNotNull(repository.loadModule(module)) { "Bundled XDK is missing $module" }
             }
-        for (module in listOf("ecstasy.xtclang.org", "mack.xtclang.org", "_native.xtclang.org")) {
-            checkNotNull(repository.loadModule(module)) { "Bundled XDK is missing $module" }
+            Bundle(repository, revisions)
         }
-        Bundle(repository, revisions)
-    }
+
+    private val bundle by loaded
 
     /**
      * Every bundled library is reserved; workspace discovery must not turn it into editable source.
@@ -216,6 +220,8 @@ internal object XdkLibraries {
     /** The prefix of each bundle's directory in this user's temporary root. */
     private const val PREFIX = "xtc-lsp-xdk-"
 
+    private const val ECSTASY = "ecstasy.xtclang.org"
+
     private val logger = LoggerFactory.getLogger(XdkLibraries::class.java)
 
     /** Bundled compiler repository and the SHA-256 revision of each bundled module's file, by module name. */
@@ -225,6 +231,19 @@ internal object XdkLibraries {
     )
 
     internal fun module(name: String) = bundle.repository.loadModule(name)
+
+    /**
+     * The bundled modules, the core library first and the others in name order, once the bundle is read; none before,
+     * as this does not read it.
+     */
+    internal fun loadedModules(): List<ModuleStructure> =
+        if (loaded.isInitialized()) {
+            bundle.repository.moduleNames
+                .sortedWith(compareBy({ it != ECSTASY }, { it }))
+                .mapNotNull(bundle.repository::loadModule)
+        } else {
+            emptyList()
+        }
 
     internal fun revision(name: String): String = bundle.revisions.getValue(name)
 
