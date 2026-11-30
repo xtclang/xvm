@@ -23,7 +23,6 @@ import org.xvm.api.EmbeddingSupport.Compilation;
 
 import org.xvm.asm.ErrorListener;
 import org.xvm.asm.ModuleRepository;
-import org.xvm.asm.ModuleStructure;
 import org.xvm.asm.Version;
 
 import org.xvm.tool.ModuleInfo;
@@ -295,6 +294,12 @@ public record ModuleSet(List<Member> members, @Nullable ModuleRepository input, 
 
     /**
      * What the host wants done with a module whose turn has come.
+     *
+     * <p>A module to reuse is given as the bytes of its file, never as a module object: the copies
+     * that a compile makes of a module that it links against share a few objects with it that are
+     * not safe for concurrent use, as those of the core repository's modules do, so a module
+     * object of the host's would be shared by the call and by whatever else uses it at the same
+     * time. The call reads a module of its own from the bytes, each time.
      */
     public sealed interface Plan {
         /**
@@ -309,23 +314,12 @@ public record ModuleSet(List<Member> members, @Nullable ModuleRepository input, 
         Plan SKIP = new Skip();
 
         /**
-         * Use a module that the host compiled earlier from the same inputs, instead of compiling it.
-         * It must have the module's name, or the module fails. With a version in the options, the
-         * call stamps a copy of it, as the command line stamps a module that is up to date, and
-         * leaves the host's module as it is; without one, the outcome holds the host's module.
-         *
-         * @param module  the module to use, which the modules that import it compile against
-         *
-         * @return the plan
-         */
-        static Plan reuse(ModuleStructure module) {
-            return new Reuse(module);
-        }
-
-        /**
          * Use a module that the host compiled earlier from the same inputs, given by the bytes of its
-         * file, instead of compiling it: the call reads a module of its own from them each time, so
-         * no module of the host's is linked against or stamped. It must have the module's name.
+         * file, instead of compiling it. The call reads a module of its own from them each time,
+         * which the modules that import it compile against and its outcome holds, so no module of
+         * the host's is linked against or stamped. It must have the module's name, or the module
+         * fails. With a version in the options, the call stamps its module with it, as the command
+         * line stamps a module that is up to date.
          *
          * @param bytes  the bytes of the module's file, which the call copies
          *
@@ -344,17 +338,6 @@ public record ModuleSet(List<Member> members, @Nullable ModuleRepository input, 
          * Do not compile the module.
          */
         record Skip() implements Plan {}
-
-        /**
-         * Use an earlier module instead of compiling this one.
-         *
-         * @param module  the module to use
-         */
-        record Reuse(ModuleStructure module) implements Plan {
-            public Reuse {
-                requireNonNull(module, "module");
-            }
-        }
 
         /**
          * Use an earlier module, read from the bytes of its file, instead of compiling this one.

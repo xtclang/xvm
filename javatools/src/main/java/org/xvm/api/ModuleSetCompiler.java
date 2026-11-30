@@ -737,8 +737,8 @@ final class ModuleSetCompiler {
                     ? new Result(unit, outcome(unit, Status.SKIPPED, null, names, Set.of()), null, null)
                     : skipped(unit, names, skippedByHost, false)).toList();
         }
-        if (plans.stream().allMatch(plan -> plan instanceof Plan.Reuse || plan instanceof Plan.ReuseFile)) {
-            return reused(group, names, plans);
+        if (plans.stream().allMatch(plan -> plan instanceof Plan.ReuseFile)) {
+            return reused(group, names, plans.stream().map(Plan.ReuseFile.class::cast).toList());
         }
 
         // the group's sources load now, and are dropped once its outcomes are heard
@@ -768,24 +768,20 @@ final class ModuleSetCompiler {
     }
 
     /**
-     * Take the earlier modules that the host's plans give for a group, all or none: each must have
-     * its module's name, and with a version in the options it is a copy, stamped with it, as the
-     * command line stamps a module that is up to date. Otherwise the module whose earlier module
-     * cannot be taken fails, and the rest of the group is skipped for it.
+     * Take the earlier modules that the host's plans give for a group, all or none: each is read
+     * from the bytes that the host gave, must have its module's name, and with a version in the
+     * options is stamped with it, as the command line stamps a module that is up to date.
+     * Otherwise the module whose earlier module cannot be taken fails, and the rest of the group is
+     * skipped for it.
      */
-    private List<Result> reused(List<Unit> group, List<String> names, List<Plan> plans) {
+    private List<Result> reused(List<Unit> group, List<String> names, List<Plan.ReuseFile> plans) {
         var version = set.options().version();
         var modules = new ArrayList<ModuleStructure>();
         for (int at = 0; at < group.size(); ++at) {
             var unit = group.get(at);
             ModuleStructure module;
             try {
-                module = switch (plans.get(at)) {
-                    case Plan.Reuse(var given) when version.isEmpty() -> given;
-                    case Plan.Reuse(var given) -> files.read(files.write(given.getFileStructure()));
-                    case Plan.ReuseFile file -> files.read(file.bytes());
-                    default -> throw new IllegalStateException("Not a reuse: " + plans.get(at));
-                };
+                module = files.read(plans.get(at).bytes());
                 version.ifPresent(module::setVersion);
             } catch (IOException | RuntimeException | AssertionError e) {
                 unit.errs().error(ERR_INTERNAL, NOWHERE, e, "Reading the module that the host gave to reuse for "

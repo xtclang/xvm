@@ -22,6 +22,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -525,8 +526,7 @@ class ModuleSetTest {
 
     @Test
     void theHostsPlanReusesOrSkipsAModuleBeforeItsGroupCompiles() throws IOException {
-        var first = support.compileModuleSet(new ModuleSet(List.of(member("Library", LIBRARY, new HashMap<>()))));
-        var earlier = first.outcome("Library").orElseThrow().module();
+        var earlier = compiledBytes("Library", LIBRARY);
 
         var heard  = new ArrayList<String>();
         var errs   = new HashMap<String, ErrorList>();
@@ -535,7 +535,7 @@ class ModuleSetTest {
                 listener(Map.of("Library", Plan.reuse(earlier)), heard));
         assertTrue(reused.succeeded(), errs::toString);
         assertEquals(Status.REUSED, reused.outcome("Library").orElseThrow().status());
-        assertEquals(earlier, reused.outcome("Library").orElseThrow().module());
+        assertEquals("Library", reused.outcome("Library").orElseThrow().module().getName());
         assertEquals(Status.COMPILED, reused.outcome("Importer").orElseThrow().status());
         // the plan of each module before its group, and its outcome after, with no compilation for one reused
         assertEquals(List.of("plan Library", "finished Library REUSED without", "plan Importer",
@@ -553,8 +553,7 @@ class ModuleSetTest {
 
     @Test
     void aReusedModuleOfAnotherNameFailsItsModule() throws IOException {
-        var other = support.compileModuleSet(new ModuleSet(List.of(member("Other", "module Other {}\n", new HashMap<>()))))
-                .outcomes().getFirst().module();
+        var other = compiledBytes("Other", "module Other {}\n");
         var errs  = new HashMap<String, ErrorList>();
         var build = support.compileModuleSet(new ModuleSet(List.of(
                 member("Importer", IMPORTER, errs), member("Library", LIBRARY, errs))),
@@ -632,10 +631,17 @@ class ModuleSetTest {
     }
 
     @Test
+    void aPlanGivesAModuleToReuseOnlyAsTheBytesOfItsFile() {
+        // the copies that a compile makes of a module object of the host's would share objects with it that are
+        // not safe for concurrent use
+        assertEquals(Set.of(Plan.Compile.class, Plan.Skip.class, Plan.ReuseFile.class), Set.of(Plan.class.getPermittedSubclasses()));
+        assertTrue(Arrays.stream(Plan.class.getDeclaredMethods())
+                .noneMatch(method -> List.of(method.getParameterTypes()).contains(ModuleStructure.class)));
+    }
+
+    @Test
     void aModuleReusedFromTheBytesOfItsFileIsReadAfreshForEachCall() throws IOException {
-        var bytes = Files.readAllBytes(support.compileModuleSet(new ModuleSet(List.of(member("Library", LIBRARY, new HashMap<>()))))
-                .write(work.resolve("earlier").toFile()).getFirst().toPath());
-        var plans = Map.of("Library", Plan.reuse(bytes));
+        var plans = Map.of("Library", Plan.reuse(compiledBytes("Library", LIBRARY)));
         var once  = support.compileModuleSet(new ModuleSet(List.of(member("Library", LIBRARY, new HashMap<>()))),
                 listener(plans, new ArrayList<>())).outcome("Library").orElseThrow();
         var again = support.compileModuleSet(new ModuleSet(List.of(member("Library", LIBRARY, new HashMap<>()))),
@@ -649,9 +655,8 @@ class ModuleSetTest {
 
     @Test
     void aReusedModuleIsStampedWithTheVersionAsACopy() throws IOException {
-        var earlier = support.compileModuleSet(new ModuleSet(List.of(member("Library", LIBRARY, new HashMap<>()))))
-                .outcomes().getFirst().module();
-        var before  = earlier.getVersion();
+        var earlier = compiledBytes("Library", LIBRARY);
+        var given   = earlier.clone();
         var version = new Version("4.5.6");
         var build   = support.compileModuleSet(new ModuleSet(List.of(member("Library", LIBRARY, new HashMap<>())), null,
                 ModuleSet.Options.DEFAULT.withVersion(version)), listener(Map.of("Library", Plan.reuse(earlier)), new ArrayList<>()));
@@ -659,7 +664,7 @@ class ModuleSetTest {
         var reused = build.outcome("Library").orElseThrow();
         assertEquals(Status.REUSED, reused.status());
         assertEquals(version, reused.module().getVersion());
-        assertEquals(before, earlier.getVersion());
+        assertArrayEquals(given, earlier);
         assertEquals(version, new FileStructure(build.write(work.resolve("stamped").toFile()).getFirst()).getModule().getVersion());
     }
 
@@ -698,8 +703,7 @@ class ModuleSetTest {
         assertTrue(support.compileModuleSet(set).succeeded());
         assertEquals(Map.of("Importer", 2, "Library", 2), counts(asked));
         // a module that its group's turn reuses is not asked again
-        var earlier = support.compileModuleSet(new ModuleSet(List.of(member("Library", LIBRARY, new HashMap<>()))))
-                .outcomes().getFirst().module();
+        var earlier = compiledBytes("Library", LIBRARY);
         assertTrue(support.compileModuleSet(set, listener(Map.of("Library", Plan.reuse(earlier)), new ArrayList<>())).succeeded());
         assertEquals(Map.of("Importer", 4, "Library", 3), counts(asked));
     }
@@ -906,6 +910,15 @@ class ModuleSetTest {
     private Member seeing(String name, String source, ErrorListener errs, ModuleSet.Visibility visible) throws IOException {
         var file = write(name, source);
         return new Member(() -> new ModuleInfo(file, false), errs, visible);
+    }
+
+    /**
+     * @return the bytes of the file that the module compiles to, as a host keeps them to reuse it
+     */
+    private byte[] compiledBytes(String name, String source) throws IOException {
+        var build = support.compileModuleSet(new ModuleSet(List.of(member(name, source, new HashMap<>()))));
+        assertTrue(build.succeeded(), name);
+        return Files.readAllBytes(build.write(work.resolve("earlier").resolve(name).toFile()).getFirst().toPath());
     }
 
     private File write(String name, String source) throws IOException {

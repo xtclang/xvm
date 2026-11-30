@@ -49,7 +49,8 @@ public final class ModuleSetBuild {
          */
         COMPILED,
         /**
-         * The host's earlier module took its place ({@link ModuleSet.Plan#reuse}).
+         * A module that the host compiled earlier took its place, read from the bytes of its file
+         * that the host gave ({@link ModuleSet.Plan#reuse}).
          */
         REUSED,
         /**
@@ -87,7 +88,9 @@ public final class ModuleSetBuild {
      *                            {@link #fileName} names its file; null when it has none
      * @param status              how it ended
      * @param module              the module, read back from what it compiled to and stamped as the
-     *                            options say, or the host's when reused; null when it has none
+     *                            options say, or when reused, read from the bytes that the host
+     *                            gave and stamped with the options' version, if any; null when it
+     *                            has none
      * @param group               the modules that compiled together with it, itself included, in
      *                            the set's order, each by its name, or by its source if it has none
      * @param failedDependencies  the modules of the set whose failure kept it from compiling, in name
