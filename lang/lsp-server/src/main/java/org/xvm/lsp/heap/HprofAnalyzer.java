@@ -10,6 +10,7 @@ import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 
@@ -30,6 +31,12 @@ import java.util.stream.Collectors;
 public final class HprofAnalyzer {
     /** The class of the server's roots in a dump: its single reachable instance names them. */
     static final String ROOTS = "org.xvm.lsp.heap.HeapDumpRoots";
+
+    /**
+     * The classes whose instances describe the roots rather than hold them, which the dominator tree leaves out: the
+     * dumping thread's frame holds them, and through them every root's objects.
+     */
+    static final Set<String> DESCRIPTIONS = Set.of(ROOTS, "org.xvm.lsp.heap.HeapRoot");
 
     /** The owner of an object that no root reaches. */
     private static final int NONE = -1;
@@ -79,7 +86,7 @@ public final class HprofAnalyzer {
             System.exit(2);
         }
         long start = System.nanoTime();
-        try (var heap = HprofHeap.read(Path.of(args[0]))) {
+        try (var heap = read(Path.of(args[0]))) {
             System.err.printf("read %,d objects, %,d reachable, in %.1f s%n", heap.n, heap.reach - 1,
                     (System.nanoTime() - start) / 1e9);
             Files.writeString(Path.of(args[1]), new HprofAnalyzer(heap).report());
@@ -89,6 +96,19 @@ public final class HprofAnalyzer {
             e.printStackTrace();
             System.exit(1);
         }
+    }
+
+    /**
+     * The dump at {@code path}, with the roots' descriptions left out of its dominator tree ({@link #DESCRIPTIONS}).
+     *
+     * @param path  the dump
+     *
+     * @return the heap, which maps the file until it is closed
+     *
+     * @throws IOException  if the file cannot be read
+     */
+    static HprofHeap read(Path path) throws IOException {
+        return HprofHeap.read(path, DESCRIPTIONS);
     }
 
     /**
@@ -209,7 +229,7 @@ public final class HprofAnalyzer {
                 }
             }
         }
-        return new RootTally(folder, module, cache, counts.objects, counts.bytes, retained(entries), counts.pools,
+        return new RootTally(folder, module, cache, counts.objects, counts.bytes, retained(r, entries), counts.pools,
                 counts.constants, counts.structures, counts.astNodes, counts.astTrees, counts.sources,
                 counts.byteArrays, counts.byteArrayBytes, counts.shares);
     }
@@ -260,11 +280,14 @@ public final class HprofAnalyzer {
     }
 
     /**
-     * What a root's entries alone keep alive: each entry's retained size, but for an entry that another one dominates.
+     * What root {@code r}'s entries alone keep alive: each entry's retained size, but for an entry that another one
+     * dominates, and for one that an earlier root holds.
      */
-    private long retained(int[] entries) {
+    private long retained(int r, int[] entries) {
         var set = new LinkedHashSet<Integer>();
-        Arrays.stream(entries).filter(e -> e >= 0 && heap.dfn[e] >= 0).forEach(set::add);
+        Arrays.stream(entries)
+                .filter(e -> e >= 0 && heap.dfn[e] >= 0 && (owner[e] == r || heap.okind[e] == HprofHeap.CLASS))
+                .forEach(set::add);
         long sum = 0;
         for (int e : set) {
             boolean dominated = false;
