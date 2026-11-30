@@ -1168,6 +1168,38 @@ Measured the same way, in a new session at loads of mostly 9 to 20, so step 1's 
   - to close the gap to `DIRECT` within a build: share inputs by content too, or a pool of 2 to 4 instances per
     core, so platform's tasks are not fully serialized.
 
+### 12.7 `DIRECT` once `EMBEDDED` lands: deprecated, then removed
+
+Decided with the user on 2026-11-30. `DIRECT` is two things, and they age differently.
+
+- **Compiling in the daemon: `EMBEDDED` replaces it.** `EMBEDDED` compiles through the language server's pipeline,
+  so editors and builds report the same diagnostics. Its output is byte-identical to the forked compile's, where
+  `DIRECT`'s differs until #828 or #834 lands (#825). It compiles in import order, with errors per module, and a
+  failure stops only its importers. No interpreter is ever started in its loader. `DIRECT`'s one advantage is
+  sharing libraries by content within a build, which the final version's input sharing takes over.
+- **Running programs and tests in the daemon: retired, not replaced.**
+  - **One runtime per class loader.** The runtime's JVM-wide statics (appendix B) allow only that, so runs take
+    turns, under #833's lock, and each run's runtime is shut down when it ends (#833).
+  - **No isolation.** User code runs inside the Gradle daemon. An endless loop, a leak or a crash affects the build
+    and every later build in that daemon.
+  - **Little gain.** It saves a JVM start per run, about a second or two, which has not been measured against a
+    test run's own time.
+
+Nothing depends on `DIRECT` today: no build in this repository or in platform sets it. Only manualTests'
+per-mode tasks use it, to demonstrate it.
+
+**The plan:**
+1. **Now:** `DIRECT` stays as it is, with #833's fixes, as the baseline `EMBEDDED` is measured against.
+2. **When `EMBEDDED` lands:** `DIRECT` is deprecated. A compile task set to `DIRECT` compiles as `EMBEDDED`, and a
+   run or test task set to `DIRECT` forks as `ATTACHED`. Each says so once, with a deprecation warning.
+3. **A release or two later:** `DIRECT` is removed.
+4. **In-daemon runs or tests come back only if measured worth it,** as a run option on the embedding API rather
+   than a whole execution mode. First the runtime's statics must go (appendix B), so that runs no longer share
+   one runtime per loader; parallel-runtime.md estimates that at 25 to 35 engineer-days.
+
+**The end state:** `EMBEDDED` for compiles, its default once the soak and the evidence support it; `ATTACHED` and
+`DETACHED` for runs and tests.
+
 ## 13. What remains to be designed and planned
 
 **API decisions, 2026-11-30.** All three rounds were decided together with the user, and all are built. Section 11
@@ -1294,7 +1326,8 @@ first step, and each item says what it settled.
   default 512 MiB, as platform does. The prototype checks after every compile that no runtime was claimed.
 - **Runs and tests in `DIRECT`.** They go through the Runner today, unaffected by the branch. If they moved onto
   instances, the runtime claim would refuse a second concurrent run in one loader, and the service would have to
-  serialize them. Keeping them on the Runner is the simpler choice, and the prototype does that.
+  serialize them. Keeping them on the Runner is the simpler choice, and the prototype does that. Section 12.7
+  plans `DIRECT`'s deprecation: its in-daemon runs and tests are retired, and its compiles become `EMBEDDED`'s.
 - **Incremental builds.** These are optional at first: Gradle's up-to-date checks stay as they are. Later:
   - reuse per module from the previous `.xtc`, through `Plan.reuse(bytes)` and Gradle's incremental inputs;
   - the module API fingerprint produced at compile time, instead of the API transform reading the file back.
@@ -1317,7 +1350,8 @@ first step, and each item says what it settled.
   - the core kept across builds, the big gain for pure-XTC repositories (platform 12 to 19 s → 3 s): a soak over
     many builds, an eviction rule per javatools fingerprint and per core, and a heap budget for the daemon;
   - the remaining gap to `DIRECT` within a build: inputs shared by content, or a small pool of instances per core;
-  - #828 or #834 on master, for `DIRECT`'s output. The prototype's loader already runs with assertions on.
+  - #828 or #834 on master, for `DIRECT`'s output. The prototype's loader already runs with assertions on;
+  - `DIRECT`'s deprecation when `EMBEDDED` lands, and its removal a release or two later (section 12.7).
 
 ## 14. History of the branch
 
@@ -1335,7 +1369,8 @@ first step, and each item says what it settled.
 | Rounds 2 and 3: outcomes hold files, the ordering promise, final, `Plan.Reuse`, `ModuleCompiler` removed | 5 | `0aa8338631` |
 | This document: rounds 2 and 3 as built | 1 | `59a0dade5c` |
 | This document: the Gradle prototype's first measurements, and the bugs' status | 1 | `dbe20f9bb8` |
-| This document: the prototype's step 2, a core shared by the build's tasks | 1 | the head |
+| This document: the prototype's step 2, a core shared by the build's tasks | 1 | `85a068f55a` |
+| This document: `DIRECT`'s deprecation once `EMBEDDED` lands | 1 | the head |
 
 Each commit's message carries its validation. The per-commit tables, with the test that fails without each fix,
 are in the proof of concept's working report, which is kept outside the repository. Every fix has a test
