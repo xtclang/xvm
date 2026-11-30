@@ -1,7 +1,6 @@
 # EmbeddingSupport, second round: instances and module-set compiles
 
-The design of branch `lagergren/embedding-instances`, as it stands at `c24201f8df` (the commit before this
-version of the document): what it does, why we need it,
+The design of branch `lagergren/embedding-instances`, as its code stands at `c24201f8df`: what it does, why we need it,
 what it costs and saves, which decisions were made and why, and what is left to design. The code diffs are in the
 appendices.
 
@@ -22,7 +21,7 @@ against that commit.
 9. [Architectural changes](#9-architectural-changes)
 10. [Costs and savings](#10-costs-and-savings)
 11. [Decisions made, and why](#11-decisions-made-and-why)
-12. [The output API for Gradle: what we need, and a proposal](#12-the-output-api-for-gradle-what-we-need-and-a-proposal)
+12. [Gradle: existing builds, where the call fits, and an output API](#12-gradle-existing-builds-where-the-call-fits-and-an-output-api)
 13. [What remains to be designed and planned](#13-what-remains-to-be-designed-and-planned)
 14. [History of the branch](#14-history-of-the-branch)
 
@@ -777,6 +776,8 @@ connector down, because its process ends. That is listed in section 13.
     - The server's build model keeps its own `SourceSet` class, its `sourceSets`, and the JSON keys that mean
       Gradle's source sets.
     - `plugin/` has no diff on the branch.
+    - Section 12.2 says what existing Gradle builds see of this work and of errs, and section 12.3 where the call
+      could fit into them.
 
 ## 9. Architectural changes
 
@@ -830,10 +831,16 @@ connector down, because its process ends. That is listed in section 13.
 | Reuse | `reuse(bytes)` read fresh each call, with a name check | No shared module objects between calls; Gradle has files. | review fix |
 | A module whose own listener stops it for its own errors | FAILED, not CANCELLED | CANCELLED means the host stopped it. The server treats CANCELLED as a stale request, so a build with a fatal error would have been compiled again as if its files had changed. Found in this round, `e3b4bd751a`. | fix |
 
-## 12. The output API for Gradle: what we need, and a proposal
+## 12. Gradle: existing builds, where the call fits, and an output API
 
-This was the review's R7. It has not been designed on the branch yet. This section says what Gradle needs, and
-suggests an API for us to decide on.
+This section has five parts:
+- how the plugin compiles today;
+- what existing Gradle builds see of this work: nothing from this branch, a little from errs;
+- where the module-set call could fit into Gradle builds, in steps that change nothing by default until they are
+  measured;
+- what a Gradle compile on the call needs;
+- a proposal for the output API it needs. This was the review's R7, and it has not been designed on the branch
+  yet.
 
 ### 12.1 How the plugin compiles today
 
@@ -855,7 +862,98 @@ suggests an API for us to decide on.
   - `ATTACHED`: forked.
   The task fails on a non-zero exit code. Diagnostics go to Gradle's log.
 
-### 12.2 What a Gradle compile on the call needs
+### 12.2 What existing Gradle builds see
+
+Existing builds keep their build files, and they work as before. That holds for the XDK's own build and for
+pure-XTC repositories that use the published plugin and XDK, such as platform.
+
+**This branch** changes nothing in the plugin, the build logic or any build file. Its diff touches only javatools,
+the language server and docs, and Gradle does not use the module-set call.
+
+**Its base, errs (#693), compared with master:**
+- **No DSL is removed or renamed.** The one addition is optional: `xtcRun` and `xtcTest` gain `debug` and
+  `debugAgent`.
+  - They default to the Gradle properties `xtcDebug` and `xtcDebugAgent`, which an IDE sets when it debugs a run.
+    Unset, nothing changes.
+  - A `DIRECT` run refuses them, since the debugger's agent would run in the Gradle daemon.
+- **One change of behavior: compile results are no longer shared between checkouts.** The compile task's sources
+  are now keyed by absolute path, not relative path.
+  - The reason: the compiler records each module's source directory, by which the debugger finds the module's
+    files.
+  - The effect: Gradle's build cache does not reuse a compile made in another checkout or directory, such as a CI
+    cache restored to another path.
+  - Up-to-date checks within one checkout are unchanged.
+- **The XDK's own build file** lists its 22 `xtcModule` dependencies as one version-catalog bundle: the same
+  modules.
+- **The rest is internal to this repository:** build logic for the IntelliJ plugin, the Marketplace and
+  test-report pruning.
+
+**Defaults.**
+- **The plugin's execution mode is `ATTACHED`, on master and errs alike:** a forked JVM per compile task.
+- **`DIRECT` stays opt-in.** It compiles in the Gradle daemon, through the launcher, in a build service with one
+  class loader per javatools classpath. A build chooses it per task, or build-wide with the Gradle property
+  `xtcDefaultExecutionMode`, without editing a build file.
+- **"Embedded" is the default only for the editors' own Build and Run,** in IntelliJ and VS Code. Their modes are
+  Embedded (the default), Automatic (Gradle when the project has a Gradle build) and Gradle.
+  - **Embedded** compiles the workspace's modules in the language server, against its bundled XDK. Of a project's
+    Gradle build it applies only `xtcRun`'s and `xtcTest`'s run settings, from the imported model. Compile
+    settings such as strict, version stamping and output renames do not apply, so an editor build can differ from
+    the Gradle build in those.
+  - **A project that builds the XDK's own libraries,** such as the XDK repository, builds with Gradle whatever the
+    mode.
+  - **The command line and CI are untouched.**
+
+### 12.3 Where the call fits
+
+**The XDK compiled in one JVM is not a special case, and no real build uses it.** It is `XdkModuleSetHarness`, a
+test.
+- It runs the general call on the largest set we have, to prove byte-identity with Gradle's output and to measure
+  time and memory.
+- The call has no XDK-specific path. The only XDK-ish rule is that ecstasy and mack compile together when a set
+  holds them, because the compiler links both into every compile.
+
+**The call's one user in production is the editors' embedded build.** It compiles the workspace's own modules.
+The bundled libraries are never compiled: they ship as `.xtc` files and serve as the core repository.
+
+**For Gradle,** the plugin already has the switch it needs: the execution mode. The path below changes nothing by
+default until it is measured.
+
+1. **Port `DIRECT`'s compile onto the call.**
+   - The existing build service keeps one embedding instance per module path, warm across tasks, and closes them
+     with the build.
+   - Each compile task compiles one `ModuleSet`: its Gradle source set's modules, with its module path as the
+     input repository.
+   - Build files do not change. It is opt-in, by `xtcDefaultExecutionMode` or per task.
+   - The output API of section 12.5 lets the task write each module under its own naming rules.
+2. **Measure it on the XDK and on platform.**
+   - The 2.5 to 3 times of section 6.2 compares one JVM that compiles everything in one call with 22 forked JVMs.
+   - How much of that comes from a warm JVM per task, which step 1 captures, and how much from compiling
+     everything in one pass, which step 1 does not, has not been measured.
+   - Platform and other pure-XTC repositories compile against the published XDK, so in-daemon compiling is all
+     they can gain.
+3. **Only if one pass matters: a dedicated compile task in the XDK's own build.**
+   - It compiles all the XDK's libraries as one `ModuleSet` and writes each library project's output directory,
+     declared as its outputs.
+   - It crosses Gradle's project boundaries, which Gradle's model of per-project outputs resists.
+   - It would be the only real special case, and only the XDK's build file would carry it.
+4. **Make it the default only on evidence,** because the risks are real:
+   - **`-ea` changes the output (#825).** Gradle's forked compiles run with assertions on, and a daemon usually
+     runs without them. In-daemon compiles could then differ by bytes, as runner.xtc does by 6. This alone blocks
+     a default change until #825 is fixed.
+   - **Memory in the daemon.** The ecstasy group peaks at about 300 MB live (section 7). A parallel build that
+     compiles several large modules at once needs that per compile in the daemon's one heap. A forked compile has
+     a heap of its own.
+   - **Failure blast radius.** A compiler crash or leak in the daemon affects the whole build, not one forked
+     task.
+   - **Parallelism.** Compiles on one instance run one at a time. Tasks with different module paths get instances
+     of their own and run in parallel, at their memory cost.
+
+**So, for existing Gradle builds:**
+- nothing changes now;
+- the first change would be an opt-in in-daemon compile on the call, with build files unchanged;
+- a change of the default waits for #825 and for the daemon's memory figures.
+
+### 12.4 What a Gradle compile on the call needs
 
 1. **The task owns the file names.** The plugin's naming rules (versioned names, rename pairs) are richer than the
    command line's two. The API should hand the host the bytes and let the host choose the file, instead of
@@ -874,7 +972,7 @@ suggests an API for us to decide on.
 6. **Optional: the module's API fingerprint at compile time,** so the API transform need not read the file back.
    This is not needed for a first port.
 
-### 12.3 The proposal
+### 12.5 The proposal
 
 ```java
 // ModuleSet.Done gains the module's file
@@ -933,8 +1031,11 @@ output directory, declared as its outputs. Either way, the API above serves it.
   2. the module-set call as its own PR before 0.5.0;
   3. the server's port with errs and #693 after it.
   This is not decided.
-- **Gradle's port.** A build service keyed by module path, holding one instance each and closed with the build;
-  the compile task on the call; a decision on a one-pass XDK task.
+- **Gradle's port,** in the steps of section 12.3:
+  1. an opt-in in-daemon compile on the call, with build files unchanged;
+  2. measurements on the XDK and platform;
+  3. a one-pass XDK task only if the measurements ask for it;
+  4. a default change only after #825 is fixed and the daemon's memory is measured.
 - **Editor analysis on the call,** for one compile path inside the server.
 - **Parallel groups.** Independent groups, such as most XDK libraries after ecstasy, could compile on several
   threads. That needs the ordering promise weakened, and the compiler's shared state settled first:
