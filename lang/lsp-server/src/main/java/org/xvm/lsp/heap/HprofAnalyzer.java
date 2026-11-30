@@ -14,9 +14,16 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 
+import org.xvm.asm.Component;
+import org.xvm.asm.ConstantPool;
+import org.xvm.asm.FileStructure;
+import org.xvm.asm.ModuleStructure;
+import org.xvm.compiler.Source;
+import org.xvm.compiler.ast.AstNode;
+
 /**
  * Analyzes a heap dump of the language server, in a JVM of its own, as {@code xtc/heapReport} asks for with a dump:
- * parsing a dump of hundreds of megabytes takes about as much again, which the server's own heap must not.
+ * parsing a dump of hundreds of megabytes takes several times as much, which the server's own heap must not.
  *
  * <p>The report has the shape of the server's walk of its caches ({@link HeapWalk}): the dump holds the server's roots,
  * an instance of {@link HeapDumpRoots}, and each object counts once, for the first root that reaches it, in the roots'
@@ -25,8 +32,9 @@ import java.util.stream.Collectors;
  * retained size of each module and each constant pool, the duplicated byte arrays and strings, and what no root
  * reaches, by the GC root that keeps it, such as a compiling thread's stack.
  *
- * <p>Usage: {@code HprofAnalyzer <dump.hprof> <report.txt>}. It exits with 0 when it wrote the report, 2 for a wrong
- * command line, and 1 when the dump could not be read or analyzed, with why on its standard error.
+ * <p>Usage: {@code HprofAnalyzer [--until-input-ends] <dump.hprof> <report.txt>}. It exits with 0 when it wrote the
+ * report, 2 for a wrong command line, 1 when the dump could not be read or analyzed, with why on its standard error,
+ * and 3 when, started with {@value #UNTIL_INPUT_ENDS}, its input ended first.
  */
 public final class HprofAnalyzer {
     /** The option with which the analysis ends when its input does, as the server starts it. */
@@ -36,13 +44,23 @@ public final class HprofAnalyzer {
     static final int ORPHANED = 3;
 
     /** The class of the server's roots in a dump: its single reachable instance names them. */
-    static final String ROOTS = "org.xvm.lsp.heap.HeapDumpRoots";
+    static final Class<?> ROOTS = HeapDumpRoots.class;
+
+    /** The fields of the roots in a dump, which the analysis reads by their names. */
+    static final HprofHeap.Field FOLDERS    = new HprofHeap.Field(ROOTS, "folders");
+    static final HprofHeap.Field MODULES    = new HprofHeap.Field(ROOTS, "modules");
+    static final HprofHeap.Field CACHES     = new HprofHeap.Field(ROOTS, "caches");
+    static final HprofHeap.Field ENTRIES    = new HprofHeap.Field(ROOTS, "entries");
+    static final HprofHeap.Field BOUNDARIES = new HprofHeap.Field(ROOTS, "boundaries");
+
+    /** Every field of the roots that the analysis reads by name. */
+    static final List<HprofHeap.Field> READ = List.of(FOLDERS, MODULES, CACHES, ENTRIES, BOUNDARIES);
 
     /**
      * The classes whose instances describe the roots rather than hold them, which the dominator tree leaves out: the
      * dumping thread's frame holds them, and through them every root's objects.
      */
-    static final Set<String> DESCRIPTIONS = Set.of(ROOTS, "org.xvm.lsp.heap.HeapRoot");
+    static final Set<String> DESCRIPTIONS = Set.of(ROOTS.getName(), HeapRoot.class.getName());
 
     /** The owner of an object that no root reaches. */
     private static final int NONE = -1;
@@ -66,19 +84,18 @@ public final class HprofAnalyzer {
 
     HprofAnalyzer(HprofHeap heap) {
         this.heap = heap;
-        owner     = new int[heap.n];
+        owner     = new int[heap.objects()];
         Arrays.fill(owner, NONE);
-        skipEdge = new boolean[heap.codeLabels.size()];
+        skipEdge = new boolean[heap.fieldCodes()];
         for (int code = 0; code < skipEdge.length; ++code) {
-            String label = heap.codeLabels.get(code);
-            skipEdge[code] = label.startsWith("java.lang.ref.Reference.") || label.startsWith("<class loader");
+            String field = heap.fieldName(code);
+            skipEdge[code] = field.startsWith("java.lang.ref.Reference.") || field.startsWith("<class loader");
         }
-        skipClass = or(heap.subclassesOf("java.lang.ClassLoader"), heap.subclassesOf("java.lang.Thread"),
-                heap.subclassesOf("java.lang.Enum"));
-        component = heap.subclassesOf("org.xvm.asm.Component");
-        astNode   = heap.subclassesOf("org.xvm.compiler.ast.AstNode");
-        pool      = heap.subclassesOf("org.xvm.asm.ConstantPool");
-        source    = heap.subclassesOf("org.xvm.compiler.Source");
+        skipClass = or(heap.subclassesOf(ClassLoader.class), heap.subclassesOf(Thread.class), heap.subclassesOf(Enum.class));
+        component = heap.subclassesOf(Component.class);
+        astNode   = heap.subclassesOf(AstNode.class);
+        pool      = heap.subclassesOf(ConstantPool.class);
+        source    = heap.subclassesOf(Source.class);
     }
 
     /**
@@ -100,7 +117,7 @@ public final class HprofAnalyzer {
         }
         long start = System.nanoTime();
         try (var heap = read(Path.of(files.get(0)))) {
-            System.err.printf("read %,d objects, %,d reachable, in %.1f s%n", heap.n, heap.reach - 1,
+            System.err.printf("read %,d objects, %,d reachable, in %.1f s%n", heap.objects(), heap.reachable(),
                     (System.nanoTime() - start) / 1e9);
             Files.writeString(Path.of(files.get(1)), new HprofAnalyzer(heap).report());
             System.err.printf("analyzed in %.1f s%n", (System.nanoTime() - start) / 1e9);
@@ -138,6 +155,21 @@ public final class HprofAnalyzer {
     }
 
     /**
+     * The roots' tallies of the dump at {@code dump}, with which {@link #report()} starts.
+     *
+     * @param dump  a dump that the server took
+     *
+     * @return the roots' report
+     *
+     * @throws IOException  if the dump cannot be read
+     */
+    public static HeapReport roots(Path dump) throws IOException {
+        try (var heap = read(dump)) {
+            return new HprofAnalyzer(heap).roots();
+        }
+    }
+
+    /**
      * The report: the roots' table and lists, as the cache walk's, then the sections that only a dump has.
      */
     String report() {
@@ -166,29 +198,29 @@ public final class HprofAnalyzer {
                 "Class objects, enum constants, class loaders, threads and weak and soft referents count for no root."));
         int manifest = manifest();
         if (manifest < 0) {
-            notes.add("The dump holds no roots (" + ROOTS + "): only its heap-wide sections follow.");
+            notes.add("The dump holds no roots (" + ROOTS.getName() + "): only its heap-wide sections follow.");
             return new HeapReport("Heap report: an analysis of a heap dump", notes, List.of(), List.of());
         }
-        String[] folders  = strings(heap.refField(manifest, "folders"));
-        String[] modules  = strings(heap.refField(manifest, "modules"));
-        String[] caches   = strings(heap.refField(manifest, "caches"));
-        int      entries  = heap.refField(manifest, "entries");
-        int      services = heap.refField(manifest, "boundaries");
+        int[] labels = {heap.refField(manifest, FOLDERS), heap.refField(manifest, MODULES), heap.refField(manifest, CACHES)};
+        String[] folders = strings(labels[0]);
+        String[] modules = strings(labels[1]);
+        String[] caches  = strings(labels[2]);
+        int entries  = heap.refField(manifest, ENTRIES);
+        int services = heap.refField(manifest, BOUNDARIES);
         owner[manifest] = MANIFEST;
-        for (int array : new int[] {heap.refField(manifest, "folders"), heap.refField(manifest, "modules"),
-                heap.refField(manifest, "caches"), entries, services}) {
+        for (int array : new int[] {labels[0], labels[1], labels[2], entries, services}) {
             if (array >= 0) {
                 owner[array] = MANIFEST;
             }
         }
-        for (int service : heap.elements(services)) {
+        for (int service : services < 0 ? new int[0] : heap.elements(services)) {
             if (service >= 0) {
                 owner[service] = BOUNDARY;
             }
         }
-        int[] lists = heap.elements(entries);
-        var classes = new HashMap<String, long[]>();
-        var tallies = new ArrayList<RootTally>();
+        int[] lists   = entries < 0 ? new int[0] : heap.elements(entries);
+        var   classes = new HashMap<String, long[]>();
+        var   tallies = new ArrayList<RootTally>();
         for (int r = 0; r < lists.length; ++r) {
             int[] objects = lists[r] < 0 ? new int[0] : heap.elements(lists[r]);
             if (lists[r] >= 0) {
@@ -208,12 +240,7 @@ public final class HprofAnalyzer {
      * The instance of the roots in the dump: the reachable one, which the dumping thread holds.
      */
     private int manifest() {
-        for (int m : heap.instancesOf(ROOTS)) {
-            if (heap.dfn[m] >= 0) {
-                return m;
-            }
-        }
-        return -1;
+        return Arrays.stream(heap.instancesOf(ROOTS)).filter(heap::isReachable).findFirst().orElse(-1);
     }
 
     private String[] strings(int array) {
@@ -233,12 +260,8 @@ public final class HprofAnalyzer {
             if (e < 0) {
                 continue;
             }
-            if (heap.okind[e] == HprofHeap.CLASS) {
-                for (int edge = heap.edgeStart[e]; edge < heap.edgeStart[e + 1]; ++edge) {
-                    if (!skipEdge[heap.edgeCode[edge]]) {
-                        reach(heap.edgeTo[edge], r, pending, counts);
-                    }
-                }
+            if (heap.isClass(e)) {
+                follow(e, r, pending, counts);
             } else {
                 if (owner[e] == BOUNDARY) {
                     owner[e] = NONE;
@@ -246,22 +269,27 @@ public final class HprofAnalyzer {
                 reach(e, r, pending, counts);
             }
         }
-        while (pending.size > 0) {
-            int v = pending.a[--pending.size];
+        while (!pending.isEmpty()) {
+            int v = pending.pop();
             count(v, counts, classes);
-            for (int edge = heap.edgeStart[v]; edge < heap.edgeStart[v + 1]; ++edge) {
-                if (!skipEdge[heap.edgeCode[edge]]) {
-                    reach(heap.edgeTo[edge], r, pending, counts);
-                }
-            }
+            follow(v, r, pending, counts);
         }
         return new RootTally(folder, module, cache, counts.objects, counts.bytes, retained(r, entries), counts.pools,
                 counts.constants, counts.structures, counts.astNodes, counts.astTrees, counts.sources,
                 counts.byteArrays, counts.byteArrayBytes, counts.shares);
     }
 
+    /** Reaches what object {@code v} refers to, but by the references that no root follows. */
+    private void follow(int v, int r, HprofHeap.IntBuf pending, Counts counts) {
+        for (int e = heap.firstReference(v); e < heap.endReference(v); ++e) {
+            if (!skipEdge[heap.referenceField(e)]) {
+                reach(heap.referenced(e), r, pending, counts);
+            }
+        }
+    }
+
     private void reach(int w, int r, HprofHeap.IntBuf pending, Counts counts) {
-        if (heap.okind[w] == HprofHeap.CLASS || heap.okind[w] == HprofHeap.INST && skipClass[heap.ocls[w]]) {
+        if (heap.isClass(w) || heap.isInstance(w) && skipClass[heap.classIndex(w)]) {
             return;
         }
         int was = owner[w];
@@ -275,27 +303,26 @@ public final class HprofAnalyzer {
 
     private void count(int v, Counts counts, Map<String, long[]> classes) {
         counts.objects++;
-        counts.bytes += heap.osize[v];
-        long[] tally = classes.computeIfAbsent(heap.cname(v), k -> new long[2]);
+        counts.bytes += heap.size(v);
+        long[] tally = classes.computeIfAbsent(heap.className(v), k -> new long[2]);
         tally[0]++;
-        tally[1] += heap.osize[v];
+        tally[1] += heap.size(v);
         if (heap.isByteArray(v)) {
             counts.byteArrays++;
-            counts.byteArrayBytes += heap.osize[v];
-        } else if (heap.okind[v] == HprofHeap.INST) {
-            int c = heap.ocls[v];
+            counts.byteArrayBytes += heap.size(v);
+        } else if (heap.isInstance(v)) {
+            int c = heap.classIndex(v);
             if (pool[c]) {
                 counts.pools++;
-                int list = heap.refField(v, "f_listConst");
-                counts.constants += list < 0 ? 0 : Math.max(0, heap.intField(list, "size"));
+                counts.constants += constants(v);
             }
             if (component[c]) {
-                String name = heap.classes.get(c).name;
+                String name = heap.nameOfClass(c);
                 counts.structures.merge(name.substring(name.lastIndexOf('.') + 1), 1L, Long::sum);
             }
             if (astNode[c]) {
                 counts.astNodes++;
-                if (heap.refField(v, "m_parent") < 0) {
+                if (heap.refField(v, HprofHeap.AST_PARENT) < 0) {
                     counts.astTrees++;
                 }
             }
@@ -305,6 +332,12 @@ public final class HprofAnalyzer {
         }
     }
 
+    /** The number of constants in constant pool {@code pool}, as {@code ConstantPool.size()} has it. */
+    private int constants(int pool) {
+        int list = heap.refField(pool, HprofHeap.POOL_CONSTANTS);
+        return list < 0 ? 0 : Math.max(0, heap.intField(list, HprofHeap.LIST_SIZE));
+    }
+
     /**
      * What root {@code r}'s entries alone keep alive: each entry's retained size, but for an entry that another one
      * dominates, and for one that an earlier root holds.
@@ -312,13 +345,13 @@ public final class HprofAnalyzer {
     private long retained(int r, int[] entries) {
         var set = new LinkedHashSet<Integer>();
         Arrays.stream(entries)
-                .filter(e -> e >= 0 && heap.dfn[e] >= 0 && (owner[e] == r || heap.okind[e] == HprofHeap.CLASS))
+                .filter(e -> e >= 0 && heap.isReachable(e) && (owner[e] == r || heap.isClass(e)))
                 .forEach(set::add);
         long sum = 0;
         for (int e : set) {
             boolean dominated = false;
-            for (int d = heap.idomD[heap.dfn[e]]; d > 0 && !dominated; d = heap.idomD[d]) {
-                dominated = set.contains(heap.vtx[d]);
+            for (int d = heap.dominator(e); d >= 0 && !dominated; d = heap.dominator(d)) {
+                dominated = set.contains(d);
             }
             if (!dominated) {
                 sum += heap.retained(e);
@@ -329,9 +362,9 @@ public final class HprofAnalyzer {
 
     /** What one root holds so far. */
     private static final class Counts {
-        long objects, bytes, pools, constants, astNodes, astTrees, sources, byteArrays, byteArrayBytes;
-        final Map<String, Long>  structures = new TreeMap<>();
-        final Map<Integer, Long> shares     = new TreeMap<>();
+        private long objects, bytes, pools, constants, astNodes, astTrees, sources, byteArrays, byteArrayBytes;
+        private final Map<String, Long>  structures = new TreeMap<>();
+        private final Map<Integer, Long> shares     = new TreeMap<>();
     }
 
     // ----- what only a dump shows ---------------------------------------------------------------
@@ -341,21 +374,21 @@ public final class HprofAnalyzer {
         long bytes     = 0;
         long held      = 0;
         long garbage   = 0;
-        for (int i = 0; i < heap.n; ++i) {
-            if (heap.okind[i] == HprofHeap.CLASS) {
+        for (int i = 0; i < heap.objects(); ++i) {
+            if (heap.isClass(i)) {
                 continue;
             }
-            if (heap.dfn[i] < 0) {
-                garbage += heap.osize[i];
+            if (!heap.isReachable(i)) {
+                garbage += heap.size(i);
             } else {
                 ++reachable;
-                bytes += heap.osize[i];
+                bytes += heap.size(i);
                 if (owner[i] >= 0) {
-                    held += heap.osize[i];
+                    held += heap.size(i);
                 }
             }
         }
-        out.append("\nThe dump: ").append(count(heap.n)).append(" objects, of which ").append(count(reachable))
+        out.append("\nThe dump: ").append(count(heap.objects())).append(" objects, of which ").append(count(reachable))
                 .append(" reachable, ").append(size(bytes)).append(", the roots above holding ").append(size(held))
                 .append("; ").append(size(garbage)).append(" that no GC root the dump records reaches.\n");
     }
@@ -365,21 +398,17 @@ public final class HprofAnalyzer {
      * running compile holds, a class what its statics hold.
      */
     private void unreached(StringBuilder out) {
-        int[] top = new int[heap.reach];
-        for (int d = 1; d < heap.reach; ++d) {
-            top[d] = heap.idomD[d] == 0 ? d : top[heap.idomD[d]];
-        }
         var byRoot  = new HashMap<String, long[]>();
         var byClass = new HashMap<String, long[]>();
-        for (int i = 0; i < heap.n; ++i) {
-            if (heap.dfn[i] < 0 || owner[i] != NONE || heap.okind[i] == HprofHeap.CLASS) {
+        for (int i = 0; i < heap.objects(); ++i) {
+            if (!heap.isReachable(i) || owner[i] != NONE || heap.isClass(i)) {
                 continue;
             }
-            int    node  = heap.vtx[top[heap.dfn[i]]];
-            String label = (heap.rootLabelOf[node] == null ? "reachable from several GC roots" : heap.rootLabelOf[node])
-                    + ": " + HprofHeap.shortName(heap.cname(node));
-            add(byRoot, label, heap.osize[i]);
-            add(byClass, heap.cname(i), heap.osize[i]);
+            int    top   = heap.topDominator(i);
+            String label = heap.gcRootLabel(top);
+            add(byRoot, (label == null ? "reachable from several GC roots" : label) + ": "
+                    + HprofHeap.shortName(heap.className(top)), heap.size(i));
+            add(byClass, heap.className(i), heap.size(i));
         }
         long[] sum = byClass.values().stream().reduce(new long[2], (a, b) -> new long[] {a[0] + b[0], a[1] + b[1]});
         out.append("\nWhat no root reaches: ").append(count(sum[0])).append(" objects, ").append(size(sum[1]))
@@ -398,13 +427,13 @@ public final class HprofAnalyzer {
         var largest    = new ArrayList<Integer>();
         long total = 0;
         long bytes = 0;
-        for (int i = 0; i < heap.n; ++i) {
-            if (heap.dfn[i] < 0 || !heap.isByteArray(i)) {
+        for (int i = 0; i < heap.objects(); ++i) {
+            if (!heap.isReachable(i) || !heap.isByteArray(i)) {
                 continue;
             }
             ++total;
-            bytes += heap.osize[i];
-            add(byReferrer, heap.immediate(i), heap.osize[i]);
+            bytes += heap.size(i);
+            add(byReferrer, heap.immediate(i), heap.size(i));
             largest.add(i);
         }
         out.append("\nByte arrays: ").append(count(total)).append(", ").append(size(bytes))
@@ -413,10 +442,10 @@ public final class HprofAnalyzer {
         top(byReferrer, TOP).forEach(e -> table.row(e.getKey(), count(e.getValue()[0]), size(e.getValue()[1]),
                 size(e.getValue()[1] / Math.max(1, e.getValue()[0]))));
         table.render(out);
-        largest.sort(Comparator.comparingInt(i -> -heap.olen[i]));
+        largest.sort(Comparator.comparingInt(i -> -heap.length(i)));
         out.append("\n  the largest, with what holds each\n");
         var big = new Table("length", "<holder");
-        largest.stream().limit(10).forEach(i -> big.row(count(heap.olen[i]), heap.holder(i)));
+        largest.stream().limit(10).forEach(i -> big.row(count(heap.length(i)), heap.holder(i)));
         big.render(out);
     }
 
@@ -425,9 +454,9 @@ public final class HprofAnalyzer {
      */
     private void modules(StringBuilder out) {
         var byName = new TreeMap<String, long[]>();
-        for (int m : heap.instancesOf("org.xvm.asm.ModuleStructure")) {
-            if (heap.dfn[m] >= 0) {
-                add(byName, String.valueOf(heap.moduleNameOfConstant(heap.refField(m, "m_constId"))), heap.retained(m));
+        for (int m : heap.instancesOf(ModuleStructure.class)) {
+            if (heap.isReachable(m)) {
+                add(byName, String.valueOf(heap.moduleName(heap.refField(m, HprofHeap.COMPONENT_IDENTITY))), heap.retained(m));
             }
         }
         out.append("\nRetained by module: each ModuleStructure's retained size, summed by module name\n");
@@ -436,8 +465,8 @@ public final class HprofAnalyzer {
                 .sorted(Comparator.comparingLong((Map.Entry<String, long[]> e) -> -e.getValue()[1]))
                 .forEach(e -> table.row(e.getKey(), count(e.getValue()[0]), size(e.getValue()[1])));
         table.render(out);
-        var pools = Arrays.stream(heap.instancesOf("org.xvm.asm.ConstantPool"))
-                .filter(p -> heap.dfn[p] >= 0)
+        var pools = Arrays.stream(heap.instancesOf(ConstantPool.class))
+                .filter(heap::isReachable)
                 .boxed()
                 .sorted(Comparator.comparingLong(p -> -heap.retained(p)))
                 .toList();
@@ -445,25 +474,24 @@ public final class HprofAnalyzer {
                 .append(Math.min(pools.size(), TOP * 2)).append('\n');
         var byPool = new Table("<file's module", "constants", "retained", "<dominated by", "<root");
         for (int p : pools.subList(0, Math.min(pools.size(), TOP * 2))) {
-            int file = owningFile(p);
-            int list = heap.refField(p, "f_listConst");
-            int idom = heap.idomNode(p);
-            byPool.row(file < 0 ? "?" : String.valueOf(heap.moduleNameOfConstant(heap.refField(file, "m_idModule"))),
-                    count(list < 0 ? 0 : heap.intField(list, "size")), size(heap.retained(p)),
-                    idom < 0 ? "-" : HprofHeap.shortName(heap.cname(idom)), owner[p] >= 0 ? "#" + owner[p] : "none");
+            int file      = owningFile(p);
+            int dominator = heap.dominator(p);
+            byPool.row(file < 0 ? "?" : String.valueOf(heap.moduleName(heap.refField(file, HprofHeap.FILE_MODULE))),
+                    count(constants(p)), size(heap.retained(p)),
+                    dominator < 0 ? "<GC roots>" : HprofHeap.shortName(heap.className(dominator)),
+                    owner[p] >= 0 ? "#" + owner[p] : "none");
         }
         byPool.render(out);
     }
 
-    /** The FileStructure that a structure or a constant pool is in, by the structures' parents and the pool's file. */
+    /** The FileStructure that a structure or a constant pool is in, by their parents. */
     private int owningFile(int x) {
         int cur = x;
-        for (int k = 0; k < 200 && cur >= 0; ++k) {
-            if (heap.cname(cur).equals("org.xvm.asm.FileStructure")) {
+        for (int k = 0; k < MAX_NESTING && cur >= 0; ++k) {
+            if (heap.className(cur).equals(FileStructure.class.getName())) {
                 return cur;
             }
-            int parent = heap.refField(cur, "m_xsParent");
-            cur = parent < 0 ? heap.refField(cur, "f_struct") : parent;
+            cur = heap.refField(cur, HprofHeap.STRUCTURE_PARENT);
         }
         return -1;
     }
@@ -471,33 +499,27 @@ public final class HprofAnalyzer {
     /** Byte arrays and strings with equal contents: what a copy of each beyond the first takes. */
     private void duplicates(StringBuilder out) {
         var groups = new HashMap<Long, List<Integer>>();
-        for (int i = 0; i < heap.n; ++i) {
-            if (heap.dfn[i] < 0 || !heap.isByteArray(i) || heap.olen[i] == 0) {
-                continue;
+        for (int i = 0; i < heap.objects(); ++i) {
+            if (heap.isReachable(i) && heap.isByteArray(i) && heap.length(i) > 0) {
+                groups.computeIfAbsent(heap.contentHash(i), x -> new ArrayList<>()).add(i);
             }
-            long hash = 1125899906842597L ^ heap.olen[i];
-            long base = heap.arrayData(i);
-            for (int k = 0; k < heap.olen[i]; ++k) {
-                hash = 31 * hash + heap.seg.get(HprofHeap.BYTE, base + k);
-            }
-            groups.computeIfAbsent(hash, x -> new ArrayList<>()).add(i);
         }
         var copied = groups.values().stream().filter(g -> g.size() > 1)
-                .sorted(Comparator.comparingLong(g -> -(long) (g.size() - 1) * heap.osize[g.getFirst()]))
+                .sorted(Comparator.comparingLong(g -> -(long) (g.size() - 1) * heap.size(g.getFirst())))
                 .toList();
-        long extra = copied.stream().mapToLong(g -> (long) (g.size() - 1) * heap.osize[g.getFirst()]).sum();
+        long extra = copied.stream().mapToLong(g -> (long) (g.size() - 1) * heap.size(g.getFirst())).sum();
         out.append("\nDuplicates: byte arrays with equal contents (by a 64-bit hash), ")
                 .append(count(copied.stream().mapToLong(g -> g.size() - 1).sum())).append(" copies beyond the first, ")
                 .append(size(extra)).append('\n');
         var table = new Table("length", "copies", "extra", "<holders");
-        copied.stream().limit(10).forEach(g -> table.row(count(heap.olen[g.getFirst()]), count(g.size()),
-                size((long) (g.size() - 1) * heap.osize[g.getFirst()]),
+        copied.stream().limit(10).forEach(g -> table.row(count(heap.length(g.getFirst())), count(g.size()),
+                size((long) (g.size() - 1) * heap.size(g.getFirst())),
                 String.join(" ; ", g.stream().limit(3).map(heap::holder).collect(Collectors.toCollection(LinkedHashSet::new)))));
         table.render(out);
 
         var strings = new HashMap<String, List<Integer>>();
-        for (int s : heap.instancesOf("java.lang.String")) {
-            String value = heap.dfn[s] < 0 ? null : heap.stringValue(s);
+        for (int s : heap.instancesOf(String.class)) {
+            String value = heap.isReachable(s) ? heap.stringValue(s) : null;
             if (value != null) {
                 strings.computeIfAbsent(value, x -> new ArrayList<>()).add(s);
             }
@@ -506,10 +528,10 @@ public final class HprofAnalyzer {
         long copies = 0;
         long wasted = 0;
         for (var group : strings.values()) {
-            int first = group.isEmpty() ? -1 : heap.refField(group.getFirst(), "value");
+            int first = heap.refField(group.getFirst(), HprofHeap.STRING_VALUE);
             for (int s : group.subList(1, group.size())) {
-                int  value = heap.refField(s, "value");
-                long b     = heap.osize[s] + (value >= 0 && value != first ? heap.osize[value] : 0);
+                int  value = heap.refField(s, HprofHeap.STRING_VALUE);
+                long b     = heap.size(s) + (value >= 0 && value != first ? heap.size(value) : 0);
                 ++copies;
                 wasted += b;
                 add(byHolder, heap.holder(s), b);
@@ -523,18 +545,20 @@ public final class HprofAnalyzer {
     }
 
     private void gcRoots(StringBuilder out) {
-        int[] kids = Arrays.copyOfRange(heap.childList, heap.childStart[0], heap.childStart[1]);
         out.append("\nLargest GC roots by retained size\n");
         var table = new Table("retained", "<GC root", "<object", "<root");
-        Arrays.stream(kids).boxed().sorted(Comparator.comparingLong(d -> -heap.retD[d])).limit(TOP).forEach(d -> {
-            int node = heap.vtx[d];
-            table.row(size(heap.retD[d]), heap.rootLabelOf[node] == null ? "reachable from several GC roots" : heap.rootLabelOf[node],
-                    HprofHeap.shortName(heap.cname(node)), node < heap.n && owner[node] >= 0 ? "#" + owner[node] : "none");
+        Arrays.stream(heap.dominatedByRoots()).boxed().sorted(Comparator.comparingLong(i -> -heap.retained(i))).limit(TOP).forEach(i -> {
+            String label = heap.gcRootLabel(i);
+            table.row(size(heap.retained(i)), label == null ? "reachable from several GC roots" : label,
+                    HprofHeap.shortName(heap.className(i)), owner[i] >= 0 ? "#" + owner[i] : "none");
         });
         table.render(out);
     }
 
     // ----- helpers ------------------------------------------------------------------------------
+
+    /** The deepest that structures nest in their file, beyond which a parent chain is not followed. */
+    private static final int MAX_NESTING = 200;
 
     private static boolean[] or(boolean[]... flags) {
         boolean[] any = new boolean[flags[0].length];
@@ -572,6 +596,8 @@ public final class HprofAnalyzer {
      * as its cells are, and the others right-aligned.
      */
     static final class Table {
+        private static final int MAX_CELL = 110;
+
         private final String[]       headers;
         private final boolean[]      left;
         private final List<String[]> rows = new ArrayList<>();
@@ -610,7 +636,5 @@ public final class HprofAnalyzer {
             }
             out.append(line).append('\n');
         }
-
-        private static final int MAX_CELL = 110;
     }
 }

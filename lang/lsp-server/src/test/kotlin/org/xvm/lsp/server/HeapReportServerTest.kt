@@ -15,6 +15,7 @@ import org.xvm.lsp.Slow
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.adapter.xdk.XdkSourceModule
 import org.xvm.lsp.heap.HeapRoot
+import org.xvm.lsp.heap.HprofAnalyzer
 import org.xvm.lsp.protocol.HeapReportParams
 import org.xvm.lsp.util.ServerLogs
 import org.xvm.testing.awaitAsserted
@@ -131,6 +132,12 @@ class HeapReportServerTest {
 
                 assertThat(keptToo.dump).contains("the dump is kept at ${keptToo.dumpPath}")
                 assertThat(Path.of(keptToo.dumpPath!!)).isRegularFile().hasParent(ServerLogs.directory)
+                // the analysis finds the module's analysis in the dump, with its constants and its syntax trees
+                val analyzed = HprofAnalyzer.roots(Path.of(keptToo.dumpPath!!))
+                val module = analyzed.roots.filter { it.module == "Library" }
+                assertThat(analyzed.roots.map { it.module }).contains("ecstasy.xtclang.org", "Library")
+                assertThat(module.sumOf { it.constants }).isPositive()
+                assertThat(module.sumOf { it.astTrees }).isPositive()
                 Files.delete(Path.of(keptToo.dumpPath!!))
                 // nothing else is left of either dump: no dump file, and no analysis file
                 assertThat(Files.list(ServerLogs.directory).use { files -> files.map { it.fileName.toString() }.toList() })
