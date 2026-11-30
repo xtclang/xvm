@@ -260,6 +260,40 @@ class XdkAdapterTest {
         }
     }
 
+    /**
+     * A type parameter without `extends` is a parameter with a name and no type, whose end the compiler reads from the
+     * type it lacks (xvm#835): its selection starts at its name, and each step out takes a strictly larger range.
+     */
+    @Test
+    fun `a selection at a type parameter without a bound starts at its name and widens at each step`() {
+        adapter().use { xdk ->
+            val source =
+                """
+                module Boxes {
+                    class Box<Element> {
+                        Element? value;
+                    }
+                }
+                """.trimIndent()
+            assertThat(xdk.compile("file:///Boxes.x", source).success).isTrue()
+
+            val column = source.lines()[1].indexOf("Element")
+            val selection = xdk.getSelectionRanges("file:///Boxes.x", listOf(Position(1, column + 1))).single()
+
+            val chain = generateSequence(selection) { it.parent }.map { it.range }.toList()
+            assertThat(chain.first()).isEqualTo(Range(Position(1, column), Position(1, column + "Element".length)))
+            chain.zipWithNext().forEach { (inner, outer) ->
+                assertThat(outer).isNotEqualTo(inner)
+                assertThat(at(outer.start)).isLessThanOrEqualTo(at(inner.start))
+                assertThat(at(outer.end)).isGreaterThanOrEqualTo(at(inner.end))
+            }
+            assertThat(chain.last()).isEqualTo(Range(Position(0, 0), Position(4, 1)))
+        }
+    }
+
+    /** [position] as one number, which orders positions as the document does. */
+    private fun at(position: Position): Long = position.line.toLong() shl Int.SIZE_BITS or position.column.toLong()
+
     /** Highlight the declaration and both uses of the resolved local. */
     @Test
     fun `the other places the same name is written are highlighted`() {

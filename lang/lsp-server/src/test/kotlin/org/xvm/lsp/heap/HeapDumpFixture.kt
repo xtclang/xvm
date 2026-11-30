@@ -1,15 +1,18 @@
 package org.xvm.lsp.heap
 
+import org.xvm.asm.ErrorList
+import org.xvm.compiler.Parser
+import org.xvm.compiler.Source
 import org.xvm.lsp.server.HeapDumps
 import java.lang.ref.WeakReference
 import java.nio.file.Path
 
 /**
- * A small JVM's heap dump with a heap report's roots, for [HprofAnalyzerTest]: run as a main class, it holds two
+ * A small JVM's heap dump with a heap report's roots, for [HprofAnalyzerTest]: run as a main class, it holds three
  * holders in a static field, as the server's caches hold their objects, and dumps its heap, as the server does
  * ([HeapDumps]), to the file that its argument names. The first holds an array; the second a weak reference to that
  * array and a copy of it, and its root names the array too, as a description of the roots may name what another root
- * holds: neither keeps the array alive, which only the first holder does.
+ * holds: neither keeps the array alive, which only the first holder does. The third holds a source's syntax tree.
  */
 object HeapDumpFixture {
     /** The arrays' length: large enough that their copy leads the dump's duplicates. */
@@ -58,10 +61,12 @@ object HeapDumpFixture {
         val array = ByteArray(LENGTH) { it.toByte() }
         val first = Holder(array)
         val second = Holder(WeakReference(array), array.copyOf())
-        held = listOf(first, second)
+        val third = Holder(Parser(Source("module M { Int f() = 1; }", "M.x"), ErrorList(1)).parseSource())
+        held = listOf(first, second, third)
         return listOf(
             HeapRoot("folder", "first", "cache", listOf(first)),
             HeapRoot("folder", "second", "cache", listOf(second, array)),
+            HeapRoot("folder", "third", "cache", listOf(third)),
         )
     }
 }

@@ -2,6 +2,9 @@ package org.xvm.lsp.heap
 
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import org.xvm.asm.ErrorList
+import org.xvm.compiler.Parser
+import org.xvm.compiler.Source
 
 /**
  * What a heap walk counts, and for which root: each object once, for the first root that reaches it, with the later
@@ -66,6 +69,17 @@ class HeapWalkTest {
         // the holder, the map, its key and its value
         assertThat(map.objects).isEqualTo(4)
         assertThat(map.byteArrays).isEqualTo(1)
+    }
+
+    @Test
+    fun `a syntax tree counts its nodes, its trees and its source`() {
+        val tree = Parser(Source("module M { Int f() = 1; }", "M.x"), ErrorList(1)).parseSource()
+        val report = HeapWalk(emptyList()).walk(listOf(HeapRoot("folder", "module", "tree", listOf(tree))))
+
+        val root = report.roots.single()
+        assertThat(root.astNodes).isGreaterThan(1)
+        assertThat(root.astTrees).isPositive()
+        assertThat(root.sources).isEqualTo(1)
     }
 
     @Test

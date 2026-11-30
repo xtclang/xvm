@@ -35,7 +35,7 @@ class HeapReportServerTest {
     @TempDir lateinit var directory: Path
 
     @Test
-    fun `the report lists each compiled module with its constants and structures, and the file says the same`() {
+    fun `the report lists each compiled module, whose caches keep no compile, and the file says the same`() {
         val library = file("Library", LIBRARY)
         val consumer = file("Consumer", CONSUMER)
         Session().use { session ->
@@ -58,14 +58,18 @@ class HeapReportServerTest {
             assertThat(modules.keys).containsExactly("Library", "Consumer")
             modules.forEach { (module, caches) ->
                 assertThat(caches.map { it.cache }).describedAs(module).contains("analysis", "compiles")
-                assertThat(caches.sumOf { it.constants }).describedAs(module).isPositive()
-                assertThat(caches.sumOf { it.structures.values.sum() }).describedAs(module).isPositive()
-                assertThat(caches.sumOf { it.astTrees }).describedAs(module).isPositive()
+                assertThat(caches.single { it.cache == "analysis" }.objects).describedAs(module).isPositive()
+                // an analysis keeps what the features read, and neither the compile's syntax trees nor its structures and
+                // constant pools, the copies of the libraries that it linked among them
+                assertThat(caches.sumOf { it.pools }).describedAs(module).isZero()
+                assertThat(caches.sumOf { it.structures.values.sum() }).describedAs(module).isZero()
+                assertThat(caches.sumOf { it.astNodes }).describedAs(module).isZero()
             }
             // the bundled libraries come first, each a root of its own, and the core library holds its constants
             val core = report.roots.first()
             assertThat(core.folder to core.module).isEqualTo(HeapRoot.BUNDLED to "ecstasy.xtclang.org")
             assertThat(core.constants).isPositive()
+            assertThat(core.structures.values.sum()).isPositive()
             assertThat(report.roots.map { it.folder }).endsWith(HeapRoot.REMAINDER)
             // the compiler's singleton refers to the bundle's repository, which the bundle's root holds
             val embedding = report.roots.single { it.cache == "embedding support" }
@@ -133,12 +137,15 @@ class HeapReportServerTest {
 
                 assertThat(keptToo.dump).contains("the dump is kept at ${keptToo.dumpPath}")
                 assertThat(Path.of(keptToo.dumpPath!!)).isRegularFile().hasParent(ServerLogs.directory)
-                // the analysis finds the module's analysis in the dump, with its constants and its syntax trees
+                // the analysis finds the bundle's constants in the dump, and the module's analysis, which keeps no compile:
+                // neither a syntax tree nor a constant pool, which the dump would show where the walk might not
                 val analyzed = HprofAnalyzer.roots(Path.of(keptToo.dumpPath!!))
                 val module = analyzed.roots.filter { it.module == "Library" }
                 assertThat(analyzed.roots.map { it.module }).contains("ecstasy.xtclang.org", "Library")
-                assertThat(module.sumOf { it.constants }).isPositive()
-                assertThat(module.sumOf { it.astTrees }).isPositive()
+                assertThat(analyzed.roots.first { it.module == "ecstasy.xtclang.org" }.constants).isPositive()
+                assertThat(module.single { it.cache == "analysis" }.objects).isPositive()
+                assertThat(module.sumOf { it.pools }).isZero()
+                assertThat(module.sumOf { it.astNodes }).isZero()
                 Files.delete(Path.of(keptToo.dumpPath!!))
                 // nothing else is left of either dump: no dump file, and no analysis file
                 assertThat(Files.list(ServerLogs.directory).use { files -> files.map { it.fileName.toString() }.toList() })
