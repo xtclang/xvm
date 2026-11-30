@@ -1,6 +1,6 @@
 # EmbeddingSupport, second round: instances and module-set compiles
 
-The design of branch `lagergren/embedding-instances`, as its code stands at `efba6e61bc`: what it does, why we need it,
+The design of branch `lagergren/embedding-instances`, as its code stands at `f0ad25cc71`: what it does, why we need it,
 what it costs and saves, which decisions were made and why, and what is left to design. The code diffs are in the
 appendices.
 
@@ -118,7 +118,7 @@ Since then:
 ```java
 // EmbeddingSupport
 public ModuleSetBuild compileModuleSet(ModuleSet set)
-public ModuleSetBuild compileModuleSet(ModuleSet set, ModuleSet.Listener listener)
+public ModuleSetBuild compileModuleSet(ModuleSet set, ModuleSet.Planner planner)
 ```
 
 A `ModuleSet` holds:
@@ -128,7 +128,7 @@ A `ModuleSet` holds:
 
 The call runs in these steps:
 
-1. **Order.** The call loads each member once to learn its name and imports (section 3.3), then drops it.
+1. **Order.** The call loads each source module once to learn its name and imports (section 3.3), then drops it.
    - It orders the modules by Tarjan's strongly connected components over the import graph, dependencies first.
      Where the imports leave the order free, the members' order decides.
    - Every module also depends on `ecstasy.xtclang.org` and `mack.xtclang.org` when the set holds them, because
@@ -170,7 +170,7 @@ The call runs in these steps:
 warnings option:
 - `SUPPRESS`, as `--nowarn`: warnings are not delivered.
 - `REPORT`: warnings are delivered, and the module compiles.
-- `ERRORS`, as `--strict`: warnings are delivered, and the group does not compile. The module with the warning
+- `AS_ERRORS`, as `--strict`: warnings are delivered, and the group does not compile. The module with the warning
   hears EMB-11, and its group-mates hear EMB-9 naming it.
 
 The wrapper also records the worst severity, for the group's stop decision.
@@ -198,24 +198,24 @@ The wrapper also records the worst severity, for the group's stop decision.
 | Order | None. All targets compile in one pass. | By imports, in groups. Import cycles compile together. |
 | Errors | Any error stops every target, and nothing is written. | A failure stops its group only. Its importers are SKIPPED with EMB-9, and independent modules compile. |
 | `--set-version`, `--timestamp` | Stamped at emit. | `Options.withVersion` and `withTimestamp`, stamped after each group. Later groups link against the stamped modules. |
-| `--strict`, `--nowarn` | Warnings abort at the end of the stage; the console does not print them. | `Warnings.ERRORS` and `SUPPRESS`, per module, as above. |
+| `--strict`, `--nowarn` | Warnings abort at the end of the stage; the console does not print them. | `Warnings.AS_ERRORS` and `SUPPRESS`, per module, as above. |
 | Up-to-date checks | Skips targets whose binary is newer than their sources. | Always compiles, unless the host plans `reuse` or `SKIP`. |
 | Output names | The source file's name. `--qualify` does nothing today (#824). | The source file's name, or with qualified names `<module name>.xtc`. |
 | `-ea` | Changes the output: runner.xtc differs by 6 bytes (#825). | The same compiler, so the same. |
 
 ### 3.3 Sources on demand, and lazy loading
 
-A member gives the call a `Supplier<ModuleInfo>`, not a `ModuleInfo`. This is the API change that ended the
+A source module gives the call a `Supplier<ModuleInfo>`, not a `ModuleInfo`. This is the API change that ended the
 retention: a `ModuleInfo` holds its module's source trees, and a compiled tree reaches every structure the compile
 made. Under the old shape, the set and every outcome held the `ModuleInfo`, and through it all of that.
 
-The supplier's contract, from Member's Javadoc:
+The supplier's contract, from `SourceModule`'s Javadoc:
 - **When it is asked.** Only while the call runs, never before, and at most twice per call:
   - once as the call orders the modules;
   - once when the module's group compiles.
 - **When it is not asked again.** A module that does not load the first time, or that its turn skips, reuses or
   cancels, is asked only once.
-- **What it must answer.** Each answer must be a fresh `ModuleInfo` of the same sources, which no other member
+- **What it must answer.** Each answer must be a fresh `ModuleInfo` of the same sources, which no other source module
   answers and which was not loaded before. Otherwise the call throws `IllegalArgumentException`.
 - **Failure.** A supplier that throws, or answers null, ends the call.
 - **Changed sources.** If a module's sources have another name or other imports at its turn than when the set was
@@ -252,12 +252,12 @@ public sealed interface Plan {
 
 ### 3.5 Visibility
 
-Each member says which modules it may link, through a sealed type (commit `cfff39112a`). Each visibility has
+Each source module says which modules it may link, through a sealed type (commit `cfff39112a`). Each visibility has
 exactly one form, since `only(Set.of())` answers `NONE` and `Only` refuses an empty set:
 
 ```java
-public record Member(Supplier<ModuleInfo> sources, ErrorListener errs, Visibility visible) {
-    public Member(Supplier<ModuleInfo> sources, ErrorListener errs)       // Visibility.ALL, as on the command line
+public record SourceModule(Supplier<ModuleInfo> sources, ErrorListener errs, Visibility visible) {
+    public SourceModule(Supplier<ModuleInfo> sources, ErrorListener errs) // Visibility.ALL, as on the command line
 }
 
 public sealed interface Visibility {
@@ -270,7 +270,7 @@ public sealed interface Visibility {
 ```
 
 **The rule.**
-- A member sees the modules of the set and of the input repository that its visibility names.
+- A source module sees the modules of the set and of the input repository that its visibility names.
 - It always sees the core repository's modules and the system modules.
 - A group links only what its modules may see, because the call filters the earlier outputs and the input
   repository by the group's visibility.
@@ -294,17 +294,17 @@ each as EMB-16 (`EmbeddingSupport.ERR_NOT_VISIBLE`, commit `ce62c751e9`):
 - **Tests** cover a set module (also one that failed), an input-repository module, and a module that exists
   nowhere.
 
-Member's Javadoc on it:
+`SourceModule`'s Javadoc on it:
 
-> A member says which modules it may see, as a Gradle project's dependencies say which modules its module path
-> holds: the modules of the set and those of the input repository that its `Visibility` names, besides the core
-> repository's and the system modules, which every module sees. A module that imports a module of the set or of
-> the input repository that it may not see fails with `ERR_NOT_VISIBLE`, which names both and says that a
-> dependency on the imported one is missing, also when that module failed; it is not skipped for it. A module that
-> imports a module that is nowhere hears the compiler's "Cannot find a module". Its group links only the modules
-> that its modules may see.
+> A source module says which modules it may see, as a Gradle project's dependencies say which modules its module
+> path holds: the modules of the set and those of the input repository that its `Visibility` names, besides the
+> core repository's and the system modules, which every module sees. A module that imports a module of the set or
+> of the input repository that it may not see fails with `ERR_NOT_VISIBLE`, which names both and says that a
+> dependency on the imported one is missing, also when that module failed; it is not skipped for it. A module
+> that imports a module that is nowhere hears the compiler's "Cannot find a module". Its group links only the
+> modules that its modules may see.
 
-**The language server** gives each member the module's configured closure plus the binary dependencies, as
+**The language server** gives each source module the module's configured closure plus the binary dependencies, as
 `Visibility.only(names)`. Its earlier workaround, compiling such a module a second time alone against its
 closure, is gone.
 
@@ -328,8 +328,8 @@ closure, is gone.
 - **The embedded build on the call.** `buildClosure` puts the build's closure into one `ModuleSet` and calls
   `compileModuleSet` once, through a new `CompilerCalls.compileSet` boundary, traced as
   `EmbeddingSupport.compileModuleSet`.
-  - Each member's supplier answers a fresh replay of the sources the server captured.
-  - Each member's visibility is the module's configured closure plus the binary dependencies.
+  - Each source module's supplier answers a fresh replay of the sources the server captured.
+  - Each source module's visibility is the module's configured closure plus the binary dependencies.
 - **The server's decisions, in the listener.**
   - `plan` does what `compileInClosure` did before each module:
     - a stale request throws `CancellationException`;
@@ -378,29 +378,29 @@ groups need (section 13.1). This branch does not attempt it.
 components in its header:
 
 ```java
-public record Turn(Member member, String name, Map<String, Outcome> imports) {
+public record Turn(SourceModule sourceModule, String name, Map<String, Outcome> imports) {
     public Turn {                                      // the compact constructor: checks and normalizes
-        requireNonNull(member, "member");
+        requireNonNull(sourceModule, "sourceModule");
         imports = Collections.unmodifiableSortedMap(new TreeMap<>(imports));
     }
 }
 ```
 
 From the header, the compiler generates:
-- the canonical constructor `Turn(Member, String, Map)`;
-- an accessor for each component: `member()`, `name()`, `imports()`;
+- the canonical constructor `Turn(SourceModule, String, Map)`;
+- an accessor for each component: `sourceModule()`, `name()`, `imports()`;
 - `equals`, `hashCode` and `toString` over the components.
 
 Records cannot extend a class, and they have no other instance fields. They can implement interfaces and carry
 static and instance methods. They also deconstruct in pattern matching:
 
 ```java
-if (outcome instanceof Outcome(var member, var name, var source, ...)) ...
+if (outcome instanceof Outcome(var sourceModule, var name, var source, ...)) ...
 switch (plan) { case Plan.ReuseFile(var bytes) -> ...; ... }
 ```
 
 So a record is the plain, immutable way to say "this value is these fields", and the API uses them throughout:
-`ModuleSet`, `Member`, `Options`, `Turn`, `Done`, `Outcome`, and the `Plan` variants.
+`ModuleSet`, `SourceModule`, `Options`, `Turn`, `Done`, `Outcome`, and the `Plan` variants.
 
 **Why the review suggested classes (its R2).** A record's components are its public API, in three places: the
 canonical constructor's parameter list, the accessors, and the order in which a record pattern deconstructs it.
@@ -419,7 +419,7 @@ The cost is real, but smaller than it looks for this API, because of who constru
   deconstructs them with a record pattern, which no host does today.
 - **`Options`** is made by hosts through `Options.DEFAULT.withVersion(...)` and the other withers, not through its
   canonical constructor. A new component with a new wither leaves those hosts compiling.
-- **`Member` and `ModuleSet`** are made by hosts. Their convenience constructors and `Member.of` keep host code
+- **`SourceModule` and `ModuleSet`** are made by hosts. Their convenience constructors and `SourceModule.of` keep host code
   compiling when a component is added, as the visibility component showed.
 
 `ModuleSetBuild` stays a class. It holds the modules' bytes privately, and its output API is still open
@@ -440,13 +440,13 @@ void finished(Outcome outcome, @Nullable Compilation compilation);
 Plan plan(Turn turn);
 void finished(Done done);
 
-record Turn(Member member, String name, Map<String, Outcome> imports)
+record Turn(SourceModule sourceModule, String name, Map<String, Outcome> imports)
 record Done(Outcome outcome, @Nullable Compilation compilation, ErrorListener errs)
 ```
 
 **Why.**
 - **An interface method cannot gain a parameter without breaking every implementer.** Each new fact a host needs
-  would have broken every implementer of `Listener`. A context object can gain a component, and implementers keep
+  would have broken every implementer of the callback interface, now `Planner`. A context object can gain a component, and implementers keep
   compiling, because they only call its accessors.
 - **The host needed facts that the call had and did not pass.**
   - **Turn** gives the module's name, and the outcome of each module it needs from earlier groups: the modules it
@@ -464,21 +464,18 @@ record Done(Outcome outcome, @Nullable Compilation compilation, ErrorListener er
 /**
  * What the host is told of a module whose turn has come, to plan what to do with it.
  *
- * <p>The name of this context is open.
- *
- * @param member   the module
- * @param name     its name, as its source declares it
- * @param imports  the modules of the set that it needs and whose groups came before its own,
- *                 by name, in name order, each with its outcome: those it imports, and the
- *                 system modules of the set, which every module links. So a host can tell,
- *                 before it reuses the module, whether one of them compiled again
+ * @param sourceModule  the module
+ * @param name          its name, as its source declares it
+ * @param imports       the modules of the set that it needs and whose groups came before its
+ *                      own, by name, in name order, each with its outcome: those it imports,
+ *                      and the system modules of the set, which every module links. So a host
+ *                      can tell, before it reuses the module, whether one of them compiled
+ *                      again
  */
-public record Turn(Member member, String name, Map<String, ModuleSetBuild.Outcome> imports)
+public record Turn(SourceModule sourceModule, String name, Map<String, ModuleSetBuild.Outcome> imports)
 
 /**
  * What the host is told of a module once its group is done.
- *
- * <p>The name of this context is open.
  *
  * @param outcome      the module's outcome
  * @param compilation  everything the attempts to load and compile it produced, as
@@ -489,22 +486,19 @@ public record Turn(Member member, String name, Map<String, ModuleSetBuild.Outcom
  *                     loading produced, which may be nothing
  * @param errs         the listener that the module's compile logged to, which a host's later
  *                     phase of the same compilation, such as an analysis of its structures,
- *                     logs to as well: it delivers to the member's listener what the warnings
- *                     option lets through, and answers for what the compile delivered too.
- *                     What the member's listener throws as the host logs to it after the call
- *                     has told it of the module is the host's: it propagates
+ *                     logs to as well: it delivers to the source module's listener what the
+ *                     warnings option lets through, and answers for what the compile delivered
+ *                     too. What the source module's listener throws as the host logs to it
+ *                     after the call has told it of the module is the host's: it propagates
  */
 public record Done(ModuleSetBuild.Outcome outcome, @Nullable Compilation compilation, ErrorListener errs)
 ```
 
-`Listener.plan(Turn)` is asked only of a module whose sources loaded and whose dependencies in the set compiled or
+`Planner.plan(Turn)` is asked only of a module whose sources loaded and whose dependencies in the set compiled or
 were reused. It must not answer null.
 
-**Their names are placeholders.** Candidates:
-- for `Turn`: `PlanRequest`, `Pending`, `ModuleTurn`;
-- for `Done`: `Finished`, `ModuleDone`, `Result`.
-
-A rename is a mechanical commit. The decision is open (section 13).
+**Their names were placeholders. They are kept,** a decision of 2026-11-30 (section 11). The alternatives
+were `PlanContext` and `FinishContext`, or `Pending` and `Finished`.
 
 ## 6. Measurements
 
@@ -718,12 +712,14 @@ workspace, is the way to measure it.
 - **`configure` refuses a null repository and a closed instance.** Before, it accepted both and failed later
   somewhere else.
 
-The remaining breaks are all on the branch's own API, which was never published. Its shape changed five times:
+The remaining breaks are all on the branch's own API, which was never published. Its shape changed six times:
 - `SourceSet` became `ModuleSet`;
 - `Member(ModuleInfo)` became `Member(Supplier<ModuleInfo>)`;
 - `plan(Member)` and `finished(Outcome, Compilation)` became `plan(Turn)` and `finished(Done)`;
 - the nullable visibility set became a sealed type;
-- `Plan.reuse(ModuleStructure)` was dropped, leaving `reuse(bytes)` (section 3.8).
+- `Plan.reuse(ModuleStructure)` was dropped, leaving `reuse(bytes)` (section 3.8);
+- `Member` became `SourceModule`, `Listener` became `Planner`, and `Warnings.ERRORS` became `AS_ERRORS`
+  (section 11).
 
 Each of these is breaking for any host written against the earlier shape: today that is only the language server's
 port and the tests, all moved in the same commits. The decisions still open in section 13 are breaking changes of
@@ -747,7 +743,7 @@ point:
   - A `ModuleInfo` keeps the trees it loaded, and through them every structure compiled from them. A set and
     outcomes that hold it hold the whole compile: the 1.2 GB.
   - A `ModuleInfo` also serves one load, so it cannot be loaded once to order and again to compile.
-  Lazy loading and the memory fix therefore needed a supplier, and that changed `Member`'s shape.
+  Lazy loading and the memory fix therefore needed a supplier, and that changed the shape of `Member`, now `SourceModule`.
 
 **Users of connectors outside the embedding API need to change nothing.**
 - The connector classes (`Connector`, `InterpreterConnector`, `JitConnector`) and the runtime are unchanged on
@@ -824,7 +820,7 @@ connector down, because its process ends. That is listed in section 13.
 | `EmbeddingSupport` | From a singleton with a static lock and static configuration, to instances with their own configuration, lock and connector. The default stays as one such instance. | Several core repositories per JVM, and a lifetime a host controls. |
 | `EmbeddingSupport` | A static runtime claim (`AtomicReference` owner), taken in `ensureConnector` under a static lock that also covers connector creation, and released by `shutdownInterpreter`. | The runtime's statics allow one interpreter per class loader. Two concurrent starts crashed (observed). |
 | `ModuleSetCompiler` (new, package-private) | Tarjan ordering. Per group, a subclass of the command-line `Compiler` over a `LinkedRepository` of the build repository, the earlier outputs, the input and the core repository, filtered by visibility. A diagnostics wrapper per module. Write-back and read-back per group. Two test seams, `CompilerFactory` and `ModuleFiles`. | The command line's pipeline, so the output is the same; per-module reporting; groups that cannot leak their state into later ones. |
-| `ModuleSet`, `ModuleSetBuild` (new) | The public API: records, a sealed `Plan`, a `Listener` with context objects, and a sealed `Visibility`. | Section 3. |
+| `ModuleSet`, `ModuleSetBuild` (new) | The public API: records, a sealed `Plan`, a `Planner` with context objects, and a sealed `Visibility`. | Section 3. |
 | `ModuleInfo` | `getDeclaredModuleName()`: the header's name, null where `getQualifiedModuleName()` would guess. `isSourceTreeLoaded()`: single use. | Ordering and duplicate checks for modules that do not load; single-use sources. |
 | Shared compiler state | `TypeConstant.s_setRecursions` made concurrent; `Op.NO_ARGS` made final. | The one real race between concurrent compiles. |
 | `EmbeddingSupport`: `CompileLocks` | A weak-identity registry of compile locks, one per core repository object. It holds its keys weakly, so it never keeps a repository alive. It compares by identity, because three repositories override `equals`, and a `WeakHashMap` keyed by one of two equal repositories would lose the lock when that one is collected. | Instances over one repository object must compile one at a time (section 3.8). |
@@ -844,7 +840,7 @@ connector down, because its process ends. That is listed in section 13.
 | Server build that compiles | 211 to 323 ms (cardGame, warm) | 220 to 308 ms | section 6.2, back to back |
 | Server build that reuses everything | 2 to 3 ms (cardGame) | 5 to 7 ms | one load of each reused module, for its imports |
 | Second load per compiled module (design B) | | 0.2 to 0.7 s for the XDK's 24, within the noise | section 3.3 |
-| Code | | main code +2792 −170 lines in 16 files (javatools, the server and the detekt baseline), tests +2026 −14 in 10 files; Javadoc is a large share | appendices C and D |
+| Code | | main code +2796 −170 lines in 16 files (javatools, the server and the detekt baseline), tests +2026 −14 in 10 files; Javadoc is a large share | appendices C and D |
 | Migration of existing uses | | none required | 208 uses keep working |
 
 ## 11. Decisions made, and why
@@ -864,7 +860,11 @@ connector down, because its process ends. That is listed in section 13.
 | Data types | Records | Simpler and immutable; the cost of adding a component is limited by who constructs each type (section 4). | user, 2026-11-29 |
 | The set's name | `ModuleSet`, `ModuleSetBuild`, `compileModuleSet` | Gradle has its own `SourceSet`, which the plugin imports, and it means one project's source roots there. Nothing that means Gradle's or Java's source sets was renamed. | user, 2026-11-29 |
 | Callbacks | Context objects `Turn` and `Done` | Extensible without breaking implementers, and they carry what a reuse decision needs (section 5). | user, 2026-11-29 |
-| Visibility | A per-member set in the API, not the server's second compile | Lets Gradle and the server express the same rule; no second compile. | user, 2026-11-29 |
+| Visibility | A set per source module in the API, not the server's second compile | Lets Gradle and the server express the same rule; no second compile. | user, 2026-11-29 |
+| Names, round 1 | `SourceModule`, `Planner`, `Turn` and `Done` kept, `Warnings.AS_ERRORS` | "Member" means a class member throughout the compiler, and `ModuleInfo` has member files. The callback interface returns decisions and sat next to each module's `ErrorListener`. `Turn` and `Done` read well nested in `ModuleSet`. "As errors" says what `--strict` does. | user, 2026-11-30; `f0ad25cc71` |
+| The output API, round 2 | `Outcome` holds a `ModuleFile`; Gradle writes as groups finish; `write(dir, Naming)` | Bytes are the cheap part; read-back modules are 31.6 MB for the XDK and shared sources; Gradle owns its file names (section 12.5). | user, 2026-11-30; to build |
+| The ordering promise, round 2 | weakened to dependency order, never overlapping, thread unspecified | Free today, and it keeps parallel groups possible without breaking hosts. The server's `plan` reads only its dependencies' results. | user, 2026-11-30; to build |
+| `EmbeddingSupport` final, round 2 | final | Its locks, runtime claim and close order are invariants. Opening it later breaks nobody; closing it later would. | user, 2026-11-30; to build |
 | Visibility's type | A sealed type for all, none, or a set of names | A nullable set cannot say "all" without null, and an empty set already means none. | user, 2026-11-29 |
 | A module that exists but may not be seen | Its own error (EMB-16), naming both modules; COMPILER-24 stays for a module that exists nowhere | The call knows the module exists, so the message can say a dependency is missing, not that the module is. | user, 2026-11-29 |
 | Reuse | Only `reuse(bytes)`, read fresh each call, with a name check; `reuse(ModuleStructure)` dropped | A host's module object would be a source the call copies, shared with the call's copies and with whatever else uses it (section 3.8). Gradle has files, and the server has bytes. | review fix; the object form dropped in `a6444cb288` |
@@ -1012,37 +1012,42 @@ default until it is measured.
 6. **Optional: the module's API fingerprint at compile time,** so the API transform need not read the file back.
    This is not needed for a first port.
 
-### 12.5 The proposal
+### 12.5 The output API: decided 2026-11-30, not yet built
 
 ```java
-// ModuleSet.Done gains the module's file
-public record Done(Outcome outcome, @Nullable Compilation compilation, ErrorListener errs,
-                   @Nullable ModuleFile file) {}
+// ModuleSetBuild.Outcome holds the module's file instead of the module
+public record Outcome(SourceModule sourceModule, @Nullable String name, String source, @Nullable String sourceFile,
+                      Status status, @Nullable ModuleFile file, List<String> group, Set<String> failedDependencies) {
+    public String fileName(Naming naming)          // the command line's names
+}
 
 // the bytes of a module's file as the call wrote it back, stamped as the options say; copied on access
-public record ModuleFile(String moduleName, String sourceFileName, byte[] bytes) {
-    public String fileName(Naming naming)          // the command line's names
+public record ModuleFile(byte[] bytes) {
     public void writeTo(Path file) throws IOException
+    public ModuleStructure read()                  // a fresh module of the host's own, read each time
 }
 
 public enum Naming { SOURCE_FILE, QUALIFIED }       // --qualify's promise; moves out of Options
 
-// ModuleSetBuild: write(dir) becomes write(dir, Naming); the qualifiedNames option goes
+// ModuleSetBuild: write(dir) becomes write(dir, Naming); Options loses qualifiedNames
 ```
 
-- **A host that writes as it goes,** like Gradle, takes `done.file()` in `finished`. It names the file by its own
-  rules and writes it, deleting the earlier file of a module that did not compile.
+- **A host that writes as it goes,** like Gradle, takes `done.outcome().file()` in `finished`. It names the file
+  by its own rules and writes it, deleting the earlier file of a module that did not compile.
   - The plugin's `finalizeOutputs` renaming then disappears.
   - The plugin's direct mode becomes: one instance per module path in the build service, one `ModuleSet` per
     source set, and `finished` writing files.
-- **A host that writes at the end,** like the command line or a test, calls `ModuleSetBuild.write(dir, naming)`,
-  as today.
-- **The language server** takes the bytes for its artifact cache from `done.file()`. Today it writes the
+- **A host that writes at the end,** like the command line or a test, calls `ModuleSetBuild.write(dir, naming)`.
+- **The language server** takes the bytes for its artifact cache from the outcome's file. Today it writes the
   compiled module again to get them.
-- **Retention.** The heap dumps (section 7) show the bytes are the cheap part: 3.8 MB for the XDK. The read-back
-  modules cost 31.6 MB, held only for `Outcome.module`. So the proposal keeps the bytes and makes
-  `Outcome.module()` read the module from them on demand. The call still needs a read-back copy for every module
-  that a later group imports, but only while the call runs, and only for modules something still imports.
+- **Retention.**
+  - The heap dumps (section 7) show the bytes are the cheap part: 3.8 MB for the XDK. The read-back modules cost
+    31.6 MB, held only for `Outcome.module`.
+  - So outcomes hold only the bytes, and `ModuleFile.read()` gives a host a module of its own when it wants one.
+  - During the call, the call keeps a module's read-back copy only while a later group still imports it.
+  - Expected: about 31.6 MB less after the call and about 30 MB less by the last group. `write` then never
+    touches a module, which ends the renumbering issue of section 13.1. The outcomes' modules stop being shared
+    sources (section 3.8).
 
 **What this does not settle.** It leaves open whether Gradle's port compiles one source set per task (natural for
 Gradle) or the whole XDK in one task (the bigger speed-up, section 6.2). The second crosses project boundaries,
@@ -1051,27 +1056,34 @@ output directory, declared as its outputs. Either way, the API above serves it.
 
 ## 13. What remains to be designed and planned
 
-**Open API decisions, before 0.5.0:**
+**API decisions, 2026-11-30.** Rounds 1 and 2 were decided together. Round 1 is built (`f0ad25cc71`), and round
+2 is to be built next. Section 11 gives the reasons.
 
-| Decision | Options | Note |
-|---|---|---|
-| The names `Turn` and `Done` | `PlanRequest`/`Pending`/`ModuleTurn`; `Finished`/`ModuleDone`/`Result` | mechanical once chosen |
-| `Member` | `SourceModule`, `Entry` (not `Module`, which clashes with `java.lang.Module`) | "member" also means a class member, and `ModuleInfo` has "member files" |
-| `Listener` | `Planner`, `Host` | it returns decisions, and sits next to each member's `ErrorListener` |
-| `Warnings.ERRORS` | `FAIL`, `AS_ERRORS` | align `ERR_STRICT_WARNINGS` with it |
-| The output API for Gradle | section 12's proposal, or another | `ModuleSetBuild` stays a class meanwhile |
-| A final `EmbeddingSupport` | final, or leave it open | no subclass in the repository at the head; final is the breaking change that only fits before 0.5.0 |
-| `instance()` and `configure` past 0.5.0 | keep as the process default, or deprecate in favor of instances | 198 test uses in the server; under the claim, the default holds the runtime from its first run |
-| The ordering promise | keep strict, or weaken to: after `finished` of each module it imports, never concurrently, thread unspecified | weakening keeps the door open for parallel groups; strict is simpler for hosts |
-| `ModuleCompiler` | keep, or deprecate for `new EmbeddingSupport(repo)` | it is now a subset of an instance |
+| Round | Decision | Chosen | Alternatives that were weighed |
+|---|---|---|---|
+| 1, built | `Member` | `SourceModule`, with `ModuleSet.modules()`, `Turn.sourceModule()` and `Outcome.sourceModule()` | keep `Member`, `Entry`, `ModuleSource` |
+| 1, built | `Listener` | `Planner`, with `Planner.COMPILE_ALL` | `Host`, `Callbacks`, keep `Listener` |
+| 1, built | `Turn` and `Done` | kept | `PlanContext`/`FinishContext`, `Pending`/`Finished` |
+| 1, built | `Warnings.ERRORS` | `AS_ERRORS`; `ERR_STRICT_WARNINGS` became `ERR_WARNINGS_AS_ERRORS` | `STRICT`, `FAIL`, keep `ERRORS` |
+| 2, to build | The output API | `Outcome` holds a `ModuleFile`, as in section 12.5 | the call writes files itself, through an output option; only adding bytes to `Done` |
+| 2, to build | The ordering promise | weakened: `plan` comes after `finished` of everything the module needs, the callbacks never overlap, and the thread is unspecified | keep the strict total order |
+| 2, to build | `EmbeddingSupport` | final; the one anonymous test subclass is rewritten | leave it open |
+| 2, to build | `Plan.ReuseFile` | renamed `Plan.Reuse` | keep the name |
 
-The table above is the API decisions. The lists below are the work, in two parts: what the branch's own
+**Still open: round 3.**
+
+| Decision | Suggested | Alternatives | Note |
+|---|---|---|---|
+| `instance()` and `configure` past 0.5.0 | keep both as the documented process default, not deprecated; migrate the in-repository uses later | deprecate in 0.5.0; remove before 0.5.0 | about 143 uses, mostly server tests; deprecation is not breaking, so it can come after 0.5.0 |
+| `ModuleCompiler` | deprecate in 0.5.0, for `new EmbeddingSupport(repo)` | keep it; remove it before 0.5.0 | no user outside javatools; `EmbeddingSupport` only calls its static `storeCompiled` helper |
+
+The tables above are the API decisions. The lists below are the work, in two parts: what the branch's own
 work still lacks, and what the Gradle port needs, of which nothing exists yet.
 
 ### 13.1 For what exists: the API, the call and the server's port
 
 **Before it can land at all:**
-- **The API decisions in the table above.**
+- **Round 2 built, and round 3 decided** (the tables above).
 - **The output API** (section 12.5): `Done` carries the module's bytes, file naming moves out of `Options`, and
   `Outcome.module` is read from the bytes on demand. That saves 31.6 MB after the call for the XDK, and Gradle
   needs it.
@@ -1176,7 +1188,8 @@ it, and a default change only on evidence. Here is what each needs.
 
 ### 13.3 The biggest open items
 
-- **What exists:** the API decisions, the rebase onto errs, editor tests on the branch, and the output API.
+- **What exists:** building round 2 (the output API above all), deciding round 3, the rebase onto errs, and
+  editor tests on the branch.
 - **Gradle:**
   - the output API;
   - build-scoped or daemon-scoped runtimes, which decides how much faster it gets;
@@ -1194,6 +1207,7 @@ it, and a default change only on evidence. Here is what each needs.
 | EMB-16, the FAILED/CANCELLED fix, Done's Javadoc, spotless | 4 | `c24201f8df` |
 | Documents: the Gradle sections, what is missing, the runtime statics | 3 | `941786f02c` |
 | parallel-compiler.md checked: one compile lock per repository object, reuse from bytes only, outcome modules documented | 3 | `efba6e61bc` |
+| Round 1 names: `SourceModule`, `Planner`, `AS_ERRORS` | 1 | `f0ad25cc71` |
 
 Each commit's message carries its validation. The per-commit tables, with the test that fails without each fix,
 are in the proof of concept's working report, which is kept outside the repository. Every fix has a test
@@ -1213,22 +1227,22 @@ public EmbeddingSupport configure(@NotNull ModuleRepository coreRepo, String cus
 
 // EmbeddingSupport: the module-set call
 public ModuleSetBuild compileModuleSet(@NotNull ModuleSet set)
-public ModuleSetBuild compileModuleSet(@NotNull ModuleSet set, @NotNull ModuleSet.Listener listener)
+public ModuleSetBuild compileModuleSet(@NotNull ModuleSet set, @NotNull ModuleSet.Planner planner)
 public static final String ERR_DEPENDENCY_FAILED    = "EMB-9";
 public static final String ERR_DUPLICATE_MODULE     = "EMB-10";
-public static final String ERR_STRICT_WARNINGS      = "EMB-11";
+public static final String ERR_WARNINGS_AS_ERRORS   = "EMB-11";
 public static final String ERR_SOURCE_MISSING       = "EMB-12";
 public static final String ERR_DEPENDENCY_CANCELLED = "EMB-13";
 public static final String ERR_REUSED_NAME          = "EMB-14";
 public static final String ERR_SOURCES_CHANGED      = "EMB-15";
 public static final String ERR_NOT_VISIBLE          = "EMB-16";
 
-public record ModuleSet(List<Member> members, @Nullable ModuleRepository input, Options options) {
-    public ModuleSet(List<Member> members)                                   // no input, default options
+public record ModuleSet(List<SourceModule> modules, @Nullable ModuleRepository input, Options options) {
+    public ModuleSet(List<SourceModule> modules)                             // no input, default options
 
-    public record Member(Supplier<ModuleInfo> sources, ErrorListener errs, Visibility visible) {
-        public Member(Supplier<ModuleInfo> sources, ErrorListener errs)      // Visibility.ALL
-        public static Member of(File source, List<File> resources, @NotNull ErrorListener errs)
+    public record SourceModule(Supplier<ModuleInfo> sources, ErrorListener errs, Visibility visible) {
+        public SourceModule(Supplier<ModuleInfo> sources, ErrorListener errs) // Visibility.ALL
+        public static SourceModule of(File source, List<File> resources, @NotNull ErrorListener errs)
     }
 
     public sealed interface Visibility {
@@ -1244,7 +1258,7 @@ public record ModuleSet(List<Member> members, @Nullable ModuleRepository input, 
         public Options withVersion(Version)    withTimestamp(Instant)    withWarnings(Warnings)    withQualifiedNames(boolean)
     }
 
-    public enum Warnings { SUPPRESS, REPORT, ERRORS }                        // --nowarn, the default, --strict
+    public enum Warnings { SUPPRESS, REPORT, AS_ERRORS }                     // --nowarn, the default, --strict
 
     public sealed interface Plan {
         Plan COMPILE;  Plan SKIP;
@@ -1252,11 +1266,11 @@ public record ModuleSet(List<Member> members, @Nullable ModuleRepository input, 
         record Compile();  record Skip();  record ReuseFile(byte[] bytes);
     }
 
-    public record Turn(Member member, String name, Map<String, ModuleSetBuild.Outcome> imports)          // name open
-    public record Done(ModuleSetBuild.Outcome outcome, @Nullable Compilation compilation, ErrorListener errs) // name open
+    public record Turn(SourceModule sourceModule, String name, Map<String, ModuleSetBuild.Outcome> imports)
+    public record Done(ModuleSetBuild.Outcome outcome, @Nullable Compilation compilation, ErrorListener errs)
 
-    public interface Listener {
-        Listener COMPILE_ALL;
+    public interface Planner {
+        Planner COMPILE_ALL;
         Plan plan(Turn turn);
         void finished(Done done);
     }
@@ -1264,7 +1278,7 @@ public record ModuleSet(List<Member> members, @Nullable ModuleRepository input, 
 
 public final class ModuleSetBuild {
     public enum Status { COMPILED, REUSED, FAILED, SKIPPED, CANCELLED;  public boolean hasModule() }
-    public record Outcome(ModuleSet.Member member, @Nullable String name, String source, @Nullable String sourceFile,
+    public record Outcome(ModuleSet.SourceModule sourceModule, @Nullable String name, String source, @Nullable String sourceFile,
                           Status status, @Nullable ModuleStructure module, List<String> group,
                           Set<String> failedDependencies) {
         public String fileName(boolean qualified)
@@ -1740,11 +1754,11 @@ The bridge's classes are loaded per `Xvm` through a class loader of their own, s
 
 ## Appendix C: the main code diff
 
-`git diff 670e4e8e14 efba6e61bc -- javatools/src/main lang/lsp-server/src/main lang/detekt-baseline.xml`
+`git diff 670e4e8e14 f0ad25cc71 -- javatools/src/main lang/lsp-server/src/main lang/detekt-baseline.xml`
 
 `````diff
 diff --git a/javatools/src/main/java/org/xvm/api/EmbeddingSupport.java b/javatools/src/main/java/org/xvm/api/EmbeddingSupport.java
-index 54af91d973..8a96dabf2f 100644
+index 54af91d973..54c5d7e563 100644
 --- a/javatools/src/main/java/org/xvm/api/EmbeddingSupport.java
 +++ b/javatools/src/main/java/org/xvm/api/EmbeddingSupport.java
 @@ -10,10 +10,15 @@ import java.io.File;
@@ -2324,10 +2338,10 @@ index 54af91d973..8a96dabf2f 100644
 +     *
 +     * @return each module's outcome, and the modules that compiled
 +     *
-+     * @see #compileModuleSet(ModuleSet, ModuleSet.Listener)
++     * @see #compileModuleSet(ModuleSet, ModuleSet.Planner)
 +     */
 +    public ModuleSetBuild compileModuleSet(@NotNull ModuleSet set) {
-+        return compileModuleSet(set, ModuleSet.Listener.COMPILE_ALL);
++        return compileModuleSet(set, ModuleSet.Planner.COMPILE_ALL);
 +    }
 +
 +    /**
@@ -2335,7 +2349,7 @@ index 54af91d973..8a96dabf2f 100644
 +     * given, against the configured core repository.
 +     *
 +     * <p>Every module's sources are loaded first, which names the modules each one imports, and
-+     * dropped again, as {@link ModuleSet.Member} says. The modules then compile group by group,
++     * dropped again, as {@link ModuleSet.SourceModule} says. The modules then compile group by group,
 +     * each group from its sources loaded again as its turn comes: each group is the modules that import each other, or a
 +     * single module, and compiles after the groups it imports, in an attempt of its own, against
 +     * what they compiled to. A module of the set comes before a module of the same name in the
@@ -2356,20 +2370,20 @@ index 54af91d973..8a96dabf2f 100644
 +     * listeners all do. The call runs as one of the compilations that the instances over the core
 +     * repository object run one at a time.
 +     *
-+     * @param set       the modules, each with the listener for its diagnostics, and the options
-+     * @param listener  what the host decides of each module before it compiles, and hears of it
-+     *                  after
++     * @param set      the modules, each with the listener for its diagnostics, and the options
++     * @param planner  what the host decides of each module before it compiles, and hears of it
++     *                 after
 +     *
 +     * @return each module's outcome, in build order, and the modules that compiled
 +     *
 +     * @throws IllegalStateException if this instance is closed or not configured
 +     */
-+    public ModuleSetBuild compileModuleSet(@NotNull ModuleSet set, @NotNull ModuleSet.Listener listener) {
++    public ModuleSetBuild compileModuleSet(@NotNull ModuleSet set, @NotNull ModuleSet.Planner planner) {
 +        requireNonNull(set, "set");
-+        requireNonNull(listener, "listener");
++        requireNonNull(planner, "planner");
 +        var compiling = lockCompiles();
 +        try {
-+            return new ModuleSetCompiler(cfgRepo, set, listener).compile();
++            return new ModuleSetCompiler(cfgRepo, set, planner).compile();
 +        } finally {
 +            compiling.unlock();
 +        }
@@ -2426,7 +2440,7 @@ index 54af91d973..8a96dabf2f 100644
          }
      }
  
-@@ -1537,4 +1912,43 @@ public class EmbeddingSupport {
+@@ -1537,4 +1912,44 @@ public class EmbeddingSupport {
       * The source does not contain a module declaration.
       */
      public static final String ERR_MODULE_SOURCE        = "EMB-8";
@@ -2441,9 +2455,10 @@ index 54af91d973..8a96dabf2f 100644
 +     */
 +    public static final String ERR_DUPLICATE_MODULE     = "EMB-10";
 +    /**
-+     * "%1" - name of a module of a module set whose group stopped at a warning in strict mode
++     * "%1" - name of a module of a module set whose group stopped at a warning, as warnings are
++     *        errors
 +     */
-+    public static final String ERR_STRICT_WARNINGS      = "EMB-11";
++    public static final String ERR_WARNINGS_AS_ERRORS   = "EMB-11";
 +    /**
 +     * "%1" - name of the module of a module set for which no source file was found
 +     * "%2" - the file specification that the module was given by
@@ -2490,7 +2505,7 @@ index 3bd32d5b7a..d3edf9e52c 100644
       *         task has ended and is no longer registered
 diff --git a/javatools/src/main/java/org/xvm/api/ModuleSet.java b/javatools/src/main/java/org/xvm/api/ModuleSet.java
 new file mode 100644
-index 0000000000..80dec35386
+index 0000000000..4500d35134
 --- /dev/null
 +++ b/javatools/src/main/java/org/xvm/api/ModuleSet.java
 @@ -0,0 +1,450 @@
@@ -2533,21 +2548,21 @@ index 0000000000..80dec35386
 + * the imports leave the order free, it is the order given. A module that the set does not hold
 + * comes from the input repository, and then from the core repository of the EmbeddingSupport.
 + *
-+ * @param members  the modules, each with the listener for its own diagnostics; a member may not be
-+ *                 in the set twice
++ * @param modules  the source modules, each with the listener for its own diagnostics; a source
++ *                 module may not be in the set twice
 + * @param input    the repository of compiled modules that the sources may import, searched after
 + *                 the set's own modules and before the core repository; null for none
 + * @param options  the options for all the modules
 + */
-+public record ModuleSet(List<Member> members, @Nullable ModuleRepository input, Options options) {
++public record ModuleSet(List<SourceModule> modules, @Nullable ModuleRepository input, Options options) {
 +    public ModuleSet {
-+        members = List.copyOf(members);
++        modules = List.copyOf(modules);
 +        requireNonNull(options, "options");
-+        // the members' sources are not asked for before the call
++        // no module's sources are asked for before the call
 +        var seen = Collections.newSetFromMap(new IdentityHashMap<>());
-+        for (var member : members) {
-+            if (!seen.add(member)) {
-+                throw new IllegalArgumentException("The set holds a member twice: " + member);
++        for (var module : modules) {
++            if (!seen.add(module)) {
++                throw new IllegalArgumentException("The set holds a source module twice: " + module);
 +            }
 +        }
 +    }
@@ -2555,10 +2570,10 @@ index 0000000000..80dec35386
 +    /**
 +     * A set of modules with no input repository and the default options.
 +     *
-+     * @param members  the modules, each with the listener for its own diagnostics
++     * @param modules  the source modules, each with the listener for its own diagnostics
 +     */
-+    public ModuleSet(List<Member> members) {
-+        this(members, null, Options.DEFAULT);
++    public ModuleSet(List<SourceModule> modules) {
++        this(modules, null, Options.DEFAULT);
 +    }
 +
 +    /**
@@ -2568,51 +2583,52 @@ index 0000000000..80dec35386
 +     *
 +     * <p>A {@link ModuleInfo} supplies the sources, as for
 +     * {@link EmbeddingSupport#compileModule(ModuleInfo, ModuleRepository, ErrorListener)}: the
-+     * module's file, its directory of member files, and its resource directories. The member
-+     * holds a supplier of it, not the ModuleInfo, which keeps the source trees that it loads, so a
-+     * member holds nothing of a compile, nor does an outcome, which holds the member.
++     * module's file, its directory of member files, and its resource directories. The source
++     * module holds a supplier of it, not the ModuleInfo, which keeps the source trees that it
++     * loads, so a source module holds nothing of a compile, nor does an outcome, which holds the
++     * source module.
 +     *
 +     * <p>The call asks the supplier only while it runs, never before, at most twice: once as it
-+     * orders the modules, when it loads the module to learn its name and its imports and then
-+     * drops it, and once more when the module's group comes to compile, when it loads the module
-+     * again, and drops it once the host has heard the group's outcomes. A module that does not
-+     * load the first time, or that its group's turn skips, reuses or cancels, is not asked again.
-+     * So only the compiling group's source trees are held at a time. Each answer must be a fresh
-+     * ModuleInfo of the same sources, which no other member answers and whose sources have not
-+     * been loaded; the call refuses any other with IllegalArgumentException. A module whose
-+     * sources, loaded at its turn, have another name or other imports than they had when the set
-+     * was ordered, as when they changed during the call, fails, and hears how, rather than
-+     * compile out of its order. A supplier that throws, or answers null, ends the call with that
-+     * exception, or a NullPointerException, as a {@link Listener} method that throws does.
++     * orders the modules, when it loads the module to learn its name and its imports and then drops
++     * it, and once more when the module's group comes to compile, when it loads the module again,
++     * and drops it once the host has heard the group's outcomes. A module that does not load the
++     * first time, or that its group's turn skips, reuses or cancels, is not asked again. So only
++     * the compiling group's source trees are held at a time. Each answer must be a fresh ModuleInfo
++     * of the same sources, which no other source module answers and whose sources have not been
++     * loaded; the call refuses any other with IllegalArgumentException. A module whose sources,
++     * loaded at its turn, have another name or other imports than they had when the set was
++     * ordered, as when they changed during the call, fails, and hears how, rather than compile out
++     * of its order. A supplier that throws, or answers null, ends the call with that exception, or
++     * a NullPointerException, as a {@link Planner} method that throws does.
 +     *
-+     * <p>A member says which modules it may see, as a Gradle project's dependencies say which
-+     * modules its module path holds: the modules of the set and those of the input repository
++     * <p>A source module says which modules it may see, as a Gradle project's dependencies say
++     * which modules its module path holds: the modules of the set and those of the input repository
 +     * that its {@link Visibility} names, besides the core repository's and the system modules,
-+     * which every module sees. A module that imports a module of the set or of the input
-+     * repository that it may not see fails with {@link EmbeddingSupport#ERR_NOT_VISIBLE}, which
-+     * names both and says that a dependency on the imported one is missing, also when that module
-+     * failed; it is not skipped for it. A module that imports a module that is nowhere hears the
-+     * compiler's "Cannot find a module". Its group links only the modules that its modules may see.
++     * which every module sees. A module that imports a module of the set or of the input repository
++     * that it may not see fails with {@link EmbeddingSupport#ERR_NOT_VISIBLE}, which names both and
++     * says that a dependency on the imported one is missing, also when that module failed; it is
++     * not skipped for it. A module that imports a module that is nowhere hears the compiler's
++     * "Cannot find a module". Its group links only the modules that its modules may see.
 +     *
 +     * @param sources  supplies the module's sources, when the call asks for them
 +     * @param errs     the listener for this module's diagnostics
 +     * @param visible  the modules of the set and of the input repository that it may see
 +     */
-+    public record Member(Supplier<ModuleInfo> sources, ErrorListener errs, Visibility visible) {
-+        public Member {
++    public record SourceModule(Supplier<ModuleInfo> sources, ErrorListener errs, Visibility visible) {
++        public SourceModule {
 +            requireNonNull(sources, "sources");
 +            requireNonNull(errs, "errs");
 +            requireNonNull(visible, "visible");
 +        }
 +
 +        /**
-+         * A member that may see every module of the set and of the input repository, as on the
-+         * command line: {@link Visibility#ALL}.
++         * A source module that may see every module of the set and of the input repository, as on
++         * the command line: {@link Visibility#ALL}.
 +         *
 +         * @param sources  supplies the module's sources, when the call asks for them
 +         * @param errs     the listener for this module's diagnostics
 +         */
-+        public Member(Supplier<ModuleInfo> sources, ErrorListener errs) {
++        public SourceModule(Supplier<ModuleInfo> sources, ErrorListener errs) {
 +            this(sources, errs, Visibility.ALL);
 +        }
 +
@@ -2625,20 +2641,21 @@ index 0000000000..80dec35386
 +         * @param resources  the resource directories, in search order; each must exist
 +         * @param errs       the listener for this module's diagnostics
 +         *
-+         * @return the member, whose supplier makes a new ModuleInfo of these each time it is asked;
-+         *         one whose source does not name a module directory ends the call with
++         * @return the source module, whose supplier makes a new ModuleInfo of these each time it is
++         *         asked; one whose source does not name a module directory ends the call with
 +         *         IllegalArgumentException
 +         */
-+        public static Member of(File source, List<File> resources, @NotNull ErrorListener errs) {
++        public static SourceModule of(File source, List<File> resources, @NotNull ErrorListener errs) {
 +            requireNonNull(source, "source");
 +            var directories = List.copyOf(resources);
-+            return new Member(() -> new ModuleInfo(source, false, directories, null), errs);
++            return new SourceModule(() -> new ModuleInfo(source, false, directories, null), errs);
 +        }
 +    }
 +
 +    /**
-+     * Which modules of the set and of the input repository a member may see. Every member sees the
-+     * core repository's modules and the system modules, whatever its visibility says.
++     * Which modules of the set and of the input repository a source module may see. Every source
++     * module sees the core repository's modules and the system modules, whatever its visibility
++     * says.
 +     */
 +    public sealed interface Visibility {
 +        /**
@@ -2665,7 +2682,7 @@ index 0000000000..80dec35386
 +        /**
 +         * @param name  the name of a module of the set or of the input repository
 +         *
-+         * @return true if a member of this visibility may see it
++         * @return true if a source module of this visibility may see it
 +         */
 +        boolean sees(String name);
 +
@@ -2785,7 +2802,7 @@ index 0000000000..80dec35386
 +        /**
 +         * Delivered, and the module's group does not compile, as {@code --strict} says.
 +         */
-+        ERRORS
++        AS_ERRORS
 +    }
 +
 +    /**
@@ -2855,18 +2872,17 @@ index 0000000000..80dec35386
 +    /**
 +     * What the host is told of a module whose turn has come, to plan what to do with it.
 +     *
-+     * <p>The name of this context is open.
-+     *
-+     * @param member   the module
-+     * @param name     its name, as its source declares it
-+     * @param imports  the modules of the set that it needs and whose groups came before its own,
-+     *                 by name, in name order, each with its outcome: those it imports, and the
-+     *                 system modules of the set, which every module links. So a host can tell,
-+     *                 before it reuses the module, whether one of them compiled again
++     * @param sourceModule  the module
++     * @param name          its name, as its source declares it
++     * @param imports       the modules of the set that it needs and whose groups came before its
++     *                      own, by name, in name order, each with its outcome: those it imports,
++     *                      and the system modules of the set, which every module links. So a host
++     *                      can tell, before it reuses the module, whether one of them compiled
++     *                      again
 +     */
-+    public record Turn(Member member, String name, Map<String, ModuleSetBuild.Outcome> imports) {
++    public record Turn(SourceModule sourceModule, String name, Map<String, ModuleSetBuild.Outcome> imports) {
 +        public Turn {
-+            requireNonNull(member, "member");
++            requireNonNull(sourceModule, "sourceModule");
 +            requireNonNull(name, "name");
 +            imports = Collections.unmodifiableSortedMap(new TreeMap<>(imports));
 +        }
@@ -2874,8 +2890,6 @@ index 0000000000..80dec35386
 +
 +    /**
 +     * What the host is told of a module once its group is done.
-+     *
-+     * <p>The name of this context is open.
 +     *
 +     * @param outcome      the module's outcome
 +     * @param compilation  everything the attempts to load and compile it produced, as
@@ -2886,10 +2900,10 @@ index 0000000000..80dec35386
 +     *                     loading produced, which may be nothing
 +     * @param errs         the listener that the module's compile logged to, which a host's later
 +     *                     phase of the same compilation, such as an analysis of its structures,
-+     *                     logs to as well: it delivers to the member's listener what the warnings
-+     *                     option lets through, and answers for what the compile delivered too.
-+     *                     What the member's listener throws as the host logs to it after the call
-+     *                     has told it of the module is the host's: it propagates
++     *                     logs to as well: it delivers to the source module's listener what the
++     *                     warnings option lets through, and answers for what the compile delivered
++     *                     too. What the source module's listener throws as the host logs to it
++     *                     after the call has told it of the module is the host's: it propagates
 +     */
 +    public record Done(ModuleSetBuild.Outcome outcome, @Nullable Compilation compilation, ErrorListener errs) {
 +        public Done {
@@ -2899,7 +2913,8 @@ index 0000000000..80dec35386
 +    }
 +
 +    /**
-+     * What a host hears of a set's compilation as it goes, on the thread that compiles it.
++     * What a host decides of each module of a set before it compiles, and hears of it after, on
++     * the thread that compiles the set.
 +     *
 +     * <p>Modules are taken group by group, in build order. Before a group compiles, {@link #plan}
 +     * is asked for each of its modules, after {@link #finished} has been told of every module
@@ -2907,11 +2922,11 @@ index 0000000000..80dec35386
 +     * one is to be skipped; it is reused only when all of them are. An exception that a method
 +     * throws ends the call and propagates to its caller.
 +     */
-+    public interface Listener {
++    public interface Planner {
 +        /**
 +         * Compile every module, and keep nothing of the outcomes but what the call returns.
 +         */
-+        Listener COMPILE_ALL = new Listener() {
++        Planner COMPILE_ALL = new Planner() {
 +            @Override
 +            public Plan plan(Turn turn) {
 +                return Plan.COMPILE;
@@ -2946,7 +2961,7 @@ index 0000000000..80dec35386
 +}
 diff --git a/javatools/src/main/java/org/xvm/api/ModuleSetBuild.java b/javatools/src/main/java/org/xvm/api/ModuleSetBuild.java
 new file mode 100644
-index 0000000000..405769b581
+index 0000000000..442a479db1
 --- /dev/null
 +++ b/javatools/src/main/java/org/xvm/api/ModuleSetBuild.java
 @@ -0,0 +1,215 @@
@@ -3048,7 +3063,7 @@ index 0000000000..405769b581
 +     * made it; or else the host reads a module of its own, for each use, from the bytes that
 +     * {@link ModuleSetBuild#write} writes.
 +     *
-+     * @param member              the module as the set holds it
++     * @param sourceModule        the module as the set holds it
 +     * @param name                the module's name, as it compiled or as its source declares it
 +     *                            when it did not load; null if its source declares none
 +     * @param source              the name of the module's source file, or of its file
@@ -3067,11 +3082,11 @@ index 0000000000..405769b581
 +     * @param failedDependencies  the modules of the set whose failure kept it from compiling, in name
 +     *                            order
 +     */
-+    public record Outcome(ModuleSet.Member member, @Nullable String name, String source, @Nullable String sourceFile,
++    public record Outcome(ModuleSet.SourceModule sourceModule, @Nullable String name, String source, @Nullable String sourceFile,
 +                          Status status, @Nullable ModuleStructure module, List<String> group,
 +                          Set<String> failedDependencies) {
 +        public Outcome {
-+            requireNonNull(member, "member");
++            requireNonNull(sourceModule, "sourceModule");
 +            requireNonNull(source, "source");
 +            requireNonNull(status, "status");
 +            if (status.hasModule() != (module != null)) {
@@ -3167,10 +3182,10 @@ index 0000000000..405769b581
 +}
 diff --git a/javatools/src/main/java/org/xvm/api/ModuleSetCompiler.java b/javatools/src/main/java/org/xvm/api/ModuleSetCompiler.java
 new file mode 100644
-index 0000000000..760efcecd4
+index 0000000000..c88feef00c
 --- /dev/null
 +++ b/javatools/src/main/java/org/xvm/api/ModuleSetCompiler.java
-@@ -0,0 +1,1222 @@
+@@ -0,0 +1,1225 @@
 +package org.xvm.api;
 +
 +import java.io.ByteArrayInputStream;
@@ -3198,8 +3213,8 @@ index 0000000000..760efcecd4
 +import org.jetbrains.annotations.Nullable;
 +
 +import org.xvm.api.EmbeddingSupport.Compilation;
-+import org.xvm.api.ModuleSet.Member;
 +import org.xvm.api.ModuleSet.Plan;
++import org.xvm.api.ModuleSet.SourceModule;
 +import org.xvm.api.ModuleSetBuild.Outcome;
 +import org.xvm.api.ModuleSetBuild.Status;
 +
@@ -3245,7 +3260,7 @@ index 0000000000..760efcecd4
 +import static org.xvm.api.EmbeddingSupport.ERR_REUSED_NAME;
 +import static org.xvm.api.EmbeddingSupport.ERR_SOURCES_CHANGED;
 +import static org.xvm.api.EmbeddingSupport.ERR_SOURCE_MISSING;
-+import static org.xvm.api.EmbeddingSupport.ERR_STRICT_WARNINGS;
++import static org.xvm.api.EmbeddingSupport.ERR_WARNINGS_AS_ERRORS;
 +import static org.xvm.api.EmbeddingSupport.SILENT_CONSOLE;
 +
 +import static org.xvm.asm.Constants.ECSTASY_MODULE;
@@ -3265,17 +3280,17 @@ index 0000000000..760efcecd4
 + * Only the compiling group's sources are held at a time, and those of the modules that did not
 + * load, for their outcomes' compilations. Once the host has heard a group's outcomes, the call
 + * holds nothing of the group's modules: not
-+ * the ModuleInfo that each member's supplier answered, nor its source trees, compilers or
++ * the ModuleInfo that each source module's supplier answered, nor its source trees, compilers or
 + * structures, which link to the group's copies of its dependencies, ecstasy among them; only the
 + * modules read back, for the later groups, and their bytes, for {@link ModuleSetBuild#write}. One
 + * instance compiles one set once, on the calling thread.
 + */
 +final class ModuleSetCompiler {
-+    private final ModuleRepository   core;
-+    private final ModuleSet          set;
-+    private final ModuleSet.Listener listener;
-+    private final CompilerFactory    compilers;
-+    private final ModuleFiles        files;
++    private final ModuleRepository  core;
++    private final ModuleSet         set;
++    private final ModuleSet.Planner planner;
++    private final CompilerFactory   compilers;
++    private final ModuleFiles       files;
 +
 +    /**
 +     * The names of the modules of the input repository, and of the core repository, which every
@@ -3308,26 +3323,26 @@ index 0000000000..760efcecd4
 +    private final Map<String, Outcome> outcomesByName = new HashMap<>();
 +
 +    /**
-+     * @param core      the core repository of the EmbeddingSupport
-+     * @param set       the modules to compile
-+     * @param listener  what the host hears and decides as the compilation goes
++     * @param core     the core repository of the EmbeddingSupport
++     * @param set      the modules to compile
++     * @param planner  what the host decides and hears as the compilation goes
 +     */
-+    ModuleSetCompiler(ModuleRepository core, ModuleSet set, ModuleSet.Listener listener) {
-+        this(core, set, listener, Compiler::new, ModuleFiles.STANDARD);
++    ModuleSetCompiler(ModuleRepository core, ModuleSet set, ModuleSet.Planner planner) {
++        this(core, set, planner, Compiler::new, ModuleFiles.STANDARD);
 +    }
 +
 +    /**
 +     * @param core       the core repository of the EmbeddingSupport
 +     * @param set        the modules to compile
-+     * @param listener   what the host hears and decides as the compilation goes
++     * @param planner    what the host decides and hears as the compilation goes
 +     * @param compilers  makes each module's compiler; a test's can fail where it wants a failure
 +     * @param files      writes and reads the modules' files; a test's can fail too
 +     */
-+    ModuleSetCompiler(ModuleRepository core, ModuleSet set, ModuleSet.Listener listener, CompilerFactory compilers,
++    ModuleSetCompiler(ModuleRepository core, ModuleSet set, ModuleSet.Planner planner, CompilerFactory compilers,
 +                      ModuleFiles files) {
 +        this.core       = core;
 +        this.set        = set;
-+        this.listener   = listener;
++        this.planner    = planner;
 +        this.compilers  = compilers;
 +        this.files      = files;
 +        this.inputNames = set.input() == null ? Set.of() : Set.copyOf(set.input().getModuleNames());
@@ -3427,7 +3442,7 @@ index 0000000000..760efcecd4
 +            });
 +            // the host hears each module only once the whole group is done, so that what it hears
 +            // of a module never changes after it heard it
-+            done.forEach(result -> listener.finished(
++            done.forEach(result -> planner.finished(
 +                    new ModuleSet.Done(result.outcome(), result.compilation(), result.unit().errs())));
 +            // a host that logs to a module's listener after its turn hears what its listener throws
 +            group.forEach(unit -> unit.diagnostics().end());
@@ -3457,7 +3472,7 @@ index 0000000000..760efcecd4
 +     * @return the set's modules, each loaded once to order them, in their groups, in build order
 +     */
 +    private List<List<Unit>> orderedGroups() {
-+        var units = duplicatesFailed(set.members().stream().map(this::order).toList());
++        var units = duplicatesFailed(set.modules().stream().map(this::order).toList());
 +        units.stream().map(Unit::known).filter(Objects::nonNull).forEach(setNames::add);
 +        return groups(units);
 +    }
@@ -3470,20 +3485,20 @@ index 0000000000..760efcecd4
 +     * two it holds nothing of its sources, but for a module that did not load, which keeps its
 +     * failed attempt for its outcome's compilation.
 +     *
-+     * @param member       the module as the set holds it
-+     * @param diagnostics  where its diagnostics go
-+     * @param known        its name as it compiled or as its source declares it, even if it did not
-+     *                     load; null if neither says
-+     * @param source       the name of its source file, or of its file specification if it has none
-+     * @param sourceFile   the name of its source file; null if it has none
-+     * @param imports      the names of the modules it imports, in name order
-+     * @param loads        true if its sources loaded when the set was ordered
-+     * @param compiler     its compiler, once its sources loaded at its turn; else null
-+     * @param ast          its assembled source tree, or null if that failed or is not loaded
-+     * @param sourceTrees  the trees of its source files, also of those that did not parse
-+     * @param bindings     the call facts of its compilation
++     * @param sourceModule  the module as the set holds it
++     * @param diagnostics   where its diagnostics go
++     * @param known         its name as it compiled or as its source declares it, even if it did
++     *                      not load; null if neither says
++     * @param source        the name of its source file, or of its file specification if it has none
++     * @param sourceFile    the name of its source file; null if it has none
++     * @param imports       the names of the modules it imports, in name order
++     * @param loads         true if its sources loaded when the set was ordered
++     * @param compiler      its compiler, once its sources loaded at its turn; else null
++     * @param ast           its assembled source tree, or null if that failed or is not loaded
++     * @param sourceTrees   the trees of its source files, also of those that did not parse
++     * @param bindings      the call facts of its compilation
 +     */
-+    private record Unit(Member member, Diagnostics diagnostics, @Nullable String known, String source,
++    private record Unit(SourceModule sourceModule, Diagnostics diagnostics, @Nullable String known, String source,
 +                        @Nullable String sourceFile, List<String> imports, boolean loads,
 +                        @Nullable Compiler compiler, @Nullable StatementBlock ast,
 +                        List<StatementBlock> sourceTrees, InvocationBinding.Collector bindings) {
@@ -3495,7 +3510,7 @@ index 0000000000..760efcecd4
 +         * @return what its sources said, without them, until its turn loads them again
 +         */
 +        Unit ordered() {
-+            return new Unit(member, diagnostics, known, source, sourceFile, imports, true, null, null, List.of(),
++            return new Unit(sourceModule, diagnostics, known, source, sourceFile, imports, true, null, null, List.of(),
 +                    new InvocationBinding.Collector());
 +        }
 +
@@ -3527,11 +3542,12 @@ index 0000000000..760efcecd4
 +         *         to stop as well: the module failed
 +         */
 +        boolean cancelled() {
-+            return member.errs().isAbortDesired() && !failedOnItsOwn();
++            return sourceModule.errs().isAbortDesired() && !failedOnItsOwn();
 +        }
 +
 +        Unit failed() {
-+            return new Unit(member, diagnostics, known, source, sourceFile, imports, false, null, ast, sourceTrees, bindings);
++            return new Unit(sourceModule, diagnostics, known, source, sourceFile, imports, false, null, ast, sourceTrees,
++                    bindings);
 +        }
 +
 +        /**
@@ -3552,11 +3568,11 @@ index 0000000000..760efcecd4
 +     * diagnostics are held back, as that load gives them again; a module that does not load hears
 +     * them now, and keeps its failed attempt.
 +     */
-+    private Unit order(Member member) {
-+        var diagnostics = new Diagnostics(member.errs(), set.options().warnings());
++    private Unit order(SourceModule sourceModule) {
++        var diagnostics = new Diagnostics(sourceModule.errs(), set.options().warnings());
 +        var held        = new ArrayList<ErrorInfo>();
-+        var errs        = ErrorListener.cancellable(ErrorListener.collecting(held::add), member.errs()::isAbortDesired);
-+        var unit        = load(member, diagnostics, sources(member), errs);
++        var errs        = ErrorListener.cancellable(ErrorListener.collecting(held::add), sourceModule.errs()::isAbortDesired);
++        var unit        = load(sourceModule, diagnostics, sources(sourceModule), errs);
 +        if (!unit.loaded()) {
 +            held.forEach(diagnostics.listener()::log);
 +            return unit;
@@ -3570,7 +3586,7 @@ index 0000000000..760efcecd4
 +     * hears how they changed, as it would compile out of its order.
 +     */
 +    private Unit reload(Unit unit) {
-+        var loaded = load(unit.member(), unit.diagnostics(), sources(unit.member()), unit.errs());
++        var loaded = load(unit.sourceModule(), unit.diagnostics(), sources(unit.sourceModule()), unit.errs());
 +        if (!loaded.loaded() || Objects.equals(loaded.known(), unit.known()) && loaded.imports().equals(unit.imports())) {
 +            return loaded;
 +        }
@@ -3596,10 +3612,10 @@ index 0000000000..760efcecd4
 +     * Load a module: assemble and parse its sources and register its structure, which needs no
 +     * repository, and so names the module and its imports.
 +     *
-+     * @param info  the sources, which the member's supplier answered
++     * @param info  the sources, which the source module's supplier answered
 +     * @param errs  where its diagnostics go
 +     */
-+    private Unit load(Member member, Diagnostics diagnostics, ModuleInfo info, ErrorListener errs) {
++    private Unit load(SourceModule sourceModule, Diagnostics diagnostics, ModuleInfo info, ErrorListener errs) {
 +        var bindings = new InvocationBinding.Collector();
 +
 +        if (info.getSourceFile() == null) {
@@ -3607,7 +3623,8 @@ index 0000000000..760efcecd4
 +            // file specification does not name at all is not
 +            var spec = info.getFileSpec();
 +            errs.error(ERR_SOURCE_MISSING, NOWHERE, spec.getName(), spec);
-+            return new Unit(member, diagnostics, null, spec.getName(), null, List.of(), false, null, null, List.of(), bindings);
++            return new Unit(sourceModule, diagnostics, null, spec.getName(), null, List.of(), false, null, null, List.of(),
++                    bindings);
 +        }
 +        var source   = info.getSourceFile().getName();
 +        var declared = declaredName(info, errs, source);
@@ -3629,7 +3646,7 @@ index 0000000000..760efcecd4
 +            if (!errs.hasSeriousErrors() && !errs.isAbortDesired()) {
 +                errs.error(ERR_MODULE_SOURCE, NOWHERE);
 +            }
-+            return new Unit(member, diagnostics, declared, source, source, List.of(), false, null, null, trees, bindings);
++            return new Unit(sourceModule, diagnostics, declared, source, source, List.of(), false, null, null, trees, bindings);
 +        }
 +
 +        var ast      = (StatementBlock) node.ast();
@@ -3648,7 +3665,7 @@ index 0000000000..760efcecd4
 +            unheard(errs, null, "Creating the module " + fallback + " failed");
 +        }
 +        if (file == null || errs.hasSeriousErrors() || errs.isAbortDesired()) {
-+            return new Unit(member, diagnostics, declared, source, source, List.of(), false, null, ast, trees, bindings);
++            return new Unit(sourceModule, diagnostics, declared, source, source, List.of(), false, null, ast, trees, bindings);
 +        }
 +
 +        var name = file.getModuleId().getName();
@@ -3660,21 +3677,22 @@ index 0000000000..760efcecd4
 +                .sorted()
 +                .distinct()
 +                .toList();
-+        return new Unit(member, diagnostics, name, source, source, imports, true, compiler, ast, trees, bindings);
++        return new Unit(sourceModule, diagnostics, name, source, source, imports, true, compiler, ast, trees, bindings);
 +    }
 +
 +    /**
-+     * Ask a member for its sources, which the call then owns. They must be a ModuleInfo whose
-+     * sources were not loaded before, by another member of the set or by an earlier call; the
-+     * modules load one after the other, so a ModuleInfo that two members answer is one of those.
++     * Ask a source module for its sources, which the call then owns. They must be a ModuleInfo
++     * whose sources were not loaded before, by another source module of the set or by an earlier
++     * call; the modules load one after the other, so a ModuleInfo that two source modules answer
++     * is one of those.
 +     *
 +     * @throws IllegalArgumentException if the sources were loaded before
 +     */
-+    private static ModuleInfo sources(Member member) {
-+        var info = requireNonNull(member.sources().get(), "A member's supplier answered no sources");
++    private static ModuleInfo sources(SourceModule sourceModule) {
++        var info = requireNonNull(sourceModule.sources().get(), "A source module's supplier answered no sources");
 +        if (info.isSourceTreeLoaded()) {
 +            throw new IllegalArgumentException("The sources " + info.getFileSpec() + " were loaded before, by another"
-+                    + " member or an earlier call: a member's supplier must answer a fresh ModuleInfo");
++                    + " source module or an earlier call: a source module's supplier must answer a fresh ModuleInfo");
 +        }
 +        return info;
 +    }
@@ -3755,9 +3773,9 @@ index 0000000000..760efcecd4
 +     *         does not hold; the system modules every module sees
 +     */
 +    private List<String> unseen(Unit unit) {
-+        var member = unit.member();
++        var visible = unit.sourceModule().visible();
 +        return unit.imports().stream()
-+                .filter(name -> !member.visible().sees(name) && (setNames.contains(name) || inputNames.contains(name)))
++                .filter(name -> !visible.sees(name) && (setNames.contains(name) || inputNames.contains(name)))
 +                .filter(name -> !coreNames.contains(name) && !name.equals(ECSTASY_MODULE) && !name.equals(TURTLE_MODULE))
 +                .toList();
 +    }
@@ -3898,7 +3916,7 @@ index 0000000000..760efcecd4
 +        }
 +
 +        var plans = group.stream()
-+                .map(unit -> requireNonNull(listener.plan(new ModuleSet.Turn(unit.member(), unit.name(), needed(unit, names))),
++                .map(unit -> requireNonNull(planner.plan(new ModuleSet.Turn(unit.sourceModule(), unit.name(), needed(unit, names))),
 +                        () -> "The host's plan for " + unit.name() + " is null"))
 +                .toList();
 +        if (plans.stream().anyMatch(plan -> plan instanceof Plan.Skip)) {
@@ -4049,7 +4067,7 @@ index 0000000000..760efcecd4
 +     */
 +    private List<Result> notCompiled(List<Unit> group, List<String> names, @Nullable Throwable failure) {
 +        // decided before anything below is logged, which raises what a module heard
-+        boolean strict = set.options().warnings() == ModuleSet.Warnings.ERRORS;
++        boolean strict = set.options().warnings() == ModuleSet.Warnings.AS_ERRORS;
 +        var stopped = group.stream().filter(Unit::cancelled).toList();
 +        var warned = group.stream()
 +                .filter(unit -> strict && !stopped.contains(unit) && !unit.failedOnItsOwn()
@@ -4065,7 +4083,7 @@ index 0000000000..760efcecd4
 +                return cancelled(unit, names, unit.compilation(null));
 +            }
 +            if (warned.contains(unit)) {
-+                unit.errs().error(ERR_STRICT_WARNINGS, NOWHERE, unit.name());
++                unit.errs().error(ERR_WARNINGS_AS_ERRORS, NOWHERE, unit.name());
 +            } else if (!unit.failedOnItsOwn()) {
 +                if (!failed.isEmpty()) {
 +                    return skipped(unit, names, failed, false);
@@ -4124,7 +4142,7 @@ index 0000000000..760efcecd4
 +
 +    private static Outcome outcome(Unit unit, Status status, @Nullable ModuleStructure module,
 +                                   List<String> names, Set<String> failed) {
-+        return new Outcome(unit.member(), unit.known(), unit.source(), unit.sourceFile(), status, module, names, failed);
++        return new Outcome(unit.sourceModule(), unit.known(), unit.source(), unit.sourceFile(), status, module, names, failed);
 +    }
 +
 +    private void store(ModuleStructure module) {
@@ -4233,9 +4251,9 @@ index 0000000000..760efcecd4
 +            super(CompilerOptions.builder().build(), SILENT_CONSOLE, fanOut(group));
 +            this.group = group;
 +            strictLevel = switch (set.options().warnings()) {
-+                case SUPPRESS -> Strictness.Suppressed;
-+                case REPORT   -> Strictness.Normal;
-+                case ERRORS   -> Strictness.Stickler;
++                case SUPPRESS  -> Strictness.Suppressed;
++                case REPORT    -> Strictness.Normal;
++                case AS_ERRORS -> Strictness.Stickler;
 +            };
 +        }
 +
@@ -4289,7 +4307,7 @@ index 0000000000..760efcecd4
 +        @Override
 +        protected ModuleRepository configureLibraryRepo(List<File> ignore) {
 +            // the group links only the modules that its modules may see
-+            var visible = group.stream().map(unit -> unit.member().visible()).toList();
++            var visible = group.stream().map(unit -> unit.sourceModule().visible()).toList();
 +            if (visible.stream().anyMatch(ModuleSet.Visibility.All.class::isInstance)) {
 +                return new LinkedRepository(true, new BuildRepository(), outputs, set.input(), core);
 +            }
@@ -4513,7 +4531,7 @@ index 7342e64856..a7f3b13990 100644
      <ID>ThrowsCount:XdkAdapter.kt:XdkAdapter$private fun runCursorAnalysis</ID>
      <ID>ThrowsCount:XtcTextDocumentService.kt:XtcTextDocumentService$private fun &lt;T, R&gt; startQuery: CompletableFuture&lt;R&gt;</ID>
 diff --git a/lang/lsp-server/src/main/kotlin/org/xvm/lsp/adapter/xdk/CompilerCalls.kt b/lang/lsp-server/src/main/kotlin/org/xvm/lsp/adapter/xdk/CompilerCalls.kt
-index e9748a6d9f..b749e6668d 100644
+index e9748a6d9f..dd3794fa8e 100644
 --- a/lang/lsp-server/src/main/kotlin/org/xvm/lsp/adapter/xdk/CompilerCalls.kt
 +++ b/lang/lsp-server/src/main/kotlin/org/xvm/lsp/adapter/xdk/CompilerCalls.kt
 @@ -1,6 +1,8 @@
@@ -4529,7 +4547,7 @@ index e9748a6d9f..b749e6668d 100644
          ModuleRepository?,
          ErrorListener,
      ) -> EmbeddingSupport.PartialAnalysis,
-+    private val setCompiler: (ModuleSet, ModuleSet.Listener) -> ModuleSetBuild,
++    private val setCompiler: (ModuleSet, ModuleSet.Planner) -> ModuleSetBuild,
  ) {
      fun compileSource(
          source: Source,
@@ -4542,14 +4560,14 @@ index e9748a6d9f..b749e6668d 100644
 +    fun compileSet(
 +        scope: String,
 +        set: ModuleSet,
-+        listener: ModuleSet.Listener,
++        planner: ModuleSet.Planner,
 +    ): ModuleSetBuild =
 +        ExecutionTrace.api("EmbeddingSupport.compileModuleSet", scope) {
-+            setCompiler(set, listener)
++            setCompiler(set, planner)
 +        }
  }
 diff --git a/lang/lsp-server/src/main/kotlin/org/xvm/lsp/adapter/xdk/XdkAdapter.kt b/lang/lsp-server/src/main/kotlin/org/xvm/lsp/adapter/xdk/XdkAdapter.kt
-index fd962a214b..14ecab70ef 100644
+index fd962a214b..10cca86f70 100644
 --- a/lang/lsp-server/src/main/kotlin/org/xvm/lsp/adapter/xdk/XdkAdapter.kt
 +++ b/lang/lsp-server/src/main/kotlin/org/xvm/lsp/adapter/xdk/XdkAdapter.kt
 @@ -1,6 +1,8 @@
@@ -4577,8 +4595,8 @@ index fd962a214b..14ecab70ef 100644
 +         * Compiles an embedded build's modules as one module set; the bundle's embedding's call unless a test passes
 +         * one that it holds or counts, as it does [compileTree] for an editor's compile.
 +         */
-+        compileSet: (ModuleSet, ModuleSet.Listener) -> ModuleSetBuild = { set, listener ->
-+            XdkLibraries.support.compileModuleSet(set, listener)
++        compileSet: (ModuleSet, ModuleSet.Planner) -> ModuleSetBuild = { set, planner ->
++            XdkLibraries.support.compileModuleSet(set, planner)
 +        },
      ) : AbstractAdapter() {
 -        private val compiler = CompilerCalls(compileSource, compileTree, analyzeCursor)
@@ -4730,8 +4748,8 @@ index fd962a214b..14ecab70ef 100644
 +            // the binary dependencies, which every module of the set sees, as each of them would in a compile of its own
 +            val binaryNames = artifacts.keys.toSet()
 +            val kept = HashMap<String, T>()
-+            val turns = IdentityHashMap<ModuleSet.Member, BuildTurn>()
-+            val members =
++            val turns = IdentityHashMap<ModuleSet.SourceModule, BuildTurn>()
++            val sourceModules =
 +                order.mapNotNull { module ->
 +                    captured.getValue(module).getOrNull()?.let { sources ->
 +                        val heard = ErrorList()
@@ -4740,7 +4758,7 @@ index fd962a214b..14ecab70ef 100644
 +                        // group; the server keeps the captured sources, from which it answers, and the compilation it is handed
 +                        // each module sees its configured closure and the binary dependencies, as Gradle's build of it does
 +                        val visible = request.project.buildOrder(module.uri).mapTo(hashSetOf()) { it.name } + binaryNames
-+                        ModuleSet.Member({ sources.freshCompilationInput() }, errs, ModuleSet.Visibility.only(visible)).also {
++                        ModuleSet.SourceModule({ sources.freshCompilationInput() }, errs, ModuleSet.Visibility.only(visible)).also {
 +                            turns[it] = BuildTurn(module, sources, heard)
 +                        }
 +                    }
@@ -4760,11 +4778,11 @@ index fd962a214b..14ecab70ef 100644
 +            val build =
 +                compiler.compileSet(
 +                    request.scope,
-+                    ModuleSet(members, binaries.repository, ModuleSet.Options.DEFAULT),
-+                    object : ModuleSet.Listener {
++                    ModuleSet(sourceModules, binaries.repository, ModuleSet.Options.DEFAULT),
++                    object : ModuleSet.Planner {
 +                        override fun plan(turn: ModuleSet.Turn): ModuleSet.Plan {
 +                            if (isStale(request)) throw CancellationException()
-+                            val state = turns.getValue(turn.member())
++                            val state = turns.getValue(turn.sourceModule())
 +                            val step = closureStep(request, state.module, Result.success(state.sources), artifacts, reusable)
 +                            state.step = step
 +                            state.started = System.nanoTime()
@@ -4781,7 +4799,7 @@ index fd962a214b..14ecab70ef 100644
 +                        }
 +
 +                        override fun finished(done: ModuleSet.Done) {
-+                            val state = turns.getValue(done.outcome().member())
++                            val state = turns.getValue(done.outcome().sourceModule())
 +                            // a module that the embedding skipped for a failed dependency was never planned
 +                            val step = state.step ?: closureStep(request, state.module, Result.success(state.sources), artifacts, reusable)
 +                            val analysis = builtAnalysis(request, state, step, done)
@@ -4791,7 +4809,7 @@ index fd962a214b..14ecab70ef 100644
 +                )
 +            // the server keeps no module where the embedding has none
 +            build.outcomes().forEach { outcome ->
-+                val module = turns.getValue(outcome.member()).module
++                val module = turns.getValue(outcome.sourceModule()).module
 +                check(outcome.status().hasModule() || module.name !in artifacts) {
 +                    "The embedded build kept an artifact of ${module.name}, which ended ${outcome.status()}"
 +                }
@@ -4808,7 +4826,7 @@ index fd962a214b..14ecab70ef 100644
 +         * The analysis of a module of an embedded build, as the embedding's outcome in [done] says, never an earlier
 +         * compile's in place of what the embedding did: what it compiled or failed to compile, the earlier compile it
 +         * reused, the dependencies whose failure skipped it, or the server's own skip of [step]. Each module sees only its
-+         * configured closure and the binary dependencies there, which its member says, so an import that its
++         * configured closure and the binary dependencies there, which its source module says, so an import that its
 +         * configuration does not declare fails as Gradle's build does, and nothing it links is outside its reuse key.
 +         */
 +        private fun builtAnalysis(
@@ -5177,12 +5195,12 @@ index f8c182a225..80ee60e294 100644
 
 ## Appendix D: the test diff
 
-`git diff 670e4e8e14 efba6e61bc -- javatools/src/test lang/lsp-server/src/test`
+`git diff 670e4e8e14 f0ad25cc71 -- javatools/src/test lang/lsp-server/src/test`
 
 `````diff
 diff --git a/javatools/src/test/java/org/xvm/api/EmbeddingInstancesTest.java b/javatools/src/test/java/org/xvm/api/EmbeddingInstancesTest.java
 new file mode 100644
-index 0000000000..5b08dab797
+index 0000000000..6b3a30715f
 --- /dev/null
 +++ b/javatools/src/test/java/org/xvm/api/EmbeddingInstancesTest.java
 @@ -0,0 +1,506 @@
@@ -5616,14 +5634,14 @@ index 0000000000..5b08dab797
 +    private ModuleSet set(String name) throws IOException {
 +        var dir = Files.createDirectories(work.resolve("set").resolve(name));
 +        var source = Files.writeString(dir.resolve(name + ".x"), "module " + name + " {}\n").toFile();
-+        return new ModuleSet(List.of(ModuleSet.Member.of(source, List.of(), new ErrorList(25))));
++        return new ModuleSet(List.of(ModuleSet.SourceModule.of(source, List.of(), new ErrorList(25))));
 +    }
 +
 +    /**
-+     * @return a listener that runs the action as it plans each module, and compiles it
++     * @return a planner that runs the action as it plans each module, and compiles it
 +     */
-+    private static ModuleSet.Listener planning(Watchdog.Action action) {
-+        return new ModuleSet.Listener() {
++    private static ModuleSet.Planner planning(Watchdog.Action action) {
++        return new ModuleSet.Planner() {
 +            @Override
 +            public ModuleSet.Plan plan(ModuleSet.Turn turn) {
 +                try {
@@ -5694,7 +5712,7 @@ index 0000000000..5b08dab797
 +}
 diff --git a/javatools/src/test/java/org/xvm/api/ModuleSetTest.java b/javatools/src/test/java/org/xvm/api/ModuleSetTest.java
 new file mode 100644
-index 0000000000..79d3c19f40
+index 0000000000..85d69cc522
 --- /dev/null
 +++ b/javatools/src/test/java/org/xvm/api/ModuleSetTest.java
 @@ -0,0 +1,965 @@
@@ -5736,8 +5754,8 @@ index 0000000000..79d3c19f40
 +import org.junit.jupiter.api.io.TempDir;
 +
 +import org.xvm.api.EmbeddingSupport.Compilation;
-+import org.xvm.api.ModuleSet.Member;
 +import org.xvm.api.ModuleSet.Plan;
++import org.xvm.api.ModuleSet.SourceModule;
 +import org.xvm.api.ModuleSetBuild.Outcome;
 +import org.xvm.api.ModuleSetBuild.Status;
 +
@@ -5833,7 +5851,7 @@ index 0000000000..79d3c19f40
 +    void aModuleCompilesAfterTheModuleItImportsWhateverTheOrderGiven() throws IOException {
 +        var errs  = new HashMap<String, ErrorList>();
 +        var build = support.compileModuleSet(new ModuleSet(List.of(
-+                member("Importer", IMPORTER, errs), member("Library", LIBRARY, errs))));
++                sourceModule("Importer", IMPORTER, errs), sourceModule("Library", LIBRARY, errs))));
 +
 +        assertTrue(build.succeeded(), errs::toString);
 +        assertEquals(List.of("Library", "Importer"), names(build));
@@ -5847,7 +5865,7 @@ index 0000000000..79d3c19f40
 +    void modulesThatImportEachOtherCompileTogether() throws IOException {
 +        var errs  = new HashMap<String, ErrorList>();
 +        var build = support.compileModuleSet(new ModuleSet(List.of(
-+                member("Ping", PING, errs), member("Pong", PONG, errs), member("Library", LIBRARY, errs))));
++                sourceModule("Ping", PING, errs), sourceModule("Pong", PONG, errs), sourceModule("Library", LIBRARY, errs))));
 +
 +        assertTrue(build.succeeded(), errs::toString);
 +        assertEquals(List.of("Ping", "Pong", "Library"), names(build));
@@ -5860,9 +5878,9 @@ index 0000000000..79d3c19f40
 +    void eachModuleHearsItsOwnErrorsAndOnlyItsImportersAreSkipped() throws IOException {
 +        var errs  = new HashMap<String, ErrorList>();
 +        var build = support.compileModuleSet(new ModuleSet(List.of(
-+                member("Library", LIBRARY.replace("\"positive\"", "missing()"), errs),
-+                member("Importer", IMPORTER, errs),
-+                member("Other", "module Other { Int run() = 4; }\n", errs))));
++                sourceModule("Library", LIBRARY.replace("\"positive\"", "missing()"), errs),
++                sourceModule("Importer", IMPORTER, errs),
++                sourceModule("Other", "module Other { Int run() = 4; }\n", errs))));
 +
 +        assertFalse(build.succeeded());
 +        var library  = build.outcome("Library").orElseThrow();
@@ -5882,7 +5900,7 @@ index 0000000000..79d3c19f40
 +    void aModuleThatFailsKeepsTheModulesItCompilesWithFromCompilingAndEachHearsWhy() throws IOException {
 +        var errs  = new HashMap<String, ErrorList>();
 +        var build = support.compileModuleSet(new ModuleSet(List.of(
-+                member("Ping", withLast(PING, BROKEN), errs), member("Pong", PONG, errs))));
++                sourceModule("Ping", withLast(PING, BROKEN), errs), sourceModule("Pong", PONG, errs))));
 +
 +        var ping = build.outcome("Ping").orElseThrow();
 +        var pong = build.outcome("Pong").orElseThrow();
@@ -5898,8 +5916,8 @@ index 0000000000..79d3c19f40
 +    @Test
 +    void aFailureToGenerateCodeReachesEveryModuleOfTheGroupWithItsCause() throws IOException {
 +        var errs  = new HashMap<String, ErrorList>();
-+        var set   = new ModuleSet(List.of(member("Ping", PING, errs), member("Pong", PONG, errs)));
-+        var build = new ModuleSetCompiler(support.getConfiguredRepository(), set, ModuleSet.Listener.COMPILE_ALL,
++        var set   = new ModuleSet(List.of(sourceModule("Ping", PING, errs), sourceModule("Pong", PONG, errs)));
++        var build = new ModuleSetCompiler(support.getConfiguredRepository(), set, ModuleSet.Planner.COMPILE_ALL,
 +                (module, listener, bindings) -> new Compiler(module, listener, bindings) {
 +                    @Override
 +                    public boolean generateCode(boolean lastAttempt) {
@@ -5919,15 +5937,15 @@ index 0000000000..79d3c19f40
 +    }
 +
 +    @Test
-+    void inStrictModeTheModuleWithTheWarningHearsSoAndTheModulesItCompilesWithHearWhichFailed() throws IOException {
++    void withWarningsAsErrorsTheModuleWithTheWarningHearsSoAndTheModulesItCompilesWithHearWhichFailed() throws IOException {
 +        var errs  = new HashMap<String, ErrorList>();
 +        var build = support.compileModuleSet(new ModuleSet(
-+                List.of(member("Ping", PING, errs), member("Pong", withLast(PONG, WARNED), errs)),
-+                null, ModuleSet.Options.DEFAULT.withWarnings(ModuleSet.Warnings.ERRORS)));
++                List.of(sourceModule("Ping", PING, errs), sourceModule("Pong", withLast(PONG, WARNED), errs)),
++                null, ModuleSet.Options.DEFAULT.withWarnings(ModuleSet.Warnings.AS_ERRORS)));
 +
 +        assertAll(
 +                () -> assertEquals(Status.FAILED, build.outcome("Pong").orElseThrow().status()),
-+                () -> assertTrue(errs.get("Pong").hasError(EmbeddingSupport.ERR_STRICT_WARNINGS), errs::toString),
++                () -> assertTrue(errs.get("Pong").hasError(EmbeddingSupport.ERR_WARNINGS_AS_ERRORS), errs::toString),
 +                () -> assertEquals(Status.SKIPPED, build.outcome("Ping").orElseThrow().status()),
 +                () -> assertEquals(Set.of("Pong"), build.outcome("Ping").orElseThrow().failedDependencies()),
 +                () -> assertEquals(List.of(EmbeddingSupport.ERR_DEPENDENCY_FAILED), codes(errs.get("Ping"))),
@@ -5938,11 +5956,11 @@ index 0000000000..79d3c19f40
 +    @Test
 +    void aModuleThatDoesNotParseStillComesBeforeItsImportersWhichAreSkippedNotCompiledAgainstAnother() throws IOException {
 +        // the input holds an earlier Library, which the importer must not compile against
-+        var stale = support.compileModuleSet(new ModuleSet(List.of(member("Library", LIBRARY, new HashMap<>()))))
++        var stale = support.compileModuleSet(new ModuleSet(List.of(sourceModule("Library", LIBRARY, new HashMap<>()))))
 +                .write(work.resolve("stale").toFile());
 +        var errs  = new HashMap<String, ErrorList>();
 +        var build = support.compileModuleSet(new ModuleSet(
-+                List.of(member("Importer", IMPORTER, errs), member("Library", UNPARSED, errs)),
++                List.of(sourceModule("Importer", IMPORTER, errs), sourceModule("Library", UNPARSED, errs)),
 +                new DirRepository(stale.getFirst().getParentFile(), true), ModuleSet.Options.DEFAULT));
 +
 +        var importer = build.outcome("Importer").orElseThrow();
@@ -5960,7 +5978,7 @@ index 0000000000..79d3c19f40
 +        var parsed   = new ErrorList(25);
 +        var unparsed = new ErrorList(25);
 +        var build    = support.compileModuleSet(new ModuleSet(List.of(
-+                member("Library", LIBRARY, parsed), member("Library", UNPARSED, unparsed))));
++                sourceModule("Library", LIBRARY, parsed), sourceModule("Library", UNPARSED, unparsed))));
 +
 +        assertTrue(build.outcomes().stream().allMatch(outcome -> outcome.status() == Status.FAILED), build.outcomes()::toString);
 +        assertTrue(parsed.hasError(EmbeddingSupport.ERR_DUPLICATE_MODULE), parsed::toString);
@@ -5970,8 +5988,8 @@ index 0000000000..79d3c19f40
 +    @Test
 +    void aModuleThatTheCompilerCannotCreateWithoutSayingWhyHearsAnInternalError() throws IOException {
 +        var errs  = new HashMap<String, ErrorList>();
-+        var set   = new ModuleSet(List.of(member("Library", LIBRARY, errs)));
-+        var build = new ModuleSetCompiler(support.getConfiguredRepository(), set, ModuleSet.Listener.COMPILE_ALL,
++        var set   = new ModuleSet(List.of(sourceModule("Library", LIBRARY, errs)));
++        var build = new ModuleSetCompiler(support.getConfiguredRepository(), set, ModuleSet.Planner.COMPILE_ALL,
 +                (module, listener, bindings) -> new Compiler(module, listener, bindings) {
 +                    @Override
 +                    public FileStructure generateInitialFileStructure() {
@@ -5987,7 +6005,7 @@ index 0000000000..79d3c19f40
 +    void aModuleWithoutASourceFileHearsSoAndNotThatItsSourceDeclaresNoModule() throws IOException {
 +        var errs  = new ErrorList(25);
 +        var empty = Files.createDirectories(work.resolve("empty")).toFile();
-+        var build = support.compileModuleSet(new ModuleSet(List.of(new Member(() -> new ModuleInfo(empty, false), errs))));
++        var build = support.compileModuleSet(new ModuleSet(List.of(new SourceModule(() -> new ModuleInfo(empty, false), errs))));
 +
 +        assertEquals(Status.FAILED, build.outcomes().getFirst().status());
 +        assertEquals(List.of(EmbeddingSupport.ERR_SOURCE_MISSING), codes(errs));
@@ -5996,9 +6014,9 @@ index 0000000000..79d3c19f40
 +    @Test
 +    void aGroupWhoseModuleCannotBeWrittenIsWrittenBackNotAtAll() throws IOException {
 +        var errs  = new HashMap<String, ErrorList>();
-+        var set   = new ModuleSet(List.of(member("Ping", PING, errs), member("Pong", PONG, errs),
-+                member("UsesPing", "module UsesPing { package ping import Ping; Int run() = ping.ping(2); }\n", errs)));
-+        var build = new ModuleSetCompiler(support.getConfiguredRepository(), set, ModuleSet.Listener.COMPILE_ALL,
++        var set   = new ModuleSet(List.of(sourceModule("Ping", PING, errs), sourceModule("Pong", PONG, errs),
++                sourceModule("UsesPing", "module UsesPing { package ping import Ping; Int run() = ping.ping(2); }\n", errs)));
++        var build = new ModuleSetCompiler(support.getConfiguredRepository(), set, ModuleSet.Planner.COMPILE_ALL,
 +                Compiler::new, new ModuleSetCompiler.ModuleFiles() {
 +                    @Override
 +                    public byte[] write(FileStructure file) throws IOException {
@@ -6027,8 +6045,8 @@ index 0000000000..79d3c19f40
 +    @Test
 +    void aModuleThatCannotBeReadBackHearsThatAndNotThatItCannotBeWritten() throws IOException {
 +        var errs  = new HashMap<String, ErrorList>();
-+        var set   = new ModuleSet(List.of(member("Library", LIBRARY, errs)));
-+        var build = new ModuleSetCompiler(support.getConfiguredRepository(), set, ModuleSet.Listener.COMPILE_ALL,
++        var set   = new ModuleSet(List.of(sourceModule("Library", LIBRARY, errs)));
++        var build = new ModuleSetCompiler(support.getConfiguredRepository(), set, ModuleSet.Planner.COMPILE_ALL,
 +                Compiler::new, new ModuleSetCompiler.ModuleFiles() {
 +                    @Override
 +                    public byte[] write(FileStructure file) throws IOException {
@@ -6050,7 +6068,7 @@ index 0000000000..79d3c19f40
 +    @Test
 +    void aModuleWhoseSourceDeclaresNoNameIsNotFoundByTheNameOfItsFile() throws IOException {
 +        var build = support.compileModuleSet(new ModuleSet(List.of(
-+                member("Library", "class NotAModule {}\n", new HashMap<>()), member("Library", LIBRARY, new HashMap<>()))));
++                sourceModule("Library", "class NotAModule {}\n", new HashMap<>()), sourceModule("Library", LIBRARY, new HashMap<>()))));
 +
 +        var unnamed = build.outcomes().getFirst();
 +        assertNull(unnamed.name());
@@ -6063,8 +6081,8 @@ index 0000000000..79d3c19f40
 +    void aModuleSkippedForAModuleThatWasSkippedHearsWhereTheFailureBegan() throws IOException {
 +        var errs  = new HashMap<String, ErrorList>();
 +        var build = support.compileModuleSet(new ModuleSet(List.of(
-+                member("Library", withLast(LIBRARY, BROKEN), errs), member("Importer", IMPORTER, errs),
-+                member("Top", "module Top { package importer import Importer; String run() = importer.run(); }\n", errs))));
++                sourceModule("Library", withLast(LIBRARY, BROKEN), errs), sourceModule("Importer", IMPORTER, errs),
++                sourceModule("Top", "module Top { package importer import Importer; String run() = importer.run(); }\n", errs))));
 +
 +        assertEquals(Set.of("Importer"), build.outcome("Top").orElseThrow().failedDependencies());
 +        var heard = errs.get("Top").getErrors();
@@ -6085,7 +6103,7 @@ index 0000000000..79d3c19f40
 +        var only = ModuleSet.Visibility.only(Set.of("Library"));
 +        assertTrue(only.sees("Library"));
 +        assertFalse(only.sees("Other"));
-+        assertSame(ModuleSet.Visibility.ALL, new Member(() -> null, new ErrorList(25)).visible());
++        assertSame(ModuleSet.Visibility.ALL, new SourceModule(() -> null, new ErrorList(25)).visible());
 +    }
 +
 +    @Test
@@ -6094,7 +6112,7 @@ index 0000000000..79d3c19f40
 +        var seeing = new ErrorList(25);
 +        var json   = new ErrorList(25);
 +        var build  = support.compileModuleSet(new ModuleSet(List.of(
-+                member("Library", LIBRARY, new HashMap<>()),
++                sourceModule("Library", LIBRARY, new HashMap<>()),
 +                seeing("Importer", IMPORTER, blind, ModuleSet.Visibility.NONE),
 +                seeing("Seeing", IMPORTER.replace("module Importer", "module Seeing"), seeing, ModuleSet.Visibility.only(Set.of("Library"))),
 +                // the core repository's modules every module sees
@@ -6112,7 +6130,7 @@ index 0000000000..79d3c19f40
 +    void aModuleThatImportsAFailedModuleItMayNotSeeHearsThatAndIsNotSkippedForIt() throws IOException {
 +        var blind = new ErrorList(25);
 +        var build = support.compileModuleSet(new ModuleSet(List.of(
-+                member("Library", withLast(LIBRARY, BROKEN), new HashMap<>()),
++                sourceModule("Library", withLast(LIBRARY, BROKEN), new HashMap<>()),
 +                seeing("Importer", IMPORTER, blind, ModuleSet.Visibility.NONE))));
 +
 +        assertEquals(Status.FAILED, build.outcome("Library").orElseThrow().status());
@@ -6122,7 +6140,7 @@ index 0000000000..79d3c19f40
 +
 +    @Test
 +    void aModuleOfTheInputItMayNotSeeIsMissingAsADependencyAndOneThatIsNowhereCannotBeFound() throws IOException {
-+        var input   = support.compileModuleSet(new ModuleSet(List.of(member("Library", LIBRARY, new HashMap<>()))))
++        var input   = support.compileModuleSet(new ModuleSet(List.of(sourceModule("Library", LIBRARY, new HashMap<>()))))
 +                .write(work.resolve("input").toFile());
 +        var blind   = new ErrorList(25);
 +        var nowhere = new ErrorList(25);
@@ -6155,7 +6173,7 @@ index 0000000000..79d3c19f40
 +        var errs    = new HashMap<String, ErrorList>();
 +        var options = ModuleSet.Options.DEFAULT.withVersion(version).withTimestamp(time);
 +        var build   = support.compileModuleSet(new ModuleSet(List.of(
-+                member("Importer", IMPORTER, errs), member("Library", LIBRARY, errs)), null, options));
++                sourceModule("Importer", IMPORTER, errs), sourceModule("Library", LIBRARY, errs)), null, options));
 +        assertTrue(build.succeeded(), errs::toString);
 +
 +        var written = build.write(work.resolve("out").toFile());
@@ -6172,7 +6190,7 @@ index 0000000000..79d3c19f40
 +        var out   = Files.createDirectories(work.resolve("out"));
 +        var stale = Files.writeString(out.resolve("Library.xtc"), "an earlier Library");
 +        var build = support.compileModuleSet(new ModuleSet(List.of(
-+                member("Library", withLast(LIBRARY, BROKEN), new HashMap<>()), member("Other", "module Other {}\n", new HashMap<>()))));
++                sourceModule("Library", withLast(LIBRARY, BROKEN), new HashMap<>()), sourceModule("Other", "module Other {}\n", new HashMap<>()))));
 +
 +        assertEquals(List.of("Other.xtc"), build.write(out.toFile()).stream().map(File::getName).toList());
 +        assertFalse(Files.exists(stale));
@@ -6182,8 +6200,8 @@ index 0000000000..79d3c19f40
 +    void writtenFilesTakeTheSourceFilesOrTheQualifiedName() throws IOException {
 +        // as runnerClient.x holds runner_client.xtclang.org, whose file is runnerClient.xtc
 +        var source = "module lib.example.org { Int run() = 1; }\n";
-+        var simple = support.compileModuleSet(new ModuleSet(List.of(member("Library", source, new HashMap<>()))));
-+        var qualified = support.compileModuleSet(new ModuleSet(List.of(member("Library", source, new HashMap<>())),
++        var simple = support.compileModuleSet(new ModuleSet(List.of(sourceModule("Library", source, new HashMap<>()))));
++        var qualified = support.compileModuleSet(new ModuleSet(List.of(sourceModule("Library", source, new HashMap<>())),
 +                null, ModuleSet.Options.DEFAULT.withQualifiedNames(true)));
 +
 +        assertEquals("Library.xtc", simple.write(work.resolve("simple").toFile()).getFirst().getName());
@@ -6203,9 +6221,9 @@ index 0000000000..79d3c19f40
 +        assertEquals(Status.COMPILED, suppressed.outcome().status());
 +        assertEquals(List.of(), codes(suppressed.errs()));
 +
-+        var strict = compileWith(ModuleSet.Warnings.ERRORS, source);
++        var strict = compileWith(ModuleSet.Warnings.AS_ERRORS, source);
 +        assertEquals(Status.FAILED, strict.outcome().status());
-+        assertTrue(strict.errs().hasError(EmbeddingSupport.ERR_STRICT_WARNINGS), strict.errs()::toString);
++        assertTrue(strict.errs().hasError(EmbeddingSupport.ERR_WARNINGS_AS_ERRORS), strict.errs()::toString);
 +    }
 +
 +    @Test
@@ -6215,11 +6233,11 @@ index 0000000000..79d3c19f40
 +        var source = write("Greeter", "module Greeter { String run() = $./greeting.txt; }\n");
 +
 +        var found = new ErrorList(25);
-+        var build = support.compileModuleSet(new ModuleSet(List.of(Member.of(source, List.of(resources.toFile()), found))));
++        var build = support.compileModuleSet(new ModuleSet(List.of(SourceModule.of(source, List.of(resources.toFile()), found))));
 +        assertTrue(build.succeeded(), found::toString);
 +
 +        var missing = new ErrorList(25);
-+        var without = support.compileModuleSet(new ModuleSet(List.of(Member.of(source, List.of(), missing))));
++        var without = support.compileModuleSet(new ModuleSet(List.of(SourceModule.of(source, List.of(), missing))));
 +        assertFalse(without.succeeded());
 +        assertTrue(missing.hasSeriousErrors());
 +    }
@@ -6231,8 +6249,8 @@ index 0000000000..79d3c19f40
 +        var heard  = new ArrayList<String>();
 +        var errs   = new HashMap<String, ErrorList>();
 +        var reused = support.compileModuleSet(new ModuleSet(List.of(
-+                member("Importer", IMPORTER, errs), member("Library", LIBRARY, errs))),
-+                listener(Map.of("Library", Plan.reuse(earlier)), heard));
++                sourceModule("Importer", IMPORTER, errs), sourceModule("Library", LIBRARY, errs))),
++                planner(Map.of("Library", Plan.reuse(earlier)), heard));
 +        assertTrue(reused.succeeded(), errs::toString);
 +        assertEquals(Status.REUSED, reused.outcome("Library").orElseThrow().status());
 +        assertEquals("Library", reused.outcome("Library").orElseThrow().module().getName());
@@ -6243,8 +6261,8 @@ index 0000000000..79d3c19f40
 +
 +        heard.clear();
 +        var skipped = support.compileModuleSet(new ModuleSet(List.of(
-+                member("Importer", IMPORTER, errs), member("Library", LIBRARY, errs))),
-+                listener(Map.of("Library", Plan.SKIP), heard));
++                sourceModule("Importer", IMPORTER, errs), sourceModule("Library", LIBRARY, errs))),
++                planner(Map.of("Library", Plan.SKIP), heard));
 +        assertEquals(Status.SKIPPED, skipped.outcome("Library").orElseThrow().status());
 +        assertEquals(Set.of("Library"), skipped.outcome("Importer").orElseThrow().failedDependencies());
 +        // the importer is not planned: a module it imports is not there
@@ -6256,8 +6274,8 @@ index 0000000000..79d3c19f40
 +        var other = compiledBytes("Other", "module Other {}\n");
 +        var errs  = new HashMap<String, ErrorList>();
 +        var build = support.compileModuleSet(new ModuleSet(List.of(
-+                member("Importer", IMPORTER, errs), member("Library", LIBRARY, errs))),
-+                listener(Map.of("Library", Plan.reuse(other)), new ArrayList<>()));
++                sourceModule("Importer", IMPORTER, errs), sourceModule("Library", LIBRARY, errs))),
++                planner(Map.of("Library", Plan.reuse(other)), new ArrayList<>()));
 +
 +        assertEquals(Status.FAILED, build.outcome("Library").orElseThrow().status());
 +        assertEquals(List.of(EmbeddingSupport.ERR_REUSED_NAME), codes(errs.get("Library")));
@@ -6268,8 +6286,8 @@ index 0000000000..79d3c19f40
 +    void aModulesTurnNamesItAndTheOutcomesOfTheModulesItNeedsFromTheGroupsBeforeIt() throws IOException {
 +        var turns = new ArrayList<ModuleSet.Turn>();
 +        var build = support.compileModuleSet(new ModuleSet(List.of(
-+                member("Importer", IMPORTER, new HashMap<>()), member("Library", LIBRARY, new HashMap<>()))),
-+                new ModuleSet.Listener() {
++                sourceModule("Importer", IMPORTER, new HashMap<>()), sourceModule("Library", LIBRARY, new HashMap<>()))),
++                new ModuleSet.Planner() {
 +                    @Override
 +                    public Plan plan(ModuleSet.Turn turn) {
 +                        turns.add(turn);
@@ -6293,8 +6311,8 @@ index 0000000000..79d3c19f40
 +        var heard = new ErrorList(25);
 +        var dones = new ArrayList<ModuleSet.Done>();
 +        var source = "module Library { Boolean warned(Int n) = n.is(Int); Int broken() = missing(); }\n";
-+        support.compileModuleSet(new ModuleSet(List.of(member("Library", source, heard)),
-+                null, ModuleSet.Options.DEFAULT.withWarnings(ModuleSet.Warnings.SUPPRESS)), new ModuleSet.Listener() {
++        support.compileModuleSet(new ModuleSet(List.of(sourceModule("Library", source, heard)),
++                null, ModuleSet.Options.DEFAULT.withWarnings(ModuleSet.Warnings.SUPPRESS)), new ModuleSet.Planner() {
 +                    @Override
 +                    public Plan plan(ModuleSet.Turn turn) {
 +                        return Plan.COMPILE;
@@ -6318,8 +6336,8 @@ index 0000000000..79d3c19f40
 +
 +    @Test
 +    void aNullPlanIsRefused() throws IOException {
-+        var set = new ModuleSet(List.of(member("Library", LIBRARY, new HashMap<>())));
-+        assertThrows(NullPointerException.class, () -> support.compileModuleSet(set, new ModuleSet.Listener() {
++        var set = new ModuleSet(List.of(sourceModule("Library", LIBRARY, new HashMap<>())));
++        assertThrows(NullPointerException.class, () -> support.compileModuleSet(set, new ModuleSet.Planner() {
 +            @Override
 +            public Plan plan(ModuleSet.Turn turn) {
 +                return null;
@@ -6342,10 +6360,10 @@ index 0000000000..79d3c19f40
 +    @Test
 +    void aModuleReusedFromTheBytesOfItsFileIsReadAfreshForEachCall() throws IOException {
 +        var plans = Map.of("Library", Plan.reuse(compiledBytes("Library", LIBRARY)));
-+        var once  = support.compileModuleSet(new ModuleSet(List.of(member("Library", LIBRARY, new HashMap<>()))),
-+                listener(plans, new ArrayList<>())).outcome("Library").orElseThrow();
-+        var again = support.compileModuleSet(new ModuleSet(List.of(member("Library", LIBRARY, new HashMap<>()))),
-+                listener(plans, new ArrayList<>())).outcome("Library").orElseThrow();
++        var once  = support.compileModuleSet(new ModuleSet(List.of(sourceModule("Library", LIBRARY, new HashMap<>()))),
++                planner(plans, new ArrayList<>())).outcome("Library").orElseThrow();
++        var again = support.compileModuleSet(new ModuleSet(List.of(sourceModule("Library", LIBRARY, new HashMap<>()))),
++                planner(plans, new ArrayList<>())).outcome("Library").orElseThrow();
 +
 +        assertEquals(Status.REUSED, once.status());
 +        assertEquals(Status.REUSED, again.status());
@@ -6358,8 +6376,8 @@ index 0000000000..79d3c19f40
 +        var earlier = compiledBytes("Library", LIBRARY);
 +        var given   = earlier.clone();
 +        var version = new Version("4.5.6");
-+        var build   = support.compileModuleSet(new ModuleSet(List.of(member("Library", LIBRARY, new HashMap<>())), null,
-+                ModuleSet.Options.DEFAULT.withVersion(version)), listener(Map.of("Library", Plan.reuse(earlier)), new ArrayList<>()));
++        var build   = support.compileModuleSet(new ModuleSet(List.of(sourceModule("Library", LIBRARY, new HashMap<>())), null,
++                ModuleSet.Options.DEFAULT.withVersion(version)), planner(Map.of("Library", Plan.reuse(earlier)), new ArrayList<>()));
 +
 +        var reused = build.outcome("Library").orElseThrow();
 +        assertEquals(Status.REUSED, reused.status());
@@ -6369,58 +6387,58 @@ index 0000000000..79d3c19f40
 +    }
 +
 +    @Test
-+    void aMemberServesOneModuleAndItsSuppliersAnswerServesOneLoad() throws IOException {
-+        var library = member("Library", LIBRARY, new HashMap<>());
++    void aSourceModuleIsInASetOnceAndItsSuppliersAnswerServesOneLoad() throws IOException {
++        var library = sourceModule("Library", LIBRARY, new HashMap<>());
 +        assertThrows(IllegalArgumentException.class, () -> new ModuleSet(List.of(library, library)));
 +
-+        // two members that answer one ModuleInfo, and a member that answers one loaded before
++        // two source modules that answer one ModuleInfo, and a source module that answers one loaded before
 +        var info = new ModuleInfo(write("Library", LIBRARY), false);
 +        assertThrows(IllegalArgumentException.class, () -> support.compileModuleSet(new ModuleSet(List.of(
-+                new Member(() -> info, new ErrorList(25)), new Member(() -> info, new ErrorList(25))))));
++                new SourceModule(() -> info, new ErrorList(25)), new SourceModule(() -> info, new ErrorList(25))))));
 +        assertThrows(IllegalArgumentException.class,
-+                () -> support.compileModuleSet(new ModuleSet(List.of(new Member(() -> info, new ErrorList(25))))));
-+        // a member whose supplier answers a fresh ModuleInfo each time serves call after call
++                () -> support.compileModuleSet(new ModuleSet(List.of(new SourceModule(() -> info, new ErrorList(25))))));
++        // a source module whose supplier answers a fresh ModuleInfo each time serves call after call
 +        assertTrue(support.compileModuleSet(new ModuleSet(List.of(library))).succeeded());
 +        assertTrue(support.compileModuleSet(new ModuleSet(List.of(library))).succeeded());
 +    }
 +
 +    @Test
-+    void theCallAsksEachMemberForItsSourcesOnlyWhileItRunsOnceToOrderItAndOnceToCompileIt() throws IOException {
-+        var asked   = new LinkedHashMap<String, AtomicInteger>();
-+        var members = new ArrayList<Member>();
++    void theCallAsksEachSourceModuleForItsSourcesOnlyWhileItRunsOnceToOrderItAndOnceToCompileIt() throws IOException {
++        var asked         = new LinkedHashMap<String, AtomicInteger>();
++        var sourceModules = new ArrayList<SourceModule>();
 +        for (var module : Map.of("Importer", IMPORTER, "Library", LIBRARY).entrySet()) {
 +            var file  = write(module.getKey(), module.getValue());
 +            var count = new AtomicInteger();
 +            asked.put(module.getKey(), count);
-+            members.add(new Member(() -> {
++            sourceModules.add(new SourceModule(() -> {
 +                count.incrementAndGet();
 +                return new ModuleInfo(file, false);
 +            }, new ErrorList(25)));
 +        }
-+        var set = new ModuleSet(members);
++        var set = new ModuleSet(sourceModules);
 +        assertEquals(Map.of("Importer", 0, "Library", 0), counts(asked));
 +
 +        assertTrue(support.compileModuleSet(set).succeeded());
 +        assertEquals(Map.of("Importer", 2, "Library", 2), counts(asked));
 +        // a module that its group's turn reuses is not asked again
 +        var earlier = compiledBytes("Library", LIBRARY);
-+        assertTrue(support.compileModuleSet(set, listener(Map.of("Library", Plan.reuse(earlier)), new ArrayList<>())).succeeded());
++        assertTrue(support.compileModuleSet(set, planner(Map.of("Library", Plan.reuse(earlier)), new ArrayList<>())).succeeded());
 +        assertEquals(Map.of("Importer", 4, "Library", 3), counts(asked));
 +    }
 +
 +    @Test
 +    void aGroupsSourcesLoadAtItsTurnAfterTheGroupBeforeItIsHeard() throws IOException {
-+        var events  = new ArrayList<String>();
-+        var members = new ArrayList<Member>();
++        var events        = new ArrayList<String>();
++        var sourceModules = new ArrayList<SourceModule>();
 +        for (var module : List.of(List.of("Top", "module Top { package importer import Importer; String run() = importer.run(); }\n"),
 +                List.of("Importer", IMPORTER), List.of("Library", LIBRARY))) {
 +            var file = write(module.get(0), module.get(1));
-+            members.add(new Member(() -> {
++            sourceModules.add(new SourceModule(() -> {
 +                events.add("asked " + module.get(0));
 +                return new ModuleInfo(file, false);
 +            }, new ErrorList(25)));
 +        }
-+        var build = support.compileModuleSet(new ModuleSet(members), new ModuleSet.Listener() {
++        var build = support.compileModuleSet(new ModuleSet(sourceModules), new ModuleSet.Planner() {
 +            @Override
 +            public Plan plan(ModuleSet.Turn turn) {
 +                return Plan.COMPILE;
@@ -6445,8 +6463,8 @@ index 0000000000..79d3c19f40
 +        var answers = new AtomicInteger();
 +        var heard   = new ErrorList(25);
 +        var build   = support.compileModuleSet(new ModuleSet(List.of(
-+                new Member(() -> new ModuleInfo(answers.getAndIncrement() == 0 ? before : after, false), heard),
-+                member("Library", LIBRARY, new HashMap<>()))));
++                new SourceModule(() -> new ModuleInfo(answers.getAndIncrement() == 0 ? before : after, false), heard),
++                sourceModule("Library", LIBRARY, new HashMap<>()))));
 +
 +        var changing = build.outcome("Changing").orElseThrow();
 +        assertEquals(Status.FAILED, changing.status());
@@ -6460,12 +6478,12 @@ index 0000000000..79d3c19f40
 +    @Test
 +    void aSupplierThatThrowsOrAnswersNothingEndsTheCall() throws IOException {
 +        var thrown = new IllegalStateException("no sources");
-+        var throwing = new ModuleSet(List.of(member("Library", LIBRARY, new HashMap<>()), new Member(() -> {
++        var throwing = new ModuleSet(List.of(sourceModule("Library", LIBRARY, new HashMap<>()), new SourceModule(() -> {
 +            throw thrown;
 +        }, new ErrorList(25))));
 +        assertSame(thrown, assertThrows(IllegalStateException.class, () -> support.compileModuleSet(throwing)));
 +        assertThrows(NullPointerException.class,
-+                () -> support.compileModuleSet(new ModuleSet(List.of(new Member(() -> null, new ErrorList(25))))));
++                () -> support.compileModuleSet(new ModuleSet(List.of(new SourceModule(() -> null, new ErrorList(25))))));
 +    }
 +
 +    @Test
@@ -6476,8 +6494,8 @@ index 0000000000..79d3c19f40
 +        });
 +        var pong     = new ErrorList(25);
 +        var heard    = new ArrayList<String>();
-+        var set      = new ModuleSet(List.of(member("Ping", withLast(PING, BROKEN), throwing), member("Pong", PONG, pong)));
-+        var e        = assertThrows(IllegalStateException.class, () -> support.compileModuleSet(set, listener(Map.of(), heard)));
++        var set      = new ModuleSet(List.of(sourceModule("Ping", withLast(PING, BROKEN), throwing), sourceModule("Pong", PONG, pong)));
++        var e        = assertThrows(IllegalStateException.class, () -> support.compileModuleSet(set, planner(Map.of(), heard)));
 +
 +        assertEquals("thrown 1", e.getMessage());
 +        assertEquals(1, thrown.get());
@@ -6490,7 +6508,7 @@ index 0000000000..79d3c19f40
 +    void aListenerThatAsksToStopCancelsItsModuleWhichHearsNothing() throws IOException {
 +        var heard = new ErrorList(25);
 +        var build = support.compileModuleSet(new ModuleSet(List.of(
-+                member("Library", LIBRARY, ErrorListener.cancellable(heard, () -> true)))));
++                sourceModule("Library", LIBRARY, ErrorListener.cancellable(heard, () -> true)))));
 +        assertEquals(Status.CANCELLED, build.outcomes().getFirst().status());
 +        assertFalse(build.succeeded());
 +        assertEquals(List.of(), codes(heard));
@@ -6502,8 +6520,8 @@ index 0000000000..79d3c19f40
 +        var fatal  = new ErrorList(25);
 +        var budget = new ErrorList(1);
 +        var build  = support.compileModuleSet(new ModuleSet(List.of(
-+                member("Lost", "module Lost { package missing import Nowhere; Int run() = 1; }\n", fatal),
-+                member("Library", withLast(LIBRARY, BROKEN), budget))));
++                sourceModule("Lost", "module Lost { package missing import Nowhere; Int run() = 1; }\n", fatal),
++                sourceModule("Library", withLast(LIBRARY, BROKEN), budget))));
 +
 +        assertTrue(fatal.isAbortDesired() && budget.isAbortDesired());
 +        assertEquals(Status.FAILED, build.outcome("Lost").orElseThrow().status(), fatal::toString);
@@ -6514,8 +6532,8 @@ index 0000000000..79d3c19f40
 +    void aModuleThatNeedsACancelledModuleHearsThatItWasCancelled() throws IOException {
 +        var importer = new ErrorList(25);
 +        var build    = support.compileModuleSet(new ModuleSet(List.of(
-+                member("Importer", IMPORTER, importer),
-+                member("Library", LIBRARY, ErrorListener.cancellable(new ErrorList(25), () -> true)))));
++                sourceModule("Importer", IMPORTER, importer),
++                sourceModule("Library", LIBRARY, ErrorListener.cancellable(new ErrorList(25), () -> true)))));
 +
 +        assertEquals(Status.CANCELLED, build.outcome("Library").orElseThrow().status());
 +        assertEquals(Status.SKIPPED, build.outcome("Importer").orElseThrow().status());
@@ -6527,12 +6545,12 @@ index 0000000000..79d3c19f40
 +    void aSetWhoseListenersAllAskToStopIsNotPlannedAndHearsNothing() throws IOException {
 +        var heard = new ArrayList<String>();
 +        var errs  = new HashMap<String, ErrorList>();
-+        var stop  = new ArrayList<Member>();
++        var stop  = new ArrayList<SourceModule>();
 +        for (var name : List.of("Importer", "Library")) {
 +            var list = errs.computeIfAbsent(name, _ -> new ErrorList(25));
-+            stop.add(member(name, name.equals("Importer") ? IMPORTER : LIBRARY, ErrorListener.cancellable(list, () -> true)));
++            stop.add(sourceModule(name, name.equals("Importer") ? IMPORTER : LIBRARY, ErrorListener.cancellable(list, () -> true)));
 +        }
-+        var build = support.compileModuleSet(new ModuleSet(stop), listener(Map.of(), heard));
++        var build = support.compileModuleSet(new ModuleSet(stop), planner(Map.of(), heard));
 +
 +        assertTrue(build.outcomes().stream().allMatch(outcome -> outcome.status() == Status.CANCELLED), build.outcomes()::toString);
 +        // no plan: only the outcomes, in the order given, as modules that did not load have no imports
@@ -6544,8 +6562,8 @@ index 0000000000..79d3c19f40
 +    void aFailedModuleStillGivesTheHostWhatItsAttemptProduced() throws IOException {
 +        var compilations = new HashMap<String, Compilation>();
 +        var errs = new HashMap<String, ErrorList>();
-+        support.compileModuleSet(new ModuleSet(List.of(member("Library", LIBRARY.replace("\"positive\"", "missing()"), errs))),
-+                new ModuleSet.Listener() {
++        support.compileModuleSet(new ModuleSet(List.of(sourceModule("Library", LIBRARY.replace("\"positive\"", "missing()"), errs))),
++                new ModuleSet.Planner() {
 +                    @Override
 +                    public Plan plan(ModuleSet.Turn turn) {
 +                        return Plan.COMPILE;
@@ -6565,10 +6583,10 @@ index 0000000000..79d3c19f40
 +
 +    @Test
 +    void theSameSetCompilesToTheSameBytesTwice() throws IOException {
-+        var once   = support.compileModuleSet(new ModuleSet(List.of(member("Importer", IMPORTER, new HashMap<>()),
-+                member("Library", LIBRARY, new HashMap<>()))));
-+        var again  = support.compileModuleSet(new ModuleSet(List.of(member("Importer", IMPORTER, new HashMap<>()),
-+                member("Library", LIBRARY, new HashMap<>()))));
++        var once   = support.compileModuleSet(new ModuleSet(List.of(sourceModule("Importer", IMPORTER, new HashMap<>()),
++                sourceModule("Library", LIBRARY, new HashMap<>()))));
++        var again  = support.compileModuleSet(new ModuleSet(List.of(sourceModule("Importer", IMPORTER, new HashMap<>()),
++                sourceModule("Library", LIBRARY, new HashMap<>()))));
 +        var first  = once.write(work.resolve("once").toFile());
 +        var second = again.write(work.resolve("again").toFile());
 +        for (int i = 0; i < first.size(); ++i) {
@@ -6584,7 +6602,7 @@ index 0000000000..79d3c19f40
 +    private Compiled compileWith(ModuleSet.Warnings warnings, String source) throws IOException {
 +        var errs  = new ErrorList(25);
 +        var build = support.compileModuleSet(new ModuleSet(
-+                List.of(member("Warned", source, errs)),
++                List.of(sourceModule("Warned", source, errs)),
 +                null, ModuleSet.Options.DEFAULT.withWarnings(warnings)));
 +        return new Compiled(build.outcomes().getFirst(), errs);
 +    }
@@ -6592,31 +6610,31 @@ index 0000000000..79d3c19f40
 +    /**
 +     * A module in a directory of its own, whose listener goes into {@code errs} under its name.
 +     */
-+    private Member member(String name, String source, Map<String, ErrorList> errs) throws IOException {
-+        return member(name, source, errs.computeIfAbsent(name, _ -> new ErrorList(25)));
++    private SourceModule sourceModule(String name, String source, Map<String, ErrorList> errs) throws IOException {
++        return sourceModule(name, source, errs.computeIfAbsent(name, _ -> new ErrorList(25)));
 +    }
 +
 +    /**
 +     * A module in a directory of its own, whose supplier makes a new ModuleInfo of it each time.
 +     */
-+    private Member member(String name, String source, ErrorListener errs) throws IOException {
++    private SourceModule sourceModule(String name, String source, ErrorListener errs) throws IOException {
 +        var file = write(name, source);
-+        return new Member(() -> new ModuleInfo(file, false), errs);
++        return new SourceModule(() -> new ModuleInfo(file, false), errs);
 +    }
 +
 +    /**
 +     * A module in a directory of its own that may see only the modules of the set given.
 +     */
-+    private Member seeing(String name, String source, ErrorListener errs, ModuleSet.Visibility visible) throws IOException {
++    private SourceModule seeing(String name, String source, ErrorListener errs, ModuleSet.Visibility visible) throws IOException {
 +        var file = write(name, source);
-+        return new Member(() -> new ModuleInfo(file, false), errs, visible);
++        return new SourceModule(() -> new ModuleInfo(file, false), errs, visible);
 +    }
 +
 +    /**
 +     * @return the bytes of the file that the module compiles to, as a host keeps them to reuse it
 +     */
 +    private byte[] compiledBytes(String name, String source) throws IOException {
-+        var build = support.compileModuleSet(new ModuleSet(List.of(member(name, source, new HashMap<>()))));
++        var build = support.compileModuleSet(new ModuleSet(List.of(sourceModule(name, source, new HashMap<>()))));
 +        assertTrue(build.succeeded(), name);
 +        return Files.readAllBytes(build.write(work.resolve("earlier").resolve(name).toFile()).getFirst().toPath());
 +    }
@@ -6647,8 +6665,8 @@ index 0000000000..79d3c19f40
 +        return errs.getErrors().stream().map(ErrorListener.ErrorInfo::getCode).toList();
 +    }
 +
-+    private ModuleSet.Listener listener(Map<String, Plan> plans, List<String> heard) {
-+        return new ModuleSet.Listener() {
++    private ModuleSet.Planner planner(Map<String, Plan> plans, List<String> heard) {
++        return new ModuleSet.Planner() {
 +            @Override
 +            public Plan plan(ModuleSet.Turn turn) {
 +                heard.add("plan " + turn.name());
@@ -6665,7 +6683,7 @@ index 0000000000..79d3c19f40
 +}
 diff --git a/javatools/src/test/java/org/xvm/api/harness/XdkModuleSetHarness.java b/javatools/src/test/java/org/xvm/api/harness/XdkModuleSetHarness.java
 new file mode 100644
-index 0000000000..e770289fa8
+index 0000000000..bf9228cef6
 --- /dev/null
 +++ b/javatools/src/test/java/org/xvm/api/harness/XdkModuleSetHarness.java
 @@ -0,0 +1,299 @@
@@ -6697,8 +6715,8 @@ index 0000000000..e770289fa8
 +
 +import org.xvm.api.EmbeddingSupport;
 +import org.xvm.api.ModuleSet;
-+import org.xvm.api.ModuleSet.Member;
 +import org.xvm.api.ModuleSet.Plan;
++import org.xvm.api.ModuleSet.SourceModule;
 +import org.xvm.api.ModuleSetBuild;
 +import org.xvm.api.ModuleSetBuild.Outcome;
 +
@@ -6762,14 +6780,14 @@ index 0000000000..e770289fa8
 +            ModuleSetBuild last = null;
 +            for (int time = 1; time <= times; ++time) {
 +                var errs    = new LinkedHashMap<String, ErrorList>();
-+                var members = libraries.stream()
++                var modules = libraries.stream()
 +                        .map(library -> {
 +                            var list = new ErrorList(100);
 +                            errs.put(library.source().getName(), list);
-+                            return Member.of(library.source(), library.resources(), list);
++                            return SourceModule.of(library.source(), library.resources(), list);
 +                        })
 +                        .toList();
-+                var timer   = new Timer(members.size(), time == times ? XdkModuleSetHarness::histogram : () -> {});
++                var timer   = new Timer(modules.size(), time == times ? XdkModuleSetHarness::histogram : () -> {});
 +                var pools   = ManagementFactory.getMemoryPoolMXBeans().stream()
 +                        .filter(pool -> pool.getType() == MemoryType.HEAP)
 +                        .toList();
@@ -6777,7 +6795,7 @@ index 0000000000..e770289fa8
 +                last = null;
 +                pools.forEach(MemoryPoolMXBean::resetPeakUsage);
 +                long start = System.nanoTime();
-+                last = support.compileModuleSet(new ModuleSet(members, null, options), timer);
++                last = support.compileModuleSet(new ModuleSet(modules, null, options), timer);
 +                long millis = (System.nanoTime() - start) / 1_000_000;
 +                var runtime = Runtime.getRuntime();
 +                // the pools' peaks, summed: no more than that was in use at once, whatever the collector did
@@ -6920,7 +6938,7 @@ index 0000000000..e770289fa8
 +     * modules' loading only for the first.
 +     */
 +    private static final class Timer
-+            implements ModuleSet.Listener {
++            implements ModuleSet.Planner {
 +        private final Map<String, Long> millis = new LinkedHashMap<>();
 +        private final int               modules;
 +        private final Runnable          lastPlan;
@@ -7088,7 +7106,7 @@ index 09d684df56..b69a164d4a 100644
          // a division, which the lexer cannot tell from a file literal's path, makes the source directory a resource
 diff --git a/lang/lsp-server/src/test/kotlin/org/xvm/lsp/adapter/EmbeddedBuildOutcomeTest.kt b/lang/lsp-server/src/test/kotlin/org/xvm/lsp/adapter/EmbeddedBuildOutcomeTest.kt
 new file mode 100644
-index 0000000000..c1b1440637
+index 0000000000..2d57ba6d3b
 --- /dev/null
 +++ b/lang/lsp-server/src/test/kotlin/org/xvm/lsp/adapter/EmbeddedBuildOutcomeTest.kt
 @@ -0,0 +1,149 @@
@@ -7187,19 +7205,19 @@ index 0000000000..c1b1440637
 +            { source, repository, errors -> support.compileModule(source, repository, errors) },
 +            { sources, repository, errors -> support.compileModule(sources, repository, errors) },
 +            { source, _, cursor, repository, errors -> support.analyzeIncomplete(source, cursor, repository, errors) },
-+            compileSet = { set, listener ->
++            compileSet = { set, planner ->
 +                support.compileModuleSet(
 +                    set,
-+                    object : ModuleSet.Listener {
-+                        override fun plan(turn: ModuleSet.Turn): ModuleSet.Plan = listener.plan(turn)
++                    object : ModuleSet.Planner {
++                        override fun plan(turn: ModuleSet.Turn): ModuleSet.Plan = planner.plan(turn)
 +
 +                        override fun finished(done: ModuleSet.Done) {
 +                            val outcome = done.outcome()
-+                            listener.finished(
++                            planner.finished(
 +                                if (skipUser.get() && outcome.name() == "User") {
 +                                    ModuleSet.Done(
 +                                        ModuleSetBuild.Outcome(
-+                                            outcome.member(),
++                                            outcome.sourceModule(),
 +                                            outcome.name(),
 +                                            outcome.source(),
 +                                            outcome.sourceFile(),
@@ -7242,7 +7260,7 @@ index 0000000000..c1b1440637
 +    }
 +}
 diff --git a/lang/lsp-server/src/test/kotlin/org/xvm/lsp/adapter/HookedAdapter.kt b/lang/lsp-server/src/test/kotlin/org/xvm/lsp/adapter/HookedAdapter.kt
-index 7ab65d1e5a..a82ff66e48 100644
+index 7ab65d1e5a..cd09f52731 100644
 --- a/lang/lsp-server/src/test/kotlin/org/xvm/lsp/adapter/HookedAdapter.kt
 +++ b/lang/lsp-server/src/test/kotlin/org/xvm/lsp/adapter/HookedAdapter.kt
 @@ -1,12 +1,14 @@
@@ -7272,20 +7290,20 @@ index 7ab65d1e5a..a82ff66e48 100644
 +/**
 + * The embedding's module-set compile, as an embedded build calls it, which runs [beforeCompile] with each module that is
 + * to compile, before its group compiles, as a test's hook of an editor's compile runs before it. A hook that needs the
-+ * module's sources asks the member's supplier, which answers a replay of its own.
++ * module's sources asks the source module's supplier, which answers a replay of its own.
 + */
 +internal fun hookedSet(
 +    support: EmbeddingSupport,
-+    beforeCompile: (ModuleSet.Member) -> Unit,
-+): (ModuleSet, ModuleSet.Listener) -> ModuleSetBuild =
-+    { set, listener ->
++    beforeCompile: (ModuleSet.SourceModule) -> Unit,
++): (ModuleSet, ModuleSet.Planner) -> ModuleSetBuild =
++    { set, planner ->
 +        support.compileModuleSet(
 +            set,
-+            object : ModuleSet.Listener {
++            object : ModuleSet.Planner {
 +                override fun plan(turn: ModuleSet.Turn): ModuleSet.Plan =
-+                    listener.plan(turn).also { if (it is ModuleSet.Plan.Compile) beforeCompile(turn.member()) }
++                    planner.plan(turn).also { if (it is ModuleSet.Plan.Compile) beforeCompile(turn.sourceModule()) }
 +
-+                override fun finished(done: ModuleSet.Done) = listener.finished(done)
++                override fun finished(done: ModuleSet.Done) = planner.finished(done)
 +            },
 +        )
 +    }
