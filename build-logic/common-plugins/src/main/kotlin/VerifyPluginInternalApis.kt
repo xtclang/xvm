@@ -48,8 +48,10 @@ internal object InternalApiPolicy {
 
     fun verify(reports: Path, policy: List<String>, version: String): Int {
         val entries = policy.map(String::trim).filter { it.isNotEmpty() && !it.startsWith('#') }
-        require(entries.firstOrNull() == "lsp4ij=$version") {
-            "Review the internal API policy for LSP4IJ $version before changing the dependency version"
+        val reviewed = entries.firstOrNull()?.takeIf { it.startsWith("lsp4ij=") }?.substringAfter('=')
+        require(reviewed == version) {
+            "The internal API policy reviews ${reviewed?.let { "LSP4IJ $it" } ?: "no LSP4IJ version"}, not LSP4IJ $version: " +
+                "review it for $version before changing the dependency version"
         }
         val accepted = entries.drop(1).toSet()
         require(accepted.isNotEmpty() && accepted.all { API.matches(it) }) {
@@ -64,8 +66,11 @@ internal object InternalApiPolicy {
             val usages = if (report.isFile) report.readLines().filter(String::isNotBlank) else emptyList()
             check(usages.size == count) { "Incomplete internal API report beside $verdict: expected $count, found ${usages.size}" }
             val dependencies = verdict.resolveSibling("dependencies.txt")
-            check(dependencies.isFile && DEPENDENCY.findAll(dependencies.readText()).any { it.groupValues[1] == version }) {
-                "Verifier dependency report does not contain the reviewed LSP4IJ $version beside $verdict"
+            check(dependencies.isFile) { "No Verifier dependency report beside $verdict" }
+            val found = DEPENDENCY.findAll(dependencies.readText()).map { it.groupValues[1] }.toSortedSet()
+            check(version in found) {
+                val resolved = if (found.isEmpty()) "no LSP4IJ" else "LSP4IJ ${found.joinToString()}"
+                "Verifier dependency report $dependencies has $resolved, not the reviewed LSP4IJ $version"
             }
             val unknown = usages.filter { signature(it.substringBefore(" is ")) !in accepted }
             check(unknown.isEmpty()) { "Unreviewed internal APIs in $report:\n${unknown.joinToString("\n")}" }
