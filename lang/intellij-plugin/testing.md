@@ -720,53 +720,38 @@ breakpoints in both test code and plugin code.
 
 ## 11. Plugin Verifier
 
-The IntelliJ Plugin Verifier checks binary compatibility of the plugin against a range
-of IDE versions. It catches issues like:
+`verifyPlugin` runs the IntelliJ Plugin Verifier on the built plugin zip. It checks binary
+compatibility: APIs that an IDE removed or changed, classes it lacks, and dependencies it can't
+resolve. What it verifies against, and the Verifier itself, come from the version catalog,
+[`gradle/libs.versions.toml`](../../gradle/libs.versions.toml), so a newer IDE, LSP4IJ or Verifier
+is only ever a deliberate catalog bump:
 
-- Using APIs removed in newer IDE versions
-- Using APIs not available in the declared `sinceBuild`
-- Missing transitive dependencies
-- Deprecated API usage that will break in future versions
+| What | Catalog entry |
+|---|---|
+| The IDEs: the one the plugin compiles against, and the playbook's next one | `lang-intellij-ide`, `lang-intellij-next-ide` |
+| LSP4IJ | `lang-intellij-lsp4ij` |
+| The Plugin Verifier | `lang-intellij-plugin-verifier` |
 
-### Current State
+The Verifier runs offline. Online, it takes a dependency that the IDE doesn't bundle from the
+Marketplace, as the newest release that the IDE accepts, so a new LSP4IJ release could fail the
+build on the day it came out. Offline, it takes dependencies only from the plugins that
+`preparePluginVerifierHome` lays out in `build/pluginVerifierHome`, the ones the build resolves for
+its sandbox. A run with `-Plsp4ijVersion`, `-Plsp4ijChannel` or `-Plsp4ijPlugin` verifies the
+LSP4IJ that it builds against.
 
-Plugin verifier is commented out in `build.gradle.kts` (line 281):
-
-```kotlin
-// pluginVerifier() - only enable when publishing to verify compatibility
-```
-
-### Enabling It
-
-```kotlin
-intellijPlatform {
-    pluginVerifier()
-}
-```
-
-Then configure the IDE versions to verify against:
-
-```kotlin
-intellijPlatform {
-    pluginVerification {
-        ides {
-            recommended()  // Automatically selects recent stable releases
-            // Or specify explicitly:
-            // ide(IntelliJPlatformType.IntellijIdeaCommunity, "2024.3")
-            // ide(IntelliJPlatformType.IntellijIdeaCommunity, "2025.1")
-        }
-    }
-}
-```
-
-Run with:
+`failureLevel` fails the task on compatibility problems, an invalid plugin and missing
+dependencies. `verifyPluginInternalApis` then checks each IDE's internal API report against
+[`verifier-lsp4ij-apis.txt`](verifier-lsp4ij-apis.txt): it fails on an internal API that the file
+doesn't name, and when the LSP4IJ that the build asks for, or the one the Verifier resolved, isn't
+the version that the file reviews. `verifyPlugin` always runs it, and `publishPlugin` depends on it.
 
 ```bash
 ./gradlew :lang:intellij-plugin:verifyPlugin
 ```
 
-This is primarily useful before publishing to the JetBrains Marketplace, but can also
-be run in CI to catch compatibility regressions early.
+The reports are in `build/reports/pluginVerifier/<IDE build>/plugins/org.xtclang.idea/<version>/`,
+one directory per IDE, where `dependencies.txt` shows the LSP4IJ that was verified against. CI runs
+`verifyPlugin` in its main build when a run verifies the plugin, and uploads the reports.
 
 ---
 
@@ -779,13 +764,14 @@ The Ecstasy plugin depends on three bundled/third-party plugins:
 | `com.intellij.java` | Bundled | Available in platform test framework automatically |
 | `com.intellij.gradle` | Bundled | Available in platform test framework automatically |
 | `org.jetbrains.plugins.textmate` | Bundled | Available, but TextMate bundle loading requires sandbox setup |
-| `com.redhat.devtools.lsp4ij` (0.21.0) | Third-party | Must be explicitly added to test dependencies |
+| `com.redhat.devtools.lsp4ij` (the catalog's `lang-intellij-lsp4ij`) | Third-party | Must be explicitly added to test dependencies |
 
 ### LSP4IJ in Tests
 
-Ordinary builds, `runIde` and the native playbook use the Marketplace version pinned in the
-catalog (currently 0.21.0). To test an unpushed local repair, first run `prepareSandbox` in its checkout, then
-pass the same explicit override to the XVM task:
+Ordinary builds, `runIde`, the native playbook, `verifyPlugin` and `installPlugin` use the Marketplace
+version that the catalog pins, `lang-intellij-lsp4ij` in
+[`gradle/libs.versions.toml`](../../gradle/libs.versions.toml). To test an unpushed local repair, first
+run `prepareSandbox` in its checkout, then pass the same explicit override to the XVM task:
 
 ```bash
 ./gradlew :lang:intellij-plugin:testCompilerPlaybook \
@@ -823,7 +809,7 @@ newer one invalidates the configuration cache. Such a version can't be published
 `verifyPluginInternalApis` accepts only the version that its policy names. `lsp4ijPlugin` takes
 neither property.
 
-The release build retains the Ecstasy compatibility bridges for LSP4IJ 0.21.0.
+The release build retains the Ecstasy compatibility bridges for the catalog's LSP4IJ.
 An experiment against a locally repaired dependency does not justify removing them from the
 published plugin. Validate each bridge independently, then repeat native acceptance with the
 released dependency. Standalone formatting Undo/Redo and reconnection of closed dirty buffers
