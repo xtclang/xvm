@@ -19,8 +19,7 @@
      * @see [RFC 6455 §4.2.2](https://www.rfc-editor.org/rfc/rfc6455.html#section-4.2.2)
      * @see [RFC 6455 §10.4](https://www.rfc-editor.org/rfc/rfc6455.html#section-10.4)
      */
-    construct(Int maxMessageSize = 64ki, String? protocol = Null,
-              Duration idleTimeout = Duration:5m) {
+    construct(Int maxMessageSize = 64ki, String? protocol = Null, Duration? idleTimeout = Null) {
         assert:arg idleTimeout >= Second as "Idle timeout too small";
 
         this.maxMessageSize = maxMessageSize;
@@ -31,12 +30,12 @@
     // ----- customizable WebSocket actions --------------------------------------------------------
 
     /**
-     * Invoked when the WebSocket connects to a peer.
+     * Invoked when the `WebSocket` connects to a peer.
      */
     void onConnect() {}
 
     /**
-     * Invoked when the WebSocket receives a Message to process. Each implementation of WebSocket
+     * Invoked when the `WebSocket` receives a Message to process. Each implementation of `WebSocket`
      * must provide an implementation of this method.
      *
      * @param msg  the Message received from the peer
@@ -44,19 +43,19 @@
     @Abstract void onMessage(Message msg);
 
     /**
-     * Invoked when an error condition is reported to the WebSocket.
+     * Invoked when an error condition is reported to the `WebSocket`.
      */
     void onError(UInt16 errorCode) {}
 
     /**
-     * Invoked when the WebSocket connects.
+     * Invoked when the `WebSocket` connects.
      */
     void onDisconnect(UInt16 code, String reason) {}
 
     // ----- capabilities intrinsic to a WebSocket service -----------------------------------------
 
     /**
-     * An underlying WebSocket that, if present, this WebSocket delegates operations to.
+     * An underlying `WebSocket` that, if present, this `WebSocket` delegates operations to.
      */
     protected WebSocket!? underlying.set(WebSocket!? socket) {
         if (socket == Null) {
@@ -68,9 +67,9 @@
     }
 
     /**
-     * Connect this WebSocket implementation to an underlying WebSocket.
+     * Connect this `WebSocket` implementation to an underlying `WebSocket`.
      *
-     * @param underlying  the WebSocket to delegate operations to
+     * @param underlying  the `WebSocket` to delegate operations to
      */
     void connect(WebSocket! underlying) {
         assert this.underlying == Null;
@@ -79,17 +78,18 @@
     }
 
     /**
-     * Indicates whether the WebSocket is open or not.
+     * Indicates whether the `WebSocket` is open or not.
      */
     @RO Boolean open.get() = underlying?.open : False;
 
     /**
-     * How long the WebSocket transport may be idle before it closes.
+     * The maximum duration that the `WebSocket` may be idle before it automatically closes. `Null`
+     * implies no timeout.
      */
-    public/private Duration idleTimeout;
+    public/private Duration? idleTimeout;
 
     /**
-     * The maximum message size for this WebSocket.
+     * The maximum message size for this `WebSocket`.
      */
     Int maxMessageSize {
         Int get() {
@@ -103,7 +103,7 @@
     }
 
     /**
-     * The protocol name in use by the WebSocket.
+     * The protocol name in use by the `WebSocket`.
      */
     String? protocol {
         String? get() {
@@ -126,19 +126,21 @@
      * forever. Do not poll this method; both the client and server web API designs support
      * event-driven programming, and the blocking/polling model must never be used.
      *
-     * @return `True` iff a Message was already queued for delivery to this WebSocket
+     * @return `True` iff a Message was already queued for delivery to this `WebSocket`
      * @return (conditional) the previously queued Message
      */
     conditional Message receive() = underlying?.receive() : False;
 
     /**
-     * Submit a `Message` to be sent to the other end of the WebSocket.
+     * Submit a `Message` to be sent to the other end of the `WebSocket`.
      */
     void send(Message msg) = underlying?.send(msg) : assert;
 
     /**
-     * Instruct the WebSocket to disconnect.
-     * TODO param doc
+     * Instruct the `WebSocket` to disconnect.
+     *
+     * @param code    (optional) the close status code sent to the peer
+     * @param reason  (optional) the reason to send to the peer, up to 123 bytes in UTF-8
      */
     void disconnect(UInt16 code = NormalClosure, String reason = "") {
         if (open) {

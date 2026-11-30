@@ -192,10 +192,11 @@ service RTServer
     Boolean upgradeWebSocket(RequestContext context, WebSocket<String|Byte[]> socket,
                              String? protocol, Int maxMessageSize, String[] headerNames,
                              String[] headerValues) {
-        Duration idleTimeout = socket.idleTimeout;
-        if (Object socketContext ?=
-                upgradeWebSocketImpl(context, protocol, maxMessageSize, headerNames, headerValues,
-                        idleTimeout.milliseconds)) {
+        Duration? idleTimeout = socket.idleTimeout;
+        Int       idleMillis  = idleTimeout?.milliseconds : 0; // zero disables Jetty's idle timer
+
+        if (Object socketContext ?= upgradeWebSocketImpl(
+                        context, protocol, maxMessageSize, headerNames, headerValues, idleMillis)) {
 
             // the caller's WebSocket type may be wider than the endpoint's actual Message type
             Type<String|Byte[]> messageType = socket.Message;

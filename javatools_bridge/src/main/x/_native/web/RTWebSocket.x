@@ -1,13 +1,13 @@
 import libweb.WebSocket;
 
 /**
- * The native WebSocket implementation.
+ * The native `WebSocket` implementation.
  */
 service RTWebSocket<Message extends String|Byte[]>(RTServer server, Object context,
         String? protocol, Int maxMessageSize, WebSocket<Message> endpoint)
         extends WebSocket<Message> {
     construct(RTServer server, Object context, String? protocol, Int maxMessageSize,
-            WebSocket<Message> endpoint, Duration idleTimeout) {
+            WebSocket<Message> endpoint, Duration? idleTimeout) {
         construct WebSocket(maxMessageSize, protocol, idleTimeout);
 
         this.server   = server;
