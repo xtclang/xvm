@@ -439,7 +439,8 @@ public class NativeContainer
                 break;
 
             case Op.R_EXCEPTION:
-                break;
+                // the caller raises the constructor's exception; caching null would hide it
+                return new DeferredCallHandle(frame.clearException());
 
             case Op.R_CALL: {
                 Frame frameNext = frame.m_frameNext;
@@ -558,7 +559,8 @@ public class NativeContainer
                 break;
 
             case Op.R_EXCEPTION:
-                break;
+                // the caller raises the exception; caching null would hide it
+                return new DeferredCallHandle(frame.clearException());
 
             case Op.R_CALL: {
                 Frame frameNext = frame.m_frameNext;

@@ -11,6 +11,8 @@ import java.net.URLClassLoader;
 import java.util.Collection;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.stream.Collectors;
 
 import org.gradle.api.GradleException;
@@ -53,11 +55,44 @@ public abstract class DirectRuntimeBuildService
     }
 
     public int executeRun(final XtcLauncherRuntime runtime, final DirectRunRequest request, final Logger logger) {
-        return invoke(getOrCreateRuntime(runtime, logger).runMethod(), request, logger);
+        final var entry = getOrCreateRuntime(runtime, logger);
+        return runProgram(entry, entry.runMethod(), request, logger);
     }
 
     public int executeTest(final XtcLauncherRuntime runtime, final DirectTestRequest request, final Logger logger) {
-        return invoke(getOrCreateRuntime(runtime, logger).testMethod(), request, logger);
+        final var entry = getOrCreateRuntime(runtime, logger);
+        return runProgram(entry, entry.testMethod(), request, logger);
+    }
+
+    /**
+     * Runs or tests a module in the isolated runtime, after any other run or test in it has ended.
+     *
+     * <p>The interpreter keeps much of its state in static fields, such as each native template's {@code INSTANCE} and
+     * {@code xNullable.NULL}, so that state belongs to the class loader. A run boots its own runtime, which sets those
+     * fields to its own objects; a run already going in the same loader would go on with the newer run's objects mixed
+     * into its own, and fail. So the runs and tests of one runtime take turns. Compiles don't wait for them: the
+     * compiler's packages have no static fields that a run assigns, and a run reads its own copies of the modules, not
+     * the library modules that the compiles share.
+     *
+     * <p>If the waiting thread is interrupted, the wait ends with a failure, and the module doesn't run.
+     */
+    static int runProgram(final RuntimeEntry entry, final Method method, final Object request, final Logger logger) {
+        final var programs = entry.programs();
+        try {
+            // a zero timeout, unlike tryLock(), keeps the lock's first-come order
+            if (!programs.tryLock(0, TimeUnit.SECONDS)) {
+                logger.info("[plugin] [DIRECT] Waiting for another run or test in this runtime to end");
+                programs.lockInterruptibly();
+            }
+        } catch (final InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw failure(e, "Interrupted while waiting for another run or test in this runtime to end");
+        }
+        try {
+            return invoke(method, request, logger);
+        } finally {
+            programs.unlock();
+        }
     }
 
     private static int invoke(final Method method, final Object... arguments) {
@@ -117,7 +152,8 @@ public abstract class DirectRuntimeBuildService
                     libraryModules.getClass()),
                 executorType.getMethod("executeRun", DirectRunRequest.class, Logger.class),
                 executorType.getMethod("executeTest", DirectTestRequest.class, Logger.class),
-                libraryModules
+                libraryModules,
+                new ReentrantLock(true)
             );
         } catch (final ReflectiveOperationException | RuntimeException | LinkageError e) {
             // Ownership transfers to the entry only after every executor method is available.
@@ -190,15 +226,16 @@ public abstract class DirectRuntimeBuildService
     }
 
     /**
-     * An isolated runtime: its classloader, its executor's entry points, and the library modules that its compiles
-     * share, of a type that only its classloader knows.
+     * An isolated runtime: its classloader, its executor's entry points, the library modules that its compiles share,
+     * of a type that only its classloader knows, and the lock that its runs and tests take turns with.
      */
     record RuntimeEntry(
             URLClassLoader classLoader,
             Method compileMethod,
             Method runMethod,
             Method testMethod,
-            Object libraryModules) implements Closeable {
+            Object libraryModules,
+            ReentrantLock programs) implements Closeable {
 
         @Override
         public void close() {

@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.util.List;
+import java.util.concurrent.locks.ReentrantLock;
 
 import org.gradle.api.GradleException;
 
@@ -48,7 +49,7 @@ class DirectRuntimeCleanupTest {
     }
 
     private static DirectRuntimeBuildService.RuntimeEntry entry(final TrackingLoader loader) {
-        return new DirectRuntimeBuildService.RuntimeEntry(loader, null, null, null, null);
+        return new DirectRuntimeBuildService.RuntimeEntry(loader, null, null, null, null, new ReentrantLock());
     }
 
     private static final class TrackingLoader extends URLClassLoader {
