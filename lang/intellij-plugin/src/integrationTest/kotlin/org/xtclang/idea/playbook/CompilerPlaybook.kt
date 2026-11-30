@@ -165,6 +165,9 @@ class CompilerPlaybook(
             }
             configure(shared.graph)
             withContext(OnDispatcher.EDT) {
+                // TODO LSP4IJ: UP98 — LSP4IJ 0.30.1 traces a server's messages only once the console has a node for
+                //  the server (redhat-developer/lsp4ij#19), so the console opens before the first case's traffic;
+                //  our redhat-developer/lsp4ij#2060 traces from the start, for 0.30.2. Drop this then.
                 getToolWindow("Language Servers").show()
                 getToolWindow("Language Servers").hide()
             }

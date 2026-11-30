@@ -1600,7 +1600,10 @@ And, after that entry, a new entry:
   both clients depend on the hashes; bump it if another server is ever to answer xtc/rename. IntelliJ reads the disk
   as UTF-8, so a closed UTF-16 source with a mark is refused there. The VS Code suite's new tests ran only with their
   checks (no negative container run); that each fails without its check follows from the code.
-- [ ] UP93, upstream, to file (LSP4IJ, against 0.30.1; needs a reproduction): a document connected without an
+- [ ] UP93, upstream (LSP4IJ, against 0.30.1): filed as [#2335](https://github.com/redhat-developer/lsp4ij/issues/2335)
+  (2026-11-28), our fix [#2340](https://github.com/redhat-developer/lsp4ij/pull/2340) open for 0.30.3; the general
+  case, a document connected without an editor that stays connected while its file exists, is
+  [#2341](https://github.com/redhat-developer/lsp4ij/issues/2341) (2026-11-28, postponed). As found: a document connected without an
   editor stays connected for good, after its file is deleted too: `getOpenedDocuments()` keeps an OpenedDocument whose
   file is invalid, no didClose is sent, and its diagnostics are still pulled; a file created again at its URL is
   connected to that stale document (`connectDocument` reuses it through `getConnectedSynchronizer`), whose deleted
@@ -2597,7 +2600,10 @@ IntelliJ's UP24, and UP07's waits for a baseline. UP13 is LSP4IJ's extension poi
   the bridge off, on an experiment branch: with the whole override off, X31, X127, X132, X138 and
   X139 pass, X139's closed unsaved file included. The override stays for UP24's write command
   (IntelliJ, filed), which needs a formatting task of our own, so this stays open until IntelliJ
-  fixes UP24.
+  fixes UP24. **2026-11-30:** the closed buffer that formatting reconnects: LSP4IJ 0.30.1's own formatting
+  closes it again once its request ends (`DocumentConnectionScope`, from #1707), and the general case is filed as
+  [#2341](https://github.com/redhat-developer/lsp4ij/issues/2341); the override still connects through
+  `getLanguageServers`, so a closed file it formats stays connected, unless it takes the same scope.
 - [x] UP14 (#1716): remove the semantic-result retirement in `XtcLanguageClient`; gate: X146.
   **On 0.30.1:** removed in `f012284915`: X146 and X259 pass twice without the retirement, and X137.
 - [x] UP14's other half ([#1771](https://github.com/redhat-developer/lsp4ij/pull/1771), merged 2026-10-27,
@@ -2647,10 +2653,17 @@ IntelliJ's UP24, and UP07's waits for a baseline. UP13 is LSP4IJ's extension poi
 - [x] UP03: LSP4IJ #1740, the UI wait during the `will*` requests of an IDE rename or move, was fixed by our
   [#1755](https://github.com/redhat-developer/lsp4ij/pull/1755), merged 2026-10-26 (`d85f2c9b`), released in 0.30.1; the
   guarded entry points stay until a release with it passes X103 and X130 without them.
-- [x] UP30 ([#1757](https://github.com/redhat-developer/lsp4ij/pull/1757), merged 2026-10-26): `DAPDebugProcess` did not implement `startPausing()`,
+- [ ] UP30 ([#1757](https://github.com/redhat-developer/lsp4ij/pull/1757), merged 2026-10-26): `DAPDebugProcess` did not implement `startPausing()`,
   so IntelliJ's Pause Program did nothing for any DAP session; X308 passes natively with it. Gate:
   X308 in IntelliJ with coverage full, and its IntelliJ case restored.
   **On 0.30.1:** `a0185cd0cd`.
+  **2026-11-30:** open again, done only in part. No release of LSP4IJ calls
+  `XDebugSession.setPauseActionSupported(true)`, so IntelliJ never enables Pause Program in a DAP session, ours
+  included (kevinhagel's [#2365](https://github.com/redhat-developer/lsp4ij/issues/2365)); X308 passed because the
+  probe calls `XDebugSession.pause()`, which the action calls but which doesn't check the flag. Fixed by our
+  [#2366](https://github.com/redhat-developer/lsp4ij/pull/2366), merged 2026-11-30 (`3f4fd2ab`), for 0.30.2. To do
+  after 0.30.2: X308 pauses through the Pause Program action, or checks that IntelliJ enables it, and Pause is
+  checked natively.
 - [x] UP33 ([#1761](https://github.com/redhat-developer/lsp4ij/pull/1761), merged 2026-10-26): the exception hint from `exceptionInfo`. Gate: X307's
   hint shows the exception and its stack without the runner's frames.
   **On 0.30.1:** `a0185cd0cd` and `7bbf0ecfa4`.
