@@ -101,6 +101,11 @@ public class FileRepository
             return null;
         }
 
+        // the module ids below are constants in the FileStructure's pool, so load it first
+        if (!ensureFileStructure()) {
+            return null;
+        }
+
         // check the module cache
         ModuleConstant idModule = moduleId(sModule, version);
         if (cachedModuleStructures != null) {
@@ -321,7 +326,7 @@ public class FileRepository
      * @return the corresponding ModuleConstant
      */
     private ModuleConstant moduleId(String sModule) {
-        assert ensureFileStructure();
+        assert cachedFileStructure != null;
         return cachedFileStructure.getConstantPool().ensureModuleConstant(sModule);
     }
 
@@ -332,7 +337,7 @@ public class FileRepository
      * @return the corresponding ModuleConstant
      */
     private ModuleConstant moduleId(String sModule, Version version) {
-        assert ensureFileStructure();
+        assert cachedFileStructure != null;
         return cachedFileStructure.getConstantPool().ensureModuleConstant(sModule, version);
     }
 
