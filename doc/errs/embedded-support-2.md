@@ -1011,7 +1011,7 @@ output directory, declared as its outputs. Either way, the API above serves it.
 
 ## 13. What remains to be designed and planned
 
-**Open API decisions (before 0.5.0):**
+**Open API decisions, before 0.5.0:**
 
 | Decision | Options | Note |
 |---|---|---|
@@ -1025,28 +1025,109 @@ output directory, declared as its outputs. Either way, the API above serves it.
 | The ordering promise | keep strict, or weaken to: after `finished` of each module it imports, never concurrently, thread unspecified | weakening keeps the door open for parallel groups; strict is simpler for hosts |
 | `ModuleCompiler` | keep, or deprecate for `new EmbeddingSupport(repo)` | it is now a subset of an instance |
 
-**Work to plan:**
+The table above is the API decisions. The lists below are the work, in two parts: what the branch's own
+work still lacks, and what the Gradle port needs, of which nothing exists yet.
+
+### 13.1 For what exists: the API, the call and the server's port
+
+**Before it can land at all:**
+- **The API decisions in the table above.**
+- **The output API** (section 12.5): `Done` carries the module's bytes, file naming moves out of `Options`, and
+  `Outcome.module` is read from the bytes on demand. That saves 31.6 MB after the call for the XDK, and Gradle
+  needs it.
+- **A rebase onto current errs.** The branch sits on `670e4e8e14`, from before errs' last two rebases (#823, #820,
+  the flake fixes). It must then be mirrored into #693, with its commits placed in the squash plan. #826, the
+  `s_setRecursions` fix on its own for master, drops out of the branch on that rebase once it merges.
+- **Editor tests on the branch.** The server's build path changed, but neither the IntelliJ playbook nor the VS
+  Code suite has run the editors' embedded Build and Run on it. Since the review round, neither the whole
+  javatools suite nor the whole lsp-server suite has run either: only the focused gates. Before landing, one
+  container run of the build and run scenarios, plus both suites.
 - **The landing order.** The recommendation so far:
-  1. the instances inside the compiler API PR to master, with the `s_setRecursions` fix;
+  1. the instances inside the compiler API PR to master, or right after it;
   2. the module-set call as its own PR before 0.5.0;
   3. the server's port with errs and #693 after it.
-  This is not decided.
-- **Gradle's port,** in the steps of section 12.3:
-  1. an opt-in in-daemon compile on the call, with build files unchanged;
-  2. measurements on the XDK and platform;
-  3. a one-pass XDK task only if the measurements ask for it;
-  4. a default change only after #825 is fixed and the daemon's memory is measured.
-- **Editor analysis on the call,** for one compile path inside the server.
+  This is not decided. The rest of the branch depends on errs' API (`Compilation`, `InvocationBinding`,
+  `ModuleInfo.getParsedSources`, `ErrorListener.cancellable`), so no master PR is planned for it apart from #826.
+
+**Gaps in what is built:**
+- **Editor analysis is not on the call.** The server's `compileNow` still compiles one module per call, so "one
+  compile path" holds for builds only.
+- **Options are per set, not per module.** That is enough for a Gradle source set. A one-pass XDK compile whose
+  libraries had different settings could not express them.
+- **There is no built-in reuse from disk, and no API fingerprint.** A host decides reuse itself. `Turn` gives it
+  the dependencies' outcomes, but nothing says whether a recompiled dependency's API changed. The member-use
+  tracker, the general case of compile avoidance, is not connected.
+- **Direct connectors are not in the runtime claim.** A Runner connector beside a running instance in one class
+  loader still goes undetected (section 8.1). Counting it would need the Runner to release the claim when it ends.
+- **Two low findings remain:**
+  - the server's `support` refuses the bundle when the default was configured elsewhere;
+  - the server's 198 test uses of `instance()` are not migrated.
+- **Unmeasured:** the server's own peak heap for a multi-module embedded build. The probe's `MemoryUi`, run in the
+  container, measures it.
+- **The harness** keeps a 6.3 MB copy of Gradle's ecstasy for its whole run. That is a test-only fix.
+
+**Larger, later:**
+- **Several running instances** need the runtime statics gone: parallel-runtime.md, 25 to 35 engineer-days.
 - **Parallel groups.** Independent groups, such as most XDK libraries after ecstasy, could compile on several
-  threads. That needs the ordering promise weakened, and the compiler's shared state settled first:
-  parallel-compiler.md 3.3 says compiles on one core repository must be serialized.
-- **Several running instances:** the runtime statics (parallel-runtime.md, 25 to 35 engineer-days).
-- **Direct connectors in the runtime claim.** Should a connector that the command-line Runner makes count too? It
-  would need the Runner to release the claim when it ends (section 8.1). Until then, a direct connector beside a
-  running embedding instance in one class loader goes undetected, as before the branch.
-- **Measurements:** the server's peak for a multi-module embedded build, with the probe's `MemoryUi`; and the
-  heap savings in section 7: the read-back modules after the call, which `Outcome.module` could read from the bytes on demand (31.6 MB for the XDK); the harness's 6.3 MB copy of Gradle's ecstasy; and, inside the compiler, smaller type-info maps, which set the 416m floor.
+  threads. That needs the ordering promise weakened, and the compiler's shared state per core repository settled
+  first: parallel-compiler.md 3.3 says compiles on one core repository must be serialized.
+- **The 416m floor** is the compiler's own: smaller type-info maps (section 7).
 - **Compiler bugs found on the way:** #824 (`--qualify` does nothing) and #825 (`-ea` changes the output).
+
+### 13.2 For Gradle and the build daemon: nothing exists yet
+
+Section 12.3 gives the steps: an opt-in in-daemon compile, measurements, a one-pass XDK task only if they ask for
+it, and a default change only on evidence. Here is what each needs.
+
+- **The output API of section 12.5.** This is the prerequisite.
+- **The build service.** `DirectRuntimeBuildService` keeps one isolated class loader per javatools runtime and
+  calls into it reflectively. It needs to hold an `EmbeddingSupport` instance per module path inside that loader,
+  and close the instances with the build.
+- **Mapping a compile task onto a `ModuleSet`:**
+  - members: the source set's top-level `.x` files, plus `mack.x`;
+  - resources: the source set's resource directory;
+  - the input repository: the task's module dependencies;
+  - options: the task's version, timestamp, strict and nowarn;
+  - file names: the plugin's naming rules (qualified, versioned, and the rename pairs) through the output API, so
+    `finalizeOutputs`' renaming goes;
+  - diagnostics: each module's listener writes to Gradle's log, and the task fails with each module's reason.
+- **Build-scoped or daemon-scoped runtime.** This is a design question, and it decides the speed-up. The service
+  is deliberately build-scoped, so that nothing leaks into later builds, and it makes a new class loader each
+  build. The JVM's compiled code belongs to the classes of one loader, so each build warms the compiler up again:
+  only the tasks within one build share the warmth. A runtime kept across builds would capture the warm-JVM gain,
+  but needs a policy for leaks and for changed javatools.
+- **`-ea` (#825).** In-daemon output can differ from forked output. A cheap fix may be to switch assertions on in
+  the isolated loader itself, with `ClassLoader.setDefaultAssertionStatus(true)` before its classes load, whatever
+  the daemon's flags. This is untested.
+- **The Java version.** `ATTACHED` runs the configured toolchain, and `DIRECT` runs on the daemon's JVM. The
+  in-daemon mode needs a check that the daemon's Java is one the compiler supports, or a fallback to forking.
+- **Memory and parallelism:**
+  - a cap on concurrent in-daemon compiles, for example the build service's `maxParallelUsages`;
+  - a measurement of the daemon's heap during a parallel XDK build, given about 300 MB live at the ecstasy peak;
+  - a check that compile-only instances never claim the runtime.
+- **Runs and tests in `DIRECT`.** They go through the Runner today, unaffected by the branch. If they moved onto
+  instances, the runtime claim would refuse a second concurrent run in one loader, and the service would have to
+  serialize them. Keeping them on the Runner is the simpler choice.
+- **Incremental builds.** These are optional at first: Gradle's up-to-date checks stay as they are. Later:
+  - reuse per module from the previous `.xtc`, through `Plan.reuse(bytes)` and Gradle's incremental inputs;
+  - the module API fingerprint produced at compile time, instead of the API transform reading the file back.
+- **Tests:**
+  - TestKit tests for the new mode;
+  - a configuration-cache test;
+  - a CI check that in-daemon output is byte-identical to forked output. Today the harness is a manual test.
+  - checks against errs' change to compile results keyed by absolute path (section 12.2).
+- **Measurements.** Is the 2.5 to 3 times mostly a warm JVM, or one pass? The answer decides whether a one-pass
+  XDK task is worth crossing Gradle's project boundaries. The same measurement is needed on platform.
+- **Publishing.** For platform to opt in, a plugin and javatools release that contain the call. The opt-in is the
+  existing `xtcDefaultExecutionMode` property, without build-file changes, documented.
+
+### 13.3 The biggest open items
+
+- **What exists:** the API decisions, the rebase onto errs, editor tests on the branch, and the output API.
+- **Gradle:**
+  - the output API;
+  - build-scoped or daemon-scoped runtimes, which decides how much faster it gets;
+  - #825, or assertions switched on in the loader.
 
 ## 14. History of the branch
 
