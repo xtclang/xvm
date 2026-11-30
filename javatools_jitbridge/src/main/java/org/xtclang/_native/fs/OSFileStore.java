@@ -110,18 +110,17 @@ public class OSFileStore
     /**
      * The native implementation of the OSFileStore.x method:
      * {@code OSDirectory|OSFile copyOrMove(Path sourcePath, String sourceStr, Path destPath,
-     *                                      String destStr, Int operation, Boolean requireMissingDest)}.
+     *                                      String destStr, Int operation)}.
      */
     public Object copyOrMove$p(Ctx ctx, Path sourcePath, String sourceStr, Path destPath,
-                               String destStr, long operation, boolean requireMissingDest) {
-
+                               String destStr, long operation) {
         try {
             java.nio.file.Path pathSrc = OSFileNode.$toOsPath(ctx, sourceStr);
             Files.requireSource(pathSrc, sourceStr.toString());
 
-            java.nio.file.Path pathDest = OSFileNode.$toOsPath(ctx, destStr);
+            java.nio.file.Path pathDest   = OSFileNode.$toOsPath(ctx, destStr);
             java.nio.file.Path pathResult = Files.copyOrMove(
-                    pathSrc, pathDest, destStr.toString(), operation, requireMissingDest);
+                    pathSrc, pathDest, destStr.toString(), operation);
 
             return OSFileNode.$nodeFor(ctx, this, pathResult);
         } catch (NoSuchFileException | FileNotFoundException e) {

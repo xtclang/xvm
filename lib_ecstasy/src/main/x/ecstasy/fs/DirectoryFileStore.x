@@ -235,18 +235,17 @@ const DirectoryFileStore(Directory origDir, Boolean readOnly = False)
         }
 
         @Override
-        conditional FileNode renameTo(String name, Boolean allowOverwrite = False) {
-            if (name == this.name) {
+        conditional FileNode renameTo(String newName, Boolean allowOverwrite = False) {
+            if (newName == name) {
                 return exists ? (True, this) : False;
             }
 
             // keep replacements inside the wrapped store
-            if (readOnly || isRoot || name == "" || name == "." || name == ".." ||
-                    name.indexOf('/') || name.indexOf('\\')) {
+            if (readOnly || isRoot || !Path.isSimpleName(newName)) {
                 return False;
             }
 
-            if (FileNode result := origNode.renameTo(name, allowOverwrite)) {
+            if (FileNode result := origNode.renameTo(newName, allowOverwrite)) {
                 return True, &result == &origNode ? this : wrap(result.as(Directory|File));
             }
 

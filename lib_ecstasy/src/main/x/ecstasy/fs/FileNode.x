@@ -133,8 +133,9 @@ interface FileNode
      * name always succeeds without any modification occurring.
      *
      * @param newName         the new name for the file-node within its current directory
-     * @param allowOverwrite  (optional) if `True`, and the `newName` file-node exists, attempt to
-     *                        replace the existing file
+     * @param allowOverwrite  (optional) if `True`, attempt to replace an existing file with a file,
+     *                        or an existing directory and its contents with a directory. If the
+     *                        replacement is not atomic, deletion can occur before the move.
      *
      * @return True iff the rename was successful
      * @return (conditional) the new FileNode

@@ -237,7 +237,7 @@ module TestFiles {
             } catch (AccessDenied e) {}
 
             root.fileFor("target").contents = [2];
-            assert File replacement := inside.as(File).renameTo("target", allowOverwrite=True);
+            assert File replacement := inside.as(File).renameTo(newName="target", allowOverwrite=True);
             assert replacement.path == new Path("/target");
             assert replacement.contents[0] == 1;
             assert !inside.exists;

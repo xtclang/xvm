@@ -209,7 +209,7 @@ class FileNodeTests {
             source.contents = [1];
             target.contents = [2];
 
-            assert FileNode same := source.renameTo(source.name);
+            assert FileNode same := source.renameTo(newName=source.name);
             assert same.path == source.path;
             assert !source.renameTo(target.name);
             assert !source.renameTo("");
@@ -224,15 +224,28 @@ class FileNodeTests {
             assert !source.renameTo("subdir/target", allowOverwrite=True);
             assert !source.renameTo(subdir.name, allowOverwrite=True);
             assert !subdir.renameTo(target.name, allowOverwrite=True);
-            assert !subdir.renameTo(other.name, allowOverwrite=True);
+            assert !subdir.renameTo(other.name);
             assert subdir.exists && other.exists;
             if (Directory alias := dir.findDir("SUBDIR")) {
                 assert !subdir.renameTo("SUBDIR");
                 subdir.store.move(subdir.path, alias.path);
                 assert subdir.exists;
             }
-            assert Directory moved := subdir.renameTo("moved", allowOverwrite=True);
-            assert moved.exists && !subdir.exists;
+            Directory occupied = dir.dirFor("occupied").ensure();
+            Directory obsolete = occupied.dirFor("obsolete").ensure();
+            obsolete.fileFor("marker").contents = [3];
+            assert !subdir.renameTo(occupied.name);
+            assert obsolete.fileFor("marker").contents[0] == 3;
+
+            subdir.fileFor("marker").contents = [4];
+            assert Directory replaced := subdir.renameTo(occupied.name, allowOverwrite=True);
+            assert replaced.path == occupied.path && !subdir.exists;
+            assert !obsolete.exists;
+            assert replaced.fileFor("marker").contents[0] == 4;
+
+            assert Directory moved := replaced.renameTo(other.name, allowOverwrite=True);
+            assert moved.path == other.path && !replaced.exists;
+            assert moved.fileFor("marker").contents[0] == 4;
             assert source.contents[0] == 1;
             assert target.contents[0] == 2;
 

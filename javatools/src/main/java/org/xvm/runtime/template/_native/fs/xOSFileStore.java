@@ -21,7 +21,6 @@ import org.xvm.runtime.ObjectHandle;
 import org.xvm.runtime.ObjectHandle.JavaLong;
 
 import org.xvm.runtime.template.xBoolean;
-import org.xvm.runtime.template.xBoolean.BooleanHandle;
 import org.xvm.runtime.template.xException;
 
 import org.xvm.runtime.template.numbers.xInt64;
@@ -117,22 +116,22 @@ public class xOSFileStore
     public int invokeNativeN(Frame frame, MethodStructure method, ObjectHandle hTarget, ObjectHandle[] ahArg, int iReturn) {
         switch (method.getName()) {
         case "copyOrMove": {
-            ObjectHandle hSrc                = ahArg[0];
-            String       sSrc                = ((StringHandle) ahArg[1]).getStringValue();
-            ObjectHandle hDest               = ahArg[2];
-            String       sDest               = ((StringHandle) ahArg[3]).getStringValue();
-            long         lOperation          = ((JavaLong) ahArg[4]).getValue();
-            boolean      fRequireMissingDest = ((BooleanHandle) ahArg[5]).get();
+            ObjectHandle hSrc  = ahArg[0];
+            String       sSrc  = ((StringHandle) ahArg[1]).getStringValue();
+            ObjectHandle hDest = ahArg[2];
+            String       sDest = ((StringHandle) ahArg[3]).getStringValue();
+            long         lOp   = ((JavaLong) ahArg[4]).getValue();
 
             Path pathResult;
             try {
-                Path    pathSrc = toOsPath(sSrc);
-                boolean fDir    = Files.isDirectory(pathSrc);
+                Path    pathSrc  = toOsPath(sSrc);
+                Path    pathDest = toOsPath(sDest);
+                boolean fSrcDir  = Files.isDirectory(pathSrc);
+
                 requireSource(pathSrc, sSrc);
 
-                Path pathDest = toOsPath(sDest);
-                pathResult = copyOrMove(pathSrc, pathDest, sDest, lOperation, fRequireMissingDest);
-                return xOSFileNode.createHandle(frame, hTarget, pathResult, fDir, iReturn);
+                pathResult = copyOrMove(pathSrc, pathDest, sDest, lOp);
+                return xOSFileNode.createHandle(frame, hTarget, pathResult, fSrcDir, iReturn);
             } catch (NoSuchFileException | FileNotFoundException e) {
                 return frame.raiseException(xException.fileNotFoundException(frame, e.getMessage(), hSrc));
             } catch (FileAlreadyExistsException e) {
