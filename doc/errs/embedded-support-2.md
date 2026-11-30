@@ -1078,8 +1078,9 @@ output directory, declared as its outputs. Either way, the API above serves it.
 
 ### 12.6 The prototype: in-daemon compiles on the call, measured
 
-The prototype is the branch `lagergren/gradle-embedded-compile`: two local commits on this branch's head,
-`59a0dade5c`, not pushed. It builds step 1 of section 12.3.
+The prototype is the branch `lagergren/gradle-embedded-compile`: three local commits on this branch's head,
+`59a0dade5c`, not pushed. It builds step 1 of section 12.3, in two steps: an instance per task, then one
+instance per core shared by the build's tasks.
 
 **What it is.**
 - **`ExecutionMode.EMBEDDED`,** opt-in per task (`--mode=EMBEDDED`) or per build
@@ -1121,14 +1122,51 @@ prototype's own, with `-Xmx2g`, at loads of about 5 to 25, so the figures are in
    no measurable heap, and gains 3 to 5 s on the XDK and about 4 s on platform, whose short compiles are dominated
    by JIT warm-up.
 4. **The XDK does not compile `EMBEDDED` in a 512 MiB daemon,** Gradle's default: xenia and `_native` run out of
-   heap, and the task fails naming them. 1 GiB is enough. Platform compiles in 512 MiB.
+   heap, and the task fails naming them. 1 GiB is enough. Platform compiles in 512 MiB. With step 2's shared core,
+   the XDK does too.
 5. **Assertions on in the compile-only loader give the fork's bytes.** With them off, `runner.xtc` comes out as
    `DIRECT`'s.
 6. **Two bugs in `DIRECT`, on master and unrelated to the call:** two overlapping `DIRECT` test runs in one build
    crash (#832), and a `DIRECT` loader outlives its build (#831). #833 fixes both.
 
-**Step 2, being built:** one `EmbeddingSupport` instance per core repository, shared by the build's tasks, with
-each task's own dependencies as `ModuleSet.input`. It targets finding 2, and is measured against the table above.
+**Step 2: one core shared by the build's tasks** (`13edafcec2`). It targets finding 2.
+- **The split.** A task's core is the module-path entries that hold ecstasy, mack or `_native`, read from the
+  file header, and that the task does not write itself. Every other entry is `ModuleSet.input`, a repository
+  built fresh for each task, so a library that the build makes for a later task is read as it is then.
+- **Keyed by content:** instances are keyed by the core's file names and SHA-256. Platform's 11 projects each
+  extract the XDK into a directory of their own, and share one instance.
+- **Serialized:** tasks that share an instance compile one at a time, under its lock. The XDK's build ends with
+  3 instances: an empty core for ecstasy, ecstasy and mack for 19 tasks, and those plus `_native` for 2.
+- **Kept:** byte identity, the compile-only loader with its interpreter check, the configuration cache, and runs
+  and tests on the Runner. The test shows two tasks over two copies of the XDK make 1 instance, 2 without the
+  split, and that a library changed between compiles is read anew.
+
+Measured the same way, in a new session at loads of mostly 9 to 20, so step 1's modes were run again beside it:
+
+| Mode | XDK warm, rounds 1, 2 | Platform warm, rounds 1, 2 | XDK peak | Daemon of 512 MiB |
+|---|---|---|---|---|
+| `ATTACHED` | 50.1, 42.5 s | 12.3, 19.0 s | | |
+| `DIRECT` | 22.6, 21.8 s | 16.1, 15.7 s | | |
+| `EMBEDDED`, an instance per task (step 1) | 31.2, 30.6 s | 13.7, 14.5 s | 1,267 MB | the XDK fails |
+| `EMBEDDED`, a core shared (step 2) | 30.1, 25.1 s | 16.2, 12.3 s | 1,100 MB | both compile |
+| `EMBEDDED`, a core shared, `loader` scope | 20.2, 17.9 s | 11.1, 8.9 s | | |
+| `EMBEDDED`, the core kept across builds (2nd to 6th) | 18.6 to 19.5 s | **3.0 to 3.7 s** | | |
+
+- **Within a build, sharing gains little:** a few seconds on the XDK (25.6 against 28.1 s after a forced GC), and
+  about even on platform, whose 11 tasks now queue on one instance. It lowers the XDK's peak by about 170 MB,
+  and with it the XDK compiles in Gradle's default 512 MiB daemon. `DIRECT` still leads on the XDK by 1.6 to
+  7.5 s: it shares every library by content, and the split shares only the core.
+- **Across builds, a kept core is the big gain:** platform reruns in about 3 s instead of 12 to 19 s, because its
+  XDK core never changes. The live heap stays flat at 304 to 307 MB over 6 builds: the deserialized XDK, held
+  once. Unlike step 1's instances per task (473 MB, thrashing), it does not grow. On the XDK it stays at about
+  19 s, since `--rerun` rewrites ecstasy and mack every build.
+- **What follows:**
+  - core sharing in a build-scoped runtime as `EMBEDDED`'s default;
+  - not yet the core kept across builds. It needs a soak of 50 or more builds, with source changes and an XDK
+    upgrade, an eviction rule per javatools fingerprint and per core, and a decision on how much heap a daemon
+    may keep between builds;
+  - to close the gap to `DIRECT` within a build: share inputs by content too, or a pool of 2 to 4 instances per
+    core, so platform's tasks are not fully serialized.
 
 ## 13. What remains to be designed and planned
 
@@ -1252,8 +1290,8 @@ first step, and each item says what it settled.
   - a measurement of the daemon's heap during a parallel XDK build, given about 300 MB live at the ecstasy peak;
   - a check that compile-only instances never claim the runtime.
 
-  **Measured:** the XDK needs a 1 GiB daemon; platform compiles in Gradle's default 512 MiB. The prototype checks
-  after every compile that no runtime was claimed.
+  **Measured:** with an instance per task the XDK needs a 1 GiB daemon; with a shared core it compiles in Gradle's
+  default 512 MiB, as platform does. The prototype checks after every compile that no runtime was claimed.
 - **Runs and tests in `DIRECT`.** They go through the Runner today, unaffected by the branch. If they moved onto
   instances, the runtime claim would refuse a second concurrent run in one loader, and the service would have to
   serialize them. Keeping them on the Runner is the simpler choice, and the prototype does that.
@@ -1276,10 +1314,9 @@ first step, and each item says what it settled.
 
 - **What exists:** the rebase onto errs, and editor tests and the full suites on the branch.
 - **Gradle:**
-  - the prototype's step 2: one core repository shared by the build's tasks, instead of reloading the libraries
-    per task;
-  - the daemon-scoped loader: a soak over many builds, and a bound per javatools fingerprint;
-  - the daemon's heap: the XDK needs 1 GiB, and a default change needs that requirement or a fallback to forking;
+  - the core kept across builds, the big gain for pure-XTC repositories (platform 12 to 19 s → 3 s): a soak over
+    many builds, an eviction rule per javatools fingerprint and per core, and a heap budget for the daemon;
+  - the remaining gap to `DIRECT` within a build: inputs shared by content, or a small pool of instances per core;
   - #828 or #834 on master, for `DIRECT`'s output. The prototype's loader already runs with assertions on.
 
 ## 14. History of the branch
@@ -1297,7 +1334,8 @@ first step, and each item says what it settled.
 | Round 1 names: `SourceModule`, `Planner`, `AS_ERRORS` | 1 | `f0ad25cc71` |
 | Rounds 2 and 3: outcomes hold files, the ordering promise, final, `Plan.Reuse`, `ModuleCompiler` removed | 5 | `0aa8338631` |
 | This document: rounds 2 and 3 as built | 1 | `59a0dade5c` |
-| This document: the Gradle prototype's first measurements, and the bugs' status | 1 | the head |
+| This document: the Gradle prototype's first measurements, and the bugs' status | 1 | `dbe20f9bb8` |
+| This document: the prototype's step 2, a core shared by the build's tasks | 1 | the head |
 
 Each commit's message carries its validation. The per-commit tables, with the test that fails without each fix,
 are in the proof of concept's working report, which is kept outside the repository. Every fix has a test
