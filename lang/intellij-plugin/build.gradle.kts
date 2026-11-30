@@ -497,7 +497,8 @@ dependencies {
             val notation = "com.redhat.devtools.lsp4ij:$marketplaceLsp4ijVersion"
             plugin(if (marketplaceLsp4ijChannel.isEmpty()) notation else "$notation@$marketplaceLsp4ijChannel")
         }
-        pluginVerifier()
+        pluginVerifier(libs.versions.lang.intellij.plugin.verifier)
+        zipSigner(libs.versions.lang.intellij.zip.signer)
         // Light platform tests open .x files in an in-memory project, with the plugin and its dependencies loaded.
         testFramework(TestFrameworkType.Platform)
         if (playbookOnNextIde) {
