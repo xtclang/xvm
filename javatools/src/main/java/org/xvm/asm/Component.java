@@ -552,6 +552,42 @@ public abstract class Component
     }
 
     /**
+     * Replace an annotation that this component or any of its siblings holds with another one.
+     *
+     * <p>The compiler puts an annotation into the structures before it resolves the annotation's
+     * parameters. An annotation whose hash is already cached cannot take its resolved parameters
+     * in place, so the compiler puts the resolved annotation in its place (see
+     * {@link Annotation#resolveParams}).
+     *
+     * @param annoOld  the annotation to replace, matched by identity
+     * @param annoNew  the annotation to put in its place
+     */
+    public void replaceAnnotation(Annotation annoOld, Annotation annoNew) {
+        verifyMutable();
+
+        for (Iterator<Component> iter = siblings(); iter.hasNext(); ) {
+            iter.next().replaceHeldAnnotation(annoOld, annoNew);
+        }
+    }
+
+    /**
+     * Replace an annotation that this component holds with another one.
+     *
+     * @param annoOld  the annotation to replace, matched by identity
+     * @param annoNew  the annotation to put in its place
+     */
+    protected void replaceHeldAnnotation(Annotation annoOld, Annotation annoNew) {
+        List<Contribution> list = m_listContribs;
+        if (list != null) {
+            for (Contribution contrib : list) {
+                if (contrib.m_annotation == annoOld) {
+                    contrib.m_annotation = annoNew;
+                }
+            }
+        }
+    }
+
+    /**
      * Add an interface delegation.
      *
      * @param constClass  the class type to delegate

@@ -1,0 +1,181 @@
+package org.xvm.compiler.ast;
+
+import java.io.File;
+import java.io.IOException;
+
+import java.net.URISyntaxException;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+import org.xvm.asm.Annotation;
+import org.xvm.asm.ClassStructure;
+import org.xvm.asm.Component;
+import org.xvm.asm.Component.Composition;
+import org.xvm.asm.Component.Contribution;
+import org.xvm.asm.ConstantPool;
+import org.xvm.asm.FileStructure;
+import org.xvm.asm.MethodStructure;
+import org.xvm.asm.ModuleRepository;
+import org.xvm.asm.ModuleStructure;
+import org.xvm.asm.MultiMethodStructure;
+
+import org.xvm.tool.Compiler;
+import org.xvm.tool.Console;
+import org.xvm.tool.LauncherOptions.CompilerOptions;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+
+/**
+ * The compiler puts an annotation into the structures before it resolves the annotation's
+ * arguments, and an annotation whose hash is cached cannot take its resolved arguments in place.
+ * Whether anything hashed an annotation before then, such as an assert or a tool's cache, must not
+ * change the compiled module: every structure that holds the annotation ends up with the resolved
+ * one, which carries the default arguments.
+ */
+class AnnotationParamsTest {
+    /**
+     * A class, a property, a method and a parameter whose annotations leave an argument to its
+     * default value; the compiler reorders the method's two, since {@code Produces} goes into an
+     * {@code Endpoint}.
+     */
+    private static final String SOURCE = """
+            module Defaults {
+                annotation Endpoint(String template, Int version = 0)
+                        into Method<Object>;
+
+                annotation Produces(String type, Int weight = 1)
+                        into Endpoint;
+
+                annotation Bound(String name, Int order = 0)
+                        into Parameter;
+
+                annotation Tagged(String tag, Int level = 0)
+                        into Class | Property;
+
+                annotation Mixed(String note, Int rank = 0);
+
+                @Tagged("api")
+                @Mixed("api")
+                class Api {
+                    @Tagged("count")
+                    Int count = 0;
+
+                    @Endpoint("tasks")
+                    @Produces("text")
+                    String tasks(@Bound("id") Int id) = "";
+                }
+            }
+            """;
+
+    @TempDir
+    Path work;
+
+    @Test
+    void anEarlyHashLeavesTheCompiledModuleTheSame() throws IOException, URISyntaxException {
+        byte[] plain  = compile(false);
+        byte[] hashed = compile(true);
+
+        File            file   = work.resolve("hashed").resolve("Defaults.xtc").toFile();
+        ModuleStructure module = new FileStructure(file).getModule();
+        ConstantPool    pool   = module.getConstantPool();
+        ClassStructure  api    = (ClassStructure) module.getChild("Api");
+        MethodStructure tasks  = ((MultiMethodStructure) api.getChild("tasks")).methods()
+                .iterator().next();
+
+        List<Annotation> annos = new ArrayList<>(annotations(api));
+        annos.addAll(annotations(api.getChild("count")));
+        annos.addAll(List.of(tasks.getAnnotations()));
+        annos.addAll(List.of(tasks.getParam(0).getAnnotations()));
+        assertEquals(6, annos.size(), annos::toString);
+
+        // each annotation leaves its second argument to its default value
+        List<String> lacking = annos.stream()
+                .filter(anno -> anno.getParams().length != 2
+                        || !anno.getParams()[1].equals(pool.valDefault()))
+                .map(Annotation::getValueString)
+                .toList();
+        assertEquals(List.of(), lacking, "annotations without their default argument");
+
+        assertArrayEquals(plain, hashed, "hashing the annotations early changed the module");
+    }
+
+    /**
+     * Compile the source, hashing its annotations between name resolution and validation if asked.
+     *
+     * @return the bytes of the module that the compiler wrote
+     */
+    private byte[] compile(boolean hash) throws IOException, URISyntaxException {
+        var modules = AnnotationParamsTest.class.getResource("/xdk-modules");
+        assertNotNull(modules, "the build puts the compiled XDK modules in the test resources");
+
+        Path source = work.resolve("Defaults.x");
+        Path out    = work.resolve(hash ? "hashed" : "plain");
+        Files.writeString(source, SOURCE);
+
+        var options = CompilerOptions.builder()
+                .addModulePath(new File(modules.toURI()))
+                .setOutputLocation(out)
+                .addInputFile(source.toFile())
+                .build();
+        var compiler = new HashingCompiler(options, hash);
+        assertEquals(0, compiler.run());
+        if (hash) {
+            assertEquals(6, compiler.cache.size(), () -> "hashed " + compiler.cache);
+        }
+        return Files.readAllBytes(out.resolve("Defaults.xtc"));
+    }
+
+    private static List<Annotation> annotations(Component component) {
+        return component.getContributionsAsList().stream()
+                .filter(contrib -> contrib.getComposition() == Composition.Annotation)
+                .map(Contribution::getAnnotation)
+                .toList();
+    }
+
+    /**
+     * A compiler that, once it has resolved the names, puts every annotation of the module that it
+     * compiles into a set, which hashes them before the compiler validates them, as a tool's cache
+     * would.
+     */
+    private static final class HashingCompiler
+            extends Compiler {
+        final boolean         hash;
+        final Set<Annotation> cache = new HashSet<>();
+
+        HashingCompiler(CompilerOptions options, boolean hash) {
+            super(options, new Console() {}, null);
+            this.hash = hash;
+        }
+
+        @Override
+        protected void injectNativeTurtle(ModuleRepository repoLib) {
+            // the compiler injects the turtle after it resolves the names and before it validates
+            super.injectNativeTurtle(repoLib);
+            if (hash) {
+                cacheAnnotations(extractBuildRepo(repoLib).loadModule("Defaults"));
+            }
+        }
+
+        private void cacheAnnotations(Component component) {
+            cache.addAll(annotations(component));
+            if (component instanceof MethodStructure method) {
+                cache.addAll(List.of(method.getAnnotations()));
+                Arrays.stream(method.getParamArray())
+                        .forEach(param -> cache.addAll(List.of(param.getAnnotations())));
+            }
+            component.children().forEach(this::cacheAnnotations);
+        }
+    }
+}

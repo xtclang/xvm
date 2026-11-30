@@ -328,7 +328,14 @@ public class AnnotationExpression
                 }
             }
 
-            m_anno = anno.resolveParams(aconstArgs);
+            Annotation annoResolved = anno.resolveParams(aconstArgs);
+            if (annoResolved != anno) {
+                // something hashed the annotation before its parameters were resolved, so it
+                // could not take them in place; put the resolved annotation wherever the
+                // structures hold this one
+                comp.replaceAnnotation(anno, annoResolved);
+            }
+            m_anno = annoResolved;
         }
     }
 
