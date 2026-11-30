@@ -3683,10 +3683,11 @@ with one pass for the XDK; in-process compiles for the XDK's own build in the me
 - [ ] [#831](https://github.com/xtclang/xvm/issues/831) and [#832](https://github.com/xtclang/xvm/issues/832), found
   by the Gradle prototype of the in-daemon compile: a `DIRECT` loader outlives its build, and two overlapping
   `DIRECT` test runs in one build crash. #833 fixes both; open.
-- [ ] [#835](https://github.com/xtclang/xvm/issues/835), found by the server's memory work: `Parameter.getEndPosition`
+- [x] [#835](https://github.com/xtclang/xvm/issues/835), found by the server's memory work: `Parameter.getEndPosition`
   throws for a parameter with a name and no type, which every type parameter without `extends` is. On errs, every
   selection inside such a class failed with an internal error until the outline took the parameter's extent from its
-  name (`TODO: xvm#835`). #836 fixes it; open. The workaround goes once errs has the fix.
+  name (`TODO: xvm#835`). Fixed by #836, merged 2026-11-30; errs has it since its rebase onto master that day, and the
+  workaround is gone.
 
 ## 8. The user guide's known limitations
 
