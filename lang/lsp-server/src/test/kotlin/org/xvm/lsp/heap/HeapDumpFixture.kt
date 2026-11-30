@@ -45,7 +45,12 @@ object HeapDumpFixture {
 
     @JvmStatic
     fun main(args: Array<String>) {
-        HeapDumps().dump(roots(), emptyList(), Path.of(args.single()))
+        val dump = Path.of(args.single())
+        // kept, as a request that keeps its dump does: the cleanup at the JVM's exit deletes the dumps it still owns
+        HeapDumps().run {
+            dump(roots(), emptyList(), dump)
+            release(dump, keep = true)
+        }
     }
 
     /** The cache's roots, built where no frame of the dumping thread holds what they name but through them. */

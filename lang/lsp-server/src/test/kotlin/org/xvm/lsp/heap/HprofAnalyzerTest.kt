@@ -1,10 +1,12 @@
 package org.xvm.lsp.heap
 
 import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.xvm.lsp.Slow
 import org.xvm.lsp.server.HeapDumps
+import org.xvm.testing.awaited
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.TimeUnit
@@ -56,7 +58,37 @@ class HprofAnalyzerTest {
         assertThat(Files.readString(report)).startsWith("Heap report: an analysis of the language server's heap dump")
 
         assertThat(analyze(HeapDumps.analyzerCommand(dump, report).dropLast(1))).isEqualTo(2)
-        assertThat(analyze(HeapDumps.analyzerCommand(directory.resolve("missing.hprof"), report))).isEqualTo(1)
+        val missing = directory.resolve("missing.hprof").toString()
+        assertThat(analyze(HeapDumps.analyzerCommand(dump, report).map { if (it == dump.toString()) missing else it })).isEqualTo(1)
+    }
+
+    @Test
+    fun `as the server starts it, it ends when its input does, as when the server is gone`() {
+        // a pipe that no one writes, whose opening blocks the analysis as a large dump's parse would keep it busy
+        val dump = directory.resolve("blocked.hprof")
+        assumeTrue(runCatching { ProcessBuilder("mkfifo", dump.toString()).start().waitFor() == 0 }.getOrDefault(false))
+        val analysis =
+            ProcessBuilder(
+                ProcessHandle
+                    .current()
+                    .info()
+                    .command()
+                    .orElseThrow(),
+                "-cp",
+                System.getProperty("java.class.path"),
+                HprofAnalyzer::class.java.name,
+                HprofAnalyzer.UNTIL_INPUT_ENDS,
+                dump.toString(),
+                directory.resolve("report.txt").toString(),
+            ).redirectErrorStream(true)
+                .start()
+        try {
+            analysis.outputStream.close()
+            assertThat(analysis.awaited()).describedAs("the analysis ended").isTrue()
+            assertThat(analysis.exitValue()).isEqualTo(HprofAnalyzer.ORPHANED)
+        } finally {
+            analysis.destroyForcibly()
+        }
     }
 
     /** The fixture's dump, which a JVM of its own takes. */

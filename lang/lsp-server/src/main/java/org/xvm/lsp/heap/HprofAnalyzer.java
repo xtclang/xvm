@@ -29,6 +29,12 @@ import java.util.stream.Collectors;
  * command line, and 1 when the dump could not be read or analyzed, with why on its standard error.
  */
 public final class HprofAnalyzer {
+    /** The option with which the analysis ends when its input does, as the server starts it. */
+    public static final String UNTIL_INPUT_ENDS = "--until-input-ends";
+
+    /** The exit code of an analysis that ended as its input did. */
+    static final int ORPHANED = 3;
+
     /** The class of the server's roots in a dump: its single reachable instance names them. */
     static final String ROOTS = "org.xvm.lsp.heap.HeapDumpRoots";
 
@@ -76,26 +82,46 @@ public final class HprofAnalyzer {
     }
 
     /**
-     * Writes the report of the dump {@code args[0]} to the file {@code args[1]}.
+     * Writes the report of the dump to the report's file: {@code [--until-input-ends] <dump.hprof> <report.txt>}. With
+     * {@value #UNTIL_INPUT_ENDS}, as the server starts it, it also ends, with exit code 3, when its standard input ends,
+     * as when the server that started it is gone.
      *
-     * @param args  the dump, and the report's file
+     * @param args  the option, the dump, and the report's file
      */
     public static void main(String[] args) {
-        if (args.length != 2) {
-            System.err.println("usage: HprofAnalyzer <dump.hprof> <report.txt>");
+        var files = new ArrayList<>(List.of(args));
+        boolean watch = files.remove(UNTIL_INPUT_ENDS);
+        if (files.size() != 2) {
+            System.err.println("usage: HprofAnalyzer [" + UNTIL_INPUT_ENDS + "] <dump.hprof> <report.txt>");
             System.exit(2);
         }
+        if (watch) {
+            Thread.ofPlatform().daemon().name("input").start(HprofAnalyzer::untilInputEnds);
+        }
         long start = System.nanoTime();
-        try (var heap = read(Path.of(args[0]))) {
+        try (var heap = read(Path.of(files.get(0)))) {
             System.err.printf("read %,d objects, %,d reachable, in %.1f s%n", heap.n, heap.reach - 1,
                     (System.nanoTime() - start) / 1e9);
-            Files.writeString(Path.of(args[1]), new HprofAnalyzer(heap).report());
+            Files.writeString(Path.of(files.get(1)), new HprofAnalyzer(heap).report());
             System.err.printf("analyzed in %.1f s%n", (System.nanoTime() - start) / 1e9);
         } catch (IOException | RuntimeException e) {
-            System.err.println("cannot analyze " + args[0] + ": " + e);
+            System.err.println("cannot analyze " + files.get(0) + ": " + e);
             e.printStackTrace();
             System.exit(1);
         }
+    }
+
+    /** Reads the standard input to its end, which no one writes, then ends the JVM: its parent is gone. */
+    private static void untilInputEnds() {
+        try {
+            while (System.in.read() >= 0) {
+                // nothing is sent; the end is what counts
+            }
+        } catch (IOException e) {
+            // an input that fails is gone as well
+        }
+        System.err.println("the input ended, as the server that started the analysis is gone: ending it");
+        System.exit(ORPHANED);
     }
 
     /**
