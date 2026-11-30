@@ -5,6 +5,9 @@ import com.intellij.notification.NotificationType
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.fileEditor.FileEditorManager
+import com.intellij.openapi.progress.ProgressIndicator
+import com.intellij.openapi.progress.Task
+import com.intellij.openapi.progress.util.ProgressIndicatorUtils
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.redhat.devtools.lsp4ij.LanguageServiceAccessor
@@ -36,8 +39,17 @@ open class HeapReportAction : XtcProjectAction() {
             )
             return
         }
-        wrapper.initializedServer
-            .thenCompose { (it as XtcServerProtocol).heapReport(HeapReportParams(dump = dump)) }
+        val report = wrapper.initializedServer.thenCompose { (it as XtcServerProtocol).heapReport(HeapReportParams(dump = dump)) }
+        if (dump) {
+            // a dump takes a full collection, the dump and its parse, which can take minutes: the IDE shows that it runs
+            object : Task.Backgroundable(project, DUMP_PROGRESS, false) {
+                override fun run(indicator: ProgressIndicator) {
+                    indicator.isIndeterminate = true
+                    ProgressIndicatorUtils.awaitWithCheckCanceled(report.handle { _, _ -> null })
+                }
+            }.queue()
+        }
+        report
             // the file system's refresh is slow I/O, which the EDT must not do
             .thenApplyAsync {
                 LocalFileSystem.getInstance().refreshAndFindFileByNioFile(Path.of(it.path)) to
@@ -50,7 +62,9 @@ open class HeapReportAction : XtcProjectAction() {
                         FileEditorManager.getInstance(project).openFile(file, true)
                         notify(project, NotificationType.INFORMATION, opened.second)
                     } else {
-                        notify(project, NotificationType.ERROR, "No heap report: ${failure?.message ?: "its file is missing"}.")
+                        // the server's reason, which a refused request carries in the exception that the future's wraps
+                        val reason = failure?.let { it.cause ?: it }?.message ?: "its file is missing"
+                        notify(project, NotificationType.ERROR, "No heap report: $reason")
                     }
                 }
             }
@@ -70,3 +84,6 @@ open class HeapReportAction : XtcProjectAction() {
 class HeapDumpReportAction : HeapReportAction() {
     override val dump: Boolean = true
 }
+
+/** What the progress of a heap dump says. */
+internal const val DUMP_PROGRESS = "Ecstasy server heap dump: a full collection, the dump, and its parse in a JVM of its own"

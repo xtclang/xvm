@@ -19,6 +19,7 @@ import { watchNoticedFolders } from './embedded-execution';
 import { XtcTaskProvider } from './task-provider';
 import { registerDebugOption, registerValueFormat, XtcDebugAdapterDescriptorFactory, XtcDebugConfigurationProvider } from './debug-adapter';
 import { registerCommands } from './commands';
+import { editorUi, heapReport } from './heap-report';
 import { registerCompilerPaths } from './compiler-paths';
 import { readServiceSettings } from './editor-settings';
 import { compilerSettingsLocation } from './rename-proposal';
@@ -150,21 +151,6 @@ export function activate(context: vscode.ExtensionContext): void {
         if (controlClosed) await endpoint.close();
     }).catch(error => outputChannel.error(`CLI control unavailable: ${error}`));
 
-    // what the server's caches hold, by folder, module and cache, which the server writes to its log directory; with a
-    // dump, also the analysis of its heap's dump, which takes a full collection, the dump and its parse
-    const heapReport = async (dump: boolean, keepDump = false) => {
-        const connection = getClient();
-        if (!connection?.isRunning()) {
-            void vscode.window.showInformationMessage('The Ecstasy language server is not running; opening an Ecstasy file starts it.');
-            return undefined;
-        }
-        const report = await connection.sendRequest<{ path: string; summary: string; dump?: string; dumpPath?: string }>(
-            'xtc/heapReport', { dump, keepDump });
-        outputChannel.info(`Ecstasy server heap report: ${report.summary} (${report.path})${report.dump ? ` ${report.dump}` : ''}`);
-        await vscode.window.showTextDocument(vscode.Uri.file(report.path), { preview: false });
-        return report;
-    };
-
     // Register LSP-related commands
     const effectiveOutput = vscode.window.createOutputChannel('Ecstasy Effective Configuration');
     // Owned by this UI command on the extension event loop, never by compiler callbacks.
@@ -202,8 +188,9 @@ export function activate(context: vscode.ExtensionContext): void {
             await vscode.workspace.fs.writeFile(destination, archive);
             outputChannel.info(`Exported Ecstasy server logs to ${destination.fsPath}`);
         }),
-        vscode.commands.registerCommand('xtc.heapReport', () => heapReport(false)),
-        vscode.commands.registerCommand('xtc.heapDumpReport', (options?: { keepDump?: boolean }) => heapReport(true, options?.keepDump === true)),
+        vscode.commands.registerCommand('xtc.heapReport', () => heapReport(getClient(), editorUi(outputChannel), false)),
+        vscode.commands.registerCommand('xtc.heapDumpReport', (options?: { keepDump?: boolean }) =>
+            heapReport(getClient(), editorUi(outputChannel), true, options?.keepDump === true)),
         vscode.commands.registerCommand('xtc.restartServer', async () => {
             if (serverExists) {
                 await restartLanguageClient(context, serverJar, outputChannel);
