@@ -49,7 +49,16 @@ class DirectRuntimeCleanupTest {
     }
 
     private static DirectRuntimeBuildService.RuntimeEntry entry(final TrackingLoader loader) {
-        return new DirectRuntimeBuildService.RuntimeEntry(loader, null, null, null, null, new ReentrantLock());
+        try {
+            final var release = DirectRuntimeCleanupTest.class.getDeclaredMethod("releaseNothing");
+            return new DirectRuntimeBuildService.RuntimeEntry(loader, null, null, null, release, null,
+                new ReentrantLock());
+        } catch (final NoSuchMethodException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    static void releaseNothing() {
     }
 
     private static final class TrackingLoader extends URLClassLoader {

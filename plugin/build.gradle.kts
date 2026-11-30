@@ -67,10 +67,39 @@ repositories {
     gradlePluginPortal()
 }
 
+/**
+ * The javatools jar, consumed as the XDK's build consumes it for DIRECT tasks (xdkJavaTools), and the compiled XDK
+ * modules that a runtime boots with, for DirectRuntimeThreadsTest, which compiles and runs a module in an isolated
+ * class loader as a DIRECT task does. Both go into the test resources as files, so javatools stays off the tests' own
+ * class path.
+ */
+val testDirectJavatools = configurations.register("testDirectJavatools") {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+    attributes {
+        attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category.LIBRARY))
+        attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named("javatools-jar"))
+    }
+}
+
+val testXtcModules = configurations.register("testXtcModules") {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+    attributes {
+        attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category.LIBRARY))
+        attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named("xtc"))
+    }
+}
+
 dependencies {
     // Compile-time only - javatools types available for compilation but loaded via custom classloader at runtime
     compileOnly(libs.javatools)
     testImplementation(libs.junit.jupiter)
+    testDirectJavatools(libs.javatools)
+    // the runtime's system modules, and web, which brings crypto and net, the other modules that a runtime boots with
+    testXtcModules(libs.xdk.ecstasy)
+    testXtcModules(libs.xdk.web)
+    testXtcModules(libs.javatools.bridge)
 }
 
 // Configure project-specific publishing metadata
@@ -147,6 +176,12 @@ tasks.withType<Javadoc>().configureEach {
 
 tasks.named<ProcessResources>("processTestResources") {
     from(layout.projectDirectory.file("../lang/gradle/compiler-model.init.gradle"))
+    from(testDirectJavatools) {
+        into("direct-runtime/javatools")
+    }
+    from(testXtcModules) {
+        into("direct-runtime/modules")
+    }
 }
 
 tasks.withType<JavaCompile>().configureEach {

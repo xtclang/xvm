@@ -37,8 +37,11 @@ public class Runtime {
         };
 
         // TODO: replace with a fair scheduling based ExecutorService
+        // a service's wake-up or alarm can fall due on the JVM-wide timer after shutdownXVM(); its
+        // work is dropped, because a rejection would end the timer's thread for every later runtime
         f_executorXVM = new ThreadPoolExecutor(parallelism, parallelism, 0, TimeUnit.SECONDS,
-                new ConcurrentLinkedBlockingQueue<>(), factoryXVM);
+                new ConcurrentLinkedBlockingQueue<>(), factoryXVM,
+                new ThreadPoolExecutor.DiscardPolicy());
 
         ThreadFactory factoryIO = Thread.ofVirtual()
                 .name("IOWorker@", 0)
