@@ -203,7 +203,7 @@ The wrapper also records the worst severity, for the group's stop decision.
 | `--strict`, `--nowarn` | Warnings abort at the end of the stage; the console does not print them. | `Warnings.AS_ERRORS` and `SUPPRESS`, per module, as above. |
 | Up-to-date checks | Skips targets whose binary is newer than their sources. | Always compiles, unless the host plans `reuse` or `SKIP`. |
 | Output names | The source file's name. `--qualify` does nothing on master (#824, fixed by #827). | `write(dir, Naming)`: the source file's name, or with `Naming.QUALIFIED` `<module name>.xtc`. |
-| `-ea` | Changes the output: runner.xtc differs by 6 bytes (#825). | The same compiler, so the same. |
+| `-ea` | Changes the output: runner.xtc loses 3 annotations' default arguments (#825). #828 and #834, both open, fix it. | The same compiler, so the same until one of them lands. The Gradle prototype's loader runs with assertions on, so its output is the fork's either way (section 12.6). |
 
 ### 3.3 Sources on demand, and lazy loading
 
@@ -601,6 +601,8 @@ An earlier measurement, at the first version, gave the same picture.
 
 - **Byte identity.** Gradle's own XDK output against the call's, file by file: 24 of 24 identical with `-ea`, in
   every run above that completed. Without `-ea`, runner.xtc differs by 6 bytes with the same structure (#825).
+  With #828 (open), which keeps asserts from changing state, or #834 (open), which makes the compiler's result
+  independent of early hashing, the XDK compiles to the same bytes with and without `-ea`, 24 of 24.
 - **Tests.**
   - The embedding API's classes, with ServiceShutdownTest and SharedCompilerStateTest:
     191 tests at the head, 0 failures, 0 skipped; the whole javatools suite, 706 tests, 0 failures, 42 skipped by
@@ -804,9 +806,9 @@ connector down, because its process ends. That is listed in section 13.
    sources it captured.
 6. **Memory is the host's own.** The call holds about one group's compile state, plus the modules it compiled.
    What a host keeps from `Done` is the host's.
-7. **The output is the command line's.** It is byte for byte the same, with the same `-ea` dependence (#825).
-   Builds that compare bytes, or share a build cache between JVMs with and without `-ea`, see different modules
-   from the same sources.
+7. **The output is the command line's.** It is byte for byte the same, with the same `-ea` dependence (#825)
+   until #828 or #834 lands on master. Until then, builds that compare bytes, or share a build cache between JVMs
+   with and without `-ea`, see different modules from the same sources.
 8. **The language server's behavior changes only on misconfigured graphs** (section 3.7). An undeclared import
    fails as in Gradle, with an error that says the dependency is missing (section 3.5). A reused module's sources are parsed for its imports.
 9. **Callbacks come in dependency order, one at a time** (`3ddee5ee19`). `plan` for a module comes after `finished`
@@ -993,8 +995,9 @@ default until it is measured.
    - It would be the only real special case, and only the XDK's build file would carry it.
 4. **Make it the default only on evidence,** because the risks are real:
    - **`-ea` changes the output (#825).** Gradle's forked compiles run with assertions on, and a daemon usually
-     runs without them. In-daemon compiles could then differ by bytes, as runner.xtc does by 6. This alone blocks
-     a default change until #825 is fixed.
+     runs without them, so in-daemon compiles could differ by bytes, as runner.xtc does by 6. #828 and #834, both
+     open, fix the cause. The prototype also switches assertions on in its compile-only loader, which gives the
+     fork's bytes either way (section 12.6).
    - **Memory in the daemon.** The ecstasy group peaks at about 300 MB live (section 7). A parallel build that
      compiles several large modules at once needs that per compile in the daemon's one heap. A forked compile has
      a heap of its own.
@@ -1006,7 +1009,8 @@ default until it is measured.
 **So, for existing Gradle builds:**
 - nothing changes now;
 - the first change would be an opt-in in-daemon compile on the call, with build files unchanged;
-- a change of the default waits for #825 and for the daemon's memory figures.
+- a change of the default waits for #828 or #834 on master, and for the daemon's memory figures, of which
+  section 12.6 has the first.
 
 ### 12.4 What a Gradle compile on the call needs
 
@@ -1072,6 +1076,60 @@ Gradle) or the whole XDK in one task (the bigger speed-up, section 6.2). The sec
 which Gradle's model of per-project outputs resists. It could be a dedicated XDK task that writes each library's
 output directory, declared as its outputs. Either way, the API above serves it.
 
+### 12.6 The prototype: in-daemon compiles on the call, measured
+
+The prototype is the branch `lagergren/gradle-embedded-compile`: two local commits on this branch's head,
+`59a0dade5c`, not pushed. It builds step 1 of section 12.3.
+
+**What it is.**
+- **`ExecutionMode.EMBEDDED`,** opt-in per task (`--mode=EMBEDDED`) or per build
+  (`-PxtcDefaultExecutionMode=EMBEDDED`). `ATTACHED` stays the default, and `DIRECT` is unchanged. Run and test
+  tasks under `EMBEDDED` run as `ATTACHED`, through the Runner.
+- **One `ModuleSet` per compile task:** its top-level `.x` files, plus `mack.x`, on the `EmbeddingSupport` instance
+  for the task's module path. The instance lives in a second, compile-only `PluginRuntimeClassLoader`, with
+  assertions on. `Planner.finished` writes each `ModuleFile` as its group ends, and the task fails naming each
+  module that did not compile, with its reason.
+- **No interpreter.** After every compile, the service checks that no runtime was claimed and no instance has a
+  connector. An `EMBEDDED` compile and a `DIRECT` run share no loader, no class and no repository.
+- **The configuration cache** is stored and reused in real runs, with `configuration-cache.problems=fail`.
+- **A scope property, for measurement only** (`-PxtcEmbeddedDaemonScope`):
+  - build-scoped, the default: the loader and its instances close with the build;
+  - `loader`: the compile-only loader lives on across builds, and its instances close at each build's end;
+  - `true`: the instances live on too.
+
+**Measurements.** Wall time of rerunning the compile tasks: the XDK's 22, platform's 11. The daemons were the
+prototype's own, with `-Xmx2g`, at loads of about 5 to 25, so the figures are indicative.
+
+| Mode | XDK warm | XDK cold | Live heap after the build | XDK peak | Platform warm | Platform cold | Same bytes as `ATTACHED`: XDK, platform |
+|---|---|---|---|---|---|---|---|
+| `ATTACHED` | 37.5, 39.3 s | 47.1, 45.4 s | 136 MB | 438 MB | 17.8, 16.8 s | 16.6, 27.8 s | reference |
+| `DIRECT` | 20.1, 19.9 s | 28.2, 27.8 s | 135 MB | 922 MB | 16.3, 18.6 s | 22.9, 37.2 s | 23/24, 9/11 (#825) |
+| `EMBEDDED`, build-scoped | 27.7, 28.3 s | 35.3, 34.9 s | 108 MB | 1,100 MB | 14.1, 14.4 s | 19.8, 25.2 s | 24/24, 11/11 |
+| `EMBEDDED`, `loader` (2nd and later builds) | 24.4, 22.9 s | n/a | 126 MB | about 1,200 MB | 10.2, 10.5 s | n/a | 24/24, 11/11 |
+| One pass, no Gradle (the harness) | 12.9 to 15.7 s; 16.6 to 19.8 s fresh | | | 0.9 to 1.1 GB | n/a | | 24/24 |
+
+**What it found.**
+1. **Per-task in-daemon compiling captures most of the gain over forking:** the XDK 38 → 28 s warm and 46 → 35 s
+   cold, platform 17 → 14 s. One pass would add perhaps 5 to 8 s, on the XDK only. So a one-pass XDK task
+   (section 12.3, step 3) does not look worth crossing Gradle's project boundaries now.
+2. **`DIRECT` beats `EMBEDDED` on the XDK by 5 to 8 s,** though its compiles run one at a time. `DIRECT`
+   deserializes each library once per build. Every `EMBEDDED` task reloads ecstasy and its other dependencies,
+   because its module path is unique: it holds the task's own output directory. It is not the assertions:
+   `EMBEDDED` without them was no faster. On platform, with fewer and smaller modules, the order flips.
+3. **Keeping instances across builds thrashes a 2 GiB daemon.** With `true`, 22 instances keep their own copies of
+   ecstasy, 473 MB live after one XDK build, and the second build stopped the daemon. Keeping only the loader costs
+   no measurable heap, and gains 3 to 5 s on the XDK and about 4 s on platform, whose short compiles are dominated
+   by JIT warm-up.
+4. **The XDK does not compile `EMBEDDED` in a 512 MiB daemon,** Gradle's default: xenia and `_native` run out of
+   heap, and the task fails naming them. 1 GiB is enough. Platform compiles in 512 MiB.
+5. **Assertions on in the compile-only loader give the fork's bytes.** With them off, `runner.xtc` comes out as
+   `DIRECT`'s.
+6. **Two bugs in `DIRECT`, on master and unrelated to the call:** two overlapping `DIRECT` test runs in one build
+   crash (#832), and a `DIRECT` loader outlives its build (#831). #833 fixes both.
+
+**Step 2, being built:** one `EmbeddingSupport` instance per core repository, shared by the build's tasks, with
+each task's own dependencies as `ModuleSet.input`. It targets finding 2, and is measured against the table above.
+
 ## 13. What remains to be designed and planned
 
 **API decisions, 2026-11-30.** All three rounds were decided together with the user, and all are built. Section 11
@@ -1096,7 +1154,7 @@ gives the reasons.
 | 3, built `0aa8338631` | `ModuleCompiler` | removed before 0.5.0 | deprecate in 0.5.0 (the suggestion); keep it |
 
 The tables above are the API decisions. The lists below are the work, in two parts: what the branch's own
-work still lacks, and what the Gradle port needs, of which nothing exists yet.
+work still lacks, and what the Gradle port needs, of which a prototype exists (section 12.6).
 
 ### 13.1 For what exists: the API, the call and the server's port
 
@@ -1129,8 +1187,9 @@ work still lacks, and what the Gradle port needs, of which nothing exists yet.
 - **Two low findings remain:**
   - the server's `support` refuses the bundle when the default was configured elsewhere;
   - the server's 198 test uses of `instance()` are not migrated.
-- **Unmeasured:** the server's own peak heap for a multi-module embedded build. The probe's `MemoryUi`, run in the
-  container, measures it.
+- **Being measured on errs:** the server's own peak heap for a multi-module embedded build, with the server's heap
+  report (`xtc/heapReport`), for workspaces of 2, 10 and 30 modules. Its first finding: each module's analysis
+  holds its own copy of ecstasy, about 10.5 MB.
 - **The harness** keeps a 6.3 MB copy of Gradle's ecstasy for its whole run. That is a test-only fix.
 - **The in-repository uses of `instance()` and `configure`,** about 143, mostly server tests, migrate to explicit
   instances (round 3).
@@ -1151,14 +1210,21 @@ work still lacks, and what the Gradle port needs, of which nothing exists yet.
   - make the versioned import copy;
   - freeze the shared sources with `ensureReadOnly`;
   - add a parallel-against-serial stress test.
-- **Compiler bugs found on the way:** #824 (`--qualify` does nothing) and #825 (`-ea` changes the output).
+- **Bugs found on the way:**
+  - #824, `--qualify` does nothing: fixed by #827, merged.
+  - #825, `-ea` changes the output: #828 fixes the asserts that changed state, and #834 makes the result
+    independent of early hashing. Both are open.
+  - #829, the plugin's `versionedOutputName` does nothing: filed.
+  - #831 and #832, found by the Gradle prototype: a `DIRECT` loader outlives its build, and two overlapping
+    `DIRECT` test runs crash. #833 fixes both, and is open.
 
-### 13.2 For Gradle and the build daemon: nothing exists yet
+### 13.2 For Gradle and the build daemon: a prototype exists
 
 Section 12.3 gives the steps: an opt-in in-daemon compile, measurements, a one-pass XDK task only if they ask for
-it, and a default change only on evidence. Here is what each needs.
+it, and a default change only on evidence. Here is what each needs. The prototype of section 12.6 built the
+first step, and each item says what it settled.
 
-- **The output API of section 12.5.** This is the prerequisite.
+- **The output API of section 12.5.** This is the prerequisite. It is built, and the prototype uses it.
 - **The build service.** `DirectRuntimeBuildService` keeps one isolated class loader per javatools runtime and
   calls into it reflectively. It needs to hold an `EmbeddingSupport` instance per module path inside that loader,
   and close the instances with the build.
@@ -1174,19 +1240,23 @@ it, and a default change only on evidence. Here is what each needs.
   is deliberately build-scoped, so that nothing leaks into later builds, and it makes a new class loader each
   build. The JVM's compiled code belongs to the classes of one loader, so each build warms the compiler up again:
   only the tasks within one build share the warmth. A runtime kept across builds would capture the warm-JVM gain,
-  but needs a policy for leaks and for changed javatools.
-- **`-ea` (#825).** In-daemon output can differ from forked output. A cheap fix may be to switch assertions on in
-  the isolated loader itself, with `ClassLoader.setDefaultAssertionStatus(true)` before its classes load, whatever
-  the daemon's flags. This is untested.
+  but needs a policy for leaks and for changed javatools. **Measured:** keeping instances thrashes a 2 GiB
+  daemon; keeping only the loader gains 3 to 5 s on the XDK and about 4 s on platform, at no measurable heap cost.
+- **`-ea` (#825).** In-daemon output can differ from forked output. The prototype switches assertions on in the
+  isolated loader itself, with `ClassLoader.setDefaultAssertionStatus(true)` before its classes load, whatever the
+  daemon's flags: its output is the fork's, the XDK 24 of 24 and platform 11 of 11. #828 and #834 fix the cause.
 - **The Java version.** `ATTACHED` runs the configured toolchain, and `DIRECT` runs on the daemon's JVM. The
   in-daemon mode needs a check that the daemon's Java is one the compiler supports, or a fallback to forking.
 - **Memory and parallelism:**
   - a cap on concurrent in-daemon compiles, for example the build service's `maxParallelUsages`;
   - a measurement of the daemon's heap during a parallel XDK build, given about 300 MB live at the ecstasy peak;
   - a check that compile-only instances never claim the runtime.
+
+  **Measured:** the XDK needs a 1 GiB daemon; platform compiles in Gradle's default 512 MiB. The prototype checks
+  after every compile that no runtime was claimed.
 - **Runs and tests in `DIRECT`.** They go through the Runner today, unaffected by the branch. If they moved onto
   instances, the runtime claim would refuse a second concurrent run in one loader, and the service would have to
-  serialize them. Keeping them on the Runner is the simpler choice.
+  serialize them. Keeping them on the Runner is the simpler choice, and the prototype does that.
 - **Incremental builds.** These are optional at first: Gradle's up-to-date checks stay as they are. Later:
   - reuse per module from the previous `.xtc`, through `Plan.reuse(bytes)` and Gradle's incremental inputs;
   - the module API fingerprint produced at compile time, instead of the API transform reading the file back.
@@ -1197,6 +1267,8 @@ it, and a default change only on evidence. Here is what each needs.
   - checks against errs' change to compile results keyed by absolute path (section 12.2).
 - **Measurements.** Is the 2.5 to 3 times mostly a warm JVM, or one pass? The answer decides whether a one-pass
   XDK task is worth crossing Gradle's project boundaries. The same measurement is needed on platform.
+  **Answered by the prototype:** mostly the warm JVM. One pass would add perhaps 5 to 8 s on the XDK only, and
+  platform gains too (section 12.6).
 - **Publishing.** For platform to opt in, a plugin and javatools release that contain the call. The opt-in is the
   existing `xtcDefaultExecutionMode` property, without build-file changes, documented.
 
@@ -1204,9 +1276,11 @@ it, and a default change only on evidence. Here is what each needs.
 
 - **What exists:** the rebase onto errs, and editor tests and the full suites on the branch.
 - **Gradle:**
-  - a compile task on the output API, which exists now;
-  - build-scoped or daemon-scoped runtimes, which decides how much faster it gets;
-  - #825, or assertions switched on in the loader.
+  - the prototype's step 2: one core repository shared by the build's tasks, instead of reloading the libraries
+    per task;
+  - the daemon-scoped loader: a soak over many builds, and a bound per javatools fingerprint;
+  - the daemon's heap: the XDK needs 1 GiB, and a default change needs that requirement or a fallback to forking;
+  - #828 or #834 on master, for `DIRECT`'s output. The prototype's loader already runs with assertions on.
 
 ## 14. History of the branch
 
@@ -1222,6 +1296,8 @@ it, and a default change only on evidence. Here is what each needs.
 | parallel-compiler.md checked: one compile lock per repository object, reuse from bytes only, outcome modules documented | 3 | `efba6e61bc` |
 | Round 1 names: `SourceModule`, `Planner`, `AS_ERRORS` | 1 | `f0ad25cc71` |
 | Rounds 2 and 3: outcomes hold files, the ordering promise, final, `Plan.Reuse`, `ModuleCompiler` removed | 5 | `0aa8338631` |
+| This document: rounds 2 and 3 as built | 1 | `59a0dade5c` |
+| This document: the Gradle prototype's first measurements, and the bugs' status | 1 | the head |
 
 Each commit's message carries its validation. The per-commit tables, with the test that fails without each fix,
 are in the proof of concept's working report, which is kept outside the repository. Every fix has a test
