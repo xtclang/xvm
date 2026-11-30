@@ -187,6 +187,18 @@ export function activate(context: vscode.ExtensionContext): void {
             await vscode.workspace.fs.writeFile(destination, archive);
             outputChannel.info(`Exported Ecstasy server logs to ${destination.fsPath}`);
         }),
+        // what the server's caches hold, by folder, module and cache: the server writes the report to its log directory
+        vscode.commands.registerCommand('xtc.heapReport', async () => {
+            const connection = getClient();
+            if (!connection?.isRunning()) {
+                void vscode.window.showInformationMessage('The Ecstasy language server is not running; opening an Ecstasy file starts it.');
+                return undefined;
+            }
+            const report = await connection.sendRequest<{ path: string; summary: string }>('xtc/heapReport');
+            outputChannel.info(`Ecstasy server heap report: ${report.summary} (${report.path})`);
+            await vscode.window.showTextDocument(vscode.Uri.file(report.path), { preview: false });
+            return report;
+        }),
         vscode.commands.registerCommand('xtc.restartServer', async () => {
             if (serverExists) {
                 await restartLanguageClient(context, serverJar, outputChannel);

@@ -55,6 +55,11 @@
                 text="Export Ecstasy Server Logs" description="Save recent server logs, timing traces and status as a ZIP">
             <add-to-group group-id="ToolsMenu" anchor="last"/>
         </action>
+        <action id="xtc.heapReport" class="org.xtclang.idea.lsp.HeapReportAction"
+                text="Ecstasy Server Heap Report"
+                description="Count what the language server's caches hold, by folder, module and cache, and open the report">
+            <add-to-group group-id="ToolsMenu" anchor="last"/>
+        </action>
         <!-- The Run lens's LSP command: builds and runs the module the way the project builds and runs. -->
         <action id="xtc.runModule" class="org.xtclang.idea.run.XtcRunModuleAction"
                 text="Run Ecstasy Module" description="Build and run the Ecstasy module in this editor"

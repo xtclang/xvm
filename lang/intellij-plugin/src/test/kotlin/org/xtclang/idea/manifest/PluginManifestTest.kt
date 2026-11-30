@@ -1,6 +1,7 @@
 package org.xtclang.idea.manifest
 
 import com.google.gson.Gson
+import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.refactoring.move.MoveHandlerDelegate
 import org.assertj.core.api.Assertions.assertThat
 import org.eclipse.lsp4j.jsonrpc.services.JsonRequest
@@ -11,7 +12,9 @@ import org.junit.jupiter.params.provider.ValueSource
 import org.w3c.dom.Element
 import org.xtclang.idea.PluginPaths
 import org.xtclang.idea.lsp.EcstasyConfigurable
+import org.xtclang.idea.lsp.HeapReportAction
 import org.xvm.lsp.protocol.TestEvent
+import org.xvm.lsp.protocol.XtcServerProtocol
 import java.io.InputStream
 import java.net.URI
 import java.nio.file.Path
@@ -298,6 +301,27 @@ class PluginManifestTest {
                 }
             }
         assertThat(checked).contains("xtc.selectLanguageAdapter", "xtc.selectBuildMode", "xtc.restartLanguageServer", "xtc.toggleServerLog")
+    }
+
+    @Test
+    @DisplayName("registers the server's heap report in the Tools menu, as an action of the plugin's that sends xtc/heapReport")
+    fun heapReportAction() {
+        val elements = pluginXml.getElementsByTagName("action")
+        val action =
+            (0 until elements.length)
+                .map { elements.item(it) as Element }
+                .single { it.getAttribute("id") == "xtc.heapReport" }
+        val type = Class.forName(action.getAttribute("class"), false, javaClass.classLoader)
+        assertThat(type).isEqualTo(HeapReportAction::class.java)
+        assertThat(AnAction::class.java.isAssignableFrom(type)).isTrue()
+        val group = action.getElementsByTagName("add-to-group").item(0) as Element
+        assertThat(group.getAttribute("group-id")).isEqualTo("ToolsMenu")
+        assertThat(
+            XtcServerProtocol::class.java
+                .getMethod("heapReport")
+                .getAnnotation(JsonRequest::class.java)
+                .value,
+        ).isEqualTo("xtc/heapReport")
     }
 
     @Test

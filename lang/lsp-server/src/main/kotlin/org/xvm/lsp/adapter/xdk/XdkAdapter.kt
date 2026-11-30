@@ -48,6 +48,7 @@ import org.xvm.lsp.adapter.TypeHierarchyItem
 import org.xvm.lsp.adapter.WorkspaceEdit
 import org.xvm.lsp.adapter.composeCancellable
 import org.xvm.lsp.adapter.mapCancellable
+import org.xvm.lsp.heap.HeapRoot
 import org.xvm.lsp.model.CompilationResult
 import org.xvm.lsp.model.Diagnostic
 import org.xvm.lsp.model.Location
@@ -189,6 +190,79 @@ class XdkAdapter
         }
 
         internal fun compilerProgressDescription(): String? = queueTrace.progressDescription()
+
+        /**
+         * Runs [work] on the compiler's worker, one at a time with the compiles, so that nothing a compile changes changes
+         * while it runs, as a heap report's walk of what the adapter holds ([heapRoots]) needs.
+         */
+        internal fun <T> onCompilerWorker(
+            name: String,
+            work: () -> T,
+        ): CompletableFuture<T> = libraryQuery(name, "server", work)
+
+        /**
+         * What the adapter holds, as a heap report's roots, in the order in which it counts them: the bundled libraries and
+         * the host's binary ones; then by workspace folder, each module's analysis, compiles, build and index entries; then
+         * what the adapter keeps for the whole graph, and the open documents' text that the compiles read.
+         */
+        internal fun heapRoots(): List<HeapRoot> =
+            synchronized(lifecycle) {
+                val folders = discovery.get().folders
+                val graph = project.modules.values.groupBy { XdkLibraryReplacement.folderOf(it, folders) }
+                val loose =
+                    (completed.keys + requests.keys + kept.keys).toSortedSet() -
+                        project.modules.values
+                            .map { it.uri }
+                            .toSet()
+                val indexed = diagnosticCache.snapshot()
+                val navigated = navigationIndex.snapshot()
+
+                fun holder(scope: String) =
+                    XdkSources.file(scope)?.let { file ->
+                        folders.filter { file.toPath().startsWith(it.toPath()) }.maxByOrNull { it.path.length }
+                    }
+
+                fun module(
+                    folder: File?,
+                    name: String,
+                    scope: String,
+                ): List<HeapRoot> {
+                    val label = folder?.path ?: HeapRoot.NO_FOLDER
+                    return listOf(
+                        HeapRoot(label, name, "analysis", listOf(completed[scope])),
+                        HeapRoot(label, name, "compiles", listOf(requests[scope], kept[scope])),
+                        HeapRoot(label, name, "build", listOf(builds[name]?.takeIf { name in project.modules })),
+                        HeapRoot(label, name, "diagnostic index", listOf(indexed.builds[scope])),
+                        HeapRoot(label, name, "navigation index", listOf(navigated.builds[scope])),
+                    )
+                }
+                buildList {
+                    XdkLibraries.loadedModules().forEach { add(HeapRoot(HeapRoot.BUNDLED, it.name, "module", listOf(it))) }
+                    add(
+                        HeapRoot(
+                            HeapRoot.BUNDLED,
+                            "",
+                            "libraries and their sources",
+                            listOf(XdkLibraries::class.java, XdkLibrarySources::class.java, XdkAutoImports::class.java),
+                        ),
+                    )
+                    add(HeapRoot(HeapRoot.BUNDLED, "", "embedding support", listOf(EmbeddingSupport::class.java)))
+                    dependencies.modules.forEach { (name, artifact) ->
+                        add(HeapRoot(HeapRoot.BINARIES, name, "artifact", listOf(artifact)))
+                    }
+                    (folders + null).forEach { folder ->
+                        // in build order, so that a reference into a dependency's objects counts for the dependency
+                        graph[folder].orEmpty().forEach { addAll(module(folder, it.name, it.uri)) }
+                        loose.filter { holder(it) == folder }.forEach { addAll(module(folder, it.substringAfterLast('/'), it)) }
+                    }
+                    add(HeapRoot(HeapRoot.ADAPTER, "", "diagnostic index", listOf(indexed)))
+                    add(HeapRoot(HeapRoot.ADAPTER, "", "navigation index", listOf(navigated)))
+                    add(HeapRoot(HeapRoot.ADAPTER, "", "code actions", listOf(actionCache)))
+                    add(HeapRoot(HeapRoot.ADAPTER, "", "module graph", listOf(project, dependencies, discovery.get())))
+                    add(HeapRoot(HeapRoot.ADAPTER, "", "queries", listOf(cursors, renames, projectQueries, libraryQueries)))
+                    add(HeapRoot(HeapRoot.DOCUMENTS, "", "compiler overlays", listOf(overlays.toMap(), scopes.toMap())))
+                }.filter { root -> root.objects.any { it != null } }
+            }
 
         override val displayName: String = "XDK"
 

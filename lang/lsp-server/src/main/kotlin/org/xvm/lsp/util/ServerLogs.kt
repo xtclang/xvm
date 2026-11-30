@@ -364,7 +364,7 @@ internal object ServerLogs {
         Path.of(System.getProperty(ServerProperties.TRACE_DIRECTORY) ?: System.getenv("XTC_LSP_TRACE_DIR") ?: directory.toString())
     val retention = LogRetention.read()
     private val sessionName = Regex("server-([0-9]+)-([0-9]+)")
-    private val logName = Regex("(?:server(?:\\.[0-9.-]+)?\\.log|lsp-trace-[0-9.-]+\\.jsonl)")
+    private val logName = Regex("(?:server(?:\\.[0-9.-]+)?\\.log|lsp-trace-[0-9.-]+\\.jsonl|heap-report-[0-9-]+\\.txt)")
     private const val FILE_LIMIT = 512 * 1024
     private const val EXPORT_LIMIT = 4 * 1024 * 1024
 
