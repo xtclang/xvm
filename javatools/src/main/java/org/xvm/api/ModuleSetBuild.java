@@ -23,6 +23,14 @@ import org.xvm.asm.ModuleStructure;
  * What {@link EmbeddingSupport#compileModuleSet} made of a {@link ModuleSet}: the outcome of each of
  * its modules, in build order, and the modules that compiled, which it can write as the command
  * line does.
+ *
+ * <p>The outcomes' modules are the call's own, and nothing of the call uses them once it has
+ * returned. If a host later uses one of them while another compile runs, by compiling against it,
+ * through an input repository or by reading it, or by running it, the module is a source that both
+ * share, as compiles share the core repository's modules; {@link Outcome} says why that is unsafe.
+ * Such use must be serialized with the instance's compiles; or else the host reads a module of its
+ * own, for each use, from the bytes that {@link #write} writes. {@link #write} writes a reused
+ * module from the module itself, which renumbers its constants, so it is such a use too.
  */
 public final class ModuleSetBuild {
     private final List<Outcome>       outcomes;
@@ -79,6 +87,15 @@ public final class ModuleSetBuild {
     /**
      * The outcome of one module of the set.
      *
+     * <p>Its module is the call's own. If a host later uses it while another compile runs, by
+     * compiling against it, through an input repository or by reading it, or by running it, the
+     * module is a source that both share, as compiles share the core repository's modules: the
+     * copies that a compile makes of a module that it links against share a few objects with it
+     * that are not safe for concurrent use, and a run writes the module it is given, which
+     * renumbers its constants. Such use must be serialized with the compiles of the instance that
+     * made it; or else the host reads a module of its own, for each use, from the bytes that
+     * {@link ModuleSetBuild#write} writes.
+     *
      * @param member              the module as the set holds it
      * @param name                the module's name, as it compiled or as its source declares it
      *                            when it did not load; null if its source declares none
@@ -90,7 +107,9 @@ public final class ModuleSetBuild {
      * @param module              the module, read back from what it compiled to and stamped as the
      *                            options say, or when reused, read from the bytes that the host
      *                            gave and stamped with the options' version, if any; null when it
-     *                            has none
+     *                            has none. It is the call's own: a host that compiles against it
+     *                            or runs it later serializes that with the instance's compiles, or
+     *                            reads a module of its own from the bytes, as said above
      * @param group               the modules that compiled together with it, itself included, in
      *                            the set's order, each by its name, or by its source if it has none
      * @param failedDependencies  the modules of the set whose failure kept it from compiling, in name
