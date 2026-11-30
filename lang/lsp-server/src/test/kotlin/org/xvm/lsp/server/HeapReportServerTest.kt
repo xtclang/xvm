@@ -16,6 +16,7 @@ import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.adapter.xdk.XdkSourceModule
 import org.xvm.lsp.heap.HeapRoot
 import org.xvm.lsp.heap.HprofAnalyzer
+import org.xvm.lsp.protocol.BuildParams
 import org.xvm.lsp.protocol.HeapReportParams
 import org.xvm.lsp.util.ServerLogs
 import org.xvm.testing.awaitAsserted
@@ -145,6 +146,40 @@ class HeapReportServerTest {
             } finally {
                 written.forEach(Files::deleteIfExists)
                 keptToo.dumpPath?.let { Files.deleteIfExists(Path.of(it)) }
+            }
+        }
+    }
+
+    @Slow
+    @Test
+    fun `after an embedded build, no module's cache holds its compile, which the dump would show`() {
+        val library = file("Library", LIBRARY)
+        val consumer = file("Consumer", CONSUMER)
+        Session().use { session ->
+            session.server.replaceCompilerSourceModules(
+                listOf(
+                    XdkSourceModule("Library", library.toURI().toString()),
+                    XdkSourceModule("Consumer", consumer.toURI().toString(), setOf("Library")),
+                ),
+            )
+            val built = session.server.build(BuildParams()).awaited()
+            assertThat(built.succeeded).describedAs(built.toString()).isTrue()
+
+            val response = session.server.heapReport(HeapReportParams(dump = true, keepDump = true)).awaited()
+            try {
+                // the dump's analysis follows what the walk cannot, such as the map behind a JDK collection's view
+                val roots = HprofAnalyzer.roots(Path.of(response.dumpPath!!)).roots
+                val modules = roots.filter { it.folder == HeapRoot.NO_FOLDER }
+                assertThat(modules.filter { it.cache == "build" }.map { it.module }).containsExactly("Library", "Consumer")
+                // each module's build keeps its artifact, and neither its syntax trees nor its compile's constant pools,
+                // the copies of the libraries that it linked among them
+                assertThat(modules.filter { it.cache == "build" }).allSatisfy { assertThat(it.byteArrays).isPositive() }
+                assertThat(modules.sumOf { it.pools }).isZero()
+                assertThat(modules.sumOf { it.astNodes }).isZero()
+                assertThat(roots.first { it.module == "ecstasy.xtclang.org" }.pools).isPositive()
+            } finally {
+                Files.deleteIfExists(Path.of(response.path))
+                response.dumpPath?.let { Files.deleteIfExists(Path.of(it)) }
             }
         }
     }

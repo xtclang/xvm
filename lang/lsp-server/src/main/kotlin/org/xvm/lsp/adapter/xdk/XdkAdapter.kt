@@ -1802,7 +1802,11 @@ class XdkAdapter
             val dependencySources: Map<String, String>,
             val inputs: XdkDependencies,
             val artifact: XdkDependency? = null,
-            val documentUris: Set<String> = documents.keys,
+            /**
+             * A copy of the documents' URIs, never the map's key set: that view holds the map, and so the documents, in
+             * whatever keeps it, as the module build cache does ([CachedBuild]).
+             */
+            val documentUris: Set<String> = documents.keys.toSet(),
             val sourceInputs: XdkSources.Inputs? = null,
             val sourceTexts: Map<String, String> = emptyMap(),
             /** The module's callable entry methods, found on the compiler worker ([entryMethodsOf]). */
