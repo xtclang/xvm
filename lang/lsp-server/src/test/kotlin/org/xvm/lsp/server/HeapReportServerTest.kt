@@ -65,6 +65,10 @@ class HeapReportServerTest {
             assertThat(core.folder to core.module).isEqualTo(HeapRoot.BUNDLED to "ecstasy.xtclang.org")
             assertThat(core.constants).isPositive()
             assertThat(report.roots.map { it.folder }).endsWith(HeapRoot.REMAINDER)
+            // the compiler's singleton refers to the bundle's repository, which the bundle's root holds
+            val embedding = report.roots.single { it.cache == "embedding support" }
+            assertThat(embedding.objects).isPositive()
+            assertThat(embedding.shares.keys.map { report.roots[it].folder }).contains(HeapRoot.BUNDLED)
 
             val response = session.server.heapReport(null).awaited()
             val written = Path.of(response.path)

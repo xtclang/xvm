@@ -26,13 +26,13 @@ import java.util.concurrent.atomic.AtomicReference
  * array for its elements. The counts are exact.
  *
  * The walk reads the objects as they are, so the caller runs it where nothing changes them, as the server does on its
- * compiler's worker. Its table of the objects it reached takes about [BYTES_PER_OBJECT] bytes each, so it stops after
- * [limit] objects, which by default half the free heap bounds, and its report says so.
+ * compiler's worker. Its table of the objects it reached takes about [BYTES_PER_OBJECT] bytes each, so it stops once
+ * the table holds [limit] objects, which by default half the free heap bounds, and its report says so.
  */
 internal class HeapWalk(
     /** The objects that the walk does not enter, unless a root names one: the services that own the caches. */
     boundaries: Collection<Any>,
-    /** The most objects the walk reaches; see [budget]. */
+    /** The most objects that the walk's table holds, the services among them; see [budget]. */
     private val limit: Long = budget(),
 ) {
     /** Which root's tally holds each object reached so far, or [boundary] for an object the walk does not enter. */
@@ -44,6 +44,12 @@ internal class HeapWalk(
 
     /** JDK collections that changed while the walk read them, which counts them as far as it got. */
     private var changed = 0
+
+    /** Whether the walk's table reached its [limit], which ends the walk. */
+    private var stopped = false
+
+    /** How many objects the walk's table holds, which the [limit] bounds. */
+    internal val tracked: Int get() = owners.size
 
     init {
         boundaries.forEach { owners[it] = boundary }
@@ -59,14 +65,17 @@ internal class HeapWalk(
     ): HeapReport {
         check(reached == 0L) { "A heap walk walks once" }
         val tallies = roots.mapIndexed { index, root -> Tally(root, index) }
-        val stopped = tallies.any { !walk(it) }
+        tallies.forEach { if (!stopped) walk(it) }
         val lines =
             buildList {
                 add("Each object counts once, for the first root below that reaches it; a later root lists its references into it.")
                 add("Sizes are estimates (ShallowSizeOf: headers, fields and 8-byte alignment; JDK collections from their element counts).")
                 add("Counts are exact. JDK objects other than collections, strings and atomic references count their own fields only.")
                 add("Class objects and enum constants count for no root.")
-                if (stopped) add("STOPPED after ${HeapReport.count(reached)} objects: the free heap bounds the walk's own table.")
+                if (stopped) {
+                    add("STOPPED with ${HeapReport.count(owners.size.toLong())} objects in the walk's table, which the free heap bounds;")
+                    add("  the roots after the one it stopped in count nothing.")
+                }
                 if (changed > 0) add("$changed JDK collections changed while the walk read them; they count as far as it got.")
                 addAll(notes)
             }
@@ -78,8 +87,8 @@ internal class HeapWalk(
         return HeapReport("Heap report: a walk of the language server's caches", lines, tallies.map(Tally::result), top)
     }
 
-    /** Walks one root; false when it stopped at the [limit]. */
-    private fun walk(tally: Tally): Boolean {
+    /** Walks one root, until its table is full ([stopped]). */
+    private fun walk(tally: Tally) {
         val pending = ArrayDeque<Any>()
         tally.root.objects.filterNotNull().forEach { entry ->
             if (entry is Class<*>) {
@@ -90,8 +99,7 @@ internal class HeapWalk(
                 reach(entry, tally, pending)
             }
         }
-        while (pending.isNotEmpty()) {
-            if (reached >= limit) return false
+        while (pending.isNotEmpty() && !stopped) {
             val next = pending.removeLast()
             val size = size(next)
             reached++
@@ -102,7 +110,6 @@ internal class HeapWalk(
             }
             references(next) { reach(it, tally, pending) }
         }
-        return true
     }
 
     private fun reach(
@@ -111,6 +118,10 @@ internal class HeapWalk(
         pending: ArrayDeque<Any>,
     ) {
         if (target is Class<*> || target is Enum<*>) return
+        if (owners.size >= limit && target !in owners) {
+            stopped = true
+            return
+        }
         when (val owner = owners.putIfAbsent(target, tally)) {
             null -> pending.addLast(target)
             tally, boundary -> {}
@@ -204,7 +215,7 @@ internal class HeapWalk(
         if (entries == 0) {
             0
         } else {
-            ShallowSizeOf.arrayOf(Any::class.java, Integer.highestOneBit(entries * 4 / 3) * 2) + entries * NODE_BYTES
+            ShallowSizeOf.arrayOf(Any::class.java, Integer.highestOneBit((entries / MAX_LOAD).toInt()) * 2) + entries * NODE_BYTES
         }
 
     /** What one root holds so far. */
@@ -284,6 +295,9 @@ internal class HeapWalk(
         private const val MIN_OBJECTS = 100_000L
         private const val TOP_CLASSES = 15
         private const val LATIN1 = 0xFF
+
+        /** How full a hash table is at most before it grows, as the JDK's maps keep theirs by default. */
+        private const val MAX_LOAD = 0.75
 
         /** A hash map node's size with compressed references: its header, hash, key, value and next. */
         private const val NODE_BYTES = 32L

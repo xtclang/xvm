@@ -69,6 +69,22 @@ class HeapWalkTest {
     }
 
     @Test
+    fun `a walk whose table is full stops, says so, and holds no more than its limit`() {
+        val walk = HeapWalk(emptyList(), limit = LIMIT)
+        val report =
+            walk.walk(
+                listOf(
+                    HeapRoot("folder", "first", "cache", listOf(Holder(List(SIZE) { ByteArray(SIZE) }))),
+                    HeapRoot("folder", "second", "cache", listOf(Holder(null))),
+                ),
+            )
+
+        assertThat(walk.tracked).isLessThanOrEqualTo(LIMIT.toInt())
+        assertThat(report.notes).anyMatch { it.startsWith("STOPPED") }
+        assertThat(report.roots.map { it.objects }).containsExactly(LIMIT - 1, 0L)
+    }
+
+    @Test
     fun `an empty walk is an empty report that still renders`() {
         val report = HeapWalk(emptyList()).walk(emptyList())
 
@@ -92,5 +108,8 @@ class HeapWalkTest {
 
     private companion object {
         const val SIZE = 64
+
+        /** A table that holds the holder, its list and one array of the list's. */
+        const val LIMIT = 3L
     }
 }

@@ -246,19 +246,20 @@ class XtcTextDocumentService(
     private var resolveRevision = 0L
 
     /** The documents and what the service keeps of its answers about them, as a heap report's roots ([HeapRoot]). */
-    internal fun heapRoots(): List<HeapRoot> =
-        listOf(
-            HeapRoot(HeapRoot.DOCUMENTS, "", "open documents", listOf(openDocuments)),
-            HeapRoot(HeapRoot.DOCUMENTS, "", "diagnostic reports", listOf(diagnosticReports)),
-            HeapRoot(HeapRoot.DOCUMENTS, "", "semantic tokens", listOf(semanticTokenReports)),
-            HeapRoot(
-                HeapRoot.DOCUMENTS,
-                "",
-                "resolve handles",
-                listOf(completionReports, actionReports, lensReports, linkReports, hintReports, symbolReports),
-            ),
-            HeapRoot(HeapRoot.DOCUMENTS, "", "traced answers", listOf(tracedAnswers)),
-        )
+    internal val heapRoots: List<HeapRoot>
+        get() =
+            listOf(
+                HeapRoot(HeapRoot.DOCUMENTS, "", "open documents", listOf(openDocuments)),
+                HeapRoot(HeapRoot.DOCUMENTS, "", "diagnostic reports", listOf(diagnosticReports)),
+                HeapRoot(HeapRoot.DOCUMENTS, "", "semantic tokens", listOf(semanticTokenReports)),
+                HeapRoot(
+                    HeapRoot.DOCUMENTS,
+                    "",
+                    "resolve handles",
+                    listOf(completionReports, actionReports, lensReports, linkReports, hintReports, symbolReports),
+                ),
+                HeapRoot(HeapRoot.DOCUMENTS, "", "traced answers", listOf(tracedAnswers)),
+            )
 
     private fun clearResolveReports() {
         resolveRevision++

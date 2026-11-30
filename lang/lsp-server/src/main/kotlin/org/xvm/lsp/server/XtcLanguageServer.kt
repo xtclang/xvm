@@ -1561,7 +1561,7 @@ class XtcLanguageServer internal constructor(
 
     /** The server's own heap report roots, which follow the adapter's: its documents, then the rest of its services. */
     private fun heapRoots(): List<HeapRoot> =
-        textDocumentService.heapRoots() +
+        textDocumentService.heapRoots +
             listOf(
                 HeapRoot(HeapRoot.DOCUMENTS, "", "read-only documents", listOf(readOnlyDocuments)),
                 HeapRoot(HeapRoot.REMAINDER, "", "adapter", listOf(adapter)),
