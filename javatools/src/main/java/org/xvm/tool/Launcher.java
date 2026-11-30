@@ -829,13 +829,15 @@ public abstract class Launcher<T extends LauncherOptions>
      */
     public ModuleInfo ensureModuleInfo(File fileSpec, List<File> resourceSpecs, File binarySpec) {
         assert resourceSpecs != null;
-        boolean deduce = options().mayDeduceLocations();
+        boolean deduce  = options().mayDeduceLocations();
+        boolean qualify = options() instanceof CompilerOptions opts && opts.isOutputFilenameQualified();
         // Cache only when using defaults (no explicit resources or binary location)
         // When fCache is true, binarySpec is null by definition, so we use null directly in the lambda
         if (resourceSpecs.isEmpty() && binarySpec == null) {
-            return moduleCache.computeIfAbsent(fileSpec, _ -> new ModuleInfo(fileSpec, deduce));
+            return moduleCache.computeIfAbsent(fileSpec,
+                    _ -> new ModuleInfo(fileSpec, deduce, null, null, qualify));
         }
-        return new ModuleInfo(fileSpec, deduce, resourceSpecs, binarySpec);
+        return new ModuleInfo(fileSpec, deduce, resourceSpecs, binarySpec, qualify);
     }
 
     /**

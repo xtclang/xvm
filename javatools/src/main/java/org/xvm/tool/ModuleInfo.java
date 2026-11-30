@@ -93,12 +93,35 @@ public class ModuleInfo {
      *                      provided to the compiler using the "-o" command line switch
      */
     public ModuleInfo(File fileSpec, final boolean deduce, List<File> resourceSpecs, File binarySpec) {
+        this(fileSpec, deduce, resourceSpecs, binarySpec, false);
+    }
+
+    /**
+     * Construct the module information from the specified file.
+     *
+     * @param fileSpec      the file or directory to analyze, which may or may not exist
+     * @param deduce        pass true to enable the algorithm to deduce/search for likely locations
+     * @param resourceSpecs a list of files and/or directories which represent (in aggregate)
+     *                      the resource path; null indicates that the default resources
+     *                      location should be used, while an empty list explicitly indicates
+     *                      that there is no resource path; as provided to the compiler using
+     *                      the "-rp" command line switch
+     * @param binarySpec    the file or directory which represents the target of the binary; as
+     *                      provided to the compiler using the "-o" command line switch
+     * @param qualify       pass true to name the binary after the qualified module name that the
+     *                      source declares, instead of after the source file, unless the binary
+     *                      file itself is specified; as requested of the compiler using the
+     *                      "--qualify" command line switch
+     */
+    public ModuleInfo(File fileSpec, final boolean deduce, List<File> resourceSpecs, File binarySpec,
+                      final boolean qualify) {
         if (fileSpec == null) {
             throw new IllegalArgumentException("A file specification is required for the module");
         }
 
         this.fileSpec = fileSpec;
         this.deduce   = deduce;
+        this.qualify  = qualify;
 
         // start by figuring out the directory to work from and the file name to look for (which may
         // not be specified!), based on some combination of the current working directory and the
@@ -500,7 +523,11 @@ public class ModuleInfo {
      */
     public File getBinaryFile() {
         if (binaryFile == null) {
-            binaryFile   = new File(getBinaryDir(), fileName + ".xtc");
+            // a qualified name comes from the source, since the binary is the file being named
+            String name = qualify && sourceStatus == Status.Exists
+                    ? Objects.requireNonNullElse(extractModuleName(sourceFile), fileName)
+                    : fileName;
+            binaryFile   = new File(getBinaryDir(), name + ".xtc");
             binaryStatus = binaryFile.exists() ? Status.Exists : Status.NotExists;
         }
 
@@ -1683,6 +1710,7 @@ public class ModuleInfo {
 
     private final File    fileSpec;       // original file spec that was used to create this info
     private final boolean deduce;         // use knowledge of common file layouts to find locations
+    private final boolean qualify;        // name the binary after the qualified module name
     private String        fileName;       // selected file name, without the file extension
     private String        moduleName;     // the module name (potentially qualified)
     private File          projectDir;     // the directory containing the "project"
