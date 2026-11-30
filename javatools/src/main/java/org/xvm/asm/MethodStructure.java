@@ -251,8 +251,10 @@ public class MethodStructure
      * Replace the annotations with an equivalent re-ordered array.
      */
     public void reorderAnnotations(Annotation[] annotations) {
-        assert new HashSet<>(Arrays.asList(annotations)).equals(
-               new HashSet<>(Arrays.asList(m_aAnnotations)));
+        // compare by identity, since hashing an annotation caches its hash, and a hashed annotation
+        // no longer takes its resolved parameters in place (see Annotation.resolveParams)
+        assert annotations.length == m_aAnnotations.length && Arrays.stream(annotations).allMatch(
+                anno -> Arrays.stream(m_aAnnotations).anyMatch(annoOld -> annoOld == anno));
 
         verifyMutable();
         m_aAnnotations = annotations;
