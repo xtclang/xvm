@@ -96,7 +96,7 @@ public final class ModuleSetBuild {
      * made it; or else the host reads a module of its own, for each use, from the bytes that
      * {@link ModuleSetBuild#write} writes.
      *
-     * @param member              the module as the set holds it
+     * @param sourceModule        the module as the set holds it
      * @param name                the module's name, as it compiled or as its source declares it
      *                            when it did not load; null if its source declares none
      * @param source              the name of the module's source file, or of its file
@@ -115,11 +115,11 @@ public final class ModuleSetBuild {
      * @param failedDependencies  the modules of the set whose failure kept it from compiling, in name
      *                            order
      */
-    public record Outcome(ModuleSet.Member member, @Nullable String name, String source, @Nullable String sourceFile,
+    public record Outcome(ModuleSet.SourceModule sourceModule, @Nullable String name, String source, @Nullable String sourceFile,
                           Status status, @Nullable ModuleStructure module, List<String> group,
                           Set<String> failedDependencies) {
         public Outcome {
-            requireNonNull(member, "member");
+            requireNonNull(sourceModule, "sourceModule");
             requireNonNull(source, "source");
             requireNonNull(status, "status");
             if (status.hasModule() != (module != null)) {

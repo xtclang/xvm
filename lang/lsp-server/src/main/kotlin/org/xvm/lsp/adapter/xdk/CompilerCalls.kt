@@ -20,7 +20,7 @@ internal class CompilerCalls(
         ModuleRepository?,
         ErrorListener,
     ) -> EmbeddingSupport.PartialAnalysis,
-    private val setCompiler: (ModuleSet, ModuleSet.Listener) -> ModuleSetBuild,
+    private val setCompiler: (ModuleSet, ModuleSet.Planner) -> ModuleSetBuild,
 ) {
     fun compileSource(
         source: Source,
@@ -58,9 +58,9 @@ internal class CompilerCalls(
     fun compileSet(
         scope: String,
         set: ModuleSet,
-        listener: ModuleSet.Listener,
+        planner: ModuleSet.Planner,
     ): ModuleSetBuild =
         ExecutionTrace.api("EmbeddingSupport.compileModuleSet", scope) {
-            setCompiler(set, listener)
+            setCompiler(set, planner)
         }
 }

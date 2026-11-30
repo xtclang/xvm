@@ -428,14 +428,14 @@ class EmbeddingInstancesTest {
     private ModuleSet set(String name) throws IOException {
         var dir = Files.createDirectories(work.resolve("set").resolve(name));
         var source = Files.writeString(dir.resolve(name + ".x"), "module " + name + " {}\n").toFile();
-        return new ModuleSet(List.of(ModuleSet.Member.of(source, List.of(), new ErrorList(25))));
+        return new ModuleSet(List.of(ModuleSet.SourceModule.of(source, List.of(), new ErrorList(25))));
     }
 
     /**
-     * @return a listener that runs the action as it plans each module, and compiles it
+     * @return a planner that runs the action as it plans each module, and compiles it
      */
-    private static ModuleSet.Listener planning(Watchdog.Action action) {
-        return new ModuleSet.Listener() {
+    private static ModuleSet.Planner planning(Watchdog.Action action) {
+        return new ModuleSet.Planner() {
             @Override
             public ModuleSet.Plan plan(ModuleSet.Turn turn) {
                 try {

@@ -93,19 +93,19 @@ class EmbeddedBuildOutcomeTest {
             { source, repository, errors -> support.compileModule(source, repository, errors) },
             { sources, repository, errors -> support.compileModule(sources, repository, errors) },
             { source, _, cursor, repository, errors -> support.analyzeIncomplete(source, cursor, repository, errors) },
-            compileSet = { set, listener ->
+            compileSet = { set, planner ->
                 support.compileModuleSet(
                     set,
-                    object : ModuleSet.Listener {
-                        override fun plan(turn: ModuleSet.Turn): ModuleSet.Plan = listener.plan(turn)
+                    object : ModuleSet.Planner {
+                        override fun plan(turn: ModuleSet.Turn): ModuleSet.Plan = planner.plan(turn)
 
                         override fun finished(done: ModuleSet.Done) {
                             val outcome = done.outcome()
-                            listener.finished(
+                            planner.finished(
                                 if (skipUser.get() && outcome.name() == "User") {
                                     ModuleSet.Done(
                                         ModuleSetBuild.Outcome(
-                                            outcome.member(),
+                                            outcome.sourceModule(),
                                             outcome.name(),
                                             outcome.source(),
                                             outcome.sourceFile(),

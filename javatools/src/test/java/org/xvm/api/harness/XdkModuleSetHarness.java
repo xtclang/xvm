@@ -26,8 +26,8 @@ import java.util.stream.Stream;
 
 import org.xvm.api.EmbeddingSupport;
 import org.xvm.api.ModuleSet;
-import org.xvm.api.ModuleSet.Member;
 import org.xvm.api.ModuleSet.Plan;
+import org.xvm.api.ModuleSet.SourceModule;
 import org.xvm.api.ModuleSetBuild;
 import org.xvm.api.ModuleSetBuild.Outcome;
 
@@ -91,14 +91,14 @@ public final class XdkModuleSetHarness {
             ModuleSetBuild last = null;
             for (int time = 1; time <= times; ++time) {
                 var errs    = new LinkedHashMap<String, ErrorList>();
-                var members = libraries.stream()
+                var modules = libraries.stream()
                         .map(library -> {
                             var list = new ErrorList(100);
                             errs.put(library.source().getName(), list);
-                            return Member.of(library.source(), library.resources(), list);
+                            return SourceModule.of(library.source(), library.resources(), list);
                         })
                         .toList();
-                var timer   = new Timer(members.size(), time == times ? XdkModuleSetHarness::histogram : () -> {});
+                var timer   = new Timer(modules.size(), time == times ? XdkModuleSetHarness::histogram : () -> {});
                 var pools   = ManagementFactory.getMemoryPoolMXBeans().stream()
                         .filter(pool -> pool.getType() == MemoryType.HEAP)
                         .toList();
@@ -106,7 +106,7 @@ public final class XdkModuleSetHarness {
                 last = null;
                 pools.forEach(MemoryPoolMXBean::resetPeakUsage);
                 long start = System.nanoTime();
-                last = support.compileModuleSet(new ModuleSet(members, null, options), timer);
+                last = support.compileModuleSet(new ModuleSet(modules, null, options), timer);
                 long millis = (System.nanoTime() - start) / 1_000_000;
                 var runtime = Runtime.getRuntime();
                 // the pools' peaks, summed: no more than that was in use at once, whatever the collector did
@@ -249,7 +249,7 @@ public final class XdkModuleSetHarness {
      * modules' loading only for the first.
      */
     private static final class Timer
-            implements ModuleSet.Listener {
+            implements ModuleSet.Planner {
         private final Map<String, Long> millis = new LinkedHashMap<>();
         private final int               modules;
         private final Runnable          lastPlan;

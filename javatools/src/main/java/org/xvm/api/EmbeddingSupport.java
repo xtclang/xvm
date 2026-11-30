@@ -1310,10 +1310,10 @@ public class EmbeddingSupport
      *
      * @return each module's outcome, and the modules that compiled
      *
-     * @see #compileModuleSet(ModuleSet, ModuleSet.Listener)
+     * @see #compileModuleSet(ModuleSet, ModuleSet.Planner)
      */
     public ModuleSetBuild compileModuleSet(@NotNull ModuleSet set) {
-        return compileModuleSet(set, ModuleSet.Listener.COMPILE_ALL);
+        return compileModuleSet(set, ModuleSet.Planner.COMPILE_ALL);
     }
 
     /**
@@ -1321,7 +1321,7 @@ public class EmbeddingSupport
      * given, against the configured core repository.
      *
      * <p>Every module's sources are loaded first, which names the modules each one imports, and
-     * dropped again, as {@link ModuleSet.Member} says. The modules then compile group by group,
+     * dropped again, as {@link ModuleSet.SourceModule} says. The modules then compile group by group,
      * each group from its sources loaded again as its turn comes: each group is the modules that import each other, or a
      * single module, and compiles after the groups it imports, in an attempt of its own, against
      * what they compiled to. A module of the set comes before a module of the same name in the
@@ -1342,20 +1342,20 @@ public class EmbeddingSupport
      * listeners all do. The call runs as one of the compilations that the instances over the core
      * repository object run one at a time.
      *
-     * @param set       the modules, each with the listener for its diagnostics, and the options
-     * @param listener  what the host decides of each module before it compiles, and hears of it
-     *                  after
+     * @param set      the modules, each with the listener for its diagnostics, and the options
+     * @param planner  what the host decides of each module before it compiles, and hears of it
+     *                 after
      *
      * @return each module's outcome, in build order, and the modules that compiled
      *
      * @throws IllegalStateException if this instance is closed or not configured
      */
-    public ModuleSetBuild compileModuleSet(@NotNull ModuleSet set, @NotNull ModuleSet.Listener listener) {
+    public ModuleSetBuild compileModuleSet(@NotNull ModuleSet set, @NotNull ModuleSet.Planner planner) {
         requireNonNull(set, "set");
-        requireNonNull(listener, "listener");
+        requireNonNull(planner, "planner");
         var compiling = lockCompiles();
         try {
-            return new ModuleSetCompiler(cfgRepo, set, listener).compile();
+            return new ModuleSetCompiler(cfgRepo, set, planner).compile();
         } finally {
             compiling.unlock();
         }
@@ -1923,9 +1923,10 @@ public class EmbeddingSupport
      */
     public static final String ERR_DUPLICATE_MODULE     = "EMB-10";
     /**
-     * "%1" - name of a module of a module set whose group stopped at a warning in strict mode
+     * "%1" - name of a module of a module set whose group stopped at a warning, as warnings are
+     *        errors
      */
-    public static final String ERR_STRICT_WARNINGS      = "EMB-11";
+    public static final String ERR_WARNINGS_AS_ERRORS   = "EMB-11";
     /**
      * "%1" - name of the module of a module set for which no source file was found
      * "%2" - the file specification that the module was given by

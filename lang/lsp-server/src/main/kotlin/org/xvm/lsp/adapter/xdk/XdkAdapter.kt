@@ -111,8 +111,8 @@ class XdkAdapter
          * Compiles an embedded build's modules as one module set; the bundle's embedding's call unless a test passes
          * one that it holds or counts, as it does [compileTree] for an editor's compile.
          */
-        compileSet: (ModuleSet, ModuleSet.Listener) -> ModuleSetBuild = { set, listener ->
-            XdkLibraries.support.compileModuleSet(set, listener)
+        compileSet: (ModuleSet, ModuleSet.Planner) -> ModuleSetBuild = { set, planner ->
+            XdkLibraries.support.compileModuleSet(set, planner)
         },
     ) : AbstractAdapter() {
         private val compiler = CompilerCalls(compileSource, compileTree, analyzeCursor, compileSet)
@@ -2279,8 +2279,8 @@ class XdkAdapter
             // the binary dependencies, which every module of the set sees, as each of them would in a compile of its own
             val binaryNames = artifacts.keys.toSet()
             val kept = HashMap<String, T>()
-            val turns = IdentityHashMap<ModuleSet.Member, BuildTurn>()
-            val members =
+            val turns = IdentityHashMap<ModuleSet.SourceModule, BuildTurn>()
+            val sourceModules =
                 order.mapNotNull { module ->
                     captured.getValue(module).getOrNull()?.let { sources ->
                         val heard = ErrorList()
@@ -2289,7 +2289,7 @@ class XdkAdapter
                         // group; the server keeps the captured sources, from which it answers, and the compilation it is handed
                         // each module sees its configured closure and the binary dependencies, as Gradle's build of it does
                         val visible = request.project.buildOrder(module.uri).mapTo(hashSetOf()) { it.name } + binaryNames
-                        ModuleSet.Member({ sources.freshCompilationInput() }, errs, ModuleSet.Visibility.only(visible)).also {
+                        ModuleSet.SourceModule({ sources.freshCompilationInput() }, errs, ModuleSet.Visibility.only(visible)).also {
                             turns[it] = BuildTurn(module, sources, heard)
                         }
                     }
@@ -2309,11 +2309,11 @@ class XdkAdapter
             val build =
                 compiler.compileSet(
                     request.scope,
-                    ModuleSet(members, binaries.repository, ModuleSet.Options.DEFAULT),
-                    object : ModuleSet.Listener {
+                    ModuleSet(sourceModules, binaries.repository, ModuleSet.Options.DEFAULT),
+                    object : ModuleSet.Planner {
                         override fun plan(turn: ModuleSet.Turn): ModuleSet.Plan {
                             if (isStale(request)) throw CancellationException()
-                            val state = turns.getValue(turn.member())
+                            val state = turns.getValue(turn.sourceModule())
                             val step = closureStep(request, state.module, Result.success(state.sources), artifacts, reusable)
                             state.step = step
                             state.started = System.nanoTime()
@@ -2330,7 +2330,7 @@ class XdkAdapter
                         }
 
                         override fun finished(done: ModuleSet.Done) {
-                            val state = turns.getValue(done.outcome().member())
+                            val state = turns.getValue(done.outcome().sourceModule())
                             // a module that the embedding skipped for a failed dependency was never planned
                             val step = state.step ?: closureStep(request, state.module, Result.success(state.sources), artifacts, reusable)
                             val analysis = builtAnalysis(request, state, step, done)
@@ -2340,7 +2340,7 @@ class XdkAdapter
                 )
             // the server keeps no module where the embedding has none
             build.outcomes().forEach { outcome ->
-                val module = turns.getValue(outcome.member()).module
+                val module = turns.getValue(outcome.sourceModule()).module
                 check(outcome.status().hasModule() || module.name !in artifacts) {
                     "The embedded build kept an artifact of ${module.name}, which ended ${outcome.status()}"
                 }
@@ -2357,7 +2357,7 @@ class XdkAdapter
          * The analysis of a module of an embedded build, as the embedding's outcome in [done] says, never an earlier
          * compile's in place of what the embedding did: what it compiled or failed to compile, the earlier compile it
          * reused, the dependencies whose failure skipped it, or the server's own skip of [step]. Each module sees only its
-         * configured closure and the binary dependencies there, which its member says, so an import that its
+         * configured closure and the binary dependencies there, which its source module says, so an import that its
          * configuration does not declare fails as Gradle's build does, and nothing it links is outside its reuse key.
          */
         private fun builtAnalysis(

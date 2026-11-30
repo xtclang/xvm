@@ -37,21 +37,21 @@ import org.xvm.tool.ModuleInfo;
  * the imports leave the order free, it is the order given. A module that the set does not hold
  * comes from the input repository, and then from the core repository of the EmbeddingSupport.
  *
- * @param members  the modules, each with the listener for its own diagnostics; a member may not be
- *                 in the set twice
+ * @param modules  the source modules, each with the listener for its own diagnostics; a source
+ *                 module may not be in the set twice
  * @param input    the repository of compiled modules that the sources may import, searched after
  *                 the set's own modules and before the core repository; null for none
  * @param options  the options for all the modules
  */
-public record ModuleSet(List<Member> members, @Nullable ModuleRepository input, Options options) {
+public record ModuleSet(List<SourceModule> modules, @Nullable ModuleRepository input, Options options) {
     public ModuleSet {
-        members = List.copyOf(members);
+        modules = List.copyOf(modules);
         requireNonNull(options, "options");
-        // the members' sources are not asked for before the call
+        // no module's sources are asked for before the call
         var seen = Collections.newSetFromMap(new IdentityHashMap<>());
-        for (var member : members) {
-            if (!seen.add(member)) {
-                throw new IllegalArgumentException("The set holds a member twice: " + member);
+        for (var module : modules) {
+            if (!seen.add(module)) {
+                throw new IllegalArgumentException("The set holds a source module twice: " + module);
             }
         }
     }
@@ -59,10 +59,10 @@ public record ModuleSet(List<Member> members, @Nullable ModuleRepository input, 
     /**
      * A set of modules with no input repository and the default options.
      *
-     * @param members  the modules, each with the listener for its own diagnostics
+     * @param modules  the source modules, each with the listener for its own diagnostics
      */
-    public ModuleSet(List<Member> members) {
-        this(members, null, Options.DEFAULT);
+    public ModuleSet(List<SourceModule> modules) {
+        this(modules, null, Options.DEFAULT);
     }
 
     /**
@@ -72,51 +72,52 @@ public record ModuleSet(List<Member> members, @Nullable ModuleRepository input, 
      *
      * <p>A {@link ModuleInfo} supplies the sources, as for
      * {@link EmbeddingSupport#compileModule(ModuleInfo, ModuleRepository, ErrorListener)}: the
-     * module's file, its directory of member files, and its resource directories. The member
-     * holds a supplier of it, not the ModuleInfo, which keeps the source trees that it loads, so a
-     * member holds nothing of a compile, nor does an outcome, which holds the member.
+     * module's file, its directory of member files, and its resource directories. The source
+     * module holds a supplier of it, not the ModuleInfo, which keeps the source trees that it
+     * loads, so a source module holds nothing of a compile, nor does an outcome, which holds the
+     * source module.
      *
      * <p>The call asks the supplier only while it runs, never before, at most twice: once as it
-     * orders the modules, when it loads the module to learn its name and its imports and then
-     * drops it, and once more when the module's group comes to compile, when it loads the module
-     * again, and drops it once the host has heard the group's outcomes. A module that does not
-     * load the first time, or that its group's turn skips, reuses or cancels, is not asked again.
-     * So only the compiling group's source trees are held at a time. Each answer must be a fresh
-     * ModuleInfo of the same sources, which no other member answers and whose sources have not
-     * been loaded; the call refuses any other with IllegalArgumentException. A module whose
-     * sources, loaded at its turn, have another name or other imports than they had when the set
-     * was ordered, as when they changed during the call, fails, and hears how, rather than
-     * compile out of its order. A supplier that throws, or answers null, ends the call with that
-     * exception, or a NullPointerException, as a {@link Listener} method that throws does.
+     * orders the modules, when it loads the module to learn its name and its imports and then drops
+     * it, and once more when the module's group comes to compile, when it loads the module again,
+     * and drops it once the host has heard the group's outcomes. A module that does not load the
+     * first time, or that its group's turn skips, reuses or cancels, is not asked again. So only
+     * the compiling group's source trees are held at a time. Each answer must be a fresh ModuleInfo
+     * of the same sources, which no other source module answers and whose sources have not been
+     * loaded; the call refuses any other with IllegalArgumentException. A module whose sources,
+     * loaded at its turn, have another name or other imports than they had when the set was
+     * ordered, as when they changed during the call, fails, and hears how, rather than compile out
+     * of its order. A supplier that throws, or answers null, ends the call with that exception, or
+     * a NullPointerException, as a {@link Planner} method that throws does.
      *
-     * <p>A member says which modules it may see, as a Gradle project's dependencies say which
-     * modules its module path holds: the modules of the set and those of the input repository
+     * <p>A source module says which modules it may see, as a Gradle project's dependencies say
+     * which modules its module path holds: the modules of the set and those of the input repository
      * that its {@link Visibility} names, besides the core repository's and the system modules,
-     * which every module sees. A module that imports a module of the set or of the input
-     * repository that it may not see fails with {@link EmbeddingSupport#ERR_NOT_VISIBLE}, which
-     * names both and says that a dependency on the imported one is missing, also when that module
-     * failed; it is not skipped for it. A module that imports a module that is nowhere hears the
-     * compiler's "Cannot find a module". Its group links only the modules that its modules may see.
+     * which every module sees. A module that imports a module of the set or of the input repository
+     * that it may not see fails with {@link EmbeddingSupport#ERR_NOT_VISIBLE}, which names both and
+     * says that a dependency on the imported one is missing, also when that module failed; it is
+     * not skipped for it. A module that imports a module that is nowhere hears the compiler's
+     * "Cannot find a module". Its group links only the modules that its modules may see.
      *
      * @param sources  supplies the module's sources, when the call asks for them
      * @param errs     the listener for this module's diagnostics
      * @param visible  the modules of the set and of the input repository that it may see
      */
-    public record Member(Supplier<ModuleInfo> sources, ErrorListener errs, Visibility visible) {
-        public Member {
+    public record SourceModule(Supplier<ModuleInfo> sources, ErrorListener errs, Visibility visible) {
+        public SourceModule {
             requireNonNull(sources, "sources");
             requireNonNull(errs, "errs");
             requireNonNull(visible, "visible");
         }
 
         /**
-         * A member that may see every module of the set and of the input repository, as on the
-         * command line: {@link Visibility#ALL}.
+         * A source module that may see every module of the set and of the input repository, as on
+         * the command line: {@link Visibility#ALL}.
          *
          * @param sources  supplies the module's sources, when the call asks for them
          * @param errs     the listener for this module's diagnostics
          */
-        public Member(Supplier<ModuleInfo> sources, ErrorListener errs) {
+        public SourceModule(Supplier<ModuleInfo> sources, ErrorListener errs) {
             this(sources, errs, Visibility.ALL);
         }
 
@@ -129,20 +130,21 @@ public record ModuleSet(List<Member> members, @Nullable ModuleRepository input, 
          * @param resources  the resource directories, in search order; each must exist
          * @param errs       the listener for this module's diagnostics
          *
-         * @return the member, whose supplier makes a new ModuleInfo of these each time it is asked;
-         *         one whose source does not name a module directory ends the call with
+         * @return the source module, whose supplier makes a new ModuleInfo of these each time it is
+         *         asked; one whose source does not name a module directory ends the call with
          *         IllegalArgumentException
          */
-        public static Member of(File source, List<File> resources, @NotNull ErrorListener errs) {
+        public static SourceModule of(File source, List<File> resources, @NotNull ErrorListener errs) {
             requireNonNull(source, "source");
             var directories = List.copyOf(resources);
-            return new Member(() -> new ModuleInfo(source, false, directories, null), errs);
+            return new SourceModule(() -> new ModuleInfo(source, false, directories, null), errs);
         }
     }
 
     /**
-     * Which modules of the set and of the input repository a member may see. Every member sees the
-     * core repository's modules and the system modules, whatever its visibility says.
+     * Which modules of the set and of the input repository a source module may see. Every source
+     * module sees the core repository's modules and the system modules, whatever its visibility
+     * says.
      */
     public sealed interface Visibility {
         /**
@@ -169,7 +171,7 @@ public record ModuleSet(List<Member> members, @Nullable ModuleRepository input, 
         /**
          * @param name  the name of a module of the set or of the input repository
          *
-         * @return true if a member of this visibility may see it
+         * @return true if a source module of this visibility may see it
          */
         boolean sees(String name);
 
@@ -289,7 +291,7 @@ public record ModuleSet(List<Member> members, @Nullable ModuleRepository input, 
         /**
          * Delivered, and the module's group does not compile, as {@code --strict} says.
          */
-        ERRORS
+        AS_ERRORS
     }
 
     /**
@@ -359,18 +361,17 @@ public record ModuleSet(List<Member> members, @Nullable ModuleRepository input, 
     /**
      * What the host is told of a module whose turn has come, to plan what to do with it.
      *
-     * <p>The name of this context is open.
-     *
-     * @param member   the module
-     * @param name     its name, as its source declares it
-     * @param imports  the modules of the set that it needs and whose groups came before its own,
-     *                 by name, in name order, each with its outcome: those it imports, and the
-     *                 system modules of the set, which every module links. So a host can tell,
-     *                 before it reuses the module, whether one of them compiled again
+     * @param sourceModule  the module
+     * @param name          its name, as its source declares it
+     * @param imports       the modules of the set that it needs and whose groups came before its
+     *                      own, by name, in name order, each with its outcome: those it imports,
+     *                      and the system modules of the set, which every module links. So a host
+     *                      can tell, before it reuses the module, whether one of them compiled
+     *                      again
      */
-    public record Turn(Member member, String name, Map<String, ModuleSetBuild.Outcome> imports) {
+    public record Turn(SourceModule sourceModule, String name, Map<String, ModuleSetBuild.Outcome> imports) {
         public Turn {
-            requireNonNull(member, "member");
+            requireNonNull(sourceModule, "sourceModule");
             requireNonNull(name, "name");
             imports = Collections.unmodifiableSortedMap(new TreeMap<>(imports));
         }
@@ -378,8 +379,6 @@ public record ModuleSet(List<Member> members, @Nullable ModuleRepository input, 
 
     /**
      * What the host is told of a module once its group is done.
-     *
-     * <p>The name of this context is open.
      *
      * @param outcome      the module's outcome
      * @param compilation  everything the attempts to load and compile it produced, as
@@ -390,10 +389,10 @@ public record ModuleSet(List<Member> members, @Nullable ModuleRepository input, 
      *                     loading produced, which may be nothing
      * @param errs         the listener that the module's compile logged to, which a host's later
      *                     phase of the same compilation, such as an analysis of its structures,
-     *                     logs to as well: it delivers to the member's listener what the warnings
-     *                     option lets through, and answers for what the compile delivered too.
-     *                     What the member's listener throws as the host logs to it after the call
-     *                     has told it of the module is the host's: it propagates
+     *                     logs to as well: it delivers to the source module's listener what the
+     *                     warnings option lets through, and answers for what the compile delivered
+     *                     too. What the source module's listener throws as the host logs to it
+     *                     after the call has told it of the module is the host's: it propagates
      */
     public record Done(ModuleSetBuild.Outcome outcome, @Nullable Compilation compilation, ErrorListener errs) {
         public Done {
@@ -403,7 +402,8 @@ public record ModuleSet(List<Member> members, @Nullable ModuleRepository input, 
     }
 
     /**
-     * What a host hears of a set's compilation as it goes, on the thread that compiles it.
+     * What a host decides of each module of a set before it compiles, and hears of it after, on
+     * the thread that compiles the set.
      *
      * <p>Modules are taken group by group, in build order. Before a group compiles, {@link #plan}
      * is asked for each of its modules, after {@link #finished} has been told of every module
@@ -411,11 +411,11 @@ public record ModuleSet(List<Member> members, @Nullable ModuleRepository input, 
      * one is to be skipped; it is reused only when all of them are. An exception that a method
      * throws ends the call and propagates to its caller.
      */
-    public interface Listener {
+    public interface Planner {
         /**
          * Compile every module, and keep nothing of the outcomes but what the call returns.
          */
-        Listener COMPILE_ALL = new Listener() {
+        Planner COMPILE_ALL = new Planner() {
             @Override
             public Plan plan(Turn turn) {
                 return Plan.COMPILE;

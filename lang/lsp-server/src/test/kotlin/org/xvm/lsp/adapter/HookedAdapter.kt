@@ -26,20 +26,20 @@ internal fun hookedAdapter(beforeCompile: (ModuleInfo) -> Unit): XdkAdapter {
 /**
  * The embedding's module-set compile, as an embedded build calls it, which runs [beforeCompile] with each module that is
  * to compile, before its group compiles, as a test's hook of an editor's compile runs before it. A hook that needs the
- * module's sources asks the member's supplier, which answers a replay of its own.
+ * module's sources asks the source module's supplier, which answers a replay of its own.
  */
 internal fun hookedSet(
     support: EmbeddingSupport,
-    beforeCompile: (ModuleSet.Member) -> Unit,
-): (ModuleSet, ModuleSet.Listener) -> ModuleSetBuild =
-    { set, listener ->
+    beforeCompile: (ModuleSet.SourceModule) -> Unit,
+): (ModuleSet, ModuleSet.Planner) -> ModuleSetBuild =
+    { set, planner ->
         support.compileModuleSet(
             set,
-            object : ModuleSet.Listener {
+            object : ModuleSet.Planner {
                 override fun plan(turn: ModuleSet.Turn): ModuleSet.Plan =
-                    listener.plan(turn).also { if (it is ModuleSet.Plan.Compile) beforeCompile(turn.member()) }
+                    planner.plan(turn).also { if (it is ModuleSet.Plan.Compile) beforeCompile(turn.sourceModule()) }
 
-                override fun finished(done: ModuleSet.Done) = listener.finished(done)
+                override fun finished(done: ModuleSet.Done) = planner.finished(done)
             },
         )
     }
