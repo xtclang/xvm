@@ -1,14 +1,12 @@
 # EmbeddingSupport, second round: instances and module-set compiles
 
-The design of branch `lagergren/embedding-instances`, as it stands at `cfff39112a` (the commit before this
-document's): what it does, why we need it,
+The design of branch `lagergren/embedding-instances`, as it stands at `c24201f8df` (the commit before this
+version of the document): what it does, why we need it,
 what it costs and saves, which decisions were made and why, and what is left to design. The code diffs are in the
 appendices.
 
 The branch is pushed for reading only. There is no pull request, and it has not been merged or cherry-picked
-anywhere. Per the decision of 2026-11-29, it stays that way until it has been evaluated together. Still in progress:
-the separate error for a module that exists but may not be seen (EMB-16), the heap-dump attribution, and a timing
-comparison at one machine load. The sections that wait on them say so. It sits on errs at `670e4e8e14`, and every diff below is
+anywhere. Per the decision of 2026-11-29, it stays that way until it has been evaluated together.  It sits on errs at `670e4e8e14`, and every diff below is
 against that commit.
 
 ## Contents
@@ -60,7 +58,7 @@ Since then:
 |---|---|---|
 | Smallest `-Xmx` that compiles the XDK | 1536m | 416m |
 | Heap held as the last group begins | 1243 MB | 44 MB |
-| Time for the whole XDK | Gradle's 22 forked compile tasks: 51 s (load 117 to 125); 32 to 35 s unloaded (remaining.md, 2026-11-12) | the call in one JVM: 12.4 to 16.6 s (load 16 to 19). A back-to-back comparison at one load is pending (section 6.2). |
+| Time for the whole XDK, at one load | Gradle's 22 compile tasks: 40.9 and 56.3 s | the call in one JVM: 16.3 and 20.3 s fresh, 12.4 to 14.7 s warm |
 | Bytes compared with Gradle's output | 24 of 24 identical | 24 of 24 identical |
 
 ## 2. Why we need it
@@ -96,8 +94,8 @@ Since then:
 - **One compile path for every host.** The server, the Gradle plugin, tests, and a future one-pass XDK build
   compile modules through the same ordered, per-module pipeline. Its output is the command line's, byte for byte.
 - **Several embeddings in one JVM.** Each has its own core repository, closed when its host is done with it.
-- **A compile in one JVM that is faster than Gradle's forked tasks.** The XDK compiles in about a third of
-  Gradle's time (section 6), with a heap that holds about one group's compile at a time.
+- **A compile in one JVM that is faster than Gradle's forked tasks.** The XDK compiles 2.5 to 3 times faster
+  than Gradle's tasks at the same load (section 6), with a heap that holds about one group's compile at a time.
 - **An API shape settled before 0.5.0.** Names, records, callback signatures and the default instance are hard
   to change once 0.5.0 is published.
 
@@ -164,9 +162,9 @@ The call runs in these steps:
 |---|---|
 | `COMPILED` | It compiled, and its module is in its outcome. |
 | `REUSED` | The host's earlier module took its place. |
-| `FAILED` | Its sources did not load, or its group did not compile. Its listener heard why. |
+| `FAILED` | Its sources did not load, or its group did not compile. Its listener heard why. A module whose own listener asks to stop because of the module's own errors, a fatal error or a full error budget, also ends here (commit `e3b4bd751a`). |
 | `SKIPPED` | The host said so, or a module it imports or compiles with did not compile. It hears EMB-9, which names where the failure began. |
-| `CANCELLED` | Its listener asked to stop, and it heard nothing more. A module that needs it hears EMB-13. |
+| `CANCELLED` | The host's listener asked to stop for the host's own reason, such as a stale request, and the module heard nothing more. A module that needs it hears EMB-13. |
 
 **Diagnostics per module.** Each module's diagnostics go to its own listener, through a wrapper that applies the
 warnings option:
@@ -191,7 +189,7 @@ The wrapper also records the worst severity, for the group's stop decision.
 | EMB-13 | Module "{0}" was not compiled: it needs {1}, whose compilation was cancelled. |
 | EMB-14 | The module that the host gave to reuse for "{0}" is "{1}". |
 | EMB-15 | Module "{0}" was not compiled: its sources changed while the module set compiled: {1}. |
-| EMB-16 *(being added)* | A module imports a module that is in the build, but not among the modules it may see (section 3.5). |
+| EMB-16 | Module "{0}" imports "{1}", which this build has, but "{1}" is not among the modules that "{0}" may see: a dependency of "{0}" on "{1}" is missing. |
 
 **Compared with the command line:**
 
@@ -250,7 +248,8 @@ public sealed interface Plan {
 
 ### 3.5 Visibility
 
-Each member says which modules it may link, through a sealed type (commit `cfff39112a`):
+Each member says which modules it may link, through a sealed type (commit `cfff39112a`). Each visibility has
+exactly one form, since `only(Set.of())` answers `NONE` and `Only` refuses an empty set:
 
 ```java
 public record Member(Supplier<ModuleInfo> sources, ErrorListener errs, Visibility visible) {
@@ -276,17 +275,30 @@ So a module compiled through the call links exactly what Gradle's build of it wo
 was the third review's finding E: the first version let a module link any earlier module of the set, and could
 reuse it stale after an undeclared module changed.
 
-**What a module that imports one it may not see hears.**
-- The call knows the difference. Before a group compiles, it finds the imports that exist in the set or the input
-  repository but that this module may not see.
-- Until now it logged COMPILER-24, "Cannot find a module", for such an import. That is the same error as for a
-  module that exists nowhere, and the same thing Gradle's build says. Gradle can only say that, because there the
-  module is not on the module path at all.
-- Being added now: a code of its own (EMB-16 in the table above), whose message names both modules. It says the
-  imported one is in the build but not among the importer's dependencies, i.e. that a dependency is missing. A
-  module that exists nowhere keeps COMPILER-24.
-- Either way, the module fails; it is not skipped as a failed dependency, even when the module it may not see
+**What a module that imports one it may not see hears.** The call knows the difference. Before a group compiles,
+it finds the imports that exist in the set or the input repository but that this module may not see, and reports
+each as EMB-16 (`EmbeddingSupport.ERR_NOT_VISIBLE`, commit `ce62c751e9`):
+
+> Module "A" imports "B", which this build has, but "B" is not among the modules that "A" may see: a dependency of
+> "A" on "B" is missing.
+
+- **A module that exists nowhere** keeps the compiler's COMPILER-24, "Cannot find a module".
+- **Gradle's own build** can only say "Cannot find a module", because there the module is not on the module path
+  at all. The language server, through the call, knows the module is in the build, and says so.
+- **Either way the module fails.** It is not skipped as a failed dependency, even when the module it may not see
   failed too.
+- **Tests** cover a set module (also one that failed), an input-repository module, and a module that exists
+  nowhere.
+
+Member's Javadoc on it:
+
+> A member says which modules it may see, as a Gradle project's dependencies say which modules its module path
+> holds: the modules of the set and those of the input repository that its `Visibility` names, besides the core
+> repository's and the system modules, which every module sees. A module that imports a module of the set or of
+> the input repository that it may not see fails with `ERR_NOT_VISIBLE`, which names both and says that a
+> dependency on the imported one is missing, also when that module failed; it is not skipped for it. A module that
+> imports a module that is nowhere hears the compiler's "Cannot find a module". Its group links only the modules
+> that its modules may see.
 
 **The language server** gives each member the module's configured closure plus the binary dependencies, as
 `Visibility.only(names)`. Its earlier workaround, compiling such a module a second time alone against its
@@ -438,14 +450,18 @@ public record Turn(Member member, String name, Map<String, ModuleSetBuild.Outcom
  * <p>The name of this context is open.
  *
  * @param outcome      the module's outcome
- * @param compilation  everything the attempt to load and compile it produced, as
+ * @param compilation  everything the attempts to load and compile it produced, as
  *                     {@link EmbeddingSupport#compileModule(ModuleInfo, ModuleRepository, ErrorListener)}
- *                     answers it, or null when it was reused, skipped or cancelled before its
- *                     group compiled
+ *                     answers it, or null when it was reused, skipped, or cancelled before its
+ *                     group compiled. A module that failed before its group compiled, as one
+ *                     that did not load or that imports a module it may not see, has what its
+ *                     loading produced, which may be nothing
  * @param errs         the listener that the module's compile logged to, which a host's later
  *                     phase of the same compilation, such as an analysis of its structures,
  *                     logs to as well: it delivers to the member's listener what the warnings
- *                     option lets through, and answers for what the compile delivered too
+ *                     option lets through, and answers for what the compile delivered too.
+ *                     What the member's listener throws as the host logs to it after the call
+ *                     has told it of the module is the host's: it propagates
  */
 public record Done(ModuleSetBuild.Outcome outcome, @Nullable Compilation compilation, ErrorListener errs)
 ```
@@ -517,23 +533,41 @@ JVM, the first being the JVM's first.
 - remaining.md section 7, 2026-11-12, unloaded: Gradle forked 35 s fresh and 32 s warm, against an in-memory
   harness's 15.5 and 12.1 s for 20 libraries.
 
-So the call compiles the XDK in roughly a third of Gradle's time. That estimate is uncertain, because the two were
-never run at the same load. The back-to-back run that settles it, alternating harness and Gradle at one load, is
-running now, and its figures replace this paragraph when they come.
+**Back to back at one load** (commit `c24201f8df`'s code). The harness and Gradle alternated, with the 1-minute
+load average taken before and after each:
+- the harness: all 24 modules from source, `-ea -Xmx1g`, three compiles in one JVM, byte-identical 24 of 24 in
+  both rounds;
+- Gradle: its 22 `compileXtc` tasks rerun with `--rerun`, on a warm daemon in the default mode, timed as the whole
+  invocation's wall time.
 
-**The language server's embedded build**, before (`670e4e8e14`) and after the first version (`cb36d21489`). These
-are the five rounds after the first, in ms, at load 56 to 62 for both:
+| Round | Load | Harness: compiles 1, 2, 3 | Load | Gradle |
+|---|---|---|---|---|
+| 1 | 43.8 → 27.1 | 16.3, 12.9, 12.4 s | 27.1 → 28.0 | 40.9 s |
+| 2 | 28.0 → 15.9 | 20.3, 14.7, 13.5 s | 15.9 → 31.6 | 56.3 s |
 
-| Fixture | Build | Before | After |
+So at the same load, a fresh JVM compiles the XDK about 2.5 to 3 times faster than Gradle's tasks, and a warm one
+takes 12 to 15 s.
+- **Per group in the warm third compile of round 1,** in ms: loading and ordering 192, ecstasy with mack 3,624,
+  jsondb 1,479, json 834, xenia 824, `_native` 791, web 692, xunit_engine 576, xml 397, collections 355, and the
+  rest 87 to 327.
+- **The JVM's first compile** spends 5.6 s (round 1) and 7.5 s (round 2) on ecstasy with mack.
+
+**The language server's embedded build,** at the head and at `670e4e8e14`, back to back, through the adapter, in
+ms. In the rows that compile, the first figure is the warm-up build:
+
+| Fixture | Build | Head (load 31.5 → 90.1) | Before the branch (load 90.1 → 99.0) |
 |---|---|---|---|
-| the tour's `cardGame` | compiles | 212 to 350 | 212 to 346 |
-| `Base` ← `Middle` ← `Top` | compiles | 155 to 181 | 146 to 177 |
-| `cardGame` | reuses everything | 3 to 4 | 5 to 6 |
-| `Base` ← `Middle` ← `Top` | reuses everything | 1 to 2 | 2 to 3 |
+| the tour's `cardGame` | compiles | 845; 308, 262, 263, 224, 220 | 853; 323, 264, 268, 222, 211 |
+| `cardGame` | reuses everything | 7, 5, 5, 5, 6 | 3, 3, 3, 3, 2 |
+| `Base` ← `Middle` ← `Top` | compiles | 181; 154, 175, 151, 158, 143 | 185; 153, 168, 148, 169, 175 |
+| `Base` ← `Middle` ← `Top` | reuses everything | 2, 2, 2, 2, 2 | 2, 1, 1, 2, 2 |
 
-- A build that compiles costs the same.
-- A build that reuses everything costs 1 to 3 ms more: the reused modules are parsed for their imports.
-- The same comparison at the current head, which adds the second load, is part of the pending run.
+- **A build that compiles costs the same as before the branch.**
+- **A build that reuses everything costs 2 to 3 ms more:** one load of each reused module, for its imports.
+- **Lazy loading's second load costs a reused build nothing,** because a reused module is not loaded again at its
+  turn.
+
+An earlier measurement, at the first version, gave the same picture.
 
 ### 6.3 Correctness
 
@@ -541,7 +575,7 @@ are the five rounds after the first, in ms, at load 56 to 62 for both:
   every run above that completed. Without `-ea`, runner.xtc differs by 6 bytes with the same structure (#825).
 - **Tests.**
   - The embedding API's classes, with ServiceShutdownTest and SharedCompilerStateTest:
-    184 tests at `936f90862e`, 0 failures, 0 skipped.
+    187 tests at the head, 0 failures, 0 skipped.
   - The language server's 19 affected classes, with all tags: 335 tests, 0 failures, 0 skipped.
   - In the review round, the whole javatools suite and the whole lsp-server suite without slow and heavy tests:
     691 and 2844 tests, 0 failures. They have not been rerun since.
@@ -565,30 +599,65 @@ are the five rounds after the first, in ms, at load 56 to 62 for both:
 | `SignatureConstant` | 1.2 | 14,944 |
 | `ParameterizedTypeConstant` | 1.2 | 10,556 |
 
-**What that is.** At this point, the call holds the 23 modules compiled so far, in two forms:
-- **Read back,** for the last group to link against: their constant pools, with the strings, method, signature
-  and type constants and the pools' maps, and their structures.
-- **As file bytes,** for `write`. The XDK's module files total about 3.7 MB on disk.
+Note that every histogram figure in this document includes 6.3 MB of the harness's own: it reads Gradle's
+`ecstasy.xtc` for its version and timestamp and keeps it for the whole run.
 
-There are no AST nodes: no group's trees outlive it, and the last group's are not loaded yet.
+**What the heap dumps show.** Three heap dumps of the harness at `936f90862e` were taken in the second of two
+compiles in one JVM, at `-Xmx1g`, still byte-identical 24 of 24. They were analyzed by a small HPROF parser, whose
+sizes match jcmd's histograms to within 1 to 2%, and exactly for byte arrays. The three points:
+- (c) after the first group has compiled, before anything of it is dropped;
+- (a) as the last group begins;
+- (b) after the call returns, with the `ModuleSetBuild` still held.
 
-**Byte arrays.**
-- They are the largest class only after the fix: 10.6 MB of 44 MB. Before it, they were 24 MB of 1243 MB, about
-  2%.
-- There are 94k byte arrays against 85k Strings, and Java stores a String's characters in a byte array. So most of
-  the arrays are probably the Strings of the constant pools.
-- They average 112 bytes, so a few large arrays probably carry most of the bytes: the modules' file bytes kept for
-  `write`, and the methods' op codes.
+**As the last group begins (a): 45.7 MB live.**
+- **Each compiled module is held once, as its read-back copy.** No earlier group's compile state, type infos or
+  syntax trees survive, and no copy linked into a later group remains.
+- **The 23 read-back modules hold 30.5 MB,** ecstasy 13.6 MB of it. That is 8 times its file's size: 9.2 MB as
+  first read back, growing as later groups link against it. The rest is mostly constant pools and their maps.
+- **Then the bytes for `write`** (3.6 MB), the harness's 6.3 MB, and the JDK's own.
 
-A class histogram cannot say what holds an object, so these are hypotheses.
+**The byte arrays (a): 92,967 arrays, 10.5 MB.**
 
-*Pending:* heap dumps are being taken at three points:
-- as the last group begins;
-- after the call returns, with the result held;
-- at the peak, after ecstasy with mack has compiled and before its state is dropped.
+| Held by | Arrays | MB | What they are |
+|---|---|---|---|
+| `String.value` | 83,653 | 3.9 | String contents, about 46 bytes each. Most are the methods' source text, which every `.xtc` carries for the debugger: about 45,000 of the 83,657 Strings and 3.6 MB of their 5.9 MB. Then identifiers and names, about 0.7 MB. Each module's constant pool has its own copies: 28,386 duplicate strings, 1.9 MB, such as "ecstasy" 194 times. |
+| the bytes kept for `write` | 23 | 3.6 | each compiled module's file; ecstasy's alone is 1.69 MB |
+| the JDK's central directory of the javatools jar | 1 | 1.3 | class loading |
+| class bodies not yet expanded | | 1.0 | 0.79 MB the harness's copy of ecstasy; the call's 0.2 MB is byte ranges of the kept bytes of modules that nothing later imports |
+| methods' op codes | 8,943 | 0.6 | compiled code |
 
-Each dump's byte arrays are attributed to what refers to them, and the rest of the heap to modules, with any
-duplicates found. Its findings replace this paragraph.
+By size: 91% of the arrays are 64 bytes or less and hold 3.5 MB; twelve arrays over 64 KB hold 5.5 MB.
+
+**After the call returns (b): `ModuleSetBuild` holds 35.4 MB.**
+- 31.6 MB is the read-back modules, which only `Outcome.module` needs.
+- 3.8 MB is the bytes, which are all `write` needs.
+
+**The peak (c): 303 MB live, after ecstasy with mack has compiled.** This is what sets the 416m floor.
+
+| Part | MB |
+|---|---|
+| Type infos | 175.5, of which 100 is JDK hash-map overhead, and `TypeInfoReal`'s two id caches alone are 45 |
+| Constants | 54.5 |
+| Syntax tree | 26.8 |
+| Tokens and source text | 13.0 |
+| Code generation | 6.3 |
+
+What the call itself adds at the peak is under 4%: the read-back ecstasy and its bytes. Byte arrays are 14 MB of
+the 303 MB.
+
+**What could be cut, and what it would buy.**
+- **Not keeping both the bytes and the read-back module.** After the call returns they are redundant. Reading
+  `Outcome.module` from the bytes on demand would save about 31.6 MB after the call, and up to about 30 MB by the
+  last group, because a module nothing later imports needs no read-back copy. Keeping only the modules instead
+  saves 3.8 MB, and puts the byte-for-byte match at risk, since the file would be written again. This belongs
+  with the output API (section 12).
+- **The harness's copy of Gradle's ecstasy:** 6.3 MB from every figure the harness reports. A test-only fix.
+- **Neither moves the 416m.** That needs smaller type-info maps, a compiler-wide change outside this API.
+- **Smaller wins at the peak:**
+  - sharing identical token strings: 3.9 MB;
+  - one lock object per signature constant rather than one each: 4.3 MB.
+- **The source text in every `.xtc`** is the debugger's, and it is the largest share of the strings. Whether it
+  should load lazily is a question for the file format, not for this API.
 
 **Tools we have for this.**
 - **The language server** reports the heap that collections leave in use, through `xtc/languageServiceStatus` and
@@ -674,7 +743,7 @@ connector down, because its process ends. That is listed in section 13.
 
 ### 8.2 What follows from the design
 
-1. **The API surface grows.** It adds `ModuleSet` and `ModuleSetBuild` with their nested types, seven error codes
+1. **The API surface grows.** It adds `ModuleSet` and `ModuleSetBuild` with their nested types, eight error codes
    (EMB-9 to EMB-16), and on `EmbeddingSupport` a public constructor, `forModulePath` and `close`.
    - `ModuleInfo` gains `getDeclaredModuleName()` and `isSourceTreeLoaded()`.
    - `EmbeddingSupport.ensureConnector()` becomes package-private.
@@ -729,13 +798,13 @@ connector down, because its process ends. That is listed in section 13.
 
 | | Before | Now | Notes |
 |---|---|---|---|
-| XDK compile, wall time | Gradle's 22 forked tasks: 51 s at load 117 to 125; 32 to 35 s unloaded | the call in one JVM: 12.4 to 16.6 s at load 16 to 19 | section 6.2; same-load comparison pending |
+| XDK compile, wall time, at one load | Gradle's 22 compile tasks: 40.9 and 56.3 s | the call in one JVM: 16.3 and 20.3 s fresh, 12.4 to 14.7 s warm | section 6.2: 2.5 to 3 times faster |
 | Smallest heap for the XDK in one JVM | 1536m | 416m | section 6.1; before the memory work, at `cf172c15aa` |
 | Heap held between groups | 1243 MB | 44 MB | as the last group begins |
-| Server build that compiles | 212 to 350 ms (cardGame) | 212 to 346 ms | section 6.2, at the first version; the head is pending |
-| Server build that reuses everything | 3 to 4 ms (cardGame) | 5 to 6 ms | parsing the reused modules for their imports |
+| Server build that compiles | 211 to 323 ms (cardGame, warm) | 220 to 308 ms | section 6.2, back to back |
+| Server build that reuses everything | 2 to 3 ms (cardGame) | 5 to 7 ms | one load of each reused module, for its imports |
 | Second load per compiled module (design B) | | 0.2 to 0.7 s for the XDK's 24, within the noise | section 3.3 |
-| Code | | at `936f90862e`: main code +2606 −166 lines in 15 files (javatools and the server), tests +1887 −14 in 10 files; Javadoc is a large share | appendices B and C |
+| Code | | main code +2688 −170 lines in 16 files (javatools, the server and the detekt baseline), tests +1945 −14 in 10 files; Javadoc is a large share | appendices B and C |
 | Migration of existing uses | | none required | 208 uses keep working |
 
 ## 11. Decisions made, and why
@@ -759,6 +828,7 @@ connector down, because its process ends. That is listed in section 13.
 | Visibility's type | A sealed type for all, none, or a set of names | A nullable set cannot say "all" without null, and an empty set already means none. | user, 2026-11-29 |
 | A module that exists but may not be seen | Its own error (EMB-16), naming both modules; COMPILER-24 stays for a module that exists nowhere | The call knows the module exists, so the message can say a dependency is missing, not that the module is. | user, 2026-11-29 |
 | Reuse | `reuse(bytes)` read fresh each call, with a name check | No shared module objects between calls; Gradle has files. | review fix |
+| A module whose own listener stops it for its own errors | FAILED, not CANCELLED | CANCELLED means the host stopped it. The server treats CANCELLED as a stale request, so a build with a fatal error would have been compiled again as if its files had changed. Found in this round, `e3b4bd751a`. | fix |
 
 ## 12. The output API for Gradle: what we need, and a proposal
 
@@ -831,9 +901,10 @@ public enum Naming { SOURCE_FILE, QUALIFIED }       // --qualify's promise; move
   as today.
 - **The language server** takes the bytes for its artifact cache from `done.file()`. Today it writes the
   compiled module again to get them.
-- **Retention.** If the heap analysis shows that holding every module's bytes in the build matters (section 7),
-  the call could keep them only for a host that asks for `write`, for example through an option. That decision can
-  wait for the numbers.
+- **Retention.** The heap dumps (section 7) show the bytes are the cheap part: 3.8 MB for the XDK. The read-back
+  modules cost 31.6 MB, held only for `Outcome.module`. So the proposal keeps the bytes and makes
+  `Outcome.module()` read the module from them on demand. The call still needs a read-back copy for every module
+  that a later group imports, but only while the call runs, and only for modules something still imports.
 
 **What this does not settle.** It leaves open whether Gradle's port compiles one source set per task (natural for
 Gradle) or the whole XDK in one task (the bigger speed-up, section 6.2). The second crosses project boundaries,
@@ -873,7 +944,7 @@ output directory, declared as its outputs. Either way, the API above serves it.
   would need the Runner to release the claim when it ends (section 8.1). Until then, a direct connector beside a
   running embedding instance in one class loader goes undetected, as before the branch.
 - **Measurements:** the server's peak for a multi-module embedded build, with the probe's `MemoryUi`; and the
-  heap savings that the heap-dump analysis finds (section 7), such as not keeping a module's bytes and its read-back copy both.
+  heap savings in section 7: the read-back modules after the call, which `Outcome.module` could read from the bytes on demand (31.6 MB for the XDK); the harness's 6.3 MB copy of Gradle's ecstasy; and, inside the compiler, smaller type-info maps, which set the 416m floor.
 - **Compiler bugs found on the way:** #824 (`--qualify` does nothing) and #825 (`-ea` changes the output).
 
 ## 14. History of the branch
@@ -883,7 +954,9 @@ output directory, declared as its outputs. Either way, the API above serves it.
 | First version: instances, the call, the server on it | 3 | `cb36d21489` |
 | Review fixes (three reviews) | 22 | `cf172c15aa` |
 | Memory, rename, contexts, lazy loading, visibility | 7 | `936f90862e` |
-| Visibility as a sealed type; its own error; timings | in progress | `cfff39112a` so far |
+| Visibility as a sealed type | 1 | `cfff39112a` |
+| This document | 1 | `da54fdb617` |
+| EMB-16, the FAILED/CANCELLED fix, Done's Javadoc, spotless | 4 | `c24201f8df` |
 
 Each commit's message carries its validation. The per-commit tables, with the test that fails without each fix,
 are in the proof of concept's working report, which is kept outside the repository. Every fix has a test
@@ -911,6 +984,7 @@ public static final String ERR_SOURCE_MISSING       = "EMB-12";
 public static final String ERR_DEPENDENCY_CANCELLED = "EMB-13";
 public static final String ERR_REUSED_NAME          = "EMB-14";
 public static final String ERR_SOURCES_CHANGED      = "EMB-15";
+public static final String ERR_NOT_VISIBLE          = "EMB-16";
 
 public record ModuleSet(List<Member> members, @Nullable ModuleRepository input, Options options) {
     public ModuleSet(List<Member> members)                                   // no input, default options
@@ -975,11 +1049,11 @@ The full source, with its Javadoc, is in appendix B: `ModuleSet.java`, `ModuleSe
 
 ## Appendix B: the main code diff
 
-`git diff 670e4e8e14 cfff39112a -- javatools/src/main lang/lsp-server/src/main lang/detekt-baseline.xml`
+`git diff 670e4e8e14 c24201f8df -- javatools/src/main lang/lsp-server/src/main lang/detekt-baseline.xml`
 
 `````diff
 diff --git a/javatools/src/main/java/org/xvm/api/EmbeddingSupport.java b/javatools/src/main/java/org/xvm/api/EmbeddingSupport.java
-index 54af91d973..ed47c396c4 100644
+index 54af91d973..4c8ba0f497 100644
 --- a/javatools/src/main/java/org/xvm/api/EmbeddingSupport.java
 +++ b/javatools/src/main/java/org/xvm/api/EmbeddingSupport.java
 @@ -22,6 +22,10 @@ import java.util.Objects;
@@ -1169,7 +1243,7 @@ index 54af91d973..ed47c396c4 100644
          if (!configured) {
              // attempt to auto-configure
              String home = System.getenv("XDK_HOME");
-@@ -242,31 +321,131 @@ public class EmbeddingSupport {
+@@ -242,44 +321,147 @@ public class EmbeddingSupport {
      }
  
      /**
@@ -1280,7 +1354,7 @@ index 54af91d973..ed47c396c4 100644
 +        synchronized (lock) {
 +            if (closed) {
 +                return;
-+            }
+             }
 +            closed = true;
 +            open = List.copyOf(runs);
 +        }
@@ -1296,23 +1370,23 @@ index 54af91d973..ed47c396c4 100644
 +                } else {
 +                    failure.addSuppressed(e);
 +                }
-             }
-         }
++            }
++        }
 +        shutdownInterpreter();
 +        if (failure != null) {
 +            throw failure;
-+        }
-+    }
-+
+         }
+     }
+ 
 +    /**
 +     * @return true once {@link #close()} has been called
 +     */
 +    public boolean isClosed() {
 +        return closed;
-     }
- 
++    }
++
      /**
-@@ -274,12 +453,15 @@ public class EmbeddingSupport {
+      * Diagnostics for a host that keeps the runtime across runs: the external consoles that runs
       * registered and that are still registered. A run releases its console when it ends, so this is
       * zero between runs; JIT runs register none.
       *
@@ -1540,7 +1614,7 @@ index 54af91d973..ed47c396c4 100644
          }
      }
  
-@@ -1537,4 +1809,38 @@ public class EmbeddingSupport {
+@@ -1537,4 +1809,43 @@ public class EmbeddingSupport {
       * The source does not contain a module declaration.
       */
      public static final String ERR_MODULE_SOURCE        = "EMB-8";
@@ -1578,6 +1652,11 @@ index 54af91d973..ed47c396c4 100644
 +     * "%2" - how they changed: what the module imports, or its name, now and when the set was ordered
 +     */
 +    public static final String ERR_SOURCES_CHANGED      = "EMB-15";
++    /**
++     * "%1" - name of the module of a module set that imports a module it may not see
++     * "%2" - the module it imports, which the set or the input repository holds
++     */
++    public static final String ERR_NOT_VISIBLE          = "EMB-16";
  }
 diff --git a/javatools/src/main/java/org/xvm/api/InterpreterControl.java b/javatools/src/main/java/org/xvm/api/InterpreterControl.java
 index 3bd32d5b7a..d3edf9e52c 100644
@@ -1599,10 +1678,10 @@ index 3bd32d5b7a..d3edf9e52c 100644
       *         task has ended and is no longer registered
 diff --git a/javatools/src/main/java/org/xvm/api/ModuleSet.java b/javatools/src/main/java/org/xvm/api/ModuleSet.java
 new file mode 100644
-index 0000000000..c59ae547f7
+index 0000000000..c063bb65b5
 --- /dev/null
 +++ b/javatools/src/main/java/org/xvm/api/ModuleSet.java
-@@ -0,0 +1,461 @@
+@@ -0,0 +1,467 @@
 +package org.xvm.api;
 +
 +import static java.util.Objects.requireNonNull;
@@ -1698,9 +1777,11 @@ index 0000000000..c59ae547f7
 +     * <p>A member says which modules it may see, as a Gradle project's dependencies say which
 +     * modules its module path holds: the modules of the set and those of the input repository
 +     * that its {@link Visibility} names, besides the core repository's and the system modules,
-+     * which every module sees. A module that imports a module that it may not see fails, also
-+     * when that module failed; it is not skipped for it. Its group links only the modules that its
-+     * modules may see.
++     * which every module sees. A module that imports a module of the set or of the input
++     * repository that it may not see fails with {@link EmbeddingSupport#ERR_NOT_VISIBLE}, which
++     * names both and says that a dependency on the imported one is missing, also when that module
++     * failed; it is not skipped for it. A module that imports a module that is nowhere hears the
++     * compiler's "Cannot find a module". Its group links only the modules that its modules may see.
 +     *
 +     * @param sources  supplies the module's sources, when the call asks for them
 +     * @param errs     the listener for this module's diagnostics
@@ -2002,14 +2083,18 @@ index 0000000000..c59ae547f7
 +     * <p>The name of this context is open.
 +     *
 +     * @param outcome      the module's outcome
-+     * @param compilation  everything the attempt to load and compile it produced, as
++     * @param compilation  everything the attempts to load and compile it produced, as
 +     *                     {@link EmbeddingSupport#compileModule(ModuleInfo, ModuleRepository, ErrorListener)}
-+     *                     answers it, or null when it was reused, skipped or cancelled before its
-+     *                     group compiled
++     *                     answers it, or null when it was reused, skipped, or cancelled before its
++     *                     group compiled. A module that failed before its group compiled, as one
++     *                     that did not load or that imports a module it may not see, has what its
++     *                     loading produced, which may be nothing
 +     * @param errs         the listener that the module's compile logged to, which a host's later
 +     *                     phase of the same compilation, such as an analysis of its structures,
 +     *                     logs to as well: it delivers to the member's listener what the warnings
-+     *                     option lets through, and answers for what the compile delivered too
++     *                     option lets through, and answers for what the compile delivered too.
++     *                     What the member's listener throws as the host logs to it after the call
++     *                     has told it of the module is the host's: it propagates
 +     */
 +    public record Done(ModuleSetBuild.Outcome outcome, @Nullable Compilation compilation, ErrorListener errs) {
 +        public Done {
@@ -2265,10 +2350,10 @@ index 0000000000..5c42e1030c
 +}
 diff --git a/javatools/src/main/java/org/xvm/api/ModuleSetCompiler.java b/javatools/src/main/java/org/xvm/api/ModuleSetCompiler.java
 new file mode 100644
-index 0000000000..7ab44600d6
+index 0000000000..5b36d65c05
 --- /dev/null
 +++ b/javatools/src/main/java/org/xvm/api/ModuleSetCompiler.java
-@@ -0,0 +1,1223 @@
+@@ -0,0 +1,1226 @@
 +package org.xvm.api;
 +
 +import java.io.ByteArrayInputStream;
@@ -2339,6 +2424,7 @@ index 0000000000..7ab44600d6
 +import static org.xvm.api.EmbeddingSupport.ERR_DUPLICATE_MODULE;
 +import static org.xvm.api.EmbeddingSupport.ERR_INTERNAL;
 +import static org.xvm.api.EmbeddingSupport.ERR_MODULE_SOURCE;
++import static org.xvm.api.EmbeddingSupport.ERR_NOT_VISIBLE;
 +import static org.xvm.api.EmbeddingSupport.ERR_REUSED_NAME;
 +import static org.xvm.api.EmbeddingSupport.ERR_SOURCES_CHANGED;
 +import static org.xvm.api.EmbeddingSupport.ERR_SOURCE_MISSING;
@@ -2619,10 +2705,12 @@ index 0000000000..7ab44600d6
 +        }
 +
 +        /**
-+         * @return true if its host's listener asks to stop, which cancels the module
++         * @return true if its host's listener asks to stop, which cancels the module, unless the
++         *         module heard an error of its own, for which a listener such as an ErrorList asks
++         *         to stop as well: the module failed
 +         */
 +        boolean cancelled() {
-+            return member.errs().isAbortDesired();
++            return member.errs().isAbortDesired() && !failedOnItsOwn();
 +        }
 +
 +        Unit failed() {
@@ -2955,8 +3043,8 @@ index 0000000000..7ab44600d6
 +                    .toList();
 +        }
 +
-+        // a module that imports a module that it may not see fails as the compiler does when it
-+        // cannot find it, not skipped for it, also when that module failed
++        // a module that imports a module that it may not see fails, and hears that a dependency on
++        // it is missing; it is not skipped for it, also when that module failed
 +        if (group.stream().anyMatch(unit -> !unseen(unit).isEmpty())) {
 +            var blind = group.stream().filter(unit -> !unseen(unit).isEmpty()).map(Unit::name).collect(toCollection(TreeSet::new));
 +            return group.stream().map(unit -> {
@@ -2967,7 +3055,7 @@ index 0000000000..7ab44600d6
 +                if (unseen.isEmpty()) {
 +                    return skipped(unit, names, blind, false);
 +                }
-+                unseen.forEach(name -> unit.errs().error(Compiler.MODULE_MISSING, NOWHERE, name));
++                unseen.forEach(name -> unit.errs().error(ERR_NOT_VISIBLE, NOWHERE, unit.name(), name));
 +                return new Result(unit, outcome(unit, Status.FAILED, null, names, Set.of()), unit.compilation(null), null);
 +            }).toList();
 +        }
@@ -3564,10 +3652,10 @@ index 88514b5e03..383cc76db6 100644
       * Read the source trees retained by the last loading attempt, including recovered syntax
       * when {@link #getSourceTree(ErrorListener)} could not assemble the module. This does not load,
 diff --git a/javatools/src/main/resources/errors.properties b/javatools/src/main/resources/errors.properties
-index 0043be797f..a907ef2eb8 100644
+index 0043be797f..4867254d4d 100644
 --- a/javatools/src/main/resources/errors.properties
 +++ b/javatools/src/main/resources/errors.properties
-@@ -368,3 +368,10 @@ EMB-5 = Internal error: {1}. Cause: {0}
+@@ -368,3 +368,11 @@ EMB-5 = Internal error: {1}. Cause: {0}
  EMB-6 = Method "{0}" does not take any parameters; ignoring the specified arguments.
  EMB-7 = {0}
  EMB-8 = Source does not contain a module declaration.
@@ -3578,6 +3666,7 @@ index 0043be797f..a907ef2eb8 100644
 +EMB-13 = Module "{0}" was not compiled: it needs {1}, whose compilation was cancelled.
 +EMB-14 = The module that the host gave to reuse for "{0}" is "{1}".
 +EMB-15 = Module "{0}" was not compiled: its sources changed while the module set compiled: {1}.
++EMB-16 = Module "{0}" imports "{1}", which this build has, but "{1}" is not among the modules that "{0}" may see: a dependency of "{0}" on "{1}" is missing.
 diff --git a/lang/detekt-baseline.xml b/lang/detekt-baseline.xml
 index 7342e64856..a7f3b13990 100644
 --- a/lang/detekt-baseline.xml
@@ -4275,7 +4364,7 @@ index f8c182a225..80ee60e294 100644
 
 ## Appendix C: the test diff
 
-`git diff 670e4e8e14 cfff39112a -- javatools/src/test lang/lsp-server/src/test`
+`git diff 670e4e8e14 c24201f8df -- javatools/src/test lang/lsp-server/src/test`
 
 `````diff
 diff --git a/javatools/src/test/java/org/xvm/api/EmbeddingInstancesTest.java b/javatools/src/test/java/org/xvm/api/EmbeddingInstancesTest.java
@@ -4724,10 +4813,10 @@ index 0000000000..bf1c05b3ef
 +}
 diff --git a/javatools/src/test/java/org/xvm/api/ModuleSetTest.java b/javatools/src/test/java/org/xvm/api/ModuleSetTest.java
 new file mode 100644
-index 0000000000..97bf294ec1
+index 0000000000..b713be1c8b
 --- /dev/null
 +++ b/javatools/src/test/java/org/xvm/api/ModuleSetTest.java
-@@ -0,0 +1,910 @@
+@@ -0,0 +1,952 @@
 +package org.xvm.api;
 +
 +import static org.junit.jupiter.api.Assertions.assertAll;
@@ -5118,7 +5207,7 @@ index 0000000000..97bf294ec1
 +    }
 +
 +    @Test
-+    void aModuleThatImportsAModuleItMayNotSeeCannotFindItAsInGradlesBuild() throws IOException {
++    void aModuleThatImportsASetModuleItMayNotSeeHearsThatADependencyOnItIsMissing() throws IOException {
 +        var blind  = new ErrorList(25);
 +        var seeing = new ErrorList(25);
 +        var json   = new ErrorList(25);
@@ -5132,21 +5221,49 @@ index 0000000000..97bf294ec1
 +
 +        assertEquals(Status.COMPILED, build.outcome("Library").orElseThrow().status());
 +        assertEquals(Status.FAILED, build.outcome("Importer").orElseThrow().status());
-+        assertEquals(List.of(Compiler.MODULE_MISSING), codes(blind));
-+        assertTrue(blind.getErrors().getFirst().getMessage().contains("Library"), blind::toString);
++        assertNotVisible(blind, "Importer", "Library");
 +        assertEquals(Status.COMPILED, build.outcome("Seeing").orElseThrow().status(), seeing::toString);
 +        assertEquals(Status.COMPILED, build.outcome("UsesJson").orElseThrow().status(), json::toString);
 +    }
 +
 +    @Test
-+    void aModuleThatImportsAFailedModuleItMayNotSeeCannotFindItAndIsNotSkippedForIt() throws IOException {
++    void aModuleThatImportsAFailedModuleItMayNotSeeHearsThatAndIsNotSkippedForIt() throws IOException {
 +        var blind = new ErrorList(25);
 +        var build = support.compileModuleSet(new ModuleSet(List.of(
-+                member("Library", withLast(LIBRARY, BROKEN), new HashMap<>()), seeing("Importer", IMPORTER, blind, ModuleSet.Visibility.NONE))));
++                member("Library", withLast(LIBRARY, BROKEN), new HashMap<>()),
++                seeing("Importer", IMPORTER, blind, ModuleSet.Visibility.NONE))));
 +
 +        assertEquals(Status.FAILED, build.outcome("Library").orElseThrow().status());
 +        assertEquals(Status.FAILED, build.outcome("Importer").orElseThrow().status());
-+        assertEquals(List.of(Compiler.MODULE_MISSING), codes(blind));
++        assertNotVisible(blind, "Importer", "Library");
++    }
++
++    @Test
++    void aModuleOfTheInputItMayNotSeeIsMissingAsADependencyAndOneThatIsNowhereCannotBeFound() throws IOException {
++        var input   = support.compileModuleSet(new ModuleSet(List.of(member("Library", LIBRARY, new HashMap<>()))))
++                .write(work.resolve("input").toFile());
++        var blind   = new ErrorList(25);
++        var nowhere = new ErrorList(25);
++        var build   = support.compileModuleSet(new ModuleSet(List.of(
++                seeing("Importer", IMPORTER, blind, ModuleSet.Visibility.NONE),
++                seeing("Lost", "module Lost { package missing import Nowhere; Int run() = 1; }\n", nowhere, ModuleSet.Visibility.NONE)),
++                new DirRepository(input.getFirst().getParentFile(), true), ModuleSet.Options.DEFAULT));
++
++        assertEquals(Status.FAILED, build.outcome("Importer").orElseThrow().status());
++        assertNotVisible(blind, "Importer", "Library");
++        assertEquals(Status.FAILED, build.outcome("Lost").orElseThrow().status());
++        assertTrue(codes(nowhere).contains(Compiler.MODULE_MISSING), nowhere::toString);
++        assertFalse(codes(nowhere).contains(EmbeddingSupport.ERR_NOT_VISIBLE), nowhere::toString);
++    }
++
++    /**
++     * The importer heard EMB-16 alone, naming both modules.
++     */
++    private static void assertNotVisible(ErrorList heard, String importer, String imported) {
++        assertEquals(List.of(EmbeddingSupport.ERR_NOT_VISIBLE), codes(heard));
++        var message = heard.getErrors().getFirst().getMessage();
++        assertTrue(message.contains('"' + importer + '"') && message.contains('"' + imported + '"'), message);
++        assertTrue(message.contains("a dependency of"), message);
 +    }
 +
 +    @Test
@@ -5492,6 +5609,20 @@ index 0000000000..97bf294ec1
 +        assertEquals(Status.CANCELLED, build.outcomes().getFirst().status());
 +        assertFalse(build.succeeded());
 +        assertEquals(List.of(), codes(heard));
++    }
++
++    @Test
++    void aModuleWhoseListenerAsksToStopForItsOwnErrorsFailedAndWasNotCancelled() throws IOException {
++        // an ErrorList asks to stop once it heard a fatal error, or as many errors as it holds
++        var fatal  = new ErrorList(25);
++        var budget = new ErrorList(1);
++        var build  = support.compileModuleSet(new ModuleSet(List.of(
++                member("Lost", "module Lost { package missing import Nowhere; Int run() = 1; }\n", fatal),
++                member("Library", withLast(LIBRARY, BROKEN), budget))));
++
++        assertTrue(fatal.isAbortDesired() && budget.isAbortDesired());
++        assertEquals(Status.FAILED, build.outcome("Lost").orElseThrow().status(), fatal::toString);
++        assertEquals(Status.FAILED, build.outcome("Library").orElseThrow().status(), budget::toString);
 +    }
 +
 +    @Test
@@ -6063,10 +6194,10 @@ index 09d684df56..b69a164d4a 100644
          // a division, which the lexer cannot tell from a file literal's path, makes the source directory a resource
 diff --git a/lang/lsp-server/src/test/kotlin/org/xvm/lsp/adapter/EmbeddedBuildOutcomeTest.kt b/lang/lsp-server/src/test/kotlin/org/xvm/lsp/adapter/EmbeddedBuildOutcomeTest.kt
 new file mode 100644
-index 0000000000..88f98c8e78
+index 0000000000..c1b1440637
 --- /dev/null
 +++ b/lang/lsp-server/src/test/kotlin/org/xvm/lsp/adapter/EmbeddedBuildOutcomeTest.kt
-@@ -0,0 +1,145 @@
+@@ -0,0 +1,149 @@
 +package org.xvm.lsp.adapter
 +
 +import org.assertj.core.api.Assertions.assertThat
@@ -6090,7 +6221,8 @@ index 0000000000..88f98c8e78
 + * An embedded build answers each module as the embedding's compile of its module set did, and each module sees only its
 + * own configured closure there, as in a compile of its own and in Gradle's build: a module is never reported built from
 + * an earlier compile where the embedding skipped it, and one that imports a project module that its configuration does
-+ * not declare fails as it does alone, so that no module is reused against a module it was never keyed by.
++ * not declare fails, and hears that a dependency on that module is missing, so that no module is reused against a module
++ * it was never keyed by.
 + */
 +class EmbeddedBuildOutcomeTest {
 +    @TempDir lateinit var directory: Path
@@ -6121,7 +6253,7 @@ index 0000000000..88f98c8e78
 +    }
 +
 +    @Test
-+    fun `a module that imports a project module its configuration does not declare cannot find it, as when it compiles alone`() {
++    fun `a module that imports a project module its configuration does not declare hears that a dependency on it is missing`() {
 +        CompilerTestSupport.configure()
 +        val library = directory.source("Library", LIBRARY)
 +        // Undeclared imports Library, which its configuration leaves out, as a Gradle project without the dependency does
@@ -6138,7 +6270,7 @@ index 0000000000..88f98c8e78
 +            val first = adapter.buildAsync("Top", rebuild = false).awaited()
 +            assertThat(first.module("Library").succeeded).isTrue()
 +            assertThat(first.module("Undeclared").succeeded).isFalse()
-+            assertThat(first.diagnostics.filter { it.location.uri == undeclared }.map { it.code }).contains(MODULE_MISSING)
++            assertThat(first.diagnostics.filter { it.location.uri == undeclared }.map { it.code }).contains(NOT_VISIBLE)
 +            assertThat(first.module("Top").succeeded).isFalse()
 +
 +            // after a change of Library that Undeclared no longer compiles against, Undeclared is still not built
@@ -6147,7 +6279,7 @@ index 0000000000..88f98c8e78
 +            val second = adapter.buildAsync("Top", rebuild = false).awaited()
 +            assertThat(second.module("Undeclared").succeeded).isFalse()
 +            assertThat(second.module("Undeclared").artifact).isNull()
-+            assertThat(second.diagnostics.filter { it.location.uri == undeclared }.map { it.code }).contains(MODULE_MISSING)
++            assertThat(second.diagnostics.filter { it.location.uri == undeclared }.map { it.code }).contains(NOT_VISIBLE)
 +        }
 +    }
 +
@@ -6199,8 +6331,11 @@ index 0000000000..88f98c8e78
 +    private fun XdkBuildResult.module(name: String): XdkBuiltModule = modules.single { it.name == name }
 +
 +    private companion object {
-+        /** The compiler's "Cannot find a module". */
-+        const val MODULE_MISSING = "COMPILER-24"
++        /**
++         * The embedding's "imports a module that it may not see": the server knows that the module is in the build, where
++         * Gradle's own build can only say "Cannot find a module", COMPILER-24, as the module is not on its module path.
++         */
++        const val NOT_VISIBLE = "EMB-16"
 +
 +        const val LIBRARY = "module Library { static Int value() = 1; }\n"
 +
