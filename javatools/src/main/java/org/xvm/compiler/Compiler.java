@@ -1388,6 +1388,16 @@ public class Compiler {
      */
     public static final String CONTRIBUTION_PARAMS_UNAVAILABLE     = "COMPILER-210";
     /**
+     * The shorthand default for "{0}" is unused because the explicit constructor has no matching
+     * default.
+     */
+    public static final String CONSTRUCTOR_PARAM_DEFAULT_MISMATCH  = "COMPILER-211";
+    /**
+     * The explicit constructor does not specify a default value for "{0}", but the shorthand
+     * constructor specifies the value "{1}".
+     */
+    public static final String CONSTRUCTOR_PARAM_DEFAULT_INVALID  = "COMPILER-212";
+    /**
      * {0} is not yet implemented.
      */
     public static final String NOT_IMPLEMENTED                     = "COMPILER-NI";

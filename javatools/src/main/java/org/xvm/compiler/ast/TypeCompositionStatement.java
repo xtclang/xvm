@@ -2001,7 +2001,7 @@ public class TypeCompositionStatement
 
                     if (fCheckUnexpected) {
                         composition.log(errs, Severity.ERROR, Compiler.CONTRIBUTION_PARAMS_UNEXPECTED);
-                    } else {
+                    } else { // fCheckUnavailable
                         composition.log(errs, Severity.ERROR, Compiler.CONTRIBUTION_PARAMS_UNAVAILABLE,
                             composition.keyword, this.name.getValueText());
                     }
@@ -2370,13 +2370,71 @@ public class TypeCompositionStatement
         if (component.getFormat() != Format.INTERFACE) {
             MethodStructure constructor =
                     component.findMethod("construct", MethodStructure::isShorthandConstructor);
-            if (constructor == null ||
-                    !constructor.isSynthetic() || constructor.hasOps()) {
+            if (constructor == null) {
                 break ValidateShorthand;
             }
 
             RootContext ctxConstruct = createConstructorContext(constructor);
             Context     ctx          = ctxConstruct.validatingContext();
+
+            if (!constructor.isSynthetic()) {
+                List<Parameter> listParams = constructorParams;
+                if (listParams == null || listParams.isEmpty()) {
+                    break ValidateShorthand;
+                }
+
+                // check that shorthand defaults not used as property initializers match the
+                // explicit constructor's defaults
+
+                for (int i = 0, cParams = listParams.size(); i < cParams; ++i) {
+                    Parameter  param       = listParams.get(i);
+                    String     sProp       = param.getName();
+                    Expression exprDefault = param.getValue();
+
+                    if (exprDefault == null) {
+                        continue;
+                    }
+
+                    PropertyStructure prop = (PropertyStructure) component.getChildByNameMap().get(sProp);
+                    if (prop.isSynthetic()) {
+                        // a synthetic property uses the shorthand default as its initializer
+                        continue;
+                    }
+
+                    org.xvm.asm.Parameter paramExplicit = constructor.getParam(i);
+                    Constant              constExplicit = paramExplicit.getDefaultValue();
+                    if (constExplicit == null) {
+                        if (paramExplicit.hasDefaultValue()) {
+                            // that must be an initializer; "not a constant" error has already been
+                            // reported
+                            assert errs.hasSeriousErrors();
+                            continue;
+                        }
+                        param.log(errs, Severity.ERROR, Compiler.CONSTRUCTOR_PARAM_DEFAULT_INVALID,
+                                sProp, param.getValue());
+                    } else {
+                        TypeConstant typeParam = paramExplicit.getType();
+                        ctx = ctx.enterInferring(typeParam);
+                        Expression exprNew = exprDefault.validate(ctx, typeParam, errs);
+                        ctx = ctx.exit();
+
+                        if (exprNew == null) {
+                            // an error must've been reported
+                            continue;
+                        }
+                        if (!exprNew.isConstant()) {
+                            exprDefault.log(errs, Severity.ERROR, Compiler.CONSTANT_REQUIRED);
+                            continue;
+                        }
+                        if (constExplicit.equals(exprNew.toConstant())) {
+                            continue;
+                        }
+                        param.log(errs, Severity.ERROR, Compiler.CONSTRUCTOR_PARAM_DEFAULT_MISMATCH,
+                                sProp, param.getValue(), constExplicit.getValueString());
+                    }
+                }
+                break ValidateShorthand;
+            }
 
             if (constructorParams != null && !constructorParams.isEmpty()) {
                 // resolve the default values for constructor parameters

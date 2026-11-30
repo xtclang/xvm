@@ -1,10 +1,7 @@
 module TestContributionArguments {
-    // A class's contribution arguments, as in "extends Base(seed)", reach the compiled class only
-    // through the synthetic constructor that a shorthand declaration implies. Where explicit
-    // constructors stand in its place, the arguments are never compiled, so the compiler reports
-    // them as unused, unless they match the ones that the explicit constructor passes. These
-    // errors are reported while names are resolved; the cases that compile, the matching ones
-    // among them, are in javatools' ConstructorArgumentsTest.
+    // only a synthetic constructor uses contribution arguments from the class header;
+    // the compiler rejects unused arguments during name resolution, even if an explicit
+    // constructor passes the same values
     class Base {
         construct(Int n) {}
     }
@@ -39,6 +36,17 @@ module TestContributionArguments {
         }
     }
 
+    // this would have been legal
+    class OtherLiteral2 extends Base(1) {
+    }
+
+    // passing the same literal does not use the header argument
+    class OtherLiteral3 extends Base(1) {  // expect-error: COMPILER-188
+        construct() {
+            construct Base(1);
+        }
+    }
+
     // the name is a parameter only of the explicit constructor
     class ConstructorParameter extends Base(n) {  // expect-error: COMPILER-188
         construct(Int n = 0) {
@@ -46,7 +54,7 @@ module TestContributionArguments {
         }
     }
 
-    // an expression never matches, not even the same one
+    // repeating the expression does not use the header argument
     class SameExpression(Int x) extends Base(x + 1) {  // expect-error: COMPILER-188
         construct(Int x) {
             construct Base(x + 1);
