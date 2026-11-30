@@ -3670,13 +3670,23 @@ with one pass for the XDK; in-process compiles for the XDK's own build in the me
   modules compiled in one JVM are byte-identical to Gradle's, with `-ea`. Open with it: `TypeConstant.s_setRecursions`,
   an unsynchronized `HashSet` that two instances compiling at once share, and running modules stays one instance per
   JVM, not enforced.
-- [ ] [#824](https://github.com/xtclang/xvm/issues/824), found by that proof of concept: `xtc build --qualify`, and
+- [x] [#824](https://github.com/xtclang/xvm/issues/824), found by that proof of concept: `xtc build --qualify`, and
   the plugin's `qualifiedOutputName`, change no output file name; `emitModules` reads the option only where no output
-  repository is given, and `process()` always gives one.
+  repository is given, and `process()` always gives one. Fixed by #827, merged 2026-11-30; errs has it since its
+  rebase onto master that day.
 - [ ] [#825](https://github.com/xtclang/xvm/issues/825), found by it too: the compiler's output depends on `-ea`
-  (`runner.xtc`, 18,725 bytes with and 18,731 without, the same `xtc disass` both ways); the cause, likely an assert
-  with side effects in `org.xvm.asm`, isn't located. Until it's fixed, a compile in process that is compared with the
-  build's runs with the build's setting.
+  (`runner.xtc`, 18,725 bytes with and 18,731 without, the same `xtc disass` both ways). The cause: the assert in
+  `MethodStructure.reorderAnnotations` hashed the annotations, after which `Annotation.resolveParams` returns a new
+  annotation that only the expression keeps, so the structures lose the default arguments. #828 makes the asserts
+  free of side effects, and #834 makes the result independent of early hashing; both are open. Until one lands, a
+  compile in process that is compared with the build's runs with the build's setting.
+- [ ] [#831](https://github.com/xtclang/xvm/issues/831) and [#832](https://github.com/xtclang/xvm/issues/832), found
+  by the Gradle prototype of the in-daemon compile: a `DIRECT` loader outlives its build, and two overlapping
+  `DIRECT` test runs in one build crash. #833 fixes both; open.
+- [ ] [#835](https://github.com/xtclang/xvm/issues/835), found by the server's memory work: `Parameter.getEndPosition`
+  throws for a parameter with a name and no type, which every type parameter without `extends` is. On errs, every
+  selection inside such a class failed with an internal error until the outline took the parameter's extent from its
+  name (`TODO: xvm#835`). #836 fixes it; open. The workaround goes once errs has the fix.
 
 ## 8. The user guide's known limitations
 
