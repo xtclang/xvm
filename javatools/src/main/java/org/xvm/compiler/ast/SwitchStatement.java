@@ -228,22 +228,24 @@ public class SwitchStatement
             ctxBlock.exit();
         }
 
-        // notify the case manager that we're finished collecting everything
-        fValid &= mgr.validateEnd(ctxSwitch, errs);
+        if (fValid) {
+            // notify the case manager that we're finished collecting everything
+            fValid = mgr.validateEnd(ctxSwitch, errs);
 
-        if (m_listContinues != null) {
-            // the last "continue" is translated as a "break"
-            for (Break continueInfo : m_listContinues) {
-                if (!continueInfo.node().isDiscarded()) {
-                    addBreak(continueInfo);
+            if (m_listContinues != null) {
+                // the last "continue" is translated as a "break"
+                for (Break continueInfo : m_listContinues) {
+                    if (!continueInfo.node().isDiscarded()) {
+                        addBreak(continueInfo);
+                    }
                 }
+                m_listContinues = null;
             }
-            m_listContinues = null;
-        }
 
-        if (!m_listBreaks.isEmpty()) {
-            ctxSwitch.mergeBreaks(m_listBreaks);
-            m_listBreaks.clear();
+            if (!m_listBreaks.isEmpty()) {
+                ctxSwitch.mergeBreaks(m_listBreaks);
+                m_listBreaks.clear();
+            }
         }
 
         ctx = ctxSwitch.exit();

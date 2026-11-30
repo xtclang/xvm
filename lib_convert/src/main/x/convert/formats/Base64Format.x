@@ -167,7 +167,7 @@ const Base64Format(Boolean pad = False, Int? lineLength = Null, Boolean urlSafe 
      * @return the value in the range `0 ..< 64`
      */
     static conditional Byte isBase64(Char ch, Boolean assertTrash = False, Boolean urlSafe = False) {
-        switch (ch, urlSafe) {
+        switch (ch) {
         case 'A'..'Z': return True, (ch - 'A').toUInt8();
         case 'a'..'z': return True, (ch - 'a').toUInt8() + 26;
         case '0'..'9': return True, (ch - '0').toUInt8() + 52;
