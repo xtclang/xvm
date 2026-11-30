@@ -124,7 +124,7 @@ import static org.xvm.util.Severity.ERROR;
  * maps types to their templates, and reached through the container that each template already
  * refers to.
  */
-public class EmbeddingSupport
+public final class EmbeddingSupport
         implements AutoCloseable {
     // ----- internal (construction etc.) ----------------------------------------------------------
 

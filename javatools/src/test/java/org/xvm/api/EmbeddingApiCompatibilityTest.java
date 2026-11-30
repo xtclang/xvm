@@ -1,12 +1,18 @@
 package org.xvm.api;
 
+import java.io.File;
+
+import java.lang.reflect.Modifier;
+
+import java.net.URISyntaxException;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
-import org.xvm.asm.ConstantPool;
+import org.xvm.asm.DirRepository;
 import org.xvm.asm.ErrorListener;
 import org.xvm.asm.FileStructure;
 
@@ -18,6 +24,7 @@ import org.xvm.compiler.ast.bindings.InvocationBinding;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -148,14 +155,19 @@ public class EmbeddingApiCompatibilityTest {
 
     @Test
     @SuppressWarnings("deprecation")
-    public void oldPoolNameDelegatesToExplicitRuntimeInitialization() {
-        var pool = new FileStructure("Compatibility").getConstantPool();
-        var support = new EmbeddingSupport() {
-            @Override
-            public ConstantPool ensureRuntimePool() {
-                return pool;
-            }
-        };
-        assertSame(pool, support.getConstantPool());
+    public void oldPoolNameDelegatesToExplicitRuntimeInitialization() throws URISyntaxException {
+        var modules = EmbeddingApiCompatibilityTest.class.getResource("/xdk-modules");
+        assertNotNull(modules, "the build puts the compiled XDK modules in the test resources");
+        // the old name starts the runtime and answers its pool, as the new one does; closing the
+        // instance releases the runtime, which only one instance in a JVM may have
+        try (var support = new EmbeddingSupport(new DirRepository(new File(modules.toURI()), true))) {
+            var pool = support.getConstantPool();
+            assertSame(support.ensureRuntimePool(), pool);
+        }
+    }
+
+    @Test
+    public void embeddingSupportIsFinal() {
+        assertTrue(Modifier.isFinal(EmbeddingSupport.class.getModifiers()));
     }
 }
