@@ -13,6 +13,7 @@ import java.nio.channels.FileLock
 import java.nio.channels.OverlappingFileLockException
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption.CREATE
 import java.nio.file.StandardOpenOption.READ
@@ -364,8 +365,18 @@ internal object ServerLogs {
         Path.of(System.getProperty(ServerProperties.TRACE_DIRECTORY) ?: System.getenv("XTC_LSP_TRACE_DIR") ?: directory.toString())
     val retention = LogRetention.read()
     private val sessionName = Regex("server-([0-9]+)-([0-9]+)")
-    private val logName =
-        Regex("(?:server(?:\\.[0-9.-]+)?\\.log|lsp-trace-[0-9.-]+\\.jsonl|heap-report-[0-9-]+\\.txt|heap-[0-9-]+\\.(?:hprof|analysis))")
+
+    /** The server's logs and traces, which a support bundle takes ([export]) and a closed session's cleanup deletes. */
+    private val logName = Regex("(?:server(?:\\.[0-9.-]+)?\\.log|lsp-trace-[0-9.-]+\\.jsonl)")
+
+    /** A heap report's file (`xtc/heapReport`), which a closed session's cleanup deletes with the logs; no bundle takes it. */
+    private val reportName = Regex("heap-report-[0-9-]+\\.txt")
+
+    /**
+     * A heap dump of `xtc/heapReport`, or its analysis' scratch file: large, and holding source text, so no bundle takes
+     * it, and the cleanup deletes a closed session's at once, whatever the retention keeps of the session's logs.
+     */
+    private val dumpName = Regex("heap-[0-9-]+\\.(?:hprof|analysis)")
     private const val FILE_LIMIT = 512 * 1024
     private const val EXPORT_LIMIT = 4 * 1024 * 1024
 
@@ -419,12 +430,10 @@ internal object ServerLogs {
                     // this process's own session is live, and testing its lock would release it
                     pid != null && pid > 0 && started != null && path != directory &&
                         !(SessionLock.held(path) ?: active(pid, started))
-                }.map { (path, _) -> path to Files.list(path).use { files -> files.toList() } }
+                }.onEach { (path, _) -> deleteDumps(path) }
+                .map { (path, _) -> path to Files.list(path).use { files -> files.toList() } }
                 .filter { (_, files) ->
-                    files.all {
-                        Files.isRegularFile(it, NOFOLLOW_LINKS) &&
-                            it.fileName.toString().let { name -> logName.matches(name) || name == SessionLock.NAME }
-                    }
+                    files.all { Files.isRegularFile(it, NOFOLLOW_LINKS) && ownFile(it.fileName.toString()) }
                 }.map { (path, files) ->
                     Triple(
                         path,
@@ -442,6 +451,24 @@ internal object ServerLogs {
             }.count { (path, files, _) ->
                 files.forEach(Files::deleteIfExists)
                 Files.deleteIfExists(path)
+            }
+    }
+
+    /** Whether a session's file of this [name] is one that a server writes, which a closed session's cleanup deletes. */
+    private fun ownFile(name: String): Boolean =
+        logName.matches(name) || reportName.matches(name) || dumpName.matches(name) || name == SessionLock.NAME
+
+    /** Deletes the heap dumps of the closed [session] now: each is as large as a server's heap was. */
+    private fun deleteDumps(session: Path) {
+        Files
+            .list(session)
+            .use { files -> files.filter { Files.isRegularFile(it, NOFOLLOW_LINKS) && dumpName.matches(it.fileName.toString()) }.toList() }
+            .forEach {
+                try {
+                    Files.deleteIfExists(it)
+                } catch (_: IOException) {
+                    // another server's cleanup, or the user, may have it; the next cleanup tries again
+                }
             }
     }
 
@@ -481,10 +508,20 @@ internal object ServerLogs {
                     } else {
                         emptyList()
                     }
-                }.sortedByDescending { Files.getLastModifiedTime(it).toMillis() }
+                }.mapNotNull { file -> modified(file)?.let { file to it } }
+                .sortedByDescending { it.second }
+                .map { it.first }
                 .take(EXPORT_LIMIT / FILE_LIMIT)
         return archive(files, status)
     }
+
+    /** When [file] was last changed, in milliseconds, or null when it is gone, as one that a cleanup deleted meanwhile. */
+    private fun modified(file: Path): Long? =
+        try {
+            Files.getLastModifiedTime(file, NOFOLLOW_LINKS).toMillis()
+        } catch (_: NoSuchFileException) {
+            null
+        }
 
     internal fun archive(
         files: List<Path>,
@@ -495,9 +532,16 @@ internal object ServerLogs {
             val included =
                 files.take(EXPORT_LIMIT / FILE_LIMIT).mapIndexedNotNull { index, path ->
                     if (!Files.isRegularFile(path, NOFOLLOW_LINKS)) return@mapIndexedNotNull null
+                    // a file that a cleanup deletes as the bundle is made is left out
+                    val opened =
+                        try {
+                            Files.newByteChannel(path, setOf(READ, NOFOLLOW_LINKS))
+                        } catch (_: NoSuchFileException) {
+                            return@mapIndexedNotNull null
+                        }
                     // Read at most one tail, even when a producer continues appending during export.
                     val entry =
-                        Files.newByteChannel(path, setOf(READ, NOFOLLOW_LINKS)).use { channel ->
+                        opened.use { channel ->
                             val size = channel.size()
                             val bytes = ByteBuffer.allocate(minOf(size, FILE_LIMIT.toLong()).toInt())
                             channel.position((size - FILE_LIMIT).coerceAtLeast(0))

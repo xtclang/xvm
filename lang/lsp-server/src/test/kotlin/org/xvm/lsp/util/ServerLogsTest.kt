@@ -15,7 +15,9 @@ import java.io.IOException
 import java.nio.channels.FileChannel
 import java.nio.file.FileSystem
 import java.nio.file.Files
+import java.nio.file.NoSuchFileException
 import java.nio.file.Path
+import java.nio.file.attribute.BasicFileAttributes
 import java.nio.file.attribute.FileTime
 import java.nio.file.spi.FileSystemProvider
 import java.time.Instant
@@ -164,6 +166,48 @@ class ServerLogsTest {
         assertThat(manifest["service"].asJsonObject["pid"].asInt).isEqualTo(42)
     }
 
+    @Test fun `a support bundle takes the logs, and neither a heap dump, its analysis nor a heap report`() {
+        val session = Files.createDirectories(ServerLogs.directory)
+        val written =
+            listOf("heap-20990101-000000-000-1.hprof", "heap-20990101-000000-000-1.analysis", "heap-report-20990101-000000-000-1.txt")
+                .map { Files.writeString(session.resolve(it), "the sources' text, as a dump holds it") }
+        try {
+            val archive = ServerLogs.export(mapOf("pid" to 42))
+            val entries =
+                ZipInputStream(ByteArrayInputStream(Base64.getDecoder().decode(archive.getValue("base64")))).use { zip ->
+                    generateSequence { zip.nextEntry }.map { it.name }.toList()
+                }
+            assertThat(entries).contains("manifest.json").noneMatch { it.contains("heap-") }
+        } finally {
+            written.forEach(Files::deleteIfExists)
+        }
+    }
+
+    @Test fun `a file that is gone when the bundle reads it is left out, and the bundle is made`() {
+        val log = root.resolve("server.log").also { Files.writeString(it, "kept") }
+        val archive = ServerLogs.archive(listOf(vanishing(), log), mapOf("pid" to 42))
+        val contents =
+            ZipInputStream(ByteArrayInputStream(Base64.getDecoder().decode(archive.getValue("base64")))).use { zip ->
+                generateSequence { zip.nextEntry }.map { it.name }.toList()
+            }
+        assertThat(contents).containsExactly("1-server.log", "manifest.json")
+    }
+
+    @Test fun `pruning deletes a closed session's heap dumps at once, and keeps its logs as long as retention does`() {
+        val now = Instant.parse("2026-10-06T12:00:00Z")
+        val session = Files.createDirectory(root.resolve("server-9-1"))
+        val log = Files.writeString(session.resolve("server.log"), "recent")
+        val dumps = listOf("heap-20261006-115900-000-1.hprof", "heap-20261006-115900-000-1.analysis").map { session.resolve(it) }
+        dumps.forEach { Files.writeString(it, "a dump") }
+        val report = Files.writeString(session.resolve("heap-report-20261006-115900-000-1.txt"), "a report")
+        age(session, now)
+
+        assertThat(ServerLogs.prune(root, LogRetention(historyDays = 1), now) { _, _ -> false }).isZero()
+        assertThat(dumps).allMatch { Files.notExists(it) }
+        assertThat(log).exists()
+        assertThat(report).exists()
+    }
+
     @Test fun `retention rejects impossible limits`() {
         assertThatThrownBy { LogRetention(totalSizeMb = 1) }.isInstanceOf(IllegalArgumentException::class.java)
         assertThatThrownBy { LogRetention(historyDays = 0) }.isInstanceOf(IllegalArgumentException::class.java)
@@ -195,6 +239,24 @@ class ServerLogsTest {
                 }
             },
         )
+    }
+
+    /** A path to a regular file that is gone when it is opened, as one that a cleanup deletes as the bundle is made. */
+    private fun vanishing(): Path {
+        val attributes = mock(BasicFileAttributes::class.java, answer { if (it.method.name == "isRegularFile") true else null })
+        val provider =
+            mock(
+                FileSystemProvider::class.java,
+                answer {
+                    when (it.method.name) {
+                        "readAttributes", "readAttributesIfExists" -> attributes
+                        "newByteChannel" -> throw NoSuchFileException("gone.log")
+                        else -> null
+                    }
+                },
+            )
+        val fileSystem = mock(FileSystem::class.java, answer { if (it.method.name == "provider") provider else null })
+        return mock(Path::class.java, answer { if (it.method.name == "getFileSystem") fileSystem else null })
     }
 
     /** Answers by [answer], or as a mock does by default where it answers null. */
