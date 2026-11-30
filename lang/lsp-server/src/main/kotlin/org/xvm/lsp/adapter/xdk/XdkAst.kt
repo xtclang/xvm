@@ -5,7 +5,6 @@ import org.xvm.compiler.Source
 import org.xvm.compiler.ast.AstNode
 import org.xvm.compiler.ast.ImportStatement
 import org.xvm.compiler.ast.MethodDeclarationStatement
-import org.xvm.compiler.ast.Parameter
 import org.xvm.compiler.ast.PropertyDeclarationStatement
 import org.xvm.compiler.ast.StatementBlock
 import org.xvm.compiler.ast.TypeCompositionStatement
@@ -109,7 +108,8 @@ internal object XdkAst {
         node: AstNode,
         root: AstNode,
     ): XdkOutline.Span {
-        val (start, end) = extent(node)
+        val start = node.startPosition
+        val end = node.endPosition
         val children =
             node
                 .childList()
@@ -118,19 +118,6 @@ internal object XdkAst {
                 .filter { it.start >= start && it.end <= end }
         return XdkOutline.Span(start, end, children.ifEmpty { emptyList() })
     }
-
-    /**
-     * Where [node] starts and ends in its source. A parameter with a name and no type ends where its name does, as every
-     * type parameter without `extends` is one: `Parser.parseTypeParameterList` gives the `Element` of `class Box<Element>`
-     * no type.
-     */
-    private fun extent(node: AstNode): Pair<Long, Long> =
-        // TODO: xvm#835 (fixed by #836): Parameter.getEndPosition throws for a parameter with no type; use the plain getters once errs has it
-        if (node is Parameter && node.type == null && node.value == null) {
-            node.nameToken.startPosition to node.nameToken.endPosition
-        } else {
-            node.startPosition to node.endPosition
-        }
 
     /**
      * The regions worth collapsing: anything that spans more than one line and is a block or a
