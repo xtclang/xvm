@@ -1291,8 +1291,7 @@ public class Compiler {
      */
     public static final String TYPE_MATCHES_NEVER                  = "COMPILER-187";
     /**
-     * The specified arguments for the constructor of the contribution are unused because an
-     * explicit constructor is present.
+     * The specified arguments for the constructor of the contribution are unused.
      */
     public static final String CONTRIBUTION_PARAMS_UNEXPECTED      = "COMPILER-188";
     /**
@@ -1383,6 +1382,21 @@ public class Compiler {
      * The "construct" call can only be made from within a constructor.
      */
     public static final String INVALID_CONSTRUCT_CALL              = "COMPILER-209";
+    /**
+     * The "{0}" contribution specifies constructor arguments, but no shorthand constructor
+     * parameters exist for "{1}".
+     */
+    public static final String CONTRIBUTION_PARAMS_UNAVAILABLE     = "COMPILER-210";
+    /**
+     * The shorthand default for "{0}" is unused because the explicit constructor has no matching
+     * default.
+     */
+    public static final String CONSTRUCTOR_PARAM_DEFAULT_MISMATCH  = "COMPILER-211";
+    /**
+     * The explicit constructor does not specify a default value for "{0}", but the shorthand
+     * constructor specifies the value "{1}".
+     */
+    public static final String CONSTRUCTOR_PARAM_DEFAULT_INVALID  = "COMPILER-212";
     /**
      * {0} is not yet implemented.
      */

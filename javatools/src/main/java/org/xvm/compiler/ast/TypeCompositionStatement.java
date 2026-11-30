@@ -534,7 +534,7 @@ public class TypeCompositionStatement
             // the module statement's file name configures the root directory from which the module
             // source code originated; the file name must be under that directory. the module does
             // not record the directory, so that its bytes do not depend on where it was compiled
-            String sModuleFile = ((TypeCompositionStatement) nodeModule).getSource().getFileName();
+            String sModuleFile = nodeModule.getSource().getFileName();
             if (sModuleFile == null) {
                 break FindSource;
             }
@@ -1820,13 +1820,14 @@ public class TypeCompositionStatement
         Map<String, Component> mapChildren        = component.getChildByNameMap();
         MultiMethodStructure   constructors       = (MultiMethodStructure) mapChildren.get("construct");
         List<Parameter>        listParams         = constructorParams;
+        boolean                fHadConstructors   = constructors != null;
         boolean                fExplicitDefault   = false;
         boolean                fExplicitShorthand = false;
 
         if (listParams == null) {
             // there is no "shorthand" declaration; there must be no more than one explicit
             // no-parameters constructor
-            if (constructors != null) {
+            if (fHadConstructors) {
                 for (MethodStructure constructor : constructors.methods()) {
                     // verify that all parameters are defaulted
                     if (constructor.getParamCount() > constructor.getDefaultParamCount()) {
@@ -1839,6 +1840,27 @@ public class TypeCompositionStatement
                         break;
                     }
                     fExplicitDefault = true;
+                }
+            } else {
+                // all non-interfaces must have at least one constructor, even if the class is abstract
+                if (format != Format.INTERFACE) {
+                    // add a default constructor that will invoke the necessary super class and mixin
+                    // constructors (if any)
+                    MethodStructure constructor = component.createMethod(true, Access.PUBLIC,
+                        org.xvm.asm.Annotation.NO_ANNOTATIONS, org.xvm.asm.Parameter.NO_PARAMS,
+                        "construct", org.xvm.asm.Parameter.NO_PARAMS, true, false);
+
+                    // a synthetic default constructor satisfies an inherited virtual constructor contract
+                    if (component.findMethodDeep("construct",
+                            m -> m.getParamCount() == 0 && m.isVirtualConstructor()) != null) {
+                        constructor.addAnnotation(pool().clzOverride());
+                    }
+
+                    // set the synthetic flag so that the constructor knows to provide its own
+                    // default implementation when it emits code
+                    constructor.setSynthetic(true);
+                    constructor.markAsShorthand();
+                    constructors = (MultiMethodStructure) constructor.getParent();
                 }
             }
         } else {
@@ -1894,7 +1916,7 @@ public class TypeCompositionStatement
             // will look for is any constructor that has a matching number of parameters (or a
             // higher number of parameters if the additional parameters are optional), and each
             // parameter type must match the type specified in the shorthand constructor notation
-            if (constructors != null) {
+            if (fHadConstructors) {
                 NextConstructor:
                 for (MethodStructure constructor : constructors.methods()) {
                     org.xvm.asm.Parameter[] aConstParams = constructor.getParamArray();
@@ -1956,42 +1978,38 @@ public class TypeCompositionStatement
             }
         }
 
-        if (fExplicitDefault || fExplicitShorthand) {
-            // when there is an explicit shorthand or default constructor, we don't allow
-            // parameterized contributions ("extends" or "incorporates")
-            for (CompositionNode composition : compositions) {
-                List<Expression> listArgs =
-                        composition instanceof Extends nodeExtends
-                            ? nodeExtends.args :
-                        composition instanceof Incorporates nodeIncorp
-                            ? nodeIncorp.args
-                            : null;
+        if (compositions != null) {
+            // check for arguments on "extends" or "incorporates", and:
+            //  - reject them if an explicit default or shorthand constructor exists; it won't use them
+            //  - reject them if other constructors exist but there are no shorthand parameters;
+            //  - if no constructor existed, the arguments will be validated by generateCode() below
+            boolean fCheckUnexpected  = fExplicitDefault || fExplicitShorthand;
+            boolean fCheckUnavailable = fHadConstructors && (listParams == null || listParams.isEmpty());
 
-                if (listArgs != null && !listArgs.isEmpty()) {
-                    composition.log(errs, Severity.ERROR, Compiler.CONTRIBUTION_PARAMS_UNEXPECTED);
+            if (fCheckUnexpected || fCheckUnavailable) {
+                for (CompositionNode composition : compositions) {
+                    List<Expression> listArgs =
+                            composition instanceof Extends nodeExtends
+                                ? nodeExtends.args :
+                            composition instanceof Incorporates nodeIncorp
+                                ? nodeIncorp.args
+                                : null;
+
+                    if (listArgs == null || listArgs.isEmpty()) {
+                        continue;
+                    }
+
+                    if (fCheckUnexpected) {
+                        composition.log(errs, Severity.ERROR, Compiler.CONTRIBUTION_PARAMS_UNEXPECTED);
+                    } else { // fCheckUnavailable
+                        composition.log(errs, Severity.ERROR, Compiler.CONTRIBUTION_PARAMS_UNAVAILABLE,
+                            composition.keyword, this.name.getValueText());
+                    }
                 }
             }
         }
 
-        // all non-interfaces must have at least one constructor, even if the class is abstract
-        if (format != Format.INTERFACE && constructors == null) {
-            // add a default constructor that will invoke the necessary super class and mixin
-            // constructors (if any)
-            MethodStructure constructor = component.createMethod(true, Access.PUBLIC,
-                org.xvm.asm.Annotation.NO_ANNOTATIONS, org.xvm.asm.Parameter.NO_PARAMS,
-                "construct", org.xvm.asm.Parameter.NO_PARAMS, true, false);
-
-            // a synthetic default constructor satisfies an inherited virtual constructor contract
-            if (component.findMethodDeep("construct",
-                    m -> m.getParamCount() == 0 && m.isVirtualConstructor()) != null) {
-                constructor.addAnnotation(pool().clzOverride());
-            }
-
-            // set the synthetic flag so that the constructor knows to provide its own
-            // default implementation when it emits code
-            constructor.setSynthetic(true);
-            constructor.markAsShorthand();
-        } else if (component.isSingleton()) {
+        if (constructors != null && component.isSingleton()) {
             // for a singleton, constructor parameters are not permitted unless they all have
             // default values (since the module is a singleton, and is automatically created,
             // i.e. it has to have all of its construction parameters available)
@@ -2352,13 +2370,71 @@ public class TypeCompositionStatement
         if (component.getFormat() != Format.INTERFACE) {
             MethodStructure constructor =
                     component.findMethod("construct", MethodStructure::isShorthandConstructor);
-            if (constructor == null ||
-                    !constructor.isSynthetic() || constructor.hasOps()) {
+            if (constructor == null) {
                 break ValidateShorthand;
             }
 
             RootContext ctxConstruct = createConstructorContext(constructor);
             Context     ctx          = ctxConstruct.validatingContext();
+
+            if (!constructor.isSynthetic()) {
+                List<Parameter> listParams = constructorParams;
+                if (listParams == null || listParams.isEmpty()) {
+                    break ValidateShorthand;
+                }
+
+                // check that shorthand defaults not used as property initializers match the
+                // explicit constructor's defaults
+
+                for (int i = 0, cParams = listParams.size(); i < cParams; ++i) {
+                    Parameter  param       = listParams.get(i);
+                    String     sProp       = param.getName();
+                    Expression exprDefault = param.getValue();
+
+                    if (exprDefault == null) {
+                        continue;
+                    }
+
+                    PropertyStructure prop = (PropertyStructure) component.getChildByNameMap().get(sProp);
+                    if (prop.isSynthetic()) {
+                        // a synthetic property uses the shorthand default as its initializer
+                        continue;
+                    }
+
+                    org.xvm.asm.Parameter paramExplicit = constructor.getParam(i);
+                    Constant              constExplicit = paramExplicit.getDefaultValue();
+                    if (constExplicit == null) {
+                        if (paramExplicit.hasDefaultValue()) {
+                            // that must be an initializer; "not a constant" error has already been
+                            // reported
+                            assert errs.hasSeriousErrors();
+                            continue;
+                        }
+                        param.log(errs, Severity.ERROR, Compiler.CONSTRUCTOR_PARAM_DEFAULT_INVALID,
+                                sProp, param.getValue());
+                    } else {
+                        TypeConstant typeParam = paramExplicit.getType();
+                        ctx = ctx.enterInferring(typeParam);
+                        Expression exprNew = exprDefault.validate(ctx, typeParam, errs);
+                        ctx = ctx.exit();
+
+                        if (exprNew == null) {
+                            // an error must've been reported
+                            continue;
+                        }
+                        if (!exprNew.isConstant()) {
+                            exprDefault.log(errs, Severity.ERROR, Compiler.CONSTANT_REQUIRED);
+                            continue;
+                        }
+                        if (constExplicit.equals(exprNew.toConstant())) {
+                            continue;
+                        }
+                        param.log(errs, Severity.ERROR, Compiler.CONSTRUCTOR_PARAM_DEFAULT_MISMATCH,
+                                sProp, param.getValue(), constExplicit.getValueString());
+                    }
+                }
+                break ValidateShorthand;
+            }
 
             if (constructorParams != null && !constructorParams.isEmpty()) {
                 // resolve the default values for constructor parameters
