@@ -79,6 +79,36 @@ class IntellijInstallationTest {
     }
 
     @Test
+    fun `a plugin's version is the one its descriptor names, in whichever jar of lib holds it`() {
+        val plugin = directory.resolve("plugins/lsp4ij").toFile()
+        jar(plugin.resolve("lib/annotations.jar"), "org/jetbrains/annotations/NotNull.class" to "")
+        jar(
+            plugin.resolve("lib/lsp4ij-0.30.1.jar"),
+            "META-INF/plugin.xml" to """
+                <idea-plugin>
+                  <id>com.redhat.devtools.lsp4ij</id>
+                  <version>0.30.1</version>
+                  <idea-version since-build="242"/>
+                </idea-plugin>
+            """.trimIndent(),
+        )
+        assertEquals("0.30.1", IntellijInstallation.pluginVersion(plugin))
+        assertNull(IntellijInstallation.pluginVersion(directory.resolve("plugins/absent").toFile()))
+    }
+
+    @Test
+    fun `an install names the version it replaces, and a newer one as a downgrade`() {
+        assertEquals("", IntellijInstallation.replacing("0.30.1", null))
+        assertEquals(", in place of the same version", IntellijInstallation.replacing("0.30.1", "0.30.1"))
+        assertEquals(", in place of 0.30.0", IntellijInstallation.replacing("0.30.1", "0.30.0"))
+        assertEquals(", in place of the newer 0.30.2: a downgrade", IntellijInstallation.replacing("0.30.1", "0.30.2"))
+        assertEquals(", in place of the newer 0.30.10: a downgrade", IntellijInstallation.replacing("0.30.9", "0.30.10"))
+        // a nightly comes before its release, and after the release before it
+        assertEquals(", in place of the newer 0.31.0: a downgrade", IntellijInstallation.replacing("0.31.0-20261201-101500", "0.31.0"))
+        assertEquals(", in place of 0.30.1", IntellijInstallation.replacing("0.31.0-20261201-101500", "0.30.1"))
+    }
+
+    @Test
     fun `a plugin zip unpacks into the directory at its root`() {
         val zip = directory.resolve("plugin.zip").toFile()
         ZipOutputStream(zip.outputStream()).use { out ->
@@ -88,5 +118,16 @@ class IntellijInstallationTest {
             }
         }
         assertEquals("intellij-plugin", IntellijInstallation.rootEntry(zip))
+    }
+
+    private fun jar(file: File, vararg entries: Pair<String, String>) {
+        file.parentFile.mkdirs()
+        ZipOutputStream(file.outputStream()).use { out ->
+            entries.forEach { (name, text) ->
+                out.putNextEntry(ZipEntry(name))
+                out.write(text.toByteArray())
+                out.closeEntry()
+            }
+        }
     }
 }
