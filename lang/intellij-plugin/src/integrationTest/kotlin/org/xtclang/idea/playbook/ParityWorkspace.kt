@@ -62,6 +62,9 @@ class ParityWorkspace(
             withContext(OnDispatcher.EDT) {
                 // Instantiate LSP4IJ's trace console before traffic begins. A hidden, never
                 // created tool window otherwise retains no console document to inspect.
+                // TODO LSP4IJ: UP98 — LSP4IJ 0.30.1 traces a server's messages only once the console has a node for
+                //  the server (redhat-developer/lsp4ij#19), so the trace this playbook reads would miss what came
+                //  before; our redhat-developer/lsp4ij#2060 traces from the start, for 0.30.2. Drop this then.
                 getToolWindow("Language Servers").show()
                 getToolWindow("Language Servers").hide()
             }

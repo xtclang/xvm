@@ -18,10 +18,11 @@ import java.util.concurrent.TimeoutException
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
-// TODO LSP4IJ: #1738 — a release before 0.30.0 can send a document's textDocument/documentSymbol ahead of the didChange
-//  of the edit it was asked for. The server answers ContentModified, and LSP4IJ keeps that empty answer as the edited
-//  text's symbols, so the Structure view stays empty until the next edit. Drop this once the playbook's LSP4IJ is
-//  0.30.0 or later; a local build or a channel's has the fix.
+// TODO LSP4IJ: UP73 — a release before 0.30.0 can send a document's textDocument/documentSymbol ahead of the didChange
+//  of the edit it was asked for (redhat-developer/lsp4ij#1738 fixed it, in 0.30.1). The server answers ContentModified,
+//  and LSP4IJ keeps that empty answer as the edited text's symbols, so the Structure view stays empty until the next
+//  edit. The playbook's LSP4IJ is 0.30.1, so this applies only to a run that names an older LSP4IJ version; drop it
+//  with the playbook's support of LSP4IJ before 0.30.0. A local build or a channel's has the fix.
 private val keepsStaleSymbols: Boolean =
     System.getProperty("xtc.playbook.lsp4ijPlugin") == null &&
         System.getProperty("xtc.playbook.lsp4ijChannel").isNullOrEmpty() &&
