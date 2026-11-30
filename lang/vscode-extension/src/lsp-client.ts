@@ -101,8 +101,8 @@ export async function startLanguageClient(context: vscode.ExtensionContext, serv
             },
             closed: () => {
                 if (!hasEverReachedRunning) {
-                    // Server died before reaching Running state (startup crash).
-                    // Do not restart to avoid unhandled rejection issues in vscode-languageclient.
+                    // Server died before reaching Running state (startup crash), such as with an
+                    // unsupported Java: a restart would only crash again.
                     updateStatusBar('error');
                     return { action: CloseAction.DoNotRestart };
                 }
@@ -126,13 +126,6 @@ export async function startLanguageClient(context: vscode.ExtensionContext, serv
         serverOptions,
         clientOptions
     );
-
-    // Patch stop() to suppress internal rejections from vscode-languageclient.
-    // The library calls `void this.stop()` during initialization failures, creating
-    // unhandled rejections. This patch ensures stop() always resolves.
-    const originalStop = client.stop.bind(client);
-    (client as unknown as { stop: (timeout?: number) => Promise<void> }).stop =
-        (timeout?: number) => originalStop(timeout).catch(() => {});
 
     client.onDidChangeState(({ newState }) => {
         const stateMap = {
