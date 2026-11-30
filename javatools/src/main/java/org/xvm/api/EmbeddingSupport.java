@@ -666,8 +666,6 @@ public final class EmbeddingSupport
      * @param errs    the ErrorListener to log any compiler messages to
      *
      * @return the resulting ModuleStructure, or null if a compiler error occurred
-     *
-     * @see ModuleCompiler#compile(String, ModuleRepository, ErrorListener)
      */
     public ModuleStructure compile(String source, ModuleRepository input, @NotNull ErrorListener errs) {
         return compile(new Source(source), input, errs);
@@ -1286,8 +1284,6 @@ public final class EmbeddingSupport
      * @param errs    the ErrorListener to log any compiler messages to
      *
      * @return true if the compilation succeeded and the result was placed into the output
-     *
-     * @see ModuleCompiler#compile(File, ModuleRepository, ModuleRepository, ErrorListener)
      */
     public boolean compile(File file, ModuleRepository input, ModuleRepository output, @NotNull ErrorListener errs) {
         verifyConfigured();
@@ -1299,7 +1295,33 @@ public final class EmbeddingSupport
             errs.error(ERR_INTERNAL, NOWHERE, e, "Unable to locate module " + file);
             return false;
         }
-        return ModuleCompiler.storeCompiled(module, output, errs);
+        return storeCompiled(module, output, errs);
+    }
+
+    /**
+     * Finish a file compilation by placing its module into the optional output repository.
+     *
+     * @param module  the compiled module, or null if the compilation failed or was abandoned
+     * @param output  (optional) the module repository to write the compiled module to
+     * @param errs    the ErrorListener that received the compilation's messages
+     *
+     * @return true if there is a module and it was stored, or no output was requested
+     */
+    private static boolean storeCompiled(ModuleStructure module, ModuleRepository output, ErrorListener errs) {
+        if (module == null) {
+            assert errs.hasSeriousErrors() || errs.isAbortDesired();
+            return false;
+        }
+
+        if (output != null) {
+            try {
+                output.storeModule(module);
+            } catch (IOException e) {
+                errs.error(ERR_INTERNAL, at(module), e, "Unable to store module " + module.getName());
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

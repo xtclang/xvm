@@ -70,13 +70,13 @@ class EmbeddingRepositoryFailureTest {
     }
 
     @Test
-    void moduleCompilerDoesNotAttributeAnUnreadableFileToAMissingModule() throws IOException {
+    void embeddingsStringCompileDoesNotAttributeAnUnreadableFileToAMissingModule() throws IOException {
         Path file = directory.resolve("broken.xtc");
         Files.writeString(file, "not a compiled module");
-        var compiler = new ModuleCompiler(new FileRepository(file.toFile(), true));
+        var support = new EmbeddingSupport().configure(new FileRepository(file.toFile(), true), null);
         var errors = new ErrorList();
 
-        assertNull(compiler.compile("module Test {}", null, errors));
+        assertNull(support.compile("module Test {}", null, errors));
         assertTrue(errors.hasSeriousErrors());
         assertTrue(output.toString(StandardCharsets.UTF_8).contains(file.toString()));
         assertFalse(errors.getErrors().stream().anyMatch(error -> error.getMessage().contains("broken.xtc")));
