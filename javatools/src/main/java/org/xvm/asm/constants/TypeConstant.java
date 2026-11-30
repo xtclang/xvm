@@ -8638,12 +8638,13 @@ public abstract class TypeConstant
     private transient TypeConstant m_typeNormalized;
 
     /**
-     * The cache of recursion pairs.
+     * The cache of recursion pairs; concurrent, as type relations are calculated on several threads
+     * at once (see {@code m_tloInProgress}), any of which may reject a recursion.
      */
     private static final Set<String> s_setRecursions;
     static {
         // add well known recursions
-        s_setRecursions = new HashSet<>();
+        s_setRecursions = ConcurrentHashMap.newKeySet();
         s_setRecursions.add("left=this:class(Array); right=this:class(Hashable)");
     }
 
