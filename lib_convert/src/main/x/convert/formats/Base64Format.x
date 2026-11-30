@@ -13,7 +13,7 @@ const Base64Format(Boolean pad = False, Int? lineLength = Null, Boolean urlSafe 
 
     @Override
     String name.get() {
-        String alphabet = urlSafe ? "Base64URL" : "Base64";
+        String alphabet = urlSafe ? "Base64Url" : "Base64";
         return $"{alphabet}{pad ? "-padded" : ""}{lineLength == Null ? "" : $"({lineLength})"}";
     }
 
@@ -167,17 +167,27 @@ const Base64Format(Boolean pad = False, Int? lineLength = Null, Boolean urlSafe 
      * @return the value in the range `0 ..< 64`
      */
     static conditional Byte isBase64(Char ch, Boolean assertTrash = False, Boolean urlSafe = False) {
-        switch (ch) {
+        switch (ch, urlSafe) {
         case 'A'..'Z': return True, (ch - 'A').toUInt8();
         case 'a'..'z': return True, (ch - 'a').toUInt8() + 26;
         case '0'..'9': return True, (ch - '0').toUInt8() + 52;
-        case '+', '-':
-            if (ch == (urlSafe ? '-' : '+')) {
+        case '+':
+            if (!urlSafe) {
                 return True, 62;
             }
             break;
-        case '/', '_':
-            if (ch == (urlSafe ? '_' : '/')) {
+        case '-':
+            if (urlSafe) {
+                return True, 62;
+            }
+            break;
+        case '/':
+            if (!urlSafe) {
+                return True, 63;
+            }
+            break;
+        case '_':
+            if (urlSafe) {
                 return True, 63;
             }
             break;
@@ -200,9 +210,9 @@ const Base64Format(Boolean pad = False, Int? lineLength = Null, Boolean urlSafe 
      */
     static Char base64(Byte byte, Boolean urlSafe = False) {
         return switch (byte) {
-            case  0 ..< 26: 'A'+byte;
-            case 26 ..< 52: 'a'+(byte-26);
-            case 52 ..< 62: '0'+(byte-52);
+            case  0 ..< 26: 'A' + byte;
+            case 26 ..< 52: 'a' + (byte - 26);
+            case 52 ..< 62: '0' + (byte - 52);
             case 62: urlSafe ? '-' : '+';
             case 63: urlSafe ? '_' : '/';
             default: assert:bounds as $"byte={byte}";
