@@ -12,7 +12,9 @@ import org.junit.jupiter.params.provider.ValueSource
 import org.w3c.dom.Element
 import org.xtclang.idea.PluginPaths
 import org.xtclang.idea.lsp.EcstasyConfigurable
+import org.xtclang.idea.lsp.HeapDumpReportAction
 import org.xtclang.idea.lsp.HeapReportAction
+import org.xvm.lsp.protocol.HeapReportParams
 import org.xvm.lsp.protocol.TestEvent
 import org.xvm.lsp.protocol.XtcServerProtocol
 import java.io.InputStream
@@ -303,25 +305,22 @@ class PluginManifestTest {
         assertThat(checked).contains("xtc.selectLanguageAdapter", "xtc.selectBuildMode", "xtc.restartLanguageServer", "xtc.toggleServerLog")
     }
 
-    @Test
-    @DisplayName("registers the server's heap report in the Tools menu, as an action of the plugin's that sends xtc/heapReport")
-    fun heapReportAction() {
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = ["xtc.heapReport", "xtc.heapDumpReport"])
+    @DisplayName("registers the server's heap reports in the Tools menu, as actions of the plugin's that send xtc/heapReport")
+    fun heapReportActions(id: String) {
         val elements = pluginXml.getElementsByTagName("action")
         val action =
             (0 until elements.length)
                 .map { elements.item(it) as Element }
-                .single { it.getAttribute("id") == "xtc.heapReport" }
+                .single { it.getAttribute("id") == id }
         val type = Class.forName(action.getAttribute("class"), false, javaClass.classLoader)
-        assertThat(type).isEqualTo(HeapReportAction::class.java)
+        assertThat(type).isEqualTo(if (id == "xtc.heapReport") HeapReportAction::class.java else HeapDumpReportAction::class.java)
         assertThat(AnAction::class.java.isAssignableFrom(type)).isTrue()
         val group = action.getElementsByTagName("add-to-group").item(0) as Element
         assertThat(group.getAttribute("group-id")).isEqualTo("ToolsMenu")
-        assertThat(
-            XtcServerProtocol::class.java
-                .getMethod("heapReport")
-                .getAnnotation(JsonRequest::class.java)
-                .value,
-        ).isEqualTo("xtc/heapReport")
+        val request = XtcServerProtocol::class.java.getMethod("heapReport", HeapReportParams::class.java)
+        assertThat(request.getAnnotation(JsonRequest::class.java).value).isEqualTo("xtc/heapReport")
     }
 
     @Test

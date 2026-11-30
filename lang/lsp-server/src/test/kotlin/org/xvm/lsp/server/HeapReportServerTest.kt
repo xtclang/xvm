@@ -10,9 +10,11 @@ import org.junit.jupiter.api.io.TempDir
 import org.mockito.ArgumentMatchers.any
 import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.mock
+import org.xvm.lsp.Slow
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.adapter.xdk.XdkSourceModule
 import org.xvm.lsp.heap.HeapRoot
+import org.xvm.lsp.protocol.HeapReportParams
 import org.xvm.lsp.util.ServerLogs
 import org.xvm.testing.awaitAsserted
 import org.xvm.testing.awaited
@@ -63,7 +65,7 @@ class HeapReportServerTest {
             assertThat(core.constants).isPositive()
             assertThat(report.roots.map { it.folder }).endsWith(HeapRoot.REMAINDER)
 
-            val response = session.server.heapReport().awaited()
+            val response = session.server.heapReport(null).awaited()
             val written = Path.of(response.path)
             try {
                 assertThat(written.parent).isEqualTo(ServerLogs.directory)
@@ -90,7 +92,7 @@ class HeapReportServerTest {
             val written =
                 Path.of(
                     session.server
-                        .heapReport()
+                        .heapReport(null)
                         .awaited()
                         .path,
                 )
@@ -98,6 +100,39 @@ class HeapReportServerTest {
                 assertThat(Files.readString(written)).startsWith(report.title)
             } finally {
                 Files.deleteIfExists(written)
+            }
+        }
+    }
+
+    @Slow
+    @Test
+    fun `with a dump, the report adds the dump's analysis of the same roots, and the dump is deleted unless kept`() {
+        val library = file("Library", LIBRARY)
+        Session().use { session ->
+            session.server.replaceCompilerSourceModules(listOf(XdkSourceModule("Library", library.toURI().toString())))
+            session.open(library, LIBRARY)
+            session.analyzed(library)
+
+            val deleted = session.server.heapReport(HeapReportParams(dump = true)).awaited()
+            val keptToo = session.server.heapReport(HeapReportParams(dump = true, keepDump = true)).awaited()
+            val written = listOf(Path.of(deleted.path), Path.of(keptToo.path))
+            try {
+                assertThat(deleted.dump).contains("a full collection", "the dump's parse in a JVM of its own", "the dump was deleted")
+                assertThat(deleted.dumpPath).isNull()
+                val text = Files.readString(written.first())
+                val dump = text.substringAfter("Heap report: an analysis of the language server's heap dump", "")
+                assertThat(text).startsWith("Heap report: a walk of the language server's caches").contains("Heap dump heap-")
+                assertThat(dump).contains("Library", "What no root reaches:", "Retained by constant pool:", "Duplicates:")
+
+                assertThat(keptToo.dump).contains("the dump is kept at ${keptToo.dumpPath}")
+                assertThat(Path.of(keptToo.dumpPath!!)).isRegularFile().hasParent(ServerLogs.directory)
+                Files.delete(Path.of(keptToo.dumpPath!!))
+                // nothing else is left of either dump: no dump file, and no analysis file
+                assertThat(Files.list(ServerLogs.directory).use { files -> files.map { it.fileName.toString() }.toList() })
+                    .noneMatch { it.endsWith(".hprof") || it.endsWith(".analysis") }
+            } finally {
+                written.forEach(Files::deleteIfExists)
+                keptToo.dumpPath?.let { Files.deleteIfExists(Path.of(it)) }
             }
         }
     }
