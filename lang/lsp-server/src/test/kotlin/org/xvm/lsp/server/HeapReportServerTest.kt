@@ -4,6 +4,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.eclipse.lsp4j.DidOpenTextDocumentParams
 import org.eclipse.lsp4j.PublishDiagnosticsParams
 import org.eclipse.lsp4j.TextDocumentItem
+import org.eclipse.lsp4j.jsonrpc.ResponseErrorException
 import org.eclipse.lsp4j.services.LanguageClient
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -135,6 +136,14 @@ class HeapReportServerTest {
                 keptToo.dumpPath?.let { Files.deleteIfExists(Path.of(it)) }
             }
         }
+    }
+
+    @Test
+    fun `a closed server refuses a heap report, and says why`() {
+        val session = Session()
+        session.close()
+        val failure = runCatching { session.server.heapReport(null).awaited() }.exceptionOrNull()
+        assertThat(failure).hasRootCauseInstanceOf(ResponseErrorException::class.java).rootCause().hasMessageContaining("shutting down")
     }
 
     private fun file(

@@ -1,5 +1,8 @@
 package org.xvm.lsp.server
 
+import org.eclipse.lsp4j.jsonrpc.ResponseErrorException
+import org.eclipse.lsp4j.jsonrpc.messages.ResponseError
+import org.eclipse.lsp4j.jsonrpc.messages.ResponseErrorCode
 import org.slf4j.LoggerFactory
 import org.xvm.lsp.adapter.Adapter
 import org.xvm.lsp.adapter.xdk.XdkAdapter
@@ -16,6 +19,9 @@ import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CompletionException
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.DurationUnit.SECONDS
@@ -26,9 +32,11 @@ import kotlin.time.DurationUnit.SECONDS
  * at a time with its compiles, so that no compile changes what the walk reads; another adapter, on a pooled thread.
  *
  * Asked to, it also dumps the heap and has the dump analyzed in a JVM of its own ([HeapDumps]), which takes a full
- * collection, a dump of the heap's live objects and its parse: heavy, and so opt-in. The dump is taken at once rather
- * than between compiles, as a dump during a build shows what the build holds at its peak; the walk follows it, so that
- * the walk's own table is not in the dump. The dump is deleted once analyzed, unless the request keeps it.
+ * collection, a dump of the heap's live objects and its parse: heavy, and so opt-in, and one at a time: another request
+ * for a dump while one is taken is refused. The dump is taken at once rather than between compiles, as a dump during a
+ * build shows what the build holds at its peak; the walk follows it, so that the walk's own table is not in the dump.
+ * The dump is deleted once analyzed, unless the request keeps it. Once closed, as the server is, it refuses requests,
+ * and ends the analysis that runs and deletes its files.
  */
 internal class HeapReports(
     private val adapter: Adapter,
@@ -38,16 +46,62 @@ internal class HeapReports(
     private val boundaries: List<Any>,
     private val directory: Path,
     private val dumps: HeapDumps = HeapDumps(),
-) {
-    /** The report, logged and written to its file; with [dump], the heap's dump and its analysis too. */
+    private val clock: () -> Instant = Instant::now,
+) : AutoCloseable {
+    private val lock = Any()
+
+    /** Under [lock]: whether [close] was called, after which requests are refused. */
+    private var closed = false
+
+    /** Under [lock]: whether a dump is being taken and analyzed, which another request for one may not overlap. */
+    private var dumping = false
+
+    /** Numbers the files of the requests asked for in the same millisecond apart. */
+    private val requests = AtomicLong()
+
+    /**
+     * The report, logged and written to its file; with [dump], the heap's dump and its analysis too. Refused with a
+     * [ResponseErrorException] once closed, for a dump while another is taken, and when the dump has not the room.
+     */
     fun report(
         dump: Boolean = false,
         keepDump: Boolean = false,
     ): CompletableFuture<HeapReportResponse> {
-        val started = Instant.now()
-        if (!dump) return walk(started).thenApply { write(it.text(), it.summary, started) }
-        val file = Files.createDirectories(directory).resolve("heap-${STAMP.format(started)}.hprof")
-        val dumped = CompletableFuture.supplyAsync { dump(file) }
+        val started = clock()
+        val name = "${STAMP.format(started)}-${requests.incrementAndGet()}"
+        val refusal = admit(dump)
+        return when {
+            refusal != null -> refused(refusal)
+            dump -> dumped(started, name, keepDump)
+            else -> walk(started).thenApply { write(it.text(), it.summary, name) }
+        }
+    }
+
+    /** Why a request is refused, if it is: once closed, or for a dump while another is taken; else a dump's is begun. */
+    private fun admit(dump: Boolean): String? =
+        synchronized(lock) {
+            when {
+                closed -> "The language server is shutting down"
+
+                dump && dumping -> "A heap dump is being taken and analyzed already; ask again once its report is written"
+
+                dump -> {
+                    dumping = true
+                    null
+                }
+
+                else -> null
+            }
+        }
+
+    /** The report with a dump, asked for at [started], whose files are named [name]. */
+    private fun dumped(
+        started: Instant,
+        name: String,
+        keepDump: Boolean,
+    ): CompletableFuture<HeapReportResponse> {
+        val file = directory.resolve("heap-$name.hprof")
+        val dumped = CompletableFuture.supplyAsync { takeDump(file) }
         val analyzed =
             dumped.thenCompose { taken ->
                 val begun = System.nanoTime()
@@ -55,16 +109,28 @@ internal class HeapReports(
                     .analyze(file)
                     .handle { text, failure ->
                         taken.copy(parse = (System.nanoTime() - begun).nanoseconds) to
-                            (text ?: "\nThe dump's analysis failed: ${(failure.cause ?: failure).message}\n")
+                            (text ?: "\nThe dump's analysis failed: ${reason(failure)}\n")
                     }
             }
         return dumped
             .thenCompose { walk(started) }
             .thenCombine(analyzed) { report, (taken, analysis) ->
                 val note = taken.note(file.takeIf { keepDump })
-                write(report.text() + "\n" + taken.header(file) + note + "\n" + analysis, report.summary, started)
+                write(report.text() + "\n" + taken.header(file) + note + "\n" + analysis, report.summary, name)
                     .copy(dump = note, dumpPath = file.takeIf { keepDump }?.toString())
-            }.whenComplete { _, _ -> if (!keepDump) Files.deleteIfExists(file) }
+            }.whenComplete { response, _ ->
+                dumps.release(file, keep = response != null && keepDump)
+                synchronized(lock) { dumping = false }
+            }.exceptionallyCompose { failure ->
+                val cause = unwrapped(failure)
+                CompletableFuture.failedFuture(if (cause is HeapDumps.Refused) refusal(cause.message.orEmpty()) else cause)
+            }
+    }
+
+    /** Refuses requests from now on, and ends the analysis that runs and deletes its files. */
+    override fun close() {
+        synchronized(lock) { closed = true }
+        dumps.close()
     }
 
     /** The report of a walk asked for at [started]. */
@@ -77,7 +143,8 @@ internal class HeapReports(
     }
 
     /** Dumps the heap to [file] now, with the roots as they are, and says what the compiler was doing. */
-    private fun dump(file: Path): Dumped {
+    private fun takeDump(file: Path): Dumped {
+        Files.createDirectories(directory)
         val xdk = adapter as? XdkAdapter
         val working = xdk?.compilerProgressDescription()
         val begun = System.nanoTime()
@@ -124,13 +191,13 @@ internal class HeapReports(
         )
     }
 
-    /** Logs [text] and writes it to a new file, named by when it was asked for. */
+    /** Logs [text] and writes it to a new file, named [name] after when it was asked for and its number. */
     private fun write(
         text: String,
         summary: String,
-        started: Instant,
+        name: String,
     ): HeapReportResponse {
-        val file = Files.createDirectories(directory).resolve("$PREFIX${STAMP.format(started)}.txt")
+        val file = Files.createDirectories(directory).resolve("$PREFIX$name.txt")
         Files.writeString(file, text, CREATE_NEW, WRITE)
         logger.info("xtc/heapReport: {}\n{}", file, text)
         return HeapReportResponse(file.toString(), summary)
@@ -138,6 +205,16 @@ internal class HeapReports(
 
     companion object {
         private val logger = LoggerFactory.getLogger(HeapReports::class.java)
+
+        private fun refusal(message: String) = ResponseErrorException(ResponseError(ResponseErrorCode.RequestFailed, message, null))
+
+        private fun <T> refused(message: String): CompletableFuture<T> = CompletableFuture.failedFuture(refusal(message))
+
+        private fun unwrapped(failure: Throwable): Throwable =
+            if (failure is CompletionException || failure is ExecutionException) failure.cause ?: failure else failure
+
+        /** Why [failure] happened, as a report says it: its message, or its kind where it has none. */
+        private fun reason(failure: Throwable): String = unwrapped(failure).let { it.message ?: it.javaClass.simpleName }
 
         /** The start of a report's file name, which the log directory's cleanup recognizes, as a dump's ([org.xvm.lsp.util.ServerLogs]). */
         private const val PREFIX = "heap-report-"

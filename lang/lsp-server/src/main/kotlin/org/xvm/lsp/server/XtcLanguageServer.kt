@@ -1302,6 +1302,7 @@ class XtcLanguageServer internal constructor(
         health.close()
         debugSessions.close()
         embeddedRuns.close()
+        heapReports.close()
         formattingState.close()
         resourceFileWatchers.close()
         refresh.close()
