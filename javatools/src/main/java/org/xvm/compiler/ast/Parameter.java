@@ -52,11 +52,10 @@ public class Parameter
 
     @Override
     public long getEndPosition() {
-        return value == null
-                ? name == null
-                        ? type.getEndPosition()
-                        : Math.max(type.getEndPosition(), name.getEndPosition())
-                : value.getEndPosition();
+        return value != null ? value.getEndPosition() :
+               type  == null ? name.getEndPosition()  :
+               name  == null ? type.getEndPosition()  :
+                               Math.max(type.getEndPosition(), name.getEndPosition());
     }
 
     @Override

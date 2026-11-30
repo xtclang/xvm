@@ -2,11 +2,16 @@ package org.xvm.compiler;
 
 import java.io.File;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import org.junit.jupiter.api.Test;
 
 import org.xvm.asm.ErrorList;
 import org.xvm.asm.ErrorListener.ErrorInfo;
 
+import org.xvm.compiler.ast.AstNode;
+import org.xvm.compiler.ast.Parameter;
 import org.xvm.compiler.ast.Statement;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -42,6 +47,22 @@ public class ParserTest {
     @Test
     public void testSimpleModule() {
         parse("module Test {}");
+    }
+
+    @Test
+    public void testParameterWithoutTypeHasAnExtent() {
+        // a type parameter without "extends" is a Parameter with a name and no type
+        ErrorList errlist = new ErrorList(5);
+        Statement stmt    = new Parser(new Source("module Test {class Box<Element> {}}"), errlist).parseSource();
+        assertTrue(errlist.getErrors().isEmpty());
+
+        List<Parameter> untyped = new ArrayList<>();
+        collectUntyped(stmt, untyped);
+        assertEquals(1, untyped.size());
+
+        Parameter param = untyped.get(0);
+        assertEquals(param.getNameToken().getStartPosition(), param.getStartPosition());
+        assertEquals(param.getNameToken().getEndPosition(), param.getEndPosition());
     }
 
     @Test
@@ -174,6 +195,15 @@ public class ParserTest {
 
         parser.next();
         assertEquals(Lexer.STRING_BAD_ESC, errlist.getErrors().get(0).getCode());
+    }
+
+    private static void collectUntyped(AstNode node, List<Parameter> untyped) {
+        if (node instanceof Parameter param && param.getType() == null) {
+            untyped.add(param);
+        }
+        for (AstNode child : node.children()) {
+            collectUntyped(child, untyped);
+        }
     }
 
     static void parse(String value) {
