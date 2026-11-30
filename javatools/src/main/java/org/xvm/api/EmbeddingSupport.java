@@ -1343,6 +1343,10 @@ public class EmbeddingSupport
      * listeners all do. The call runs as one of the compilations that the instances over the core
      * repository object run one at a time.
      *
+     * <p>The planner hears as {@link ModuleSet.Planner} says: a module is planned only after the
+     * planner has been told of every module of the set that it needs, the planner's methods never
+     * run at the same time, and the thread they run on is not specified; today it is the caller's.
+     *
      * @param set      the modules, each with the listener for its diagnostics, and the options
      * @param planner  what the host decides of each module before it compiles, and hears of it
      *                 after

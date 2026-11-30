@@ -391,14 +391,14 @@ public record ModuleSet(List<SourceModule> modules, @Nullable ModuleRepository i
     }
 
     /**
-     * What a host decides of each module of a set before it compiles, and hears of it after, on
-     * the thread that compiles the set.
+     * What a host decides of each module of a set before it compiles, and hears of it after.
      *
-     * <p>Modules are taken group by group, in build order. Before a group compiles, {@link #plan}
-     * is asked for each of its modules, after {@link #finished} has been told of every module
-     * before them. A group compiles when one of its modules is to be compiled, and is skipped when
-     * one is to be skipped; it is reused only when all of them are. An exception that a method
-     * throws ends the call and propagates to its caller.
+     * <p>Of the order, the call promises this much: {@link #plan} is asked of a module only after
+     * {@link #finished} has been told of every module of the set that it needs, and no two calls
+     * of these methods run at the same time. The thread they run on is not specified; today it is
+     * the caller's. Modules are taken group by group: a group compiles when one of its modules is
+     * to be compiled, and is skipped when one is to be skipped; it is reused only when all of them
+     * are. An exception that a method throws ends the call and propagates to its caller.
      */
     public interface Planner {
         /**
