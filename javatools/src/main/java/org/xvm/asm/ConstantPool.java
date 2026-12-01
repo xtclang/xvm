@@ -14,7 +14,6 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
@@ -3665,11 +3664,8 @@ public class ConstantPool
 
         f_jitPrimitives.reset();
 
-        // sort the Constants by how often they are referred to within the FileStructure, with the
-        // most frequently referred-to Constants appearing first
-        Arrays.sort(aconst, 0, cAfter, DEBUG
-                ? Comparator.naturalOrder()
-                : Constant.MFU_ORDER);
+        // sort the Constants in their natural order, which depends only on the constants themselves
+        Arrays.sort(aconst, 0, cAfter);
 
         // mark each constant with its new position and add to the list
         list.clear();
