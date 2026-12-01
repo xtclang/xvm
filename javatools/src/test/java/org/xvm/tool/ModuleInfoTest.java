@@ -8,6 +8,7 @@ import org.xvm.asm.ErrorListener;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -29,25 +30,6 @@ class ModuleInfoTest {
 
     @TempDir
     Path tempDir;
-
-    @Test
-    void testHostSnapshotParsesBeforeItsDirectoryExists() {
-        var root = tempDir.resolve("not-created/Virtual.x").toFile();
-        var info = new ModuleInfo(root, "Virtual.example.org") {
-            @Override
-            protected char[] readSource(File file) {
-                assertEquals(root, file);
-                return "module Virtual.example.org {}".toCharArray();
-            }
-        };
-        assertEquals("Virtual.example.org", info.getQualifiedModuleName());
-        assertEquals("Virtual", info.getFileName());
-        var errors = new ErrorList();
-        assertNotNull(info.getSourceTree(errors));
-        assertFalse(errors.hasSeriousErrors(), errors.getErrors().toString());
-        assertFalse(root.getParentFile().exists(), "source proof must not create a destination");
-        assertThrows(IllegalArgumentException.class, () -> new ModuleInfo(root, false));
-    }
 
     // ----- Helper methods ------------------------------------------------------------------------
 
@@ -73,6 +55,34 @@ class ModuleInfoTest {
     }
 
     /**
+     * @return the file's canonical form
+     */
+    private static File canonical(File file) {
+        try {
+            return file.getCanonicalFile();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private static File canonical(Path path) {
+        return canonical(path.toFile());
+    }
+
+    /**
+     * Creates a project whose src/main/x has the module Hello, and whose own directory has another
+     * module's source, Other.x, as xtc run's working directory may.
+     *
+     * @return the project's src/main/x
+     */
+    private Path createHelloBesideOther() throws IOException {
+        var srcMainX = Files.createDirectories(tempDir.resolve("src/main/x"));
+        Files.writeString(srcMainX.resolve("Hello.x"), "module Hello {}");
+        Files.writeString(tempDir.resolve("Other.x"), "module Other {}");
+        return srcMainX;
+    }
+
+    /**
      * Creates a simple module source file with the given name.
      */
     private Path createModuleSource(String name) throws IOException {
@@ -90,31 +100,6 @@ class ModuleInfoTest {
         var moduleDir = Files.createDirectories(tempDir.resolve(name));
         Files.writeString(moduleDir.resolve("Helper.x"), "class Helper {}");
         return sourceFile;
-    }
-
-    @Test
-    void testNodeOwnsOneDiagnosticBufferFromConstruction() throws IOException {
-        var file = createModuleSource("Diagnostics").toFile();
-        var info = new ModuleInfo(file, false);
-        var node = info.new FileNode(null, file);
-        var buffer = node.errs();
-        assertSame(buffer, node.errs());
-        assertFalse(node.hasSeriousErrors());
-        node.error("TEST", ErrorListener.NOWHERE);
-        assertTrue(node.hasSeriousErrors());
-        assertTrue(node.hasError("TEST"));
-        var diagnostic = buffer.getErrors().getFirst();
-        var caller = new ErrorList();
-        node.logErrors(caller);
-        assertEquals(1, caller.getErrors().size());
-        assertSame(diagnostic, caller.getErrors().getFirst());
-        assertTrue(buffer.getErrors().isEmpty(), "successful forwarding drains the buffer");
-        assertFalse(node.hasSeriousErrors());
-        var nextCaller = new ErrorList();
-        node.logErrors(nextCaller);
-        assertTrue(nextCaller.getErrors().isEmpty(), "drained diagnostics are not replayed");
-        node.fatal("FATAL", ErrorListener.NOWHERE);
-        assertTrue(node.isAbortDesired());
     }
 
     // ----- Basic construction tests --------------------------------------------------------------
@@ -150,6 +135,25 @@ class ModuleInfoTest {
         Files.writeString(sourceFile, "module example.com.myapp {}");
         var info = new ModuleInfo(sourceFile.toFile(), false);
         assertEquals("example.com.myapp", info.getQualifiedModuleName());
+    }
+
+    @Test
+    void testHostSnapshotParsesBeforeItsDirectoryExists() {
+        var root = tempDir.resolve("not-created/Virtual.x").toFile();
+        var info = new ModuleInfo(root, "Virtual.example.org") {
+            @Override
+            protected char[] readSource(File file) {
+                assertEquals(root, file);
+                return "module Virtual.example.org {}".toCharArray();
+            }
+        };
+        assertEquals("Virtual.example.org", info.getQualifiedModuleName());
+        assertEquals("Virtual", info.getFileName());
+        var errors = new ErrorList();
+        assertNotNull(info.getSourceTree(errors));
+        assertFalse(errors.hasSeriousErrors(), errors.getErrors().toString());
+        assertFalse(root.getParentFile().exists(), "source proof must not create a destination");
+        assertThrows(IllegalArgumentException.class, () -> new ModuleInfo(root, false));
     }
 
     // ----- deduce=false tests --------------------------------------------------------------------
@@ -194,6 +198,76 @@ class ModuleInfoTest {
 
         assertEquals(tempDir.toFile().getCanonicalFile(), info.getProjectDir());
         assertEquals(srcMainX.toFile().getCanonicalFile(), info.getSourceDir());
+    }
+
+    /**
+     * deduce=true finds a module named from the project directory in src/main/x, also when the
+     * project directory has other source files of its own, as xtc run's working directory may.
+     */
+    @Test
+    void testDeduceTrueFindsNamedModuleInSrcMainXPastOtherSources() throws IOException {
+        var srcMainX = createHelloBesideOther();
+
+        var info = new ModuleInfo(tempDir.resolve("Hello").toFile(), true);
+
+        assertEquals(canonical(srcMainX.resolve("Hello.x")), canonical(info.getSourceFile()));
+        assertEquals(canonical(tempDir), canonical(info.getProjectDir()));
+        assertEquals("Hello", info.getFileName());
+    }
+
+    /**
+     * deduce=true finds a test module named from the project directory in src/test/x, where "xtc
+     * init" puts it, and knows it for the project's test module, with the project's module in
+     * src/main/x for the module it imports; the project's module is no test module.
+     */
+    @Test
+    void testDeduceTrueFindsNamedTestModuleInSrcTestX() throws IOException {
+        var srcMainX = Files.createDirectories(tempDir.resolve("src/main/x"));
+        var srcTestX = Files.createDirectories(tempDir.resolve("src/test/x"));
+        Files.writeString(srcMainX.resolve("app.x"), "module app {}");
+        Files.createDirectories(srcMainX.resolve("app"));
+        Files.writeString(srcMainX.resolve("app/Part.x"), "class Part {}");
+        Files.writeString(srcTestX.resolve("appTest.x"), "module appTest { package app import app; }");
+        Files.writeString(srcTestX.resolve("otherTest.x"), "module otherTest {}");
+
+        var test = new ModuleInfo(tempDir.resolve("appTest").toFile(), true);
+        assertEquals(canonical(srcTestX.resolve("appTest.x")), canonical(test.getSourceFile()));
+        assertEquals(canonical(tempDir), canonical(test.getProjectDir()));
+        assertTrue(test.isTestSource());
+        assertEquals(List.of(canonical(srcMainX.resolve("app.x"))),
+                test.getProjectModuleFiles().stream().map(ModuleInfoTest::canonical).toList());
+
+        // the same module given by its file, as an editor may give it
+        assertTrue(new ModuleInfo(srcTestX.resolve("appTest.x").toFile(), true).isTestSource());
+
+        var app = new ModuleInfo(tempDir.resolve("app").toFile(), true);
+        assertFalse(app.isTestSource());
+        assertTrue(app.getProjectModuleFiles().isEmpty());
+        assertFalse(new ModuleInfo(srcTestX.resolve("appTest.x").toFile(), false).isTestSource());
+
+        // nothing is compiled yet: the project's module is out of date, and there is no binary
+        // directory to put on the module path
+        assertTrue(test.isProjectChanged());
+        var path = List.of(tempDir.resolve("libs").toFile());
+        assertEquals(path, test.withProjectBinaries(path));
+        Files.createDirectories(tempDir.resolve("build"));
+        assertEquals(List.of(test.getBinaryDir(), path.getFirst()), test.withProjectBinaries(path));
+        assertEquals(path, app.withProjectBinaries(path));
+    }
+
+    /**
+     * deduce=true still prefers a module's source in the directory searched first, and
+     * deduce=false never looks in the project's source directories.
+     */
+    @Test
+    void testNamedModuleBesideOtherSources() throws IOException {
+        createHelloBesideOther();
+
+        var info = new ModuleInfo(tempDir.resolve("Other").toFile(), true);
+        assertEquals(canonical(tempDir.resolve("Other.x")), canonical(info.getSourceFile()));
+
+        var exact = new ModuleInfo(tempDir.resolve("Hello").toFile(), false);
+        assertFalse(exact.getSourceFile().exists());
     }
 
     /**
@@ -269,6 +343,31 @@ class ModuleInfoTest {
     }
 
     // ----- Source tree tests ---------------------------------------------------------------------
+
+    @Test
+    void testNodeOwnsOneDiagnosticBufferFromConstruction() throws IOException {
+        var file = createModuleSource("Diagnostics").toFile();
+        var info = new ModuleInfo(file, false);
+        var node = info.new FileNode(null, file);
+        var buffer = node.errs();
+        assertSame(buffer, node.errs());
+        assertFalse(node.hasSeriousErrors());
+        node.error("TEST", ErrorListener.NOWHERE);
+        assertTrue(node.hasSeriousErrors());
+        assertTrue(node.hasError("TEST"));
+        var diagnostic = buffer.getErrors().getFirst();
+        var caller = new ErrorList();
+        node.logErrors(caller);
+        assertEquals(1, caller.getErrors().size());
+        assertSame(diagnostic, caller.getErrors().getFirst());
+        assertTrue(buffer.getErrors().isEmpty(), "successful forwarding drains the buffer");
+        assertFalse(node.hasSeriousErrors());
+        var nextCaller = new ErrorList();
+        node.logErrors(nextCaller);
+        assertTrue(nextCaller.getErrors().isEmpty(), "drained diagnostics are not replayed");
+        node.fatal("FATAL", ErrorListener.NOWHERE);
+        assertTrue(node.isAbortDesired());
+    }
 
     /**
      * Module with matching directory (Module.x + Module/) is detected as source tree.
