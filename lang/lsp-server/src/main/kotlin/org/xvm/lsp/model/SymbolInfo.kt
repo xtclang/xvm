@@ -1,8 +1,6 @@
 package org.xvm.lsp.model
 
-/**
- * Immutable symbol information extracted from compiled XTC.
- */
+/** Immutable symbol information extracted from compiled XTC. */
 data class SymbolInfo(
     val name: String,
     val qualifiedName: String,
@@ -40,8 +38,4 @@ data class SymbolInfo(
     }
 
     fun withChildren(newChildren: List<SymbolInfo>): SymbolInfo = copy(children = newChildren)
-
-    fun withDocumentation(doc: String?): SymbolInfo = copy(documentation = doc)
-
-    fun withTypeSignature(sig: String?): SymbolInfo = copy(typeSignature = sig)
 }
