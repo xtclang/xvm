@@ -56,7 +56,7 @@ public class ServiceShutdownTest {
 
     @AfterAll
     static void stopRuntime() {
-        container.f_runtime.shutdownXVM();
+        connector.shutdown();
     }
 
     @Test

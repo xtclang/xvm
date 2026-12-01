@@ -79,6 +79,18 @@ public class ServiceContext {
         return f_container.f_runtime;
     }
 
+    public Container getContainer() {
+        return f_container;
+    }
+
+    public String getName() {
+        return f_sName;
+    }
+
+    public long getId() {
+        return f_lId;
+    }
+
     public LinkerContext getLinkerContext() {
         return f_container;
     }
@@ -553,7 +565,7 @@ public class ServiceContext {
             while (iPC >= 0) { // most common op return loop
                 frame.m_iPC = iPC;
 
-                if (++cOps > MAX_OPS_PER_RUN && !isDebuggerActive()) {
+                if (++cOps > MAX_OPS_PER_RUN && !(isDebuggerActive() && getDebugger().holdsFibers())) {
                     fiber.setStatus(FiberStatus.Paused, cOps);
                     return frame;
                 }
@@ -621,6 +633,12 @@ public class ServiceContext {
 
                     case Op.R_RETURN:
                         iPC = Op.R_RETURN;
+                        continue; // nextOp
+
+                    case Op.R_RESET:
+                        // the debugger restarts a frame of a fiber that ran code in its stop: the
+                        // frame that waited there goes up a frame, as from the debugger's op
+                        iPC = Op.R_RESET;
                         continue; // nextOp
 
                     default:

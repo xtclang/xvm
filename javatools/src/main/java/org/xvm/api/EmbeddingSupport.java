@@ -59,21 +59,24 @@ import org.xvm.compiler.ast.bindings.InvocationBinding;
 import org.xvm.compiler.ast.partial.IncompleteStatement;
 import org.xvm.compiler.ast.partial.PartialSyntax;
 
+import org.xvm.runtime.Debugger;
+import org.xvm.runtime.SessionDebugger;
+
+import org.xvm.runtime.template._native.io.xExternalConsole;
+
 import org.xvm.tool.Console;
 import org.xvm.tool.Launcher.LauncherException;
 import org.xvm.tool.LauncherOptions.CompilerOptions;
 import org.xvm.tool.ModuleInfo;
 import org.xvm.tool.ModuleInfo.Node;
 
-import org.xvm.runtime.template._native.io.xExternalConsole;
-
 import static java.util.Objects.requireNonNull;
+
 import static org.xvm.asm.ErrorListener.NOWHERE;
 import static org.xvm.asm.ErrorListener.at;
+import static org.xvm.util.Handy.quoted;
 import static org.xvm.util.Handy.resolveFile;
 import static org.xvm.util.Severity.ERROR;
-
-import static org.xvm.util.Handy.quoted;
 
 /**
  * A class used to support embedding Ecstasy tools. This implementation uses the Connector API to
@@ -258,6 +261,21 @@ public class EmbeddingSupport {
     }
 
     /**
+     * Shut down this instance's runtime, if it has one, so that it can be collected; a later run
+     * starts another. The singleton's runtime lasts as long as the JVM; this is for the tests,
+     * which make instances of their own.
+     */
+    @TestOnly
+    void shutdown() {
+        synchronized (LOCK) {
+            if (connector != null) {
+                connector.shutdown();
+                connector = null;
+            }
+        }
+    }
+
+    /**
      * Diagnostics for a host that keeps the runtime across runs: the external consoles that runs
      * registered and that are still registered. A run releases its console when it ends, so this is
      * zero between runs; JIT runs register none.
@@ -267,6 +285,20 @@ public class EmbeddingSupport {
     public int registeredConsoles() {
         return ensureConnector() instanceof InterpreterConnector interpreter
                 ? xExternalConsole.registeredCount(interpreter.getNativeContainer())
+                : 0;
+    }
+
+    /**
+     * Diagnostics for a host that keeps the runtime across runs: the threads of the runtime's own
+     * pool, which runs share. The pool is fixed in size, so this is at most one thread per core.
+     * A thread that a pool thread starts, such as the JDK's for a CompletableFuture's timeout,
+     * joins the pool's thread group but is not one of these; JIT runs have no pool.
+     *
+     * @return the number of threads in the runtime's pool
+     */
+    public int runtimeThreads() {
+        return ensureConnector() instanceof InterpreterConnector interpreter
+                ? interpreter.getNativeContainer().f_runtime.f_executorXVM.getPoolSize()
                 : 0;
     }
 
@@ -996,7 +1028,7 @@ public class EmbeddingSupport {
          * @return input that reads lines from the specified reader and ignores "suppressEcho"
          */
         static ConsoleInput of(BufferedReader reader) {
-            Objects.requireNonNull(reader, "reader");
+            requireNonNull(reader, "reader");
             return _ -> reader.readLine();
         }
     }
@@ -1014,7 +1046,7 @@ public class EmbeddingSupport {
         public static final EntryPoint RUN = new EntryPoint("run");
 
         public EntryPoint {
-            Objects.requireNonNull(name, "name");
+            requireNonNull(name, "name");
             args = List.copyOf(args);
         }
 
@@ -1095,7 +1127,7 @@ public class EmbeddingSupport {
             PrintWriter               console,
             File                      rootDir,
             Map<String, List<String>> injections,
-            ErrorListener             errs) {
+            @NotNull ErrorListener    errs) {
         return run(new InstantRepository(module), module.getName(), module.getVersion(),
                 console, rootDir, injections, null, errs);
     }
@@ -1175,10 +1207,43 @@ public class EmbeddingSupport {
             ConsoleInput           consoleIn,
             File                   rootDir,
             @NotNull ErrorListener errs) {
-        Objects.requireNonNull(entry, "entry");
-        Objects.requireNonNull(consoleIn, "consoleIn");
-        verifyConfigured();
+        return runMethod(input, moduleName, version, entry, console, consoleIn, rootDir, null, errs);
+    }
+
+    /**
+     * Create a runtime container and invoke the specified entry method of a module, as
+     * {@link #runMethod(ModuleRepository, String, Version, EntryPoint, PrintWriter, ConsoleInput, File, ErrorListener)}
+     * does, under a debugger.
+     *
+     * <p>The debugger, such as a {@link SessionDebugger}, is set on the runtime before the module
+     * starts, and replaced by {@link Debugger#NONE} when the run ends or is closed, which releases
+     * a program it holds stopped. Every run of this EmbeddingSupport shares that runtime, so a run
+     * with a debugger is meant to be its only run. Debugging needs the interpreter.
+     *
+     * @param debugger  (optional) the debugger for this run, or null to run without one
+     *
+     * @return a Control object for the running module, or null if it could not be started, in
+     *         which case the reason is reported to "errs"
+     *
+     * @throws UnsupportedOperationException  if a debugger is given and the JIT is used
+     */
+    public Control runMethod(
+            ModuleRepository       input,
+            String                 moduleName,
+            Version                version,
+            EntryPoint             entry,
+            PrintWriter            console,
+            ConsoleInput           consoleIn,
+            File                   rootDir,
+            Debugger               debugger,
+            @NotNull ErrorListener errs) {
+        if (debugger != null && useJit()) {
+            throw new UnsupportedOperationException("Debugging requires the interpreter");
+        }
+        requireNonNull(entry, "entry");
+        requireNonNull(consoleIn, "consoleIn");
         requireNonNull(errs, "errs");
+        verifyConfigured();
 
         ModuleRepository repository = new LinkedRepository(input, cfgRepo);
         ModuleStructure module = version == null
@@ -1198,7 +1263,7 @@ public class EmbeddingSupport {
             return useJit()
                     ? JitControl.create(connector, module, repository, console, rootDir, errs)
                     : InterpreterControl.create(connector, module, repository, entry, console,
-                            consoleIn, rootDir, errs);
+                            consoleIn, rootDir, debugger, errs);
         } catch (RuntimeException | AssertionError e) {
             // an AssertionError is an Error, so the RuntimeException guard alone let a tripped
             // assertion in the structure code past this report and out to the host. Errors are
