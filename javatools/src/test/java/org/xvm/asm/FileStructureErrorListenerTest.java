@@ -15,7 +15,7 @@ public class FileStructureErrorListenerTest {
     public void reportingUsesTheSuppliedListenerWithoutAnAmbientPool() {
         var file = new FileStructure("test");
         var errors = new ErrorList();
-        try (var scope = ConstantPool.withPool(null)) {
+        try (var _ = ConstantPool.withPool(null)) {
             file.log(errors, WARNING, "VERIFY-75", "x", "Atomic");
         }
         assertEquals(1, errors.getErrors().size());

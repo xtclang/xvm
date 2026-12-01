@@ -58,7 +58,7 @@ public class ParserAttemptTest {
         ErrorList errs   = new ErrorList(UNLIMITED);
         Parser    parser = new Parser(new Source(SOURCE), errs);
 
-        try (Parser.Attempt attempt = parser.attempt()) {
+        try (Parser.Attempt _ = parser.attempt()) {
             parser.log(Severity.WARNING, CODE, 0, 1);
             // never kept
         }
@@ -76,7 +76,7 @@ public class ParserAttemptTest {
         Parser    parser = new Parser(new Source(SOURCE), errs);
 
         assertThrows(CompilerException.class, () -> {
-            try (Parser.Attempt attempt = parser.attempt()) {
+            try (Parser.Attempt _ = parser.attempt()) {
                 parser.log(Severity.ERROR, CODE, 0, 1);
             }
         });
@@ -92,7 +92,7 @@ public class ParserAttemptTest {
         Parser parser = new Parser(new Source(SOURCE), new ErrorList(UNLIMITED));
 
         assertTrue(parser.recoverable(), "the real parse recovers");
-        try (Parser.Attempt attempt = parser.attempt()) {
+        try (Parser.Attempt _ = parser.attempt()) {
             assertFalse(parser.recoverable(), "a guess does not");
         }
         assertTrue(parser.recoverable(), "and recovery comes back afterwards");
@@ -127,7 +127,7 @@ public class ParserAttemptTest {
         var parser = new Parser(new Source(SOURCE), errors);
         var first = parser.peek();
         assertThrows(CompilerException.class, () -> {
-            try (var attempt = parser.attempt()) {
+            try (var _ = parser.attempt()) {
                 parser.current();
                 parser.log(Severity.ERROR, CODE, 0, 1);
             }

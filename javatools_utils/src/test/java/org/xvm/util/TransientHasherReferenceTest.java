@@ -117,10 +117,15 @@ public class TransientHasherReferenceTest {
         }
 
         @Override
-        public void close() throws InterruptedException {
+        public void close() {
             if (thread.getState() != Thread.State.NEW) {
                 calls.add(STOP);
-                Await.join(thread);
+                try {
+                    Await.join(thread);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new AssertionError("interrupted waiting for the agent's thread to end", e);
+                }
             }
         }
 

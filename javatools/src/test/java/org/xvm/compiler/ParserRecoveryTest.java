@@ -269,7 +269,7 @@ public class ParserRecoveryTest {
         ErrorList errs = new ErrorList();
         Parser parser = new Parser(new Source("module Recovery { void run() { console.; } }"), errs);
         assertThrows(CompilerException.class, () -> {
-            try (Parser.Attempt ignored = parser.attempt()) {
+            try (Parser.Attempt _ = parser.attempt()) {
                 parser.parseTypeCompositionStatement();
             }
         });
@@ -339,7 +339,7 @@ public class ParserRecoveryTest {
         ErrorList errs = new ErrorList();
         Parser parser = Parser.forPartialAnalysis(new Source("module Recovery { void run() { console."), errs);
         assertThrows(CompilerException.class, () -> {
-            try (Parser.Attempt ignored = parser.attempt()) {
+            try (Parser.Attempt _ = parser.attempt()) {
                 parser.parseTypeCompositionStatement();
             }
         });
@@ -483,7 +483,7 @@ public class ParserRecoveryTest {
         ErrorList errs = new ErrorList();
         Parser parser = Parser.forPartialAnalysis(new Source(text), cursor, errs);
         assertThrows(CompilerException.class, () -> {
-            try (Parser.Attempt ignored = parser.attempt()) {
+            try (Parser.Attempt _ = parser.attempt()) {
                 parser.parseTypeCompositionStatement();
             }
         });
@@ -525,7 +525,7 @@ public class ParserRecoveryTest {
                     .map(IncompleteDeclarationStatement.class::cast).findFirst().orElseThrow();
             var site = assertInstanceOf(IncompleteStatement.class, declaration.children().next());
             assertEquals(cursor, site.getEndPosition());
-            var clone = (IncompleteDeclarationStatement) declaration.clone();
+            var clone = declaration.clone();
             var clonedSite = assertInstanceOf(IncompleteStatement.class, clone.children().next());
             assertNotSame(site, clonedSite);
             assertNotSame(site.getTarget(), clonedSite.getTarget());
@@ -628,7 +628,7 @@ public class ParserRecoveryTest {
                     var site = assertInstanceOf(IncompleteStatement.class, declaration.children().next());
                     assertFalse(site.getTarget().children().hasNext());
                     assertEquals(cursor, site.getTarget().getEndPosition());
-                    var clone = (IncompleteDeclarationStatement) declaration.clone();
+                    var clone = declaration.clone();
                     var clonedSite = assertInstanceOf(IncompleteStatement.class, clone.children().next());
                     assertTrue(clonedSite.isTypeCompletion(), header);
                     assertSame(clone, clonedSite.getParent());
@@ -695,7 +695,7 @@ public class ParserRecoveryTest {
             assertEquals(List.of(Parser.INCOMPLETE_EXPRESSION), reports, header);
             var declaration = nodes(tree).stream().filter(IncompleteTypeCompositionStatement.class::isInstance)
                     .map(IncompleteTypeCompositionStatement.class::cast).findFirst().orElseThrow();
-            var clone = (IncompleteTypeCompositionStatement) declaration.clone();
+            var clone = declaration.clone();
             var site = nodes(declaration).stream().filter(IncompleteStatement.class::isInstance)
                     .map(IncompleteStatement.class::cast).findFirst().orElseThrow();
             var clonedSite = nodes(clone).stream().filter(IncompleteStatement.class::isInstance)
@@ -729,7 +729,7 @@ public class ParserRecoveryTest {
                 ErrorListener.cancellable(new ErrorList(), () -> true))));
         var strict = new Parser(new Source("class Damaged extends { Int inside=1; }"), new ErrorList());
         assertThrows(CompilerException.class, () -> {
-            try (Parser.Attempt ignored = strict.attempt()) {
+            try (Parser.Attempt _ = strict.attempt()) {
                 strict.parseTypeCompositionStatement();
             }
         });
@@ -746,7 +746,7 @@ public class ParserRecoveryTest {
         var errs = new ErrorList();
         var parser = new Parser(new Source(text), errs);
         assertThrows(CompilerException.class, () -> {
-            try (Parser.Attempt ignored = parser.attempt()) {
+            try (Parser.Attempt _ = parser.attempt()) {
                 parser.parseTypeCompositionStatement();
             }
         });

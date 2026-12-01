@@ -163,7 +163,7 @@ class DeclarationDigestsTest {
 
     private static Map<String, Declared> digests(FileStructure file, DeclarationDigests digests) {
         var all = new LinkedHashMap<String, Declared>();
-        try (var ignored = ConstantPool.withPool(file.getConstantPool())) {
+        try (var _ = ConstantPool.withPool(file.getConstantPool())) {
             visit(file.getModule(), digests, all);
         }
         return all;

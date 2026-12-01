@@ -143,7 +143,7 @@ public class ParserDeclarationNameTest {
         var errors = new ErrorList();
         var parser = Parser.forPartialAnalysis(source, cursor, errors);
         assertThrows(CompilerException.class, () -> {
-            try (var ignored = parser.attempt()) {
+            try (var _ = parser.attempt()) {
                 parser.parseTypeCompositionStatement();
             }
         });

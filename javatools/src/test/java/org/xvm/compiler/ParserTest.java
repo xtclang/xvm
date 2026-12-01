@@ -204,7 +204,7 @@ public class ParserTest {
         ErrorList errlist = new ErrorList(5);
         Parser    parser  = new Parser(new Source("name \"\\q\""), errlist);
 
-        try (Parser.Attempt attempt = parser.attempt()) {
+        try (Parser.Attempt _ = parser.attempt()) {
             assertThrows(CompilerException.class, parser::next);
         }
 

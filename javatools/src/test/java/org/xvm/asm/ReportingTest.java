@@ -15,10 +15,10 @@ class ReportingTest {
         var inner = new ErrorList();
         var reporting = new Reporting(original);
         var failure = new IllegalStateException("operation failed");
-        try (var scope = reporting.to(outer)) {
+        try (var _ = reporting.to(outer)) {
             assertSame(outer, reporting.get());
             assertSame(failure, assertThrows(IllegalStateException.class, () -> {
-                try (var nested = reporting.to(inner)) {
+                try (var _ = reporting.to(inner)) {
                     assertSame(inner, reporting.get());
                     throw failure;
                 }
@@ -34,7 +34,7 @@ class ReportingTest {
         var errors = new ErrorList();
         assertThrows(NullPointerException.class, () -> reporting.to(null));
         assertNull(reporting.get());
-        try (var scope = reporting.to(errors)) {
+        try (var _ = reporting.to(errors)) {
             assertThrows(NullPointerException.class, () -> reporting.to(null));
             assertSame(errors, reporting.get());
         }
