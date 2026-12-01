@@ -30,7 +30,6 @@ plugins {
 // Access xdkProperties extension (provided by Java convention plugin)
 
 dependencies {
-    implementation(libs.bundles.unicode)
     implementation(libs.javatools.utils)
 }
 
