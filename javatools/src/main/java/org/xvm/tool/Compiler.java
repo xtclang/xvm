@@ -394,6 +394,29 @@ public class Compiler extends Launcher<CompilerOptions> {
     }
 
     /**
+     * Add the modules of the projects that test modules among the targets import, as
+     * {@link ModuleInfo#getProjectModuleFiles()} names them, unless they are targets already: a
+     * test module in its project's test source directory compiles with them, whether "xtc build",
+     * "xtc run" or "xtc test" compiles it.
+     *
+     * @param targets    the selected targets
+     * @param outputLoc  the output location, if one was specified
+     *
+     * @return the targets, with the project modules after them
+     */
+    protected List<ModuleInfo> withProjectModules(List<ModuleInfo> targets, File outputLoc) {
+        var sources = targets.stream().map(ModuleInfo::getSourceFile).collect(Collectors.toSet());
+        var added   = targets.stream()
+                .flatMap(info -> info.getProjectModuleFiles().stream())
+                .distinct()
+                .filter(file -> !sources.contains(file))
+                .toList();
+        return added.isEmpty()
+                ? targets
+                : Stream.concat(targets.stream(), selectTargets(added, List.of(), outputLoc).stream()).toList();
+    }
+
+    /**
      * Link all the AST objects for each module into a single parse tree, and create the outline
      * of the finished FileStructure.
      *
@@ -444,29 +467,6 @@ public class Compiler extends Launcher<CompilerOptions> {
      *
      * @return the library repository
      */
-    /**
-     * Add the modules of the projects that test modules among the targets import, as
-     * {@link ModuleInfo#getProjectModuleFiles()} names them, unless they are targets already: a
-     * test module in its project's test source directory compiles with them, whether "xtc build",
-     * "xtc run" or "xtc test" compiles it.
-     *
-     * @param targets    the selected targets
-     * @param outputLoc  the output location, if one was specified
-     *
-     * @return the targets, with the project modules after them
-     */
-    protected List<ModuleInfo> withProjectModules(List<ModuleInfo> targets, File outputLoc) {
-        var sources = targets.stream().map(ModuleInfo::getSourceFile).collect(Collectors.toSet());
-        var added   = targets.stream()
-                .flatMap(info -> info.getProjectModuleFiles().stream())
-                .distinct()
-                .filter(file -> !sources.contains(file))
-                .toList();
-        return added.isEmpty()
-                ? targets
-                : Stream.concat(targets.stream(), selectTargets(added, List.of(), outputLoc).stream()).toList();
-    }
-
     protected ModuleRepository ensureLibraryRepo() {
         if (repoLib == null) {
             log(INFO, "Creating and pre-populating library and build repositories");

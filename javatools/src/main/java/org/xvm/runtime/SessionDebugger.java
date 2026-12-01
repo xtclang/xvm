@@ -79,7 +79,6 @@ import org.xvm.runtime.template.xEnum.EnumHandle;
 import org.xvm.runtime.template.xException;
 import org.xvm.runtime.template.xService.ServiceHandle;
 
-import org.xvm.runtime.template.collections.xArray;
 import org.xvm.runtime.template.collections.xArray.ArrayHandle;
 
 import org.xvm.runtime.template.numbers.BaseInt128.LongLongHandle;
@@ -3082,7 +3081,7 @@ public final class SessionDebugger implements Debugger {
     static ObjectHandle element(Frame waitingFrame, ArrayHandle array, long index) {
         // extractArrayValue returns only R_NEXT or R_EXCEPTION (out of bounds), which must not stay
         // on the waiting frame
-        var             template = (xArray) array.getTemplate();
+        var             template = array.getTemplate();
         ExceptionHandle pending  = waitingFrame.m_hException;
         if (template.extractArrayValue(waitingFrame, array, index, Op.A_STACK) != Op.R_NEXT) {
             waitingFrame.m_hException = pending;
@@ -3127,7 +3126,7 @@ public final class SessionDebugger implements Debugger {
                 long            index    = index(name, array);
                 TypeConstant    element  = array.getType().resolveGenericType("Element");
                 ObjectHandle    value    = valueFor(waitingFrame, waitingFrame, assignment, element);
-                var             template = (xArray) array.getTemplate();
+                var             template = array.getTemplate();
                 ExceptionHandle pending  = waitingFrame.m_hException;
                 if (template.assignArrayValue(waitingFrame, array, index, value) != Op.R_NEXT) {
                     // an immutable array refuses; the exception must not stay on the waiting frame
