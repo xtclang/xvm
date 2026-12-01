@@ -1,0 +1,40 @@
+package org.xvm.api;
+
+import java.io.File;
+
+import java.net.URISyntaxException;
+import java.net.URL;
+
+import org.xvm.asm.DirRepository;
+import org.xvm.asm.ModuleRepository;
+
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+
+/**
+ * The compiled XDK modules, which the build puts in the test resources ({@code testXtcModules} in
+ * javatools/build.gradle.kts), for the tests that compile and run modules.
+ */
+public final class XdkModules {
+    private XdkModules() {
+    }
+
+    /**
+     * @return the directory of the compiled XDK modules
+     */
+    public static File directory() {
+        URL modules = XdkModules.class.getResource("/xdk-modules");
+        assertNotNull(modules, "the build puts the compiled XDK modules in the test resources");
+        try {
+            return new File(modules.toURI());
+        } catch (URISyntaxException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /**
+     * @return a read-only repository of the compiled XDK modules
+     */
+    public static ModuleRepository repository() {
+        return new DirRepository(directory(), true);
+    }
+}

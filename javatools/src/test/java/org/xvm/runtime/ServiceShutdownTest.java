@@ -1,10 +1,5 @@
 package org.xvm.runtime;
 
-import java.io.File;
-
-import java.net.URL;
-
-import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.LinkedBlockingQueue;
 
@@ -16,15 +11,13 @@ import org.junit.jupiter.api.Test;
 
 import org.xvm.api.Connector;
 import org.xvm.api.EmbeddingSupport;
-
-import org.xvm.asm.DirRepository;
+import org.xvm.api.XdkModules;
 
 import org.xvm.runtime.ServiceContext.CallLaterRequest;
 
 import org.xvm.testing.Await;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -35,6 +28,27 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * machine's.
  */
 public class ServiceShutdownTest {
+    private static Connector       connector;
+    private static NativeContainer container;
+
+    @BeforeAll
+    static void startRuntime() throws Exception {
+        // an interpreter of the test's own, as the API's tests make: its constructor is the API package's
+        var make = EmbeddingSupport.class.getDeclaredConstructor();
+        make.setAccessible(true);
+        connector = make.newInstance()
+                .configure(XdkModules.repository(), null)
+                .ensureConnector();
+        var field = connector.getClass().getDeclaredField("f_containerNative");
+        field.setAccessible(true);
+        container = (NativeContainer) field.get(connector);
+    }
+
+    @AfterAll
+    static void stopRuntime() {
+        container.f_runtime.shutdownXVM();
+    }
+
     @Test
     public void aShutdownRequestedAfterTheWorkerLastLookedIsPerformed() throws Exception {
         // a service with no handle yet, as one being made when its container is killed
@@ -65,8 +79,8 @@ public class ServiceShutdownTest {
     public void aShutdownThatFailsCompletesAndIsReportedAsTheRuntimesFailure() throws Exception {
         assertTrue(ServiceContext.class.desiredAssertionStatus(),
                 "the failure here is the shutdown's check that it ended every fiber");
-        BlockingQueue<String> reports = new LinkedBlockingQueue<>();
-        Consumer<String>      prior   = Runtime.setFailureReporter(reports::add);
+        var reports = new LinkedBlockingQueue<String>();
+        Consumer<String> prior = Runtime.setFailureReporter(reports::add);
         try {
             ServiceContext service = container.createServiceContext("Failing");
             // a fiber that no queue of the service holds, so its shutdown cannot end it
@@ -80,27 +94,4 @@ public class ServiceShutdownTest {
             Runtime.setFailureReporter(prior);
         }
     }
-
-    @BeforeAll
-    static void startRuntime() throws Exception {
-        URL modules = ServiceShutdownTest.class.getResource("/xdk-modules");
-        assertNotNull(modules, "the build puts the compiled XDK modules in the test resources");
-        // an interpreter of the test's own, as the API's tests make: its constructor is the API package's
-        var make = EmbeddingSupport.class.getDeclaredConstructor();
-        make.setAccessible(true);
-        connector = make.newInstance()
-                .configure(new DirRepository(new File(modules.toURI()), true), null)
-                .ensureConnector();
-        var field = connector.getClass().getDeclaredField("f_containerNative");
-        field.setAccessible(true);
-        container = (NativeContainer) field.get(connector);
-    }
-
-    @AfterAll
-    static void stopRuntime() {
-        container.f_runtime.shutdownXVM();
-    }
-
-    private static Connector       connector;
-    private static NativeContainer container;
 }
