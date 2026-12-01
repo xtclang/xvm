@@ -37,6 +37,9 @@ import org.xvm.util.Handy;
 import org.xvm.util.ListMap;
 import org.xvm.util.Severity;
 
+import static org.xvm.asm.ErrorListener.Silence.PROBE;
+import static org.xvm.asm.ErrorListener.silent;
+
 import static org.xvm.util.Handy.readIndex;
 import static org.xvm.util.Handy.readMagnitude;
 import static org.xvm.util.Handy.writeMagnitude;
@@ -987,7 +990,7 @@ public class ClassStructure
         if (result == ResolutionResult.UNKNOWN && getFormat() == Format.SERVICE) {
             // look into the Service interface itself
             ClassStructure   clzSvc       = (ClassStructure) getConstantPool().clzService().getComponent();
-            SimpleCollector  collectorSvc = new SimpleCollector(ErrorListener.BLACKHOLE);
+            SimpleCollector  collectorSvc = new SimpleCollector(silent(PROBE));
             ResolutionResult resultSvc    = clzSvc.resolveName(sName, Access.PROTECTED, collectorSvc);
             if (resultSvc == ResolutionResult.RESOLVED) {
                 // only allow child classes; properties and methods are resolved by the TypeInfo
@@ -3708,8 +3711,7 @@ public class ClassStructure
          * @param listActual  the actual type list
          */
         public SimpleTypeResolver(ConstantPool pool, List<TypeConstant> listActual) {
-            f_pool       = pool;
-            m_listActual = listActual;
+            f_pool = pool;
 
             IdentityConstant id = getIdentityConstant();
             if (!id.equals(pool.clzTuple()) && !id.equals(pool.clzCondTuple())) {
@@ -3721,6 +3723,7 @@ public class ClassStructure
                 // and a call to "normalizeParameters" would pass a list of "Int, Int?" to the
                 // SimpleTypeResolver for Max; there is not much we can do at this point
                 if (cFormal > cActual) {
+                    // the constraints below resolve through this resolver, which reads the copy
                     m_listActual = listActual = new ArrayList<>(listActual); // clone
                     List<Map.Entry<StringConstant, TypeConstant>> entries = getTypeParamsAsList();
 
@@ -3761,7 +3764,11 @@ public class ClassStructure
                                         ? pool.typeTuple0()
                                         : typeConstraint.resolveGenerics(pool, this));
                     }
+                } else {
+                    m_listActual = listActual;
                 }
+            } else {
+                m_listActual = listActual;
             }
         }
 
@@ -3774,7 +3781,7 @@ public class ClassStructure
         }
 
         private final ConstantPool f_pool;
-        private List<TypeConstant> m_listActual;
+        private final List<TypeConstant> m_listActual;
     }
 
     // ----- fields --------------------------------------------------------------------------------
