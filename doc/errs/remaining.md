@@ -3664,12 +3664,15 @@ with one pass for the XDK; in-process compiles for the XDK's own build in the me
   server's embedded build on it.
 - [ ] The Gradle plugin's in-process compile on it, and one pass over the XDK's libraries.
 - [ ] Meanwhile, if wanted: `ExecutionMode.DIRECT` for the XDK's own build, its compiles serialized.
-- [ ] A proof of concept of the first two steps, done 2026-11-29 on the local branch `lagergren/embedding-instances`
-  (`cb36d21489`, on errs `670e4e8e14`), waits on the user's evaluation and goes to no other branch before it:
-  `EmbeddingSupport` instances, `compileSourceSet`, and the language server's embedded build on it; the XDK's 24
-  modules compiled in one JVM are byte-identical to Gradle's, with `-ea`. Open with it: `TypeConstant.s_setRecursions`,
-  an unsynchronized `HashSet` that two instances compiling at once share, and running modules stays one instance per
-  JVM, not enforced.
+- [ ] A proof of concept of the first three steps is on the branch `lagergren/embedding-instances` (on errs
+  `670e4e8e14`, pushed for reading only), with its design, decisions and measurements in
+  [embedded-support-2.md](embedded-support-2.md): `EmbeddingSupport` instances, the module-set call
+  (`compileModuleSet`), and the language server's embedded build on it, the XDK's 24 modules byte-identical to
+  Gradle's. The plugin's `EMBEDDED` mode on it is a finished, reviewed series on the local branch
+  `lagergren/gradle-embedded-compile` (section 12.6 there). Decided 2026-12-01: none of it goes into errs, #693 or the
+  first LSP merge; it lands afterwards as its own series of master PRs. Of the branch, only `f6dbfaa988` (an embedded
+  build that stops because its files kept changing says why, `BUILD-INPUTS-CHANGED`) came to errs. Its shared-state
+  finding, `TypeConstant.s_setRecursions`, is #826.
 - [x] [#824](https://github.com/xtclang/xvm/issues/824), found by that proof of concept: `xtc build --qualify`, and
   the plugin's `qualifiedOutputName`, change no output file name; `emitModules` reads the option only where no output
   repository is given, and `process()` always gives one. Fixed by #827, merged 2026-11-30; errs has it since its
