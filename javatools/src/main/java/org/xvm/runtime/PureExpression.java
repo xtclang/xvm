@@ -205,16 +205,20 @@ record PureExpression(String text, Node root) {
         Node left  = binary.left();
         Node right = binary.right();
         switch (op) {
-        case COND_AND:
-            return new Value(xBoolean.makeHandle(isTrue(waitingFrame, frame, left) && isTrue(waitingFrame, frame, right)));
-
-        case COND_OR:
-            return new Value(xBoolean.makeHandle(isTrue(waitingFrame, frame, left) || isTrue(waitingFrame, frame, right)));
-
-        case COND_ELSE: {
-            Operand value = operand(waitingFrame, frame, left);
-            return isNull(value) ? operand(waitingFrame, frame, right) : value;
-        }
+            case COND_AND -> {
+                return new Value(xBoolean.makeHandle(
+                        isTrue(waitingFrame, frame, left) && isTrue(waitingFrame, frame, right)));
+            }
+            case COND_OR -> {
+                return new Value(xBoolean.makeHandle(
+                        isTrue(waitingFrame, frame, left) || isTrue(waitingFrame, frame, right)));
+            }
+            case COND_ELSE -> {
+                Operand value = operand(waitingFrame, frame, left);
+                return isNull(value) ? operand(waitingFrame, frame, right) : value;
+            }
+            default -> {
+            }
         }
 
         boolean equality = op == Id.COMP_EQ || op == Id.COMP_NEQ;
@@ -551,29 +555,32 @@ record PureExpression(String text, Node root) {
      *         field of {@code this}
      */
     private static ObjectHandle named(Frame frame, String name) {
-        switch (name) {
-        case "True":
-            return xBoolean.TRUE;
+        return switch (name) {
+            case "True"                    -> xBoolean.TRUE;
+            case "False"                   -> xBoolean.FALSE;
+            case "Null"                    -> xNullable.NULL;
+            case "this"                    -> present(frame.f_hThis, "This frame has no \"this\".");
+            case SessionDebugger.EXCEPTION -> present(frame.m_hException, "This frame throws no exception.");
+            default                        -> variableOrField(frame, name);
+        };
+    }
 
-        case "False":
-            return xBoolean.FALSE;
-
-        case "Null":
-            return xNullable.NULL;
-
-        case "this":
-            if (frame.f_hThis == null) {
-                throw new IllegalArgumentException("This frame has no \"this\".");
-            }
-            return frame.f_hThis;
-
-        case SessionDebugger.EXCEPTION:
-            if (frame.m_hException == null) {
-                throw new IllegalArgumentException("This frame throws no exception.");
-            }
-            return frame.m_hException;
+    /**
+     * @return the value, which the frame has
+     *
+     * @throws IllegalArgumentException with the specified reason, if it is null
+     */
+    private static ObjectHandle present(ObjectHandle value, String reason) {
+        if (value == null) {
+            throw new IllegalArgumentException(reason);
         }
+        return value;
+    }
 
+    /**
+     * @return the frame's innermost variable of the specified name, or else the field of {@code this}
+     */
+    private static ObjectHandle variableOrField(Frame frame, String name) {
         int variable = variableIndex(frame, name);
         if (variable >= 0) {
             return frame.f_ahVar[variable];
@@ -883,43 +890,29 @@ record PureExpression(String text, Node root) {
             if (atEnd()) {
                 throw notEvaluated(text);
             }
-            Token token = tokens.get(at++);
-            switch (token.getId()) {
-            case LIT_INT:
-                return new Numeral(token.getString(source), token.getString(source), Format.IntLiteral);
-
-            case LIT_DEC:
-            case LIT_FLOAT:
-                return new Numeral(token.getString(source), token.getString(source), Format.FPLiteral);
-
-            case LIT_STRING:
-                return new Text(token.getString(source), (String) token.getValue());
-
-            case LIT_CHAR:
-                return new Char(token.getString(source), (Character) token.getValue());
-
-            case IDENTIFIER:
-                return new Name((String) token.getValue());
-
-            case THIS:
-                return new Name("this");
-
-            case L_PAREN: {
-                Node inner = ternary();
-                expect(Id.R_PAREN);
-                return inner;
-            }
-
-            case COMP_LT:
-                // the exception the frame throws: <exception>
-                if ("exception".equals(identifier()) && accept(Id.COMP_GT)) {
-                    return new Name(SessionDebugger.EXCEPTION);
+            Token  token   = tokens.get(at++);
+            String written = token.getString(source);
+            return switch (token.getId()) {
+                case LIT_INT            -> new Numeral(written, written, Format.IntLiteral);
+                case LIT_DEC, LIT_FLOAT -> new Numeral(written, written, Format.FPLiteral);
+                case LIT_STRING         -> new Text(written, (String) token.getValue());
+                case LIT_CHAR           -> new Char(written, (Character) token.getValue());
+                case IDENTIFIER         -> new Name((String) token.getValue());
+                case THIS               -> new Name("this");
+                case L_PAREN            -> {
+                    Node inner = ternary();
+                    expect(Id.R_PAREN);
+                    yield inner;
                 }
-                throw notEvaluated(text);
-
-            default:
-                throw notEvaluated(text);
-            }
+                case COMP_LT            -> {
+                    // the exception the frame throws: <exception>
+                    if ("exception".equals(identifier()) && accept(Id.COMP_GT)) {
+                        yield new Name(SessionDebugger.EXCEPTION);
+                    }
+                    throw notEvaluated(text);
+                }
+                default                 -> throw notEvaluated(text);
+            };
         }
 
         private String identifier() {

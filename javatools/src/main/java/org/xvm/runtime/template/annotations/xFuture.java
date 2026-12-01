@@ -587,7 +587,7 @@ public class xFuture
                         // the notification threw; the future that whenComplete returns, which
                         // gets that exception, is usually dropped, so it is reported as the
                         // service's unhandled exception, as one of a "callLater" function is
-                        frame.f_context.callUnhandledExceptionHandler(Utils.translate(exWhen));
+                        frame.getContext().callUnhandledExceptionHandler(Utils.translate(exWhen));
                     }
                     if (exWhen == null && ex == null) {
                         hWhen.complete(hR, null);
@@ -609,10 +609,10 @@ public class xFuture
      */
     private static CompletableFuture<ObjectHandle> postCallback(Frame frame, FunctionHandle hFunction,
                                                                 ObjectHandle[] ahArg, int cReturns) {
-        ServiceContext                  context = frame.f_context;
+        ServiceContext                  context = frame.getContext();
         CompletableFuture<ObjectHandle> cfCall  = context.postRequest(frame, hFunction, ahArg, cReturns);
         return cfCall == null
-                ? CompletableFuture.failedFuture(xException.serviceTerminated(null, context.f_sName).getException())
+                ? CompletableFuture.failedFuture(xException.serviceTerminated(null, context.getName()).getException())
                 : cfCall;
     }
 
@@ -627,7 +627,7 @@ public class xFuture
      * @return true if the call was dropped, and so reported
      */
     private static boolean reportDropped(Frame frame, FunctionHandle hFunction, Throwable exCall) {
-        ServiceContext context = frame.f_context;
+        ServiceContext context = frame.getContext();
         if (exCall == null || !context.isTerminated()) {
             return false;
         }

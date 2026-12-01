@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.xvm.asm.ClassStructure;
@@ -455,7 +456,7 @@ public class Compiler extends Launcher<CompilerOptions> {
      * @return the targets, with the project modules after them
      */
     protected List<ModuleInfo> withProjectModules(List<ModuleInfo> targets, File outputLoc) {
-        var sources = targets.stream().map(ModuleInfo::getSourceFile).toList();
+        var sources = targets.stream().map(ModuleInfo::getSourceFile).collect(Collectors.toSet());
         var added   = targets.stream()
                 .flatMap(info -> info.getProjectModuleFiles().stream())
                 .distinct()

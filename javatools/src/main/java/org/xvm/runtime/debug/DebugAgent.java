@@ -1,6 +1,7 @@
 package org.xvm.runtime.debug;
 
 import java.io.BufferedReader;
+import java.io.Closeable;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.PrintStream;
@@ -27,6 +28,7 @@ import org.xvm.asm.ModuleStructure;
 import org.xvm.runtime.SessionDebugger;
 
 import org.xvm.runtime.debug.DebugProtocol.Attach;
+import org.xvm.runtime.debug.DebugProtocol.Command;
 import org.xvm.runtime.debug.DebugProtocol.Debug;
 import org.xvm.runtime.debug.DebugProtocol.Detach;
 import org.xvm.runtime.debug.DebugProtocol.Exit;
@@ -288,14 +290,14 @@ public class DebugAgent implements DebuggerProvider {
                     }
                     try {
                         switch (DebugProtocol.command(json)) {
-                            case Detach _     -> {
+                            case Detach _        -> {
                                 return;
                             }
-                            case Debug debug  -> setUp(id, channel, commands, debug);
-                            case null         -> channel.log("Unknown debugger command: " + DebugProtocol.commandName(json));
-                            case DebugProtocol.Command command -> {
+                            case Debug debug     -> setUp(id, channel, commands, debug);
+                            case null            -> unknown(channel, json);
+                            case Command command -> {
                                 if (!commands.handle(command)) {
-                                    channel.log("Unknown debugger command: " + DebugProtocol.commandName(json));
+                                    unknown(channel, json);
                                 }
                             }
                         }
@@ -356,23 +358,29 @@ public class DebugAgent implements DebuggerProvider {
             if (json == null) {
                 return null;
             }
-            DebugProtocol.Command hello;
+            Command hello;
             try {
                 hello = DebugProtocol.command(json);
             } catch (IllegalArgumentException e) {
                 hello = null;
             }
-            var refusal = !(hello instanceof Attach attach)
-                    ? "A debugger attaches first, naming its run ID"
-                    : options.token() != null && !options.token().equals(attach.token())
-                            ? "The token does not match the program's"
-                            : null;
-            if (refusal != null) {
-                channel.send(new Refused(refusal));
+            if (!(hello instanceof Attach attach)) {
+                channel.send(new Refused("A debugger attaches first, naming its run ID"));
+                return null;
+            }
+            if (options.token() != null && !options.token().equals(attach.token())) {
+                channel.send(new Refused("The token does not match the program's"));
                 return null;
             }
             channel.send(new Ready(ProcessHandle.current().pid(), DebugProtocol.VERSION, null, module.getName()));
-            return hello.id();
+            return attach.id();
+        }
+
+        /**
+         * Tells the debugger that a line of the connection is not one of its commands.
+         */
+        private static void unknown(DebugChannel channel, JsonObject json) {
+            channel.log("Unknown debugger command: " + DebugProtocol.commandName(json));
         }
 
         @Override
@@ -391,11 +399,7 @@ public class DebugAgent implements DebuggerProvider {
         public void close() {
             closed = true;
             if (server != null) {
-                try {
-                    server.close();
-                } catch (IOException e) {
-                    // closed already
-                }
+                quietly(server);
             }
             var connection = socket;
             if (connection != null) {
@@ -423,9 +427,9 @@ public class DebugAgent implements DebuggerProvider {
             }
         }
 
-        private static void quietly(Socket socket) {
+        private static void quietly(Closeable closeable) {
             try {
-                socket.close();
+                closeable.close();
             } catch (IOException e) {
                 // closed already
             }

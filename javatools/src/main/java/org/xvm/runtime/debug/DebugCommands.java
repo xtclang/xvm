@@ -187,8 +187,7 @@ public class DebugCommands {
             case Completions complete       -> later(complete, debugger -> debugger.completions(complete.frameId(),
                                                        complete.text(), complete.offset()));
             case RunCode run                -> runCode(run);
-            case Cancel cancel              -> Optional.ofNullable(running.get(new Code(cancel.id(), cancel.request())))
-                                                       .ifPresent(code -> code.cancel(false));
+            case Cancel cancel              -> cancel(cancel);
             case ExceptionInfo info         -> reply(info, debugger -> debugger.exceptionInfo(info.threadId()));
             case Step step                  -> reply(step, debugger -> debugger.step(step.threadId(), step.step(), step.alone()));
             case StepInTargets targets      -> reply(targets, debugger -> debugger.stepInTargets(targets.frameId()));
@@ -220,6 +219,16 @@ public class DebugCommands {
             }
             return code.whenComplete((_, _) -> running.remove(key, code));
         });
+    }
+
+    /**
+     * Ends the code that a {@link RunCode} runs, if it still runs: its request is the one the {@link Cancel} names.
+     */
+    private void cancel(Cancel cancel) {
+        var code = running.get(new Code(cancel.id(), cancel.request()));
+        if (code != null) {
+            code.cancel(false);
+        }
     }
 
     /**

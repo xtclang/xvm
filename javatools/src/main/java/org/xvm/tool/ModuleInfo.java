@@ -12,6 +12,7 @@ import java.util.TreeMap;
 
 import java.util.function.BiFunction;
 
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.xvm.asm.ErrorList;
@@ -561,10 +562,7 @@ public class ModuleInfo {
         if (getProjectModuleFiles().isEmpty() || dir == null || !dir.isDirectory() || path.contains(dir)) {
             return path;
         }
-        var result = new ArrayList<File>(path.size() + 1);
-        result.add(dir);
-        result.addAll(path);
-        return result;
+        return Stream.concat(Stream.of(dir), path.stream()).toList();
     }
 
     /**
@@ -892,13 +890,16 @@ public class ModuleInfo {
     }
 
     private void collectParsedSources(Node node, List<StatementBlock> sources) {
-        if (node instanceof DirNode dir) {
-            collectParsedSources(dir.sourceNode(), sources);
-            dir.classNodes().values().forEach(file -> collectParsedSources(file, sources));
-            dir.packageNodes().forEach(pkg -> collectParsedSources(pkg, sources));
-        } else if (node instanceof FileNode file && file.file() != null &&
-                   file.ast() instanceof StatementBlock block) {
-            sources.add(block);
+        switch (node) {
+            case DirNode dir -> {
+                collectParsedSources(dir.sourceNode(), sources);
+                dir.classNodes().values().forEach(file -> collectParsedSources(file, sources));
+                dir.packageNodes().forEach(pkg -> collectParsedSources(pkg, sources));
+            }
+            case FileNode file when file.file() != null && file.ast() instanceof StatementBlock block ->
+                    sources.add(block);
+            case null, default -> {
+            }
         }
     }
 
@@ -1166,9 +1167,9 @@ public class ModuleInfo {
             File thisDir = file();
             List<SourceEntry> entries = sourceEntries(thisDir);
             var directories = entries.stream().filter(SourceEntry::directory)
-                    .map(entry -> entry.file().getName()).toList();
+                    .map(entry -> entry.file().getName()).collect(Collectors.toSet());
             var files = entries.stream().filter(entry -> !entry.directory())
-                    .map(entry -> entry.file().getName()).toList();
+                    .map(entry -> entry.file().getName()).collect(Collectors.toSet());
             for (SourceEntry entry : entries) {
                 File file = entry.file();
                 String name = file.getName();
@@ -1898,13 +1899,11 @@ public class ModuleInfo {
     public static File sourceDirFromPrjDir(File prjDir, String fileName) {
         assert prjDir != null && fileName != null;
         File found = mainSourceDirWith(prjDir, fileName);
-        if (found == null) {
-            File testDir = conventionalSourceDir(prjDir, "test");
-            if (testDir != null && new File(testDir, fileName + ".x").isFile()) {
-                found = testDir;
-            }
+        if (found != null) {
+            return found;
         }
-        return found;
+        File testDir = conventionalSourceDir(prjDir, "test");
+        return testDir != null && new File(testDir, fileName + ".x").isFile() ? testDir : null;
     }
 
     private static File mainSourceDirWith(File prjDir, String fileName) {

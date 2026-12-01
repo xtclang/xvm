@@ -23,6 +23,7 @@ import java.util.Map;
 import java.util.NavigableSet;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.SequencedMap;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -44,7 +45,8 @@ import java.util.stream.Collectors;
 
 import org.xvm.asm.ClassStructure;
 import org.xvm.asm.Component;
-import org.xvm.asm.Constants;
+import org.xvm.asm.Constants.Access;
+import org.xvm.asm.ErrorListener.ErrorInfo;
 import org.xvm.asm.MethodStructure;
 import org.xvm.asm.ModuleStructure;
 import org.xvm.asm.Op;
@@ -336,6 +338,12 @@ public final class SessionDebugger implements Debugger {
     private static final String RESUMED_FIRST = "The program resumed before the expression was evaluated.";
 
     /**
+     * Why a variable or field that a Ref holds is not changed, after its name.
+     */
+    private static final String HELD_BY_REF =
+            " is held by a Ref, which could run code to change it, so it is not changed.";
+
+    /**
      * The register of a run's native frame that holds the expression's value.
      */
     private static final int VALUE = 0;
@@ -414,7 +422,7 @@ public final class SessionDebugger implements Debugger {
     /**
      * The installed breakpoints, replaced as a whole when they change.
      */
-    private volatile Installed installed = new Installed(Map.of(), Map.of(), List.of(), Map.of());
+    private volatile Installed installed = Installed.empty();
 
     /**
      * The thrown exceptions that stop the program.
@@ -1441,13 +1449,7 @@ public final class SessionDebugger implements Debugger {
                 return CompletableFuture.failedFuture(new IllegalArgumentException(NOT_STOPPED));
             }
         }
-        return future.thenApply(vars -> {
-            // a read that the resume abandoned has no variables
-            if (vars.isEmpty()) {
-                throw new IllegalArgumentException(RESUMED_FIRST);
-            }
-            return vars.getFirst();
-        });
+        return firstOrResumed(future);
     }
 
     /**
@@ -1494,8 +1496,15 @@ public final class SessionDebugger implements Debugger {
                 return CompletableFuture.failedFuture(new IllegalArgumentException(NOT_CHANGED));
             }
         }
-        return future.thenApply(vars -> {
-            // a change that the resume abandoned has no variables
+        return firstOrResumed(future);
+    }
+
+    /**
+     * @return the one variable that an evaluation or a change answers with; it fails, saying that
+     *         the program resumed first, if the resume abandoned it, which leaves no variables
+     */
+    private static CompletableFuture<Variable> firstOrResumed(CompletableFuture<List<Variable>> read) {
+        return read.thenApply(vars -> {
             if (vars.isEmpty()) {
                 throw new IllegalArgumentException(RESUMED_FIRST);
             }
@@ -1705,7 +1714,7 @@ public final class SessionDebugger implements Debugger {
 
         // set first, so lines stay checked as the fibers resume
         Frame frame = snapshot.frame();
-        stepping = new Stepping(Objects.requireNonNull(step), frame, frame.f_fiber);
+        stepping = new Stepping(Objects.requireNonNull(step), frame, frame.getFiber());
         goOn(halt, threadId, snapshot, alone);
         return true;
     }
@@ -1926,7 +1935,7 @@ public final class SessionDebugger implements Debugger {
         if (run != null) {
             endRun(run, RESUMED_FIRST);
         }
-        solo = new Solo(current, snapshot.frame().f_fiber, Fiber.nextId(), snapshot.name());
+        solo = new Solo(current, snapshot.frame().getFiber(), Fiber.nextId(), snapshot.name());
         forget(current, threadId);
         // the fibers that do not wait at a line may move with it
         current.others.clear();
@@ -1958,12 +1967,13 @@ public final class SessionDebugger implements Debugger {
             solo         = null;
             stepping     = null;
             pendingPause = null;
-            Integer waiting = current.stacks.keySet().stream().findFirst().orElse(null);
-            if (waiting == null) {
+            var first = current.stacks.firstEntry();
+            if (first == null) {
                 release();
                 return;
             }
-            current.stoppedAt(waiting, null, current.stacks.get(waiting));
+            int waiting = first.getKey();
+            current.stoppedAt(waiting, null, first.getValue());
             stop = new Stop("pause", alone.name() + " ended, while the program's other fibers waited.", waiting,
                     List.of());
         }
@@ -1975,7 +1985,8 @@ public final class SessionDebugger implements Debugger {
      *         so that its fiber ends once it returns, or once an exception leaves it
      */
     private static boolean endsFiber(Frame frame) {
-        return !frame.isNative() && (frame.f_framePrev == null || frame.f_framePrev.isNativeStack());
+        Frame caller = frame.getCaller();
+        return !frame.isNative() && (caller == null || caller.isNativeStack());
     }
 
     /**
@@ -1985,7 +1996,7 @@ public final class SessionDebugger implements Debugger {
      * until a host asks for more; the known modules stay known.
      */
     public synchronized void reset() {
-        installed      = new Installed(Map.of(), Map.of(), List.of(), Map.of());
+        installed      = Installed.empty();
         exceptionStops = ExceptionStops.NONE;
         stepping       = null;
         pendingPause   = null;
@@ -2051,7 +2062,7 @@ public final class SessionDebugger implements Debugger {
     @Override
     public synchronized void detach() {
         detached     = true;
-        installed    = new Installed(Map.of(), Map.of(), List.of(), Map.of());
+        installed    = Installed.empty();
         stepping     = null;
         pendingPause = null;
         release();
@@ -2136,7 +2147,7 @@ public final class SessionDebugger implements Debugger {
     public void onReturn(Frame frame) {
         leave(frame);
         Solo alone = solo;
-        if (alone != null && frame.f_fiber == alone.fiber() && endsFiber(frame)) {
+        if (alone != null && frame.getFiber() == alone.fiber() && endsFiber(frame)) {
             ended(alone);
         }
     }
@@ -2161,7 +2172,7 @@ public final class SessionDebugger implements Debugger {
     @Override
     public int checkBreakPoint(Frame frame, ExceptionHandle exception) {
         Running run = running;
-        if (run != null && frame.f_framePrev == run.trampoline() && !frame.catches(exception)) {
+        if (run != null && frame.getCaller() == run.trampoline() && !frame.catches(exception)) {
             // the run's code throws, or its value's toString() does: that is its answer, and the
             // run's native frame returns
             frame.clearException();
@@ -2180,7 +2191,7 @@ public final class SessionDebugger implements Debugger {
 
         // the fiber that runs alone ends with an exception that its first frame does not catch
         Solo alone = solo;
-        if (alone != null && frame.f_fiber == alone.fiber() && endsFiber(frame) && !frame.catches(exception)) {
+        if (alone != null && frame.getFiber() == alone.fiber() && endsFiber(frame) && !frame.catches(exception)) {
             ended(alone);
         }
 
@@ -2275,7 +2286,7 @@ public final class SessionDebugger implements Debugger {
         }
         Container host = hostContainer;
         return beforeHost(frame.getStackFrameArray(),
-                callers.stream().map(fiber -> host != null && fiber.f_context.f_container == host).toList());
+                callers.stream().map(fiber -> host != null && fiber.getContext().getContainer() == host).toList());
     }
 
     /**
@@ -2307,8 +2318,8 @@ public final class SessionDebugger implements Debugger {
      * exception without looking for a handler, as the fibers of a terminated service do.
      */
     private static int end(Frame frame) {
-        frame.f_fiber.setStatus(Fiber.FiberStatus.Terminating, 0);
-        return frame.raiseException(xException.serviceTerminated(frame, frame.f_context.f_sName));
+        frame.getFiber().setStatus(FiberStatus.Terminating, 0);
+        return frame.raiseException(xException.serviceTerminated(frame, frame.getContext().getName()));
     }
 
     /**
@@ -2450,7 +2461,7 @@ public final class SessionDebugger implements Debugger {
             }
             trace.append("\n\t").append(at == null
                     ? Frame.formatFrameDetails(null, stackFrame.function, -1, null, null)
-                    : Frame.formatFrameDetails(at.f_context, stackFrame.function, stackFrame.iPC, at.getOps(), at.f_framePrev));
+                    : Frame.formatFrameDetails(at.getContext(), stackFrame.function, stackFrame.iPC, at.getOps(), at.getCaller()));
             fiberEnds = stackFrame.boundary;
         }
         return trace.append('\n').toString();
@@ -2585,7 +2596,7 @@ public final class SessionDebugger implements Debugger {
 
             // any stop ends the step and the pause; the program's clocks stand still until the
             // stop ends, also while a fiber runs code in it
-            int  threadId = threadId(frame.f_fiber);
+            int  threadId = threadId(frame);
             Halt alone    = aloneIn(frame);
             if (restartOf(frame) != null) {
                 // the fiber stops before it leaves its frames: the restart ends as a step does
@@ -2599,7 +2610,7 @@ public final class SessionDebugger implements Debugger {
                 current = alone;
                 current.stoppedAt(threadId, exception, snapshot(current, frame));
             } else {
-                Container nativeContainer = frame.f_context.f_container.getNativeContainer();
+                Container nativeContainer = frame.getContext().getContainer().getNativeContainer();
                 current = new Halt(threadId, exception, nativeContainer.freezeTime() ? nativeContainer : null);
                 halt    = current;
                 current.stacks.put(threadId, snapshot(current, frame));
@@ -2663,7 +2674,7 @@ public final class SessionDebugger implements Debugger {
      * holding this debugger's monitor.
      */
     private void waitAt(Halt current, Frame frame) {
-        current.stacks.computeIfAbsent(threadId(frame.f_fiber), _ -> snapshot(current, frame));
+        current.stacks.computeIfAbsent(threadId(frame), _ -> snapshot(current, frame));
     }
 
     /**
@@ -2675,7 +2686,7 @@ public final class SessionDebugger implements Debugger {
      *         it run on
      */
     private Running waitWhile(Halt current, Frame frame) {
-        int threadId = threadId(frame.f_fiber);
+        int threadId = threadId(frame);
         while (halt == current) {
             if (aloneIn(frame) != null) {
                 // the fiber leaves the stop to run alone, while the others go on waiting in it
@@ -2818,7 +2829,7 @@ public final class SessionDebugger implements Debugger {
      *         in the current stop if it is specified, and none otherwise
      */
     private List<StackFrameInfo> frames(Halt current, Frame frame) {
-        int threadId = threadId(frame.f_fiber);
+        int threadId = threadId(frame);
         var stack    = new ArrayList<StackFrameInfo>();
 
         // a frame restarts only if neither it nor a frame above it is native or goes on with a
@@ -2946,6 +2957,10 @@ public final class SessionDebugger implements Debugger {
 
     private static int threadId(Fiber fiber) {
         return (int) fiber.getId();
+    }
+
+    private static int threadId(Frame frame) {
+        return threadId(frame.getFiber());
     }
 
     static String functionName(MethodStructure function) {
@@ -3101,8 +3116,7 @@ public final class SessionDebugger implements Debugger {
             case Locals(int _, Frame frame) -> {
                 int register = register(frame, name);
                 if (frame.f_ahVar[register] instanceof RefHandle) {
-                    throw new IllegalArgumentException(name + " is held by a Ref, which could run code to change it,"
-                            + " so it is not changed.");
+                    throw new IllegalArgumentException(name + HELD_BY_REF);
                 }
                 ObjectHandle value = valueFor(waitingFrame, frame, assignment, frame.getVarInfo(register).getType());
                 frame.f_ahVar[register] = value;
@@ -3138,8 +3152,7 @@ public final class SessionDebugger implements Debugger {
                             + ", which cannot be changed.");
                 }
                 if (field.isTransient() || field.isInflated()) {
-                    throw new IllegalArgumentException(name + " is held by a Ref, which could run code to change it,"
-                            + " so it is not changed.");
+                    throw new IllegalArgumentException(name + HELD_BY_REF);
                 }
                 ObjectHandle value = valueFor(waitingFrame, waitingFrame, assignment, field.getType());
                 object.setField(field.getIndex(), value);
@@ -3231,12 +3244,12 @@ public final class SessionDebugger implements Debugger {
      *         names of its methods, other than constructors and functions, sorted
      */
     private static List<Completion> members(ObjectHandle value, boolean all) {
-        TypeConstant type = all ? value.getType().ensureAccess(Constants.Access.PRIVATE) : value.getType();
+        TypeConstant type = all ? value.getType().ensureAccess(Access.PRIVATE) : value.getType();
         TypeInfo     info = type.ensureTypeInfo();
         var members = new LinkedHashMap<String, Completion>();
-        for (Map.Entry<PropertyConstant, PropertyInfo> entry : info.sortedProperties()) {
+        for (var entry : info.sortedProperties()) {
             PropertyInfo property = entry.getValue();
-            if (!property.isConstant() && !property.isFormalType() && (all || property.getRefAccess() == Constants.Access.PUBLIC)) {
+            if (!property.isConstant() && !property.isFormalType() && (all || property.getRefAccess() == Access.PUBLIC)) {
                 members.putIfAbsent(property.getName(), new Completion(property.getName(), property.hasField() ? "field" : "property"));
             }
         }
@@ -3244,7 +3257,7 @@ public final class SessionDebugger implements Debugger {
                 .filter(entry -> {
                     MethodInfo method = entry.getValue();
                     IdentityConstant owner = entry.getKey().getNamespace();
-                    return (all || method.getAccess() == Constants.Access.PUBLIC) && !method.isConstructor() && !method.isFunction()
+                    return (all || method.getAccess() == Access.PUBLIC) && !method.isConstructor() && !method.isFunction()
                             && !(owner instanceof PropertyConstant) && !(owner instanceof MethodConstant);
                 })
                 .map(entry -> entry.getKey().getName())
@@ -3320,11 +3333,10 @@ public final class SessionDebugger implements Debugger {
      */
     private List<Variable> fields(Halt current, Frame waitingFrame, GenericHandle object, boolean hex) {
         var vars = new ArrayList<Variable>();
-        for (Map.Entry<String, FieldInfo> entry : DebugConsole.getFieldLayout(object.getComposition()).entrySet()) {
-            vars.add(variable(current, waitingFrame, entry.getKey(), object.getField(entry.getValue().getIndex()), hex));
-        }
+        DebugConsole.getFieldLayout(object.getComposition()).forEach((name, field) ->
+                vars.add(variable(current, waitingFrame, name, object.getField(field.getIndex()), hex)));
 
-        int thread = threadId(waitingFrame.f_fiber);
+        int thread = threadId(waitingFrame);
         for (PropertyInfo property : computedProperties(object)) {
             int reference = reference(current, new Lazy(thread, new Computed(object, property.getIdentity())));
             vars.add(new Variable(property.getName(), LAZY, "", reference, true));
@@ -3343,7 +3355,7 @@ public final class SessionDebugger implements Debugger {
         return Arrays.stream(object.getType().ensureTypeInfo().sortedProperties())
                 .map(Map.Entry::getValue)
                 .filter(property -> !property.hasField() && !property.isConstant() && !property.isFormalType()
-                        && property.getRefAccess() == Constants.Access.PUBLIC)
+                        && property.getRefAccess() == Access.PUBLIC)
                 .toList();
     }
 
@@ -3357,7 +3369,7 @@ public final class SessionDebugger implements Debugger {
             return new Variable(name, UNASSIGNED, "", 0);
         }
 
-        int thread   = threadId(waitingFrame.f_fiber);
+        int thread   = threadId(waitingFrame);
         int children = hasChildren(waitingFrame, shown) ? reference(current, new Children(thread, shown)) : 0;
         int elements = shown instanceof ArrayHandle array ? (int) Math.min(array.m_hDelegate.m_cSize, Integer.MAX_VALUE) : 0;
         return new Variable(name, valueText(shown, hex), typeText(shown), children, false, children == 0 ? 0 : elements);
@@ -3375,7 +3387,7 @@ public final class SessionDebugger implements Debugger {
 
         return switch (value) {
             case EnumHandle _ -> false;
-            case ServiceHandle service when service.f_context != waitingFrame.f_context -> false;
+            case ServiceHandle service when service.f_context != waitingFrame.getContext() -> false;
             case ArrayHandle array -> array.m_hDelegate.m_cSize > 0;
             // an object without fields still has its toString(), and perhaps computed properties
             case GenericHandle _ -> true;
@@ -3525,9 +3537,7 @@ public final class SessionDebugger implements Debugger {
         long firstFiber = Fiber.nextId();
         if (run.computed() != null) {
             // a lazy variable's code is the value's getter or toString(), which needs no compiling
-            return new Running(run, waitingFrame.f_fiber, firstFiber, current, null, new int[0], false,
-                    waitingFrame.createNativeFrame(runOps, new ObjectHandle[3], Op.A_IGNORE, null),
-                    new AtomicReference<>());
+            return running(run, waitingFrame, firstFiber, current, null, new int[0], false);
         }
 
         Frame           frame  = run.frame();
@@ -3535,23 +3545,30 @@ public final class SessionDebugger implements Debugger {
         EvalCompiler    value  = new EvalCompiler(frame, "{\nreturn " + run.expression() + ";\n}");
         MethodStructure lambda = value.createLambda(object);
         if (lambda != null) {
-            return new Running(run, waitingFrame.f_fiber, firstFiber, current, lambda, value.getArgs(), false,
-                    waitingFrame.createNativeFrame(runOps, new ObjectHandle[3], Op.A_IGNORE, null),
-                    new AtomicReference<>());
+            return running(run, waitingFrame, firstFiber, current, lambda, value.getArgs(), false);
         }
 
         // an expression that has no value runs as a statement
         EvalCompiler statement = new EvalCompiler(frame, "{\n" + run.expression() + ";\nreturn Null;\n}");
         lambda = statement.createLambda(object);
         if (lambda != null) {
-            return new Running(run, waitingFrame.f_fiber, firstFiber, current, lambda, statement.getArgs(), true,
-                    waitingFrame.createNativeFrame(runOps, new ObjectHandle[3], Op.A_IGNORE, null),
-                    new AtomicReference<>());
+            return running(run, waitingFrame, firstFiber, current, lambda, statement.getArgs(), true);
         }
 
-        List<String> errors = value.getErrors().stream().map(error -> error.getMessageText()).toList();
-        fail(run.answer(), run.expression() + " does not compile: " + String.join(" ", errors));
+        String errors = value.getErrors().stream().map(ErrorInfo::getMessageText).collect(Collectors.joining(" "));
+        fail(run.answer(), run.expression() + " does not compile: " + errors);
         return null;
+    }
+
+    /**
+     * @return a run on the fiber waiting at the specified frame, in a new native frame above that
+     *         frame, of the compiled expression, or of a lazy variable's code if the lambda is null
+     */
+    private Running running(Run run, Frame waitingFrame, long firstFiber, Halt current, MethodStructure lambda,
+                            int[] args, boolean statement) {
+        Frame trampoline = waitingFrame.createNativeFrame(runOps, new ObjectHandle[THROWN + 1], Op.A_IGNORE, null);
+        return new Running(run, waitingFrame.getFiber(), firstFiber, current, lambda, args, statement, trampoline,
+                new AtomicReference<>());
     }
 
     /**
@@ -3612,7 +3629,7 @@ public final class SessionDebugger implements Debugger {
                 String text = valueText(registers[TEXT]);
                 answer.completeAsync(() -> new Variable(expression, text, "String", 0));
             } else {
-                Variable shown   = variable(run.halt(), run.trampoline().f_framePrev, expression, registers[VALUE],
+                Variable shown   = variable(run.halt(), run.trampoline().getCaller(), expression, registers[VALUE],
                         run.run().hex());
                 String   hexText = run.run().hex() ? hexText(registers[VALUE]) : null;
                 String   text    = hexText != null ? hexText : cut(((StringHandle) registers[TEXT]).getStringValue());
@@ -3643,7 +3660,7 @@ public final class SessionDebugger implements Debugger {
             }
         }
 
-        ObjectHandle self = frame.f_function.isFunction() ? null : frame.getThis();
+        ObjectHandle self = frame.getFunction().isFunction() ? null : frame.getThis();
         return Op.anyDeferred(args)
                 ? new Utils.GetArguments(args, f -> call(f, run, self, args)).doNext(trampoline)
                 : call(trampoline, run, self, args);
@@ -3783,7 +3800,7 @@ public final class SessionDebugger implements Debugger {
         // a fiber that waits has called something that does not answer while the program is stopped
         String expression = run.run().expression();
         String reason     = expression + " did not finish within " + inWords(run.limit()) + ", so it was ended.";
-        if (!run.program() && run.fiber().getStatus() == Fiber.FiberStatus.Waiting) {
+        if (!run.program() && run.fiber().getStatus() == FiberStatus.Waiting) {
             reason += " It waits, perhaps for a service whose fiber is stopped, which does not run until the"
                     + " program resumes.";
         }
@@ -3966,9 +3983,7 @@ public final class SessionDebugger implements Debugger {
             }
         }
 
-        for (Component child : component.children()) {
-            index(child);
-        }
+        component.children().forEach(this::index);
     }
 
     /**
@@ -4059,15 +4074,15 @@ public final class SessionDebugger implements Debugger {
      * by the debugger's monitor, and dropped as a whole when the program resumes.
      */
     private static final class Halt {
-        int                            threadId;
-        ExceptionInfo                  exception;
-        final Container                frozen;
-        final Map<Integer, Snapshot>   stacks           = new LinkedHashMap<>();
-        final Map<Integer, FrameAt>    frames           = new HashMap<>();
-        final Map<Integer, Integer>    localsReferences = new HashMap<>();
-        final Map<Integer, Target>     targets          = new HashMap<>();
-        final Map<Integer, List<Read>> reads            = new HashMap<>();
-        final Map<Integer, Deque<Run>> runs             = new HashMap<>();
+        int                                   threadId;
+        ExceptionInfo                         exception;
+        final Container                       frozen;
+        final SequencedMap<Integer, Snapshot> stacks           = new LinkedHashMap<>();
+        final Map<Integer, FrameAt>           frames           = new HashMap<>();
+        final Map<Integer, Integer>           localsReferences = new HashMap<>();
+        final Map<Integer, Target>            targets          = new HashMap<>();
+        final Map<Integer, List<Read>>        reads            = new HashMap<>();
+        final Map<Integer, Deque<Run>>        runs             = new HashMap<>();
 
         /**
          * The stacks of the fibers that do not wait at a line, by thread ID, once asked for.
@@ -4115,6 +4130,14 @@ public final class SessionDebugger implements Debugger {
         Installed(Map<String, Map<Integer, Integer>> idsByFile, Map<String, Integer> idsByName, List<Watch> watches,
                   Map<Integer, Options> optionsById) {
             this(idsByFile, idsByName, watches, optionsById, new ConcurrentHashMap<>());
+        }
+
+        /**
+         * @return no breakpoints, with a cache of breakpoint IDs by op index of their own, which
+         *         a constant shared by every session would not let go of
+         */
+        static Installed empty() {
+            return new Installed(Map.of(), Map.of(), List.of(), Map.of());
         }
 
         /**
@@ -4440,7 +4463,7 @@ public final class SessionDebugger implements Debugger {
      *         the fiber called, which began once the fiber with the specified first ID did
      */
     private static boolean runsFor(Fiber fiber, long firstFiber, Frame frame) {
-        Fiber other = frame.f_fiber;
+        Fiber other = frame.getFiber();
         return other == fiber || other.getId() >= firstFiber && other.isAssociated(fiber);
     }
 

@@ -692,6 +692,11 @@ public class EmbeddingSupport {
                                   Map<InvocationExpression, InvocationBinding> callBindings,
                                   Map<IncompleteStatement, CursorBinding> cursorBindings,
                                   Map<InvocationExpression, InvocationBinding.FunctionCall> functionBindings) {
+        /**
+         * No facts: no source syntax and no sites, and no semantic analysis.
+         */
+        private static final PartialAnalysis NONE = new PartialAnalysis(List.of(), List.of(), null);
+
         public PartialAnalysis {
             sourceTrees      = List.copyOf(sourceTrees);
             sites            = List.copyOf(sites);
@@ -860,7 +865,7 @@ public class EmbeddingSupport {
                 }), listener::isAbortDesired);
                 return Parser.forPartialAnalysis(source, cursor, partial).parseSource();
             });
-            return new ParsedSources(root == null ? null : (StatementBlock) root.ast(), sources.getParsedSources());
+            return ParsedSources.of(sources, root);
         }, Parser.INCOMPLETE_EXPRESSION, input, errs);
     }
 
@@ -878,14 +883,14 @@ public class EmbeddingSupport {
         ParsedSources parsed;
         try {
             if (host.isAbortDesired()) {
-                return new PartialAnalysis(List.of(), List.of(), null);
+                return PartialAnalysis.NONE;
             }
             parsed = parse.apply(ErrorListener.tee(syntaxErrors, host));
         } catch (CompilerException e) {
-            return new PartialAnalysis(List.of(), List.of(), null);
+            return PartialAnalysis.NONE;
         } catch (RuntimeException | AssertionError e) {
             host.error(ERR_INTERNAL, NOWHERE, e, "Incomplete-source parsing failed");
-            return new PartialAnalysis(List.of(), List.of(), null);
+            return PartialAnalysis.NONE;
         }
 
         if (parsed.root() == null) {
@@ -935,7 +940,11 @@ public class EmbeddingSupport {
 
         /** Assemble the module before reading the per-source trees populated during parsing. */
         static ParsedSources parse(ModuleInfo sources, ErrorListener errs) {
-            var root = sources.getSourceTree(errs);
+            return of(sources, sources.getSourceTree(errs));
+        }
+
+        /** The module's assembled root, if loading and parsing succeeded, and its per-source trees. */
+        static ParsedSources of(ModuleInfo sources, Node root) {
             return new ParsedSources(root == null ? null : (StatementBlock) root.ast(), sources.getParsedSources());
         }
     }

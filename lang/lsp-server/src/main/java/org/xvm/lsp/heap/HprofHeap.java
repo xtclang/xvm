@@ -70,7 +70,10 @@ final class HprofHeap
     // ----- state --------------------------------------------------------------------------------
 
     /** The kinds of the dump's objects. */
-    static final byte INSTANCE = 0, OBJECT_ARRAY = 1, PRIMITIVE_ARRAY = 2, CLASS = 3;
+    static final byte INSTANCE        = 0;
+    static final byte OBJECT_ARRAY    = 1;
+    static final byte PRIMITIVE_ARRAY = 2;
+    static final byte CLASS           = 3;
 
     private static final ValueLayout.OfLong  LONG  = ValueLayout.JAVA_LONG_UNALIGNED.withOrder(ByteOrder.BIG_ENDIAN);
     private static final ValueLayout.OfInt   INT   = ValueLayout.JAVA_INT_UNALIGNED.withOrder(ByteOrder.BIG_ENDIAN);
@@ -78,12 +81,16 @@ final class HprofHeap
     private static final ValueLayout.OfByte  BYTE  = ValueLayout.JAVA_BYTE;
 
     /** The HPROF basic types of a reference, an int and a byte. */
-    private static final int OBJECT_TYPE = 2, BYTE_TYPE = 8, INT_TYPE = 10;
+    private static final int OBJECT_TYPE = 2;
+    private static final int BYTE_TYPE   = 8;
+    private static final int INT_TYPE    = 10;
     private static final String[] PRIMITIVE_ARRAYS = {"", "", "", "", "boolean[]", "char[]", "float[]", "double[]",
             "byte[]", "short[]", "int[]", "long[]"};
     private static final String[] ROOT_KINDS = {"unknown", "JNI global", "JNI local", "Java frame", "native stack",
             "sticky class", "thread block", "monitor used", "thread object", "class (all classes as roots)"};
-    private static final int CLASS_ROOT = 9;
+    private static final int JNI_LOCAL_ROOT = 2;
+    private static final int FRAME_ROOT     = 3;
+    private static final int CLASS_ROOT     = 9;
 
     /** The size counted for a class object, which the dump does not give. */
     private static final int CLASS_OBJECT_SIZE = 112;
@@ -114,7 +121,6 @@ final class HprofHeap
     private final Map<Long, Cls>        classById           = new HashMap<>();
     private final List<String>          codeLabels          = new ArrayList<>();
     private final Map<String, Integer>  codeByLabel         = new HashMap<>();
-    private Map<Long, RawClass>         rawById;
     private List<Cls>                   classes;
 
     // the objects, by index: their ids, their records' offsets, kinds, classes, shallow sizes and lengths
@@ -271,12 +277,7 @@ final class HprofHeap
         String name = type.getName();
         boolean[] is = new boolean[classes.size()];
         for (var c : classes) {
-            for (var k : superclasses(c)) {
-                if (k.name().equals(name)) {
-                    is[c.index()] = true;
-                    break;
-                }
-            }
+            is[c.index()] = superclasses(c).stream().anyMatch(k -> k.name().equals(name));
         }
         return is;
     }
@@ -635,10 +636,12 @@ final class HprofHeap
         }
         classIndexes = new int[count];
         sizes = new int[count];
+        var rawById = new HashMap<Long, RawClass>();
+        rawClasses.forEach(raw -> rawById.put(raw.id(), raw));
         classes = new ArrayList<>(rawClasses.size());
         for (var raw : rawClasses) {
             String name = className(classNameIdByObj.get(raw.id()));
-            classes.add(layout(raw, name, classes.size()));
+            classes.add(layout(raw, name, classes.size(), rawById));
         }
         classes.forEach(c -> classById.put(c.id(), c));
         for (int i = 0; i < count; ++i) {
@@ -843,11 +846,13 @@ final class HprofHeap
         });
     }
 
-    /** The class {@code raw}, named {@code name}, with its instances' layout, its superclasses' fields after its own. */
-    private Cls layout(RawClass raw, String name, int index) {
-        var rawById = rawById();
-        var types = new ArrayList<Integer>();
-        var codes = new ArrayList<Integer>();
+    /**
+     * The class {@code raw}, named {@code name}, with its instances' layout, its superclasses' fields after its own,
+     * which {@code rawById} finds by their identifiers.
+     */
+    private Cls layout(RawClass raw, String name, int index, Map<Long, RawClass> rawById) {
+        var types = new IntBuf(16);
+        var codes = new IntBuf(16);
         var fields = new HashMap<String, int[]>();
         int off = 0;
         long jvm = 12;
@@ -869,16 +874,7 @@ final class HprofHeap
         }
         boolean container = name.startsWith("java.util.") || name.startsWith("java.lang.ref.") || name.endsWith("[]");
         return new Cls(raw.id(), raw.superId(), raw.loaderId(), raw.domainId(), name, index, raw.staticValues(),
-                raw.staticNames(), types.stream().mapToInt(Integer::intValue).toArray(),
-                codes.stream().mapToInt(Integer::intValue).toArray(), Map.copyOf(fields), align8(jvm), container);
-    }
-
-    private Map<Long, RawClass> rawById() {
-        if (rawById == null) {
-            rawById = new HashMap<>();
-            rawClasses.forEach(raw -> rawById.put(raw.id(), raw));
-        }
-        return rawById;
+                raw.staticNames(), types.toArray(), codes.toArray(), Map.copyOf(fields), align8(jvm), container);
     }
 
     /** {@code c} and its superclasses, up the chain; fails on a cycle. */
@@ -1003,18 +999,16 @@ final class HprofHeap
     private String rootLabel(int r) {
         int kind = rootKinds[r];
         String s = ROOT_KINDS[kind];
-        if (kind == 2 || kind == 3) {
+        if (kind == JNI_LOCAL_ROOT || kind == FRAME_ROOT) {
             int serial = rootThreads[r];
             Integer trace = traceOfThread.get(serial);
+            long[] f = trace == null ? null : traces.get(trace);
+            int depth = rootFrames[r];
+            long[] frame = f != null && depth >= 0 && depth < f.length ? frames.get(f[depth]) : null;
             String method = "?";
-            if (trace != null && traces.containsKey(trace)) {
-                long[] f = traces.get(trace);
-                int depth = rootFrames[r];
-                if (depth >= 0 && depth < f.length && frames.containsKey(f[depth])) {
-                    long[] frame = frames.get(f[depth]);
-                    String owner = className(classNameIdBySerial.get((int) frame[1]));
-                    method = shortName(owner) + "." + utf8.getOrDefault(frame[0], "?");
-                }
+            if (frame != null) {
+                String owner = className(classNameIdBySerial.get((int) frame[1]));
+                method = shortName(owner) + "." + utf8.getOrDefault(frame[0], "?");
             }
             s += " " + threadName(serial) + " #" + rootFrames[r] + " " + method;
         }

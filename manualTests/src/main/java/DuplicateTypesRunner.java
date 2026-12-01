@@ -49,18 +49,11 @@ public class DuplicateTypesRunner {
 
             var diagnostic = Files.readString(log);
             var binary     = output.resolve(scenario.module + ".xtc");
-            boolean passed = scenario.duplicate
-                    ? process.exitValue() == 1 && diagnostic.contains("COMPILER-148") &&
-                            diagnostic.contains("\"Taken\"") && !diagnostic.contains("Exception") &&
-                            !Files.exists(binary)
-                    : process.exitValue() == 0 && Files.isRegularFile(binary);
-            if (!passed) {
-                throw new AssertionError(scenario + " expected " +
-                        (scenario.duplicate ? "COMPILER-148 without a compiler crash" : "successful compilation") +
+            if (!scenario.passes(process.exitValue(), diagnostic, binary)) {
+                throw new AssertionError(scenario + " expected " + scenario.expected() +
                         "; exit=" + process.exitValue() + "; log=" + log + "\n" + diagnostic);
             }
-            System.out.println("PASS " + scenario + ": " +
-                    (scenario.duplicate ? "COMPILER-148" : "compiled " + scenario.module));
+            System.out.println("PASS " + scenario + ": " + scenario.passed());
         } finally {
             if (process.isAlive()) {
                 process.destroyForcibly().waitFor();
@@ -91,6 +84,24 @@ public class DuplicateTypesRunner {
         Scenario(String module, boolean duplicate) {
             this.module    = module;
             this.duplicate = duplicate;
+        }
+
+        /** Whether the compiler did what the scenario expects: report the duplicate type, or compile the module. */
+        boolean passes(int exit, String diagnostic, Path binary) {
+            return duplicate
+                    ? exit == 1 && diagnostic.contains("COMPILER-148") && diagnostic.contains("\"Taken\"") &&
+                            !diagnostic.contains("Exception") && !Files.exists(binary)
+                    : exit == 0 && Files.isRegularFile(binary);
+        }
+
+        /** What the scenario expects of the compiler, in words. */
+        String expected() {
+            return duplicate ? "COMPILER-148 without a compiler crash" : "successful compilation";
+        }
+
+        /** What a pass of the scenario reports. */
+        String passed() {
+            return duplicate ? "COMPILER-148" : "compiled " + module;
         }
     }
 }

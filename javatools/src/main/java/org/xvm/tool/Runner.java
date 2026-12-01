@@ -9,9 +9,10 @@ import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 
-import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.ServiceLoader;
 import java.util.Set;
 
@@ -312,16 +313,13 @@ public class Runner extends Launcher<RunnerOptions> {
      */
     private int debug(String options, ModuleRepository repo, ModuleStructure module, String sName) {
         if (options().isJit()) {
-            log(ERROR, "--debug is not supported with --jit");
-            return checkErrors("debugger start");
+            return debugFailure("--debug is not supported with --jit");
         }
-        var parts = new ArrayList<>(List.of(options.split(",")));
-        var agent = parts.stream().filter(part -> part.startsWith(AGENT)).findFirst()
-                .map(part -> new File(part.substring(AGENT.length())));
-        parts.removeIf(part -> part.startsWith(AGENT));
+        var parts = Arrays.stream(options.split(","))
+                .collect(Collectors.partitioningBy(part -> part.startsWith(AGENT)));
+        var agent = parts.get(true).stream().findFirst().map(part -> new File(part.substring(AGENT.length())));
         if (agent.isPresent() && !agent.get().isFile()) {
-            log(ERROR, "--debug names an agent {} that is not a file", quoted(agent.get()));
-            return checkErrors("debugger start");
+            return debugFailure("--debug names an agent {} that is not a file", quoted(agent.get()));
         }
 
         ClassLoader    classes = getClass().getClassLoader();
@@ -329,50 +327,83 @@ public class Runner extends Launcher<RunnerOptions> {
         try {
             jar = agent.isPresent() ? new URLClassLoader(new URL[] {agent.get().toURI().toURL()}, classes) : null;
         } catch (MalformedURLException e) {
-            log(ERROR, "--debug names an agent {} that cannot be loaded: {}", quoted(agent.get()), e.getMessage());
-            return checkErrors("debugger start");
+            return debugFailure("--debug names an agent {} that cannot be loaded: {}", quoted(agent.get()),
+                    e.getMessage());
         }
         try {
-            // the class path's providers come first, javatools' own among them, so the one the jar's
-            // own service file names goes ahead of them, by its name: its class may come from a
-            // class loader above the jar's, so where it was loaded from does not tell
             Set<String> named;
             try {
                 named = jar == null ? Set.of() : providerNames(jar);
             } catch (IOException e) {
-                log(ERROR, "--debug names an agent {} that cannot be read: {}", quoted(agent.get()), e.getMessage());
-                return checkErrors("debugger start");
+                return debugFailure("--debug names an agent {} that cannot be read: {}", quoted(agent.get()),
+                        e.getMessage());
             }
-            var providers = ServiceLoader.load(DebuggerProvider.class, jar == null ? classes : jar).stream().toList();
-            var provider  = providers.stream().filter(found -> named.contains(found.type().getName()))
-                    .findFirst().or(() -> providers.stream().findFirst()).map(ServiceLoader.Provider::get);
+            var provider = provider(named, jar == null ? classes : jar);
             if (provider.isEmpty()) {
-                log(ERROR, "--debug needs a debugger provider; name its jar with agent=<jar>, or put it on the class path");
-                return checkErrors("debugger start");
+                return debugFailure("--debug needs a debugger provider; name its jar with agent=<jar>, or put it on"
+                        + " the class path");
             }
             DebuggerProvider.Session session;
             try {
-                session = provider.get().start(String.join(",", parts), repo, module);
+                session = provider.get().start(String.join(",", parts.get(false)), repo, module);
             } catch (IOException | IllegalArgumentException e) {
-                log(ERROR, "The debugger could not start: {}", e.getMessage());
-                return checkErrors("debugger start");
+                return debugFailure("The debugger could not start: {}", e.getMessage());
             }
-            try (session) {
-                m_debug = session;
-                int code = execute(repo, module, sName);
-                session.ended(code);
-                return code;
-            } finally {
-                m_debug = null;
-            }
+            return execute(session, repo, module, sName);
         } finally {
             if (jar != null) {
-                try {
-                    jar.close();
-                } catch (IOException e) {
-                    log(WARNING, e, "The agent {} could not be closed", quoted(agent.get()));
-                }
+                closeAgent(jar, agent.get());
             }
+        }
+    }
+
+    /**
+     * @return the debugger provider to use: the first that the agent jar's own service file names,
+     *         as the class path's providers come first, javatools' own among them, or else the
+     *         first there is. It is chosen by its name: its class may come from a class loader above
+     *         the jar's, so where it was loaded from does not tell
+     */
+    private static Optional<DebuggerProvider> provider(Set<String> named, ClassLoader loader) {
+        var providers = ServiceLoader.load(DebuggerProvider.class, loader).stream().toList();
+        return providers.stream().filter(found -> named.contains(found.type().getName()))
+                .findFirst().or(() -> providers.stream().findFirst()).map(ServiceLoader.Provider::get);
+    }
+
+    /**
+     * Run the program with the debugging session's debugger, and end the session with it.
+     *
+     * @return the program's exit code
+     */
+    private int execute(DebuggerProvider.Session session, ModuleRepository repo, ModuleStructure module,
+                        String sName) {
+        try (session) {
+            m_debug = session;
+            int code = execute(repo, module, sName);
+            session.ended(code);
+            return code;
+        } finally {
+            m_debug = null;
+        }
+    }
+
+    /**
+     * Report why the debugging cannot start.
+     *
+     * @return the errors' exit code
+     */
+    private int debugFailure(String template, Object... params) {
+        log(ERROR, template, params);
+        return checkErrors("debugger start");
+    }
+
+    /**
+     * Close the agent's jar once the debugging has ended; a failure to close it is only a warning.
+     */
+    private void closeAgent(URLClassLoader jar, File agent) {
+        try {
+            jar.close();
+        } catch (IOException e) {
+            log(WARNING, e, "The agent {} could not be closed", quoted(agent));
         }
     }
 

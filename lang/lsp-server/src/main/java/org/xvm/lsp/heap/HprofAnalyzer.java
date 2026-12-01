@@ -73,6 +73,9 @@ public final class HprofAnalyzer {
 
     private static final int TOP = 15;
 
+    /** The deepest that structures nest in their file, beyond which a parent chain is not followed. */
+    private static final int MAX_NESTING = 200;
+
     private final HprofHeap heap;
     private final int[]     owner;
     private final boolean[] skipEdge;
@@ -116,13 +119,13 @@ public final class HprofAnalyzer {
             Thread.ofPlatform().daemon().name("input").start(HprofAnalyzer::untilInputEnds);
         }
         long start = System.nanoTime();
-        try (var heap = read(Path.of(files.get(0)))) {
+        try (var heap = read(Path.of(files.getFirst()))) {
             System.err.printf("read %,d objects, %,d reachable, in %.1f s%n", heap.objects(), heap.reachable(),
                     (System.nanoTime() - start) / 1e9);
             Files.writeString(Path.of(files.get(1)), new HprofAnalyzer(heap).report());
             System.err.printf("analyzed in %.1f s%n", (System.nanoTime() - start) / 1e9);
         } catch (IOException | RuntimeException e) {
-            System.err.println("cannot analyze " + files.get(0) + ": " + e);
+            System.err.println("cannot analyze " + files.getFirst() + ": " + e);
             e.printStackTrace();
             System.exit(1);
         }
@@ -201,28 +204,30 @@ public final class HprofAnalyzer {
             notes.add("The dump holds no roots (" + ROOTS.getName() + "): only its heap-wide sections follow.");
             return new HeapReport("Heap report: an analysis of a heap dump", notes, List.of(), List.of());
         }
-        int[] labels = {heap.refField(manifest, FOLDERS), heap.refField(manifest, MODULES), heap.refField(manifest, CACHES)};
-        String[] folders = strings(labels[0]);
-        String[] modules = strings(labels[1]);
-        String[] caches  = strings(labels[2]);
-        int entries  = heap.refField(manifest, ENTRIES);
-        int services = heap.refField(manifest, BOUNDARIES);
+        int folderNames = heap.refField(manifest, FOLDERS);
+        int moduleNames = heap.refField(manifest, MODULES);
+        int cacheNames  = heap.refField(manifest, CACHES);
+        int entries     = heap.refField(manifest, ENTRIES);
+        int services    = heap.refField(manifest, BOUNDARIES);
+        String[] folders = strings(folderNames);
+        String[] modules = strings(moduleNames);
+        String[] caches  = strings(cacheNames);
         owner[manifest] = MANIFEST;
-        for (int array : new int[] {labels[0], labels[1], labels[2], entries, services}) {
+        for (int array : new int[] {folderNames, moduleNames, cacheNames, entries, services}) {
             if (array >= 0) {
                 owner[array] = MANIFEST;
             }
         }
-        for (int service : services < 0 ? new int[0] : heap.elements(services)) {
+        for (int service : elementsOf(services)) {
             if (service >= 0) {
                 owner[service] = BOUNDARY;
             }
         }
-        int[] lists   = entries < 0 ? new int[0] : heap.elements(entries);
+        int[] lists   = elementsOf(entries);
         var   classes = new HashMap<String, long[]>();
         var   tallies = new ArrayList<RootTally>();
         for (int r = 0; r < lists.length; ++r) {
-            int[] objects = lists[r] < 0 ? new int[0] : heap.elements(lists[r]);
+            int[] objects = elementsOf(lists[r]);
             if (lists[r] >= 0) {
                 owner[lists[r]] = MANIFEST;
             }
@@ -244,9 +249,14 @@ public final class HprofAnalyzer {
     }
 
     private String[] strings(int array) {
-        return Arrays.stream(array < 0 ? new int[0] : heap.elements(array))
+        return Arrays.stream(elementsOf(array))
                 .mapToObj(s -> s < 0 ? "" : String.valueOf(heap.stringValue(s)))
                 .toArray(String[]::new);
+    }
+
+    /** The elements of object array {@code array}, by object index; none for a null field's -1. */
+    private int[] elementsOf(int array) {
+        return array < 0 ? new int[0] : heap.elements(array);
     }
 
     /**
@@ -304,7 +314,7 @@ public final class HprofAnalyzer {
     private void count(int v, Counts counts, Map<String, long[]> classes) {
         counts.objects++;
         counts.bytes += heap.size(v);
-        long[] tally = classes.computeIfAbsent(heap.className(v), k -> new long[2]);
+        long[] tally = classes.computeIfAbsent(heap.className(v), _ -> new long[2]);
         tally[0]++;
         tally[1] += heap.size(v);
         if (heap.isByteArray(v)) {
@@ -349,15 +359,21 @@ public final class HprofAnalyzer {
                 .forEach(set::add);
         long sum = 0;
         for (int e : set) {
-            boolean dominated = false;
-            for (int d = heap.dominator(e); d >= 0 && !dominated; d = heap.dominator(d)) {
-                dominated = set.contains(d);
-            }
-            if (!dominated) {
+            if (!dominatedByAny(e, set)) {
                 sum += heap.retained(e);
             }
         }
         return sum;
+    }
+
+    /** Whether one of {@code objects} dominates object {@code e}, up the dominator tree. */
+    private boolean dominatedByAny(int e, Set<Integer> objects) {
+        for (int d = heap.dominator(e); d >= 0; d = heap.dominator(d)) {
+            if (objects.contains(d)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** What one root holds so far. */
@@ -501,19 +517,19 @@ public final class HprofAnalyzer {
         var groups = new HashMap<Long, List<Integer>>();
         for (int i = 0; i < heap.objects(); ++i) {
             if (heap.isReachable(i) && heap.isByteArray(i) && heap.length(i) > 0) {
-                groups.computeIfAbsent(heap.contentHash(i), x -> new ArrayList<>()).add(i);
+                groups.computeIfAbsent(heap.contentHash(i), _ -> new ArrayList<>()).add(i);
             }
         }
         var copied = groups.values().stream().filter(g -> g.size() > 1)
-                .sorted(Comparator.comparingLong(g -> -(long) (g.size() - 1) * heap.size(g.getFirst())))
+                .sorted(Comparator.comparingLong(g -> -extraSize(g)))
                 .toList();
-        long extra = copied.stream().mapToLong(g -> (long) (g.size() - 1) * heap.size(g.getFirst())).sum();
+        long extra = copied.stream().mapToLong(this::extraSize).sum();
         out.append("\nDuplicates: byte arrays with equal contents (by a 64-bit hash), ")
                 .append(count(copied.stream().mapToLong(g -> g.size() - 1).sum())).append(" copies beyond the first, ")
                 .append(size(extra)).append('\n');
         var table = new Table("length", "copies", "extra", "<holders");
         copied.stream().limit(10).forEach(g -> table.row(count(heap.length(g.getFirst())), count(g.size()),
-                size((long) (g.size() - 1) * heap.size(g.getFirst())),
+                size(extraSize(g)),
                 String.join(" ; ", g.stream().limit(3).map(heap::holder).collect(Collectors.toCollection(LinkedHashSet::new)))));
         table.render(out);
 
@@ -521,7 +537,7 @@ public final class HprofAnalyzer {
         for (int s : heap.instancesOf(String.class)) {
             String value = heap.isReachable(s) ? heap.stringValue(s) : null;
             if (value != null) {
-                strings.computeIfAbsent(value, x -> new ArrayList<>()).add(s);
+                strings.computeIfAbsent(value, _ -> new ArrayList<>()).add(s);
             }
         }
         var byHolder = new HashMap<String, long[]>();
@@ -544,6 +560,11 @@ public final class HprofAnalyzer {
         holders.render(out);
     }
 
+    /** What the copies in a group of equal byte arrays take beyond the first. */
+    private long extraSize(List<Integer> group) {
+        return (long) (group.size() - 1) * heap.size(group.getFirst());
+    }
+
     private void gcRoots(StringBuilder out) {
         out.append("\nLargest GC roots by retained size\n");
         var table = new Table("retained", "<GC root", "<object", "<root");
@@ -557,9 +578,6 @@ public final class HprofAnalyzer {
 
     // ----- helpers ------------------------------------------------------------------------------
 
-    /** The deepest that structures nest in their file, beyond which a parent chain is not followed. */
-    private static final int MAX_NESTING = 200;
-
     private static boolean[] or(boolean[]... flags) {
         boolean[] any = new boolean[flags[0].length];
         for (boolean[] each : flags) {
@@ -571,7 +589,7 @@ public final class HprofAnalyzer {
     }
 
     private static void add(Map<String, long[]> tallies, String key, long bytes) {
-        long[] tally = tallies.computeIfAbsent(key, k -> new long[2]);
+        long[] tally = tallies.computeIfAbsent(key, _ -> new long[2]);
         tally[0]++;
         tally[1] += bytes;
     }
