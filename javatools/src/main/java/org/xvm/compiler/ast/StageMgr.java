@@ -16,9 +16,11 @@ import org.xvm.asm.constants.IdentityConstant;
 import org.xvm.compiler.Compiler;
 import org.xvm.compiler.Compiler.Stage;
 import org.xvm.compiler.CompilerException;
-import org.xvm.compiler.InvocationBinding;
 
 import org.xvm.compiler.ast.AstNode.ChildIterator;
+import org.xvm.compiler.ast.bindings.BindingCollectors;
+import org.xvm.compiler.ast.bindings.CursorBinding;
+import org.xvm.compiler.ast.bindings.InvocationBinding;
 
 import org.xvm.util.Severity;
 
@@ -37,25 +39,26 @@ public class StageMgr {
      * @param errs         the error listener to log to
      */
     public StageMgr(AstNode node, Stage stageTarget, @NotNull ErrorListener errs) {
-        this(node, stageTarget, errs, InvocationBinding.Collector.NONE);
+        this(node, stageTarget, errs, BindingCollectors.NONE);
     }
 
     /**
-     * Progress a node while preserving the compilation attempt's call-fact collector.
+     * Progress source nodes using the enclosing attempt's fact collectors.
      *
      * @param node         the node whose subtree is processed
      * @param stageTarget  the target compiler stage
      * @param errs         the diagnostic listener and abort policy for this operation
-     * @param bindings     the attempt-owned call-fact collector, or its NONE instance to disable collection
+     * @param collectors   the attempt-owned fact collectors, or their NONE instance to
+     *                     disable collection
      */
-    public StageMgr(AstNode node, Stage stageTarget, @NotNull ErrorListener errs, InvocationBinding.Collector bindings) {
+    public StageMgr(AstNode node, Stage stageTarget, @NotNull ErrorListener errs, BindingCollectors collectors) {
         assert node != null;
         assert stageTarget != null && stageTarget.isTargetable();
 
         m_listRevisit = Collections.singletonList(node);
         m_target      = stageTarget;
         f_errs        = requireNonNull(errs, "errs");
-        f_bindings    = requireNonNull(bindings, "bindings");
+        f_collectors  = requireNonNull(collectors, "collectors");
     }
 
     /**
@@ -67,25 +70,26 @@ public class StageMgr {
      * @param errs         the error listener to log to
      */
     public StageMgr(List<AstNode> list, Stage stageTarget, @NotNull ErrorListener errs) {
-        this(list, stageTarget, errs, InvocationBinding.Collector.NONE);
+        this(list, stageTarget, errs, BindingCollectors.NONE);
     }
 
     /**
-     * Progress child nodes using the same collector as their enclosing compilation.
+     * Progress source nodes using the enclosing attempt's fact collectors.
      *
      * @param list         the nonempty list of nodes whose subtrees are processed
      * @param stageTarget  the target compiler stage
      * @param errs         the diagnostic listener and abort policy for this operation
-     * @param bindings     the attempt-owned call-fact collector, or its NONE instance to disable collection
+     * @param collectors   the attempt-owned fact collectors, or their NONE instance to
+     *                     disable collection
      */
-    public StageMgr(List<AstNode> list, Stage stageTarget, @NotNull ErrorListener errs, InvocationBinding.Collector bindings) {
+    public StageMgr(List<AstNode> list, Stage stageTarget, @NotNull ErrorListener errs, BindingCollectors collectors) {
         assert list != null && !list.isEmpty();
         assert stageTarget != null && stageTarget.isTargetable();
 
         m_listRevisit = list;
         m_target      = stageTarget;
         f_errs        = requireNonNull(errs, "errs");
-        f_bindings    = requireNonNull(bindings, "bindings");
+        f_collectors  = requireNonNull(collectors, "collectors");
     }
 
     /**
@@ -195,12 +199,25 @@ public class StageMgr {
     }
 
     /**
-     * Obtain the collector shared by this stage manager and its child stages.
+     * @return the fact collectors shared by this stage manager and its child stages, possibly the
+     *         disabled NONE instance
+     */
+    public BindingCollectors getBindingCollectors() {
+        return f_collectors;
+    }
+
+    /** @return the cursor-fact collector owned by this compilation attempt */
+    public CursorBinding.Collector getCursorBindings() {
+        return f_collectors.cursors();
+    }
+
+    /**
+     * Obtain the call-fact collector shared by this stage manager and its child stages.
      *
      * @return the attempt-owned collector, possibly the disabled NONE instance
      */
     public InvocationBinding.Collector getInvocationBindings() {
-        return f_bindings;
+        return f_collectors.invocations();
     }
 
     /**
@@ -482,7 +499,11 @@ public class StageMgr {
      */
     private final ErrorListener f_errs;
 
-    private final InvocationBinding.Collector f_bindings;
+    /**
+     * The attempt's collectors of tooling facts, shared with the stages this manager starts, or their
+     * NONE instance when nobody asked for them.
+     */
+    private final BindingCollectors f_collectors;
 
     /**
      * The current node being processed if processing is occurring.
