@@ -18,9 +18,9 @@ tree is #693's (`21b94e9f2f`) exactly.
 | 9 | `96ecf23330` | X4c: the runtime debugger and its agent, and runs for a host | 49 | Gene, Cam | [x4c.md](x4c.md) |
 | 10 | `3436416fe9` | X5a: CI's test tiers for lang | 1 | light review | [x5a.md](x5a.md) |
 | 11 | `7cfedb920b` | X5b: the build checks in build-logic: the Plugin Verifier gate and installPlugin | 15 | light review | [x5b.md](x5b.md) |
-| 12 | `d127d51cfa` | X5c: catalog versions, test hang detection and build defaults | 14 | light review | [x5c.md](x5c.md) |
-| 13 | `ccf3cac846` | X5d: the documentation's lowercase names, AGENTS.md and the guides | 8 | light review | [x5d.md](x5d.md) |
-| 14 | `240cf1f6b6` | Lang: everything of #693 in lang/ | 1,115 | me | [lang.md](lang.md) |
+| 12 | `56ee8800bb` | X5c: catalog versions, test hang detection and build defaults | 14 | light review | [x5c.md](x5c.md) |
+| 13 | `08e6d32e8e` | X5d: the documentation's lowercase names, AGENTS.md and the guides | 9 | light review | [x5d.md](x5d.md) |
+| 14 | `0710581445` | Lang: everything of #693 in lang/ | 1,115 | me | [lang.md](lang.md) |
 
 ## How to review
 
