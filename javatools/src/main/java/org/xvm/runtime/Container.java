@@ -97,7 +97,7 @@ public abstract class Container
     public ServiceContext ensureServiceContext() {
         ServiceContext ctx = m_contextMain;
         if (ctx == null) {
-            try (var ignore = ConstantPool.withPool(getConstantPool())) {
+            try (var _ = ConstantPool.withPool(getConstantPool())) {
                 m_contextMain = ctx = createServiceContext(getModule().getName());
                 xService.INSTANCE.createServiceHandle(ctx,
                     xService.INSTANCE.getCanonicalClass(),
@@ -131,6 +131,10 @@ public abstract class Container
      */
     public Set<ServiceContext> getServices() {
         return f_setServices;
+    }
+
+    public Container getParent() {
+        return f_parent;
     }
 
     /**
@@ -532,9 +536,10 @@ public abstract class Container
     }
 
     /**
-     * @return the time (in milliseconds) this container has been frozen for
+     * @return the time (in milliseconds) this container has been frozen for, which
+     *         {@link #currentTimeMillis} leaves out of the wall-clock time
      */
-    private long getTimeFrozen() {
+    public long getTimeFrozen() {
         long      cFrozen   = 0L;
         Container container = this;
         do {
