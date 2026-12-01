@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 
 /**
  * A {@link TransientHasherReference} is held by one thread at a time, and only the thread that gave one back takes it
- * again, up to as many as the thread keeps. Two threads hand their steps to each other; nothing is timed.
+ * again, until the reference has served its uses. Two threads hand their steps to each other; nothing is timed.
  */
 public class TransientHasherReferenceTest {
     @Test
@@ -49,30 +49,53 @@ public class TransientHasherReferenceTest {
     }
 
     @Test
-    public void aThreadReusesItsSparesForLookupsNestedAsDeepAsItKeepsThem() throws Exception {
+    public void aThreadReusesItsReferencesForLookupsNestedAsDeepAsBefore() throws Exception {
         var hasher = Hasher.<String>natural();
         try (var agent = new Agent()) {
             agent.run(() -> {
-                // one more than the thread keeps, held at once as nested lookups hold them, and given back as they
-                // end, the innermost first: the outermost, given back last, finds the thread's spares full
+                // references held at once, as nested lookups hold them, and given back as they end, the innermost
+                // first
                 var held = new ArrayList<TransientHasherReference<String>>();
-                for (int i = 0; i <= TransientHasherReference.SPARES; ++i) {
+                for (int i = 0; i < 5; ++i) {
                     held.add(TransientHasherReference.of("level " + i, hasher));
                 }
                 held.reversed().forEach(TransientHasherReference::close);
 
-                // lookups nested as deep again take the spares, the last given back first, and the deepest a new one
+                // lookups nested as deep again take the same references, the outermost first, and one deeper a new one
                 var again = new ArrayList<TransientHasherReference<String>>();
-                for (int i = 0; i <= TransientHasherReference.SPARES; ++i) {
+                for (int i = 0; i <= held.size(); ++i) {
                     again.add(TransientHasherReference.of("again " + i, hasher));
                 }
-                for (int i = 0; i < TransientHasherReference.SPARES; ++i) {
-                    assertSame(held.get(i + 1), again.get(i));
+                for (int i = 0; i < held.size(); ++i) {
+                    assertSame(held.get(i), again.get(i));
                     assertEquals("again " + i, again.get(i).get());
                 }
                 // by identity: a reference given back has no hasher to compare with
                 assertFalse(held.stream().anyMatch(ref -> ref == again.getLast()));
-                assertFalse(again.stream().anyMatch(ref -> ref == held.getFirst()));
+            });
+        }
+    }
+
+    @Test
+    public void aReferenceIsDroppedOnceItHasServedItsUses() throws Exception {
+        var hasher = Hasher.<String>natural();
+        try (var agent = new Agent()) {
+            agent.run(() -> {
+                // a nested lookup leaves the thread two references, the outer one on top
+                var outer = TransientHasherReference.of("outer", hasher);
+                var inner = TransientHasherReference.of("inner", hasher);
+                inner.close();
+                outer.close();
+
+                // single lookups take the outer one, until its last use drops it; then they take the inner one
+                for (int use = 2; use <= TransientHasherReference.USES; ++use) {
+                    try (var ref = TransientHasherReference.of("single", hasher)) {
+                        assertSame(outer, ref);
+                    }
+                }
+                try (var ref = TransientHasherReference.of("single", hasher)) {
+                    assertSame(inner, ref);
+                }
             });
         }
     }
