@@ -55,6 +55,7 @@ facts into immutable editor models, applies document-version checks and implemen
 | Source-tree copying | Probe proposed syntax on an independently parented tree without changing the source tree being inspected. | `AstNode.copyTree` and its covariant specializations. |
 | Tolerant repositories and explicit dependency validation | Preserve best-effort repository lookup while letting the adapter validate the specific dependency bytes it accepts. | `DirRepository`, `FileRepository`, `LinkedRepository` and the adapter's `XdkDependency`; no new repository reporting API. |
 | Scoped compiler state and cache reporting | Release operation-owned listeners and temporary state, and replay cached diagnostics to the current attempt. | `Reporting`, `TransientThreadLocal` and `TypeInfo` diagnostic replay. |
+| Running a built module for an IDE | Run a named entry method with exact arguments in a reusable runtime, without the runner's HTTP host, so editors can offer Run without Gradle. | `EmbeddingSupport.runMethod`, `InterpreterControl` and `lib_runner` tasks; the language server's [embedded build and run](../lang/lsp-server/README.md#embedded-build-and-run). |
 
 ### Preserve selected semantic facts
 
@@ -156,6 +157,11 @@ LLVM-based adaptive compiler).
 
 * Command line is `org.xvm.tool.Runner`
 * Implementation in `org.xvm.runtime` package
+* Debugging by a host such as an IDE: `org.xvm.runtime.SessionDebugger`, a debugger driven by
+  calls, and `org.xvm.runtime.debug`, its protocol (`DebugProtocol`, `DebugCommands`) and the
+  agent (`DebugAgent`), which javatools registers as its `org.xvm.api.DebuggerProvider`, so
+  `xec`, `xtc run` and `xtc test` take `--debug` without `agent=`
+  (see [the CLI reference](../doc/xtc-cli.md#debugging-from-an-editor))
 
 **Warning:** This runtime is not speedy, by any stretch; this
 is expected, because it is only intended as a proof-of-concept.

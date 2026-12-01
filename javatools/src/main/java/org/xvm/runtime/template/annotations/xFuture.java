@@ -578,10 +578,10 @@ public class xFuture
      */
     private static CompletableFuture<ObjectHandle> postCallback(Frame frame, FunctionHandle hFunction,
                                                                 ObjectHandle[] ahArg, int cReturns) {
-        ServiceContext                  context = frame.f_context;
+        ServiceContext                  context = frame.getContext();
         CompletableFuture<ObjectHandle> cfCall  = context.postRequest(frame, hFunction, ahArg, cReturns);
         return cfCall == null
-                ? CompletableFuture.failedFuture(xException.serviceTerminated(null, context.f_sName).getException())
+                ? CompletableFuture.failedFuture(xException.serviceTerminated(null, context.getName()).getException())
                 : cfCall;
     }
 
