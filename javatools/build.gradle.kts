@@ -50,10 +50,7 @@ dependencies {
     implementation(libs.javatools.utils)
     implementation(libs.jetty.server)
     implementation(libs.jetty.websocket.server)
-    implementation(libs.jline.reader)
-    implementation(libs.jline.terminal)
-    runtimeOnly(libs.jline.ffm)
-    runtimeOnly(libs.jline.jni)
+    implementation(libs.jline)
     implementation(libs.apache.commons.cli)
     implementation(libs.gson)
     implementation(libs.acme4j.client)
@@ -214,10 +211,6 @@ val jar = tasks.named<Jar>("jar") {
                 exclude("META-INF/MANIFEST.MF", "META-INF/**/MANIFEST.MF")
                 exclude("META-INF/OSGI-INF/**", "META-INF/versions/*/OSGI-INF/**")
                 exclude("META-INF/LICENSE*", "META-INF/NOTICE*", "META-INF/maven/**")
-                // Preserve the bundled JNI service entry. JLine itself uses META-INF/jline/providers.
-                if (!file.name.startsWith("jline-terminal-jni-")) {
-                    exclude("META-INF/services/org.jline.terminal.spi.TerminalProvider")
-                }
             }
         }
     })

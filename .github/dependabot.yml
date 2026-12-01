@@ -146,7 +146,7 @@ updates:
           - dependency-name: "org.xtclang.*"
           # JLine affects interactive terminal behavior; review minor/major
           # bumps manually instead of taking them in grouped dependency PRs.
-          - dependency-name: "org.jline:*"
+          - dependency-name: "org.jline:jline"
             update-types:
                 - "version-update:semver-major"
                 - "version-update:semver-minor"
