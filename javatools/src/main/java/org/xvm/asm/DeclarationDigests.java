@@ -149,7 +149,7 @@ public final class DeclarationDigests {
      *         the file holds them, as the API holds each of them apart
      */
     public static List<Component> children(Component component) {
-        List<Component> children = new ArrayList<>();
+        var children = new ArrayList<Component>();
         for (Component child : component.children()) {
             for (Component each = child; each != null; each = each.getNextSibling()) {
                 children.add(each);
@@ -240,7 +240,7 @@ public final class DeclarationDigests {
         MessageDigest digest = sha256();
         digest.update((byte) 'C');
         int back = Integer.MAX_VALUE;
-        List<String> parts = new ArrayList<>();
+        var parts = new ArrayList<String>();
         for (Constant referenced : distinct(referencesOf(constant))) {
             Digest part = digest(referenced, path);
             parts.add(part.digest);
@@ -298,7 +298,7 @@ public final class DeclarationDigests {
      */
     private List<Constant> referencesOf(XvmStructure structure) {
         return references.computeIfAbsent(structure, s -> {
-            List<Constant> registered = new ArrayList<>();
+            var registered = new ArrayList<Constant>();
             recorder.registered = registered;
             s.registerConstants(recorder);
             if (s instanceof ClassStructure clazz) {
@@ -313,8 +313,8 @@ public final class DeclarationDigests {
     }
 
     private static List<Constant> distinct(List<Constant> constants) {
-        Set<Constant>  seen     = Collections.newSetFromMap(new IdentityHashMap<>());
-        List<Constant> distinct = new ArrayList<>(constants.size());
+        Set<Constant> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+        var distinct = new ArrayList<Constant>(constants.size());
         for (Constant constant : constants) {
             if (constant != null && seen.add(constant)) {
                 distinct.add(constant);

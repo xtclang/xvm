@@ -77,8 +77,8 @@ public abstract class Statement
 
     /** Capture the assignment and narrowing changes carried by a control-flow jump. */
     protected static Break prepareJump(AstNode origin, Context from, Context to, Label label) {
-        Map<String, Assignment> assignments = new HashMap<>();
-        Map<String, Argument>   arguments   = new HashMap<>();
+        var assignments = new HashMap<String, Assignment>();
+        var arguments = new HashMap<String, Argument>();
         from.prepareJump(to, assignments, arguments);
         return new Break(origin, assignments, arguments, label);
     }

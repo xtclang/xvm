@@ -94,7 +94,7 @@ public record InvocationBinding(MethodConstant method, SignatureConstant signatu
 
     /** Preserve node identity, reject null entries and detach from the collector. */
     private static <K, V> Map<K, V> identitySnapshot(Map<K, V> source) {
-        Map<K, V> copy = new IdentityHashMap<>();
+        var copy = new IdentityHashMap<K, V>();
         source.forEach((key, value) -> copy.put(requireNonNull(key), requireNonNull(value)));
         return Collections.unmodifiableMap(copy);
     }
@@ -139,7 +139,7 @@ public record InvocationBinding(MethodConstant method, SignatureConstant signatu
      * @return source-to-parameter associations, or empty if any written argument cannot be matched
      */
     public static Optional<List<Argument>> arguments(List<Expression> written, List<Expression> ordered) {
-        List<Argument> bindings = new ArrayList<>();
+        var bindings = new ArrayList<Argument>();
         for (Expression expression : written) {
             Expression value = expression instanceof LabeledExpression labeled
                     ? labeled.getUnderlyingExpression() : expression;
@@ -290,19 +290,19 @@ public record InvocationBinding(MethodConstant method, SignatureConstant signatu
          * @return immutable call and initializer facts for surviving syntax; scratch entries are cleared
          */
         public Facts finishFacts(List<? extends AstNode> roots) {
-            Map<InvocationExpression, InvocationBinding> result = new IdentityHashMap<>();
-            Map<InvocationExpression, FunctionCall> survivingFunctions = new IdentityHashMap<>();
-            Map<NewExpression, InvocationBinding> survivingConstructors = new IdentityHashMap<>();
-            Map<PropertyDeclarationStatement, InitializerBinding> survivingInitializers = new IdentityHashMap<>();
+            var result = new IdentityHashMap<InvocationExpression, InvocationBinding>();
+            var survivingFunctions = new IdentityHashMap<InvocationExpression, FunctionCall>();
+            var survivingConstructors = new IdentityHashMap<NewExpression, InvocationBinding>();
+            var survivingInitializers = new IdentityHashMap<PropertyDeclarationStatement, InitializerBinding>();
             // a loop validates a clone of its body and keeps it (WhileStatement), so a property declared there, such as
             // a static local, survives as a copy of the statement that recorded its facts; both declare one property
-            Map<Component, InitializerBinding> initializersByProperty = new IdentityHashMap<>();
+            var initializersByProperty = new IdentityHashMap<Component, InitializerBinding>();
             initializers.forEach((property, binding) -> {
                 if (property.getComponent() != null) {
                     initializersByProperty.putIfAbsent(property.getComponent(), binding);
                 }
             });
-            List<AstNode> nodes = new ArrayList<>(roots);
+            var nodes = new ArrayList<AstNode>(roots);
             for (int i = 0; i < nodes.size(); ++i) {
                 AstNode node = nodes.get(i);
                 if (node instanceof InvocationExpression invocation &&

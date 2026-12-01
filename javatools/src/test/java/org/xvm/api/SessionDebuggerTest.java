@@ -928,7 +928,7 @@ public class SessionDebuggerTest {
      * once for each stalled close: the close's wait still decides the test's result.
      */
     private static void watchCloses() {
-        Map<Thread, Long> closingSince = new HashMap<>();
+        var closingSince = new HashMap<Thread, Long>();
         try {
             while (true) {
                 Thread.sleep(5_000);
@@ -1200,9 +1200,9 @@ public class SessionDebuggerTest {
         session.addModule(input().loadModule("Alone"));
         session.setBreakpoints(source.toString(), List.of(firstAt(1000)));
 
-        StringWriter          output  = new StringWriter();
-        BlockingQueue<String> lines   = new LinkedBlockingQueue<>();
-        Control               control = run("Alone", output, session, typed(lines));
+        StringWriter output = new StringWriter();
+        var lines = new LinkedBlockingQueue<String>();
+        Control control = run("Alone", output, session, typed(lines));
         try (control) {
             int    alone = stops.next().threadId();
             int    other = counting(session, lines, alone);
@@ -1234,9 +1234,9 @@ public class SessionDebuggerTest {
         session.addModule(input().loadModule("StepsAlone"));
         session.setBreakpoints(source.toString(), List.of(firstAt(1000)));
 
-        StringWriter          output  = new StringWriter();
-        BlockingQueue<String> lines   = new LinkedBlockingQueue<>();
-        Control               control = run("StepsAlone", output, session, typed(lines));
+        StringWriter output = new StringWriter();
+        var lines = new LinkedBlockingQueue<String>();
+        Control control = run("StepsAlone", output, session, typed(lines));
         try (control) {
             int    alone = stops.next().threadId();
             int    other = counting(session, lines, alone);
@@ -1264,9 +1264,9 @@ public class SessionDebuggerTest {
         session.addModule(input().loadModule("PausesAlone"));
         session.setBreakpoints(source.toString(), List.of(firstAt(1000)));
 
-        StringWriter          output  = new StringWriter();
-        BlockingQueue<String> lines   = new LinkedBlockingQueue<>();
-        Control               control = run("PausesAlone", output, session, typed(lines));
+        StringWriter output = new StringWriter();
+        var lines = new LinkedBlockingQueue<String>();
+        Control control = run("PausesAlone", output, session, typed(lines));
         try (control) {
             int    alone = stops.next().threadId();
             int    other = counting(session, lines, alone);
@@ -1298,9 +1298,9 @@ public class SessionDebuggerTest {
         session.addModule(input().loadModule("EndsAlone"));
         session.setBreakpoints(source.toString(), List.of(firstAt(1000)));
 
-        StringWriter          output  = new StringWriter();
-        BlockingQueue<String> lines   = new LinkedBlockingQueue<>();
-        Control               control = run("EndsAlone", output, session, typed(lines));
+        StringWriter output = new StringWriter();
+        var lines = new LinkedBlockingQueue<String>();
+        Control control = run("EndsAlone", output, session, typed(lines));
         try (control) {
             int    alone = stops.next().threadId();
             int    other = counting(session, lines, alone);
@@ -1335,7 +1335,7 @@ public class SessionDebuggerTest {
         Control control = run("Modules", new StringWriter(), session);
         try (control) {
             stops.next();
-            Map<String, ModuleInfo> modules = new HashMap<>();
+            var modules = new HashMap<String, ModuleInfo>();
             session.modules().forEach(module -> modules.put(module.name(), module));
 
             ModuleInfo program = modules.get("Modules");
@@ -1664,7 +1664,7 @@ public class SessionDebuggerTest {
             assertEquals(evaluate(session, frame, "sum").value(), evaluate(session, frame, "d + d + d").value());
 
             // Ecstasy's precedence, and each operator
-            Map<String, String> values = new LinkedHashMap<>();
+            var values = new LinkedHashMap<String, String>();
             values.put("i + 1", "8");
             values.put("i * 2 - 3 % 2", "13");
             values.put("(i + 1) * 2", "16");
@@ -2841,11 +2841,11 @@ public class SessionDebuggerTest {
 
     @Test
     public void readsAndOtherRunsWaitForARunAndTheProgramsResumeEndsOne() throws Exception {
-        Path                  source  = compile("Waits", TWICE.replace("Twice", "Waits"));
-        Stops                 stops   = new Stops();
-        var                   session = debugger(stops);
-        BlockingQueue<String> lines   = new LinkedBlockingQueue<>();
-        Semaphore             reading = new Semaphore(0);
+        Path      source  = compile("Waits", TWICE.replace("Twice", "Waits"));
+        Stops     stops   = new Stops();
+        var       session = debugger(stops);
+        var       lines   = new LinkedBlockingQueue<String>();
+        Semaphore reading = new Semaphore(0);
         session.addModule(input().loadModule("Waits"));
         session.setBreakpoints(source.toString(), List.of(new Line(1, 11)));
 
@@ -3037,8 +3037,8 @@ public class SessionDebuggerTest {
                 scheduled.release();
             }
         };
-        BlockingQueue<String> lines   = new LinkedBlockingQueue<>();
-        Semaphore             reading = new Semaphore(0);
+        var lines = new LinkedBlockingQueue<String>();
+        Semaphore reading = new Semaphore(0);
         xLocalClock.TIMER = counting;
         try {
             Control control = run("Polls", new StringWriter(), session, echo -> {
@@ -3122,10 +3122,10 @@ public class SessionDebuggerTest {
     public void aRunOfTheWholeProgramLetsItsOtherFibersRunPastTheirBreakpointsAndThenWaitAgainFurtherOn()
             throws Exception {
         // the worker counts until it is told to stop, so it still counts whenever the test looks
-        Path                  source  = compile("Going", GOING);
-        Stops                 stops   = new Stops();
-        var                   session = debugger(stops);
-        BlockingQueue<String> lines   = new LinkedBlockingQueue<>();
+        Path  source  = compile("Going", GOING);
+        Stops stops   = new Stops();
+        var   session = debugger(stops);
+        var   lines   = new LinkedBlockingQueue<String>();
         session.addModule(input().loadModule("Going"));
         session.setBreakpoints(source.toString(), List.of(new Line(1, 17)));
 

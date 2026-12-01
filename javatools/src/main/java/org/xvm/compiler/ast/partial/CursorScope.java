@@ -450,7 +450,7 @@ final class CursorScope {
     }
 
     private static Set<String> names(IncompleteStatement site, List<Parameter> writtenFormals) {
-        Set<String> names = new HashSet<>(ConstantPool.getImplicitImportNames());
+        var names = new HashSet<String>(ConstantPool.getImplicitImportNames());
         Stream.iterate(site.getParent(), Objects::nonNull, AstNode::getParent).forEach(node -> {
             if (node.isComponentNode() && node.getComponent() != null) {
                 names.addAll(node.getComponent().getChildByNameMap().keySet());

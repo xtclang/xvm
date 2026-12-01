@@ -94,7 +94,7 @@ public class ErrorListenerCancelTest {
      */
     @Test
     public void testCancellingDoesNotChangeWhereABranchReports() {
-        List<String>  seen   = new ArrayList<>();
+        var seen = new ArrayList<String>();
         ErrorListener quits  = cancellable(ErrorListener.collecting(err -> seen.add(err.getCode())), () -> false);
         ErrorListener branch = quits.branch(null);
 

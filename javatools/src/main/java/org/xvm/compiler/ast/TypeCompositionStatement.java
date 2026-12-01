@@ -1707,7 +1707,7 @@ public class TypeCompositionStatement
                         // copy this constructor's arguments
                         List<Parameter> listParams = constructorParams;
                         if (listParams != null) {
-                            List<Expression> listArgs = new ArrayList<>(listParams.size());
+                            var listArgs = new ArrayList<Expression>(listParams.size());
                             for (Parameter listParam : listParams) {
                                 listArgs.add(new NameExpression(this, listParam.name, null));
                             }
@@ -2273,7 +2273,7 @@ public class TypeCompositionStatement
 
     /** Bifurcating a class preserves its structure type; narrow the heterogeneous repository API here. */
     private static List<ClassStructure> collectClassComponents(ComponentBifurcator bifurcator, ConditionalConstant condition) {
-        List<Component> components = new ArrayList<>();
+        var components = new ArrayList<Component>();
         bifurcator.collectMatchingComponents(condition, components);
         return components.stream().map(ClassStructure.class::cast).toList();
     }

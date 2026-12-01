@@ -600,7 +600,7 @@ public class EmbeddingSupportTest {
 
         // a thread that a pool thread starts joins the pool's thread group, as the JDK's for a
         // CompletableFuture's timeout does when the debugger sets a time limit on a stopped fiber
-        CompletableFuture<Void> release = new CompletableFuture<>();
+        var release = new CompletableFuture<Void>();
         Thread started = pool.submit(() -> Thread.ofPlatform().start(release::join)).get();
         try {
             assertEquals("XVM", started.getThreadGroup().getName());

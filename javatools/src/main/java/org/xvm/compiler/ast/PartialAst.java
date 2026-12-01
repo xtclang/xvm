@@ -105,7 +105,7 @@ public final class PartialAst {
      */
     public static Set<String> variableNames(Context ctx) {
         Stream.iterate(ctx, Objects::nonNull, Context::getOuterContext).forEach(Context::getNameMap);
-        Set<String> names = new HashSet<>();
+        var names = new HashSet<String>();
         ctx.collectVariables(names);
         return names;
     }
@@ -117,7 +117,7 @@ public final class PartialAst {
      * @return candidate import names; later ordinary lookup still checks visibility
      */
     public static Set<String> importNames(StatementBlock block) {
-        Set<String> names = new HashSet<>();
+        var names = new HashSet<String>();
         if (block.imports != null) {
             names.addAll(block.imports.keySet());
         }
@@ -265,8 +265,8 @@ public final class PartialAst {
         if (named == null || errs.isAbortDesired()) {
             return;
         }
-        Set<MethodConstant> direct = new HashSet<>();
-        Set<MethodConstant> converting = new HashSet<>();
+        var direct = new HashSet<MethodConstant>();
+        var converting = new HashSet<MethodConstant>();
         site.collectMatchingMethods(ctx.enter(), target, info, Set.of(method), arguments, false, named,
                 null, direct, converting, new HashMap<>(), errs, (signature, ordered) ->
                         matched.accept(new MethodMatch(signature, ordered, converting.contains(method))));

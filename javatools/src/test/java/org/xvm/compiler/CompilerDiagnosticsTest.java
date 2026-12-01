@@ -31,7 +31,7 @@ public class CompilerDiagnosticsTest {
 
     @Test
     public void testAHostListenerHearsTheDiagnostics() {
-        List<ErrorListener.ErrorInfo> heard = new ArrayList<>();
+        var heard = new ArrayList<ErrorListener.ErrorInfo>();
         ErrorListener host = collecting(heard::add);
 
         parse("""
@@ -53,7 +53,7 @@ public class CompilerDiagnosticsTest {
      */
     @Test
     public void testEveryDiagnosticCarriesASpan() {
-        List<ErrorListener.ErrorInfo> heard = new ArrayList<>();
+        var heard = new ArrayList<ErrorListener.ErrorInfo>();
 
         parse("""
                 module TestSimple {
@@ -80,7 +80,7 @@ public class CompilerDiagnosticsTest {
      */
     @Test
     public void testDistinctProblemsAreBothReported() {
-        List<ErrorListener.ErrorInfo> heard = new ArrayList<>();
+        var heard = new ArrayList<ErrorListener.ErrorInfo>();
 
         parse("""
                 module TestSimple {

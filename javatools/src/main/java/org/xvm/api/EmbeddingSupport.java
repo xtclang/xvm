@@ -868,7 +868,7 @@ public class EmbeddingSupport {
                                              ModuleRepository input, ErrorListener errs) {
         verifyConfigured();
         requireNonNull(errs, "errs");
-        Set<String> delivered = new HashSet<>();
+        var delivered = new HashSet<String>();
         var host = ErrorListener.cancellable(ErrorListener.collecting(error -> {
             if (delivered.add(error.genUID())) {
                 errs.log(error);

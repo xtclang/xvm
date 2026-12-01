@@ -65,8 +65,8 @@ public class ServiceShutdownTest {
     public void aShutdownThatFailsCompletesAndIsReportedAsTheRuntimesFailure() throws Exception {
         assertTrue(ServiceContext.class.desiredAssertionStatus(),
                 "the failure here is the shutdown's check that it ended every fiber");
-        BlockingQueue<String> reports = new LinkedBlockingQueue<>();
-        Consumer<String>      prior   = Runtime.setFailureReporter(reports::add);
+        var reports = new LinkedBlockingQueue<String>();
+        Consumer<String> prior = Runtime.setFailureReporter(reports::add);
         try {
             ServiceContext service = container.createServiceContext("Failing");
             // a fiber that no queue of the service holds, so its shutdown cannot end it

@@ -382,8 +382,8 @@ public class Runner extends Launcher<RunnerOptions> {
      *         starts a comment
      */
     private static Set<String> providerNames(URLClassLoader jar) throws IOException {
-        Set<String> names = new LinkedHashSet<>();
-        var         files = jar.findResources("META-INF/services/" + DebuggerProvider.class.getName());
+        var names = new LinkedHashSet<String>();
+        var files = jar.findResources("META-INF/services/" + DebuggerProvider.class.getName());
         while (files.hasMoreElements()) {
             try (var in = files.nextElement().openStream()) {
                 new String(in.readAllBytes(), StandardCharsets.UTF_8).lines()

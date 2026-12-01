@@ -85,7 +85,7 @@ public class BindingIdentitySnapshotTest {
     private static <K, V> void verifySnapshot(UnaryOperator<Map<K, V>> copy, Supplier<K> key, V value) {
         K first  = key.get();
         K second = key.get();
-        Map<K, V> source = new IdentityHashMap<>();
+        var source = new IdentityHashMap<K, V>();
         source.put(first, value);
         source.put(second, value);
 

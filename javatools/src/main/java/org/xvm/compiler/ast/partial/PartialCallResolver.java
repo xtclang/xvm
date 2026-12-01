@@ -138,7 +138,7 @@ final class PartialCallResolver {
     static List<CursorBinding.Candidate> probeCallCandidate(AstNode site, Context ctx, TypeConstant target, TypeInfo info,
             MethodConstant method, List<Expression> arguments, ErrorListener errs) {
         var written = arguments.stream().map(argument -> (Expression) argument.clone()).toList();
-        List<CursorBinding.Candidate> result = new ArrayList<>();
+        var result = new ArrayList<CursorBinding.Candidate>();
         PartialAst.matchMethod(site, ctx, target, info, method, written, errs, match -> {
             var signature = match.signature();
             var ordered = match.arguments();

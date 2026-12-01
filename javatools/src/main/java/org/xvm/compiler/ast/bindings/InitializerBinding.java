@@ -58,7 +58,7 @@ public record InitializerBinding(List<Reference> references, List<TypedExpressio
      * @return the original initializer nodes in breadth-first traversal order
      */
     public static List<AstNode> writtenNodes(AstNode root) {
-        List<AstNode> nodes = new ArrayList<>(List.of(root));
+        var nodes = new ArrayList<AstNode>(List.of(root));
         for (int i = 0; i < nodes.size(); i++) {
             nodes.get(i).children().forEachRemaining(nodes::add);
         }
@@ -74,10 +74,10 @@ public record InitializerBinding(List<Reference> references, List<TypedExpressio
      * @return detached source associations retained after discarding the synthetic initializer method
      */
     public static InitializerBinding capture(List<AstNode> written, InvocationBinding.Facts facts) {
-        List<Reference> references = new ArrayList<>();
-        List<TypedExpression> expressions = new ArrayList<>();
-        List<Call> calls = new ArrayList<>();
-        Map<Expression, Constant> callees = new IdentityHashMap<>();
+        var references = new ArrayList<Reference>();
+        var expressions = new ArrayList<TypedExpression>();
+        var calls = new ArrayList<Call>();
+        var callees = new IdentityHashMap<Expression, Constant>();
         facts.methods().forEach((node, binding) -> {
             callees.put(node.getInvokedExpression(), binding.method());
             calls.add(new Call(Span.of(node), Span.of(node.getInvokedExpression()), binding, false));

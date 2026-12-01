@@ -27,7 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 public class EmbeddingApiCompatibilityTest {
     @Test
     public void reportAndAbortAreSeparateOperations() {
-        List<ErrorListener.ErrorInfo> heard = new ArrayList<>();
+        var heard = new ArrayList<ErrorListener.ErrorInfo>();
         ErrorListener errors = ErrorListener.collecting(heard::add);
         errors.error("PARSER-04", ErrorListener.NOWHERE, "example");
         assertEquals(1, heard.size());

@@ -4405,7 +4405,7 @@ public class Parser {
 
         case "Tuple": {
             expect(Id.L_PAREN);
-            List<Expression> exprs = new ArrayList<>();
+            var exprs = new ArrayList<Expression>();
             Token close;
             while ((close = matchPartialClose(Id.R_PAREN, exprs)) == null) {
                 if (!exprs.isEmpty()) {
@@ -4843,7 +4843,7 @@ public class Parser {
             }
 
             // QualifiedName
-            List<Token> names = new ArrayList<>();
+            var names = new ArrayList<Token>();
             do {
                 boolean hole = fHeader && f_cursor != NO_CURSOR && canRetainTypeSlot();
                 Token name = hole ? new Token(f_cursor, f_cursor, Id.IDENTIFIER, "") : expect(Id.IDENTIFIER);
@@ -5504,7 +5504,7 @@ public class Parser {
         if (match(Id.L_PAREN) == null) {
             return List.of(new Parameter(parseDeclarationType()));
         }
-        List<Parameter> returns = new ArrayList<>();
+        var returns = new ArrayList<Parameter>();
         do {
             returns.add(new Parameter(parseDeclarationType(), matchNameOrAny()));
         } while (match(Id.R_PAREN, match(Id.COMMA) == null) == null);
@@ -5691,12 +5691,12 @@ public class Parser {
 
     /** Shared cursor syntax for ordinary calls and constructor arguments. */
     private List<Expression> parsePartialArguments(Expression callee, boolean allowBindings) {
-        boolean          array      = callee instanceof NewExpression && peek(Id.L_SQUARE);
-        Id               close      = array ? Id.R_SQUARE : Id.R_PAREN;
-        Token            open       = array || allowBindings && peek(Id.ASYNC_PAREN) ? current() : expect(Id.L_PAREN);
-        List<Expression> args       = new ArrayList<>();
-        List<Token>      separators = new ArrayList<>();
-        boolean          incomplete = containsCursorHole(callee);
+        boolean array = callee instanceof NewExpression && peek(Id.L_SQUARE);
+        Id      close = array ? Id.R_SQUARE : Id.R_PAREN;
+        Token   open  = array || allowBindings && peek(Id.ASYNC_PAREN) ? current() : expect(Id.L_PAREN);
+        var args = new ArrayList<Expression>();
+        var separators = new ArrayList<Token>();
+        boolean incomplete = containsCursorHole(callee);
         if (endsAt(f_cursor) && !peek(Id.COMMA)) {
             match(close);
             throw incomplete(callee, open, args, separators);

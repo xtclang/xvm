@@ -886,7 +886,7 @@ public class ModuleInfo {
      *         must not be used for semantic compilation after a loading/parsing error
      */
     public List<StatementBlock> getParsedSources() {
-        List<StatementBlock> sources = new ArrayList<>();
+        var sources = new ArrayList<StatementBlock>();
         collectParsedSources(sourceNode, sources);
         return List.copyOf(sources);
     }

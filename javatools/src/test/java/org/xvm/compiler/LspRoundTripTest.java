@@ -64,8 +64,8 @@ public class LspRoundTripTest {
      * The adapter an editor would write, in the shape the API is meant to be used in.
      */
     private static List<Published> compile(String uri, String text, ErrorListener errs) {
-        List<ErrorInfo> heard  = new ArrayList<>();
-        Source          source = new Source(text, uri);
+        var heard = new ArrayList<ErrorInfo>();
+        Source source = new Source(text, uri);
 
         try {
             new Parser(source, ErrorListener.tee(errs, collecting(heard::add))).parseSource();
@@ -92,7 +92,7 @@ public class LspRoundTripTest {
     public void testAnEditorGetsPlacedProblemsForEveryOpenDocument() {
         ErrorList errs = new ErrorList(UNLIMITED);
 
-        Map<String, List<Published>> byDocument = new LinkedHashMap<>();
+        var byDocument = new LinkedHashMap<String, List<Published>>();
         byDocument.put(URI_A, compile(URI_A, BROKEN_A, errs));
         byDocument.put(URI_B, compile(URI_B, BROKEN_B, errs));
 

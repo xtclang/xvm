@@ -111,9 +111,9 @@ public class ErrorListenerBranchTest {
      */
     @Test
     public void testABareLambdaAnswersAsThoughNothingWasReported() {
-        Source        source = new Source(SOURCE);
-        List<String>  seen   = new ArrayList<>();
-        ErrorListener naive  = err -> seen.add(err.getCode());
+        Source source = new Source(SOURCE);
+        var seen = new ArrayList<String>();
+        ErrorListener naive = err -> seen.add(err.getCode());
 
         naive.error(CODE, in(source, 0, 1), "a");
 
@@ -127,9 +127,9 @@ public class ErrorListenerBranchTest {
      */
     @Test
     public void testACollectingListenerAnswersTruthfully() {
-        Source        source = new Source(SOURCE);
-        List<String>  seen   = new ArrayList<>();
-        ErrorListener host   = collecting(err -> seen.add(err.getCode()));
+        Source source = new Source(SOURCE);
+        var seen = new ArrayList<String>();
+        ErrorListener host = collecting(err -> seen.add(err.getCode()));
 
         host.error(CODE, in(source, 0, 1), "a");
 

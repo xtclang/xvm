@@ -111,7 +111,7 @@ public class TransientHasherReferenceTest {
             if (thread.getState() == Thread.State.NEW) {
                 thread.start();
             }
-            FutureTask<T> call = new FutureTask<>(task);
+            var call = new FutureTask<T>(task);
             calls.add(call);
             return Await.get(call);
         }

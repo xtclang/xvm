@@ -82,7 +82,7 @@ class DeclarationDigestsTest {
         var before = digests(compile(LIBRARY));
         var after  = digests(compile(changed));
 
-        Set<String> added = new TreeSet<>(after.keySet());
+        var added = new TreeSet<String>(after.keySet());
         added.removeAll(before.keySet());
         assertEquals(Set.of("reset", "reset()"), names(after, added));
         assertTrue(after.keySet().containsAll(before.keySet()));
@@ -95,7 +95,7 @@ class DeclarationDigestsTest {
         var after  = digests(compile(LIBRARY.replace("Int base = 1", "Int base = 2")));
 
         assertEquals(before.keySet(), after.keySet());
-        Set<String> changed = new TreeSet<>();
+        var changed = new TreeSet<String>();
         before.forEach((key, digest) -> {
             if (!digest.digest.equals(after.get(key).digest)) {
                 changed.add(digest.name);
@@ -110,10 +110,10 @@ class DeclarationDigestsTest {
         var after  = digests(compile(LIBRARY.replace("Int area();", "Int area(Int scale);")
                 .replace("Int area() = side * side;", "Int area(Int scale) = side * side * scale;")));
 
-        Set<String> removed = new TreeSet<>(before.keySet());
+        var removed = new TreeSet<String>(before.keySet());
         removed.removeAll(after.keySet());
         assertEquals(Set.of("Shape.area()", "Square.area()"), names(before, removed));
-        Set<String> changed = new TreeSet<>();
+        var changed = new TreeSet<String>();
         before.forEach((key, digest) -> {
             if (after.containsKey(key) && !digest.digest.equals(after.get(key).digest)) {
                 changed.add(digest.name);
@@ -162,7 +162,7 @@ class DeclarationDigestsTest {
     }
 
     private static Map<String, Declared> digests(FileStructure file, DeclarationDigests digests) {
-        Map<String, Declared> all = new LinkedHashMap<>();
+        var all = new LinkedHashMap<String, Declared>();
         try (var ignored = ConstantPool.withPool(file.getConstantPool())) {
             visit(file.getModule(), digests, all);
         }

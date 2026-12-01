@@ -398,10 +398,10 @@ public final class Watchdog implements AutoCloseable {
             } catch (InterruptedException e) {
                 return;
             }
-            long                cpu     = system.getProcessCpuTime();
-            Map<Long, Long>     now     = new HashMap<>();
-            List<ProcessHandle> unknown = new ArrayList<>();
-            long                spent   = 0;
+            long cpu = system.getProcessCpuTime();
+            var now = new HashMap<Long, Long>();
+            var unknown = new ArrayList<ProcessHandle>();
+            long spent = 0;
             ProcessHandle.current().descendants().forEach(child -> child.info().totalCpuDuration().ifPresentOrElse(
                     total -> now.put(child.pid(), total.toNanos()), () -> unknown.add(child)));
             if (!unknown.isEmpty() && !ps(unknown, now)) {

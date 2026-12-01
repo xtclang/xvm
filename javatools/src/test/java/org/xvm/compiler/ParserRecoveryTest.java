@@ -762,7 +762,7 @@ public class ParserRecoveryTest {
     }
 
     private List<AstNode> nodes(AstNode root) {
-        List<AstNode> nodes = new ArrayList<>(List.of(root));
+        var nodes = new ArrayList<AstNode>(List.of(root));
         for (int i = 0; i < nodes.size(); ++i) {
             nodes.get(i).children().forEachRemaining(nodes::add);
         }
@@ -774,7 +774,7 @@ public class ParserRecoveryTest {
     }
 
     private List<String> names(AstNode node) {
-        List<String> names = new ArrayList<>();
+        var names = new ArrayList<String>();
         switch (node) {
         case TypeCompositionStatement type -> names.add(type.getName());
         case MethodDeclarationStatement method -> names.add(method.getName());

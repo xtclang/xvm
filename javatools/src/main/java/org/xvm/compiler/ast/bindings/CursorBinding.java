@@ -632,7 +632,7 @@ public record CursorBinding(List<Variable> variables, TypeConstant thisType, boo
          * @return immutable facts keyed by surviving site identity; scratch entries are cleared
          */
         public Map<IncompleteStatement, CursorBinding> finish(List<? extends AstNode> roots) {
-            Map<IncompleteStatement, CursorBinding> result = new IdentityHashMap<>();
+            var result = new IdentityHashMap<IncompleteStatement, CursorBinding>();
             roots.stream().flatMap(Collector::nodes)
                     .filter(IncompleteStatement.class::isInstance)
                     .map(IncompleteStatement.class::cast)
