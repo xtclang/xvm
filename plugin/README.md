@@ -1,6 +1,6 @@
 # Ecstasy Gradle Plugin
 
-A comprehensive Gradle plugin that teaches Gradle the Ecstasy programming language, enabling seamless compilation, testing, and execution of XTC projects.
+A Gradle plugin that teaches Gradle the Ecstasy programming language: it compiles, tests, and runs XTC projects.
 This documents describes how it works, and goes into some technical detail, but also serves as a usage guide. There are several XTC project examples
 on GitHub that will show you the basics of setting up and XTC build and execution environment with the build DSL. If you are just looking for the
 simplest possible XTC "HelloWorld" setup, take a look at the examples repository.
@@ -145,6 +145,24 @@ xtcRun {
 
 The plugin code runs in the Gradle daemon and javatools in the forked JVM, so stepping does not cross from one into
 the other: set a breakpoint where javatools starts, such as `Launcher.launch`.
+
+#### Debugging with an Ecstasy Debugger
+
+To debug the Ecstasy program itself, with breakpoints in its `.x` sources, a run task can run it under
+the launcher's `--debug`, which an IDE's Ecstasy debugger attaches to. The Gradle properties `xtcDebug`
+and `xtcDebugAgent` set it for `runXtc`, the other run tasks and `testXtc`; the `debug` and
+`debugAgent` properties of `xtcRun`, `xtcTest` or a task set it in the build script:
+
+```bash
+./gradlew runXtc --module=MyApp -PxtcDebug=listen:127.0.0.1:5005,suspend
+```
+
+The program then waits for a debugger, such as VS Code's or IntelliJ's Ecstasy Attach configuration on
+port 5005. The IDEs set `xtcDebug` themselves when they debug a module in Gradle mode, with `connect:` to
+their own port. The XDK's javatools has the debugger's agent; `xtcDebugAgent` names a jar with another
+one, which the launcher then loads instead.
+A `DIRECT` run cannot be debugged so, since the agent would run in the Gradle daemon; run it with
+`--mode=ATTACHED`. A debugged `testXtc` always runs, and its results are not cached.
 
 #### Debugging Tips
 
@@ -296,6 +314,25 @@ xtcTest {
     moduleName("myapp")
 }
 ```
+
+**Running Chosen Tests**:
+
+`testXtc` runs all of the test module's tests unless its options choose some, by their paths in the
+module; each option can be given more than once, and xunit runs the tests that any of them selects:
+
+| Option | Effect |
+|--------|--------|
+| `--test-package=<path>` | Runs the tests of a package, such as `tests` |
+| `--test-class=<path>` | Runs the tests of a class, such as `tests.MathTest` |
+| `--test-method=<path>` | Runs one test method, such as `tests.MathTest.adds`, or a module-level test by its name |
+| `--test-report=json` | Also prints xunit's `json` report, an event per line, for a tool that reads the execution from the output, such as an IDE; xunit refuses a report it does not know |
+
+```bash
+./gradlew testXtc --test-class=tests.MathTest --test-method=tests.OtherTest.works
+./gradlew testXtc --module=MyAppTest --test-report=json
+```
+
+The editors' test runs in Gradle mode use these options.
 
 **Skipping Tests**:
 
@@ -742,7 +779,7 @@ The report includes:
 
 #### 3. Java Flight Recorder (JFR) - Production-Grade Profiling
 
-JFR is built into the JVM and provides low-overhead (typically <1%) method-level profiling with rich data about:
+JFR is built into the JVM and provides low-overhead (typically <1%) method-level profiling with data about:
 - CPU usage by method
 - Memory allocations
 - Thread activity
@@ -868,7 +905,7 @@ grep "Pause" gc.log | awk '{sum+=$NF; count++} END {print "Average GC pause:", s
 |------|--------------|--------------|---------------|
 | Build Scan | None | Task-level | Quick overview, team sharing |
 | `--profile` | None | Task-level | Local analysis, CI reports |
-| JFR | Minimal | Method-level | Production profiling, comprehensive analysis |
+| JFR | Minimal | Method-level | Production profiling, detailed analysis |
 | Async-profiler | Download | Method-level | Performance optimization, flame graphs |
 | GC Logging | Minimal | GC events | Memory/GC tuning |
 
