@@ -39,6 +39,7 @@ import org.xvm.asm.Constant;
 import org.xvm.asm.ConstantPool;
 import org.xvm.asm.ErrorList;
 import org.xvm.asm.ErrorListener;
+import org.xvm.asm.ErrorListener.ErrorInfo;
 import org.xvm.asm.GenericTypeResolver;
 import org.xvm.asm.MethodStructure;
 import org.xvm.asm.ModuleStructure;
@@ -93,6 +94,7 @@ import static java.lang.constant.ConstantDescs.CD_int;
 
 import static org.xvm.asm.ErrorListener.Silence.CASCADE;
 import static org.xvm.asm.ErrorListener.silent;
+import static org.xvm.asm.ErrorListener.tee;
 
 import static org.xvm.javajit.Builder.CD_nType;
 import static org.xvm.javajit.Builder.MD_xvmClass;
@@ -1784,12 +1786,22 @@ public abstract class TypeConstant
     // ----- TypeInfo support ----------------------------------------------------------------------
 
     /**
-     * Obtain the information about this type, resolved from its recursive composition.
+     * Obtain the information about this type, resolved from its recursive composition, without
+     * reporting anything about the attempt.
+     *
+     * <p>A TypeConstant is an interned value shared by everything, so when it is asked to build a
+     * TypeInfo without a listener, it has no caller to report to, and reports nothing.
+     *
+     * <p>This convenience read does not report diagnostics to a host. It is used by speculative and
+     * metadata queries, including provisional compositions. Diagnostics recorded by a completed
+     * build remain available for replay; a caller responsible for reporting a selected source use
+     * must pass its listener to {@link #ensureTypeInfo(ErrorListener)}. Silence here is not
+     * evidence that every diagnostic encountered is spurious.
      *
      * @return the flattened TypeInfo that represents the resolved type of this TypeConstant
      */
     public TypeInfo ensureTypeInfo() {
-        return ensureTypeInfo(getErrorListener());
+        return ensureTypeInfo(silent(CASCADE));
     }
 
     /**
@@ -1818,10 +1830,38 @@ public abstract class TypeConstant
 
         TypeInfo info = getTypeInfo();
         if (isComplete(info) && isUpToDate(info)) {
+            // the cached answer was built for whoever asked first. If that was a speculative
+            // probe, the probe produced the diagnostics and this caller - which may be the one
+            // that actually cared - would otherwise hear nothing. Replay them instead, so what a
+            // caller is told does not depend on the order callers happen to arrive in
+            replayDiagnostics(errs);
             return info;
         }
 
-        return ensureTypeInfo(info, errs);
+        // record what building it has to say, so a later caller can be told the same
+        ErrorList recorder = new ErrorList(ErrorList.UNLIMITED);
+        info = ensureTypeInfo(info, tee(errs, recorder));
+
+        // freeze it. An ErrorList is a listener, which is what the recording needed to be while
+        // it was being made and not what it should be once it is made: keeping one per
+        // TypeConstant for the life of the pool holds an error budget, a severity, a dedup set
+        // and a mutable list, to say something a List already says. Most builds report nothing -
+        // measured over an XDK build, all of them - and copyOf gives back the shared empty list
+        // for those, so saying "nothing" costs no allocation at all
+        m_diagnostics = List.copyOf(recorder.getErrors());
+        return info;
+    }
+
+    /**
+     * Report the diagnostics that were produced while this type's TypeInfo was built.
+     *
+     * <p>Deduplication in the receiving listener makes this idempotent: a caller that asks twice,
+     * or two callers sharing a listener, are told once.
+     *
+     * @param errs  the listener to replay them to
+     */
+    private void replayDiagnostics(ErrorListener errs) {
+        m_diagnostics.forEach(errs::log);
     }
 
     private synchronized TypeInfo ensureTypeInfo(TypeInfo info, ErrorListener errs) {
@@ -8604,6 +8644,19 @@ public abstract class TypeConstant
     private static final AtomicReferenceFieldUpdater<TypeConstant, TypeInfo> s_typeinfo =
             AtomicReferenceFieldUpdater.newUpdater(TypeConstant.class, TypeInfo.class, "m_typeinfo");
     private final transient AtomicInteger m_cRecursiveDepth = new AtomicInteger();
+
+    /**
+     * The diagnostics produced while this type's TypeInfo was built, replayed to later callers
+     * that get the memoized result; see {@link #replayDiagnostics}.
+     *
+     * <p>Empty until the TypeInfo has been built, and empty afterwards when building it had nothing
+     * to say - which is the ordinary case. Never null: "not built yet" and "built quietly" are
+     * the same answer to everyone who reads this, so there is nothing for a third state to say.
+     *
+     * <p>This is written after the build publishes its TypeInfo, not with it: a thread that reads
+     * the TypeInfo in between replays the previous list.
+     */
+    private transient volatile List<ErrorInfo> m_diagnostics = List.of();
 
     /**
      * The last time that we checked the invalidations from the ConstantPool, we cached the number

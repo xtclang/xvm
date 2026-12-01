@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 import org.xvm.asm.Argument;
@@ -48,6 +49,7 @@ import org.xvm.asm.op.Var_CN;
 import org.xvm.asm.op.Var_IN;
 
 import org.xvm.compiler.Compiler;
+import org.xvm.compiler.InvocationBinding;
 import org.xvm.compiler.Source;
 import org.xvm.compiler.Token;
 import org.xvm.compiler.Token.Id;
@@ -99,6 +101,11 @@ public class StatementBlock
     }
 
     // ----- accessors -----------------------------------------------------------------------------
+
+    @Override
+    public StatementBlock copyTree() {
+        return (StatementBlock) super.copyTree();
+    }
 
     public List<Statement> getStatements() {
         return stmts;
@@ -293,7 +300,20 @@ public class StatementBlock
      * @return true if nothing occurred during the compilation that should stop further progress
      */
     public boolean compileMethod(Code code, ErrorListener errs) {
-        return compileMethod(new RootContext(this, code.getMethodStructure()), code, errs);
+        return compileMethod(code, errs, InvocationBinding.Collector.NONE);
+    }
+
+    /**
+     * Compile a method with the collector owned by its enclosing compilation attempt.
+     *
+     * @param code      the method code object receiving generated instructions
+     * @param errs      the diagnostic listener and abort policy for this operation
+     * @param bindings  the attempt-owned call-fact collector, or its NONE instance to disable collection
+     *
+     * @return whether compilation completed without a condition that must stop further progress
+     */
+    public boolean compileMethod(Code code, ErrorListener errs, InvocationBinding.Collector bindings) {
+        return compileMethod(new RootContext(this, code.getMethodStructure(), bindings), code, errs);
     }
 
     /**
@@ -359,6 +379,7 @@ public class StatementBlock
                             Assignment asnVar = ctx.getVarAssignment(sName);
                             Register   regVal = param.deref(regVar, method);
 
+                            exprLambda.bindSourceParameter(param.getIndex(), regVal);
                             ctx.ensureNameMap().put(sName, regVal); // shadow using the capture
                             ctx.setVarAssignment(sName, asnVar);    // ... and copy its assignment
                         }
@@ -543,9 +564,27 @@ public class StatementBlock
     public static class RootContext
             extends Context {
         public RootContext(StatementBlock stmt, MethodStructure method) {
+            this(stmt, method, InvocationBinding.Collector.NONE);
+        }
+
+        /**
+         * Create a method-body context that shares the enclosing attempt's fact collectors.
+         *
+         * @param stmt      the method body whose context is being created
+         * @param method    the method whose body is being compiled
+         * @param bindings  the attempt-owned call-fact collector, or its NONE instance to disable collection
+         */
+        public RootContext(StatementBlock stmt, MethodStructure method,
+                           InvocationBinding.Collector bindings) {
             super(null, false);
-            f_stmt   = stmt;
-            f_method = method;
+            f_stmt     = stmt;
+            f_method   = method;
+            f_bindings = Objects.requireNonNull(bindings, "bindings");
+        }
+
+        @Override
+        public InvocationBinding.Collector getInvocationBindings() {
+            return f_bindings;
         }
 
         @Override
@@ -815,6 +854,7 @@ public class StatementBlock
                     Register     reg    = createRegister(type, sName);
                     mapByName.put(sName, reg);
                     ensureCaptureVars().put(sName, reg);
+                    exprNew.bindSourceCapture(sName, reg);
 
                     // TODO REVIEW CP
                     //      we need to know the definite assignment of the variable at the point
@@ -1167,7 +1207,7 @@ public class StatementBlock
                 MethodConstant    idMethod   = method.getIdentityConstant();
                 Access            access     = idMethod.isTopLevel() ? Access.PROTECTED : Access.PRIVATE;
                 TypeConstant      typeCtx    = pool.ensureAccessTypeConstant(typeThis, access);
-                TypeInfo          infoType   = typeCtx.ensureTypeInfo();
+                TypeInfo          infoType   = typeCtx.ensureTypeInfo(errs);
                 MethodInfo        infoMethod = infoType.getMethodById(idMethod);
                 SignatureConstant sigSuper   = infoMethod == null ? null : infoMethod.getSuper(infoType);
 
@@ -1227,6 +1267,21 @@ public class StatementBlock
                         reg = new Register(param.getType(), sName, i);
                     }
                     mapByName.put(sName, reg);
+
+                    // Retain the binding on the source parameter for hosts reading the validated
+                    // tree. Generated methods and captured parameters may have no source parameter.
+                    AstNode parent = f_stmt.getParent();
+                    if (!param.isTypeParameter() &&
+                            parent instanceof MethodDeclarationStatement declaration &&
+                            declaration.getComponent() == method && declaration.getParams() != null) {
+                        var params = declaration.getParams();
+                        int index  = i - method.getTypeParamCount();
+                        if (index < params.size()) {
+                            params.get(index).setResolvedTarget(reg);
+                        }
+                    } else if (parent instanceof LambdaExpression lambda && lambda.getLambda() == method) {
+                        lambda.bindSourceParameter(i, reg);
+                    }
 
                     // the variable has been definitely assigned, but not multiple times (i.e. it's
                     // still effectively final)
@@ -1398,10 +1453,11 @@ public class StatementBlock
             return map;
         }
 
-        private final StatementBlock  f_stmt;
-        private final MethodStructure f_method;
-        private       Context         m_ctxValidating;
-        private       boolean         m_fEmitting;
+        private final StatementBlock              f_stmt;
+        private final MethodStructure             f_method;
+        private final InvocationBinding.Collector f_bindings;
+        private       Context                     m_ctxValidating;
+        private       boolean                     m_fEmitting;
 
         /**
          * A lazily created mapping of captured variables that is collected during the validation

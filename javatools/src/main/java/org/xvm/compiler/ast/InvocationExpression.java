@@ -7,6 +7,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import java.util.stream.Collectors;
 
@@ -45,6 +46,7 @@ import org.xvm.asm.constants.TypeInfo.MethodKind;
 import org.xvm.asm.op.*;
 
 import org.xvm.compiler.Compiler;
+import org.xvm.compiler.InvocationBinding;
 import org.xvm.compiler.Source;
 import org.xvm.compiler.Token;
 import org.xvm.compiler.Token.Id;
@@ -264,6 +266,43 @@ public class InvocationExpression
     @Override
     public long getEndPosition() {
         return lEndPos;
+    }
+
+    /**
+     * @return the expression supplying the method or function to invoke, excluding call arguments
+     */
+    public Expression getInvokedExpression() {
+        return expr;
+    }
+
+    /**
+     * Which method this call turned out to be a call to.
+     *
+     * <p>The name in a call does not resolve to anything on its own - `print` means nothing without
+     * knowing what it is being called on, and what the arguments are - so the answer is decided
+     * here, while the invocation is validated, and kept here. This only makes it readable from
+     * outside the compiler, which is what a host needs to answer "where is this method declared".
+     *
+     * @return the method this resolved to, or null if it never resolved to one, which covers a
+     *         call through a function reference as well as source that does not compile; for a
+     *         bound super, as in {@code &super(_)}, the method that super dispatches to, when the
+     *         host asked for bindings
+     */
+    public MethodConstant getResolvedMethod() {
+        return m_method == null ? m_idSuper : m_method.getIdentityConstant();
+    }
+
+    /**
+     * The register that the name of a bound function refers to, as in {@code &super(_)} or
+     * {@code &fn(_)}: this invocation resolves such a name itself and does not validate its name
+     * expression, which would produce a reference, so that expression holds no target.
+     *
+     * @return the register that the bound name refers to, or null if the invocation does not bind
+     *         a function held by a register
+     */
+    public Register getBoundRegister() {
+        return expr instanceof NameExpression exprName && exprName.isSuppressDeref()
+                && m_argMethod instanceof Register reg ? reg : null;
     }
 
     @Override
@@ -588,6 +627,16 @@ public class InvocationExpression
 
     @Override
     protected Expression validateMulti(Context ctx, TypeConstant[] atypeRequired, ErrorListener errs) {
+        // the call facts a host asked for (bindings.isEnabled()): keep the arguments as written,
+        // since validation puts them in parameter order and inserts conversions, and record which
+        // method or function this call selects once validation is done; begin() drops what an
+        // earlier validation of this call recorded
+        InvocationBinding.Collector bindings = ctx.getInvocationBindings();
+        List<Expression> writtenArgs = bindings.isEnabled() ? List.copyOf(args) : List.of();
+        Optional<InvocationBinding> sourceBinding = Optional.empty();
+        Optional<InvocationBinding.FunctionCall> functionBinding = Optional.empty();
+        bindings.begin(this);
+
         // the reason for tracking success (fValid) is that we want to get as many things
         // validated as possible, but if some expressions didn't validate, we can't predictably find
         // the desired method or function (e.g. without a left expression providing validated type
@@ -792,6 +841,8 @@ public class InvocationExpression
                             : m_targetInfo.getTargetType();
                 }
 
+                Optional<List<InvocationBinding.Argument>> sourceArgs = bindings.isEnabled() && fCall && !m_fBjarne
+                        ? InvocationBinding.arguments(writtenArgs, listArgs) : Optional.empty();
                 TypeConstant[] atypeArgs = validateExpressions(ctx, listArgs, atypeParams, errs);
                 if (atypeArgs == null) {
                     return null;
@@ -858,6 +909,10 @@ public class InvocationExpression
                     }
                     if (!mapTypeParams.isEmpty()) {
                         sigMethod = sigMethod.resolveGenericTypes(pool, mapTypeParams::get);
+                    }
+                    if (sourceArgs.isPresent()) {
+                        sourceBinding = Optional.of(new InvocationBinding(method.getIdentityConstant(),
+                                sigMethod, sourceArgs.get()));
                     }
                     atypeResult = sigMethod.getRawReturns();
 
@@ -976,6 +1031,11 @@ public class InvocationExpression
                                 atypeFnReturns);
                         cTypeParams = 0;
                     }
+                    if (((Register) argMethod).isSuper() && bindings.isEnabled()) {
+                        // a host reads the method that a bound super dispatches to, as a call's
+                        // binding names the method it calls
+                        m_idSuper = boundSuper(ctx, errs).orElse(null);
+                    }
                 } else {
                     Expression exprNew = exprName.validate(ctx, typeFn, errs);
                     if (exprNew == null) {
@@ -998,6 +1058,20 @@ public class InvocationExpression
                 }
 
                 atypeResult = validateFunction(ctx, typeFn, cTypeParams, cDefaults, atypeRequired, errs);
+                boolean fSuper = argMethod instanceof Register register && register.isSuper();
+                if (bindings.isEnabled() && fCall && !fSuper) {
+                    TypeConstant functionType = typeFn;
+                    functionBinding = InvocationBinding.arguments(writtenArgs, writtenArgs)
+                            .map(arguments -> new InvocationBinding.FunctionCall(functionType, arguments));
+                }
+                if (bindings.isEnabled() && fCall && fSuper) {
+                    TypeConstant functionType = typeFn;
+                    sourceBinding = boundSuper(ctx, errs).flatMap(target ->
+                            InvocationBinding.arguments(writtenArgs, writtenArgs).map(arguments ->
+                                    new InvocationBinding(target, pool.ensureSignatureConstant(
+                                            target.getName(), pool.extractFunctionParams(functionType),
+                                            pool.extractFunctionReturns(functionType)), arguments)));
+                }
             }
         } else { // the expr is NOT a NameExpression
             // it has to either be a function or convertible to a function
@@ -1020,6 +1094,10 @@ public class InvocationExpression
                 }
 
                 atypeResult = validateFunction(ctx, typeFn, 0, 0, atypeRequired, errs);
+                if (bindings.isEnabled() && fCall) {
+                    functionBinding = InvocationBinding.arguments(writtenArgs, writtenArgs)
+                            .map(arguments -> new InvocationBinding.FunctionCall(typeFn, arguments));
+                }
             }
         }
 
@@ -1050,7 +1128,12 @@ public class InvocationExpression
                 }
             }
         }
-        return finishValidations(ctx, atypeRequired, atypeResult, TypeFit.Fit, null, errs);
+        Expression result = finishValidations(ctx, atypeRequired, atypeResult, TypeFit.Fit, null, errs);
+        if (result != null) {
+            sourceBinding.ifPresent(binding -> bindings.record(this, binding));
+            functionBinding.ifPresent(binding -> bindings.record(this, binding));
+        }
+        return result;
     }
 
     @Override
@@ -1731,6 +1814,16 @@ public class InvocationExpression
     }
 
     // ----- method resolution helpers -------------------------------------------------------------
+
+    /**
+     * @return the method that a bound super dispatches to from the method being compiled, as the
+     *         binding that a host reads names it, or empty when there is none
+     */
+    private static Optional<MethodConstant> boundSuper(Context ctx, ErrorListener errs) {
+        TypeInfo   info   = ctx.getThisType().ensureAccess(Access.PRIVATE).ensureTypeInfo(errs);
+        MethodInfo method = info.getMethodById(ctx.getMethod().getIdentityConstant());
+        return method == null ? Optional.empty() : method.getSuperMethod(info);
+    }
 
     /**
      * @return true iff this expression does not actually result in an invocation, but instead
@@ -2969,6 +3062,8 @@ public class InvocationExpression
     private transient Argument        m_argMethod;
     private transient MethodStructure m_method;          // if m_argMethod is a MethodConstant,
                                                          // this holds the corresponding structure
+    private transient MethodConstant  m_idSuper;         // the method a bound super dispatches to,
+                                                         // when a host asks for bindings
     private transient TypeConstant    m_typeTarget;      // if m_argMethod is a PropertyConstant,
                                                          // referring to a function and the target
                                                          // is not "this context", it holds the
