@@ -1,21 +1,24 @@
 #!/usr/bin/env bash
 #
 # Publishes a preview of the XTC IntelliJ plugin and VS Code extension, built from a pull request's
-# head commit (#693 by default), to a GitHub pre-release of xtclang/xvm. No JetBrains Marketplace.
+# head commit (#838 by default), to a GitHub pre-release of xtclang/xvm. No JetBrains Marketplace.
 #
 # IntelliJ: add the release's updatePlugins.xml as a custom plugin repository, once, in
 # Settings | Plugins | gear icon | Manage Plugin Repositories. IntelliJ then lists the plugin under
 # Marketplace and offers every newer preview as an update.
 # VS Code: download the .vsix from the release and run "Extensions: Install from VSIX...".
 #
-# Usage: lang/scripts/publish-preview-plugins.sh [--pr N] [--keep N] [--name NAME] [--dry-run]
-#   --pr N     the pull request to build (default 693)
+# Usage: lang/scripts/publish-preview-plugins.sh [--pr N] [--tag TAG] [--keep N] [--name NAME] [--dry-run]
+#   --pr N     the pull request to build (default 838, which replaced #693)
+#   --tag TAG  the pre-release to publish to (default intellij-plugin-pr693, where #693's previews
+#              began: it keeps that name so that the plugin repository URL IntelliJ was given once,
+#              its updatePlugins.xml, goes on offering every new preview)
 #   --name     the preview's name in IntelliJ (default "Ecstasy Language Support (bleeding edge)"), so
 #              that it isn't mistaken for the Marketplace's builds; its plugin id stays the same
 #   --keep N   how many previews the release keeps (default 10); older ones are deleted
 #   --dry-run  build and check the preview, but upload nothing
-# Or, inside any clone of xtclang/xvm, whatever it has checked out, with the script as #693 has it:
-#   git fetch -q origin errs/full-testable-lsp-20261009 && bash <(git show FETCH_HEAD:lang/scripts/publish-preview-plugins.sh)
+# Or, inside any clone of xtclang/xvm, whatever it has checked out, with the script as #838 has it:
+#   git fetch -q origin lagergren/lsp-pr-series && bash <(git show FETCH_HEAD:lang/scripts/publish-preview-plugins.sh)
 #
 # It builds in a worktree of its own, $XTC_PREVIEW_WORKTREE (default ~/.cache/xtc-preview/xvm-prN),
 # checked out at the pull request's head, so the checkout it runs from is not touched. The build is
@@ -27,7 +30,8 @@ set -euo pipefail
 
 REPO=xtclang/xvm
 PLUGIN_ID=org.xtclang.idea
-PR=693
+PR=838
+TAG=intellij-plugin-pr693
 KEEP=10
 DRY_RUN=false
 PREVIEW_NAME="Ecstasy Language Support (bleeding edge)"
@@ -37,10 +41,11 @@ die() { echo "error: $*" >&2; exit 1; }
 while [ $# -gt 0 ]; do
     case "$1" in
         --pr) PR="${2:?--pr needs a number}"; shift 2 ;;
+        --tag) TAG="${2:?--tag needs a release tag}"; shift 2 ;;
         --keep) KEEP="${2:?--keep needs a number}"; shift 2 ;;
         --name) PREVIEW_NAME="${2:?--name needs a name}"; shift 2 ;;
         --dry-run) DRY_RUN=true; shift ;;
-        -h|--help) echo "Usage: publish-preview-plugins.sh [--pr N] [--keep N] [--name NAME] [--dry-run]; see the comment at its top"; exit 0 ;;
+        -h|--help) echo "Usage: publish-preview-plugins.sh [--pr N] [--tag TAG] [--keep N] [--name NAME] [--dry-run]; see the comment at its top"; exit 0 ;;
         *) die "unknown argument: $1" ;;
     esac
 done
@@ -50,7 +55,6 @@ for command in git gh unzip python3; do
     command -v "$command" >/dev/null || die "$command is required"
 done
 
-TAG="intellij-plugin-pr${PR}"
 WORKTREE="${XTC_PREVIEW_WORKTREE:-$HOME/.cache/xtc-preview/xvm-pr${PR}}"
 # The xvm clone to work with: the one the current directory is in, else the one this script is in
 SOURCE=$(git rev-parse --show-toplevel 2>/dev/null || git -C "$(dirname "$0")" rev-parse --show-toplevel 2>/dev/null) \
@@ -199,7 +203,7 @@ if ! gh release view "$TAG" -R "$REPO" >/dev/null 2>&1; then
 fi
 gh release upload "$TAG" -R "$REPO" "$OUT/$ZIP_ASSET" "$OUT/$ZIP_ASSET.sha256" "$OUT/$VSIX_ASSET"
 gh release upload "$TAG" -R "$REPO" --clobber "$OUT/updatePlugins.xml"
-gh release edit "$TAG" -R "$REPO" --notes-file "$OUT/notes.md" >/dev/null
+gh release edit "$TAG" -R "$REPO" --title "XTC IntelliJ plugin previews from #$PR" --notes-file "$OUT/notes.md" >/dev/null
 
 # Keep the newest previews: a preview is its ZIP, the ZIP's checksum and its VSIX
 OLD=$(gh api "repos/$REPO/releases/tags/$TAG" --jq '.assets[] | select(.name | test("^xtc-intellij-plugin-.*\\.zip$")) | .name' \
