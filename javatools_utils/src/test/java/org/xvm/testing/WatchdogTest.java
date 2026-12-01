@@ -61,6 +61,8 @@ class WatchdogTest {
 
     @Test
     void aLatchThatNothingCountsDownFailsAfterTheIdleWindow() throws Exception {
+        // the shared watchdog samples all along, whichever test ran first; its sampling is no work toward the latch
+        Watchdog.shared();
         try (Watchdog watchdog = new Watchdog(SHORT, NEVER)) {
             AssertionError hung = assertThrows(AssertionError.class,
                     () -> watchdog.await(new CountDownLatch(1), "a latch that nothing counts down"));
@@ -108,6 +110,35 @@ class WatchdogTest {
             assertTrue(watchdog.waitFor(child, "a busy child process"));
             assertEquals(0, child.exitValue());
         }
+    }
+
+    /**
+     * A command of the watchdog's own, such as a thread dump, writes to a file rather than to a pipe that nothing reads
+     * until the command ends: a pipe would fill, and the command would wait for a reader until its limit, and lose
+     * what it wrote. Here a child JVM writes far more than a pipe holds, and all of it is read; a command that waited
+     * on a full pipe would use no CPU, and the shared watchdog would fail the wait as hung.
+     */
+    @Test
+    void aCommandThatWritesMoreThanAPipeHoldsIsReadWhole() throws Exception {
+        Path writes = Files.writeString(directory.resolve("Writes.java"), """
+                class Writes {
+                    public static void main(String[] args) {
+                        String line = "x".repeat(99);
+                        for (int i = 0; i < 20_000; i++) {
+                            System.out.println(line);
+                        }
+                        System.out.println("end");
+                    }
+                }
+                """);
+        Path java = Path.of(System.getProperty("java.home"), "bin", "java");
+        // a limit that the command never reaches: the shared watchdog's verdict, not the clock, ends a command that hangs
+        String output = Await.call("the output of a command that writes 2 MB",
+                () -> Watchdog.output(List.of(java.toString(), writes.toString()), NEVER).orElseThrow());
+        List<String> lines = output.lines().toList();
+        assertEquals(20_001, lines.size());
+        assertEquals("x".repeat(99), lines.getFirst());
+        assertEquals("end", lines.getLast());
     }
 
     @Test

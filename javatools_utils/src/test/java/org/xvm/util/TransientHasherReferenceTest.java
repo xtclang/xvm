@@ -1,7 +1,6 @@
 package org.xvm.util;
 
 import java.util.ArrayList;
-import java.util.List;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.Callable;
 import java.util.concurrent.FutureTask;
@@ -31,21 +30,17 @@ public class TransientHasherReferenceTest {
             assertNotSame(held, other);
 
             // the second thread gives its reference back and takes one again, while the first still holds its own
-            second.call(() -> {
+            second.run(() -> {
                 other.close();
                 try (var again = TransientHasherReference.of("again", hasher)) {
                     assertSame(other, again);
                 }
-                return null;
             });
             assertEquals("first", held.get());
             assertEquals(hasher.hash("first"), held.hashCode());
 
             // a reference that the first thread gives back is the first thread's own spare, never the second's
-            first.call(() -> {
-                held.close();
-                return null;
-            });
+            first.run(held::close);
             TransientHasherReference<String> taken = second.call(() -> TransientHasherReference.of("second", hasher));
             assertNotSame(held, taken);
             assertSame(other, taken);
@@ -57,7 +52,7 @@ public class TransientHasherReferenceTest {
     public void aThreadReusesItsSparesForLookupsNestedAsDeepAsItKeepsThem() throws Exception {
         var hasher = Hasher.<String>natural();
         try (var agent = new Agent()) {
-            agent.call(() -> {
+            agent.run(() -> {
                 // one more than the thread keeps, held at once as nested lookups hold them, and given back as they
                 // end, the innermost first: the outermost, given back last, finds the thread's spares full
                 var held = new ArrayList<TransientHasherReference<String>>();
@@ -78,7 +73,6 @@ public class TransientHasherReferenceTest {
                 // by identity: a reference given back has no hasher to compare with
                 assertFalse(held.stream().anyMatch(ref -> ref == again.getLast()));
                 assertFalse(again.stream().anyMatch(ref -> ref == held.getFirst()));
-                return null;
             });
         }
     }
@@ -87,6 +81,14 @@ public class TransientHasherReferenceTest {
      * A thread that runs what it is given, one call at a time, and returns each call's result.
      */
     private static final class Agent implements AutoCloseable {
+        /**
+         * The call that ends the thread.
+         */
+        private static final FutureTask<?> STOP = new FutureTask<>(() -> null);
+
+        private final Thread                       thread;
+        private final BlockingQueue<FutureTask<?>> calls = new LinkedBlockingQueue<>();
+
         /**
          * A thread that is not started yet, for its identity hash. The pool that threads once shared took the slot of
          * its lock-free stacks from that hash, so the second thread is one that would have shared the first's slot.
@@ -111,16 +113,28 @@ public class TransientHasherReferenceTest {
             if (thread.getState() == Thread.State.NEW) {
                 thread.start();
             }
-            FutureTask<T> call = new FutureTask<>(task);
+            var call = new FutureTask<T>(task);
             calls.add(call);
             return Await.get(call);
         }
 
+        void run(Runnable task) throws Exception {
+            call(() -> {
+                task.run();
+                return null;
+            });
+        }
+
         @Override
-        public void close() throws InterruptedException {
+        public void close() {
             if (thread.getState() != Thread.State.NEW) {
                 calls.add(STOP);
-                Await.join(thread);
+                try {
+                    Await.join(thread);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new AssertionError("interrupted waiting for the agent's thread to end", e);
+                }
             }
         }
 
@@ -134,12 +148,5 @@ public class TransientHasherReferenceTest {
             }
         }
 
-        /**
-         * The call that ends the thread.
-         */
-        private static final FutureTask<?> STOP = new FutureTask<>(() -> null);
-
-        private final Thread                       thread;
-        private final BlockingQueue<FutureTask<?>> calls = new LinkedBlockingQueue<>();
     }
 }
