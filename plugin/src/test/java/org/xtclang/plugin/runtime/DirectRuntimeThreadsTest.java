@@ -28,8 +28,8 @@ import org.junit.jupiter.api.io.TempDir;
 import org.xtclang.plugin.XtcLauncherRuntime;
 
 /**
- * A DIRECT run's runtime ends with the run, and the timer thread that the runs in a class loader share ends when the
- * build service closes, so that no thread keeps the loader, and everything its runs loaded, in the Gradle daemon.
+ * A DIRECT run's runtime ends with the run, its worker threads and its timer's thread with it, so that no thread keeps
+ * the loader, and everything its runs loaded, in the Gradle daemon.
  *
  * <p>The test compiles and runs a module through the build service, as DIRECT tasks do, in an isolated loader over the
  * javatools jar of this build. It tells the threads of its run from any other by their context class loader: a marker
@@ -43,8 +43,7 @@ class DirectRuntimeThreadsTest {
     private static final String TIMER = "ecstasy:LocalClock";
 
     @Test
-    void aRunsWorkerThreadsEndWithTheRunAndItsLoadersTimerThreadWithTheService(@TempDir final Path dir)
-            throws Exception {
+    void aRunsWorkerAndTimerThreadsEndWithTheRun(@TempDir final Path dir) throws Exception {
         final var javatools = resourceFiles("direct-runtime/javatools");
         final var modules = resourceFiles("direct-runtime/modules");
         final var output = Files.createDirectories(dir.resolve("build")).toFile();
@@ -68,10 +67,8 @@ class DirectRuntimeThreadsTest {
         }
 
         awaitNoThreads(WORKER, marker, "the run's worker threads outlived the run");
-        assertFalse(threads(TIMER, marker).isEmpty(), "the run started no timer thread that the test can tell apart");
-
+        awaitNoThreads(TIMER, marker, "the run's timer thread outlived the run");
         service.close();
-        awaitNoThreads(TIMER, marker, "the loader's timer thread outlived the build service");
     }
 
     private static List<File> resourceFiles(final String name) throws URISyntaxException, IOException {

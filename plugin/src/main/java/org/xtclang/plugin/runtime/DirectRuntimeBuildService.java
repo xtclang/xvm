@@ -152,7 +152,6 @@ public abstract class DirectRuntimeBuildService
                     libraryModules.getClass()),
                 executorType.getMethod("executeRun", DirectRunRequest.class, Logger.class),
                 executorType.getMethod("executeTest", DirectTestRequest.class, Logger.class),
-                executorType.getMethod("releaseLoader"),
                 libraryModules,
                 new ReentrantLock(true)
             );
@@ -235,37 +234,15 @@ public abstract class DirectRuntimeBuildService
             Method compileMethod,
             Method runMethod,
             Method testMethod,
-            Method releaseMethod,
             Object libraryModules,
             ReentrantLock programs) implements Closeable {
 
-        /**
-         * Stops the threads that the runs in the classloader shared, then closes the classloader. A thread left
-         * running would keep the classloader, and everything its runs loaded, for as long as the daemon lives.
-         */
         @Override
         public void close() {
-            GradleException failure = null;
-            try {
-                releaseMethod.invoke(null);
-            } catch (final InvocationTargetException e) {
-                failure = failure(e.getCause() == null ? e : e.getCause(),
-                    "Failed to stop the threads of isolated direct runtime");
-            } catch (final ReflectiveOperationException | RuntimeException e) {
-                failure = failure(e, "Failed to stop the threads of isolated direct runtime");
-            }
             try {
                 classLoader.close();
             } catch (final IOException e) {
-                final var closeFailure = failure(e, "Failed to close isolated direct runtime classloader");
-                if (failure == null) {
-                    failure = closeFailure;
-                } else {
-                    failure.addSuppressed(closeFailure);
-                }
-            }
-            if (failure != null) {
-                throw failure;
+                throw failure(e, "Failed to close isolated direct runtime classloader");
             }
         }
     }

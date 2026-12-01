@@ -5,7 +5,6 @@ import org.gradle.api.logging.Logger;
 import org.xvm.api.Connector;
 import org.xvm.asm.ErrorList;
 import org.xvm.asm.ModuleRepository;
-import org.xvm.runtime.template._native.temporal.xLocalClock;
 import org.xvm.tool.Console;
 import org.xvm.tool.Launcher;
 import org.xvm.tool.Launcher.LauncherException;
@@ -26,12 +25,6 @@ import org.xtclang.plugin.runtime.DirectTestRequest;
  */
 public final class IsolatedDirectExecutor {
     private static final int DEFAULT_ERROR_LIMIT = 100;
-
-    /**
-     * Whether a run or test has started in this class loader. The first runtime that one boots starts the timer thread
-     * that {@link #releaseLoader} stops; without a run, there is nothing to stop.
-     */
-    private static volatile boolean programsRan;
 
     private IsolatedDirectExecutor() {
     }
@@ -88,7 +81,6 @@ public final class IsolatedDirectExecutor {
         final var err = new ErrorList(DEFAULT_ERROR_LIMIT);
         final var console = createConsole(logger);
         final var options = new IsolatedLauncherOptionsBuilder().buildRunnerOptions(request);
-        programsRan = true;
         return new ReleasingRunner(options, console, err, logger).run();
     }
 
@@ -96,19 +88,7 @@ public final class IsolatedDirectExecutor {
         final var err = new ErrorList(DEFAULT_ERROR_LIMIT);
         final var console = createConsole(logger);
         final var options = new IsolatedLauncherOptionsBuilder().buildTestRunnerOptions(request);
-        programsRan = true;
         return new ReleasingTestRunner(options, console, err, logger).run();
-    }
-
-    /**
-     * Stops what the runs in this class loader share, once the last of them has ended: the thread of the timer that
-     * every runtime in the loader schedules its alarms and wake-ups on ({@code xLocalClock.TIMER}). Each run's own
-     * runtime is shut down when the run ends.
-     */
-    public static void releaseLoader() {
-        if (programsRan) {
-            xLocalClock.TIMER.cancel();
-        }
     }
 
     /**

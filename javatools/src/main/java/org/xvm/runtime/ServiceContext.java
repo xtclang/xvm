@@ -60,8 +60,6 @@ import org.xvm.runtime.template._native.reflect.xRTFunction;
 import org.xvm.runtime.template._native.reflect.xRTFunction.FunctionHandle;
 import org.xvm.runtime.template._native.reflect.xRTFunction.NativeFunctionHandle;
 
-import org.xvm.runtime.template._native.temporal.xLocalClock;
-
 import org.xvm.util.concurrent.VarHandles;
 
 /**
@@ -2096,7 +2094,7 @@ public class ServiceContext {
             f_ldtScheduled = ldtWakeUp;
             m_taskCurrent  = task;
 
-            xLocalClock.TIMER.schedule(task, Math.max(1, ldtWakeUp - ldtNow));
+            getRuntime().getTimer().schedule(task, Math.max(1, ldtWakeUp - ldtNow));
         }
 
         /**

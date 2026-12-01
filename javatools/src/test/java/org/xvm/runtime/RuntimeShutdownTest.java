@@ -1,26 +1,43 @@
 package org.xvm.runtime;
 
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.TimerTask;
+
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
 
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
-import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Work that reaches a runtime after {@link Runtime#shutdownXVM()} is dropped. A service's wake-up
- * or alarm falls due on the timer that every runtime of a class loader shares ({@code
- * xLocalClock.TIMER}), and submits the service's work from the timer's thread; if the submission
- * threw, the exception would end that thread, and the timers of every later runtime with it.
+ * {@link Runtime#shutdownXVM()} cancels the runtime's timer before it shuts the executors down, so
+ * no alarm or wake-up of its services falls due on a shut-down executor, and the timer's thread
+ * ends. Each runtime has a timer of its own, so the alarms of another runtime still fall due.
  */
 public class RuntimeShutdownTest {
     @Test
-    public void workSubmittedAfterShutdownIsDropped() {
-        Runtime       runtime = new Runtime();
-        AtomicBoolean ran     = new AtomicBoolean();
-        runtime.shutdownXVM();
+    public void shutdownCancelsTheTimerOfItsRuntimeOnly() throws InterruptedException {
+        Runtime ended = new Runtime();
+        Runtime other = new Runtime();
+        try {
+            ended.shutdownXVM();
+            assertThrows(IllegalStateException.class, () -> ended.getTimer().schedule(task(() -> {}), 1));
 
-        assertDoesNotThrow(() -> runtime.submitService(() -> ran.set(true)));
-        assertFalse(ran.get());
+            CountDownLatch due = new CountDownLatch(1);
+            other.getTimer().schedule(task(due::countDown), 1);
+            assertTrue(due.await(30, TimeUnit.SECONDS), "the other runtime's alarm did not fall due");
+        } finally {
+            other.shutdownXVM();
+        }
+    }
+
+    private static TimerTask task(Runnable action) {
+        return new TimerTask() {
+            @Override
+            public void run() {
+                action.run();
+            }
+        };
     }
 }

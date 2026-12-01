@@ -1,5 +1,6 @@
 package org.xvm.runtime.template._native.temporal;
 
+import java.util.Timer;
 import java.util.TimerTask;
 
 import org.xvm.asm.ClassStructure;
@@ -125,7 +126,7 @@ public class xNanosTimer
      */
     public ObjectHandle ensureTimer(Frame frame, ObjectHandle hOpts) {
         // quite intentionally the NanoTimer service always belongs to the native container, holding
-        // onto Alarm objects that are registered with Java's Timer (xLocalClock.TIMER);
+        // onto Alarm objects that are registered with the runtime's Java Timer;
         // in turn, the Alarm holds a user-supplied function via a WeakRef, allowing the
         // corresponding container to be shut down and garbage collected
         return createServiceHandle(
@@ -279,7 +280,9 @@ public class xNanosTimer
              * @param refCallback  the weak ref to a function to call when the alarm triggers
              */
             public Alarm(long cNanosDelay, WeakCallback refCallback, boolean fKeepAlive) {
-                f_cNanosAlarm = cNanosDelay + refCallback.get().f_container.nanoTime();
+                ServiceContext context = refCallback.get();
+                f_cNanosAlarm = cNanosDelay + context.f_container.nanoTime();
+                f_timer       = context.getRuntime().getTimer();
                 f_refCallback = refCallback;
                 f_fRegistered = fKeepAlive;
             }
@@ -302,7 +305,7 @@ public class xNanosTimer
                     }
 
                     long cDelay = (f_cNanosAlarm - m_cNanosStart - m_cNanosBurnt) / NANOS_PER_MILLI;
-                    xLocalClock.TIMER.schedule(trigger, Math.max(1, cDelay));
+                    f_timer.schedule(trigger, Math.max(1, cDelay));
                 } catch (Throwable e) {
                     cancelTrigger();
                 }
@@ -446,7 +449,7 @@ public class xNanosTimer
                         alarm.run();
                     } else {
                         // reschedule
-                        xLocalClock.TIMER.schedule(alarm.createTrigger(), cExtraMillis);
+                        alarm.f_timer.schedule(alarm.createTrigger(), cExtraMillis);
                     }
                 }
 
@@ -465,6 +468,7 @@ public class xNanosTimer
             }
 
             private final    WeakCallback f_refCallback;
+            private final    Timer        f_timer;
             private final    long         f_cNanosAlarm;
             private final    boolean f_fRegistered;
             private          long         m_cNanosStart;

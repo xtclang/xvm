@@ -177,9 +177,6 @@ class DirectRuntimeProgramsTest {
         public static int executeTest(final DirectTestRequest request, final Logger logger) throws InterruptedException {
             return programs.run(request.moduleName());
         }
-
-        public static void releaseLoader() {
-        }
     }
 
     private static final class FakeExecutorLoader extends URLClassLoader {
