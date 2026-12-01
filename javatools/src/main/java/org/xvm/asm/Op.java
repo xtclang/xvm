@@ -7,7 +7,6 @@ import java.io.IOException;
 import java.lang.classfile.CodeBuilder;
 
 import java.util.Arrays;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -730,18 +729,13 @@ public abstract class Op {
                 if (f_method.m_aconstLocal != null && m_mapConstants == null) {
                     m_aconst = f_method.m_aconstLocal;
                 } else {
-                    // first, create an array of all the constants, sorted by how often they are used
-                    // (backwards order, such that the most often used come first, since the variable
-                    // length index encoding uses fewer bytes for lower indexes, the result is more
-                    // compact)
+                    // first, create an array of all the constants, sorted in their natural order
                     Map<Constant, Integer> mapConstants = m_mapConstants;
                     if (mapConstants == null) {
                         m_aconst = Constant.NO_CONSTS;
                     } else {
                         Constant[] aconst = mapConstants.keySet().toArray(Constant.NO_CONSTS);
-                        Arrays.sort(aconst, Constants.DEBUG
-                                ? Comparator.naturalOrder()
-                                : (o1, o2) -> mapConstants.get(o2) - mapConstants.get(o1));
+                        Arrays.sort(aconst);
                         m_aconst = aconst;
 
                         // now re-use the map of constants to point to the constant indexes, for when we

@@ -5,8 +5,6 @@ import java.io.DataOutput;
 import java.io.IOException;
 import java.io.PrintWriter;
 
-import java.util.Comparator;
-
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -941,26 +939,6 @@ public abstract class Constant
          */
         private final String f_sPackage;
     }
-
-    // ----- Constant Comparators for ordering ConstantPool ----------------------------------------
-
-    /**
-     * A Comparator of Constant values that orders the "most frequently used" constants to the front
-     * of the ConstantPool.
-     */
-    public static final Comparator<Constant> MFU_ORDER = (o1, o2) -> {
-        if (o1 == o2) {
-            return 0;
-        }
-
-        assert o1.getConstantPool() == o2.getConstantPool();
-
-        // how much more is the first constant used than the second constant?
-        int cDif = o1.m_cRefs - o2.m_cRefs;
-
-        // most used comes first (i.e. _reverse_ sort on most used)
-        return -cDif;
-    };
 
     // ----- fields --------------------------------------------------------------------------------
 
