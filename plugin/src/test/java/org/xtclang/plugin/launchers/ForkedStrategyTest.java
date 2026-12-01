@@ -13,6 +13,8 @@ import org.gradle.api.logging.Logging;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import org.xvm.testing.Await;
+
 class ForkedStrategyTest {
     @Test
     void aCanceledWaitStopsTheProgram(@TempDir final Path dir) throws Exception {
@@ -33,7 +35,7 @@ class ForkedStrategyTest {
         });
         waiter.start();
         waiter.interrupt();
-        waiter.join(30_000);
+        Await.join(waiter, "the canceled wait to stop the program");
 
         assertInstanceOf(InterruptedException.class, failure.get());
         assertFalse(process.isAlive());

@@ -15,6 +15,8 @@ import org.xvm.compiler.ast.partial.IncompleteDeclarationStatement;
 import org.xvm.compiler.ast.partial.IncompleteLocalDeclaration;
 import org.xvm.compiler.ast.partial.IncompleteStatement;
 
+import org.xvm.testing.Await;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
@@ -55,7 +57,7 @@ public class ParserDeclarationNameTest {
                     assertTrue(copiedSlot.getEndPosition() <= copiedSlot.getParent().getEndPosition());
 
                     var ordinary = new ErrorList();
-                    var tree = new Parser(new Source(marked.replace("§", "")), ordinary).parseSource();
+                    var tree = parse(new Parser(new Source(marked.replace("§", "")), ordinary));
                     assertTrue(ordinary.hasSeriousErrors());
                     assertEquals(0, slots(tree).count());
                     assertFalse(ordinary.hasError(Parser.INCOMPLETE_EXPRESSION));
@@ -134,10 +136,10 @@ public class ParserDeclarationNameTest {
         "module Names { String ".chars().forEach(_ -> source.next());
         long cursor = source.getPosition();
         source.reset();
-        assertThrows(CompilerException.class, () -> Parser.forPartialAnalysis(source.clone(), cursor,
-                new ErrorList(ErrorList.FIRST_ERROR)).parseSource());
-        assertThrows(CompilerException.class, () -> Parser.forPartialAnalysis(source.clone(), cursor,
-                ErrorListener.cancellable(new ErrorList(), () -> true)).parseSource());
+        assertThrows(CompilerException.class, () -> parse(Parser.forPartialAnalysis(source.clone(), cursor,
+                new ErrorList(ErrorList.FIRST_ERROR))));
+        assertThrows(CompilerException.class, () -> parse(Parser.forPartialAnalysis(source.clone(), cursor,
+                ErrorListener.cancellable(new ErrorList(), () -> true))));
         var errors = new ErrorList();
         var parser = Parser.forPartialAnalysis(source, cursor, errors);
         assertThrows(CompilerException.class, () -> {
@@ -146,7 +148,7 @@ public class ParserDeclarationNameTest {
             }
         });
         assertFalse(errors.hasSeriousErrors());
-        assertEquals(1, slots(parser.parseSource()).count());
+        assertEquals(1, slots(parse(parser)).count());
     }
 
     private static Parsed parse(String marked) {
@@ -155,7 +157,14 @@ public class ParserDeclarationNameTest {
         long cursor = source.getPosition();
         source.reset();
         var errors = new ErrorList();
-        return new Parsed(Parser.forPartialAnalysis(source, cursor, errors).parseSource(), source, cursor, errors);
+        return new Parsed(parse(Parser.forPartialAnalysis(source, cursor, errors)), source, cursor, errors);
+    }
+
+    /**
+     * Parse on a thread of the watchdog's, as every parse here does: recovery that never ends fails as a hang.
+     */
+    private static StatementBlock parse(Parser parser) {
+        return Await.call(parser::parseSource);
     }
 
     private static Stream<AstNode> nodes(AstNode node) {

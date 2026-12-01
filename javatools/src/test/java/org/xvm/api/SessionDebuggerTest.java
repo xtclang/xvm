@@ -2325,7 +2325,9 @@ public class SessionDebuggerTest {
         Map<String, Variable> spin    = byName(read(session, session.scopes(frame).getFirst().variablesReference()));
         assertTrue(spin.containsKey("count"), spin.keySet().toString());
         String spins = byName(read(session, spin.get("this").variablesReference())).get("spins").value();
-        Thread.sleep(200);
+        // the spinner's fiber runs code in the stop, on its own service's thread, which therefore has its turn in
+        // between; the loop, which that thread would run if the fiber did not wait, has not gone on
+        assertEquals(spins, runCode(session, frame, "spins").value());
         assertEquals(spins, evaluate(session, frame, "spins").value());
 
         // the spinner runs on during a step over in run(), which ends at run()'s next line

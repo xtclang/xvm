@@ -47,7 +47,7 @@ public class ParserRecoveryTest {
                     long cursor = source.getPosition();
                     source.reset();
                     var errors = new ErrorList();
-                    var tree = Parser.forPartialAnalysis(source, cursor, errors).parseSource();
+                    var tree = parse(Parser.forPartialAnalysis(source, cursor, errors));
                     var sites = nodes(tree).stream().filter(IncompleteStatement.class::isInstance)
                             .map(IncompleteStatement.class::cast).toList();
                     assertEquals(1, sites.size(), suffix);
@@ -71,7 +71,7 @@ public class ParserRecoveryTest {
                     long cursor = source.getPosition();
                     source.reset();
                     var errors = new ErrorList();
-                    var tree = Parser.forPartialAnalysis(source, cursor, errors).parseSource();
+                    var tree = parse(Parser.forPartialAnalysis(source, cursor, errors));
                     assertNotNull(tree);
                     assertTrue(tree.toDumpString().contains("after"));
                     var call = nodes(tree).stream().filter(IncompleteStatement.class::isInstance)
@@ -94,7 +94,7 @@ public class ParserRecoveryTest {
                     long cursor = source.getPosition();
                     source.reset();
                     var errors = new ErrorList();
-                    var tree = Parser.forPartialAnalysis(source, cursor, errors).parseSource();
+                    var tree = parse(Parser.forPartialAnalysis(source, cursor, errors));
                     var sites = nodes(tree).stream().filter(IncompleteStatement.class::isInstance)
                             .map(IncompleteStatement.class::cast).toList();
                     String label = expression + " / " + next + ": " + errors.getErrors();
@@ -118,7 +118,7 @@ public class ParserRecoveryTest {
         long cursor = source.getPosition();
         source.reset();
         var errors = new ErrorList();
-        var tree = Parser.forPartialAnalysis(source, cursor, errors).parseSource();
+        var tree = parse(Parser.forPartialAnalysis(source, cursor, errors));
         // the later line continues the access, so it does not end at the cursor
         assertTrue(nodes(tree).stream().noneMatch(IncompleteStatement.class::isInstance));
         assertTrue(errors.getErrors().isEmpty(), errors.getErrors().toString());
@@ -135,7 +135,7 @@ public class ParserRecoveryTest {
                     long cursor = source.getPosition();
                     source.reset();
                     var errors = new ErrorList();
-                    var tree = Parser.forPartialAnalysis(source, cursor, errors).parseSource();
+                    var tree = parse(Parser.forPartialAnalysis(source, cursor, errors));
                     var sites = nodes(tree).stream().filter(IncompleteStatement.class::isInstance)
                             .map(IncompleteStatement.class::cast).toList();
                     String label = expression + " / " + next + ": " + errors.getErrors();
@@ -167,7 +167,7 @@ public class ParserRecoveryTest {
                     long cursor = source.getPosition();
                     source.reset();
                     var errors = new ErrorList();
-                    var tree = Parser.forPartialAnalysis(source, cursor, errors).parseSource();
+                    var tree = parse(Parser.forPartialAnalysis(source, cursor, errors));
                     String label = call + " / " + next + ": " + errors.getErrors();
                     var calls = nodes(tree).stream().filter(IncompleteStatement.class::isInstance)
                             .map(IncompleteStatement.class::cast).filter(IncompleteStatement::isCall).toList();
@@ -194,7 +194,7 @@ public class ParserRecoveryTest {
             long cursor = source.getPosition();
             source.reset();
             var errors = new ErrorList();
-            var tree = Parser.forPartialAnalysis(source, cursor, errors).parseSource();
+            var tree = parse(Parser.forPartialAnalysis(source, cursor, errors));
             assertTrue(nodes(tree).stream().noneMatch(IncompleteStatement.class::isInstance), code);
             assertTrue(errors.getErrors().isEmpty(), code + ": " + errors.getErrors());
         });
@@ -274,7 +274,7 @@ public class ParserRecoveryTest {
             }
         });
         assertFalse(errs.hasSeriousErrors());
-        assertNotNull(parser.parseSource());
+        assertNotNull(parse(parser));
         assertTrue(errs.hasError(Parser.EXPECTED_TOKEN));
     }
 
@@ -321,7 +321,7 @@ public class ParserRecoveryTest {
         assertTrue(nodes(ordinary).stream().noneMatch(IncompleteStatement.class::isInstance));
 
         ErrorList errs = new ErrorList();
-        StatementBlock partial = Parser.forPartialAnalysis(new Source(text), errs).parseSource();
+        StatementBlock partial = parse(Parser.forPartialAnalysis(new Source(text), errs));
         assertEquals(List.of(Parser.UNEXPECTED_EOF), errs.getErrors().stream().map(ErrorListener.ErrorInfo::getCode).toList());
         IncompleteStatement site = nodes(partial).stream().filter(IncompleteStatement.class::isInstance)
                 .map(IncompleteStatement.class::cast).findFirst().orElseThrow();
@@ -344,7 +344,7 @@ public class ParserRecoveryTest {
             }
         });
         assertFalse(errs.hasSeriousErrors());
-        assertEquals(1, nodes(parser.parseSource()).stream().filter(IncompleteStatement.class::isInstance).count());
+        assertEquals(1, nodes(parse(parser)).stream().filter(IncompleteStatement.class::isInstance).count());
     }
 
     @Test
@@ -358,7 +358,7 @@ public class ParserRecoveryTest {
             long cursor = source.getPosition();
             source.reset();
             ErrorList errs = new ErrorList();
-            StatementBlock tree = Parser.forPartialAnalysis(source, cursor, errs).parseSource();
+            StatementBlock tree = parse(Parser.forPartialAnalysis(source, cursor, errs));
             assertTrue(names(tree).containsAll(List.of("Recovery", "run", "later")));
             assertTrue(errs.getErrors().stream()
                     .allMatch(error -> error.getCode().equals(Parser.INCOMPLETE_EXPRESSION)));
@@ -388,7 +388,7 @@ public class ParserRecoveryTest {
             long cursor = source.getPosition();
             source.reset();
             ErrorList errs = new ErrorList();
-            StatementBlock tree = Parser.forPartialAnalysis(source, cursor, errs).parseSource();
+            StatementBlock tree = parse(Parser.forPartialAnalysis(source, cursor, errs));
             var sites = nodes(tree).stream().filter(IncompleteStatement.class::isInstance)
                     .map(IncompleteStatement.class::cast).toList();
             assertEquals(1, sites.size(), call);
@@ -422,7 +422,7 @@ public class ParserRecoveryTest {
         prefix.chars().forEach(_ -> source.next());
         long cursor = source.getPosition();
         source.reset();
-        var tree = Parser.forPartialAnalysis(source, cursor, new ErrorList()).parseSource();
+        var tree = parse(Parser.forPartialAnalysis(source, cursor, new ErrorList()));
         var site = nodes(tree).stream().filter(IncompleteStatement.class::isInstance)
                 .map(IncompleteStatement.class::cast).findFirst().orElseThrow();
         assertEquals(1, site.getLeadingArguments().size());
@@ -444,7 +444,7 @@ public class ParserRecoveryTest {
             source.reset();
             var reported = new ArrayList<String>();
             var errs = ErrorListener.collecting(error -> reported.add(error.getCode()));
-            var tree = Parser.forPartialAnalysis(source, cursor, errs).parseSource();
+            var tree = parse(Parser.forPartialAnalysis(source, cursor, errs));
             var sites = nodes(tree).stream().filter(IncompleteStatement.class::isInstance)
                     .map(IncompleteStatement.class::cast).toList();
             assertEquals(List.of(Parser.INCOMPLETE_EXPRESSION), reported);
@@ -473,12 +473,12 @@ public class ParserRecoveryTest {
         long cursor = source.getPosition();
         ErrorList budget = new ErrorList(ErrorList.FIRST_ERROR);
         assertThrows(CompilerException.class, () ->
-                Parser.forPartialAnalysis(new Source(text), cursor, budget).parseSource());
+                parse(Parser.forPartialAnalysis(new Source(text), cursor, budget)));
         assertEquals(1, budget.getSeriousErrorCount());
 
         ErrorListener cancelled = ErrorListener.cancellable(new ErrorList(), () -> true);
         assertThrows(CompilerException.class, () ->
-                Parser.forPartialAnalysis(new Source(text), cursor, cancelled).parseSource());
+                parse(Parser.forPartialAnalysis(new Source(text), cursor, cancelled)));
 
         ErrorList errs = new ErrorList();
         Parser parser = Parser.forPartialAnalysis(new Source(text), cursor, errs);
@@ -488,7 +488,7 @@ public class ParserRecoveryTest {
             }
         });
         assertFalse(errs.hasSeriousErrors());
-        assertEquals(1, nodes(parser.parseSource()).stream().filter(IncompleteStatement.class::isInstance).count());
+        assertEquals(1, nodes(parse(parser)).stream().filter(IncompleteStatement.class::isInstance).count());
     }
 
     @Test
@@ -518,8 +518,8 @@ public class ParserRecoveryTest {
             long cursor = source.getPosition();
             source.reset();
             var reports = new ArrayList<String>();
-            var tree = Parser.forPartialAnalysis(source, cursor,
-                    ErrorListener.collecting(error -> reports.add(error.getCode()))).parseSource();
+            var tree = parse(Parser.forPartialAnalysis(source, cursor,
+                    ErrorListener.collecting(error -> reports.add(error.getCode()))));
             assertEquals(List.of(Parser.INCOMPLETE_EXPRESSION), reports, header);
             var declaration = nodes(tree).stream().filter(IncompleteDeclarationStatement.class::isInstance)
                     .map(IncompleteDeclarationStatement.class::cast).findFirst().orElseThrow();
@@ -550,7 +550,7 @@ public class ParserRecoveryTest {
                     long cursor = source.getPosition();
                     source.reset();
                     var errors = new ErrorList();
-                    var tree = Parser.forPartialAnalysis(source, cursor, errors).parseSource();
+                    var tree = parse(Parser.forPartialAnalysis(source, cursor, errors));
                     tree = (StatementBlock) tree.clone();
                     var site = nodes(tree).stream().filter(IncompleteStatement.class::isInstance)
                             .map(IncompleteStatement.class::cast).findFirst().orElseThrow();
@@ -582,8 +582,8 @@ public class ParserRecoveryTest {
             long cursor = source.getPosition();
             source.reset();
             var reports = new ArrayList<String>();
-            var tree = Parser.forPartialAnalysis(source, cursor,
-                    ErrorListener.collecting(error -> reports.add(error.getCode()))).parseSource();
+            var tree = parse(Parser.forPartialAnalysis(source, cursor,
+                    ErrorListener.collecting(error -> reports.add(error.getCode()))));
             assertEquals(List.of(Parser.INCOMPLETE_EXPRESSION), reports, header);
             var copy = (StatementBlock) tree.clone();
             var original = nodes(tree).stream().filter(IncompleteStatement.class::isInstance)
@@ -620,8 +620,8 @@ public class ParserRecoveryTest {
                     long cursor = source.getPosition();
                     source.reset();
                     var reports = new ArrayList<String>();
-                    var tree = Parser.forPartialAnalysis(source, cursor,
-                            ErrorListener.collecting(error -> reports.add(error.getCode()))).parseSource();
+                    var tree = parse(Parser.forPartialAnalysis(source, cursor,
+                            ErrorListener.collecting(error -> reports.add(error.getCode()))));
                     assertEquals(List.of(Parser.INCOMPLETE_EXPRESSION), reports, header);
                     var declaration = nodes(tree).stream().filter(IncompleteDeclarationStatement.class::isInstance)
                             .map(IncompleteDeclarationStatement.class::cast).findFirst().orElseThrow();
@@ -654,8 +654,8 @@ public class ParserRecoveryTest {
             long cursor = source.getPosition();
             source.reset();
             var reports = new ArrayList<String>();
-            var tree = Parser.forPartialAnalysis(source, cursor,
-                    ErrorListener.collecting(error -> reports.add(error.getCode()))).parseSource();
+            var tree = parse(Parser.forPartialAnalysis(source, cursor,
+                    ErrorListener.collecting(error -> reports.add(error.getCode()))));
             assertEquals(List.of(Parser.INCOMPLETE_EXPRESSION), reports, type);
             // Cloning adopts the raw parser children, providing their normal source ancestry.
             tree = (StatementBlock) tree.clone();
@@ -690,8 +690,8 @@ public class ParserRecoveryTest {
             long cursor = source.getPosition();
             source.reset();
             var reports = new ArrayList<String>();
-            var tree = Parser.forPartialAnalysis(source, cursor,
-                    ErrorListener.collecting(error -> reports.add(error.getCode()))).parseSource();
+            var tree = parse(Parser.forPartialAnalysis(source, cursor,
+                    ErrorListener.collecting(error -> reports.add(error.getCode()))));
             assertEquals(List.of(Parser.INCOMPLETE_EXPRESSION), reports, header);
             var declaration = nodes(tree).stream().filter(IncompleteTypeCompositionStatement.class::isInstance)
                     .map(IncompleteTypeCompositionStatement.class::cast).findFirst().orElseThrow();
@@ -725,8 +725,8 @@ public class ParserRecoveryTest {
         assertEquals(List.of("Recovery", "Damaged", "inside", "later"), names(parse(text, errors)));
         assertTrue(errors.hasSeriousErrors());
         assertThrows(CompilerException.class, () -> parse(text, new ErrorList(ErrorList.FIRST_ERROR)));
-        assertThrows(CompilerException.class, () -> new Parser(new Source(text),
-                ErrorListener.cancellable(new ErrorList(), () -> true)).parseSource());
+        assertThrows(CompilerException.class, () -> parse(new Parser(new Source(text),
+                ErrorListener.cancellable(new ErrorList(), () -> true))));
         var strict = new Parser(new Source("class Damaged extends { Int inside=1; }"), new ErrorList());
         assertThrows(CompilerException.class, () -> {
             try (Parser.Attempt ignored = strict.attempt()) {
@@ -741,8 +741,8 @@ public class ParserRecoveryTest {
         var budget = new ErrorList(ErrorList.FIRST_ERROR);
         assertThrows(CompilerException.class, () -> parse(text, budget));
         assertEquals(1, budget.getSeriousErrorCount());
-        assertThrows(CompilerException.class, () -> new Parser(new Source(text),
-                ErrorListener.cancellable(new ErrorList(), () -> true)).parseSource());
+        assertThrows(CompilerException.class, () -> parse(new Parser(new Source(text),
+                ErrorListener.cancellable(new ErrorList(), () -> true))));
         var errs = new ErrorList();
         var parser = new Parser(new Source(text), errs);
         assertThrows(CompilerException.class, () -> {
@@ -751,13 +751,13 @@ public class ParserRecoveryTest {
             }
         });
         assertFalse(errs.hasSeriousErrors());
-        assertEquals(1, nodes(parser.parseSource()).stream()
+        assertEquals(1, nodes(parse(parser)).stream()
                 .filter(IncompleteDeclarationStatement.class::isInstance).count());
 
         String largeBody = "module Recovery { void damaged(Int) { " + "Int hidden=1; ".repeat(1000) + "} }";
         Source source = new Source(largeBody);
-        assertThrows(CompilerException.class, () -> new Parser(source, ErrorListener.cancellable(
-                new ErrorList(), () -> Source.calculateOffset(source.getPosition()) > 200)).parseSource());
+        assertThrows(CompilerException.class, () -> parse(new Parser(source, ErrorListener.cancellable(
+                new ErrorList(), () -> Source.calculateOffset(source.getPosition()) > 200))));
         assertTrue(Source.calculateOffset(source.getPosition()) < 300, "Cancellation must stop inside the skipped body");
     }
 
@@ -770,7 +770,14 @@ public class ParserRecoveryTest {
     }
 
     private StatementBlock parse(String text, ErrorList errs) {
-        return Await.call(() -> new Parser(new Source(text, "Recovery.x"), errs).parseSource());
+        return parse(new Parser(new Source(text, "Recovery.x"), errs));
+    }
+
+    /**
+     * Parse on a thread of the watchdog's, as every parse here does: recovery that never ends fails as a hang.
+     */
+    private static StatementBlock parse(Parser parser) {
+        return Await.call(parser::parseSource);
     }
 
     private List<String> names(AstNode node) {
