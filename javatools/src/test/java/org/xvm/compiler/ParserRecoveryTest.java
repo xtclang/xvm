@@ -509,7 +509,7 @@ public class ParserRecoveryTest {
         var declaration = nodes(parsed.tree(), IncompleteDeclarationStatement.class).findFirst().orElseThrow();
         var site = assertInstanceOf(IncompleteStatement.class, declaration.children().next());
         assertEquals(parsed.cursor(), site.getEndPosition());
-        var clone = declaration.clone();
+        var clone = declaration.copyTree();
         var clonedSite = assertInstanceOf(IncompleteStatement.class, clone.children().next());
         assertNotSame(site, clonedSite);
         assertNotSame(site.getTarget(), clonedSite.getTarget());
@@ -600,7 +600,7 @@ public class ParserRecoveryTest {
         var site = assertInstanceOf(IncompleteStatement.class, declaration.children().next());
         assertFalse(site.getTarget().children().hasNext());
         assertEquals(parsed.cursor(), site.getTarget().getEndPosition());
-        var clone = declaration.clone();
+        var clone = declaration.copyTree();
         var clonedSite = assertInstanceOf(IncompleteStatement.class, clone.children().next());
         assertTrue(clonedSite.isTypeCompletion(), header);
         assertSame(clone, clonedSite.getParent());
@@ -656,7 +656,7 @@ public class ParserRecoveryTest {
                 ErrorListener.collecting(error -> reports.add(error.getCode())));
         assertEquals(List.of(Parser.INCOMPLETE_EXPRESSION), reports, header);
         var declaration = nodes(parsed.tree(), IncompleteTypeCompositionStatement.class).findFirst().orElseThrow();
-        var clone = declaration.clone();
+        var clone = declaration.copyTree();
         var site = nodes(declaration, IncompleteStatement.class).findFirst().orElseThrow();
         var clonedSite = nodes(clone, IncompleteStatement.class).findFirst().orElseThrow();
         assertNotSame(site, clonedSite);
