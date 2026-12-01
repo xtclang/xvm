@@ -64,7 +64,6 @@ import org.xvm.asm.op.Return_0;
 
 import org.xvm.compiler.Compiler;
 import org.xvm.compiler.Compiler.Stage;
-import org.xvm.compiler.InvocationBinding;
 import org.xvm.compiler.Source;
 import org.xvm.compiler.Token;
 import org.xvm.compiler.Token.Id;
@@ -77,6 +76,7 @@ import org.xvm.compiler.ast.CompositionNode.Incorporates;
 import org.xvm.compiler.ast.CompositionNode.Import;
 import org.xvm.compiler.ast.Context.Branch;
 import org.xvm.compiler.ast.StatementBlock.RootContext;
+import org.xvm.compiler.ast.bindings.BindingCollectors;
 
 import org.xvm.util.Handy;
 import org.xvm.util.ListMap;
@@ -249,11 +249,6 @@ public class TypeCompositionStatement
         return name;
     }
 
-    /** @return the written documentation text, or null when no documentation comment is present */
-    public String getDocumentation() {
-        return extractDocumentation(doc);
-    }
-
     public String getName() {
         if (category.getId() == Token.Id.MODULE) {
             StringBuilder sb = new StringBuilder();
@@ -268,6 +263,13 @@ public class TypeCompositionStatement
     }
 
     /**
+     * @return the written documentation text, or null when no documentation comment is present
+     */
+    public String getDocumentation() {
+        return extractDocumentation(doc);
+    }
+
+    /**
      * Determine the zone within which the type is declared. The rules for declaration change
      * depending on what the zone is; for example, the meaning of the "static" keyword differs
      * between each of the top level, inner class, and in-method zones.
@@ -276,39 +278,33 @@ public class TypeCompositionStatement
      */
     public Zone getDeclarationZone() {
         Component structThis = getComponent();
-        switch (structThis.getFormat()) {
-        case MODULE:
-        case PACKAGE:
+        return switch (structThis.getFormat()) {
             // modules and components are always top level
-            return Zone.TopLevel;
-
-        case CLASS, INTERFACE, SERVICE, CONST, ENUM, ANNOTATION, MIXIN:
-            Component structParent = structThis.getParent();
-            return switch (structParent.getFormat()) {
-                case MODULE,
-                     PACKAGE     -> Zone.TopLevel;
-                case CLASS,
-                     INTERFACE,
-                     SERVICE,
-                     CONST,
-                     ENUM,
-                     ENUMVALUE,
-                     ANNOTATION,
-                     MIXIN       -> Zone.InClass;
-                case METHOD      -> Zone.InMethod;
-                case PROPERTY    -> Zone.InProperty;
-
-                default          -> throw new IllegalStateException("this=" + structThis.getFormat()
-                                    + ", parent=" + structParent.getFormat());
-            };
-
-        case ENUMVALUE:
-            // enum values are ALWAYS nested inside an enumeration class
-            return Zone.InClass;
-
-        default:
-            throw new IllegalStateException("this=" + structThis.getFormat());
-        }
+            case MODULE, PACKAGE -> Zone.TopLevel;
+            case CLASS, INTERFACE, SERVICE, CONST, ENUM, ANNOTATION, MIXIN -> {
+                Component structParent = structThis.getParent();
+                yield switch (structParent.getFormat()) {
+                    case MODULE,
+                         PACKAGE -> Zone.TopLevel;
+                    case CLASS,
+                         INTERFACE,
+                         SERVICE,
+                         CONST,
+                         ENUM,
+                         ENUMVALUE,
+                         ANNOTATION,
+                         MIXIN -> Zone.InClass;
+                    case METHOD -> Zone.InMethod;
+                    case PROPERTY -> Zone.InProperty;
+                    default -> throw new IllegalStateException("this=" + structThis.getFormat() +
+                            ", parent=" + structParent.getFormat());
+                };
+            }
+            case ENUMVALUE ->
+                // enum values are ALWAYS nested inside an enumeration class
+                    Zone.InClass;
+            default -> throw new IllegalStateException("this=" + structThis.getFormat());
+        };
     }
 
     @Override
@@ -922,10 +918,10 @@ public class TypeCompositionStatement
             }
         }
 
-        int                  cImports      = 0;
-        boolean              fHasDefault   = false;
-        Format               format        = component.getFormat();
-        ComponentBifurcator  bifurcator    = new ComponentBifurcator(component);
+        int     cImports    = 0;
+        boolean fHasDefault = false;
+        Format  format      = component.getFormat();
+        ComponentBifurcator bifurcator = new ComponentBifurcator(component);
         ConditionalConstant  condPrev      = null;
         List<ClassStructure> componentList = new ArrayList<>();
 
@@ -944,8 +940,7 @@ public class TypeCompositionStatement
             Expression          exprCond = composition.getCondition();
             ConditionalConstant condCur  = exprCond == null ? null : exprCond.toConditionalConstant();
             if (!Handy.equals(condCur, condPrev)) {
-                componentList.clear();
-                bifurcator.collectMatchingComponents(condCur, (List<Component>) (List) componentList);
+                componentList = collectClassComponents(bifurcator, condCur);
                 condPrev = condCur;
             }
 
@@ -1301,8 +1296,7 @@ public class TypeCompositionStatement
         }
 
         // need to go through all components for the next bit
-        componentList.clear();
-        bifurcator.collectMatchingComponents(null, (List<Component>) (List) componentList);
+        componentList = collectClassComponents(bifurcator, null);
 
         // add default "implement" and/or "extend"
         if (!fAlreadyExtends && (typeDefaultImpl != null || typeDefaultSuper != null)) {
@@ -1439,7 +1433,7 @@ public class TypeCompositionStatement
         long lStart = name.getStartPosition();
         long lEnd   = name.getEndPosition();
         if (cParams > 0) {
-            lStart = listParams.get(0).getStartPosition();
+            lStart = listParams.getFirst().getStartPosition();
             lEnd   = listParams.get(cParams - 1).getEndPosition();
         }
         errs.error(Compiler.SIGNATURE_AMBIGUOUS, in(getSource(), lStart, lEnd), sb.toString());
@@ -1553,11 +1547,7 @@ public class TypeCompositionStatement
                 break;
 
             case Implements:
-                if (typeContrib.isExplicitClassIdentity(true)) {
-                    // TODO CP it needs to be an interface, but apparently we don't check that here
-                } else {
-                    // TODO CP this used to be an error, but we need to allow all pure types
-                }
+                // TODO verify interface compatibility while still allowing pure types
                 break;
             }
         }
@@ -1589,7 +1579,7 @@ public class TypeCompositionStatement
             for (CompositionNode composition : compositions) {
                 if (composition instanceof Import compImport) {
                     PackageStructure structPkg = (PackageStructure) component;
-                    ModuleStructure  structMod = structPkg == null ? null : structPkg.getImportedModule();
+                    ModuleStructure  structMod = structPkg.getImportedModule();
                     ModuleStructure  structAct = structMod == null ? null : structMod.getFingerprintOrigin();
                     if (structAct == null) {
                         // this is obviously an error -- we can't compile without the module
@@ -1718,7 +1708,7 @@ public class TypeCompositionStatement
                         // copy this constructor's arguments
                         List<Parameter> listParams = constructorParams;
                         if (listParams != null) {
-                            List<Expression> listArgs = new ArrayList(listParams.size());
+                            var listArgs = new ArrayList<Expression>(listParams.size());
                             for (Parameter listParam : listParams) {
                                 listArgs.add(new NameExpression(this, listParam.name, null));
                             }
@@ -1906,7 +1896,7 @@ public class TypeCompositionStatement
             }
         } else {
             if (fModuleImport) {
-                listParams.get(0).log(errs, Severity.ERROR, Compiler.IMPURE_MODULE_IMPORT);
+                listParams.getFirst().log(errs, Severity.ERROR, Compiler.IMPURE_MODULE_IMPORT);
             }
 
             // resolve the type of each constructor parameter
@@ -2282,6 +2272,14 @@ public class TypeCompositionStatement
         return true;
     }
 
+    /** Bifurcating a class preserves its structure type; narrow the heterogeneous repository API here. */
+    private static List<ClassStructure> collectClassComponents(ComponentBifurcator bifurcator,
+                                                               ConditionalConstant condition) {
+        var components = new ArrayList<Component>();
+        bifurcator.collectMatchingComponents(condition, components);
+        return components.stream().map(ClassStructure.class::cast).toList();
+    }
+
     /**
      * If there are any undeclared formal parameters for the Annotation contributions of this class,
      * resolve the corresponding annotation types based on this class's formal type.
@@ -2291,12 +2289,7 @@ public class TypeCompositionStatement
      */
     private void resolveAnnotationTypes(ClassStructure component, ErrorListener errs) {
         for (Contribution contrib : component.getContributionsAsList()) {
-            switch (contrib.getComposition()) {
-            case Annotation:
-                break;
-
-            default:
-                // disregard any other contribution
+            if (contrib.getComposition() != Composition.Annotation) {
                 continue;
             }
 
@@ -2415,7 +2408,7 @@ public class TypeCompositionStatement
                 break ValidateShorthand;
             }
 
-            RootContext ctxConstruct = createConstructorContext(constructor, mgr.getInvocationBindings());
+            RootContext ctxConstruct = createConstructorContext(constructor, mgr.getBindingCollectors());
             Context     ctx          = ctxConstruct.validatingContext();
 
             if (!constructor.isSynthetic()) {
@@ -2604,13 +2597,12 @@ public class TypeCompositionStatement
     /**
      * A simple helper to create a new context for shorthand constructor processing.
      */
-    private RootContext createConstructorContext(MethodStructure constructor,
-                                                 InvocationBinding.Collector bindings) {
+    private RootContext createConstructorContext(MethodStructure constructor, BindingCollectors collectors) {
         StatementBlock blockBody = body;
         if (body == null) {
             blockBody = adopt(new StatementBlock(Collections.emptyList()));
         }
-        return new RootContext(blockBody, constructor, bindings);
+        return new RootContext(blockBody, constructor, collectors);
     }
 
     /**
@@ -2780,14 +2772,14 @@ public class TypeCompositionStatement
             // compute default values at run-time (see TypeConstant#mergeMixinTypeInfo)
             constructor.setShorthandInitialization(idSuper, aconstSuper);
         }
-        return listSuperArgs == null ? Collections.EMPTY_LIST : listSuperArgs;
+        return listSuperArgs == null ? List.of() : listSuperArgs;
     }
 
     private void disallowTypeParams(ErrorListener errs) {
         // type parameters are not permitted
         List<Parameter> listParams = typeParams;
         if (listParams != null && !listParams.isEmpty()) {
-            listParams.get(0).log(errs, Severity.ERROR, Compiler.TYPE_PARAMS_UNEXPECTED);
+            listParams.getFirst().log(errs, Severity.ERROR, Compiler.TYPE_PARAMS_UNEXPECTED);
         }
     }
 
@@ -2825,7 +2817,7 @@ public class TypeCompositionStatement
         ConstantPool   pool      = pool();
         ClassStructure component = (ClassStructure) getComponent();
         Code           code      = constructor.ensureCode();
-        Context        ctxEmit   = ctxConstruct.emittingContext(code);
+        Context        ctxEmit   = ctxConstruct.emittingContext();
 
         if (args == null) {
             // parameters that don't exist on the super and mixins must be properties on "this"

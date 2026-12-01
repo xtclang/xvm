@@ -9,9 +9,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
-import java.util.stream.Collectors;
 
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
+
+import org.jetbrains.annotations.NotNull;
 
 import org.xvm.asm.ErrorList;
 import org.xvm.asm.ErrorListener;
@@ -28,7 +30,6 @@ import org.xvm.compiler.ast.StatementBlock;
 import org.xvm.compiler.ast.TypeCompositionStatement;
 
 import org.xvm.util.ListMap;
-import org.xvm.util.Severity;
 
 import static org.xvm.asm.Constants.ECSTASY_MODULE;
 import static org.xvm.asm.Constants.TURTLE_MODULE;
@@ -48,6 +49,7 @@ import static org.xvm.util.Handy.removeExtension;
 import static org.xvm.util.Handy.resolveFile;
 
 import static org.xvm.asm.ErrorListener.NOWHERE;
+import static org.xvm.asm.ErrorListener.in;
 
 import static org.xvm.asm.ErrorListener.Silence.DISCARD;
 import static org.xvm.asm.ErrorListener.silent;
@@ -614,7 +616,7 @@ public class ModuleInfo {
                     binaryVersion = struct.getModule().getVersion();
                     binaryContent = Content.Module;
                     return true;
-                } catch (Exception ignore) {}
+                } catch (Exception _) {}
             } else {
                 binaryStatus = Status.NotExists;
             }
@@ -749,8 +751,24 @@ public class ModuleInfo {
      * @return the root {@link Node} of the tree, or null if the ModuleInfo does not know the source
      *         location, or if serious errors occur loading the source tree
      */
-    public Node getSourceTree(ErrorListener errs) {
+    public Node getSourceTree(@NotNull ErrorListener errs) {
+        return getSourceTree(errs, STANDARD_PARSER);
+    }
+
+    /**
+     * Assemble the source tree using an attempt-owned source parser. This supports explicit
+     * partial analysis while retaining the same source snapshot, resources and package assembly.
+     * The parser must report other syntax errors to its supplied listener; incomplete syntax
+     * must never be passed to ordinary compilation. Use a fresh ModuleInfo for each attempt.
+     *
+     * @param errs   the diagnostic listener and abort policy for this operation
+     * @param parse  the parser applied to each discovered source, with its diagnostic listener
+     *
+     * @return the assembled source root, or null if loading or parsing prevented assembly
+     */
+    public Node getSourceTree(@NotNull ErrorListener errs, SourceParser parse) {
         Objects.requireNonNull(errs, "errs");
+        Objects.requireNonNull(parse, "parse");
         if (errs.isAbortDesired()) {
             return null;
         }
@@ -778,7 +796,7 @@ public class ModuleInfo {
             return null;
         }
 
-        sourceNode.parse(errs);
+        sourceNode.parse(errs, parse);
         sourceNode.logErrors(errs);
         if (errs.hasSeriousErrors() || errs.isAbortDesired()) {
             return null;
@@ -800,7 +818,7 @@ public class ModuleInfo {
     }
 
     /**
-     * Read the source trees retained by the last loading attempt, including available syntax
+     * Read the source trees retained by the last loading attempt, including recovered syntax
      * when {@link #getSourceTree(ErrorListener)} could not assemble the module. This does not load,
      * parse, register names or link trees. Synthetic package sources are excluded.
      *
@@ -928,6 +946,16 @@ public class ModuleInfo {
         }
 
         /**
+         * Parse with an attempt-owned strategy; existing custom nodes retain their own parser.
+         *
+         * @param errs   the diagnostic listener and abort policy for this operation
+         * @param parse  the parser applied to each discovered source, with its diagnostic listener
+         */
+        public void parse(ErrorListener errs, SourceParser parse) {
+            parse(errs);
+        }
+
+        /**
          * Collect the various top-level type names within the module.
          */
         public abstract void registerNames();
@@ -1021,10 +1049,44 @@ public class ModuleInfo {
     }
 
     /**
+     * A source directory or file node. Its parsing goes through a caller-selected parser; the
+     * shorter entry points use the standard parser, and the no-argument form discards the
+     * diagnostics it would report.
+     */
+    public abstract class SourceNode
+            extends Node {
+        /**
+         * Construct a SourceNode.
+         *
+         * @param parent  the parent node
+         * @param file    the file that this node will represent
+         */
+        protected SourceNode(DirNode parent, File file) {
+            super(parent, file);
+        }
+
+        /**
+         * Parse this node and all nodes it contains.
+         */
+        @Override
+        public void parse() {
+            parse(silent(DISCARD));
+        }
+
+        @Override
+        public void parse(ErrorListener errs) {
+            parse(errs, STANDARD_PARSER);
+        }
+
+        @Override
+        public abstract void parse(ErrorListener errs, SourceParser parse);
+    }
+
+    /**
      * A DirNode represents a source directory, which corresponds to a module or package.
      */
     public class DirNode
-            extends Node {
+            extends SourceNode {
         /**
          * Construct the root DirNode.
          *
@@ -1132,16 +1194,8 @@ public class ModuleInfo {
             return dot >= 0 ? name.substring(0, dot) : name;
         }
 
-        /**
-         * Parse this node and all nodes it contains.
-         */
         @Override
-        public void parse() {
-            parse(silent(DISCARD));
-        }
-
-        @Override
-        public void parse(ErrorListener errs) {
+        public void parse(ErrorListener errs, SourceParser parse) {
             if (errs.isAbortDesired()) {
                 return;
             }
@@ -1150,14 +1204,14 @@ public class ModuleInfo {
                 assert m_parent != null;
                 m_nodeSrc = new FileNode(this, "package " + file().getName() + "{}");
             }
-            m_nodeSrc.parse(errs);
+            m_nodeSrc.parse(errs, parse);
 
             for (FileNode cmpFile : m_mapClzNodes.values()) {
-                cmpFile.parse(errs);
+                cmpFile.parse(errs, parse);
             }
 
             for (DirNode child : m_listPkgNodes) {
-                child.parse(errs);
+                child.parse(errs, parse);
             }
         }
 
@@ -1333,7 +1387,7 @@ public class ModuleInfo {
      * A FileNode represents an individual ".x" source file.
      */
     public class FileNode
-            extends Node {
+            extends SourceNode {
         /**
          * Construct a FileNode.
          *
@@ -1507,22 +1561,16 @@ public class ModuleInfo {
         }
 
         @Override
-        public void parse() {
-            parse(silent(DISCARD));
-        }
-
-        @Override
-        public void parse(ErrorListener errs) {
+        public void parse(ErrorListener errs, SourceParser parse) {
             if (errs.isAbortDesired()) {
                 return;
             }
             Source source = source();
             try {
-                m_stmtAST = new Parser(source, ErrorListener.cancellable(this, errs::isAbortDesired)).parseSource();
+                m_stmtAST = parse.parse(source, ErrorListener.cancellable(this, errs::isAbortDesired));
             } catch (CompilerException e) {
                 if (!hasSeriousErrors() && !errs.isAbortDesired()) {
-                    log(Severity.FATAL, Parser.FATAL_ERROR, null, source,
-                            source.getPosition(), source.getPosition());
+                    fatal(Parser.FATAL_ERROR, in(source, source.getPosition(), source.getPosition()));
                 }
             }
         }
@@ -1604,11 +1652,11 @@ public class ModuleInfo {
                     Source source = new Source(file);
                     Parser parser = new Parser(source, silent(DISCARD));
                     return parser.parseModuleNameIgnoreEverythingElse();
-                } catch (CompilerException | IOException ignore) {}
+                } catch (CompilerException | IOException _) {}
             } else if (isExplicitCompiledFile(name)) {
                 try {
                     return new FileStructure(file).getModuleId().getName();
-                } catch (IOException ignore) {}
+                } catch (IOException _) {}
             }
         }
 
@@ -1853,6 +1901,12 @@ public class ModuleInfo {
 
     private enum Status  {Unknown, NotExists, Exists}
     private enum Content {Unknown, Invalid, Module}
+
+    /**
+     * The parser used when a caller does not supply its own.
+     */
+    private static final SourceParser STANDARD_PARSER =
+            (source, listener) -> new Parser(source, listener).parseSource();
 
     private final File    fileSpec;       // original file spec that was used to create this info
     private final boolean deduce;         // use knowledge of common file layouts to find locations

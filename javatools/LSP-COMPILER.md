@@ -592,6 +592,27 @@ separate policies, and the adapter still checks input revisions before publishin
 
 ## Preserving semantic facts from successful validation
 
+### Keep binding facts and their writers together
+
+`org.xvm.compiler.ast.bindings` groups `InvocationBinding`, `InitializerBinding`, `CursorBinding`,
+`LambdaBindings` and `AnonymousClassBindings` alongside the `ast.partial` analysis package. These
+classes describe established source associations or inspected cursor candidates; the ordinary AST
+still owns validation and register allocation. The LSP consumes the resulting facts through the
+embedding results and source-node accessors.
+
+Lambda and anonymous-class bindings expose read-only accessors that return immutable collection
+snapshots. Their nested `Collector` classes provide the compiler-facing recording operations and
+retain the method/construction identity used to reject facts requested through a copied node.
+Each writer stays with its existing validation context or construction. It does not introduce a
+global cache, a second capture pass or a new lifecycle for the AST.
+
+The [BindingAst](src/main/java/org/xvm/compiler/ast/BindingAst.java) bridge has one operation:
+associate an existing lambda parameter register with its written declaration and return the name
+token. That operation needs the AST's protected parameter lists and package-private binding setter.
+Keeping it in `ast` preserves their visibility. The other binding classes use public source
+accessors and require no additional AST bridge. The collector and bridge APIs are public for Java
+cross-package access, but are internal compiler operations; embedding hosts read published facts.
+
 ### Names, declarations and source identity
 
 The source AST carries locations that assembled components alone cannot provide. Tooling accessors
@@ -617,7 +638,7 @@ They do not define colors in the compiler or introduce a public graphics/color l
 
 ### Capture selected calls before rewrites obscure them
 
-[InvocationBinding.java](src/main/java/org/xvm/compiler/InvocationBinding.java) records a selected
+[InvocationBinding.java](src/main/java/org/xvm/compiler/ast/bindings/InvocationBinding.java) records a selected
 method identity, its instantiated signature and the association between written argument spans
 and visible parameter indices. Named-argument labels retain their written ranges. Synthetic
 default arguments are not presented as arguments the user wrote. If a rewrite prevents a reliable
@@ -648,7 +669,7 @@ spelling as references to one declaration.
 ### Keep references that constant folding would discard
 
 Successful constant-initializer compilation can discard the temporary method used to validate an
-initializer. [InitializerBinding.java](src/main/java/org/xvm/compiler/InitializerBinding.java)
+initializer. [InitializerBinding.java](src/main/java/org/xvm/compiler/ast/bindings/InitializerBinding.java)
 captures source references, expression types and selected calls before that method disappears,
 and anchors them to the surviving source property.
 
@@ -659,9 +680,9 @@ registers or mutable tokens. The adapter then copies the needed identities into 
 
 ### Relate generated implementation details to written source
 
-[LambdaBindings.java](src/main/java/org/xvm/compiler/ast/LambdaBindings.java) distinguishes written
+[LambdaBindings.java](src/main/java/org/xvm/compiler/ast/bindings/LambdaBindings.java) distinguishes written
 lambda parameters from synthetic capture parameters and maps capture registers back to their
-source registers. [AnonymousClassBindings.java](src/main/java/org/xvm/compiler/ast/AnonymousClassBindings.java)
+source registers. [AnonymousClassBindings.java](src/main/java/org/xvm/compiler/ast/bindings/AnonymousClassBindings.java)
 provides the corresponding origin information for anonymous-class captures. A captured local
 must still rename as the same source variable even when generated methods or properties access it.
 
@@ -778,7 +799,7 @@ placeholder types left by failed validation are not semantic proof.
 
 ### Export scope and candidate facts while the context exists
 
-[CursorBinding.java](src/main/java/org/xvm/compiler/CursorBinding.java) captures narrowed local
+[CursorBinding.java](src/main/java/org/xvm/compiler/ast/bindings/CursorBinding.java) captures narrowed local
 types and readability, the enclosing receiver, visible type names, method/function candidates,
 written argument mappings and compiler-fitted insertion proposals. Written formals can hide outer
 names without being assigned fictitious completed declaration identities.
@@ -880,12 +901,6 @@ editor feature or a new claim of compiler thread safety.
 an unreadable candidate is unavailable, and another candidate or repository may still satisfy
 the request. A damaged unrelated file does not prove why a requested module is absent.
 
-The corrections keep unchanged failed reads in the existing metadata-based cache policy. A
-changed file becomes eligible for retry; after a prior payload failure, a valid header alone is
-not enough to establish a successful replacement. Directory cache rebuilding also avoids marking
-an interrupted rebuild as current. [LinkedRepository](src/main/java/org/xvm/asm/LinkedRepository.java)
-handles a repository with no available version tree instead of dereferencing null.
-
 **This does not add a repository error callback or progress API.** For explicit dependency inputs,
 the LSP validates owned bytes through `FileStructure` before accepting them into
 [XdkDependency](../lang/lsp-server/src/main/kotlin/org/xvm/lsp/adapter/xdk/XdkDependency.kt). It can then
@@ -954,6 +969,10 @@ should not be mistaken for an LSP wire-format requirement.
 
 ### Java result records and nullable progress
 
+The five source-binding classes now live in `org.xvm.compiler.ast.bindings`. Java/Kotlin consumers
+must update imports and recompile; moving a public class changes its binary name. This is part of
+the planned embedding API migration, not a change to emitted Ecstasy code or the `.xtc` format.
+
 Retained convenience constructors do not preserve a record's old deconstruction shape.
 `CursorBinding` has fourteen components; Java clients using record patterns must adapt to the
 current shape even where an older constructor descriptor remains available. Prefer accessors
@@ -977,13 +996,12 @@ through its transport and editor integration.
 
 | Contract | Representative tests |
 | --- | --- |
-| Callback delivery, budgets, branches, suppression and cancellation. | [ErrorListenerHostRegressionTest](src/test/java/org/xvm/asm/ErrorListenerHostRegressionTest.java), [ErrorListenerBranchTest](src/test/java/org/xvm/asm/ErrorListenerBranchTest.java), [ErrorListenerSilenceTest](src/test/java/org/xvm/asm/ErrorListenerSilenceTest.java), [ErrorListenerCancellationTest](src/test/java/org/xvm/asm/ErrorListenerCancellationTest.java), [CompilerCancellationTest](src/test/java/org/xvm/compiler/CompilerCancellationTest.java). |
+| Callback delivery, budgets, branches, suppression and cancellation. | [ErrorListenerHostRegressionTest](src/test/java/org/xvm/asm/ErrorListenerHostRegressionTest.java), [ErrorListenerBranchTest](src/test/java/org/xvm/asm/ErrorListenerBranchTest.java), [ErrorListenerSilenceTest](src/test/java/org/xvm/asm/ErrorListenerSilenceTest.java), [ErrorListenerCancelTest](src/test/java/org/xvm/asm/ErrorListenerCancelTest.java), [CompilerCancellationTest](src/test/java/org/xvm/compiler/CompilerCancellationTest.java). |
 | Reporting restoration and parser speculation. | [ReportingTest](src/test/java/org/xvm/asm/ReportingTest.java), [ParserAttemptTest](src/test/java/org/xvm/compiler/ParserAttemptTest.java), [NameResolverReportingTest](src/test/java/org/xvm/compiler/ast/NameResolverReportingTest.java), [ValidationScopeTest](src/test/java/org/xvm/compiler/ast/ValidationScopeTest.java). |
-| Tree copying, traversal and source provenance. | [AstTreeCopyTest](src/test/java/org/xvm/compiler/ast/AstTreeCopyTest.java), [OrdinaryAstTreeCopyTest](src/test/java/org/xvm/compiler/ast/OrdinaryAstTreeCopyTest.java), [AstChildTraversalTest](src/test/java/org/xvm/compiler/ast/AstChildTraversalTest.java), [DeclarationProvenanceTest](src/test/java/org/xvm/compiler/ast/DeclarationProvenanceTest.java), [RegisteredChildFieldsTest](src/test/java/org/xvm/compiler/ast/partial/RegisteredChildFieldsTest.java). |
+| Tree copying, traversal and source provenance. | [AstTreeCopyTest](src/test/java/org/xvm/compiler/ast/AstTreeCopyTest.java), [AstChildTraversalTest](src/test/java/org/xvm/compiler/ast/AstChildTraversalTest.java), [DeclarationProvenanceTest](src/test/java/org/xvm/compiler/ast/DeclarationProvenanceTest.java), [RegisteredChildFieldsTest](src/test/java/org/xvm/compiler/ast/partial/RegisteredChildFieldsTest.java). |
 | Snapshot inputs, outcomes and cached diagnostics through the embedding boundary. | [EmbeddingSourceSnapshotTest](../lang/lsp-server/src/test/kotlin/org/xvm/lsp/adapter/EmbeddingSourceSnapshotTest.kt), [EmbeddingDiagnosticsTest](../lang/lsp-server/src/test/kotlin/org/xvm/lsp/adapter/EmbeddingDiagnosticsTest.kt), [TypeInfoDiagnosticsTest](../lang/lsp-server/src/test/kotlin/org/xvm/lsp/adapter/TypeInfoDiagnosticsTest.kt), [TypeInfoFinalCompositionTest](../lang/lsp-server/src/test/kotlin/org/xvm/lsp/adapter/TypeInfoFinalCompositionTest.kt). |
 | Selected calls, functions, constructors and folded initializers. | [CompilerBindingFactsTest](../lang/lsp-server/src/test/kotlin/org/xvm/lsp/adapter/CompilerBindingFactsTest.kt), [BindingIdentitySnapshotTest](src/test/java/org/xvm/api/BindingIdentitySnapshotTest.java). |
 | Declaration analysis, cursor candidates and recovery. | [CompilerDeclarationAnalysisTest](../lang/lsp-server/src/test/kotlin/org/xvm/lsp/adapter/CompilerDeclarationAnalysisTest.kt), [CompilerPartialFactsTest](../lang/lsp-server/src/test/kotlin/org/xvm/lsp/adapter/CompilerPartialFactsTest.kt), [ParserRecoveryTest](src/test/java/org/xvm/compiler/ParserRecoveryTest.java), [XdkPartialAnalysisTest](../lang/lsp-server/src/test/kotlin/org/xvm/lsp/adapter/XdkPartialAnalysisTest.kt), [XdkDeclarationHeaderTest](../lang/lsp-server/src/test/kotlin/org/xvm/lsp/adapter/XdkDeclarationHeaderTest.kt). |
-| Tolerant lookup, failed-read caching and repaired inputs. | [DirRepositoryFailureTest](src/test/java/org/xvm/asm/DirRepositoryFailureTest.java), [FileRepositoryFailureTest](src/test/java/org/xvm/asm/FileRepositoryFailureTest.java). |
 | Packaged compiler server and editor behavior. | [XdkStdioTest](../lang/lsp-server/src/test/kotlin/org/xvm/lsp/server/XdkStdioTest.kt) and the [manual/automated editor playbook](../lang/doc/manual-test-plan.md). |
 
 ### Historical listener regression evidence
@@ -1073,8 +1091,9 @@ that every suite has just been rerun. Current CI results and their artifacts pro
 ## Appendix: file-by-file compiler changes
 
 This inventory records the `javatools` portion of the full implementation review when this guide
-was added: **147 files (97 modified and 50 added)**, including this document. It
-describes what changed in each file and why, rather than restating everything that file does.
+was added and updated for binding-package organization: **148 files (97 modified and 51 added)**,
+including this document. It describes what changed in each file and why, rather than restating
+everything that file does.
 Supporting changes already in the review's base and changes outside `javatools` are discussed
 in the main guide but are not counted again here.
 
@@ -1102,12 +1121,9 @@ source or document in this checkout.
 | [Component.java](src/main/java/org/xvm/asm/Component.java) | Modified | Requires a destination for resolution collectors and reports cyclical contributions through the typed fatal/site API. |
 | [ComponentResolver.java](src/main/java/org/xvm/asm/ComponentResolver.java) | Modified | Removes the default discard listener from the resolution-collector interface. Implementations must choose where resolution diagnostics go. |
 | [ConstantPool.java](src/main/java/org/xvm/asm/ConstantPool.java) | Modified | Exposes implicit-import names without loading or resolving their components, allowing cursor scope queries to enumerate names using the language's own import table. |
-| [DirRepository.java](src/main/java/org/xvm/asm/DirRepository.java) | Modified | Preserves tolerant lookup while caching unchanged failed payload reads, retrying changed candidates and invalidating a directory scan before rebuilding its cache. Adds no reporting callback API. |
 | [ErrorList.java](src/main/java/org/xvm/asm/ErrorList.java) | Modified | Makes retained diagnostics, deduplication, shared default budgets, parent-aware branches and replay explicit. Branch delivery and abort policy remain distinct operations. |
 | [ErrorListener.java](src/main/java/org/xvm/asm/ErrorListener.java) | Modified | Defines diagnostic sites, severity helpers, collection/forwarding/cancellation wrappers, branches and named silence reasons. Separates reporting from abort queries and replaces the blackhole/null conventions. |
-| [FileRepository.java](src/main/java/org/xvm/asm/FileRepository.java) | Modified | Caches failed reads under the existing metadata policy, retries changed files and requires a full payload read after a prior failure. Lookup stays best-effort; write failures still propagate. |
 | [FileStructure.java](src/main/java/org/xvm/asm/FileStructure.java) | Modified | Removes storage and inheritance of an ambient error listener, so a reused module structure cannot carry one host's diagnostic destination into another operation. |
-| [LinkedRepository.java](src/main/java/org/xvm/asm/LinkedRepository.java) | Modified | Handles an underlying repository with no available version tree instead of dereferencing null during combined version lookup. |
 | [MethodStructure.java](src/main/java/org/xvm/asm/MethodStructure.java) | Modified | Uses a shared probe listener for speculative common-type inference and the explicit diagnostic-site API for unsupported dynamic type parameters. |
 | [Reporting.java](src/main/java/org/xvm/asm/Reporting.java) | Added | Adds a scoped diagnostic destination for callbacks that cannot take a listener parameter. Closing a scope restores the previous destination, including after nested calls or exceptions. |
 | [XvmStructure.java](src/main/java/org/xvm/asm/XvmStructure.java) | Modified | Makes structural reporting use the listener supplied by the caller; removes ambient lookup and the boolean return from the logging helper. |
@@ -1130,21 +1146,28 @@ source or document in this checkout.
 | File | Change | What changed and why |
 | --- | --- | --- |
 | [Compiler.java](src/main/java/org/xvm/compiler/Compiler.java) | Modified | Owns a final listener and optional invocation/cursor collectors and passes them through compiler stages. Registration recognizes host cancellation without inventing an error or retaining a listener on the file structure. |
-| [CursorBinding.java](src/main/java/org/xvm/compiler/CursorBinding.java) | Added | Defines immutable collections of scope, type, candidate-call and argument-proposal facts for an explicit cursor query. Its collector publishes inspected source sites without presenting candidates as selected executable calls. |
 | [EvalCompiler.java](src/main/java/org/xvm/compiler/EvalCompiler.java) | Modified | Creates its diagnostic buffer at construction so hosts can inspect errors before lambda compilation, with an explicit first-error policy. |
-| [InitializerBinding.java](src/main/java/org/xvm/compiler/InitializerBinding.java) | Added | Captures source references, types and call facts before successful constant folding discards an initializer's temporary method; excludes validation contexts and disposable AST identities from the published provenance. |
-| [InvocationBinding.java](src/main/java/org/xvm/compiler/InvocationBinding.java) | Added | Records selected methods, function types, constructors and source-to-parameter argument associations. Attempt-owned collectors discard stale/trial facts and publish maps keyed by source-node identity. |
 | [Lexer.java](src/main/java/org/xvm/compiler/Lexer.java) | Modified | Uses explicit sites/listeners and checks cancellation even while reading valid tokens. Unterminated string handling stops at EOF instead of repeatedly reporting when no error budget stops it. |
 | [Parser.java](src/main/java/org/xvm/compiler/Parser.java) | Modified | Replaces implicit lookahead listener swapping with scoped attempts; adds bounded syntax recovery and opt-in cursor/header parsing while preserving written positions and later declarations. Unrelated parse errors still block semantic compilation. |
 | [Token.java](src/main/java/org/xvm/compiler/Token.java) | Modified | Migrates token diagnostics to explicit source-span or no-location sites with trailing message arguments; the helper no longer returns an abort decision. |
+
+### Binding facts and collectors
+
+| File | Change | What changed and why |
+| --- | --- | --- |
+| [AnonymousClassBindings.java](src/main/java/org/xvm/compiler/ast/bindings/AnonymousClassBindings.java) | Added | Associates anonymous-class captures and generated properties with their enclosing source registers, so navigation and rename can follow the original declaration. |
+| [CursorBinding.java](src/main/java/org/xvm/compiler/ast/bindings/CursorBinding.java) | Added | Defines immutable collections of scope, type, candidate-call and argument-proposal facts for an explicit cursor query. Its collector publishes inspected source sites without presenting candidates as selected executable calls. |
+| [InitializerBinding.java](src/main/java/org/xvm/compiler/ast/bindings/InitializerBinding.java) | Added | Captures source references, types and call facts before successful constant folding discards an initializer's temporary method; excludes validation contexts and disposable AST identities from the published provenance. |
+| [InvocationBinding.java](src/main/java/org/xvm/compiler/ast/bindings/InvocationBinding.java) | Added | Records selected methods, function types, constructors and source-to-parameter argument associations. Attempt-owned collectors discard stale/trial facts and publish maps keyed by source-node identity. |
+| [LambdaBindings.java](src/main/java/org/xvm/compiler/ast/bindings/LambdaBindings.java) | Added | Maps written lambda parameters and generated capture parameters back to their source registers, distinguishing source declarations from synthetic compiler parameters. |
 
 ### AST ownership, contexts and semantic provenance
 
 | File | Change | What changed and why |
 | --- | --- | --- |
 | [AnonInnerClass.java](src/main/java/org/xvm/compiler/ast/AnonInnerClass.java) | Modified | Enforces the non-null listener contract at construction even when assertions are disabled; this particular edit does not add a new anonymous-class algorithm. |
-| [AnonymousClassBindings.java](src/main/java/org/xvm/compiler/ast/AnonymousClassBindings.java) | Added | Associates anonymous-class captures and generated properties with their enclosing source registers, so navigation and rename can follow the original declaration. |
 | [AstNode.java](src/main/java/org/xvm/compiler/ast/AstNode.java) | Modified | Adds repeatable child traversal and the documented copyTree contract, preserves the legacy clone entry point, supports inherited registered child fields and carries fact collectors into child staging. Reporting requires an explicit destination. |
+| [BindingAst.java](src/main/java/org/xvm/compiler/ast/BindingAst.java) | Added | Supplies the single cross-package operation that associates a lambda parameter with its existing register, keeping AST field/setter visibility unchanged while binding collection lives in ast.bindings. |
 | [CompositionNode.java](src/main/java/org/xvm/compiler/ast/CompositionNode.java) | Modified | Makes source lookup safe for unparented parsed compositions and implicit compositions with no type child, supporting inspection before normal tree adoption. |
 | [Context.java](src/main/java/org/xvm/compiler/ast/Context.java) | Modified | Propagates the attempt's call/cursor collectors through lexical contexts and makes diagnostic/probe ownership explicit during name and this resolution. |
 | [Expression.java](src/main/java/org/xvm/compiler/ast/Expression.java) | Modified | Adds the covariant copyTree result and uses it for exhaustive fit trials. Makes type-fitting probes explicitly silent instead of depending on whether a caller happened to pass null or a reporting listener. |
@@ -1152,7 +1175,6 @@ source or document in this checkout.
 | [ForStatement.java](src/main/java/org/xvm/compiler/ast/ForStatement.java) | Modified | Replaces separate nullable callback fields with ValidationScope and restores the previous scope after normal, early and exceptional validation exits. |
 | [ImportStatement.java](src/main/java/org/xvm/compiler/ast/ImportStatement.java) | Modified | Exposes the written alias, qualified-name tokens and already-resolved import identity without restarting name resolution, giving tooling exact import provenance. |
 | [InvocationExpression.java](src/main/java/org/xvm/compiler/ast/InvocationExpression.java) | Modified | Publishes validated method/function/super call facts and written argument mappings, exposes the invoked expression/selected method and uses explicit probes. Keeps failed argument fitting from being overwritten by successful return-type matching. |
-| [LambdaBindings.java](src/main/java/org/xvm/compiler/ast/LambdaBindings.java) | Added | Maps written lambda parameters and generated capture parameters back to their source registers, distinguishing source declarations from synthetic compiler parameters. |
 | [LambdaExpression.java](src/main/java/org/xvm/compiler/ast/LambdaExpression.java) | Modified | Exposes the arrow token and retained source bindings, carries collectors into generated-method validation and supplies a typed tree copy; diagnostic probes and sites use the explicit listener API. |
 | [MethodDeclarationStatement.java](src/main/java/org/xvm/compiler/ast/MethodDeclarationStatement.java) | Modified | Exposes declaration names and documentation, retains formal-parameter identities and carries collectors through annotation/default/body validation and generated method compilation. |
 | [NameExpression.java](src/main/java/org/xvm/compiler/ast/NameExpression.java) | Modified | Exposes the resolved constant or register and supplies a typed tree copy. Also preserves the callable type and hidden generic bindings of bound method references; speculative resolution selects an explicit probe. |
@@ -1242,36 +1264,32 @@ source or document in this checkout.
 | [api/BindingIdentitySnapshotTest.java](src/test/java/org/xvm/api/BindingIdentitySnapshotTest.java) | Added | Checks identity-based method/function/constructor maps at publication boundaries, detached immutable cursor maps and rejection of null entries. |
 | [api/EmbeddingFootprintTest.java](src/test/java/org/xvm/api/EmbeddingFootprintTest.java) | Added | Checks that footprint inspection measures the supplied attempt and does not bootstrap the runtime. |
 | [api/ErrorListenerBoundaryTest.java](src/test/java/org/xvm/api/ErrorListenerBoundaryTest.java) | Added | Checks rejection of missing listeners before compilation/file access and verifies that collectors, stage managers and AST reporting retain an explicitly chosen destination. |
-| [asm/DirRepositoryFailureTest.java](src/test/java/org/xvm/asm/DirRepositoryFailureTest.java) | Added | Exercises corrupt/incompatible candidates, fallback to usable modules, shared failed-read caching, changed-file repair and candidate removal. |
 | [asm/ErrorListenerAbortTest.java](src/test/java/org/xvm/asm/ErrorListenerAbortTest.java) | Added | Checks the shared default budget, unlimited mode, fatal abort policy and the fallback listener's reporting behavior. |
 | [asm/ErrorListenerBranchTest.java](src/test/java/org/xvm/asm/ErrorListenerBranchTest.java) | Added | Checks host and ErrorList branches, full merge delivery, harmless merge on an unbranched listener and the distinction between a bare callback and a stateful collector. |
-| [asm/ErrorListenerCancellationTest.java](src/test/java/org/xvm/asm/ErrorListenerCancellationTest.java) | Added | Checks cancellation through pre-existing branches and merges without replacing the wrapped budget or affecting a separate attempt. |
+| [asm/ErrorListenerCancelTest.java](src/test/java/org/xvm/asm/ErrorListenerCancelTest.java) | Added | Checks cancellation through pre-existing branches and merges without replacing the wrapped budget or affecting a separate attempt. |
 | [asm/ErrorListenerHostRegressionTest.java](src/test/java/org/xvm/asm/ErrorListenerHostRegressionTest.java) | Added | Exercises real lexer failures through a host branch, proving that two errors survive and that a later parent abort reaches an already-created branch. |
 | [asm/ErrorListenerMigrationTest.java](src/test/java/org/xvm/asm/ErrorListenerMigrationTest.java) | Added | Checks duplicate delivery versus buffering, parent budget/abort propagation, retained branch source sites and parser/lexer stopping after the configured budget is spent. |
 | [asm/ErrorListenerSilenceTest.java](src/test/java/org/xvm/asm/ErrorListenerSilenceTest.java) | Added | Checks silence reasons, standalone versus parent-derived silence, idempotent suppression and observation of later parent abort requests. |
 | [asm/ErrorListenerSiteTest.java](src/test/java/org/xvm/asm/ErrorListenerSiteTest.java) | Added | Checks trailing varargs, severity helpers, exhaustive diagnostic sites, tee delivery/abort behavior and replay of retained diagnostics. |
-| [asm/FileRepositoryFailureTest.java](src/test/java/org/xvm/asm/FileRepositoryFailureTest.java) | Added | Exercises invalid headers, truncated payloads, unchanged failed-read caching, repair/removal and propagation of write failures. |
 | [asm/FileStructureErrorListenerTest.java](src/test/java/org/xvm/asm/FileStructureErrorListenerTest.java) | Modified | Replaces ambient-listener expectations with explicit delivery and verifies that reusing a structure does not reuse the previous request's listener. |
 | [asm/ReportingTest.java](src/test/java/org/xvm/asm/ReportingTest.java) | Added | Checks nested destination restoration after exceptions, restoration of an inactive state and rejection of a null active destination. |
-| [asm/RepositoryFailureTestSupport.java](src/test/java/org/xvm/asm/RepositoryFailureTestSupport.java) | Added | Captures and restores process-wide console output under isolated test execution, allowing repository tests to inspect existing reports without adding a production reporting API. |
 
 ### Parser, AST and partial-analysis tests
 
 | File | Change | What changed and why |
 | --- | --- | --- |
 | [compiler/CompilerCancellationTest.java](src/test/java/org/xvm/compiler/CompilerCancellationTest.java) | Added | Checks that cancelled structure registration stops without throwing or fabricating a source error. |
-| [compiler/CursorBindingTest.java](src/test/java/org/xvm/compiler/CursorBindingTest.java) | Added | Checks grouped cursor-fact construction, immutable snapshots and independent updates that preserve unrelated call, argument and enclosing-instance facts. |
+| [compiler/ast/bindings/CursorBindingTest.java](src/test/java/org/xvm/compiler/ast/bindings/CursorBindingTest.java) | Added | Checks grouped cursor-fact construction, immutable snapshots and independent updates that preserve unrelated call, argument and enclosing-instance facts. |
 | [compiler/EvalCompilerTest.java](src/test/java/org/xvm/compiler/EvalCompilerTest.java) | Added | Checks that diagnostics can be queried before compilation starts. |
 | [compiler/ParserAttemptTest.java](src/test/java/org/xvm/compiler/ParserAttemptTest.java) | Added | Checks kept/discarded and nested attempts, token rewind, recovery restoration, lexer reports, callback exceptions, caller abort and module-name scanning. |
 | [compiler/ParserDeclarationNameTest.java](src/test/java/org/xvm/compiler/ParserDeclarationNameTest.java) | Added | Checks unfinished declaration-name slots, retained written types/initializers, independent children and following declarations; rejects slots outside supported contexts and honors stopping policies. |
 | [compiler/ParserRecoveryTest.java](src/test/java/org/xvm/compiler/ParserRecoveryTest.java) | Added | Exercises ordinary recovery and explicit cursor parsing across expressions, calls, delimiters, declaration/type headers and EOF. Checks positions, following declarations, ownership, speculation and cancellation/budgets. |
 | [compiler/ParserTest.java](src/test/java/org/xvm/compiler/ParserTest.java) | Modified | Migrates the existing discarded-lookahead regression to Parser.Attempt and updates the explanation of speculative diagnostic suppression. |
 | [compiler/ast/AstChildTraversalTest.java](src/test/java/org/xvm/compiler/ast/AstChildTraversalTest.java) | Added | Checks repeated/interleaved traversal, live views versus snapshots, exhaustion and preservation of the legacy mutable replacement/removal cursor. |
-| [compiler/ast/AstTreeCopyTest.java](src/test/java/org/xvm/compiler/ast/AstTreeCopyTest.java) | Added | Checks recovery-node metadata, independent owned children, retained cursor tokens and immutable header lists when partial syntax is copied inside ordinary trees. |
+| [compiler/ast/AstTreeCopyTest.java](src/test/java/org/xvm/compiler/ast/AstTreeCopyTest.java) | Added | Checks recovery-node metadata, independent owned children, retained cursor tokens and immutable header lists when partial syntax is copied inside ordinary trees; it also checks typed and legacy copies of ordinary nodes for metadata preservation and independent child ownership. |
 | [compiler/ast/CompositionSourceTest.java](src/test/java/org/xvm/compiler/ast/CompositionSourceTest.java) | Added | Checks source lookup for a default composition before adoption, when no parent or explicit type supplies a source. |
 | [compiler/ast/DeclarationProvenanceTest.java](src/test/java/org/xvm/compiler/ast/DeclarationProvenanceTest.java) | Added | Checks qualified-name prefixes across deferred/failed resolution and retries, resolver ownership after copying and independent rebinding of copied parameters. |
 | [compiler/ast/NameResolverReportingTest.java](src/test/java/org/xvm/compiler/ast/NameResolverReportingTest.java) | Added | Checks that direct resolution and callbacks use the same caller, release the listener afterward and restore outer reporting through nested, deferred and exceptional calls. |
-| [compiler/ast/OrdinaryAstTreeCopyTest.java](src/test/java/org/xvm/compiler/ast/OrdinaryAstTreeCopyTest.java) | Added | Checks typed and legacy copies of ordinary nodes for metadata preservation and independent child ownership. |
 | [compiler/ast/ValidationScopeTest.java](src/test/java/org/xvm/compiler/ast/ValidationScopeTest.java) | Added | Exercises callback behavior after nested failures, finally-scope restoration and early loop exits; also checks that active scopes cannot contain missing state. |
 | [compiler/ast/partial/PartialSyntaxTest.java](src/test/java/org/xvm/compiler/ast/partial/PartialSyntaxTest.java) | Added | Checks deferred anonymous syntax, exact cursor containment, argument ownership across labels/groups/nested calls, copying and disposable substitutions without changing written syntax. |
 | [compiler/ast/partial/RegisteredChildFieldsTest.java](src/test/java/org/xvm/compiler/ast/partial/RegisteredChildFieldsTest.java) | Added | Checks inherited and declared child fields in traversal, dumping, copying, replacement and removal, including independent mutable child lists. |

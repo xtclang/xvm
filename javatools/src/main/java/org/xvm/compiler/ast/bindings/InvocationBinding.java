@@ -1,4 +1,4 @@
-package org.xvm.compiler;
+package org.xvm.compiler.ast.bindings;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import org.xvm.asm.Component;
 import org.xvm.asm.constants.MethodConstant;
 import org.xvm.asm.constants.SignatureConstant;
 import org.xvm.asm.constants.TypeConstant;
@@ -130,24 +131,40 @@ public record InvocationBinding(MethodConstant method, SignatureConstant signatu
 
     /**
      * Compiler-worker scratch space owned by one compilation attempt, never by an AST node.
-     * Validation may replace or invalidate entries. Publication retains only successfully
-     * validated invocations still present in the final tree, excluding speculative clones and
-     * discarded rewrites. Finishing clears scratch entries, including discarded clones, even if
-     * a compiler context survives with the returned tree. The result is detached from the collector.
+     * Validation may replace or invalidate entries. Publication retains only successfully validated
+     * invocations still present in the final tree, excluding speculative clones and discarded
+     * rewrites. Finishing clears scratch entries, including discarded clones, even if a compiler
+     * context survives with the returned tree. The result is detached from the collector.
      */
     public static final class Collector {
-        /** Create an enabled call-fact collector for one compilation attempt. */
+        /**
+         * Ordinary compiler clients need not collect tooling facts. This instance never writes.
+         */
+        public static final Collector NONE = new Collector(false);
+
+        private final boolean enabled;
+
+        private final Map<InvocationExpression, InvocationBinding> bindings = new IdentityHashMap<>();
+        private final Map<InvocationExpression, FunctionCall> functions = new IdentityHashMap<>();
+        private final Map<NewExpression, InvocationBinding> constructors = new IdentityHashMap<>();
+        private final Map<PropertyDeclarationStatement, InitializerBinding> initializers = new IdentityHashMap<>();
+
+        /**
+         * Create an enabled call-fact collector for one compilation attempt.
+         */
         public Collector() {
             this(true);
         }
 
         private Collector(boolean enabled) {
-            f_enabled = enabled;
+            this.enabled = enabled;
         }
 
-        /** @return whether this attempt requests call facts */
+        /**
+         * @return whether this attempt requests call facts
+         */
         public boolean isEnabled() {
-            return f_enabled;
+            return enabled;
         }
 
         /**
@@ -156,9 +173,9 @@ public record InvocationBinding(MethodConstant method, SignatureConstant signatu
          * @param invocation  the source invocation being validated
          */
         public void begin(InvocationExpression invocation) {
-            if (f_enabled) {
-                f_bindings.remove(invocation);
-                f_functions.remove(invocation);
+            if (enabled) {
+                bindings.remove(invocation);
+                functions.remove(invocation);
             }
         }
 
@@ -169,8 +186,8 @@ public record InvocationBinding(MethodConstant method, SignatureConstant signatu
          * @param binding     the successfully established facts for this source node
          */
         public void record(InvocationExpression invocation, InvocationBinding binding) {
-            if (f_enabled) {
-                f_bindings.put(invocation, binding);
+            if (enabled) {
+                bindings.put(invocation, binding);
             }
         }
 
@@ -181,8 +198,8 @@ public record InvocationBinding(MethodConstant method, SignatureConstant signatu
          * @param binding     the successfully established facts for this source node
          */
         public void record(InvocationExpression invocation, FunctionCall binding) {
-            if (f_enabled) {
-                f_functions.put(invocation, binding);
+            if (enabled) {
+                functions.put(invocation, binding);
             }
         }
 
@@ -192,8 +209,8 @@ public record InvocationBinding(MethodConstant method, SignatureConstant signatu
          * @param construction  the source construction being validated
          */
         public void begin(NewExpression construction) {
-            if (f_enabled) {
-                f_constructors.remove(construction);
+            if (enabled) {
+                constructors.remove(construction);
             }
         }
 
@@ -204,8 +221,8 @@ public record InvocationBinding(MethodConstant method, SignatureConstant signatu
          * @param binding       the successfully established facts for this source node
          */
         public void record(NewExpression construction, InvocationBinding binding) {
-            if (f_enabled) {
-                f_constructors.put(construction, binding);
+            if (enabled) {
+                constructors.put(construction, binding);
             }
         }
 
@@ -216,8 +233,8 @@ public record InvocationBinding(MethodConstant method, SignatureConstant signatu
          * @param binding   the successfully established facts for this source node
          */
         public void record(PropertyDeclarationStatement property, InitializerBinding binding) {
-            if (f_enabled) {
-                f_initializers.put(property, binding);
+            if (enabled) {
+                initializers.put(property, binding);
             }
         }
 
@@ -238,56 +255,58 @@ public record InvocationBinding(MethodConstant method, SignatureConstant signatu
          *
          * @param roots  the surviving source roots to publish facts for
          *
-         * @return immutable call and initializer facts for surviving syntax; scratch entries are cleared
+         * @return immutable call and initializer facts for surviving syntax; scratch entries
+         *         are cleared
          */
         public Facts finishFacts(List<? extends AstNode> roots) {
-            Map<InvocationExpression, InvocationBinding> result = new IdentityHashMap<>();
-            Map<InvocationExpression, FunctionCall> functions = new IdentityHashMap<>();
-            Map<NewExpression, InvocationBinding> constructors = new IdentityHashMap<>();
-            Map<PropertyDeclarationStatement, InitializerBinding> initializers = new IdentityHashMap<>();
-            List<AstNode> nodes = new ArrayList<>(roots);
-            for (int i = 0; i < nodes.size(); ++i) {
-                AstNode node = nodes.get(i);
+            var result = new IdentityHashMap<InvocationExpression, InvocationBinding>();
+            var survivingFunctions = new IdentityHashMap<InvocationExpression, FunctionCall>();
+            var survivingConstructors = new IdentityHashMap<NewExpression, InvocationBinding>();
+            var survivingInitializers = new IdentityHashMap<PropertyDeclarationStatement, InitializerBinding>();
+            // a loop validates a clone of its body and keeps it (WhileStatement), so a property
+            // declared there, such as a static local, survives as a copy of the statement that
+            // recorded its facts; both declare one property
+            var initializersByProperty = new IdentityHashMap<Component, InitializerBinding>();
+            initializers.forEach((property, binding) -> {
+                if (property.getComponent() != null) {
+                    initializersByProperty.putIfAbsent(property.getComponent(), binding);
+                }
+            });
+            for (AstNode node : AstNode.breadthFirst(roots)) {
                 if (node instanceof InvocationExpression invocation &&
                         invocation.isValidated() && invocation.getTypeFit().isFit()) {
-                    InvocationBinding binding = f_bindings.get(invocation);
-                    if (binding != null) {
-                        result.put(invocation, binding);
-                    }
-                    FunctionCall function = f_functions.get(invocation);
-                    if (function != null) {
-                        functions.put(invocation, function);
-                    }
+                    retain(bindings, result, invocation);
+                    retain(functions, survivingFunctions, invocation);
                 }
                 if (node instanceof NewExpression construction && construction.isValidated() &&
                         construction.getTypeFit().isFit()) {
-                    InvocationBinding binding = f_constructors.get(construction);
-                    if (binding != null) {
-                        constructors.put(construction, binding);
-                    }
+                    retain(constructors, survivingConstructors, construction);
                 }
                 if (node instanceof PropertyDeclarationStatement property) {
-                    InitializerBinding binding = f_initializers.get(property);
+                    InitializerBinding binding = initializers.get(property);
+                    if (binding == null && property.getComponent() != null) {
+                        binding = initializersByProperty.get(property.getComponent());
+                    }
                     if (binding != null) {
-                        initializers.put(property, binding);
+                        survivingInitializers.put(property, binding);
                     }
                 }
             }
-            f_bindings.clear();
-            f_functions.clear();
-            f_constructors.clear();
-            f_initializers.clear();
-            return new Facts(result, functions, constructors, initializers);
+            bindings.clear();
+            functions.clear();
+            constructors.clear();
+            initializers.clear();
+            return new Facts(result, survivingFunctions, survivingConstructors, survivingInitializers);
         }
 
-        /** Ordinary compiler clients need not collect tooling facts. This instance never writes. */
-        public static final Collector NONE = new Collector(false);
-
-        private final boolean f_enabled;
-
-        private final Map<InvocationExpression, InvocationBinding> f_bindings = new IdentityHashMap<>();
-        private final Map<InvocationExpression, FunctionCall> f_functions = new IdentityHashMap<>();
-        private final Map<NewExpression, InvocationBinding> f_constructors = new IdentityHashMap<>();
-        private final Map<PropertyDeclarationStatement, InitializerBinding> f_initializers = new IdentityHashMap<>();
+        /**
+         * Copy the key's entry, if there is one, from the scratch map to the surviving facts.
+         */
+        private static <K, V> void retain(Map<K, V> from, Map<K, V> to, K key) {
+            V value = from.get(key);
+            if (value != null) {
+                to.put(key, value);
+            }
+        }
     }
 }

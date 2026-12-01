@@ -1,9 +1,5 @@
 package org.xvm.api;
 
-import org.jetbrains.annotations.NotNull;
-
-import static java.util.Objects.requireNonNull;
-
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
@@ -13,16 +9,25 @@ import java.time.Instant;
 
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 import java.util.function.Function;
 
+import java.util.stream.Stream;
+
+import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.TestOnly;
+
 import org.xvm.asm.ConstantPool;
 import org.xvm.asm.DirRepository;
+import org.xvm.asm.ErrorList;
 import org.xvm.asm.ErrorListener;
 import org.xvm.asm.FileStructure;
 import org.xvm.asm.LinkedRepository;
@@ -37,8 +42,6 @@ import org.xvm.compiler.BuildRepository;
 import org.xvm.compiler.Compiler;
 import org.xvm.compiler.CompilerException;
 import org.xvm.compiler.InstantRepository;
-import org.xvm.compiler.InitializerBinding;
-import org.xvm.compiler.InvocationBinding;
 import org.xvm.compiler.Parser;
 import org.xvm.compiler.Source;
 
@@ -49,6 +52,12 @@ import org.xvm.compiler.ast.NewExpression;
 import org.xvm.compiler.ast.PropertyDeclarationStatement;
 import org.xvm.compiler.ast.StatementBlock;
 import org.xvm.compiler.ast.TypeCompositionStatement;
+import org.xvm.compiler.ast.bindings.BindingCollectors;
+import org.xvm.compiler.ast.bindings.CursorBinding;
+import org.xvm.compiler.ast.bindings.InitializerBinding;
+import org.xvm.compiler.ast.bindings.InvocationBinding;
+import org.xvm.compiler.ast.partial.IncompleteStatement;
+import org.xvm.compiler.ast.partial.PartialSyntax;
 
 import org.xvm.tool.Console;
 import org.xvm.tool.Launcher.LauncherException;
@@ -58,8 +67,10 @@ import org.xvm.tool.ModuleInfo.Node;
 
 import org.xvm.runtime.template._native.io.xExternalConsole;
 
+import static java.util.Objects.requireNonNull;
 import static org.xvm.asm.ErrorListener.NOWHERE;
 import static org.xvm.asm.ErrorListener.at;
+import static org.xvm.util.Handy.resolveFile;
 import static org.xvm.util.Severity.ERROR;
 
 import static org.xvm.util.Handy.quoted;
@@ -343,10 +354,21 @@ public class EmbeddingSupport {
      * @param output  (optional) the module repository to write any compiled modules to
      * @param errs    the ErrorListener to log any compiler messages to
      *
-     * @return the resulting ModuleStructure, or null if a compiler error occurred
+     * @return true if the compilation succeeded and the result was placed into the output
+     *
+     * @see ModuleCompiler#compile(File, ModuleRepository, ModuleRepository, ErrorListener)
      */
-    public ModuleStructure compile(Source source, ModuleRepository input, @NotNull ErrorListener errs) {
-        return compileModule(source, input, errs).module();
+    public boolean compile(File file, ModuleRepository input, ModuleRepository output, @NotNull ErrorListener errs) {
+        verifyConfigured();
+        requireNonNull(errs, "errs");
+        ModuleStructure module;
+        try {
+            module = compileModule(new ModuleInfo(file, false), input, errs).module();
+        } catch (IllegalArgumentException e) {
+            errs.error(ERR_INTERNAL, NOWHERE, e, "Unable to locate module " + file);
+            return false;
+        }
+        return ModuleCompiler.storeCompiled(module, output, errs);
     }
 
     /**
@@ -478,6 +500,263 @@ public class EmbeddingSupport {
         return compileModule(listener -> ParsedSources.parse(sources, listener), input, errs);
     }
 
+    /**
+     * A successfully resolved declaration graph, before expression validation and code generation.
+     * It contains no executable artifact. The calling worker exclusively owns these structures and
+     * may inspect TypeInfo with its listener; ordinary compilation still validates every body.
+     *
+     * @param file         the file structure containing the resolved declarations
+     * @param ast          the assembled source tree
+     * @param sourceTrees  the available per-source trees, retained in source order
+     */
+    public record DeclarationAnalysis(FileStructure file, StatementBlock ast, List<StatementBlock> sourceTrees) {
+        public DeclarationAnalysis {
+            requireNonNull(file, "file");
+            requireNonNull(ast, "ast");
+            sourceTrees = List.copyOf(sourceTrees);
+        }
+
+        /**
+         * Obtain the pool that owns these resolved declarations.
+         *
+         * @return the constant pool owned by this declaration analysis
+         */
+        public ConstantPool pool() {
+            return file.getConstantPool();
+        }
+    }
+
+    /**
+     * Resolve one source's declarations in a fresh attempt. Body errors are outside this
+     * operation's scope; syntax, linkage, declaration errors and cancellation prevent a result.
+     *
+     * @param source  the source to parse
+     * @param input   optional compiled dependencies
+     * @param errs    the host listener
+     * @return resolved declarations, never a compiled module
+     */
+    public Optional<DeclarationAnalysis> analyzeDeclarations(Source source, ModuleRepository input,
+                                                             @NotNull ErrorListener errs) {
+        requireNonNull(source, "source");
+        requireNonNull(errs, "errs");
+        return analyzeDeclarations(listener -> ParsedSources.parse(source, listener), input, errs);
+    }
+
+    /**
+     * Resolve a module tree's declarations using the same source/resource overlay contract as
+     * {@link #compileModule(ModuleInfo, ModuleRepository, ErrorListener)}. Use a fresh ModuleInfo.
+     *
+     * @param sources  the module's source tree
+     * @param input    optional compiled dependencies
+     * @param errs     the host listener
+     * @return resolved declarations, empty after any declaration failure or cancellation
+     */
+    public Optional<DeclarationAnalysis> analyzeDeclarations(ModuleInfo sources, ModuleRepository input,
+                                                             @NotNull ErrorListener errs) {
+        requireNonNull(sources, "sources");
+        requireNonNull(errs, "errs");
+        return analyzeDeclarations(listener -> ParsedSources.parse(sources, listener), input, errs);
+    }
+
+    private Optional<DeclarationAnalysis> analyzeDeclarations(Function<ErrorListener, ParsedSources> parse,
+                                                            ModuleRepository input, ErrorListener errs) {
+        var attempt = runCompiler(parse, input, errs, CursorBinding.Collector.NONE, CompilationGoal.DECLARATIONS);
+        var compiler = attempt.compiler();
+        return attempt.succeeded()
+                ? Optional.of(new DeclarationAnalysis(compiler.file, compiler.ast, compiler.sourceTrees))
+                : Optional.empty();
+    }
+
+    /**
+     * Facts retained by an explicit incomplete-source analysis, never a compiled module.
+     *
+     * <p>The available source syntax and sites may be unvalidated. A child expression supplies a
+     * semantic fact only if validation succeeded (isValidated and a fitting TypeFit) and its
+     * resolved target/type is available. Failed validation can leave placeholder types. An absent
+     * pool means semantic analysis did not start. Cursor bindings copy visible scope and candidate
+     * signatures/mappings fitted to written arguments; they never select the incomplete operation
+     * or invent a missing argument/result. Consumers must copy facts while exclusively
+     * owning the attempt, as with Compilation; ASTs and pools are not concurrent query objects.
+     * Binding maps preserve reference identity for both keys and values and reject null entries.
+     *
+     * @param sourceTrees       available source syntax, including unvalidated recovered trees
+     * @param sites             incomplete source sites retained by this attempt
+     * @param pool              the attempt's constant pool, or null if semantic analysis did
+     *                          not start
+     * @param callBindings      validated method calls keyed by source invocation identity
+     * @param cursorBindings    visible scope and candidate facts keyed by incomplete site identity
+     * @param functionBindings  validated function signatures keyed by source invocation identity
+     */
+    public record PartialAnalysis(List<StatementBlock> sourceTrees, List<IncompleteStatement> sites,
+                                  @Nullable ConstantPool pool,
+                                  Map<InvocationExpression, InvocationBinding> callBindings,
+                                  Map<IncompleteStatement, CursorBinding> cursorBindings,
+                                  Map<InvocationExpression, InvocationBinding.FunctionCall> functionBindings) {
+        /**
+         * No facts: no source syntax and no sites, and no semantic analysis.
+         */
+        private static final PartialAnalysis NONE = syntaxOnly(List.of());
+
+        public PartialAnalysis {
+            sourceTrees      = List.copyOf(sourceTrees);
+            sites            = List.copyOf(sites);
+            cursorBindings   = identitySnapshot(cursorBindings);
+            callBindings     = identitySnapshot(callBindings);
+            functionBindings = identitySnapshot(functionBindings);
+        }
+
+        /**
+         * @param sourceTrees  the available per-source syntax trees, including recovered trees
+         *
+         * @return the syntax alone, without sites and without semantic analysis
+         */
+        private static PartialAnalysis syntaxOnly(List<StatementBlock> sourceTrees) {
+            return new PartialAnalysis(sourceTrees, List.of(), null, Map.of(), Map.of(), Map.of());
+        }
+    }
+
+    /**
+     * Analyze the intact prefix of one trailing incomplete expression statement at the end of a
+     * single source module: a member-access dot or an unfinished call. Complete input has no
+     * incomplete site and is not compiled, and other syntax errors prevent semantic analysis.
+     * What the analysis supports, and how its diagnostics reach the host, is described in
+     * javatools/LSP-COMPILER.md, under "Declaration analysis and unfinished source".
+     *
+     * @param source  a fresh named source for this attempt
+     * @param input   the optional repository of compiled dependencies
+     * @param errs    the host's diagnostic listener
+     *
+     * @return partial facts with no success/module artifact contract
+     */
+    public PartialAnalysis analyzeIncomplete(Source source, ModuleRepository input, @NotNull ErrorListener errs) {
+        requireNonNull(source, "source");
+        requireNonNull(errs, "errs");
+        return analyzeIncomplete(listener -> {
+            var tree = Parser.forPartialAnalysis(source, listener).parseSource();
+            return new ParsedSources(tree, List.of(tree));
+        }, Parser.UNEXPECTED_EOF, input, errs);
+    }
+
+    /**
+     * Analyze an incomplete member access, call, construction or declaration at an explicit source
+     * position, including before existing closing braces or a semicolon. The source text is
+     * unchanged and later declarations keep their positions; the cursor must come from
+     * {@link Source#getPosition()} for this exact text. The editing contexts this supports, and
+     * what recovery retains and what it doesn't, are described in javatools/LSP-COMPILER.md, under
+     * "Declaration analysis and unfinished source".
+     *
+     * @param source  a fresh named source whose text remains unchanged during this attempt
+     * @param cursor  the encoded source position at which to inspect incomplete syntax
+     * @param input   compiled dependencies, or null to use only the configured core repository
+     * @param errs    the host's diagnostic listener and abort policy
+     *
+     * @return retained source trees and available cursor/binding facts, without an
+     *         executable module
+     */
+    public PartialAnalysis analyzeIncomplete(Source source, long cursor, ModuleRepository input,
+                                             @NotNull ErrorListener errs) {
+        requireNonNull(source, "source");
+        requireNonNull(errs, "errs");
+        return analyzeIncomplete(listener -> {
+            var tree = Parser.forPartialAnalysis(source, cursor, listener).parseSource();
+            return new ParsedSources(tree, List.of(tree));
+        }, Parser.INCOMPLETE_EXPRESSION, input, errs);
+    }
+
+    /**
+     * Analyze an explicit cursor in one file of a module snapshot. Uses the same source loading,
+     * overlay and resource contract as
+     * {@link #compileModule(ModuleInfo, ModuleRepository, ErrorListener)}. The cursor refers to the
+     * selected file's snapshot, which may contain unsaved text. Neither this ModuleInfo nor its
+     * parsed trees may be reused for another attempt or normal compilation. Only the recognized
+     * cursor diagnostic is deferred during assembly; other source errors abort it.
+     *
+     * @param sources     a fresh module source snapshot for this attempt
+     * @param sourceFile  the file in that snapshot containing the cursor
+     * @param cursor      the selected position in the owning Source snapshot
+     * @param input       the optional repository of compiled dependencies
+     * @param errs        the diagnostic listener and abort policy for this operation
+     *
+     * @return retained syntax and any facts proved at the cursor; never a compiled module
+     */
+    public PartialAnalysis analyzeIncomplete(ModuleInfo sources, File sourceFile, long cursor,
+                                            ModuleRepository input, @NotNull ErrorListener errs) {
+        requireNonNull(sources, "sources");
+        requireNonNull(errs, "errs");
+        var name = resolveFile(requireNonNull(sourceFile, "sourceFile")).getPath();
+        return analyzeIncomplete(listener -> {
+            var assembly = ErrorListener.cancellable(ErrorListener.collecting(listener::log), listener::isAbortDesired);
+            var root = sources.getSourceTree(assembly, (source, nodeErrors) -> {
+                if (!name.equals(source.getFileName())) {
+                    return new Parser(source, nodeErrors).parseSource();
+                }
+                ErrorListener partial = ErrorListener.cancellable(ErrorListener.collecting(error -> {
+                    if (error.getCode().equals(Parser.INCOMPLETE_EXPRESSION)) {
+                        listener.log(error);
+                    } else {
+                        nodeErrors.log(error);
+                    }
+                }), listener::isAbortDesired);
+                return Parser.forPartialAnalysis(source, cursor, partial).parseSource();
+            });
+            return ParsedSources.of(sources, root);
+        }, Parser.INCOMPLETE_EXPRESSION, input, errs);
+    }
+
+    private PartialAnalysis analyzeIncomplete(Function<ErrorListener, ParsedSources> parse, String boundaryCode,
+                                             ModuleRepository input, ErrorListener errs) {
+        verifyConfigured();
+        var delivered = new HashSet<String>();
+        var host = ErrorListener.cancellable(ErrorListener.collecting(error -> {
+            if (delivered.add(error.genUID())) {
+                errs.log(error);
+            }
+        }), errs::isAbortDesired);
+        var syntaxErrors = new ErrorList(ErrorList.UNLIMITED);
+        ParsedSources parsed;
+        try {
+            if (host.isAbortDesired()) {
+                return PartialAnalysis.NONE;
+            }
+            parsed = parse.apply(ErrorListener.tee(syntaxErrors, host));
+        } catch (CompilerException e) {
+            return PartialAnalysis.NONE;
+        } catch (RuntimeException | AssertionError e) {
+            host.error(ERR_INTERNAL, NOWHERE, e, "Incomplete-source parsing failed");
+            return PartialAnalysis.NONE;
+        }
+
+        if (parsed.root() == null) {
+            return PartialAnalysis.syntaxOnly(parsed.sources());
+        }
+        var sites = incompleteSites(parsed.root()).distinct().toList();
+        if (sites.size() != 1 || syntaxErrors.getErrors().stream().anyMatch(error ->
+                error.getSeverity().isAtLeast(ERROR) && !error.getCode().equals(boundaryCode))) {
+            return PartialAnalysis.syntaxOnly(parsed.sources());
+        }
+
+        var cursors = new CursorBinding.Collector();
+        var attempt = runCompiler(listener -> parsed, input, host,
+                cursors, CompilationGoal.PARTIAL).compiler().result();
+        // Anonymous construction can replace its deferred body with an owned class/validation
+        // clone. Publish only surviving syntax, never the pre-validation cursor identity.
+        // Primary-constructor defaults can expose the same surviving node through both the
+        // written parameter and generated property getter. Publish each identity only once.
+        var surviving = incompleteSites(parsed.root()).distinct().toList();
+        return new PartialAnalysis(parsed.sources(), surviving, attempt.pool(),
+                attempt.callBindings(), cursors.finish(parsed.sources()), attempt.functionBindings());
+    }
+
+    /** Parsed children exist before parent links; expose the innermost unfinished operations. */
+    private static Stream<IncompleteStatement> incompleteSites(AstNode node) {
+        var nested = PartialSyntax.children(node).flatMap(EmbeddingSupport::incompleteSites);
+        if (node instanceof IncompleteStatement site) {
+            var descendants = nested.toList();
+            return descendants.isEmpty() ? Stream.of(site) : descendants.stream();
+        }
+        return nested;
+    }
+
     /** Preserve node identity, reject null entries and detach from the collector. */
     private static <K, V> Map<K, V> identitySnapshot(Map<K, V> source) {
         var copy = new IdentityHashMap<K, V>();
@@ -504,14 +783,30 @@ public class EmbeddingSupport {
         }
     }
 
-    private Compilation compileModule(Function<ErrorListener, ParsedSources> parse, ModuleRepository input, ErrorListener errs) {
+    private Compilation compileModule(Function<ErrorListener, ParsedSources> parse,
+                                      ModuleRepository input, ErrorListener errs) {
+        return runCompiler(parse, input, errs, CursorBinding.Collector.NONE,
+                CompilationGoal.MODULE).compiler().result();
+    }
+
+    /**
+     * Selects declaration resolution alone, the full validation and emission pipeline, or that
+     * pipeline up to its first error, as a partial analysis needs: the diagnostic of its incomplete
+     * site is what stops the method that holds it from emitting.
+     */
+    private enum CompilationGoal { DECLARATIONS, MODULE, PARTIAL }
+
+    /** Keeps partial compiler state alongside whether the requested goal completed successfully. */
+    private record CompilerAttempt(EmbeddingCompiler compiler, boolean succeeded) {}
+
+    private CompilerAttempt runCompiler(Function<ErrorListener, ParsedSources> parse,
+                                       ModuleRepository input, ErrorListener errs,
+                                       CursorBinding.Collector cursors, CompilationGoal goal) {
         verifyConfigured();
-        requireNonNull(errs, "errs");
-        EmbeddingCompiler compiler = new EmbeddingCompiler(parse, input, cfgRepo, errs);
+        var compiler = new EmbeddingCompiler(parse, input, cfgRepo, errs, cursors, goal);
         try {
-            if (!errs.isAbortDesired()) {
-                compiler.process();
-            }
+            return new CompilerAttempt(compiler, !errs.isAbortDesired() && compiler.process() == 0
+                    && !errs.hasSeriousErrors() && !errs.isAbortDesired());
         } catch (LauncherException e) {
             // Expected aborts already have diagnostics or a cancellation request.
             if (!errs.hasSeriousErrors() && !errs.isAbortDesired()) {
@@ -521,47 +816,7 @@ public class EmbeddingSupport {
             // An earlier source error must not hide an unexpected compiler failure.
             errs.error(ERR_INTERNAL, NOWHERE, e, "Compilation failed");
         }
-        return compiler.result();
-    }
-
-    /**
-     * Compile a module that is in a file or directory, against the configured core repository.
-     *
-     * @param file    the location of the module source code on disk, either the module source file
-     *                or the directory containing a single .x file and nested contents thereof
-     * @param input   (optional) the module repository to read any required modules from
-     * @param output  (optional) the module repository to write any compiled modules to
-     * @param errs    the ErrorListener to log any compiler messages to
-     *
-     * @return true if the compilation succeeded and the result was placed into the output
-     *
-     * @see ModuleCompiler#compile(File, ModuleRepository, ModuleRepository, ErrorListener)
-     */
-    public boolean compile(File file, ModuleRepository input, ModuleRepository output, @NotNull ErrorListener errs) {
-        verifyConfigured();
-        requireNonNull(errs, "errs");
-        ModuleStructure module;
-        try {
-            module = compileModule(new ModuleInfo(file, false), input, errs).module();
-        } catch (IllegalArgumentException e) {
-            errs.error(ERR_INTERNAL, NOWHERE, e, "Unable to locate module " + file);
-            return false;
-        }
-
-        if (module == null) {
-            assert errs.hasSeriousErrors() || errs.isAbortDesired();
-            return false;
-        }
-
-        if (output != null) {
-            try {
-                output.storeModule(module);
-            } catch (IOException e) {
-                errs.error(ERR_INTERNAL, at(module), e, "Unable to store module " + module.getName());
-                return false;
-            }
-        }
-        return true;
+        return new CompilerAttempt(compiler, false);
     }
 
     /**
@@ -572,6 +827,8 @@ public class EmbeddingSupport {
             extends org.xvm.tool.Compiler {
         private final Function<ErrorListener, ParsedSources> parse;
         private final InvocationBinding.Collector bindings = new InvocationBinding.Collector();
+        private final CursorBinding.Collector cursors;
+        private final CompilationGoal goal;
 
         private final ModuleRepository     inRepo;
         private final ModuleRepository     coreRepo;
@@ -604,10 +861,13 @@ public class EmbeddingSupport {
         }
 
         protected EmbeddingCompiler(Function<ErrorListener, ParsedSources> parse,
-                                    ModuleRepository input, ModuleRepository core, ErrorListener errs) {
+                                    ModuleRepository input, ModuleRepository core, ErrorListener errs,
+                                    CursorBinding.Collector cursors, CompilationGoal goal) {
             super(CompilerOptions.builder().build(), SILENT_CONSOLE, errs);
 
             this.parse    = parse;
+            this.cursors  = cursors;
+            this.goal     = goal;
             this.inRepo   = input;
             this.coreRepo = core;
         }
@@ -654,8 +914,9 @@ public class EmbeddingSupport {
                 return checkErrors("source parsing");
             }
 
-            Compiler      compiler = new Compiler(stmtModule, errs, bindings);
-            FileStructure struct   = compiler.generateInitialFileStructure();
+            var compiler = new Compiler(stmtModule, goal == CompilationGoal.PARTIAL ? this : errs,
+                    new BindingCollectors(bindings, cursors));
+            var struct = compiler.generateInitialFileStructure();
             this.file = struct;
             if (struct == null || checkErrors("module creation") != 0) {
                 return 1;
@@ -666,6 +927,11 @@ public class EmbeddingSupport {
             } catch (IOException e) {
                 log(ERROR, e, "I/O exception storing module: {}", struct.getModule().getName());
                 return 1;
+            }
+
+            if (goal == CompilationGoal.DECLARATIONS) {
+                resolveDeclarations(List.of(compiler), repoLib);
+                return hasSeriousErrors() || isAbortDesired() ? 1 : 0;
             }
 
             int result = super.compile(List.of(compiler), repoLib);
