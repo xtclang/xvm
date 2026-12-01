@@ -25,6 +25,7 @@ import org.xvm.runtime.template._native.reflect.xRTFunction.FullyBoundHandle;
 import org.xvm.runtime.template._native.reflect.xRTSignature;
 
 import org.xvm.runtime.template._native.temporal.xNanosTimer.TimerHandle;
+import org.xvm.testing.Await;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -32,7 +33,6 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -42,14 +42,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * for itself.
  */
 public class RuntimeRetentionTest {
-    private static final Duration RUN_LIMIT = Duration.ofSeconds(60);
-
     @Test
     public void shuttingDownAnInterpreterCancelsItsTimerAndEndsItsThreads() throws Exception {
         EmbeddingSupport support   = run("Alarms");
         Runtime          runtime   = field(support.ensureConnector(), "f_runtime");
         NativeContainer  container = field(support.ensureConnector(), "f_containerNative");
-        assertEquals(1, pendingAlarms(container), "the program's hour-long alarm is pending");
+        assertEquals(1, pendingAlarms(container), "the program's day-long alarm is pending");
 
         support.shutdown();
         // the runtime's timer is canceled, which discards the pending alarm
@@ -101,7 +99,7 @@ public class RuntimeRetentionTest {
                         @Inject Console console;
                         @Inject Timer timer;
                         timer.start();
-                        timer.schedule(Duration.ofMinutes(60), () -> console.print("dropped"));
+                        timer.schedule(Duration.ofDays(1), () -> console.print("dropped"));
                         console.print("returned");
                     }
                 }
@@ -111,7 +109,7 @@ public class RuntimeRetentionTest {
         Control control = support.run(module, new PrintWriter(new StringWriter(), true), null, null, errs);
         assertNotNull(control, () -> name + " did not start: " + errs.getErrors());
         try (control) {
-            assertTimeoutPreemptively(RUN_LIMIT, control::join);
+            Await.run(control::join);
         }
         return support;
     }
