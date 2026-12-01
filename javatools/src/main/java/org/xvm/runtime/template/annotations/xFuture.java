@@ -16,6 +16,7 @@ import org.xvm.runtime.Container;
 import org.xvm.runtime.Frame;
 import org.xvm.runtime.ObjectHandle;
 import org.xvm.runtime.ObjectHandle.ExceptionHandle;
+import org.xvm.runtime.Runtime;
 import org.xvm.runtime.ServiceContext;
 import org.xvm.runtime.TypeComposition;
 import org.xvm.runtime.Utils;
@@ -619,8 +620,8 @@ public class xFuture
     /**
      * Report a call that {@link #postCallback} made, if it failed because the frame's service had
      * terminated: the function did not run, so the future's completion did not reach it. That
-     * service cannot report anything any more, so this goes to the runtime's error output, as a
-     * service's unexpected failure does.
+     * service cannot report anything any more, so this goes to the runtime's failure reporter
+     * ({@link Runtime#reportFailure}), as a service's unexpected failure does.
      *
      * @param exCall  how the call failed, or null if it did not
      *
@@ -631,8 +632,8 @@ public class xFuture
         if (exCall == null || !context.isTerminated()) {
             return false;
         }
-        System.err.println("A future's completion was not passed on: " + context
-                + " has terminated, so it cannot call " + hFunction);
+        Runtime.reportFailure("A future's completion was not passed on: " + context
+                + " has terminated, so it cannot call " + hFunction, exCall);
         return true;
     }
 

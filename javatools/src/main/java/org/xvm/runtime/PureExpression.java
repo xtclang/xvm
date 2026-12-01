@@ -755,23 +755,11 @@ record PureExpression(String text, Node root) {
         }
 
         private Node or() {
-            int  first = at;
-            Node left  = and();
-            while (accept(Id.COND_OR)) {
-                Node right = and();
-                left = new Binary(textFrom(first), Id.COND_OR, left, right);
-            }
-            return left;
+            return leftAssociative(this::and, Id.COND_OR);
         }
 
         private Node and() {
-            int  first = at;
-            Node left  = equality();
-            while (accept(Id.COND_AND)) {
-                Node right = equality();
-                left = new Binary(textFrom(first), Id.COND_AND, left, right);
-            }
-            return left;
+            return leftAssociative(this::equality, Id.COND_AND);
         }
 
         private Node equality() {
@@ -816,30 +804,27 @@ record PureExpression(String text, Node root) {
         }
 
         private Node bitwise() {
-            int  first = at;
-            Node left  = additive();
-            for (Id op; (op = acceptAny(Id.SHL, Id.SHR, Id.USHR, Id.BIT_AND, Id.BIT_XOR, Id.BIT_OR)) != null; ) {
-                Node right = additive();
-                left = new Binary(textFrom(first), op, left, right);
-            }
-            return left;
+            return leftAssociative(this::additive, Id.SHL, Id.SHR, Id.USHR, Id.BIT_AND, Id.BIT_XOR, Id.BIT_OR);
         }
 
         private Node additive() {
-            int  first = at;
-            Node left  = multiplicative();
-            for (Id op; (op = acceptAny(Id.ADD, Id.SUB)) != null; ) {
-                Node right = multiplicative();
-                left = new Binary(textFrom(first), op, left, right);
-            }
-            return left;
+            return leftAssociative(this::multiplicative, Id.ADD, Id.SUB);
         }
 
         private Node multiplicative() {
+            return leftAssociative(this::elvis, Id.MUL, Id.DIV, Id.MOD);
+        }
+
+        /**
+         * @return the operands that the next level of precedence reads, joined left to right by the
+         *         operators, as {@code a - b + c} is {@code (a - b) + c}
+         */
+        private Node leftAssociative(Supplier<Node> next, Id... ops) {
             int  first = at;
-            Node left  = elvis();
-            for (Id op; (op = acceptAny(Id.MUL, Id.DIV, Id.MOD)) != null; ) {
-                Node right = elvis();
+            Node left  = next.get();
+            for (Id op; (op = acceptAny(ops)) != null; ) {
+                // the right operand is read first: a node's text ends at the last token read
+                Node right = next.get();
                 left = new Binary(textFrom(first), op, left, right);
             }
             return left;

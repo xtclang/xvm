@@ -10,8 +10,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
 
-import java.util.function.BiFunction;
-
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -769,6 +767,20 @@ public class ModuleInfo {
     public record SourceEntry(File file, boolean directory) {}
 
     /**
+     * Parses a source file of the module into its syntax tree.
+     */
+    @FunctionalInterface
+    public interface SourceParser {
+        /**
+         * @param source  the source file
+         * @param errs    the listener for the source's errors
+         *
+         * @return the source's syntax tree
+         */
+        StatementBlock parse(Source source, ErrorListener errs);
+    }
+
+    /**
      * List the immediate source-tree entries of a directory. Hosts overriding this together with
      * {@link #readSource} must use one consistent input snapshot for the entire compilation.
      * Resource lookup remains based on the original disk locations.
@@ -819,12 +831,11 @@ public class ModuleInfo {
      * must never be passed to ordinary compilation. Use a fresh ModuleInfo for each attempt.
      *
      * @param errs   the diagnostic listener and abort policy for this operation
-     * @param parse  the parser factory applied to each discovered source with its diagnostic listener
+     * @param parse  the parser applied to each discovered source, with its diagnostic listener
      *
      * @return the assembled source root, or null if loading or parsing prevented assembly
      */
-    public Node getSourceTree(ErrorListener errs,
-                              BiFunction<Source, ErrorListener, StatementBlock> parse) {
+    public Node getSourceTree(ErrorListener errs, SourceParser parse) {
         Objects.requireNonNull(errs, "errs");
         Objects.requireNonNull(parse, "parse");
         if (errs.isAbortDesired()) {
@@ -1005,9 +1016,9 @@ public class ModuleInfo {
          * Parse with an attempt-owned strategy; existing custom nodes retain their own parser.
          *
          * @param errs   the diagnostic listener and abort policy for this operation
-         * @param parse  the parser factory applied to each discovered source with its diagnostic listener
+         * @param parse  the parser applied to each discovered source, with its diagnostic listener
          */
-        public void parse(ErrorListener errs, BiFunction<Source, ErrorListener, StatementBlock> parse) {
+        public void parse(ErrorListener errs, SourceParser parse) {
             parse(errs);
         }
 
@@ -1136,7 +1147,7 @@ public class ModuleInfo {
         }
 
         @Override
-        public abstract void parse(ErrorListener errs, BiFunction<Source, ErrorListener, StatementBlock> parse);
+        public abstract void parse(ErrorListener errs, SourceParser parse);
     }
 
     /**
@@ -1252,7 +1263,7 @@ public class ModuleInfo {
         }
 
         @Override
-        public void parse(ErrorListener errs, BiFunction<Source, ErrorListener, StatementBlock> parse) {
+        public void parse(ErrorListener errs, SourceParser parse) {
             if (errs.isAbortDesired()) {
                 return;
             }
@@ -1618,13 +1629,13 @@ public class ModuleInfo {
         }
 
         @Override
-        public void parse(ErrorListener errs, BiFunction<Source, ErrorListener, StatementBlock> parse) {
+        public void parse(ErrorListener errs, SourceParser parse) {
             if (errs.isAbortDesired()) {
                 return;
             }
             Source source = source();
             try {
-                m_stmtAST = parse.apply(source, ErrorListener.cancellable(this, errs::isAbortDesired));
+                m_stmtAST = parse.parse(source, ErrorListener.cancellable(this, errs::isAbortDesired));
             } catch (CompilerException e) {
                 if (!hasSeriousErrors() && !errs.isAbortDesired()) {
                     fatal(Parser.FATAL_ERROR, in(source, source.getPosition(), source.getPosition()));
@@ -2021,7 +2032,7 @@ public class ModuleInfo {
     /**
      * The parser used when a caller does not supply its own.
      */
-    private static final BiFunction<Source, ErrorListener, StatementBlock> STANDARD_PARSER =
+    private static final SourceParser STANDARD_PARSER =
             (source, listener) -> new Parser(source, listener).parseSource();
 
     private final File    fileSpec;       // original file spec that was used to create this info
