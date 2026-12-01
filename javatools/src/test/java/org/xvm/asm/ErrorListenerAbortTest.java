@@ -31,7 +31,7 @@ public class ErrorListenerAbortTest {
      */
     @Test
     public void testTheErrorBudgetStillAborts() {
-        ErrorList errs   = new ErrorList(2);
+        ErrorList errs = new ErrorList(2);
 
         errs.error(CODE, in(source, 0, 1), "a");
         assertFalse(errs.isAbortDesired(), "one of a budget of two");
@@ -60,7 +60,7 @@ public class ErrorListenerAbortTest {
 
     @Test
     public void testUnlimitedNeverAbortsOnCount() {
-        ErrorList errs   = new ErrorList(ErrorList.UNLIMITED);
+        ErrorList errs = new ErrorList(ErrorList.UNLIMITED);
 
         IntStream.range(0, 50).forEach(i -> errs.error(CODE, in(source, i, i + 1), "a"));
 
@@ -73,7 +73,7 @@ public class ErrorListenerAbortTest {
      */
     @Test
     public void testFatalAbortsRegardlessOfBudget() {
-        ErrorList errs   = new ErrorList(ErrorList.UNLIMITED);
+        ErrorList errs = new ErrorList(ErrorList.UNLIMITED);
 
         errs.fatal(CODE, in(source, 0, 1), "a");
 

@@ -5,6 +5,8 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import org.xvm.compiler.Source;
 
@@ -21,7 +23,7 @@ import static org.xvm.asm.ErrorListener.in;
  *
  * <p>The compiler already asks {@link ErrorListener#isAbortDesired} at around twenty points so that a
  * spent budget or a FATAL stops it. Nothing drove that from outside, so a host with a reason of
- * its own - an editor whose user has typed again, a cancelled request - had no way to say so and
+ * its own - an editor whose user has typed again, a canceled request - had no way to say so and
  * a stale analysis ran to the end.
  */
 public class ErrorListenerCancelTest {
@@ -72,11 +74,11 @@ public class ErrorListenerCancelTest {
 
         quits.error(CODE, in(source, 0, 1), "a");
 
-        assertTrue(quits.isAbortDesired(), "the budget is spent, and nobody cancelled");
+        assertTrue(quits.isAbortDesired(), "the budget is spent, and nobody canceled");
     }
 
     /**
-     * Speculative work inside a cancelled compilation is just as pointless, so a branch of a
+     * Speculative work inside a canceled compilation is just as pointless, so a branch of a
      * cancellable listener is cancellable too.
      */
     @Test
@@ -87,7 +89,7 @@ public class ErrorListenerCancelTest {
 
         assertFalse(branch.isAbortDesired());
         stop.set(true);
-        assertTrue(branch.isAbortDesired(), "a branch of a cancelled listener is cancelled");
+        assertTrue(branch.isAbortDesired(), "a branch of a canceled listener is canceled");
     }
 
     /**
@@ -139,19 +141,57 @@ public class ErrorListenerCancelTest {
         assertEquals(1, copy.getErrors().size());
     }
 
+    @ParameterizedTest
+    @EnumSource(ErrorListener.Silence.class)
+    public void testSilencingReportsPreservesCancellation(ErrorListener.Silence why) {
+        ErrorList     errs  = new ErrorList(UNLIMITED);
+        AtomicBoolean stop  = new AtomicBoolean();
+        ErrorListener quiet = cancellable(errs, stop::get).silence(why);
+        quiet.error(CODE, in(source, 0, 1), "a");
+        assertEquals(List.of(), errs.getErrors());
+        assertFalse(quiet.hasSeriousErrors());
+        assertFalse(quiet.isAbortDesired());
+        stop.set(true);
+        assertTrue(quiet.isAbortDesired());
+        assertTrue(quiet.branch(null).isAbortDesired());
+    }
+
+    /**
+     * A cancellation reaches through a branch and its merge, what the branch buffered arrives as it
+     * was, a warning that is not serious, and the host can take the cancellation back.
+     */
     @Test
-    public void testSilencingReportsPreservesCancellation() {
-        List.of(ErrorListener.Silence.values()).forEach(why -> {
-            ErrorList     errs  = new ErrorList(UNLIMITED);
-            AtomicBoolean stop  = new AtomicBoolean();
-            ErrorListener quiet = cancellable(errs, stop::get).silence(why);
-            quiet.error(CODE, in(source, 0, 1), "a");
-            assertEquals(List.of(), errs.getErrors());
-            assertFalse(quiet.hasSeriousErrors());
-            assertFalse(quiet.isAbortDesired());
-            stop.set(true);
-            assertTrue(quiet.isAbortDesired());
-            assertTrue(quiet.branch(null).isAbortDesired());
-        });
+    public void testCancellationSurvivesBranchingAndMergingAndCanBeTakenBack() {
+        var canceled = new AtomicBoolean();
+        var errors = new ErrorList();
+        var listener = cancellable(errors, canceled::get);
+        var branch = listener.branch(null);
+        branch.warn(CODE, ErrorListener.NOWHERE, "identifier");
+        assertEquals(List.of(), errors.getErrors());
+        canceled.set(true);
+        assertTrue(branch.isAbortDesired());
+        var merged = branch.merge();
+        assertTrue(merged.isAbortDesired());
+        assertEquals(1, errors.getErrors().size());
+        assertFalse(errors.hasSeriousErrors());
+        assertTrue(merged.hasError(CODE));
+        canceled.set(false);
+        assertFalse(merged.isAbortDesired());
+    }
+
+    /**
+     * A cancellable listener keeps the budget of the one it wraps, and a second cancellable listener
+     * has neither the first's errors nor its reason to stop.
+     */
+    @Test
+    public void testCancellationKeepsTheWrappedBudgetAndLeavesAnotherListenerAlone() {
+        var errors = new ErrorList(1);
+        var first = cancellable(errors, () -> false);
+        first.error(CODE, ErrorListener.NOWHERE, "identifier");
+        assertTrue(first.isAbortDesired());
+        assertTrue(first.hasSeriousErrors());
+        var second = cancellable(new ErrorList(), () -> false);
+        assertFalse(second.isAbortDesired());
+        assertFalse(second.hasSeriousErrors());
     }
 }

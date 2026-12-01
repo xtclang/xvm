@@ -1,7 +1,6 @@
 package org.xvm.compiler;
 
 import java.util.ArrayList;
-import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
@@ -97,30 +96,12 @@ public class CompilerDiagnosticsTest {
     }
 
     /**
-     * The same host listener used for two documents accumulates both, which is what an adapter
-     * compiling several files into one problem list relies on.
-     *
-     * <p>A diagnostic's identity includes the name of the source it came from, so the documents have
-     * to be named for this to hold: two unnamed in-memory sources with a problem at the same
-     * offset produce the same identity, and the second is dropped as a duplicate. An editor's
-     * unsaved buffers are exactly that case - the text is not on disk, but the host knows the
-     * URI, so it can name them.
-     */
-    @Test
-    public void testOneListenerAccumulatesAcrossNamedDocuments() {
-        ErrorList errs = new ErrorList(ErrorList.UNLIMITED);
-
-        parse(new Source(DOC, "file:///A.x"), errs);
-        int afterFirst = errs.getErrors().size();
-        parse(new Source(DOC, "file:///B.x"), errs);
-
-        assertTrue(afterFirst > 0);
-        assertTrue(errs.getErrors().size() > afterFirst, "the second compile adds to the same list");
-    }
-
-    /**
-     * The positive control for the test above: without names there is nothing to tell the two
-     * documents apart, so this pins why a host has to supply them.
+     * A diagnostic's identity includes the name of the source it came from, so one listener keeps
+     * the problems of two named documents, as {@link LspRoundTripTest} shows. This is the positive
+     * control: without names there is nothing to tell two documents with a problem at the same
+     * offset apart, and the second is dropped as a duplicate, which pins why a host has to supply
+     * them. An editor's unsaved buffers are exactly that case - the text is not on disk, but the
+     * host knows the URI, so it can name them.
      */
     @Test
     public void testUnnamedDocumentsAreIndistinguishable() {

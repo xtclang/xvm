@@ -15,10 +15,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.Isolated;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import org.xvm.asm.DirRepository;
 import org.xvm.asm.ErrorList;
 import org.xvm.asm.FileRepository;
+import org.xvm.asm.ModuleRepository;
 
 import org.xvm.compiler.Parser;
 import org.xvm.compiler.Source;
@@ -85,20 +88,29 @@ class EmbeddingRepositoryFailureTest {
         assertReportedOnTheConsoleOnly(errors);
     }
 
-    @Test
-    void embeddingDoesNotAttributeAnUnreadableFileToAMissingModule() {
-        List.of(new FileRepository(broken.toFile(), true),
-                new DirRepository(directory.toFile(), true)).forEach(repository -> {
-            output.reset();
-            var support = new EmbeddingSupport().configure(repository, null);
-            var errors = new ErrorList();
+    /**
+     * The repositories that read the broken file: one of the file itself, and one of the directory
+     * that holds it.
+     */
+    enum Reader {
+        FILE, DIRECTORY
+    }
 
-            var result = support.compileModule(new Source("module Test {}"), null, errors);
+    @ParameterizedTest
+    @EnumSource(Reader.class)
+    void embeddingDoesNotAttributeAnUnreadableFileToAMissingModule(Reader reader) {
+        ModuleRepository repository = switch (reader) {
+            case FILE      -> new FileRepository(broken.toFile(), true);
+            case DIRECTORY -> new DirRepository(directory.toFile(), true);
+        };
+        var support = new EmbeddingSupport().configure(repository, null);
+        var errors = new ErrorList();
 
-            assertFalse(result.succeeded());
-            assertTrue(errors.hasSeriousErrors());
-            assertReportedOnTheConsoleOnly(errors);
-        });
+        var result = support.compileModule(new Source("module Test {}"), null, errors);
+
+        assertFalse(result.succeeded());
+        assertTrue(errors.hasSeriousErrors());
+        assertReportedOnTheConsoleOnly(errors);
     }
 
     /**

@@ -31,7 +31,7 @@ public class ErrorListenerSiteTest {
 
     @Test
     public void testParametersArePassedAsATrailingVarargs() {
-        ErrorList errs   = new ErrorList(10);
+        ErrorList errs = new ErrorList(10);
 
         errs.error(CODE, in(source, 3, 7), "a", "b");
 
@@ -43,7 +43,7 @@ public class ErrorListenerSiteTest {
 
     @Test
     public void testSeverityVerbsAgreeWithTheSeverityTheyName() {
-        ErrorList errs   = new ErrorList(10);
+        ErrorList errs = new ErrorList(10);
 
         errs.info (CODE, in(source, 0, 1), "x", "y");
         errs.warn (CODE, in(source, 1, 2), "x", "y");
@@ -61,7 +61,7 @@ public class ErrorListenerSiteTest {
      */
     @Test
     public void testSiteIsExhaustivelySwitchable() {
-        ErrorList errs   = new ErrorList(10);
+        ErrorList errs = new ErrorList(10);
 
         errs.error(CODE, in(source, 3, 7), "a", "b");
         errs.error(CODE, NOWHERE, "c", "d");
@@ -100,7 +100,6 @@ public class ErrorListenerSiteTest {
      */
     @Test
     public void testRecordedDiagnosticsReplayOnceToALaterCaller() {
-        Source    source   = new Source(SOURCE);
         ErrorList first    = new ErrorList(ErrorList.UNLIMITED);
         ErrorList recorder = new ErrorList(ErrorList.UNLIMITED);
 

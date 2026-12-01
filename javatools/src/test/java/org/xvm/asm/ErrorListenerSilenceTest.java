@@ -3,6 +3,8 @@ package org.xvm.asm;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import org.xvm.compiler.Source;
 
@@ -37,18 +39,23 @@ public class ErrorListenerSilenceTest {
      * at runtime: the moment anything can branch on which one it holds, the listener has become
      * the mode flag it exists to avoid.
      */
+    @ParameterizedTest
+    @EnumSource(ErrorListener.Silence.class)
+    public void testTheSilencesAreIndistinguishableInBehavior(ErrorListener.Silence why) {
+        ErrorListener errs = silent(why);
+        errs.log(Severity.ERROR, CODE, in(source, 0, 1), "a");
+        assertFalse(errs.isAbortDesired());
+        assertFalse(errs.hasSeriousErrors());
+        assertTrue(errs.isSilent());
+        assertSame(errs, errs.merge(), "a silent listener absorbs its own branch");
+    }
+
+    /**
+     * Behaving the same, they are still separate constants, each a reason of its own.
+     */
     @Test
-    public void testTheSilencesAreIndistinguishableInBehavior() {
-
+    public void testTheSilencesAreSeparateConstants() {
         assertNotSame(silent(PROBE), silent(DISCARD), "they are separate constants");
-
-        List.of(silent(PROBE), silent(CASCADE), silent(DISCARD)).forEach(errs -> {
-            errs.log(Severity.ERROR, CODE, in(source, 0, 1), "a");
-            assertFalse(errs.isAbortDesired());
-            assertFalse(errs.hasSeriousErrors());
-            assertTrue(errs.isSilent());
-            assertSame(errs, errs.merge(), "a silent listener absorbs its own branch");
-        });
     }
 
     /**
@@ -58,7 +65,7 @@ public class ErrorListenerSilenceTest {
      */
     @Test
     public void testSuppressCascadeIsSilentAndDoesNotDisturbTheCaller() {
-        ErrorList errs   = new ErrorList(10);
+        ErrorList errs = new ErrorList(10);
 
         ErrorListener suppressed = errs.silence(CASCADE);
         suppressed.error(CODE, in(source, 0, 1), "a", "b");
