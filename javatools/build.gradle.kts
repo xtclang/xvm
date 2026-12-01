@@ -296,6 +296,7 @@ val versionOutputTest = tasks.register<Test>("versionOutputTest") {
     }
 }
 
+// The error listeners' tests, which javatools/lsp-compiler.md runs on their own; they need no installed XDK modules
 tasks.register<Test>("errorListenerTest") {
     description = "Test the error listeners: branches, sites, silence, aborts, cancellation, the host boundary and the launcher"
     group = VERIFICATION_GROUP

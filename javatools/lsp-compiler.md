@@ -1035,14 +1035,10 @@ integration checkout combining the reporting changes with the embedding foundati
 the real compiler-consumer test with no skips. These checks cover different scopes; the 60 focused
 tests are not presented as a substitute for compilation and integration validation.
 
-Run the focused tests from the repository root:
+Run the focused tests, `errorListenerTest`, from the repository root:
 
 ```bash
-./gradlew :javatools:test \
-  --tests 'org.xvm.asm.ErrorListener*Test' \
-  --tests org.xvm.api.ErrorListenerBoundaryTest \
-  --tests org.xvm.tool.LauncherErrorHandlingTest \
-  --rerun-tasks --no-build-cache
+./gradlew :javatools:errorListenerTest --rerun-tasks --no-build-cache
 ```
 
 These focused cases do not require installed XDK modules. The numerical receipts above
@@ -1060,17 +1056,12 @@ require installed modules:
 ./gradlew :javatools:test --rerun-tasks --no-build-cache
 ```
 
-A focused embedding-consumer run exercises the new API boundaries without launching an IDE:
+A focused embedding-consumer run, `embeddingConsumerTest`, exercises the new API boundaries without
+launching an IDE:
 
 ```bash
-./gradlew :lang:lsp-server:test \
+./gradlew :lang:lsp-server:embeddingConsumerTest \
   -PincludeBuildLang=true -PincludeBuildAttachLang=true -Plsp.adapter=compiler \
-  --tests 'org.xvm.lsp.adapter.Embedding*Test' \
-  --tests org.xvm.lsp.adapter.TypeInfoDiagnosticsTest \
-  --tests org.xvm.lsp.adapter.TypeInfoFinalCompositionTest \
-  --tests org.xvm.lsp.adapter.CompilerBindingFactsTest \
-  --tests org.xvm.lsp.adapter.CompilerDeclarationAnalysisTest \
-  --tests org.xvm.lsp.adapter.CompilerPartialFactsTest \
   --rerun-tasks --no-build-cache
 ```
 
@@ -1107,7 +1098,7 @@ source or document in this checkout.
 | File | Change | What changed and why |
 | --- | --- | --- |
 | [README.md](README.md) | Modified | Keeps a short architecture overview and links to this guide for the consolidated diagnostic design, listener migration and compiler contracts. |
-| [LSP-COMPILER.md](LSP-COMPILER.md) | Added | Explains the compiler-to-LSP data flow, API guarantees, partial-analysis limits, compatibility implications and test coverage; this appendix maps those mechanisms to their files. |
+| [lsp-compiler.md](lsp-compiler.md) | Added | Explains the compiler-to-LSP data flow, API guarantees, partial-analysis limits, compatibility implications and test coverage; this appendix maps those mechanisms to their files. |
 | [src/main/java/org/xvm/api/EmbeddingSupport.java](src/main/java/org/xvm/api/EmbeddingSupport.java) | Modified | Returns compilation outcomes, retained source trees and identity-based semantic facts; adds declaration/cursor analysis over source snapshots, explicit bootstrap configuration and footprint inspection without starting the runtime. |
 | [src/main/java/org/xvm/api/ModuleCompiler.java](src/main/java/org/xvm/api/ModuleCompiler.java) | Modified | Requires an explicit listener and reports compilation, input and output failures through it. Retains the simpler module/boolean result APIs and documents repository sharing constraints. |
 | [src/main/java/org/xvm/api/InterpreterControl.java](src/main/java/org/xvm/api/InterpreterControl.java) | Modified | Routes an unhandled interpreted exception through the guaranteed listener with the module as its diagnostic site, removing the nullable-listener discard path. |
@@ -1278,7 +1269,7 @@ source or document in this checkout.
 
 | File | Change | What changed and why |
 | --- | --- | --- |
-| [compiler/CompilerCancellationTest.java](src/test/java/org/xvm/compiler/CompilerCancellationTest.java) | Added | Checks that cancelled structure registration stops without throwing or fabricating a source error. |
+| [compiler/CompilerCancellationTest.java](src/test/java/org/xvm/compiler/CompilerCancellationTest.java) | Added | Checks that canceled structure registration stops without throwing or fabricating a source error. |
 | [compiler/ast/bindings/CursorBindingTest.java](src/test/java/org/xvm/compiler/ast/bindings/CursorBindingTest.java) | Added | Checks grouped cursor-fact construction, immutable snapshots and independent updates that preserve unrelated call, argument and enclosing-instance facts. |
 | [compiler/EvalCompilerTest.java](src/test/java/org/xvm/compiler/EvalCompilerTest.java) | Added | Checks that diagnostics can be queried before compilation starts. |
 | [compiler/ParserAttemptTest.java](src/test/java/org/xvm/compiler/ParserAttemptTest.java) | Added | Checks kept/discarded and nested attempts, token rewind, recovery restoration, lexer reports, callback exceptions, caller abort and module-name scanning. |
