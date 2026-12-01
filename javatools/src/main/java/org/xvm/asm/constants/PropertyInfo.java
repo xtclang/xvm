@@ -42,7 +42,7 @@ import static org.xvm.javajit.JitMethodDesc.JMD_VIRTUAL;
  * Represents the compile time and runtime information (aggregated across all contributions and
  * virtual levels) about a single property as it appears in a particular type.
  */
-public class PropertyInfo
+public final class PropertyInfo
         implements Constants {
     /**
      * Create a PropertyInfo.
@@ -306,7 +306,7 @@ public class PropertyInfo
                     for (Annotation annotation : aAnnoBase) {
                         TypeConstant typeAnnoBase = annotation.getAnnotationType();
                         if (typeAnnoAdd.equals(typeAnnoBase)) {
-                            idProp.log(errs, Severity.WARNING, VE_DUP_ANNOTATION_IGNORED,
+                            that.getIdentity().log(errs, Severity.WARNING, VE_DUP_ANNOTATION_IGNORED,
                                 that.getIdentity().getParentConstant().getValueString(),
                                 getName(),
                                 annoAdd.getAnnotationClass().getValueString());
@@ -314,7 +314,7 @@ public class PropertyInfo
                         }
 
                         if (typeAnnoAdd.isA(typeAnnoBase)) {
-                            idProp.log(errs, Severity.WARNING, VE_SUP_ANNOTATION_IGNORED,
+                            that.getIdentity().log(errs, Severity.WARNING, VE_SUP_ANNOTATION_IGNORED,
                                 that.getIdentity().getParentConstant().getValueString(),
                                 getName(),
                                 typeAnnoAdd.getValueString(),

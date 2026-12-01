@@ -2,6 +2,7 @@ package org.xvm.tool;
 
 import java.io.File;
 
+import java.io.Serial;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -598,8 +599,9 @@ public abstract class Launcher<T extends LauncherOptions>
     @Override
     public void log(ErrorInfo err) {
         m_sevWorst = worstOf(m_sevWorst, err.getSeverity());
-        log(err.getSeverity(), err.toString());
+        // Console reporting may throw for FATAL; deliver the original diagnostic first.
         m_errors.log(err);
+        log(err.getSeverity(), err.toString());
     }
 
     /**
@@ -970,6 +972,9 @@ public abstract class Launcher<T extends LauncherOptions>
      *   and recovery attempts if we explicitly declare how to handle LauncherException in subclasses in code.
      */
     static public class LauncherException extends RuntimeException {
+        @Serial
+        private static final long serialVersionUID = 1L;
+
         private final boolean error;
         private final int exitCode;
 

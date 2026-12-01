@@ -1,5 +1,9 @@
 package org.xvm.api;
 
+import org.jetbrains.annotations.NotNull;
+
+import static java.util.Objects.requireNonNull;
+
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
@@ -7,12 +11,15 @@ import java.io.PrintWriter;
 
 import java.time.Instant;
 
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
-import org.jetbrains.annotations.NotNull;
+import java.util.function.Function;
 
 import org.xvm.asm.ConstantPool;
 import org.xvm.asm.DirRepository;
@@ -26,14 +33,34 @@ import org.xvm.asm.Version;
 
 import org.xvm.asm.constants.TypeConstant;
 
+import org.xvm.compiler.BuildRepository;
+import org.xvm.compiler.Compiler;
+import org.xvm.compiler.CompilerException;
 import org.xvm.compiler.InstantRepository;
+import org.xvm.compiler.InitializerBinding;
+import org.xvm.compiler.InvocationBinding;
+import org.xvm.compiler.Parser;
+import org.xvm.compiler.Source;
+
+import org.xvm.compiler.Token.Id;
+import org.xvm.compiler.ast.AstNode;
+import org.xvm.compiler.ast.InvocationExpression;
+import org.xvm.compiler.ast.NewExpression;
+import org.xvm.compiler.ast.PropertyDeclarationStatement;
+import org.xvm.compiler.ast.StatementBlock;
+import org.xvm.compiler.ast.TypeCompositionStatement;
+
+import org.xvm.tool.Console;
+import org.xvm.tool.Launcher.LauncherException;
+import org.xvm.tool.LauncherOptions.CompilerOptions;
+import org.xvm.tool.ModuleInfo;
+import org.xvm.tool.ModuleInfo.Node;
 
 import org.xvm.runtime.template._native.io.xExternalConsole;
 
-import static java.util.Objects.requireNonNull;
-
 import static org.xvm.asm.ErrorListener.NOWHERE;
 import static org.xvm.asm.ErrorListener.at;
+import static org.xvm.util.Severity.ERROR;
 
 import static org.xvm.util.Handy.quoted;
 
@@ -45,7 +72,8 @@ import static org.xvm.util.Handy.quoted;
  * Ecstasy classes. Without configuration, EmbeddingSupport will attempt to locate the core Ecstasy
  * classes using the "XDK_HOME" OS property.
  *
- * <p>The methods on EmbeddingSupport itself can be assumed to be thread-safe and concurrent.
+ * <p>Hosts must serialize compilations that share this instance's configured repository.
+ * Configuration must complete before compilation or execution begins.
  *
  * <p>EmbeddingSupport is a singleton because running a module requires the interpreter, and the
  * interpreter keeps JVM-wide state. When the Connector creates its NativeContainer, the container
@@ -83,10 +111,90 @@ public class EmbeddingSupport {
 
     private static final Object LOCK = new Object();
 
+    private static final Console SILENT_CONSOLE = new Console() {
+        @Override
+        public String out(Object value) {
+            return String.valueOf(value);
+        }
+
+        @Override
+        public String err(Object value) {
+            return String.valueOf(value);
+        }
+    };
+
     private volatile boolean configured;
     private ModuleRepository cfgRepo;
     private String           cfgInjector;
     private Connector        connector;
+
+    /**
+     * Build a read-only repository over whichever of the given directories exist.
+     *
+     * @param dirs  the directories, in search order
+     *
+     * @return the repository, or null if none of the directories exist
+     */
+    private static ModuleRepository repoOver(File... dirs) {
+        var list = Arrays.stream(dirs)
+                .filter(File::isDirectory)
+                .<ModuleRepository>map(dir -> new DirRepository(dir, true))
+                .toList();
+        return switch (list.size()) {
+            case 0  -> null;
+            case 1  -> list.getFirst();
+            default -> new LinkedRepository(list.toArray(ModuleRepository.NO_REPOS));
+        };
+    }
+
+    /**
+     * A snapshot of what the compiler is holding on to.
+     *
+     * <p>An embedding host that keeps a compiler alive across many compilations - a language server
+     * is the obvious one - needs some way to see whether it is accumulating. These are the cheap
+     * numbers: taking them costs a field read and a repository listing, so a host can log one per
+     * compilation without measuring itself instead of the compiler.
+     *
+     * @param modules        how many modules the configured repository offers
+     * @param constants      how many constants are interned in the current pool
+     * @param invalidations  how many times cached type information has been invalidated
+     * @param heapBytes      used heap, which is the JVM's figure and not the compiler's alone
+     */
+    public record Footprint(int modules, int constants, int invalidations, long heapBytes) {
+        /**
+         * @return the compiler's counts; the heap is left out, since a host that logs a compile
+         *         logs the heap around it
+         */
+        @Override
+        public String toString() {
+            return "modules=" + modules + ", constants=" + constants +
+                    ", invalidations=" + invalidations;
+        }
+    }
+
+    /**
+     * Take a {@link Footprint} without selecting a compilation's pool. This does not initialize
+     * the runtime; pool counts are zero. Use {@link #footprint(Compilation)} for compiler counts.
+     *
+     * @return the snapshot; the counts are zero where nothing has been configured or built yet
+     */
+    public Footprint footprint() {
+        return footprint(null);
+    }
+
+    /**
+     * Take a passive snapshot of a compilation's pool and the configured repository.
+     *
+     * @param compilation  the compilation to measure, or null for repository and heap counts only
+     *
+     * @return the snapshot; pool counts are zero if no file structure was built
+     */
+    public Footprint footprint(Compilation compilation) {
+        var pool = compilation == null ? null : compilation.pool();
+        var runtime = Runtime.getRuntime();
+        return new Footprint(cfgRepo == null ? 0 : cfgRepo.getModuleNames().size(), pool == null ? 0 : pool.size(),
+                pool == null ? 0 : pool.getInvalidationCount(), runtime.totalMemory() - runtime.freeMemory());
+    }
 
     /**
      * @return true if configured
@@ -97,9 +205,15 @@ public class EmbeddingSupport {
             // attempt to auto-configure
             String home = System.getenv("XDK_HOME");
             if (home != null) {
-                File dir = new File(new File(home), "lib");
-                if (dir.isDirectory()) {
-                    configure(new DirRepository(dir, true), null);
+                // an XDK keeps its libraries in lib/ and the two modules the compiler bootstraps
+                // against - the turtle, mack.xtclang.org, and the native bridge - in javatools/.
+                // Configuring only lib/ produced a repository that could never compile anything:
+                // every compile failed in prelinkSystemLibraries with "Unable to load module:
+                // mack.xtclang.org", reported as an internal error with no location
+                var dirHome = new File(home);
+                var repo = repoOver(new File(dirHome, "lib"), new File(dirHome, "javatools"));
+                if (repo != null) {
+                    configure(repo, null);
                 }
             }
 
@@ -155,13 +269,16 @@ public class EmbeddingSupport {
     }
 
     /**
-     * Provide configuration necessary for the underlying Ecstasy tools and libraries. Must be
-     * called exactly one time before any other method.
+     * Provide configuration for the underlying Ecstasy tools and libraries before compiling or
+     * running a module. Repeating the same configuration is allowed; a conflicting configuration
+     * is rejected. Passive configuration and footprint queries do not require initialization.
      *
      * @param coreRepo        the ModuleRepository to load the core libraries from
      * @param customInjector  (optional) "module:class" name of a custom injector implementation to
      *                        use to provide injectable resources in lieu of the default injector
      *                        for this implementation
+     *
+     * @return this configured host support instance
      */
     public EmbeddingSupport configure(ModuleRepository coreRepo, String customInjector) {
         synchronized (LOCK) {
@@ -200,15 +317,6 @@ public class EmbeddingSupport {
         return configured ? cfgInjector : null;
     }
 
-    /**
-     * @return the ConstantPool of the core Ecstasy libraries used by the runtime Connector instance
-     *         that is instantiated by EmbeddingSupport
-     */
-    public ConstantPool getConstantPool() {
-        verifyConfigured();
-        return ensureConnector().getConstantPool();
-    }
-
     // ----- compiler support ----------------------------------------------------------------------
 
     /**
@@ -223,15 +331,204 @@ public class EmbeddingSupport {
      * @see ModuleCompiler#compile(String, ModuleRepository, ErrorListener)
      */
     public ModuleStructure compile(String source, ModuleRepository input, @NotNull ErrorListener errs) {
-        verifyConfigured();
-        requireNonNull(errs, "errs");
-        return new ModuleCompiler(cfgRepo).compile(source, input, errs);
+        return compileModule(new Source(source), input, errs).module();
     }
 
     /**
-     * Compile a module that is in a file, against the configured core repository.
+     * Compile a module that is in a file or directory, against the configured core repository.
      *
-     * @param file    the module source file
+     * @param file    the location of the module source code on disk, either the module source file
+     *                or the directory containing a single .x file and nested contents thereof
+     * @param input   (optional) the module repository to read any required modules from
+     * @param output  (optional) the module repository to write any compiled modules to
+     * @param errs    the ErrorListener to log any compiler messages to
+     *
+     * @return the resulting ModuleStructure, or null if a compiler error occurred
+     */
+    public ModuleStructure compile(Source source, ModuleRepository input, @NotNull ErrorListener errs) {
+        return compileModule(source, input, errs).module();
+    }
+
+    /**
+     * The outcome of compiling a source or module source tree.
+     *
+     * <p>A failed compilation keeps everything the attempt built, which is most of what a host
+     * wants when it fails: the structures a verification error was raised against still exist,
+     * and the pool they were interned in is the only way to reach them - to ask a type what
+     * building its TypeInfo had to say, for instance.
+     *
+     * <p>Recovered source trees have not entered compiler passes. Traverse their children using
+     * each root's Source; child parent pointers may not yet be installed. Binding maps are
+     * immutable identity snapshots: keys and values compare by reference, not structural equality.
+     *
+     * @param module               the compiled module, or null if the compilation did not get
+     *                             that far
+     * @param file                 the file structure that was built, or null if it did not get
+     *                             that far
+     * @param ast                  the assembled source tree, or null if loading/parsing failed;
+     *                             linked member trees retain their original Sources and positions
+     * @param sourceTrees          available per-source syntax, including recovered trees on parse
+     *                             failure; these are structural facts, not a promise of semantic
+     *                             validity
+     * @param callBindings         immutable call facts keyed by surviving invocation identity;
+     *                             compiler objects remain worker-owned and must be copied before
+     *                             concurrent use
+     * @param functionBindings     validated function signatures with no selected runtime method;
+     *                             ownership is the same as for callBindings
+     * @param constructorBindings  validated constructor and argument provenance; the same ownership
+     *                             rules apply, with no additional state on the construction AST
+     * @param initializerBindings  successful constant-initializer facts anchored to surviving
+     *                             source properties; no speculative clone nodes or contexts are
+     *                             retained
+     */
+    public record Compilation(ModuleStructure module, FileStructure file, StatementBlock ast,
+                              List<StatementBlock> sourceTrees,
+                              Map<InvocationExpression, InvocationBinding> callBindings,
+                              Map<InvocationExpression, InvocationBinding.FunctionCall> functionBindings,
+                              Map<NewExpression, InvocationBinding> constructorBindings,
+                              Map<PropertyDeclarationStatement, InitializerBinding> initializerBindings) {
+        public Compilation {
+            sourceTrees         = List.copyOf(sourceTrees);
+            callBindings        = identitySnapshot(callBindings);
+            functionBindings    = identitySnapshot(functionBindings);
+            constructorBindings = identitySnapshot(constructorBindings);
+            initializerBindings = identitySnapshot(initializerBindings);
+        }
+
+        /**
+         * Represent file structures without a successful module or retained source tree.
+         *
+         * @param file  the file structure produced so far
+         *
+         * @return a partial compilation
+         */
+        public static Compilation forFile(FileStructure file) {
+            return new Compilation(null, requireNonNull(file, "file"), null, List.of(),
+                    Map.of(), Map.of(), Map.of(), Map.of());
+        }
+
+        /**
+         * @return true iff a module came out of it
+         */
+        public boolean succeeded() {
+            return module != null;
+        }
+
+        /**
+         * @return the pool this compilation interned into, or null if there was no compilation
+         */
+        public ConstantPool pool() {
+            return file == null ? null : file.getConstantPool();
+        }
+
+        /**
+         * Walk the assembled source after successful loading/parsing.
+         *
+         * <p>A host that wants to say where something is has to come through here: a
+         * {@link org.xvm.asm.Component} knows its name, its kind and its children, and nothing
+         * about the text it was written in. Only the AST carries positions.
+         *
+         * @return the assembled source root, or null after loading/parsing errors; use
+         *         {@link #sourceTrees()} for available structural syntax in that case
+         */
+        public StatementBlock parsed() {
+            return ast;
+        }
+    }
+
+    /**
+     * Compile a module held in memory, and answer with everything the attempt produced.
+     *
+     * <p>A diagnostic's identity includes the name of the source it came from, so a host holding
+     * several documents that are not on disk - an editor's unsaved buffers - has to be able to
+     * tell them apart. Without a name, two documents with a problem at the same offset produce
+     * the same identity and a listener that deduplicates discards the second. The name belongs to
+     * the document rather than to the act of compiling it, which is why this takes a
+     * {@link Source}: {@code new Source(text, uri)} says it once, where a second String parameter
+     * would sit next to the first and be silently swappable with it.
+     *
+     * @param source  the source to compile, carrying whatever name it was created with
+     * @param input   (optional) the module repository to read any required modules from
+     * @param errs    the ErrorListener to log any compiler messages to
+     *
+     * @return the outcome; never null, though its parts may be
+     */
+    public Compilation compileModule(Source source, ModuleRepository input, @NotNull ErrorListener errs) {
+        requireNonNull(source, "source");
+        requireNonNull(errs, "errs");
+        return compileModule(listener -> ParsedSources.parse(source, listener), input, errs);
+    }
+
+    /**
+     * Compile a module's source tree using the same discovery, resource association and parse-tree
+     * assembly as the CLI. The returned AST includes the member files with their original Sources.
+     * Hosts may subclass {@link ModuleInfo} and override its protected {@code readSource(File)}
+     * and {@code sourceEntries(File)} hooks to supply a consistent snapshot of unsaved text and
+     * source membership. The default provider discovers and reads files from disk.
+     *
+     * @param sources  a fresh ModuleInfo for this attempt; do not reuse a previously parsed tree
+     * @param input    the optional repository of compiled dependencies
+     * @param errs     the listener for this compilation
+     *
+     * @return the outcome, including the linked AST when source loading succeeded
+     */
+    public Compilation compileModule(ModuleInfo sources, ModuleRepository input, @NotNull ErrorListener errs) {
+        requireNonNull(sources, "sources");
+        requireNonNull(errs, "errs");
+        return compileModule(listener -> ParsedSources.parse(sources, listener), input, errs);
+    }
+
+    /** Preserve node identity, reject null entries and detach from the collector. */
+    private static <K, V> Map<K, V> identitySnapshot(Map<K, V> source) {
+        var copy = new IdentityHashMap<K, V>();
+        source.forEach((key, value) -> copy.put(requireNonNull(key), requireNonNull(value)));
+        return Collections.unmodifiableMap(copy);
+    }
+
+    /** Available source trees, with an assembled root only when parsing and loading succeeded. */
+    private record ParsedSources(StatementBlock root, List<StatementBlock> sources) {
+        /** Keep recovered syntax for diagnostics even when errors prevent compiling the root. */
+        static ParsedSources parse(Source source, ErrorListener errs) {
+            var tree = new Parser(source, errs).parseSource();
+            return new ParsedSources(errs.hasSeriousErrors() ? null : tree, List.of(tree));
+        }
+
+        /** Assemble the module before reading the per-source trees populated during parsing. */
+        static ParsedSources parse(ModuleInfo sources, ErrorListener errs) {
+            return of(sources, sources.getSourceTree(errs));
+        }
+
+        /** The module's assembled root, if loading and parsing succeeded, and its per-source trees. */
+        static ParsedSources of(ModuleInfo sources, Node root) {
+            return new ParsedSources(root == null ? null : (StatementBlock) root.ast(), sources.getParsedSources());
+        }
+    }
+
+    private Compilation compileModule(Function<ErrorListener, ParsedSources> parse, ModuleRepository input, ErrorListener errs) {
+        verifyConfigured();
+        requireNonNull(errs, "errs");
+        EmbeddingCompiler compiler = new EmbeddingCompiler(parse, input, cfgRepo, errs);
+        try {
+            if (!errs.isAbortDesired()) {
+                compiler.process();
+            }
+        } catch (LauncherException e) {
+            // Expected aborts already have diagnostics or a cancellation request.
+            if (!errs.hasSeriousErrors() && !errs.isAbortDesired()) {
+                errs.error(ERR_INTERNAL, NOWHERE, e, "Compilation failed");
+            }
+        } catch (RuntimeException | AssertionError e) {
+            // An earlier source error must not hide an unexpected compiler failure.
+            errs.error(ERR_INTERNAL, NOWHERE, e, "Compilation failed");
+        }
+        return compiler.result();
+    }
+
+    /**
+     * Compile a module that is in a file or directory, against the configured core repository.
+     *
+     * @param file    the location of the module source code on disk, either the module source file
+     *                or the directory containing a single .x file and nested contents thereof
      * @param input   (optional) the module repository to read any required modules from
      * @param output  (optional) the module repository to write any compiled modules to
      * @param errs    the ErrorListener to log any compiler messages to
@@ -240,11 +537,168 @@ public class EmbeddingSupport {
      *
      * @see ModuleCompiler#compile(File, ModuleRepository, ModuleRepository, ErrorListener)
      */
-    public boolean compile(File file, ModuleRepository input, ModuleRepository output,
-                           @NotNull ErrorListener errs) {
+    public boolean compile(File file, ModuleRepository input, ModuleRepository output, @NotNull ErrorListener errs) {
         verifyConfigured();
         requireNonNull(errs, "errs");
-        return new ModuleCompiler(cfgRepo).compile(file, input, output, errs);
+        ModuleStructure module;
+        try {
+            module = compileModule(new ModuleInfo(file, false), input, errs).module();
+        } catch (IllegalArgumentException e) {
+            errs.error(ERR_INTERNAL, NOWHERE, e, "Unable to locate module " + file);
+            return false;
+        }
+
+        if (module == null) {
+            assert errs.hasSeriousErrors() || errs.isAbortDesired();
+            return false;
+        }
+
+        if (output != null) {
+            try {
+                output.storeModule(module);
+            } catch (IOException e) {
+                errs.error(ERR_INTERNAL, at(module), e, "Unable to store module " + module.getName());
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Adapter that supplies the source and repositories to the standard compiler pipeline and
+     * captures its single compiled module instead of writing it to disk.
+     */
+    private static class EmbeddingCompiler
+            extends org.xvm.tool.Compiler {
+        private final Function<ErrorListener, ParsedSources> parse;
+        private final InvocationBinding.Collector bindings = new InvocationBinding.Collector();
+
+        private final ModuleRepository     inRepo;
+        private final ModuleRepository     coreRepo;
+        private       ModuleStructure      module;
+        private       FileStructure        file;
+        private       StatementBlock       ast;
+        private       List<StatementBlock> sourceTrees = List.of();
+
+        /**
+         * Everything this attempt produced.
+         *
+         * <p>Each part is present when the attempt got that far and null when it did not, which the
+         * fields already say: the module is only ever assigned on success, and the file structure
+         * and the AST only once they exist. So there is nothing for the caller to decide, and no
+         * success flag to pass in and get wrong.
+         *
+         * @return the outcome; never null, though its parts may be
+         */
+        Compilation result() {
+            var facts = bindings.finishFacts(ast == null ? List.of() : List.of(ast));
+            return new Compilation(module, file, ast, sourceTrees, facts.methods(), facts.functions(),
+                    facts.constructors(), facts.initializers());
+        }
+
+        @Override
+        public boolean isAbortDesired() {
+            // Cancellation must also stop between phases; stopping only an individual compiler
+            // loop would let the following phase run against an unfinished predecessor.
+            return super.isAbortDesired() || m_errors.isAbortDesired();
+        }
+
+        protected EmbeddingCompiler(Function<ErrorListener, ParsedSources> parse,
+                                    ModuleRepository input, ModuleRepository core, ErrorListener errs) {
+            super(CompilerOptions.builder().build(), SILENT_CONSOLE, errs);
+
+            this.parse    = parse;
+            this.inRepo   = input;
+            this.coreRepo = core;
+        }
+
+        @Override
+        protected int process() {
+            var repoLib = ensureLibraryRepo();
+            checkErrors("repository setup");
+
+            prelinkSystemLibraries(repoLib);
+            checkErrors("system library linking");
+
+            // The launcher stops the next compilation stage on any error. Each stage still goes on
+            // past its own errors, subject to the host's budget and cancellation, and so reports
+            // all of them: a stage logging to the launcher directly would stop at its first error,
+            // and a changed method would be an error in one of its callers instead of in each. A
+            // partial analysis is the exception, which stops at its incomplete site's error.
+            var errs = ErrorListener.cancellable(ErrorListener.collecting(this::log), m_errors::isAbortDesired);
+            StatementBlock block;
+            try {
+                var parsed = parse.apply(errs);
+                block = this.ast = parsed.root();
+                this.sourceTrees = parsed.sources();
+            } catch (CompilerException e) {
+                return 1;
+            }
+            if (checkErrors("source parsing") != 0) {
+                return 1;
+            }
+
+            if (block == null) {
+                error(ERR_MODULE_SOURCE, NOWHERE);
+                return 1;
+            }
+
+            if (block.getStatements().isEmpty()) {
+                block.log(this, ERROR, ERR_MODULE_SOURCE);
+                return checkErrors("source parsing");
+            }
+            var stmt = block.getStatements().getLast();
+            if (!(stmt instanceof TypeCompositionStatement stmtModule)
+                    || stmtModule.getCategory().getId() != Id.MODULE) {
+                stmt.log(this, ERROR, ERR_MODULE_SOURCE);
+                return checkErrors("source parsing");
+            }
+
+            Compiler      compiler = new Compiler(stmtModule, errs, bindings);
+            FileStructure struct   = compiler.generateInitialFileStructure();
+            this.file = struct;
+            if (struct == null || checkErrors("module creation") != 0) {
+                return 1;
+            }
+
+            try {
+                repoLib.storeModule(struct.getModule());
+            } catch (IOException e) {
+                log(ERROR, e, "I/O exception storing module: {}", struct.getModule().getName());
+                return 1;
+            }
+
+            int result = super.compile(List.of(compiler), repoLib);
+            if (result == 0 && !isAbortDesired()) {
+                this.module = struct.getModule();
+            }
+            return result;
+        }
+
+        @Override
+        protected int compile(List<Compiler> compilers, ModuleRepository repoLib) {
+            throw new IllegalStateException("This method must not be called");
+        }
+
+        @Override
+        protected ModuleRepository configureLibraryRepo(List<File> ignore) {
+            var build = new BuildRepository();
+            return inRepo == null || inRepo == coreRepo
+                    ? new LinkedRepository(true, build, coreRepo)
+                    : new LinkedRepository(true, build, inRepo, coreRepo);
+        }
+
+        @Override
+        protected int emitModules(List<Node> allNodes, ModuleRepository ignore) {
+            throw new IllegalStateException("This method must not be called");
+        }
+
+        /**
+         * @return the result of the compilation
+         */
+        protected ModuleStructure getModule() {
+            return module;
+        }
     }
 
     /**
@@ -383,7 +837,7 @@ public class EmbeddingSupport {
     /**
      * Create a runtime container and execute the specified module.
      *
-     * The "customerInjector" option allows the caller to indicate an Ecstasy Injector class that
+     * The "customInjector" option allows the caller to indicate an Ecstasy Injector class that
      * will be loaded into its own container, and provided with the full set of injectable resources
      * that Ecstasy supports, also including any provided String injections; in turn, that
      * implementation provides the injections that will be available to the specified module within
@@ -591,4 +1045,8 @@ public class EmbeddingSupport {
      * "%1" - why the module's entry method cannot be run, as the command-line runner reports it
      */
     public static final String ERR_ENTRY_METHOD         = "EMB-7";
+    /**
+     * The source does not contain a module declaration.
+     */
+    public static final String ERR_MODULE_SOURCE        = "EMB-8";
 }
