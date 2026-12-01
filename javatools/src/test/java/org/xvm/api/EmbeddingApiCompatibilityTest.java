@@ -81,32 +81,19 @@ public class EmbeddingApiCompatibilityTest {
     }
 
     @Test
-    public void cursorConstructorsRemainAvailableWhileRecordPatternsIncludeAllFacts() {
+    public void cursorScopeStartsWithoutFactsWhileRecordPatternsIncludeAllFacts() {
         var type = new FileStructure("Compatibility").getModule().getIdentityConstant().getType();
         var original = new CursorBinding(List.of(), type, true);
-        var candidates = new CursorBinding(List.of(), type, true, List.of(), List.of(), false);
-        var functions = new CursorBinding(List.of(), type, true, List.of(), List.of(), false, List.of());
-        var values = new CursorBinding(List.of(), type, true, List.of(), List.of(), false, List.of(), List.of());
-        assertEquals(original, candidates);
-        assertEquals(original, functions);
-        assertEquals(original, values);
-        // Exercise every retained public descriptor, not just the oldest source constructors.
-        List.of(
-                new CursorBinding(List.of(), type, true, List.of(), List.of(), false, List.of(), List.of(), List.of()),
-                new CursorBinding(List.of(), type, true, List.of(), List.of(), false, List.of(), List.of(), List.of(), List.of()),
-                new CursorBinding(List.of(), type, true, List.of(), List.of(), false, List.of(), List.of(), List.of(), List.of(), List.of()),
-                new CursorBinding(List.of(), type, true, List.of(), List.of(), false, List.of(), List.of(), List.of(), List.of(), List.of(), List.of()),
-                new CursorBinding(List.of(), type, true, List.of(), List.of(), false, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of()),
-                new CursorBinding(List.of(), type, true, List.of(), original.callFacts()))
-            .forEach(retained -> assertEquals(original, retained));
+        assertFalse(original.callsInspected());
         var literalScope = original.withArgumentLiterals(List.of("0"));
         assertEquals(List.of("0"), literalScope.withCandidates(List.of()).withTypes(List.of())
                 .withFormals(List.of()).withArgumentProperties(List.of()).argumentLiterals());
         assertEquals(List.of("0"), literalScope.callFacts().withFunctions(List.of()).argumentLiterals());
-        assertEquals(0, switch (candidates) {
+        assertEquals(0, switch (original) {
             case CursorBinding(var variables, var thisType, var instance, var types,
                     var methods, var inspected, var callable, var argumentValues, var properties, var formals,
-                    var literals, var expressions, var enclosing, var templates) -> argumentValues.size() + properties.size() + formals.size()
+                    var literals, var expressions, var enclosing, var templates) -> variables.size() + types.size()
+                            + methods.size() + callable.size() + argumentValues.size() + properties.size() + formals.size()
                             + literals.size() + expressions.size() + enclosing.size() + templates.size();
         });
     }
@@ -131,15 +118,12 @@ public class EmbeddingApiCompatibilityTest {
     }
 
     @Test
-    public void argumentConstructorsRemainAvailableWhileRecordPatternsIncludeLabel() {
-        var positional = new InvocationBinding.Argument(1L, 2L, 0);
-        var legacyNamed = new InvocationBinding.Argument(1L, 2L, 0, true);
+    public void argumentRecordPatternsIncludeLabel() {
+        var positional = new InvocationBinding.Argument(1L, 2L, 0, false, null);
         var label = new InvocationBinding.Label("input", 1L, 2L);
         var named = new InvocationBinding.Argument(1L, 8L, 0, true, label);
         assertFalse(positional.named());
         assertNull(positional.label());
-        assertTrue(legacyNamed.named());
-        assertNull(legacyNamed.label());
         assertEquals("input", switch (named) {
             case InvocationBinding.Argument(var start, var end, var index, var isNamed,
                     var writtenLabel) -> writtenLabel.name();

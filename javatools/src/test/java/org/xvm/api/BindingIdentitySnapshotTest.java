@@ -39,7 +39,7 @@ public class BindingIdentitySnapshotTest {
 
         assertEquals(new EqualInvocation(), new EqualInvocation());
         List.<UnaryOperator<Map<InvocationExpression, InvocationBinding>>>of(
-                methods -> new InvocationBinding.Facts(methods, Map.of()).methods(),
+                methods -> new InvocationBinding.Facts(methods, Map.of(), Map.of(), Map.of()).methods(),
                 methods -> host.compilation(methods, Map.of()).callBindings(),
                 methods -> host.partial(methods, Map.of(), Map.of()).callBindings())
                 .forEach(copy -> verifySnapshot(copy, EqualInvocation::new, binding));
@@ -52,7 +52,7 @@ public class BindingIdentitySnapshotTest {
         var call = new InvocationBinding.FunctionCall(type, List.of());
 
         List.<UnaryOperator<Map<InvocationExpression, InvocationBinding.FunctionCall>>>of(
-                functions -> new InvocationBinding.Facts(Map.of(), functions).functions(),
+                functions -> new InvocationBinding.Facts(Map.of(), functions, Map.of(), Map.of()).functions(),
                 functions -> host.compilation(Map.of(), functions).functionBindings(),
                 functions -> host.partial(Map.of(), Map.of(), functions).functionBindings())
                 .forEach(copy -> verifySnapshot(copy, EqualInvocation::new, call));
@@ -67,7 +67,7 @@ public class BindingIdentitySnapshotTest {
         var binding   = new InvocationBinding(method, signature, List.of());
 
         List.<UnaryOperator<Map<NewExpression, InvocationBinding>>>of(
-                constructors -> new InvocationBinding.Facts(Map.of(), Map.of(), constructors).constructors(),
+                constructors -> new InvocationBinding.Facts(Map.of(), Map.of(), constructors, Map.of()).constructors(),
                 constructors -> new EmbeddingSupport.Compilation(host.file().getModule(), host.file(),
                         host.tree(), List.of(host.tree()), Map.of(), Map.of(), constructors).constructorBindings())
                 .forEach(copy -> verifySnapshot(copy, EqualConstruction::new, binding));

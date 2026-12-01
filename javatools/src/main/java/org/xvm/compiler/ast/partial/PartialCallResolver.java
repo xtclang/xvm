@@ -426,7 +426,7 @@ final class PartialCallResolver {
         }
         var mapping = IntStream.range(0, written.size()).mapToObj(index -> {
             var argument = written.get(index);
-            return new InvocationBinding.Argument(argument.getStartPosition(), argument.getEndPosition(), index);
+            return new InvocationBinding.Argument(argument.getStartPosition(), argument.getEndPosition(), index, false, null);
         }).toList();
         return List.of(new CursorBinding.FunctionCandidate(type, mapping));
     }

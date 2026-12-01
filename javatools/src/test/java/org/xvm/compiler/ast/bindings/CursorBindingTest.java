@@ -17,16 +17,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /** Grouped call facts preserve scope, inspection state and the existing flat-record contract. */
 public class CursorBindingTest {
     @Test
-    public void groupedConstructionMatchesTheExistingRecord() {
+    public void groupedCallFactsMatchTheFlatRecord() {
         var original = fixture();
-        var grouped  = new CursorBinding(original.variables(), original.thisType(), original.instance(),
-                original.types(), original.callFacts());
+        var grouped  = original.callFacts();
 
-        assertEquals(original, grouped);
-        assertEquals(original.candidates(), grouped.callFacts().candidates());
-        assertEquals(original.functions(), grouped.callFacts().functions());
-        assertEquals(original.argumentValues(), grouped.callFacts().argumentValues());
-        assertEquals(original.argumentProperties(), grouped.callFacts().argumentProperties());
+        assertEquals(original.candidates(), grouped.candidates());
+        assertEquals(original.callsInspected(), grouped.inspected());
+        assertEquals(original.functions(), grouped.functions());
+        assertEquals(original.argumentValues(), grouped.argumentValues());
+        assertEquals(original.argumentProperties(), grouped.argumentProperties());
     }
 
     @Test
@@ -69,11 +68,14 @@ public class CursorBindingTest {
         var functions  = new ArrayList<>(expected.functions());
         var values     = new ArrayList<>(expected.argumentValues());
         var properties = new ArrayList<>(expected.argumentProperties());
-        var facts      = new CursorBinding.CallFacts(candidates, true, functions, values, properties);
+        var literals   = new ArrayList<>(expected.argumentLiterals());
+        var instances  = new ArrayList<>(expected.argumentExpressions());
+        var facts      = new CursorBinding.CallFacts(candidates, true, functions, values, properties, literals, instances);
 
-        List.of(candidates, functions, values, properties).forEach(List::clear);
+        List.of(candidates, functions, values, properties, literals, instances).forEach(List::clear);
         assertEquals(expected, facts);
-        List.of(facts.candidates(), facts.functions(), facts.argumentValues(), facts.argumentProperties())
+        List.of(facts.candidates(), facts.functions(), facts.argumentValues(), facts.argumentProperties(),
+                facts.argumentLiterals(), facts.argumentExpressions())
                 .forEach(list -> assertThrows(UnsupportedOperationException.class, list::clear));
     }
 
@@ -89,8 +91,6 @@ public class CursorBindingTest {
                 .forEach(updated -> assertEquals(scope.argumentExpressions(), updated.argumentExpressions()));
         assertThrows(UnsupportedOperationException.class, () -> scope.argumentExpressions().clear());
         assertThrows(UnsupportedOperationException.class, () -> scope.callFacts().argumentExpressions().clear());
-        assertEquals(scope, new CursorBinding(scope.variables(), scope.thisType(), scope.instance(),
-                scope.types(), scope.callFacts()));
     }
 
     @Test
@@ -127,7 +127,13 @@ public class CursorBindingTest {
         var candidate = new CursorBinding.Candidate(method, signature, List.of(), false);
         var function  = new CursorBinding.FunctionCandidate(pool.buildFunctionType(ConstantPool.NO_TYPES), List.of());
         var property  = new CursorBinding.Property("property", pool.ensurePropertyConstant(identity, "property"), type);
-        return new CursorBinding(List.of(variable), type, true, List.of(new CursorBinding.NamedType("CursorFacts", identity)),
-                List.of(candidate), true, List.of(function), List.of(variable), List.of(property));
+        // built in the reverse order of the updates that the tests apply, so equality also shows
+        // that each update leaves the facts of the others alone
+        return new CursorBinding(List.of(variable), type, true)
+                .withArgumentProperties(List.of(property))
+                .withArgumentValues(List.of(variable))
+                .withFunctions(List.of(function))
+                .withCandidates(List.of(candidate))
+                .withTypes(List.of(new CursorBinding.NamedType("CursorFacts", identity)));
     }
 }

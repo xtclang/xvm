@@ -55,32 +55,6 @@ public record CursorBinding(List<Variable> variables, TypeConstant thisType, boo
     }
 
     /**
-     * Retain ordinary-expression consumers predating compiler-fitted value templates.
-     *
-     * @param variables             visible variables with their narrowed types and read permissions
-     * @param thisType              the enclosing receiver type, or null when no receiver is available
-     * @param instance              whether the current scope permits instance access
-     * @param types                 compiler-resolved type names visible at the cursor
-     * @param candidates            methods whose signatures fit the written arguments
-     * @param callsInspected        whether call fitting ran, distinguishing rejection from an uninspected call
-     * @param functions             function signatures whose written arguments fit
-     * @param argumentValues        readable variables whose insertion fits a call candidate
-     * @param argumentProperties    property reads whose insertion fits a call candidate
-     * @param formals               written formal names and constraints, without invented declaration identities
-     * @param argumentLiterals      literal spellings validated as candidate argument insertions
-     * @param argumentExpressions   enclosing-instance expressions validated as candidate argument insertions
-     * @param enclosingExpressions  enclosing-instance expressions available in the current value context
-     */
-    public CursorBinding(List<Variable> variables, TypeConstant thisType, boolean instance,
-                         List<NamedType> types, List<Candidate> candidates, boolean callsInspected,
-                         List<FunctionCandidate> functions, List<Variable> argumentValues,
-                         List<Property> argumentProperties, List<Formal> formals,
-                         List<String> argumentLiterals, List<String> argumentExpressions, List<String> enclosingExpressions) {
-        this(variables, thisType, instance, types, candidates, callsInspected, functions, argumentValues,
-                argumentProperties, formals, argumentLiterals, argumentExpressions, enclosingExpressions, List.of());
-    }
-
-    /**
      * Replace argument templates while preserving scope and other candidate facts.
      *
      * @param templates  replacement compiler-fitted argument templates
@@ -94,31 +68,6 @@ public record CursorBinding(List<Variable> variables, TypeConstant thisType, boo
     }
 
     /**
-     * Preserve the previous constructor while adding ordinary-expression proposals.
-     *
-     * @param variables            visible variables with their narrowed types and read permissions
-     * @param thisType             the enclosing receiver type, or null when no receiver is available
-     * @param instance             whether the current scope permits instance access
-     * @param types                compiler-resolved type names visible at the cursor
-     * @param candidates           methods whose signatures fit the written arguments
-     * @param callsInspected       whether call fitting ran, distinguishing rejection from an uninspected call
-     * @param functions            function signatures whose written arguments fit
-     * @param argumentValues       readable variables whose insertion fits a call candidate
-     * @param argumentProperties   property reads whose insertion fits a call candidate
-     * @param formals              written formal names and constraints, without invented declaration identities
-     * @param argumentLiterals     literal spellings validated as candidate argument insertions
-     * @param argumentExpressions  enclosing-instance expressions validated as candidate argument insertions
-     */
-    public CursorBinding(List<Variable> variables, TypeConstant thisType, boolean instance,
-                         List<NamedType> types, List<Candidate> candidates, boolean callsInspected,
-                         List<FunctionCandidate> functions, List<Variable> argumentValues,
-                         List<Property> argumentProperties, List<Formal> formals,
-                         List<String> argumentLiterals, List<String> argumentExpressions) {
-        this(variables, thisType, instance, types, candidates, callsInspected, functions,
-                argumentValues, argumentProperties, formals, argumentLiterals, argumentExpressions, List.of());
-    }
-
-    /**
      * Replace enclosing-instance value proposals while preserving call facts.
      *
      * @param expressions  replacement compiler-validated enclosing-instance expressions
@@ -128,72 +77,6 @@ public record CursorBinding(List<Variable> variables, TypeConstant thisType, boo
     public CursorBinding withEnclosingExpressions(List<String> expressions) {
         return new CursorBinding(variables, thisType, instance, types, candidates, callsInspected,
                 functions, argumentValues, argumentProperties, formals, argumentLiterals, argumentExpressions, expressions, argumentTemplates);
-    }
-
-    /**
-     * Retain callers predating enclosing-instance insertion proposals.
-     *
-     * @param variables           visible variables with their narrowed types and read permissions
-     * @param thisType            the enclosing receiver type, or null when no receiver is available
-     * @param instance            whether the current scope permits instance access
-     * @param types               compiler-resolved type names visible at the cursor
-     * @param candidates          methods whose signatures fit the written arguments
-     * @param callsInspected      whether call fitting ran, distinguishing rejection from an uninspected call
-     * @param functions           function signatures whose written arguments fit
-     * @param argumentValues      readable variables whose insertion fits a call candidate
-     * @param argumentProperties  property reads whose insertion fits a call candidate
-     * @param formals             written formal names and constraints, without invented declaration identities
-     * @param argumentLiterals    literal spellings validated as candidate argument insertions
-     */
-    public CursorBinding(List<Variable> variables, TypeConstant thisType, boolean instance,
-                         List<NamedType> types, List<Candidate> candidates, boolean callsInspected,
-                         List<FunctionCandidate> functions, List<Variable> argumentValues,
-                         List<Property> argumentProperties, List<Formal> formals, List<String> argumentLiterals) {
-        this(variables, thisType, instance, types, candidates, callsInspected, functions,
-                argumentValues, argumentProperties, formals, argumentLiterals, List.of());
-    }
-
-    /**
-     * Retain callers predating literal insertion proposals.
-     *
-     * @param variables           visible variables with their narrowed types and read permissions
-     * @param thisType            the enclosing receiver type, or null when no receiver is available
-     * @param instance            whether the current scope permits instance access
-     * @param types               compiler-resolved type names visible at the cursor
-     * @param candidates          methods whose signatures fit the written arguments
-     * @param callsInspected      whether call fitting ran, distinguishing rejection from an uninspected call
-     * @param functions           function signatures whose written arguments fit
-     * @param argumentValues      readable variables whose insertion fits a call candidate
-     * @param argumentProperties  property reads whose insertion fits a call candidate
-     * @param formals             written formal names and constraints, without invented declaration identities
-     */
-    public CursorBinding(List<Variable> variables, TypeConstant thisType, boolean instance,
-                         List<NamedType> types, List<Candidate> candidates, boolean callsInspected,
-                         List<FunctionCandidate> functions, List<Variable> argumentValues,
-                         List<Property> argumentProperties, List<Formal> formals) {
-        this(variables, thisType, instance, types, candidates, callsInspected, functions,
-                argumentValues, argumentProperties, formals, List.of());
-    }
-
-    /**
-     * Retain the original complete constructor for existing embedding consumers.
-     *
-     * @param variables           visible variables with their narrowed types and read permissions
-     * @param thisType            the enclosing receiver type, or null when no receiver is available
-     * @param instance            whether the current scope permits instance access
-     * @param types               compiler-resolved type names visible at the cursor
-     * @param candidates          methods whose signatures fit the written arguments
-     * @param callsInspected      whether call fitting ran, distinguishing rejection from an uninspected call
-     * @param functions           function signatures whose written arguments fit
-     * @param argumentValues      readable variables whose insertion fits a call candidate
-     * @param argumentProperties  property reads whose insertion fits a call candidate
-     */
-    public CursorBinding(List<Variable> variables, TypeConstant thisType, boolean instance,
-                         List<NamedType> types, List<Candidate> candidates, boolean callsInspected,
-                         List<FunctionCandidate> functions, List<Variable> argumentValues,
-                         List<Property> argumentProperties) {
-        this(variables, thisType, instance, types, candidates, callsInspected, functions,
-                argumentValues, argumentProperties, List.of());
     }
 
     /**
@@ -236,56 +119,6 @@ public record CursorBinding(List<Variable> variables, TypeConstant thisType, boo
     }
 
     /**
-     * Retain variable-completion callers. Record patterns must also include argument properties.
-     *
-     * @param variables       visible variables with their narrowed types and read permissions
-     * @param thisType        the enclosing receiver type, or null when no receiver is available
-     * @param instance        whether the current scope permits instance access
-     * @param types           compiler-resolved type names visible at the cursor
-     * @param candidates      methods whose signatures fit the written arguments
-     * @param callsInspected  whether call fitting ran, distinguishing rejection from an uninspected call
-     * @param functions       function signatures whose written arguments fit
-     * @param argumentValues  readable variables whose insertion fits a call candidate
-     */
-    public CursorBinding(List<Variable> variables, TypeConstant thisType, boolean instance,
-                         List<NamedType> types, List<Candidate> candidates, boolean callsInspected,
-                         List<FunctionCandidate> functions, List<Variable> argumentValues) {
-        this(variables, thisType, instance, types, candidates, callsInspected, functions, argumentValues, List.of());
-    }
-
-    /**
-     * Retain signature-only callers.
-     *
-     * @param variables       visible variables with their narrowed types and read permissions
-     * @param thisType        the enclosing receiver type, or null when no receiver is available
-     * @param instance        whether the current scope permits instance access
-     * @param types           compiler-resolved type names visible at the cursor
-     * @param candidates      methods whose signatures fit the written arguments
-     * @param callsInspected  whether call fitting ran, distinguishing rejection from an uninspected call
-     * @param functions       function signatures whose written arguments fit
-     */
-    public CursorBinding(List<Variable> variables, TypeConstant thisType, boolean instance,
-                         List<NamedType> types, List<Candidate> candidates, boolean callsInspected,
-                         List<FunctionCandidate> functions) {
-        this(variables, thisType, instance, types, candidates, callsInspected, functions, List.of());
-    }
-
-    /**
-     * Retain callers that only consume method candidates.
-     *
-     * @param variables       visible variables with their narrowed types and read permissions
-     * @param thisType        the enclosing receiver type, or null when no receiver is available
-     * @param instance        whether the current scope permits instance access
-     * @param types           compiler-resolved type names visible at the cursor
-     * @param candidates      methods whose signatures fit the written arguments
-     * @param callsInspected  whether call fitting ran, distinguishing rejection from an uninspected call
-     */
-    public CursorBinding(List<Variable> variables, TypeConstant thisType, boolean instance,
-                         List<NamedType> types, List<Candidate> candidates, boolean callsInspected) {
-        this(variables, thisType, instance, types, candidates, callsInspected, List.of());
-    }
-
-    /**
      * Capture visible variables and receiver context without inspecting calls.
      *
      * @param variables  visible variables with their narrowed types and read permissions
@@ -293,22 +126,8 @@ public record CursorBinding(List<Variable> variables, TypeConstant thisType, boo
      * @param instance   whether the current scope permits instance access
      */
     public CursorBinding(List<Variable> variables, TypeConstant thisType, boolean instance) {
-        this(variables, thisType, instance, List.of(), List.of(), false);
-    }
-
-    /**
-     * Group call-specific facts while retaining the existing constructors and record components.
-     *
-     * @param variables  visible variables with their narrowed types and read permissions
-     * @param thisType   the enclosing receiver type, or null when no receiver is available
-     * @param instance   whether the current scope permits instance access
-     * @param types      compiler-resolved type names visible at the cursor
-     * @param calls      the inspected call candidates and insertion facts
-     */
-    public CursorBinding(List<Variable> variables, TypeConstant thisType, boolean instance,
-                         List<NamedType> types, CallFacts calls) {
-        this(variables, thisType, instance, types, calls.candidates(), calls.inspected(),
-                calls.functions(), calls.argumentValues(), calls.argumentProperties(), List.of(), calls.argumentLiterals(), calls.argumentExpressions());
+        this(variables, thisType, instance, List.of(), List.of(), false, List.of(), List.of(), List.of(),
+                List.of(), List.of(), List.of(), List.of(), List.of());
     }
 
     /**
@@ -408,8 +227,7 @@ public record CursorBinding(List<Variable> variables, TypeConstant thisType, boo
     /**
      * Call inspection and insertion facts, separate from visible scope and syntax selection.
      * An inspected empty candidate list means rejection, not absence of inspection. Updating
-     * argument values, properties or literals preserves that distinction. Previous constructors
-     * remain available; record patterns must include the literal-proposal component.
+     * argument values, properties or literals preserves that distinction.
      *
      * @param candidates           methods whose signatures fit the written arguments
      * @param inspected            whether call fitting ran, distinguishing rejection from an uninspected call
@@ -429,37 +247,6 @@ public record CursorBinding(List<Variable> variables, TypeConstant thisType, boo
             argumentProperties = List.copyOf(argumentProperties);
             argumentLiterals = List.copyOf(argumentLiterals);
             argumentExpressions = List.copyOf(argumentExpressions);
-        }
-
-        /**
-         * Capture call candidates and insertion facts; omitted proposal kinds remain empty.
-         *
-         * @param candidates          methods whose signatures fit the written arguments
-         * @param inspected           whether call fitting ran, distinguishing rejection from an uninspected call
-         * @param functions           function signatures whose written arguments fit
-         * @param argumentValues      readable variables whose insertion fits a call candidate
-         * @param argumentProperties  property reads whose insertion fits a call candidate
-         * @param argumentLiterals    literal spellings validated as candidate argument insertions
-         */
-        public CallFacts(List<Candidate> candidates, boolean inspected,
-                         List<FunctionCandidate> functions, List<Variable> argumentValues,
-                         List<Property> argumentProperties, List<String> argumentLiterals) {
-            this(candidates, inspected, functions, argumentValues, argumentProperties, argumentLiterals, List.of());
-        }
-
-        /**
-         * Capture call candidates and insertion facts; omitted proposal kinds remain empty.
-         *
-         * @param candidates          methods whose signatures fit the written arguments
-         * @param inspected           whether call fitting ran, distinguishing rejection from an uninspected call
-         * @param functions           function signatures whose written arguments fit
-         * @param argumentValues      readable variables whose insertion fits a call candidate
-         * @param argumentProperties  property reads whose insertion fits a call candidate
-         */
-        public CallFacts(List<Candidate> candidates, boolean inspected,
-                         List<FunctionCandidate> functions, List<Variable> argumentValues,
-                         List<Property> argumentProperties) {
-            this(candidates, inspected, functions, argumentValues, argumentProperties, List.of());
         }
 
         /**

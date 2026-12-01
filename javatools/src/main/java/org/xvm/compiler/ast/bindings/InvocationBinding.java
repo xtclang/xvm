@@ -67,29 +67,6 @@ public record InvocationBinding(MethodConstant method, SignatureConstant signatu
             initializers = identitySnapshot(initializers);
         }
 
-        /**
-         * Capture call facts, leaving omitted constructor or initializer facts empty.
-         *
-         * @param methods       validated method calls keyed by invocation identity
-         * @param functions     validated function calls keyed by invocation identity
-         * @param constructors  validated constructor calls keyed by construction identity
-         */
-        public Facts(Map<InvocationExpression, InvocationBinding> methods,
-                     Map<InvocationExpression, FunctionCall> functions,
-                     Map<NewExpression, InvocationBinding> constructors) {
-            this(methods, functions, constructors, Map.of());
-        }
-
-        /**
-         * Capture call facts, leaving omitted constructor or initializer facts empty.
-         *
-         * @param methods    validated method calls keyed by invocation identity
-         * @param functions  validated function calls keyed by invocation identity
-         */
-        public Facts(Map<InvocationExpression, InvocationBinding> methods,
-                     Map<InvocationExpression, FunctionCall> functions) {
-            this(methods, functions, Map.of());
-        }
     }
 
     /** Preserve node identity, reject null entries and detach from the collector. */
@@ -102,32 +79,9 @@ public record InvocationBinding(MethodConstant method, SignatureConstant signatu
     /** A written label copied before argument rewriting, without retaining its mutable token. */
     public record Label(String name, long startPosition, long endPosition) {}
 
-    /** A written argument's source range and visible parameter index; positional/legacy facts have no label. */
+    /** A written argument's source range and visible parameter index; a positional argument has no label. */
     public record Argument(long startPosition, long endPosition, int parameterIndex, boolean named,
-                           Label label) {
-        /**
-         * Retain callers that recorded named status without the label's source span.
-         *
-         * @param startPosition   the written source range's inclusive start
-         * @param endPosition     the written source range's exclusive end
-         * @param parameterIndex  the zero-based visible parameter index
-         * @param named           whether the argument was written with a parameter label
-         */
-        public Argument(long startPosition, long endPosition, int parameterIndex, boolean named) {
-            this(startPosition, endPosition, parameterIndex, named, null);
-        }
-
-        /**
-         * Retain the original positional-argument construction API.
-         *
-         * @param startPosition   the written source range's inclusive start
-         * @param endPosition     the written source range's exclusive end
-         * @param parameterIndex  the zero-based visible parameter index
-         */
-        public Argument(long startPosition, long endPosition, int parameterIndex) {
-            this(startPosition, endPosition, parameterIndex, false);
-        }
-    }
+                           Label label) {}
 
     /**
      * Match the compiler's parameter-ordered expressions to their written argument spans before
