@@ -38,6 +38,7 @@ import org.xvm.compiler.ast.StatementBlock.TargetInfo;
 import org.xvm.compiler.Compiler;
 import org.xvm.compiler.Source;
 import org.xvm.compiler.Token;
+import org.xvm.compiler.ast.bindings.BindingCollectors;
 import org.xvm.compiler.ast.bindings.CursorBinding;
 import org.xvm.compiler.ast.bindings.InvocationBinding;
 
@@ -64,16 +65,20 @@ public class Context {
         m_fReachable   = ctxOuter == null || ctxOuter.isReachable();
     }
 
+    /** @return the enclosing compilation's fact collectors, or the disabled collectors */
+    public BindingCollectors getBindingCollectors() {
+        Context outer = getOuterContext();
+        return outer == null ? BindingCollectors.NONE : outer.getBindingCollectors();
+    }
+
     /** @return the enclosing compilation's call-fact collector, if enabled */
     public InvocationBinding.Collector getInvocationBindings() {
-        Context outer = getOuterContext();
-        return outer == null ? InvocationBinding.Collector.NONE : outer.getInvocationBindings();
+        return getBindingCollectors().invocations();
     }
 
     /** @return the explicit cursor attempt's collector, or the disabled collector */
     public CursorBinding.Collector getCursorBindings() {
-        Context outer = getOuterContext();
-        return outer == null ? CursorBinding.Collector.NONE : outer.getCursorBindings();
+        return getBindingCollectors().cursors();
     }
 
     /**

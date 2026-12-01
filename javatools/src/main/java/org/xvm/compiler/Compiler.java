@@ -11,6 +11,7 @@ import org.xvm.asm.constants.ModuleConstant;
 
 import org.xvm.compiler.ast.StageMgr;
 import org.xvm.compiler.ast.TypeCompositionStatement;
+import org.xvm.compiler.ast.bindings.BindingCollectors;
 import org.xvm.compiler.ast.bindings.CursorBinding;
 import org.xvm.compiler.ast.bindings.InvocationBinding;
 
@@ -31,18 +32,7 @@ public class Compiler {
      * @param errs        the listener to log any errors to during the various phases of compilation
      */
     public Compiler(TypeCompositionStatement stmtModule, ErrorListener errs) {
-        this(stmtModule, errs, InvocationBinding.Collector.NONE);
-    }
-
-    /**
-     * Construct a compiler that records call facts in the supplied attempt-owned collector.
-     *
-     * @param stmtModule  the assembled module declaration to compile
-     * @param errs        the diagnostic listener and abort policy for this operation
-     * @param bindings    the attempt-owned call-fact collector, or its NONE instance to disable collection
-     */
-    public Compiler(TypeCompositionStatement stmtModule, ErrorListener errs, InvocationBinding.Collector bindings) {
-        this(stmtModule, errs, bindings, CursorBinding.Collector.NONE);
+        this(stmtModule, errs, BindingCollectors.NONE);
     }
 
     /**
@@ -54,6 +44,17 @@ public class Compiler {
      * @param cursors     the attempt-owned cursor-fact collector, or its NONE instance to disable collection
      */
     public Compiler(TypeCompositionStatement stmtModule, ErrorListener errs, InvocationBinding.Collector bindings, CursorBinding.Collector cursors) {
+        this(stmtModule, errs, new BindingCollectors(bindings, cursors));
+    }
+
+    /**
+     * Construct a module compiler using the supplied attempt-owned fact collectors.
+     *
+     * @param stmtModule  the assembled module declaration to compile
+     * @param errs        the diagnostic listener and abort policy for this operation
+     * @param collectors  the attempt-owned fact collectors, or their NONE instance to disable collection
+     */
+    public Compiler(TypeCompositionStatement stmtModule, ErrorListener errs, BindingCollectors collectors) {
         if (stmtModule == null) {
             throw new IllegalArgumentException("AST node for module required");
         }
@@ -62,8 +63,7 @@ public class Compiler {
         }
         m_stmtModule = stmtModule;
         f_errs       = requireNonNull(errs, "errs");
-        f_bindings   = requireNonNull(bindings, "bindings");
-        f_cursors    = requireNonNull(cursors, "cursors");
+        f_collectors = requireNonNull(collectors, "collectors");
     }
 
     // ----- accessors -----------------------------------------------------------------------------
@@ -139,7 +139,7 @@ public class Compiler {
         if (getStage() == Stage.Initial) {
             setStage(Stage.Registering);
 
-            StageMgr mgr = new StageMgr(m_stmtModule, Stage.Registered, f_errs, f_bindings, f_cursors);
+            StageMgr mgr = new StageMgr(m_stmtModule, Stage.Registered, f_errs, f_collectors);
             if (!mgr.processComplete()) {
                 if (f_errs.hasSeriousErrors() || f_errs.isAbortDesired()) {
                     return null;
@@ -212,7 +212,7 @@ public class Compiler {
             if (!alreadyReached(Stage.Resolving)) {
                 // first time through: resolve starting from the module, and recurse down
                 setStage(Stage.Resolving);
-                m_mgr = new StageMgr(m_stmtModule, Stage.Resolved, f_errs, f_bindings, f_cursors);
+                m_mgr = new StageMgr(m_stmtModule, Stage.Resolved, f_errs, f_collectors);
             }
 
             if (fLastAttempt) {
@@ -256,7 +256,7 @@ public class Compiler {
             if (!alreadyReached(Stage.Validating)) {
                 // first time through: resolve starting from the module, and recurse down
                 setStage(Stage.Validating);
-                m_mgr = new StageMgr(m_stmtModule, Stage.Validated, f_errs, f_bindings, f_cursors);
+                m_mgr = new StageMgr(m_stmtModule, Stage.Validated, f_errs, f_collectors);
             }
 
             if (fLastAttempt) {
@@ -300,7 +300,7 @@ public class Compiler {
             if (!alreadyReached(Stage.Emitting)) {
                 // first time through: resolve starting from the module, and recurse down
                 setStage(Stage.Emitting);
-                m_mgr = new StageMgr(m_stmtModule, Stage.Emitted, f_errs, f_bindings, f_cursors);
+                m_mgr = new StageMgr(m_stmtModule, Stage.Emitted, f_errs, f_collectors);
             }
 
             if (fLastAttempt) {
@@ -405,8 +405,7 @@ public class Compiler {
     private final ErrorListener f_errs;
 
     /** Optional tooling output, confined to this compiler attempt. */
-    private final InvocationBinding.Collector f_bindings;
-    private final CursorBinding.Collector     f_cursors;
+    private final BindingCollectors f_collectors;
 
     /**
      * The FileStructure that this compiler is putting together in a series of passes.

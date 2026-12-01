@@ -55,8 +55,7 @@ import org.xvm.compiler.Token.Id;
 
 import org.xvm.compiler.ast.NameResolver.Result;
 import org.xvm.compiler.ast.NewExpression.AnonInnerClassContext;
-import org.xvm.compiler.ast.bindings.CursorBinding;
-import org.xvm.compiler.ast.bindings.InvocationBinding;
+import org.xvm.compiler.ast.bindings.BindingCollectors;
 
 import org.xvm.util.ListMap;
 import org.xvm.util.Severity;
@@ -301,35 +300,20 @@ public class StatementBlock
      * @return true if nothing occurred during the compilation that should stop further progress
      */
     public boolean compileMethod(Code code, ErrorListener errs) {
-        return compileMethod(code, errs, InvocationBinding.Collector.NONE);
+        return compileMethod(code, errs, BindingCollectors.NONE);
     }
 
     /**
-     * Compile a method with the collector owned by its enclosing compilation attempt.
+     * Compile a method while preserving the enclosing attempt's fact collectors.
      *
-     * @param code      the method code object receiving generated instructions
-     * @param errs      the diagnostic listener and abort policy for this operation
-     * @param bindings  the attempt-owned call-fact collector, or its NONE instance to disable collection
-     *
-     * @return whether compilation completed without a condition that must stop further progress
-     */
-    public boolean compileMethod(Code code, ErrorListener errs, InvocationBinding.Collector bindings) {
-        return compileMethod(code, errs, bindings, CursorBinding.Collector.NONE);
-    }
-
-    /**
-     * Compile a method while preserving both of the enclosing attempt's fact collectors.
-     *
-     * @param code      the method code object receiving generated instructions
-     * @param errs      the diagnostic listener and abort policy for this operation
-     * @param bindings  the attempt-owned call-fact collector, or its NONE instance to disable collection
-     * @param cursors   the attempt-owned cursor-fact collector, or its NONE instance to disable collection
+     * @param code        the method code object receiving generated instructions
+     * @param errs        the diagnostic listener and abort policy for this operation
+     * @param collectors  the attempt-owned fact collectors, or their NONE instance to disable collection
      *
      * @return whether compilation completed without a condition that must stop further progress
      */
-    public boolean compileMethod(Code code, ErrorListener errs, InvocationBinding.Collector bindings,
-                                 CursorBinding.Collector cursors) {
-        return compileMethod(new RootContext(this, code.getMethodStructure(), bindings, cursors), code, errs);
+    public boolean compileMethod(Code code, ErrorListener errs, BindingCollectors collectors) {
+        return compileMethod(new RootContext(this, code.getMethodStructure(), collectors), code, errs);
     }
 
     /**
@@ -580,46 +564,26 @@ public class StatementBlock
     public static class RootContext
             extends Context {
         public RootContext(StatementBlock stmt, MethodStructure method) {
-            this(stmt, method, InvocationBinding.Collector.NONE);
+            this(stmt, method, BindingCollectors.NONE);
         }
 
         /**
          * Create a method-body context that shares the enclosing attempt's fact collectors.
          *
-         * @param stmt      the method body whose context is being created
-         * @param method    the method whose body is being compiled
-         * @param bindings  the attempt-owned call-fact collector, or its NONE instance to disable collection
+         * @param stmt        the method body whose context is being created
+         * @param method      the method whose body is being compiled
+         * @param collectors  the attempt-owned fact collectors, or their NONE instance to disable collection
          */
-        public RootContext(StatementBlock stmt, MethodStructure method,
-                           InvocationBinding.Collector bindings) {
-            this(stmt, method, bindings, CursorBinding.Collector.NONE);
-        }
-
-        /**
-         * Create a method-body context that shares the enclosing attempt's fact collectors.
-         *
-         * @param stmt      the method body whose context is being created
-         * @param method    the method whose body is being compiled
-         * @param bindings  the attempt-owned call-fact collector, or its NONE instance to disable collection
-         * @param cursors   the attempt-owned cursor-fact collector, or its NONE instance to disable collection
-         */
-        public RootContext(StatementBlock stmt, MethodStructure method,
-                           InvocationBinding.Collector bindings, CursorBinding.Collector cursors) {
+        public RootContext(StatementBlock stmt, MethodStructure method, BindingCollectors collectors) {
             super(null, false);
-            f_stmt     = Objects.requireNonNull(stmt, "stmt");
-            f_method   = method;
-            f_bindings = Objects.requireNonNull(bindings, "bindings");
-            f_cursors  = Objects.requireNonNull(cursors, "cursors");
+            f_stmt       = Objects.requireNonNull(stmt, "stmt");
+            f_method     = method;
+            f_collectors = Objects.requireNonNull(collectors, "collectors");
         }
 
         @Override
-        public CursorBinding.Collector getCursorBindings() {
-            return f_cursors;
-        }
-
-        @Override
-        public InvocationBinding.Collector getInvocationBindings() {
-            return f_bindings;
+        public BindingCollectors getBindingCollectors() {
+            return f_collectors;
         }
 
         @Override
@@ -1484,8 +1448,7 @@ public class StatementBlock
 
         private final StatementBlock              f_stmt;
         private final MethodStructure             f_method;
-        private final InvocationBinding.Collector f_bindings;
-        private final CursorBinding.Collector     f_cursors;
+        private final BindingCollectors f_collectors;
         private       Context                     m_ctxValidating;
         private       boolean                     m_fEmitting;
 

@@ -76,8 +76,7 @@ import org.xvm.compiler.ast.CompositionNode.Incorporates;
 import org.xvm.compiler.ast.CompositionNode.Import;
 import org.xvm.compiler.ast.Context.Branch;
 import org.xvm.compiler.ast.StatementBlock.RootContext;
-import org.xvm.compiler.ast.bindings.CursorBinding;
-import org.xvm.compiler.ast.bindings.InvocationBinding;
+import org.xvm.compiler.ast.bindings.BindingCollectors;
 
 import org.xvm.util.Handy;
 import org.xvm.util.ListMap;
@@ -2406,7 +2405,7 @@ public class TypeCompositionStatement
                 break ValidateShorthand;
             }
 
-            RootContext ctxConstruct = createConstructorContext(constructor, mgr.getInvocationBindings(), mgr.getCursorBindings());
+            RootContext ctxConstruct = createConstructorContext(constructor, mgr.getBindingCollectors());
             Context     ctx          = ctxConstruct.validatingContext();
 
             if (!constructor.isSynthetic()) {
@@ -2595,13 +2594,12 @@ public class TypeCompositionStatement
     /**
      * A simple helper to create a new context for shorthand constructor processing.
      */
-    private RootContext createConstructorContext(MethodStructure constructor,
-                                                 InvocationBinding.Collector bindings, CursorBinding.Collector cursors) {
+    private RootContext createConstructorContext(MethodStructure constructor, BindingCollectors collectors) {
         StatementBlock blockBody = body;
         if (body == null) {
             blockBody = adopt(new StatementBlock(Collections.emptyList()));
         }
-        return new RootContext(blockBody, constructor, bindings, cursors);
+        return new RootContext(blockBody, constructor, collectors);
     }
 
     /**

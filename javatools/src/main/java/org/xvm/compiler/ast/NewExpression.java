@@ -755,7 +755,7 @@ public class NewExpression
                 var capture = new AnonInnerClassContext(ctx);
                 m_ctxCapture = capture;
                 try {
-                    new StageMgr(anon, Stage.Emitted, errs, bindings, ctx.getCursorBindings()).fastForward(20);
+                    new StageMgr(anon, Stage.Emitted, errs, ctx.getBindingCollectors()).fastForward(20);
                 } finally {
                     capture.exit();
                     m_ctxCapture = null;
@@ -1193,7 +1193,7 @@ public class NewExpression
 
         m_ctxCapture = new AnonInnerClassContext(ctx);
 
-        catchUpChildren(errs, ctx.getInvocationBindings(), ctx.getCursorBindings());
+        catchUpChildren(errs, ctx.getBindingCollectors());
 
         if (purpose != AnonPurpose.CaptureAnalysis) {
             // the context is ONLY retained to provide capture information

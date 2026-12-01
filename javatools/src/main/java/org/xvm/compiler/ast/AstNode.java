@@ -57,8 +57,7 @@ import org.xvm.compiler.Source;
 import org.xvm.compiler.Token;
 import org.xvm.compiler.ast.Expression.TypeFit;
 import org.xvm.compiler.ast.NameExpression.Meaning;
-import org.xvm.compiler.ast.bindings.CursorBinding;
-import org.xvm.compiler.ast.bindings.InvocationBinding;
+import org.xvm.compiler.ast.bindings.BindingCollectors;
 
 import org.xvm.util.ListMap;
 import org.xvm.util.Severity;
@@ -828,14 +827,12 @@ public abstract class AstNode
     /**
      * If any of the children of this node have been previously deferred, catch them up now.
      *
-     * @param errs      the error list to log to
-     * @param bindings  the enclosing compilation attempt's invocation collector
-     * @param cursors   the enclosing compilation attempt's cursor collector
+     * @param errs        the error list to log to
+     * @param collectors  the enclosing compilation attempt's fact collectors
      *
      * @return true if the children got caught up; false if the catch-up aborted
      */
-    protected boolean catchUpChildren(ErrorListener errs, InvocationBinding.Collector bindings,
-                                       CursorBinding.Collector cursors) {
+    protected boolean catchUpChildren(ErrorListener errs, BindingCollectors collectors) {
         // determine what stage we're trying to catch the children up to
         Stage stageTarget = getStage();
         if (!stageTarget.isTargetable()) {
@@ -873,7 +870,7 @@ public abstract class AstNode
         ErrorListener errsTemp = errs.branch(this);
         while (stageOldest.compareTo(stageTarget) < 0) {
             Stage    stageNext = stageOldest.nextTarget();
-            StageMgr mgrKids   = new StageMgr(listChildren, stageNext, errsTemp, bindings, cursors);
+            StageMgr mgrKids   = new StageMgr(listChildren, stageNext, errsTemp, collectors);
             for (int cTries = 0; !mgrKids.processComplete(); cTries++) {
                 if (errsTemp.isAbortDesired() || cTries > 20) {
                     mgrKids.logDeferredAsErrors(errsTemp);

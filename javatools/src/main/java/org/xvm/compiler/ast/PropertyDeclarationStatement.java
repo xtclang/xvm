@@ -40,6 +40,8 @@ import org.xvm.compiler.Compiler;
 import org.xvm.compiler.Compiler.Stage;
 import org.xvm.compiler.Constants;
 import org.xvm.compiler.Token;
+import org.xvm.compiler.ast.bindings.BindingCollectors;
+import org.xvm.compiler.ast.bindings.CursorBinding;
 import org.xvm.compiler.ast.bindings.InitializerBinding;
 import org.xvm.compiler.ast.bindings.InvocationBinding;
 import org.xvm.compiler.ast.partial.PartialSyntax;
@@ -424,8 +426,7 @@ public class PropertyDeclarationStatement
                         // initializer so its facts survive; disposable clones are never published.
                         initializer = createAstNodeFor(createInitializer());
                         value = null;
-                        new StageMgr(initializer, Stage.Emitted, errs,
-                                mgr.getInvocationBindings(), mgr.getCursorBindings()).fastForward(10);
+                        new StageMgr(initializer, Stage.Emitted, errs, mgr.getBindingCollectors()).fastForward(10);
                         return;
                     }
                     // create a clone of ourselves
@@ -443,7 +444,8 @@ public class PropertyDeclarationStatement
                             ? new InvocationBinding.Collector() : InvocationBinding.Collector.NONE;
                     var written = bindings.isEnabled() ? InitializerBinding.writtenNodes(stmtInit) : List.<AstNode>of();
                     ErrorListener errsTmp = errs.branch(this);
-                    if (!(new StageMgr(stmtInit, Stage.Emitted, errsTmp, bindings).fastForward(10)) ||
+                    if (!(new StageMgr(stmtInit, Stage.Emitted, errsTmp,
+                            new BindingCollectors(bindings, CursorBinding.Collector.NONE)).fastForward(10)) ||
                             errsTmp.hasSeriousErrors()) {
                         stmtClone.discardInitializer(methodInit);
                         stmtInit.discard(true);
@@ -532,7 +534,7 @@ public class PropertyDeclarationStatement
                         value = null;
 
                         // "catch up" the newly created initializer to our stage
-                        if (!new StageMgr(initializer, Stage.Validated, errs, mgr.getInvocationBindings(), mgr.getCursorBindings()).fastForward(10)) {
+                        if (!new StageMgr(initializer, Stage.Validated, errs, mgr.getBindingCollectors()).fastForward(10)) {
                             // basically an assertion
                             log(errs, Severity.FATAL, Compiler.FATAL_ERROR, initializer);
                         }

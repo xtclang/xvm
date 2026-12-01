@@ -303,8 +303,8 @@ public class LambdaExpression
         //   passed to the lambda (via FBIND)
         // - so now, at this point, we have the signature, we have the method structure, and we just
         //   have to emit the code corresponding to the lambda
-        if (catchUpChildren(errs, mgr.getInvocationBindings(), mgr.getCursorBindings())) {
-            if (!body.compileMethod(method.createCode(), errs, mgr.getInvocationBindings(), mgr.getCursorBindings())) {
+        if (catchUpChildren(errs, mgr.getBindingCollectors())) {
+            if (!body.compileMethod(method.createCode(), errs, mgr.getBindingCollectors())) {
                 mgr.deferChildren();
             }
         }
