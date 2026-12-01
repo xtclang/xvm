@@ -36,9 +36,9 @@ public final class DebugProtocol {
 
     private static final Gson GSON = new Gson();
 
-    private static final Map<String, Class<?>> COMMANDS = names(Command.class);
+    private static final Map<String, Class<? extends Command>> COMMANDS = names(Command.class);
 
-    private static final Map<String, Class<?>> EVENTS = names(Event.class);
+    private static final Map<String, Class<? extends Event>> EVENTS = names(Event.class);
 
     private DebugProtocol() {
     }
@@ -302,14 +302,14 @@ public final class DebugProtocol {
      * @throws IllegalArgumentException if it is one, but lacks a member of a number or a boolean
      */
     public static Command command(JsonObject json) {
-        return (Command) message(json, "command", COMMANDS);
+        return message(json, "command", COMMANDS);
     }
 
     /**
      * @return the event of a line of the protocol, or null if it is not one of these
      */
     public static Event event(JsonObject json) {
-        return (Event) message(json, "event", EVENTS);
+        return message(json, "event", EVENTS);
     }
 
     /**
@@ -358,7 +358,7 @@ public final class DebugProtocol {
      * A message without a member of a number or a boolean is refused, since Gson would make it zero or false; one
      * without an object, a list or a text has null there.
      */
-    private static Object message(JsonObject json, String kind, Map<String, Class<?>> types) {
+    private static <T> T message(JsonObject json, String kind, Map<String, Class<? extends T>> types) {
         var name = json.get(kind);
         var type = name != null && name.isJsonPrimitive() ? types.get(name.getAsString()) : null;
         if (type == null) {
@@ -375,13 +375,14 @@ public final class DebugProtocol {
     /**
      * @return the records of a sealed interface of messages, and of the sealed interfaces it permits, by their names
      */
-    private static Map<String, Class<?>> names(Class<?> sealed) {
-        var names = new HashMap<String, Class<?>>();
+    private static <T> Map<String, Class<? extends T>> names(Class<T> sealed) {
+        var names = new HashMap<String, Class<? extends T>>();
         for (var type : sealed.getPermittedSubclasses()) {
+            var message = type.asSubclass(sealed);
             if (type.isRecord()) {
-                names.put(name(type), type);
+                names.put(name(type), message);
             } else {
-                names.putAll(names(type));
+                names.putAll(names(message));
             }
         }
         return Map.copyOf(names);

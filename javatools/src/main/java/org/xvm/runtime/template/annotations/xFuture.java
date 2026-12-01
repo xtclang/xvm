@@ -2,6 +2,8 @@ package org.xvm.runtime.template.annotations;
 
 import java.util.concurrent.CompletableFuture;
 
+import java.util.function.BiConsumer;
+
 import org.xvm.asm.Annotation;
 import org.xvm.asm.ClassStructure;
 import org.xvm.asm.ConstantPool;
@@ -245,12 +247,8 @@ public class xFuture
 
             cfThis.whenComplete((hR, ex) -> {
                 if (ex == null) {
-                    CompletableFuture<ObjectHandle> cfThen = postCallback(frame, hRun, Utils.OBJECTS_NONE, 0);
-
-                    cfThen.whenComplete((hVoid, exThen) -> {
-                        reportDropped(frame, hRun, exThen);
-                        hThen.complete(hR, Utils.translate(exThen));
-                    });
+                    callThen(frame, hRun, Utils.OBJECTS_NONE, 0,
+                            (hVoid, exThen) -> hThen.complete(hR, Utils.translate(exThen)));
                 } else {
                     hThen.complete(null, Utils.translate(ex));
                 }
@@ -295,12 +293,8 @@ public class xFuture
 
             cfThis.whenComplete((hR, ex) -> {
                 if (ex == null) {
-                    CompletableFuture<ObjectHandle> cfPass = postCallback(frame, hConsume, new ObjectHandle[] {hR}, 0);
-
-                    cfPass.whenComplete((hVoid, exPass) -> {
-                        reportDropped(frame, hConsume, exPass);
-                        hPass.complete(hR, Utils.translate(exPass));
-                    });
+                    callThen(frame, hConsume, new ObjectHandle[] {hR}, 0,
+                            (hVoid, exPass) -> hPass.complete(hR, Utils.translate(exPass)));
                 } else {
                     hPass.complete(null, Utils.translate(ex));
                 }
@@ -349,12 +343,8 @@ public class xFuture
 
             cfThis.whenComplete((hR, ex) -> {
                 if (ex == null) {
-                    CompletableFuture<ObjectHandle> cfTrans = postCallback(frame, hConvert, new ObjectHandle[] {hR}, 1);
-
-                    cfTrans.whenComplete((hNew, exTrans) -> {
-                        reportDropped(frame, hConvert, exTrans);
-                        hTrans.complete(hNew, Utils.translate(exTrans));
-                    });
+                    callThen(frame, hConvert, new ObjectHandle[] {hR}, 1,
+                            (hNew, exTrans) -> hTrans.complete(hNew, Utils.translate(exTrans)));
                 } else {
                     hTrans.complete(null, Utils.translate(ex));
                 }
@@ -406,12 +396,8 @@ public class xFuture
                     hHandle.complete(hR, null);
                 } else {
                     ExceptionHandle hEx = Utils.translate(ex);
-                    CompletableFuture<ObjectHandle> cfTrans = postCallback(frame, hConvert, new ObjectHandle[] {hEx}, 1);
-
-                    cfTrans.whenComplete((hNew, exTrans) -> {
-                        reportDropped(frame, hConvert, exTrans);
-                        hHandle.complete(hNew, Utils.translate(exTrans));
-                    });
+                    callThen(frame, hConvert, new ObjectHandle[] {hEx}, 1,
+                            (hNew, exTrans) -> hHandle.complete(hNew, Utils.translate(exTrans)));
                 }
             });
             return frame.assignValue(iReturn, hHandle);
@@ -451,12 +437,8 @@ public class xFuture
             FutureHandle hTrans = makeHandle(clzTrans, new CompletableFuture<>());
 
             cfThis.whenComplete((hR, ex) -> {
-                CompletableFuture<ObjectHandle> cfTrans = postCallback(frame, hConvert, combineResult(hR, ex), 1);
-
-                cfTrans.whenComplete((hNew, exTrans) -> {
-                    reportDropped(frame, hConvert, exTrans);
-                    hTrans.complete(hNew, Utils.translate(exTrans));
-                });
+                callThen(frame, hConvert, combineResult(hR, ex), 1,
+                        (hNew, exTrans) -> hTrans.complete(hNew, Utils.translate(exTrans)));
             });
             return frame.assignValue(iReturn, hTrans);
         }
@@ -517,12 +499,8 @@ public class xFuture
                         assert false;
                     }
 
-                    CompletableFuture<ObjectHandle> cfAnd = postCallback(frame, hCombine, ahArg, 1);
-
-                    cfAnd.whenComplete((hNew, exTrans) -> {
-                        reportDropped(frame, hCombine, exTrans);
-                        hAnd.complete(hNew, Utils.translate(exTrans));
-                    });
+                    callThen(frame, hCombine, ahArg, 1,
+                            (hNew, exTrans) -> hAnd.complete(hNew, Utils.translate(exTrans)));
                 } else {
                     hAnd.complete(null, Utils.translate(ex));
                 }
@@ -615,6 +593,20 @@ public class xFuture
         return cfCall == null
                 ? CompletableFuture.failedFuture(xException.serviceTerminated(null, context.getName()).getException())
                 : cfCall;
+    }
+
+    /**
+     * Post a call as {@link #postCallback} does, and once it is done, report it if it was dropped
+     * ({@link #reportDropped}), then pass its result on.
+     *
+     * @param then  what to do with the call's result, or with how it failed
+     */
+    private static void callThen(Frame frame, FunctionHandle hFunction, ObjectHandle[] ahArg, int cReturns,
+                                 BiConsumer<ObjectHandle, Throwable> then) {
+        postCallback(frame, hFunction, ahArg, cReturns).whenComplete((hR, exCall) -> {
+            reportDropped(frame, hFunction, exCall);
+            then.accept(hR, exCall);
+        });
     }
 
     /**

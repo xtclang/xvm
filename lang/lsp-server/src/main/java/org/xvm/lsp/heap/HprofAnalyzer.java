@@ -76,6 +76,10 @@ public final class HprofAnalyzer {
     /** The deepest that structures nest in their file, beyond which a parent chain is not followed. */
     private static final int MAX_NESTING = 200;
 
+    /** The order of the tallies in a table: the largest first. */
+    private static final Comparator<Map.Entry<String, Tally>> LARGEST_FIRST =
+            Map.Entry.comparingByValue(Comparator.comparingLong(Tally::bytes).reversed());
+
     private final HprofHeap heap;
     private final int[]     owner;
     private final boolean[] skipEdge;
@@ -224,7 +228,7 @@ public final class HprofAnalyzer {
             }
         }
         int[] lists   = elementsOf(entries);
-        var   classes = new HashMap<String, long[]>();
+        var   classes = new HashMap<String, Tally>();
         var   tallies = new ArrayList<RootTally>();
         for (int r = 0; r < lists.length; ++r) {
             int[] objects = elementsOf(lists[r]);
@@ -233,10 +237,8 @@ public final class HprofAnalyzer {
             }
             tallies.add(walk(r, folders[r], modules[r], caches[r], objects, classes));
         }
-        var top = classes.entrySet().stream()
-                .sorted(Comparator.comparingLong((Map.Entry<String, long[]> e) -> -e.getValue()[1]))
-                .limit(TOP)
-                .map(e -> new ClassTally(e.getKey(), e.getValue()[0], e.getValue()[1]))
+        var top = top(classes, TOP).stream()
+                .map(e -> new ClassTally(e.getKey(), e.getValue().count(), e.getValue().bytes()))
                 .toList();
         return new HeapReport("Heap report: an analysis of the language server's heap dump", notes, tallies, top);
     }
@@ -263,7 +265,8 @@ public final class HprofAnalyzer {
      * Walks root {@code r} from its {@code entries}: a class stands for its static fields, and a service that owns the
      * caches is entered only where a root names it.
      */
-    private RootTally walk(int r, String folder, String module, String cache, int[] entries, Map<String, long[]> classes) {
+    private RootTally walk(int r, String folder, String module, String cache, int[] entries,
+                           Map<String, Tally> classes) {
         var counts  = new Counts();
         var pending = new HprofHeap.IntBuf(64);
         for (int e : entries) {
@@ -311,12 +314,10 @@ public final class HprofAnalyzer {
         }
     }
 
-    private void count(int v, Counts counts, Map<String, long[]> classes) {
+    private void count(int v, Counts counts, Map<String, Tally> classes) {
         counts.objects++;
         counts.bytes += heap.size(v);
-        long[] tally = classes.computeIfAbsent(heap.className(v), _ -> new long[2]);
-        tally[0]++;
-        tally[1] += heap.size(v);
+        add(classes, heap.className(v), heap.size(v));
         if (heap.isByteArray(v)) {
             counts.byteArrays++;
             counts.byteArrayBytes += heap.size(v);
@@ -376,6 +377,25 @@ public final class HprofAnalyzer {
         return false;
     }
 
+    /** How many objects, and their size in bytes. */
+    private static final class Tally {
+        private long count;
+        private long bytes;
+
+        void add(long size) {
+            ++count;
+            bytes += size;
+        }
+
+        long count() {
+            return count;
+        }
+
+        long bytes() {
+            return bytes;
+        }
+    }
+
     /** What one root holds so far. */
     private static final class Counts {
         private long objects, bytes, pools, constants, astNodes, astTrees, sources, byteArrays, byteArrayBytes;
@@ -414,8 +434,8 @@ public final class HprofAnalyzer {
      * running compile holds, a class what its statics hold.
      */
     private void unreached(StringBuilder out) {
-        var byRoot  = new HashMap<String, long[]>();
-        var byClass = new HashMap<String, long[]>();
+        var byRoot  = new HashMap<String, Tally>();
+        var byClass = new HashMap<String, Tally>();
         for (int i = 0; i < heap.objects(); ++i) {
             if (!heap.isReachable(i) || owner[i] != NONE || heap.isClass(i)) {
                 continue;
@@ -426,20 +446,21 @@ public final class HprofAnalyzer {
                     + HprofHeap.shortName(heap.className(top)), heap.size(i));
             add(byClass, heap.className(i), heap.size(i));
         }
-        long[] sum = byClass.values().stream().reduce(new long[2], (a, b) -> new long[] {a[0] + b[0], a[1] + b[1]});
-        out.append("\nWhat no root reaches: ").append(count(sum[0])).append(" objects, ").append(size(sum[1]))
+        long objects = byClass.values().stream().mapToLong(Tally::count).sum();
+        long bytes   = byClass.values().stream().mapToLong(Tally::bytes).sum();
+        out.append("\nWhat no root reaches: ").append(count(objects)).append(" objects, ").append(size(bytes))
                 .append(", by the GC root whose dominator subtree holds them\n");
         var table = new Table("<GC root: its object", "objects", "size");
-        top(byRoot, TOP).forEach(e -> table.row(e.getKey(), count(e.getValue()[0]), size(e.getValue()[1])));
+        top(byRoot, TOP).forEach(e -> table.row(e.getKey(), e.getValue()));
         table.render(out);
         out.append("\n  and by class\n");
         var classes = new Table("<class", "objects", "size");
-        top(byClass, TOP).forEach(e -> classes.row(e.getKey(), count(e.getValue()[0]), size(e.getValue()[1])));
+        top(byClass, TOP).forEach(e -> classes.row(e.getKey(), e.getValue()));
         classes.render(out);
     }
 
     private void byteArrays(StringBuilder out) {
-        var byReferrer = new HashMap<String, long[]>();
+        var byReferrer = new HashMap<String, Tally>();
         var largest    = new ArrayList<Integer>();
         long total = 0;
         long bytes = 0;
@@ -455,8 +476,8 @@ public final class HprofAnalyzer {
         out.append("\nByte arrays: ").append(count(total)).append(", ").append(size(bytes))
                 .append(", by their referrer's field (several joined by |)\n");
         var table = new Table("<referrer", "arrays", "size", "average");
-        top(byReferrer, TOP).forEach(e -> table.row(e.getKey(), count(e.getValue()[0]), size(e.getValue()[1]),
-                size(e.getValue()[1] / Math.max(1, e.getValue()[0]))));
+        top(byReferrer, TOP).forEach(e -> table.row(e.getKey(), count(e.getValue().count()), size(e.getValue().bytes()),
+                size(e.getValue().bytes() / Math.max(1, e.getValue().count()))));
         table.render(out);
         largest.sort(Comparator.comparingInt(i -> -heap.length(i)));
         out.append("\n  the largest, with what holds each\n");
@@ -469,7 +490,7 @@ public final class HprofAnalyzer {
      * The retained size of each module's structures, by module name, and of each constant pool, with its file's module.
      */
     private void modules(StringBuilder out) {
-        var byName = new TreeMap<String, long[]>();
+        var byName = new TreeMap<String, Tally>();
         for (int m : heap.instancesOf(ModuleStructure.class)) {
             if (heap.isReachable(m)) {
                 add(byName, String.valueOf(heap.moduleName(heap.refField(m, HprofHeap.COMPONENT_IDENTITY))), heap.retained(m));
@@ -478,8 +499,8 @@ public final class HprofAnalyzer {
         out.append("\nRetained by module: each ModuleStructure's retained size, summed by module name\n");
         var table = new Table("<module", "structures", "retained");
         byName.entrySet().stream()
-                .sorted(Comparator.comparingLong((Map.Entry<String, long[]> e) -> -e.getValue()[1]))
-                .forEach(e -> table.row(e.getKey(), count(e.getValue()[0]), size(e.getValue()[1])));
+                .sorted(LARGEST_FIRST)
+                .forEach(e -> table.row(e.getKey(), e.getValue()));
         table.render(out);
         var pools = Arrays.stream(heap.instancesOf(ConstantPool.class))
                 .filter(heap::isReachable)
@@ -540,7 +561,7 @@ public final class HprofAnalyzer {
                 strings.computeIfAbsent(value, _ -> new ArrayList<>()).add(s);
             }
         }
-        var byHolder = new HashMap<String, long[]>();
+        var byHolder = new HashMap<String, Tally>();
         long copies = 0;
         long wasted = 0;
         for (var group : strings.values()) {
@@ -556,7 +577,7 @@ public final class HprofAnalyzer {
         out.append("\n  strings with equal contents: ").append(count(copies)).append(" copies beyond the first, ")
                 .append(size(wasted)).append(" with their unshared arrays, by what holds the copies\n");
         var holders = new Table("<holder", "copies", "size");
-        top(byHolder, 10).forEach(e -> holders.row(e.getKey(), count(e.getValue()[0]), size(e.getValue()[1])));
+        top(byHolder, 10).forEach(e -> holders.row(e.getKey(), e.getValue()));
         holders.render(out);
     }
 
@@ -588,17 +609,12 @@ public final class HprofAnalyzer {
         return any;
     }
 
-    private static void add(Map<String, long[]> tallies, String key, long bytes) {
-        long[] tally = tallies.computeIfAbsent(key, _ -> new long[2]);
-        tally[0]++;
-        tally[1] += bytes;
+    private static void add(Map<String, Tally> tallies, String key, long bytes) {
+        tallies.computeIfAbsent(key, _ -> new Tally()).add(bytes);
     }
 
-    private static List<Map.Entry<String, long[]>> top(Map<String, long[]> tallies, int limit) {
-        return tallies.entrySet().stream()
-                .sorted(Comparator.comparingLong((Map.Entry<String, long[]> e) -> -e.getValue()[1]))
-                .limit(limit)
-                .toList();
+    private static List<Map.Entry<String, Tally>> top(Map<String, Tally> tallies, int limit) {
+        return tallies.entrySet().stream().sorted(LARGEST_FIRST).limit(limit).toList();
     }
 
     private static String count(long number) {
@@ -631,6 +647,11 @@ public final class HprofAnalyzer {
 
         void row(String... cells) {
             rows.add(cells);
+        }
+
+        /** A row of a tally's key, its objects and their size. */
+        void row(String key, Tally tally) {
+            row(key, count(tally.count()), size(tally.bytes()));
         }
 
         void render(StringBuilder out) {

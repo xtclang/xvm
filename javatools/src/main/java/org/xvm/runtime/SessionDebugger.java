@@ -2570,8 +2570,8 @@ public final class SessionDebugger implements Debugger {
      * @return {@link Op#R_CALL} if the fiber runs code first ({@link #run}), which the hook returns;
      *         otherwise what next returns
      */
-    private int stop(Frame frame, String reason, String description, List<Integer> breakpointIds, Object request,
-                     ExceptionInfo exception, ToIntFunction<Frame> next) {
+    private int stop(Frame frame, String reason, String description, List<Integer> breakpointIds,
+                     StopRequest request, ExceptionInfo exception, ToIntFunction<Frame> next) {
         Stop stop;
         Halt current;
         synchronized (this) {
@@ -4230,8 +4230,15 @@ public final class SessionDebugger implements Debugger {
      * A breakpoint's hit count: how it compares the hits whose condition holds with the count, and
      * those hits so far, since its file's breakpoints were set.
      */
-    private record HitCount(String comparison, int count, AtomicInteger hits) {
+    private record HitCount(Comparison comparison, int count, AtomicInteger hits) {
         private static final Pattern FORM = Pattern.compile("(>=|>|==|%)?\\s*(\\d{1,9})");
+
+        /**
+         * How the hits are compared with the count: "N" or "== N", ">= N", "> N" and "% N".
+         */
+        enum Comparison {
+            AT, AT_LEAST, MORE_THAN, EVERY
+        }
 
         static HitCount parse(String text) {
             Matcher matcher = FORM.matcher(text);
@@ -4239,8 +4246,14 @@ public final class SessionDebugger implements Debugger {
                 throw new IllegalArgumentException("The hit count \"" + text
                         + "\" is not N, to stop at the Nth hit, or >= N, > N or % N, for a number N.");
             }
-            return new HitCount(matcher.group(1) == null ? "==" : matcher.group(1), Integer.parseInt(matcher.group(2)),
-                    new AtomicInteger());
+            String     operator   = matcher.group(1);
+            Comparison comparison = operator == null ? Comparison.AT : switch (operator) {
+                case ">=" -> Comparison.AT_LEAST;
+                case ">"  -> Comparison.MORE_THAN;
+                case "%"  -> Comparison.EVERY;
+                default   -> Comparison.AT;
+            };
+            return new HitCount(comparison, Integer.parseInt(matcher.group(2)), new AtomicInteger());
         }
 
         /**
@@ -4249,10 +4262,10 @@ public final class SessionDebugger implements Debugger {
         boolean counts() {
             int hit = hits.incrementAndGet();
             return switch (comparison) {
-                case ">=" -> hit >= count;
-                case ">"  -> hit > count;
-                case "%"  -> hit % count == 0;
-                default   -> hit == count;
+                case AT        -> hit == count;
+                case AT_LEAST  -> hit >= count;
+                case MORE_THAN -> hit > count;
+                case EVERY     -> hit % count == 0;
             };
         }
     }
@@ -4328,7 +4341,7 @@ public final class SessionDebugger implements Debugger {
      * of its line, the index of that call's op, or {@link #NO_CALL}; and the reason of the stop
      * where it ends, "step", or "restart" for the step into the call that restarts a frame.
      */
-    private record Stepping(Step step, Frame frame, Fiber fiber, int call, String reason) {
+    private record Stepping(Step step, Frame frame, Fiber fiber, int call, String reason) implements StopRequest {
         static final int NO_CALL = -1;
 
         Stepping(Step step, Frame frame, Fiber fiber) {
@@ -4365,7 +4378,13 @@ public final class SessionDebugger implements Debugger {
      * A pause that is pending: the reason of the stop it asks for, and whether it stops only in
      * the program's own modules.
      */
-    private record Pause(String reason, boolean program) {
+    private record Pause(String reason, boolean program) implements StopRequest {
+    }
+
+    /**
+     * What asks for the stop where it ends: a step or a pause.
+     */
+    private sealed interface StopRequest permits Stepping, Pause {
     }
 
     /**

@@ -110,18 +110,18 @@ final class HprofHeap
     private final int           idSize;
     private final long          start;
 
-    private final Map<Long, String>     utf8                = new HashMap<>();
-    private final Map<Long, Long>       classNameIdByObj    = new HashMap<>();
-    private final Map<Integer, Long>    classNameIdBySerial = new HashMap<>();
-    private final Map<Long, long[]>     frames              = new HashMap<>();
-    private final Map<Integer, long[]>  traces              = new HashMap<>();
-    private final Map<Integer, Integer> traceOfThread       = new HashMap<>();
-    private final Map<Integer, Long>    threadObjOfSerial   = new HashMap<>();
-    private final List<RawClass>        rawClasses          = new ArrayList<>();
-    private final Map<Long, Cls>        classById           = new HashMap<>();
-    private final List<String>          codeLabels          = new ArrayList<>();
-    private final Map<String, Integer>  codeByLabel         = new HashMap<>();
-    private List<Cls>                   classes;
+    private final Map<Long, String>      utf8                = new HashMap<>();
+    private final Map<Long, Long>        classNameIdByObj    = new HashMap<>();
+    private final Map<Integer, Long>     classNameIdBySerial = new HashMap<>();
+    private final Map<Long, FrameRecord> frames              = new HashMap<>();
+    private final Map<Integer, long[]>   traces              = new HashMap<>();
+    private final Map<Integer, Integer>  traceOfThread       = new HashMap<>();
+    private final Map<Integer, Long>     threadObjOfSerial   = new HashMap<>();
+    private final List<RawClass>         rawClasses          = new ArrayList<>();
+    private final Map<Long, Cls>         classById           = new HashMap<>();
+    private final List<String>           codeLabels          = new ArrayList<>();
+    private final Map<String, Integer>   codeByLabel         = new HashMap<>();
+    private List<Cls>                    classes;
 
     // the objects, by index: their ids, their records' offsets, kinds, classes, shallow sizes and lengths
     private long[] ids     = new long[1 << 20];
@@ -304,26 +304,26 @@ final class HprofHeap
 
     /** The object that instance {@code i}'s reference field {@code field} holds, or -1 for none or a null. */
     int refField(int i, Field field) {
-        int[] f = layoutOf(i, field);
-        if (f == null || f[1] != OBJECT_TYPE) {
+        FieldLayout f = layoutOf(i, field);
+        if (f == null || f.type() != OBJECT_TYPE) {
             return -1;
         }
-        long v = id(offsets[i] + 2L * idSize + 8 + f[0]);
+        long v = id(objectData(i) + f.offset());
         return v == 0 ? -1 : index.get(v);
     }
 
     /** The value of instance {@code i}'s {@code int} field {@code field}, or -1 when it has none of that name. */
     int intField(int i, Field field) {
-        int[] f = layoutOf(i, field);
-        return f == null || f[1] != INT_TYPE ? -1 : u4(offsets[i] + 2L * idSize + 8 + f[0]);
+        FieldLayout f = layoutOf(i, field);
+        return f == null || f.type() != INT_TYPE ? -1 : u4(objectData(i) + f.offset());
     }
 
     private int byteField(int i, Field field) {
-        int[] f = layoutOf(i, field);
-        return f == null ? -1 : u1(offsets[i] + 2L * idSize + 8 + f[0]);
+        FieldLayout f = layoutOf(i, field);
+        return f == null ? -1 : u1(objectData(i) + f.offset());
     }
 
-    private int[] layoutOf(int i, Field field) {
+    private FieldLayout layoutOf(int i, Field field) {
         return kinds[i] == INSTANCE ? classes.get(classIndexes[i]).fields().get(field.name()) : null;
     }
 
@@ -333,9 +333,9 @@ final class HprofHeap
             return new int[0];
         }
         int[] out = new int[lengths[i]];
-        long data = offsets[i] + 2L * idSize + 8;
+        long base = objectData(i);
         for (int k = 0; k < out.length; ++k) {
-            long v = id(data + (long) k * idSize);
+            long v = id(base + (long) k * idSize);
             out[k] = v == 0 ? -1 : index.get(v);
         }
         return out;
@@ -617,7 +617,7 @@ final class HprofHeap
                 }
                 case 0x04 -> {
                     need(body, 4L * idSize + 8, body + len, "a stack frame");
-                    frames.put(id(body), new long[] {id(body + idSize), u4(body + 4L * idSize)});
+                    frames.put(id(body), new FrameRecord(id(body + idSize), u4(body + 4L * idSize)));
                 }
                 case 0x05 -> {
                     need(body, 12, body + len, "a stack trace");
@@ -853,7 +853,7 @@ final class HprofHeap
     private Cls layout(RawClass raw, String name, int index, Map<Long, RawClass> rawById) {
         var types = new IntBuf(16);
         var codes = new IntBuf(16);
-        var fields = new HashMap<String, int[]>();
+        var fields = new HashMap<String, FieldLayout>();
         int off = 0;
         long jvm = 12;
         int depth = 0;
@@ -867,7 +867,7 @@ final class HprofHeap
                 String field = utf8.getOrDefault(k.fieldNames()[i], "?");
                 types.add(type);
                 codes.add(type == OBJECT_TYPE ? code(owner + "." + field) : -1);
-                fields.putIfAbsent(field, new int[] {off, type});
+                fields.putIfAbsent(field, new FieldLayout(off, type));
                 off += typeSize(type);
                 jvm += jvmTypeSize(type);
             }
@@ -1004,11 +1004,11 @@ final class HprofHeap
             Integer trace = traceOfThread.get(serial);
             long[] f = trace == null ? null : traces.get(trace);
             int depth = rootFrames[r];
-            long[] frame = f != null && depth >= 0 && depth < f.length ? frames.get(f[depth]) : null;
+            FrameRecord frame = f != null && depth >= 0 && depth < f.length ? frames.get(f[depth]) : null;
             String method = "?";
             if (frame != null) {
-                String owner = className(classNameIdBySerial.get((int) frame[1]));
-                method = shortName(owner) + "." + utf8.getOrDefault(frame[0], "?");
+                String owner = className(classNameIdBySerial.get(frame.classSerial()));
+                method = shortName(owner) + "." + utf8.getOrDefault(frame.methodNameId(), "?");
             }
             s += " " + threadName(serial) + " #" + rootFrames[r] + " " + method;
         }
@@ -1176,6 +1176,12 @@ final class HprofHeap
         return label[v];
     }
 
+    /** Where the fields of instance {@code i}, or the elements of object array {@code i}, start in the dump. */
+    private long objectData(int i) {
+        return offsets[i] + 2L * idSize + 8;
+    }
+
+    /** Where the elements of primitive array {@code i} start in the dump. */
     private long arrayData(int i) {
         return offsets[i] + idSize + 9;
     }
@@ -1272,6 +1278,12 @@ final class HprofHeap
      * name, and the instances' size.
      */
     private record Cls(long id, long superId, long loaderId, long domainId, String name, int index, long[] staticValues,
-                       long[] staticNames, int[] layoutTypes, int[] layoutCodes, Map<String, int[]> fields, int size,
-                       boolean container) {}
+                       long[] staticNames, int[] layoutTypes, int[] layoutCodes, Map<String, FieldLayout> fields,
+                       int size, boolean container) {}
+
+    /** Where a field is in its instances' record, from their first field's offset, and its HPROF basic type. */
+    private record FieldLayout(int offset, int type) {}
+
+    /** A stack frame as its dump record has it: the identifier of its method's name and its class's serial number. */
+    private record FrameRecord(long methodNameId, int classSerial) {}
 }
