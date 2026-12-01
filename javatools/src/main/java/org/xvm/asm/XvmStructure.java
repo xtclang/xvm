@@ -15,6 +15,8 @@ import org.xvm.asm.constants.IdentityConstant;
 
 import org.xvm.util.Severity;
 
+import static org.xvm.asm.ErrorListener.at;
+
 import static org.xvm.util.Handy.stream;
 
 /**
@@ -468,8 +470,8 @@ public abstract class XvmStructure
      * @param sCode    the error code
      * @param aoParam  the parameters of the error
      */
-    public boolean log(ErrorListener errs, Severity sev, String sCode, Object ... aoParam) {
-        return ensureErrorListener(errs).log(sev, sCode, aoParam, this);
+    public void log(ErrorListener errs, Severity sev, String sCode, Object ... aoParam) {
+        ensureErrorListener(errs).log(sev, sCode, at(this), aoParam);
     }
 
     /**

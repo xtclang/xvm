@@ -33,7 +33,6 @@ public class AnonInnerClass {
      */
     public AnonInnerClass(TypeExpression expr, ErrorListener errs) {
         assert expr != null;
-        assert errs != null;
 
         m_exprType = expr;
         f_errs     = errs;

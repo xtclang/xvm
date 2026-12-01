@@ -26,6 +26,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import org.xvm.asm.ErrorList;
 import org.xvm.asm.FileStructure;
 
 /**
@@ -105,7 +106,7 @@ class CompilerQualifyTest {
 
         List<String> args = new ArrayList<>(List.of(options));
         args.addAll(List.of("-L", new File(modules.toURI()).getPath(), "-o", out.toString(), source.toString()));
-        return Launcher.launch(Launcher.CMD_BUILD, args.toArray(String[]::new), new Console() {}, null);
+        return Launcher.launch(Launcher.CMD_BUILD, args.toArray(String[]::new), new Console() {}, new ErrorList(25));
     }
 
     private static List<String> list(Path dir) {

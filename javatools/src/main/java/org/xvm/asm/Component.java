@@ -46,7 +46,8 @@ import org.xvm.compiler.Constants;
 import org.xvm.util.Handy;
 import org.xvm.util.Hash;
 import org.xvm.util.ListMap;
-import org.xvm.util.Severity;
+
+import static org.xvm.asm.ErrorListener.at;
 
 import static org.xvm.util.Handy.readIndex;
 import static org.xvm.util.Handy.readMagnitude;
@@ -2012,8 +2013,8 @@ public abstract class Component
                 }
                 if (m_FVisited != null && m_FVisited.booleanValue() == fAllowInto) {
                     // recursive contribution
-                    collector.getErrorListener().log(Severity.FATAL, Constants.VE_CYCLICAL_CONTRIBUTION,
-                            new Object[] {getName(), contrib.getComposition().toString().toLowerCase()}, this);
+                    collector.getErrorListener().fatal(Constants.VE_CYCLICAL_CONTRIBUTION, at(this),
+                            getName(), contrib.getComposition().toString().toLowerCase());
                     return ResolutionResult.ERROR;
                 }
 

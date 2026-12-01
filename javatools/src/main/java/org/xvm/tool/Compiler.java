@@ -11,6 +11,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import org.jetbrains.annotations.NotNull;
+
 import org.xvm.asm.ClassStructure;
 import org.xvm.asm.ConstantPool;
 import org.xvm.asm.Constants;
@@ -30,6 +32,8 @@ import org.xvm.tool.LauncherOptions.CompilerOptions;
 import org.xvm.tool.ModuleInfo.Node;
 
 import org.xvm.util.Severity;
+
+import static org.xvm.asm.ErrorListener.NOWHERE;
 
 import static org.xvm.compiler.Compiler.MODULE_MISSING;
 import static org.xvm.tool.ModuleInfo.isExplicitCompiledFile;
@@ -118,10 +122,10 @@ public class Compiler extends Launcher<CompilerOptions> {
      *
      * @param options     pre-configured compiler options
      * @param console     representation of the terminal within which this command is run, or null
-     * @param errListener optional ErrorListener to receive errors, or null for no delegation
+     * @param errs        the ErrorListener to receive errors
      */
-    public Compiler(CompilerOptions options, Console console, ErrorListener errListener) {
-        super(options, console, errListener);
+    public Compiler(CompilerOptions options, Console console, @NotNull ErrorListener errs) {
+        super(options, console, errs);
     }
 
     /**
@@ -435,8 +439,7 @@ public class Compiler extends Launcher<CompilerOptions> {
         for (var compiler : compilers) {
             ModuleConstant idMissing = compiler.linkModules(repo);
             if (idMissing != null) {
-                compiler.getErrorListener().log(FATAL, MODULE_MISSING,
-                        new String[]{idMissing.getName()}, null);
+                compiler.getErrorListener().fatal(MODULE_MISSING, NOWHERE, idMissing.getName());
                 return;
             }
         }
@@ -656,8 +659,9 @@ public class Compiler extends Launcher<CompilerOptions> {
     public boolean isAbortDesired() {
         // Check BOTH Console (tool errors) AND ErrorListener delegate (compiler errors)
         // Use Compiler's strictness-aware abort threshold
-        return isBadEnoughToAbort(m_sevWorst) ||
-                (m_errors != ErrorListener.BLACKHOLE && m_errors.isAbortDesired());
+        // no sentinel comparison: a silent listener answers false to isAbortDesired anyway, so
+        // the guard could never change the answer - and there is now more than one silent listener
+        return isBadEnoughToAbort(m_sevWorst) || m_errors.isAbortDesired();
     }
 
     // ----- accessors -----------------------------------------------------------------------------

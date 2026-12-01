@@ -63,9 +63,10 @@ public interface ComponentResolver {
 
         /**
          * Provide an ErrorListener to report resolution issues to.
+         *
+         * <p>Every collector chooses its own; one that wants no diagnostics returns a silent
+         * listener ({@link ErrorListener#silent}), whose reason says why its reports are dropped.
          */
-        default ErrorListener getErrorListener() {
-            return ErrorListener.BLACKHOLE;
-        }
+        ErrorListener getErrorListener();
     }
 }

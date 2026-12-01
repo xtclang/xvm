@@ -12,6 +12,8 @@ import java.time.format.TextStyle;
 import java.util.Arrays;
 import java.util.Locale;
 
+import org.jetbrains.annotations.NotNull;
+
 import org.xvm.asm.Component;
 import org.xvm.asm.Constant;
 import org.xvm.asm.Constant.Format;
@@ -28,8 +30,9 @@ import org.xvm.tool.LauncherOptions.DisassemblerOptions;
 
 import org.xvm.util.Handy;
 
-import static java.time.ZoneOffset.UTC;
 import static java.util.Objects.requireNonNull;
+
+import static java.time.ZoneOffset.UTC;
 import static org.xvm.compiler.ast.FileExpression.createdTime;
 import static org.xvm.compiler.ast.FileExpression.modifiedTime;
 import static org.xvm.util.Handy.readFileBytes;
@@ -60,10 +63,10 @@ public class Disassembler extends Launcher<DisassemblerOptions> {
      *
      * @param options     pre-configured disassembler options
      * @param console     representation of the terminal within which this command is run, or null
-     * @param errListener optional ErrorListener to receive errors, or null for no delegation
+     * @param errs        the ErrorListener to receive errors
      */
-    public Disassembler(DisassemblerOptions options, Console console, ErrorListener errListener) {
-        super(options, console, errListener);
+    public Disassembler(DisassemblerOptions options, Console console, @NotNull ErrorListener errs) {
+        super(options, console, errs);
     }
 
     /**

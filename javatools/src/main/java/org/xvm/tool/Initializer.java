@@ -2,6 +2,8 @@ package org.xvm.tool;
 
 import java.nio.file.Path;
 
+import org.jetbrains.annotations.NotNull;
+
 import org.xvm.asm.BuildInfo;
 import org.xvm.asm.ErrorListener;
 
@@ -30,10 +32,10 @@ public class Initializer extends Launcher<InitializerOptions> {
      *
      * @param options     pre-configured initializer options
      * @param console     representation of the terminal within which this command is run, or null
-     * @param errListener optional ErrorListener to receive errors, or null for no delegation
+     * @param errs        the ErrorListener to receive errors
      */
-    public Initializer(InitializerOptions options, Console console, ErrorListener errListener) {
-        super(options, console, errListener);
+    public Initializer(InitializerOptions options, Console console, @NotNull ErrorListener errs) {
+        super(options, console, errs);
     }
 
     /**
