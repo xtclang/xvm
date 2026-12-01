@@ -6,6 +6,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.jetbrains.annotations.NotNull;
+
 import org.xvm.api.Connector;
 import org.xvm.asm.ErrorListener;
 import org.xvm.asm.ModuleRepository;
@@ -78,11 +80,11 @@ public class TestRunner extends Runner {
     /**
      * TestRunner constructor for programmatic invocation.
      *
-     * @param options  the runner options (RunnerOptions or TestRunnerOptions)
-     * @param console  representation of the terminal within which this command is run
-     * @param errs     optional error listener for programmatic error access
+     * @param options     the runner options (RunnerOptions or TestRunnerOptions)
+     * @param console     representation of the terminal within which this command is run
+     * @param errs        the ErrorListener to receive errors
      */
-    public TestRunner(final TestRunnerOptions options, final Console console, final ErrorListener errs) {
+    public TestRunner(final TestRunnerOptions options, final Console console, final @NotNull ErrorListener errs) {
         super(options, console, errs);
     }
 

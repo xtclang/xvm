@@ -28,6 +28,9 @@ import static org.xvm.asm.ErrorList.UNLIMITED;
  * report would have vanished with no trace.
  */
 public class ParserAttemptTest {
+    private static final String SOURCE = "module TestSimple { void run() {} }";
+    private static final String CODE   = Parser.MISSING_SEMICOLON;
+
     /**
      * A kept attempt's diagnostics reach the caller.
      */
@@ -185,7 +188,4 @@ public class ParserAttemptTest {
         assertEquals(first.getId(), parser.peek().getId());
         assertEquals(first.getStartPosition(), parser.peek().getStartPosition());
     }
-
-    private static final String SOURCE = "module TestSimple { void run() {} }";
-    private static final String CODE   = Parser.MISSING_SEMICOLON;
 }

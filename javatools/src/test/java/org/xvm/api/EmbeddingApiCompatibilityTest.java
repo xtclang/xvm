@@ -1,0 +1,118 @@
+package org.xvm.api;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+import java.util.stream.Stream;
+
+import org.junit.jupiter.api.Test;
+
+import org.xvm.asm.ErrorListener;
+import org.xvm.asm.FileStructure;
+
+import org.xvm.compiler.BuildRepository;
+import org.xvm.compiler.Source;
+
+import org.xvm.compiler.ast.bindings.CursorBinding;
+import org.xvm.compiler.ast.bindings.InvocationBinding;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** Executable migration examples for the integrated API; extraction still needs its own build. */
+public class EmbeddingApiCompatibilityTest {
+    @Test
+    public void reportAndAbortAreSeparateOperations() {
+        var heard = new ArrayList<ErrorListener.ErrorInfo>();
+        ErrorListener errors = ErrorListener.collecting(heard::add);
+        errors.error("PARSER-04", ErrorListener.NOWHERE, "example");
+        assertEquals(1, heard.size());
+        assertTrue(errors.hasSeriousErrors());
+        assertFalse(errors.isAbortDesired());
+    }
+
+    @Test
+    public void nullListenerIsRejectedBeforeCompilation() {
+        var support = new EmbeddingSupport().configure(new BuildRepository(), null);
+        assertThrows(NullPointerException.class,
+                () -> support.compileModule(new Source("module Compatibility {}"), null, null));
+    }
+
+    @Test
+    public void aCompilationOfAFileAloneHasNoBindingsAndTheFilesPool() {
+        var file = new FileStructure("Compatibility");
+        var named = EmbeddingSupport.Compilation.forFile(file);
+        assertSame(file.getConstantPool(), named.pool());
+        assertEquals(0, switch (named) {
+            case EmbeddingSupport.Compilation(var module, var structure, var ast,
+                    var trees, var bindings, var functions, var constructors, var initializers) ->
+                        trees.size() + bindings.size() + functions.size() + constructors.size() + initializers.size();
+        });
+    }
+
+    @Test
+    public void partialAnalysisAcceptsAnAbsentPool() {
+        var pool = new FileStructure("PartialCompatibility").getConstantPool();
+        var syntaxOnly = new EmbeddingSupport.PartialAnalysis(List.of(), List.of(), null, Map.of(), Map.of(),
+                Map.of());
+        assertNull(syntaxOnly.pool());
+        assertTrue(syntaxOnly.callBindings().isEmpty());
+        assertSame(pool, new EmbeddingSupport.PartialAnalysis(List.of(), List.of(), pool, Map.of(), Map.of(),
+                Map.of()).pool());
+    }
+
+    @Test
+    public void cursorScopeStartsWithoutFactsWhileRecordPatternsIncludeAllFacts() {
+        var type = new FileStructure("Compatibility").getModule().getIdentityConstant().getType();
+        var original = new CursorBinding(List.of(), type, true);
+        assertFalse(original.callsInspected());
+        var literalScope = original.withArgLiterals(List.of("0"));
+        assertEquals(List.of("0"), literalScope.withCandidates(List.of()).withTypes(List.of())
+                .withFormals(List.of()).withArgProperties(List.of()).argLiterals());
+        assertEquals(List.of("0"), literalScope.callFacts().withFunctions(List.of()).argLiterals());
+        assertEquals(0, switch (original) {
+            case CursorBinding(var variables, var thisType, var instance, var types,
+                    var methods, var inspected, var callable, var argValues, var properties, var formals,
+                    var literals, var expressions, var enclosing, var templates) -> Stream.of(variables, types,
+                            methods, callable, argValues, properties, formals, literals, expressions, enclosing,
+                            templates).mapToInt(List::size).sum();
+        });
+    }
+
+    @Test
+    public void updatingCallFactsPreservesIndependentCursorProposals() {
+        var type = new FileStructure("Compatibility").getModule().getIdentityConstant().getType();
+        var scope = new CursorBinding(List.of(), type, true)
+                .withArgLiterals(List.of("0"))
+                .withArgExpressions(List.of("value"))
+                .withEnclosingExpressions(List.of("Outer.this"))
+                .withArgTemplates(List.of("() -> TODO()"));
+        var updated = scope.withCandidates(List.of()).withFunctions(List.of())
+                .withArgProperties(List.of()).withTypes(List.of()).withFormals(List.of());
+        assertTrue(updated.callsInspected());
+        assertFalse(scope.callsInspected());
+        assertEquals(scope.argLiterals(), updated.argLiterals());
+        assertEquals(scope.argExpressions(), updated.argExpressions());
+        assertEquals(scope.enclosingExpressions(), updated.enclosingExpressions());
+        assertEquals(scope.argTemplates(), updated.argTemplates());
+        assertThrows(UnsupportedOperationException.class, () -> updated.argTemplates().add("invalid"));
+    }
+
+    @Test
+    public void argumentRecordPatternsIncludeLabel() {
+        var positional = new InvocationBinding.Argument(1L, 2L, 0, false, null);
+        var label = new InvocationBinding.Label("input", 1L, 2L);
+        var named = new InvocationBinding.Argument(1L, 8L, 0, true, label);
+        assertFalse(positional.named());
+        assertNull(positional.label());
+        assertEquals("input", switch (named) {
+            case InvocationBinding.Argument(var start, var end, var index, var isNamed,
+                    var writtenLabel) -> writtenLabel.name();
+        });
+    }
+}
