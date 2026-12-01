@@ -49,11 +49,8 @@ public class FileExpression
         this.type = type;
         this.path = path;
 
-        if (resource instanceof File file) {
-            m_file = file;
-        } else if (resource instanceof ResourceDir dir) {
-            m_dir = dir;
-        }
+        m_file = resource instanceof File file ? file : null;
+        m_dir  = resource instanceof ResourceDir dir ? dir : null;
     }
 
     // ----- accessors -----------------------------------------------------------------------------
@@ -173,14 +170,13 @@ public class FileExpression
             return PATH;
         } else {
             return switch (sType) {
-                case "FileStore"   -> FS;
-                case "Directory"   -> DIR;
-                case "File"        -> FILE;
-                case "Path"        -> PATH;
-                case "String"      -> STRING;
-                case "Array<Byte>" -> BINARY;
-                case "Byte[]"      -> BINARY;
-                default            -> throw new IllegalStateException("type=" + sType);
+                case "FileStore"             -> FS;
+                case "Directory"             -> DIR;
+                case "File"                  -> FILE;
+                case "Path"                  -> PATH;
+                case "String"                -> STRING;
+                case "Array<Byte>", "Byte[]" -> BINARY;
+                default                      -> throw new IllegalStateException("type=" + sType);
             };
         }
     }
@@ -279,7 +275,6 @@ public class FileExpression
             log(errs, Severity.ERROR, Compiler.FATAL_ERROR, e.getMessage());
             fit        = TypeFit.NoFit;
             typeActual = null;
-            constVal   = null;
         }
 
         return finishValidation(ctx, typeRequired, typeActual, fit, constVal, errs);
@@ -456,12 +451,12 @@ public class FileExpression
     /**
      * The File that the path string was resolved to.
      */
-    private File m_file;
+    private final File m_file;
 
     /**
      * The ResourceDir that the path string was resolved to.
      */
-    private ResourceDir m_dir;
+    private final ResourceDir m_dir;
 
     private static final Field[] CHILD_FIELDS = fieldsForNames(FileExpression.class, "type");
 }
