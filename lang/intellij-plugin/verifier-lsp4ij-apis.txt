@@ -1,0 +1,19 @@
+# Exact internal API dependencies of the compiler-backed LSP4IJ integration.
+# These are risk exceptions, not public API guarantees. Keep the verifier's complete reports.
+# Revisit on every LSP4IJ upgrade; do not add package wildcards or IntelliJ Platform APIs.
+# Parameter names are omitted because they depend on available debug information.
+# Missing classes/methods and other binary incompatibilities still fail verifyPlugin.
+#
+# LanguageServiceAccessor / server wrappers: identify our live connection without starting
+# unrelated servers; preserve lifecycle ownership for custom requests and refactorings.
+# Public LanguageServerManager start/stop APIs cannot replace these connection hooks.
+# Remove entries when upstream exposes equivalent public APIs and the adapter migrates.
+lsp4ij=0.30.2
+
+Internal class com.redhat.devtools.lsp4ij.LanguageServiceAccessor
+Internal method com.redhat.devtools.lsp4ij.LanguageServerItem.getServerWrapper() : com.redhat.devtools.lsp4ij.LanguageServerWrapper
+Internal method com.redhat.devtools.lsp4ij.LanguageServiceAccessor.getInstance(com.intellij.openapi.project.Project) : com.redhat.devtools.lsp4ij.LanguageServiceAccessor
+Internal method com.redhat.devtools.lsp4ij.LanguageServiceAccessor.getLanguageServers(com.intellij.psi.PsiFile, java.util.function.Predicate, java.util.function.Predicate) : java.util.concurrent.CompletableFuture
+Internal method com.redhat.devtools.lsp4ij.LanguageServiceAccessor.getStartedServers() : java.util.Set
+Internal method com.redhat.devtools.lsp4ij.LanguageServiceAccessor.hasAny(com.intellij.psi.PsiFile, java.util.function.Predicate) : boolean
+Internal method com.redhat.devtools.lsp4ij.client.features.LSPClientFeatures.getServerWrapper() : com.redhat.devtools.lsp4ij.LanguageServerWrapper
