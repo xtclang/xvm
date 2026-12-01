@@ -66,7 +66,7 @@ The debugger and its debug agent (X4c) are one commit too: the agent shares `Ses
 
 Two parts are open as pull requests of their own:
 
-- **#811 is X2a:** #811 as it stands, its three commits (the third, up to four spare keys per thread, is one #693 lacked) and the review's changes to the watchdog and its tests, which #811 has as a fourth commit. When #811 merges, a rebase drops X2a.
+- **#811 is X2a:** #811 as it stands, its three commits (the third, spare keys for nested lookups, is one #693 lacked) and the review's changes, which #811 has as a fourth and a fifth commit. When #811 merges, a rebase drops X2a.
 - **#812 is X4b:** #812 as it stands, its two commits and the review's changes (xFuture's `callThen()`, a dropped callback reported through `Runtime.reportFailure`, and `ServiceShutdownTest`'s shared `XdkModules` fixture), which #812 has as a third commit with its own copy of `XdkModules`. When #812 merges, a rebase drops X4b, and X2b's identical `XdkModules` then adds nothing. #693's version of it differs outside `lang/` in one line of `ServiceShutdownTest`, which shuts the runtime down through X4c's connector and comes with X4c.
 
 # Try it

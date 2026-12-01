@@ -9,18 +9,18 @@ which I review. The branch is `lagergren/lsp-pr-series`, on master `4c4c84e717`.
 |---|---|---|---|---|---|
 | 1 | `2bd4dc5646` | X1a: the error-listener contract and repository read failures | 116 | Gene, Cam | [x1a.md](x1a.md) |
 | 2 | `dbe0909437` | X1b: the error-listener contract in javatools' README | 1 | Gene, Cam | [x1b.md](x1b.md) |
-| 3 | `208b602abc` | X2a: a hasher map's spare key per thread (#811), with the hang-detection fixtures | 7 | Gene, Cam | [x2a.md](x2a.md) |
-| 4 | `5bbfc69b3d` | X2b: compilation outcomes, snapshots, cancellation and the compiler's semantic facts | 60 | Gene, Cam | [x2b.md](x2b.md) |
-| 5 | `6258ab04e8` | X2c: the compiler's support for the language server, LSP-COMPILER.md | 2 | Gene, Cam | [x2c.md](x2c.md) |
-| 6 | `aa4a59fafe` | X3: analysis of incomplete source, grouped source bindings and the AST cleanup | 109 | Gene, Cam | [x3.md](x3.md) |
-| 7 | `9fca1b5e21` | X4a: running and testing from the editors: xtc, xunit and the Gradle plugin | 25 | Gene, Cam | [x4a.md](x4a.md) |
-| 8 | `455abcaed8` | X4b: Future callbacks and service shutdowns (#812) | 6 | Gene, Cam | [x4b.md](x4b.md) |
-| 9 | `4d0a257ea0` | X4c: the runtime debugger and its agent, and runs for a host | 50 | Gene, Cam | [x4c.md](x4c.md) |
-| 10 | `5c252e0196` | X5a: CI's test tiers for lang | 1 | light review | [x5a.md](x5a.md) |
-| 11 | `ffc7e9b1d1` | X5b: the build checks in build-logic: the Plugin Verifier gate and installPlugin | 15 | light review | [x5b.md](x5b.md) |
-| 12 | `39ad8a1116` | X5c: catalog versions, test hang detection and build defaults | 13 | light review | [x5c.md](x5c.md) |
-| 13 | `a9565430ea` | X5d: the documentation's lowercase names, AGENTS.md and the guides | 9 | light review | [x5d.md](x5d.md) |
-| 14 | `882a4a0716` | Lang: everything of #693 in lang/ | 1,113 | me | [lang.md](lang.md) |
+| 3 | `91303d8c93` | X2a: a hasher map's spare key per thread (#811), with the hang-detection fixtures | 7 | Gene, Cam | [x2a.md](x2a.md) |
+| 4 | `956b75331c` | X2b: compilation outcomes, snapshots, cancellation and the compiler's semantic facts | 60 | Gene, Cam | [x2b.md](x2b.md) |
+| 5 | `ed3701f033` | X2c: the compiler's support for the language server, LSP-COMPILER.md | 2 | Gene, Cam | [x2c.md](x2c.md) |
+| 6 | `61715ba7ce` | X3: analysis of incomplete source, grouped source bindings and the AST cleanup | 109 | Gene, Cam | [x3.md](x3.md) |
+| 7 | `548eb15c78` | X4a: running and testing from the editors: xtc, xunit and the Gradle plugin | 25 | Gene, Cam | [x4a.md](x4a.md) |
+| 8 | `6dc64f9b30` | X4b: Future callbacks and service shutdowns (#812) | 6 | Gene, Cam | [x4b.md](x4b.md) |
+| 9 | `116b696bc4` | X4c: the runtime debugger and its agent, and runs for a host | 50 | Gene, Cam | [x4c.md](x4c.md) |
+| 10 | `10fe4c3a07` | X5a: CI's test tiers for lang | 1 | light review | [x5a.md](x5a.md) |
+| 11 | `6f8a5f273b` | X5b: the build checks in build-logic: the Plugin Verifier gate and installPlugin | 15 | light review | [x5b.md](x5b.md) |
+| 12 | `f1cf6af171` | X5c: catalog versions, test hang detection and build defaults | 13 | light review | [x5c.md](x5c.md) |
+| 13 | `0b7d260234` | X5d: the documentation's lowercase names, AGENTS.md and the guides | 9 | light review | [x5d.md](x5d.md) |
+| 14 | `b3f535b2bf` | Lang: everything of #693 in lang/ | 1,113 | me | [lang.md](lang.md) |
 
 ## How to review
 
@@ -92,9 +92,9 @@ into Lang A instead pulls in 33 of Lang B's 37 main-code files. The VS Code side
 From #693's history, already on master: #804, #808, #810, #813, #820, #823, #826, #827, #830,
 #836 and #802. Open separately:
 
-- #811 is X2a: #811 as it stands, its three commits (the third, up to four spare keys per
-  thread, is one #693 lacked) and the review's changes to the watchdog and its tests, which #811
-  has as a fourth commit. When #811 merges, a rebase drops X2a.
+- #811 is X2a: #811 as it stands, its three commits (the third, spare keys for nested lookups,
+  is one #693 lacked) and the review's changes, which #811 has as a fourth and a fifth commit.
+  When #811 merges, a rebase drops X2a.
 - #812 is X4b: #812 as it stands, its two commits and the review's changes (xFuture's callThen(),
   a dropped callback reported through Runtime.reportFailure, and ServiceShutdownTest's shared
   XdkModules fixture), which #812 has as a third commit with its own copy of XdkModules. When #812
