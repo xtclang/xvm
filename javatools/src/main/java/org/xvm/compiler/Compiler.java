@@ -12,8 +12,6 @@ import org.xvm.asm.constants.ModuleConstant;
 import org.xvm.compiler.ast.StageMgr;
 import org.xvm.compiler.ast.TypeCompositionStatement;
 import org.xvm.compiler.ast.bindings.BindingCollectors;
-import org.xvm.compiler.ast.bindings.CursorBinding;
-import org.xvm.compiler.ast.bindings.InvocationBinding;
 
 /**
  * A module compiler for Ecstasy code.
@@ -33,18 +31,6 @@ public class Compiler {
      */
     public Compiler(TypeCompositionStatement stmtModule, ErrorListener errs) {
         this(stmtModule, errs, BindingCollectors.NONE);
-    }
-
-    /**
-     * Construct a module compiler using the supplied attempt-owned fact collectors.
-     *
-     * @param stmtModule  the assembled module declaration to compile
-     * @param errs        the diagnostic listener and abort policy for this operation
-     * @param bindings    the attempt-owned call-fact collector, or its NONE instance to disable collection
-     * @param cursors     the attempt-owned cursor-fact collector, or its NONE instance to disable collection
-     */
-    public Compiler(TypeCompositionStatement stmtModule, ErrorListener errs, InvocationBinding.Collector bindings, CursorBinding.Collector cursors) {
-        this(stmtModule, errs, new BindingCollectors(bindings, cursors));
     }
 
     /**

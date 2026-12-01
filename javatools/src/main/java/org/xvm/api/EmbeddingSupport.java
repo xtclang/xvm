@@ -53,6 +53,7 @@ import org.xvm.compiler.ast.NewExpression;
 import org.xvm.compiler.ast.PropertyDeclarationStatement;
 import org.xvm.compiler.ast.StatementBlock;
 import org.xvm.compiler.ast.TypeCompositionStatement;
+import org.xvm.compiler.ast.bindings.BindingCollectors;
 import org.xvm.compiler.ast.bindings.CursorBinding;
 import org.xvm.compiler.ast.bindings.InitializerBinding;
 import org.xvm.compiler.ast.bindings.InvocationBinding;
@@ -1112,7 +1113,8 @@ public class EmbeddingSupport {
                 return checkErrors("source parsing");
             }
 
-            var compiler = new Compiler(stmtModule, goal == CompilationGoal.PARTIAL ? this : errs, bindings, cursors);
+            var compiler = new Compiler(stmtModule, goal == CompilationGoal.PARTIAL ? this : errs,
+                    new BindingCollectors(bindings, cursors));
             var struct = compiler.generateInitialFileStructure();
             this.file = struct;
             if (struct == null || checkErrors("module creation") != 0) {
