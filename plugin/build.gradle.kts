@@ -95,6 +95,8 @@ dependencies {
     // Compile-time only - javatools types available for compilation but loaded via custom classloader at runtime
     compileOnly(libs.javatools)
     testImplementation(libs.junit.jupiter)
+    // the waits that go through the watchdog of hangs (org.xvm.testing.Await)
+    testImplementation(testFixtures(libs.javatools.utils))
     testDirectJavatools(libs.javatools)
     // the runtime's system modules, and web, which brings crypto and net, the other modules that a runtime boots with
     testXtcModules(libs.xdk.ecstasy)
