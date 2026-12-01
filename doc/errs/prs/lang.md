@@ -14,7 +14,7 @@ extension.ts and lsp-client.ts), then the run and dap packages.
 Skip or skim: the tests and the playbook (src/test, src/integrationTest, src/playbookProbe,
 vscode-extension/src/test), the test fixtures and the generated grammar files.
 
-Prerequisites: X1a-X5c.
+Prerequisites: X1a-X5d.
 
 This commit's tree is #693's.
 

@@ -1,0 +1,35 @@
+X4c: Debug programs in the runtime and run them for a host: SessionDebugger and its agent
+
+What it adds. A debugger in the runtime (org.xvm.runtime.SessionDebugger, with the debug agent and
+its protocol in org.xvm.runtime.debug): breakpoints with conditions, hit counts and log messages,
+stepping into, over and out, pause, stop on entry and on exceptions, evaluation of watches and
+typed expressions on the stopped fiber, frame restart, function and field-change breakpoints, and
+per-fiber control. xtc gains --debug, which attaches the agent through a DebuggerProvider.
+EmbeddingSupport runs and debugs programs for a host (InterpreterControl, Connector) on supervised
+workers, ends each run cleanly and lets a finished runtime go; the native templates keep their
+cached handles on the template instance instead of in static fields for that. Why: the editors run
+and debug through these, embedded in the language server or from the command line.
+
+Start reading at runtime.SessionDebugger and runtime.Debugger, then runtime.debug (DebugAgent,
+DebugProtocol, DebugCommands), then the EmbeddingSupport run API, then tool.Runner and
+LauncherOptions for --debug.
+
+Skip or skim: the native templates' changes, and the tests, above all SessionDebuggerTest (about
+3,000 lines of scenarios).
+
+Two parts of the plan in one commit: the debug agent changes SessionDebugger and
+SessionDebuggerTest with the debugger, and the debugger's test uses the agent's protocol. The
+debugger also changes four of #812's files: its hunks in ServiceContext, Container, Runtime and
+EmbeddingSupportTest are here, #812's in X4b.
+
+Prerequisites: X4b and the commits before it, whose files it changes (EmbeddingSupport above all,
+and #812's runtime files).
+
+From #693's commits 20, 30, 34, 39, 46-53, 55, 57, 59-63, 75, 78-80, 91, 101, 103, 105, 114, 129,
+141, 142, 166, 169, 174, 178 (Runner's part), 194 (its edits of the debugger's test, which wait
+through #811's fixtures from X2a), 198 (ServiceShutdownTest's shutdown through the connector), 215,
+318, 383, 430, 438, 608, 680 and 681 (their files outside lang/, less #812's diff in X4b).
+
+Validation: javatools' main and test sources compile with no warnings; the 9 test classes this
+commit adds or changes, SessionDebuggerTest, EmbeddingSupportTest, ServiceShutdownTest and
+DebugAgentTest among them, read from their JUnit XML: 111 tests, 0 failures, 0 skipped.

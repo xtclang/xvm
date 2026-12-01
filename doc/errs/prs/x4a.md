@@ -16,13 +16,13 @@ xunit_engine's JsonExecutionListener and TestExecutor, then the plugin's XtcRunT
 and ForkedCommandLineBuilder.
 
 Skip or skim: the tests, xtc-cli.md and the plugin's and xunit's READMEs, which describe running,
-testing and debugging; xtc's --debug, which they describe, comes with X4b.
+testing and debugging; xtc's --debug, which they describe, comes with X4c.
 
 Prerequisites: none to compile: on master alone it compiles and its tests pass (ModuleInfoTest
 without the cases X1a-X3 add). In the series it stacks on X3, whose ModuleInfo it changes.
 
 From #693's commits 27, 96, 98, 105 (the plugin README's debug section), 107, 116, 117, 178, 199,
-204, 244 and 383 (their files outside lang/, except tool.Runner, which X4b carries with the debug
+204, 244 and 383 (their files outside lang/, except tool.Runner, which X4c carries with the debug
 options; Runner's part of commit 178 comes with it).
 
 Validation: javatools' main and test sources compile with no warnings; ModuleInfoTest,
