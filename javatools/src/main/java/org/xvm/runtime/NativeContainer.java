@@ -439,7 +439,6 @@ public class NativeContainer
                 break;
 
             case Op.R_EXCEPTION:
-                // the caller raises the constructor's exception; caching null would hide it
                 return new DeferredCallHandle(frame.clearException());
 
             case Op.R_CALL: {
@@ -559,7 +558,6 @@ public class NativeContainer
                 break;
 
             case Op.R_EXCEPTION:
-                // the caller raises the exception; caching null would hide it
                 return new DeferredCallHandle(frame.clearException());
 
             case Op.R_CALL: {
@@ -642,7 +640,7 @@ public class NativeContainer
     public ObjectHandle ensureSecureNetwork(Frame frame, ObjectHandle hOpts) {
         ObjectHandle hNetwork = m_hSecureNetwork;
         if (hNetwork == null) {
-            m_hSecureNetwork = hNetwork = instantiateNetwork(frame, hOpts, true);
+            hNetwork = instantiateNetwork(frame, hOpts, true);
         }
 
         return hNetwork;
@@ -654,7 +652,7 @@ public class NativeContainer
     public ObjectHandle ensureInsecureNetwork(Frame frame, ObjectHandle hOpts) {
         ObjectHandle hNetwork = m_hInsecureNetwork;
         if (hNetwork == null) {
-            m_hInsecureNetwork = hNetwork = instantiateNetwork(frame, hOpts, false);
+            hNetwork = instantiateNetwork(frame, hOpts, false);
         }
 
         return hNetwork;
@@ -674,26 +672,31 @@ public class NativeContainer
             break;
 
         case Op.R_EXCEPTION:
-            break;
+            return new DeferredCallHandle(frame.clearException());
 
         case Op.R_CALL: {
             Frame frameNext = frame.m_frameNext;
             frameNext.addContinuation(frameCaller -> {
-                    if (fSecure) {
-                        m_hSecureNetwork = frameCaller.peekStack();
-                    } else {
-                        m_hInsecureNetwork = frameCaller.peekStack();
-                    }
+                    setNetwork(fSecure, frameCaller.peekStack());
                     return Op.R_NEXT;
                 });
-            return new ObjectHandle.DeferredCallHandle(frameNext);
+            return new DeferredCallHandle(frameNext);
         }
 
         default:
             throw new IllegalStateException();
         }
 
+        setNetwork(fSecure, hNetwork);
         return hNetwork;
+    }
+
+    private void setNetwork(boolean fSecure, ObjectHandle hNetwork) {
+        if (fSecure) {
+            m_hSecureNetwork = hNetwork;
+        } else {
+            m_hInsecureNetwork = hNetwork;
+        }
     }
 
     // ----- Container methods ---------------------------------------------------------------------
