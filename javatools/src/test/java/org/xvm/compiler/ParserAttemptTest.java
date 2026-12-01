@@ -3,6 +3,8 @@ package org.xvm.compiler;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import org.xvm.asm.ErrorList;
 import org.xvm.asm.ErrorListener;
@@ -113,8 +115,7 @@ public class ParserAttemptTest {
             assertEquals(List.of(), errors.getErrors());
             assertFalse(parser.recoverable());
         }
-        assertEquals(first.getId(), parser.peek().getId());
-        assertEquals(first.getStartPosition(), parser.peek().getStartPosition());
+        assertRewoundTo(first, parser);
         assertTrue(parser.recoverable());
         assertEquals(List.of(), errors.getErrors());
         parser.log(Severity.WARNING, CODE, 2, 3);
@@ -132,8 +133,7 @@ public class ParserAttemptTest {
                 parser.log(Severity.ERROR, CODE, 0, 1);
             }
         });
-        assertEquals(first.getId(), parser.peek().getId());
-        assertEquals(first.getStartPosition(), parser.peek().getStartPosition());
+        assertRewoundTo(first, parser);
         assertTrue(parser.recoverable());
         parser.log(Severity.WARNING, CODE, 2, 3);
         assertEquals(1, errors.getErrors().size());
@@ -166,16 +166,26 @@ public class ParserAttemptTest {
         }
     }
 
-    @Test
-    public void testModuleNameScanRestoresDestinationForValidAndMalformedNames() {
-        List.of("module example.com {}", "module 123 {}", "class Other {}").forEach(source -> {
-            var errors = new ErrorList(UNLIMITED);
-            var parser = new Parser(new Source(source), errors);
-            assertEquals(source.startsWith("module example") ? "example.com" : null,
-                    parser.parseModuleNameIgnoreEverythingElse());
-            assertEquals(List.of(), errors.getErrors());
-            parser.log(Severity.WARNING, CODE, 0, 1);
-            assertEquals(1, errors.getErrors().size());
-        });
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            module example.com {}  | example.com
+            module 123 {}          |
+            class Other {}         |
+            """)
+    public void testModuleNameScanRestoresDestinationForValidAndMalformedNames(String source, String name) {
+        var errors = new ErrorList(UNLIMITED);
+        var parser = new Parser(new Source(source), errors);
+        assertEquals(name, parser.parseModuleNameIgnoreEverythingElse());
+        assertEquals(List.of(), errors.getErrors());
+        parser.log(Severity.WARNING, CODE, 0, 1);
+        assertEquals(1, errors.getErrors().size());
+    }
+
+    /**
+     * Assert that the parser is back at the token it peeked first.
+     */
+    private static void assertRewoundTo(Token first, Parser parser) {
+        assertEquals(first.getId(), parser.peek().getId());
+        assertEquals(first.getStartPosition(), parser.peek().getStartPosition());
     }
 }

@@ -2,8 +2,12 @@ package org.xvm.compiler.ast.partial;
 
 import java.util.List;
 import java.util.function.UnaryOperator;
+import java.util.stream.Stream;
 
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import org.xvm.compiler.Parser;
 import org.xvm.compiler.Token;
@@ -65,51 +69,62 @@ public class PartialSyntaxTest {
         assertFalse(PartialSyntax.containsAt(call, 21));
     }
 
-    @Test
-    public void argumentSelectionPreservesTheSlotThroughLabelsGroupsAndCompoundValues() {
-        List.<UnaryOperator<Expression>>of(
-                UnaryOperator.identity(),
-                value -> new LabeledExpression(token("second"), value),
-                value -> new ParenthesizedExpression(value, 10, 30),
-                value -> new LabeledExpression(token("second"), new ParenthesizedExpression(
-                        new RelOpExpression(name("left"), token(Id.ADD), value), 10, 30)))
-                .forEach(wrap -> {
-                    var value = hole(20);
-                    var argument = wrap.apply(value);
-                    var call = call(argument);
-                    var before = call.toDumpString();
-                    var selected = PartialSyntax.argument(call).orElseThrow();
-
-                    assertEquals(1, selected.index());
-                    assertSame(value.getSite(), selected.cursor());
-                    assertSame(selected.cursor(), PartialSyntax.valueCursor(argument).orElseThrow());
-                    assertSame(call, selected.cursor().getArgumentCall().orElseThrow());
-                    assertSame(call, argument.getParent());
-                    assertSame(value, selected.cursor().getParent());
-                    assertEquals(selected, PartialSyntax.argument(call).orElseThrow());
-                    assertEquals(before, call.toDumpString());
-                    assertFalse(value.isValidated());
-                });
+    /**
+     * @return what a value may be wrapped in within its argument slot: nothing, a label, a group, or
+     *         a label of a group of a compound value
+     */
+    static Stream<Named<UnaryOperator<Expression>>> slotWrappers() {
+        return Stream.of(
+                Named.of("bare", UnaryOperator.identity()),
+                Named.of("labeled", value -> new LabeledExpression(token("second"), value)),
+                Named.of("grouped", value -> new ParenthesizedExpression(value, 10, 30)),
+                Named.of("labeled compound", value -> new LabeledExpression(token("second"),
+                        new ParenthesizedExpression(new RelOpExpression(name("left"), token(Id.ADD), value), 10, 30))));
     }
 
-    @Test
-    public void containmentCrossesBoundariesThatArgumentSelectionMustNotCross() {
-        List.<UnaryOperator<Expression>>of(
-                value -> new InvocationExpression(name("nested"), false, List.of(value), 40),
-                value -> new NewExpression(null, token(Id.NEW), null, List.of(value), -1, null, 40),
-                value -> new LambdaExpression(List.of(), token(Id.LAMBDA),
-                        new StatementBlock(List.of(new ExpressionStatement(value))), 10))
-                .forEach(wrap -> {
-                    var value = hole(20);
-                    var boundary = wrap.apply(value);
-                    var call = call(boundary);
+    @ParameterizedTest
+    @MethodSource("slotWrappers")
+    public void argumentSelectionPreservesTheSlotThroughLabelsGroupsAndCompoundValues(UnaryOperator<Expression> wrap) {
+        var value = hole(20);
+        var argument = wrap.apply(value);
+        var call = call(argument);
+        var before = call.toDumpString();
+        var selected = PartialSyntax.argument(call).orElseThrow();
 
-                    assertTrue(PartialSyntax.contains(boundary));
-                    assertTrue(PartialSyntax.containsAt(call, 20));
-                    assertTrue(PartialSyntax.valueCursor(boundary).isEmpty());
-                    assertTrue(PartialSyntax.argument(call).isEmpty());
-                    assertTrue(value.getSite().getArgumentCall().isEmpty());
-                });
+        assertEquals(1, selected.index());
+        assertSame(value.getSite(), selected.cursor());
+        assertSame(selected.cursor(), PartialSyntax.valueCursor(argument).orElseThrow());
+        assertSame(call, selected.cursor().getArgumentCall().orElseThrow());
+        assertSame(call, argument.getParent());
+        assertSame(value, selected.cursor().getParent());
+        assertEquals(selected, PartialSyntax.argument(call).orElseThrow());
+        assertEquals(before, call.toDumpString());
+        assertFalse(value.isValidated());
+    }
+
+    /**
+     * @return the boundaries of a call's argument: a nested call, a new, and a lambda
+     */
+    static Stream<Named<UnaryOperator<Expression>>> argumentBoundaries() {
+        return Stream.of(
+                Named.of("nested call", value -> new InvocationExpression(name("nested"), false, List.of(value), 40)),
+                Named.of("new", value -> new NewExpression(null, token(Id.NEW), null, List.of(value), -1, null, 40)),
+                Named.of("lambda", value -> new LambdaExpression(List.of(), token(Id.LAMBDA),
+                        new StatementBlock(List.of(new ExpressionStatement(value))), 10)));
+    }
+
+    @ParameterizedTest
+    @MethodSource("argumentBoundaries")
+    public void containmentCrossesBoundariesThatArgumentSelectionMustNotCross(UnaryOperator<Expression> wrap) {
+        var value = hole(20);
+        var boundary = wrap.apply(value);
+        var call = call(boundary);
+
+        assertTrue(PartialSyntax.contains(boundary));
+        assertTrue(PartialSyntax.containsAt(call, 20));
+        assertTrue(PartialSyntax.valueCursor(boundary).isEmpty());
+        assertTrue(PartialSyntax.argument(call).isEmpty());
+        assertTrue(value.getSite().getArgumentCall().isEmpty());
     }
 
     @Test
