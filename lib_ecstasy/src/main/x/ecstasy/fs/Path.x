@@ -475,6 +475,14 @@ const Path
         return result;
     }
 
+    /**
+     * A simple name is a nonempty path component other than `.` or `..`, with no slash or backslash.
+     *
+     * @return True iff the specified name identifies a simple name
+     */
+    static Boolean isSimpleName(String name) =
+            name != "" && name != "." && name != ".." && !name.indexOf('/') && !name.indexOf('\\');
+
     // ----- UniformIndexed methods ----------------------------------------------------------------
 
     @Override

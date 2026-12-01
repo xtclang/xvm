@@ -127,18 +127,22 @@ interface FileNode
     Boolean delete();
 
     /**
-     * Attempt to rename the file-node. This operation will fail if the destination name already
-     * exists (unless the name is the same as this file's, in which case it's a no-op). This
-     * operation is atomic.
+     * Attempt to rename the file-node; the operation is atomic to the extent supported by the
+     * underlying file system. If `allowOverwrite` is `False` (the default), the rename will fail if
+     * a file or directory already exists with the new name. Renaming an existing node to its own
+     * name always succeeds without any modification occurring.
      *
-     * @param name  the new name for the file-node
+     * @param newName         the new name for the file-node within its current directory
+     * @param allowOverwrite  (optional) if `True`, attempt to replace an existing file with a file,
+     *                        or an existing directory and its contents with a directory. If the
+     *                        replacement is not atomic, deletion can occur before the move.
      *
      * @return True iff the rename was successful
      * @return (conditional) the new FileNode
      */
-    conditional FileNode renameTo(String name);
+    conditional FileNode renameTo(String newName, Boolean allowOverwrite = False);
 
-    typedef function void () as Cancellable;
+    typedef function void() as Cancellable;
 
     /**
      * Watch this file-node, and report any events related to it.

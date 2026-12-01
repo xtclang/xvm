@@ -57,11 +57,20 @@ const OSFileNode
     Boolean delete() = exists && store.delete(this:protected);
 
     @Override
-    conditional FileNode renameTo(String name) {
+    conditional FileNode renameTo(String newName, Boolean allowOverwrite = False) {
+        if (newName == name) {
+            return exists ? (True, this) : False;
+        }
+
         Path src = path;
-        Path dst = new Path(src.parent?, name) : new Path(name);
+        if (store.readOnly || src.form == Root || !Path.isSimpleName(newName)) {
+            return False;
+        }
+
+        Path dst = new Path(src.parent, newName);
         try {
-            return True, store.copyOrMove(src, src.toString(), dst, dst.toString(), move=True);
+            Int operation = allowOverwrite ? OSFileStore.Replace : OSFileStore.Rename;
+            return True, store.copyOrMove(src, src.toString(), dst, dst.toString(), operation);
         } catch (IOException e) {
             return False;
         }
