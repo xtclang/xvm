@@ -1,7 +1,7 @@
 # #693 as one pull request, reviewed commit by commit
 
 #693 goes to master as one pull request whose commits are the review units: the compiler and
-runtime side as five units (X1-X5), which Gene and Cam review, and lang/ as large units, which the
+runtime side as five units (X1-X5), which Gene and Cam review, and lang/ as large units, which I
 user reviews. The branch is `lagergren/lsp-pr-series`, on master `4c4c84e717`; its last commit's
 tree is #693's (`21b94e9f2f`) exactly.
 
@@ -12,7 +12,7 @@ tree is #693's (`21b94e9f2f`) exactly.
 | 3 | `7bbac808e4` | X3: compiler analysis of incomplete source | Gene, Cam | [x3.md](x3.md) |
 | 4 | `09fdfe2856` | X4: runtime for running, testing and debugging from the editors | Gene, Cam | [x4.md](x4.md) |
 | 5 | `6442fc48a8` | X5: build, CI and test tooling outside lang/ | light review | [x5.md](x5.md) |
-| 6 | `63356075b9` | Lang: everything of #693 in lang/ | the user | [lang.md](lang.md) |
+| 6 | `63356075b9` | Lang: everything of #693 in lang/ | me | [lang.md](lang.md) |
 
 ## How to review
 
