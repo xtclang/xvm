@@ -4,7 +4,6 @@ import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Stream;
 
 import org.xvm.asm.Register;
 import org.xvm.asm.constants.IdentityConstant;
@@ -657,17 +656,13 @@ public record CursorBinding(List<Variable> variables, TypeConstant thisType, boo
          */
         public Map<IncompleteStatement, CursorBinding> finish(List<? extends AstNode> roots) {
             var result = new IdentityHashMap<IncompleteStatement, CursorBinding>();
-            roots.stream().flatMap(Collector::nodes)
+            AstNode.breadthFirst(roots).stream()
                     .filter(IncompleteStatement.class::isInstance)
                     .map(IncompleteStatement.class::cast)
                     .filter(bindings::containsKey)
                     .forEach(site -> result.put(site, bindings.get(site)));
             bindings.clear();
             return Collections.unmodifiableMap(result);
-        }
-
-        private static Stream<AstNode> nodes(AstNode node) {
-            return Stream.concat(Stream.of(node), node.childStream().flatMap(Collector::nodes));
         }
     }
 }

@@ -57,11 +57,7 @@ public record InitializerBinding(List<Reference> references, List<TypedExpressio
      * @return the original initializer nodes in breadth-first traversal order
      */
     public static List<AstNode> writtenNodes(AstNode root) {
-        var nodes = new ArrayList<AstNode>(List.of(root));
-        for (int i = 0; i < nodes.size(); i++) {
-            nodes.get(i).children().forEachRemaining(nodes::add);
-        }
-        return List.copyOf(nodes);
+        return List.copyOf(AstNode.breadthFirst(List.of(root)));
     }
 
     /**

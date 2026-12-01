@@ -104,12 +104,6 @@ public final class IncompleteDeclarationStatement extends Statement {
     }
 
     @Override
-    @SuppressWarnings("MethodDoesntCallSuperMethod") // Preserve the covariant compatibility entry point.
-    public IncompleteDeclarationStatement clone() {
-        return copyTree();
-    }
-
-    @Override
     public IncompleteDeclarationStatement copyTree() {
         var copy = new IncompleteDeclarationStatement(kind, name, start, end,
                 cursors.stream().map(IncompleteStatement::copyTree).toList(),

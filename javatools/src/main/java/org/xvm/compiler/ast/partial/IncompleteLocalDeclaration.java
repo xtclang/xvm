@@ -63,12 +63,6 @@ public final class IncompleteLocalDeclaration extends Statement {
     }
 
     @Override
-    @SuppressWarnings("MethodDoesntCallSuperMethod") // Constructor copy preserves final children.
-    public IncompleteLocalDeclaration clone() {
-        return copyTree();
-    }
-
-    @Override
     public IncompleteLocalDeclaration copyTree() {
         var copy = new IncompleteLocalDeclaration(cursor.copyTree(), initializer.copyTree(), end);
         copy.adopt(copy.cursor);

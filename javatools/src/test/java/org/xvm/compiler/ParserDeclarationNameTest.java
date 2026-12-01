@@ -109,7 +109,7 @@ public class ParserDeclarationNameTest {
             var slot = slots(parsed.tree()).findFirst().orElseThrow();
             var local = nodes(parsed.tree()).filter(IncompleteLocalDeclaration.class::isInstance)
                     .map(IncompleteLocalDeclaration.class::cast).findFirst().orElseThrow();
-            var copy = local.clone();
+            var copy = local.copyTree();
             assertNotSame(local.getInitializer(), copy.getInitializer());
             assertSame(copy, copy.getInitializer().getParent());
             assertTrue(parsed.tree().toDumpString().contains("later"));

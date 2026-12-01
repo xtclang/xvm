@@ -172,6 +172,21 @@ public abstract class AstNode
     }
 
     /**
+     * Collect the provided nodes and every node under them, breadth first.
+     *
+     * @param roots  the nodes to start from
+     *
+     * @return the roots, then their children, then their children's children, and so on
+     */
+    public static List<AstNode> breadthFirst(List<? extends AstNode> roots) {
+        var nodes = new ArrayList<AstNode>(roots);
+        for (int i = 0; i < nodes.size(); ++i) {
+            nodes.get(i).children().forEachRemaining(nodes::add);
+        }
+        return nodes;
+    }
+
+    /**
      * Replace the specified child of this AstNode with a new child.
      *
      * @param nodeOld  the child to replace

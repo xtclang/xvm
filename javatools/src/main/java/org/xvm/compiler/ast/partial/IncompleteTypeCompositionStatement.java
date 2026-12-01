@@ -90,12 +90,6 @@ public final class IncompleteTypeCompositionStatement extends TypeCompositionSta
         return CHILD_FIELDS;
     }
 
-    @Override
-    @SuppressWarnings("MethodDoesntCallSuperMethod") // Preserve the covariant compatibility entry point.
-    public IncompleteTypeCompositionStatement clone() {
-        return copyTree();
-    }
-
     /**
      * Recovery syntax is never rewritten by compiler validation. Construct a fresh node instead
      * of using the general AST clone, which replaces child fields and mutable child lists.

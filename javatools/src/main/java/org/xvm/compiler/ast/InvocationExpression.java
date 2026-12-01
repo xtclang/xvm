@@ -1029,9 +1029,7 @@ public class InvocationExpression
                     if (((Register) argMethod).isSuper() && bindings.isEnabled()) {
                         // a host reads the method that a bound super dispatches to, as a call's
                         // binding names the method it calls
-                        TypeInfo   info   = ctx.getThisType().ensureAccess(Access.PRIVATE).ensureTypeInfo(errs);
-                        MethodInfo method = info.getMethodById(ctx.getMethod().getIdentityConstant());
-                        m_idSuper = method == null ? null : method.getSuperMethod(info).orElse(null);
+                        m_idSuper = boundSuper(ctx, errs).orElse(null);
                     }
                 } else {
                     Expression exprNew = exprName.validate(ctx, typeFn, errs);
@@ -1055,23 +1053,19 @@ public class InvocationExpression
                 }
 
                 atypeResult = validateFunction(ctx, typeFn, cTypeParams, cDefaults, atypeRequired, errs);
-                if (bindings.isEnabled() && fCall && !(argMethod instanceof Register register && register.isSuper())) {
+                boolean fSuper = argMethod instanceof Register register && register.isSuper();
+                if (bindings.isEnabled() && fCall && !fSuper) {
                     TypeConstant functionType = typeFn;
                     functionBinding = InvocationBinding.arguments(writtenArgs, writtenArgs)
                             .map(arguments -> new InvocationBinding.FunctionCall(functionType, arguments));
                 }
-                if (bindings.isEnabled() && fCall && argMethod instanceof Register register &&
-                        register.isSuper()) {
-                    TypeInfo info = ctx.getThisType().ensureAccess(Access.PRIVATE).ensureTypeInfo(errs);
-                    MethodInfo method = info.getMethodById(ctx.getMethod().getIdentityConstant());
-                    if (method != null) {
-                        TypeConstant functionType = typeFn;
-                        sourceBinding = method.getSuperMethod(info).flatMap(target ->
-                                InvocationBinding.arguments(writtenArgs, writtenArgs).map(arguments ->
-                                        new InvocationBinding(target, pool.ensureSignatureConstant(
-                                                target.getName(), pool.extractFunctionParams(functionType),
-                                                pool.extractFunctionReturns(functionType)), arguments)));
-                    }
+                if (bindings.isEnabled() && fCall && fSuper) {
+                    TypeConstant functionType = typeFn;
+                    sourceBinding = boundSuper(ctx, errs).flatMap(target ->
+                            InvocationBinding.arguments(writtenArgs, writtenArgs).map(arguments ->
+                                    new InvocationBinding(target, pool.ensureSignatureConstant(
+                                            target.getName(), pool.extractFunctionParams(functionType),
+                                            pool.extractFunctionReturns(functionType)), arguments)));
                 }
             }
         } else { // the expr is NOT a NameExpression
@@ -1815,6 +1809,16 @@ public class InvocationExpression
     }
 
     // ----- method resolution helpers -------------------------------------------------------------
+
+    /**
+     * @return the method that a bound super dispatches to from the method being compiled, as the
+     *         binding that a host reads names it, or empty when there is none
+     */
+    private static Optional<MethodConstant> boundSuper(Context ctx, ErrorListener errs) {
+        TypeInfo   info   = ctx.getThisType().ensureAccess(Access.PRIVATE).ensureTypeInfo(errs);
+        MethodInfo method = info.getMethodById(ctx.getMethod().getIdentityConstant());
+        return method == null ? Optional.empty() : method.getSuperMethod(info);
+    }
 
     /**
      * @return true iff this expression does not actually result in an invocation, but instead

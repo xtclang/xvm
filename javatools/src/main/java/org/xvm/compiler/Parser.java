@@ -5331,8 +5331,10 @@ public class Parser {
                 && prev().getEndPosition() < f_cursor
                 && f_cursor <= (eof() ? m_source.getPosition() : peek().getStartPosition())
                 && m_source.toString(prev().getEndPosition(), f_cursor).isBlank()
-                && (eof() || peek(Id.ASN) || peek(Id.SEMICOLON) || peek(Id.R_CURLY)
-                        || peek(Id.R_PAREN) || peek(Id.COMMA))
+                && (eof() || switch (peek().getId()) {
+                    case ASN, SEMICOLON, R_CURLY, R_PAREN, COMMA -> true;
+                    default -> false;
+                })
                 ? Optional.of(IncompleteStatement.forDeclarationName(type, prev(), f_cursor))
                 : Optional.empty();
     }
@@ -5445,24 +5447,10 @@ public class Parser {
     /** Keep a type's real body for structure, but never register an unfinished inheritance header. */
     private TypeCompositionStatement retainTypeDeclaration(Mark header, long start, Token category,
             Token name, List<Token> qualified, List<IncompleteStatement> sites, CompilerException error) {
-        if (!canRecover()) {
-            throw error;
-        }
-        restore(header);
-        while (!eof() && !peek(Id.R_CURLY)) {
-            if (f_errs.get().isAbortDesired()) {
-                throw error;
-            }
-            if (peek(Id.L_CURLY)) {
-                StatementBlock body = parseTypeCompositionBody(category);
-                return new IncompleteTypeCompositionStatement(m_source, category, name, qualified, body,
-                        start, body.getEndPosition(), sites,
-                        IncompleteHeader.formalsOf(error));
-            }
-            if (match(Id.SEMICOLON) != null) {
-                break;
-            }
-            current();
+        if (skipDeclarationHeader(header, error)) {
+            StatementBlock body = parseTypeCompositionBody(category);
+            return new IncompleteTypeCompositionStatement(m_source, category, name, qualified, body,
+                    start, body.getEndPosition(), sites, IncompleteHeader.formalsOf(error));
         }
         return new IncompleteTypeCompositionStatement(m_source, category, name, qualified, null,
                 start, retainedDeclarationEnd(sites), sites,
@@ -5476,6 +5464,36 @@ public class Parser {
      */
     private IncompleteDeclarationStatement retainDeclaration(Mark header, long start, Token name,
             IncompleteDeclarationStatement.Kind kind, List<IncompleteStatement> sites, CompilerException error) {
+        if (skipDeclarationHeader(header, error)) {
+            current();
+            // Consume the body by brace depth so missing parameter delimiters cannot eat
+            // its siblings. current() also preserves the actual closing token's range.
+            int depth = 1;
+            while (depth > 0 && !eof()) {
+                if (f_errs.get().isAbortDesired()) {
+                    throw error;
+                }
+                switch (current().getId()) {
+                case L_CURLY -> ++depth;
+                case R_CURLY -> --depth;
+                default -> {}
+                }
+            }
+        }
+        return new IncompleteDeclarationStatement(kind, name, start, retainedDeclarationEnd(sites), sites,
+                IncompleteHeader.formalsOf(error));
+    }
+
+    /**
+     * Rewind to an unfinished declaration's header and skip the rest of it, up to the end of the
+     * enclosing block, a semicolon, which this consumes, or an opening brace, which it does not.
+     *
+     * @param header  the start of the declaration's header
+     * @param error   the failure that stopped the header, thrown again when this cannot recover
+     *
+     * @return true iff an opening brace ends the header
+     */
+    private boolean skipDeclarationHeader(Mark header, CompilerException error) {
         if (!canRecover()) {
             throw error;
         }
@@ -5485,29 +5503,14 @@ public class Parser {
                 throw error;
             }
             if (peek(Id.L_CURLY)) {
-                current();
-                // Consume the body by brace depth so missing parameter delimiters cannot eat
-                // its siblings. current() also preserves the actual closing token's range.
-                int depth = 1;
-                while (depth > 0 && !eof()) {
-                    if (f_errs.get().isAbortDesired()) {
-                        throw error;
-                    }
-                    switch (current().getId()) {
-                    case L_CURLY -> ++depth;
-                    case R_CURLY -> --depth;
-                    default -> {}
-                    }
-                }
-                break;
+                return true;
             }
             if (match(Id.SEMICOLON) != null) {
-                break;
+                return false;
             }
             current();
         }
-        return new IncompleteDeclarationStatement(kind, name, start, retainedDeclarationEnd(sites), sites,
-                IncompleteHeader.formalsOf(error));
+        return false;
     }
 
     /** An empty name slot at EOF includes the whitespace after its last written type token. */
@@ -5790,17 +5793,16 @@ public class Parser {
         }
         return prev().getEndPosition() <= cursor
                 && cursor <= (eof() ? m_source.getPosition() : peek().getStartPosition())
-                && (eof() || peek(Id.R_CURLY) || peek(Id.SEMICOLON) || peek(Id.R_PAREN)
-                        || peek(Id.R_SQUARE) || peek(Id.COMMA) || peek(Id.COLON) || peek(Id.L_CURLY)
-                        || prev().getId() == Id.IDENTIFIER && switch (peek().getId()) {
-                            case ADD, SUB, MUL, DIV, MOD, DIVREM, SHL, SHR, USHR,
-                                 BIT_AND, BIT_OR, BIT_XOR, COND_AND, COND_OR, COND_XOR,
-                                 COMP_EQ, COMP_NEQ, COMP_LT, COMP_LTEQ, COMP_GT, COMP_GTEQ,
-                                 COMP_ORD, COND_ELSE -> true;
-                            case COND -> peek().hasLeadingWhitespace();
-                            default -> false;
-                        }
-                        || allowCall && (peek(Id.L_PAREN) || peek(Id.ASYNC_PAREN)));
+                && (eof() || switch (peek().getId()) {
+                    case R_CURLY, SEMICOLON, R_PAREN, R_SQUARE, COMMA, COLON, L_CURLY -> true;
+                    case ADD, SUB, MUL, DIV, MOD, DIVREM, SHL, SHR, USHR,
+                         BIT_AND, BIT_OR, BIT_XOR, COND_AND, COND_OR, COND_XOR,
+                         COMP_EQ, COMP_NEQ, COMP_LT, COMP_LTEQ, COMP_GT, COMP_GTEQ,
+                         COMP_ORD, COND_ELSE -> prev().getId() == Id.IDENTIFIER;
+                    case COND -> prev().getId() == Id.IDENTIFIER && peek().hasLeadingWhitespace();
+                    case L_PAREN, ASYNC_PAREN -> allowCall;
+                    default -> false;
+                });
     }
 
     /**
@@ -5870,8 +5872,10 @@ public class Parser {
 
     private boolean atMissingClose() {
         return f_cursor != NO_CURSOR && canRecover()
-                && (eof() || peek(Id.SEMICOLON) || peek(Id.R_CURLY)
-                        || peek(Id.R_PAREN) || peek(Id.R_SQUARE) || peek(Id.L_CURLY));
+                && (eof() || switch (peek().getId()) {
+                    case SEMICOLON, R_CURLY, R_PAREN, R_SQUARE, L_CURLY -> true;
+                    default -> false;
+                });
     }
 
     /** Query syntax ownership rather than caching cursor state on ordinary AST nodes. */

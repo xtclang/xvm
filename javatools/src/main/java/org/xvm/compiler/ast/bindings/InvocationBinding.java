@@ -302,9 +302,7 @@ public record InvocationBinding(MethodConstant method, SignatureConstant signatu
                     initializersByProperty.putIfAbsent(property.getComponent(), binding);
                 }
             });
-            var nodes = new ArrayList<AstNode>(roots);
-            for (int i = 0; i < nodes.size(); ++i) {
-                AstNode node = nodes.get(i);
+            for (AstNode node : AstNode.breadthFirst(roots)) {
                 if (node instanceof InvocationExpression invocation &&
                         invocation.isValidated() && invocation.getTypeFit().isFit()) {
                     retain(bindings, result, invocation);
@@ -323,7 +321,6 @@ public record InvocationBinding(MethodConstant method, SignatureConstant signatu
                         survivingInitializers.put(property, binding);
                     }
                 }
-                node.children().forEachRemaining(nodes::add);
             }
             bindings.clear();
             functions.clear();
