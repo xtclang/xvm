@@ -652,7 +652,7 @@ public class EmbeddingSupport {
      * single source module: a member-access dot or an unfinished call. Complete input has no
      * incomplete site and is not compiled, and other syntax errors prevent semantic analysis.
      * What the analysis supports, and how its diagnostics reach the host, is described in
-     * javatools/LSP-COMPILER.md, under "Declaration analysis and unfinished source".
+     * javatools/lsp-compiler.md, under "Declaration analysis and unfinished source".
      *
      * @param source  a fresh named source for this attempt
      * @param input   the optional repository of compiled dependencies
@@ -674,7 +674,7 @@ public class EmbeddingSupport {
      * position, including before existing closing braces or a semicolon. The source text is
      * unchanged and later declarations keep their positions; the cursor must come from
      * {@link Source#getPosition()} for this exact text. The editing contexts this supports, and
-     * what recovery retains and what it doesn't, are described in javatools/LSP-COMPILER.md, under
+     * what recovery retains and what it doesn't, are described in javatools/lsp-compiler.md, under
      * "Declaration analysis and unfinished source".
      *
      * @param source  a fresh named source whose text remains unchanged during this attempt
