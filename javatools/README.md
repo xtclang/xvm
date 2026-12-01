@@ -7,11 +7,11 @@ compiler, IR, runtime, etc.
 This project uses the library produced by the "javatools_utils" project,
 and the `implicit.x` resource file from the "ecstasy" project.
 
-The compiler also supports the compiler-backed language server. Start with
-[Compiler support for the language server](LSP-COMPILER.md) for a complete walkthrough of the
-compiler changes, their rationale, the LSP consumers and the regression tests.
-`EmbeddingSupport.runMethod` and `InterpreterControl` run a built module's entry method in a reusable
-runtime, so the editors can run a program without Gradle; the language server's
+The compiler also supports the compiler-backed language server.
+[Compiler support for the language server](lsp-compiler.md) describes that support, its
+rationale, the LSP consumers and the regression tests. `EmbeddingSupport.runMethod` and
+`InterpreterControl` run a built module's entry method in a reusable runtime, so the editors can
+run a program without Gradle; the language server's
 [embedded build and run](../lang/lsp-server/README.md#embedded-build-and-run) describes how.
 
 (Note: The test portion of this project may have dependencies
