@@ -4,6 +4,7 @@ import static java.util.Objects.requireNonNull;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.Serial;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -5433,9 +5434,12 @@ public class Parser {
                     Stream.concat(formals.stream(), parameters.stream()).distinct().toList());
         }
 
-        private final IncompleteStatement site;
-        private final List<Parameter> formals;
-        private final Expression writtenType;
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        private final transient IncompleteStatement site;
+        private final transient List<Parameter> formals;
+        private final transient Expression writtenType;
     }
 
     /** Keep a type's real body for structure, but never register an unfinished inheritance header. */
@@ -5922,7 +5926,10 @@ public class Parser {
             this.statement = statement;
         }
 
-        private final IncompleteStatement statement;
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        private final transient IncompleteStatement statement;
     }
 
     /** Unwind only to the owning call, retaining a written label without inventing a value. */
@@ -5932,7 +5939,10 @@ public class Parser {
             this.name = name;
         }
 
-        private final Token name;
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        private final transient Token name;
     }
 
     /**
@@ -6613,7 +6623,7 @@ public class Parser {
     /**
      * The scope opened by {@link #attempt()}.
      */
-    public class Attempt
+    public final class Attempt
             implements AutoCloseable, ErrorListener {
         /** Save the token position and install a diagnostic branch until this attempt is closed. */
         public Attempt() {
@@ -6874,10 +6884,8 @@ public class Parser {
     /**
      * The ErrorListener to report errors to.
      */
-    /**
-     * Where this parser's diagnostics go: the listener it was handed, or - for as long as a
-     * scope or an {@link Attempt} is open - somewhere else.
-     */
+    // where this parser's diagnostics go: the listener it was handed, or - for as long as a scope
+    // or an Attempt is open - somewhere else
     private final Reporting f_errs;
 
     /**
@@ -6930,9 +6938,7 @@ public class Parser {
     /**
      * Object supporting unpredictable amount of look-ahead.
      */
-    /**
-     * How many speculative attempts are open. Recovery is for the real parse: inside an attempt a
-     * syntax error is an answer, so there is nothing to recover from.
-     */
+    // how many speculative attempts are open. Recovery is for the real parse: inside an attempt a
+    // syntax error is an answer, so there is nothing to recover from
     private int m_cSpeculating;
 }
