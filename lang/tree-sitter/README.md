@@ -31,7 +31,7 @@ The grammar is generated from the Ecstasy language model in `lang/dsl/`:
 | `./gradlew :lang:dsl:generateTreeSitter`                | Generate `grammar.js` from `XtcLanguage.kt` |
 | `./gradlew :lang:dsl:generateScannerC`                  | Generate `scanner.c` from `ScannerSpec.kt`  |
 | `./gradlew :lang:tree-sitter:validateTreeSitterGrammar` | Compile and validate grammar                |
-| `./gradlew :lang:tree-sitter:testTreeSitterParse`       | Test against 692 XTC files from `lib_*`     |
+| `./gradlew :lang:tree-sitter:testTreeSitterParse`       | Test against 692 Ecstasy files from `lib_*`     |
 
 ## Directory Structure
 
@@ -64,30 +64,19 @@ The external scanner (`scanner.c`) is generated from Kotlin using a DSL-based co
 
 ### DSL-Based Generator
 
-`ScannerCGeneratorDsl.kt` uses a Kotlin DSL (`CCodeDsl.kt`) to generate C code with:
-
-- **Automatic indentation** - No manual spacing in templates
-- **Reusable patterns** - `emitToken()`, `handleEscape()`, `debugBlock {}`
-- **Type-safe construction** - Kotlin compiler catches structural errors
-- **Composable builders** - Small functions build complex C code
-
-Example:
+`ScannerCGeneratorDsl.kt` writes the C code through a Kotlin DSL, `CCodeDsl.kt`, which indents it and
+offers the scanner's recurring steps as calls, such as `emitToken()`, `handleEscape()` and `debugBlock {}`.
+This part of it ends a template's embedded expression at its `}`:
 
 ```kotlin
-private fun generateExprEndHandling() = cCode {
-    ifBlock("in_expr && peek(lexer) == '}'") {
-        advance()
-        emitToken("TEMPLATE_EXPR_END")
+ifBlock("peek(lexer) == '$exprEnd'") {
+    advance()
+    ifBlock("state->ml_interp_depth > 0") {
+        line("state->ml_interp_depth--;")
     }
+    emitToken("TEMPLATE_EXPR_END")
 }
 ```
-
-Benefits of the DSL approach:
-
-1. **No string escaping issues** - C quotes and backslashes handled by helpers
-2. **Consistent formatting** - DSL enforces structure
-3. **Easier refactoring** - Extract common patterns into reusable functions
-4. **Better IDE support** - Kotlin tooling understands the structure
 
 ## Architecture
 
@@ -141,7 +130,7 @@ This mimics the Java `Lexer.java` behavior where `eatSingleLineComment()` handle
 
 ### GLR Conflicts
 
-The grammar uses 49 conflict declarations for genuinely ambiguous XTC constructs:
+The grammar uses 49 conflict declarations for genuinely ambiguous Ecstasy constructs:
 - Expression vs type ambiguities (`_expression` vs `type_name`)
 - Pattern matching conflicts
 - Tuple/function type parameter conflicts
@@ -149,7 +138,7 @@ The grammar uses 49 conflict declarations for genuinely ambiguous XTC constructs
 
 ## Coverage
 
-**100% coverage** - All 692 XTC files from `lib_*` directories parse successfully.
+**100% coverage** - All 692 Ecstasy files from `lib_*` directories parse successfully.
 
 ## Native Library Build
 
@@ -161,21 +150,8 @@ Downloads are verified against `native-tool-checksums.properties` before extract
 reusing the configuration cache. When changing tool versions in `gradle/libs.versions.toml`, update
 the corresponding checksum pins from their recorded upstream sources in the same change.
 
-### Why Zig for Cross-Compilation?
-
-Traditional C/C++ cross-compilation requires platform-specific toolchains:
-- macOS → Xcode Command Line Tools
-- Linux → GCC/Clang with appropriate sysroot
-- Windows → MSVC or MinGW
-- Cross-platform → Docker containers, CI matrix builds, or complex SDK installations
-
-**Zig solves this** by bundling a complete C/C++ toolchain with cross-compilation support for all major platforms:
-- Single ~45MB download works everywhere
-- No SDK, sysroot, or platform-specific setup required
-- Deterministic builds across host platforms
-- Drop-in replacement for `cc`/`clang`/`gcc`
-
-This means a developer on macOS can build Windows and Linux binaries locally, without Docker or CI.
+Zig bundles a C toolchain that compiles for every target, so any machine builds all five platforms'
+libraries without platform SDKs, sysroots or containers.
 
 ### Native Library Outputs
 
@@ -263,7 +239,7 @@ See `lang/lsp-server/src/main/kotlin/org/xvm/lsp/treesitter/` for implementation
 
 ### Native Library Loading
 
-The `TreeSitterAdapter` uses `XtcParser` to load the native library and parse XTC source code:
+The `TreeSitterAdapter` uses `XtcParser` to load the native library and parse Ecstasy source code:
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
@@ -311,20 +287,16 @@ The adapter is configured at build time in `lsp-server/build.gradle.kts` and wri
 
 ## Feature Matrix & Limitations
 
-For a comprehensive guide to what Tree-sitter can and cannot provide for LSP features,
-including exact code locations for each feature, see:
+What Tree-sitter can and cannot provide for LSP features is in:
 
 **[doc/functionality.md](./doc/functionality.md)**
 
 ## Reference
 
-The authoritative sources for XTC syntax are:
+The authoritative sources for Ecstasy syntax are:
 
 | File                                                   | Purpose                |
 |--------------------------------------------------------|------------------------|
 | `javatools/src/main/java/org/xvm/compiler/Lexer.java`  | Token definitions      |
 | `javatools/src/main/java/org/xvm/compiler/Parser.java` | Grammar rules          |
 | `javatools/src/main/java/org/xvm/compiler/Token.java`  | Keyword/operator enums |
-
-See [plan-tree-sitter.md](../doc/plans/plan-tree-sitter.md) for implementation status and next steps.
-See [implementation.md](../doc/plans/tree-sitter/implementation.md) for detailed implementation history.

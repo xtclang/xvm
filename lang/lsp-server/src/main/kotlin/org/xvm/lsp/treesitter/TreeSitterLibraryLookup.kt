@@ -10,8 +10,8 @@ import java.nio.file.StandardCopyOption
 /**
  * Custom NativeLibraryLookup implementation that loads libtree-sitter from JAR resources.
  *
- * jtreesitter requires the tree-sitter runtime library (libtree-sitter) but doesn't bundle it.
- * This implementation extracts the library from JAR resources to a temp file and loads it.
+ * jtreesitter requires the tree-sitter runtime library (libtree-sitter) but doesn't bundle it. This
+ * implementation extracts the library from JAR resources to a temp file and loads it.
  *
  * The library is bundled at: /native/<platform>/libtree-sitter.<ext>
  */
@@ -36,7 +36,7 @@ class TreeSitterLibraryLookup : NativeLibraryLookup {
 
         throw IllegalStateException(
             "tree-sitter runtime library not found at $resourcePath. " +
-                "Build it with: ./gradlew :lang:tree-sitter:copyAllNativeLibrariesToResources",
+                "Rebuild the language server, whose jar packages it: ./gradlew :lang:lsp-server:fatJar",
         )
     }
 
