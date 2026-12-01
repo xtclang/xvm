@@ -1301,15 +1301,16 @@ public class StatementBlock
 
                     // Retain the binding on the source parameter for hosts reading the validated
                     // tree. Generated methods and captured parameters may have no source parameter.
+                    AstNode parent = f_stmt.getParent();
                     if (!param.isTypeParameter() &&
-                            f_stmt.getParent() instanceof MethodDeclarationStatement declaration &&
-                            declaration.getComponent() == method && declaration.params != null) {
-                        int index = i - method.getTypeParamCount();
-                        if (index < declaration.params.size()) {
-                            declaration.params.get(index).setResolvedTarget(reg);
+                            parent instanceof MethodDeclarationStatement declaration &&
+                            declaration.getComponent() == method && declaration.getParams() != null) {
+                        var params = declaration.getParams();
+                        int index  = i - method.getTypeParamCount();
+                        if (index < params.size()) {
+                            params.get(index).setResolvedTarget(reg);
                         }
-                    } else if (f_stmt.getParent() instanceof LambdaExpression lambda &&
-                            lambda.getLambda() == method) {
+                    } else if (parent instanceof LambdaExpression lambda && lambda.getLambda() == method) {
                         lambda.bindSourceParameter(i, reg);
                     }
 

@@ -16,7 +16,6 @@ import java.util.Set;
 
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-import java.util.stream.StreamSupport;
 
 import org.xvm.asm.ErrorList;
 import org.xvm.asm.ErrorListener;
@@ -216,7 +215,7 @@ public class Parser {
      *         one whose name does not parse
      */
     public String parseModuleNameIgnoreEverythingElse() {
-        try (Reporting.Scope quiet = reportingTo(silent(DISCARD))) {
+        try (var _ = reportingTo(silent(DISCARD))) {
             while (!eof()) {
                 if (match(Id.MODULE) == null) {
                     // not a module declaration; skip it, and give up at the first body we meet,
@@ -247,7 +246,7 @@ public class Parser {
     private String parseModuleName() {
         ErrorList   errs = new ErrorList(ErrorList.FIRST_ERROR);
         List<Token> tokens;
-        try (Reporting.Scope reporting = reportingTo(errs)) {
+        try (var _ = reportingTo(errs)) {
             tokens = parseQualifiedName();
         }
 
@@ -880,13 +879,13 @@ public class Parser {
                 // type grammar without letting a discarded interpretation publish diagnostics.
                 Mark header = mark();
                 var branch = f_errs.get().branch(null);
-                try (var ignored = reportingTo(branch)) {
+                try (var _ = reportingTo(branch)) {
                     parseDeclarationReturns();
                 } catch (IncompleteHeader error) {
                     branch.merge();
                     return retainDeclaration(header, lStartPos, null, IncompleteDeclarationStatement.Kind.METHOD,
                             List.of(error.site), error);
-                } catch (CompilerException ignored) {
+                } catch (CompilerException _) {
                     // The ordinary declaration grammar below owns non-cursor failures.
                 }
                 restore(header);
@@ -1028,7 +1027,7 @@ public class Parser {
                     current();
                     Expression initializer = parseExpression();
                     expect(Id.SEMICOLON);
-                    log(Severity.ERROR, INCOMPLETE_EXPRESSION, f_cursor, f_cursor);
+                    logIncomplete();
                     return new IncompleteLocalDeclaration(missingName.orElseThrow(), initializer, prev().getEndPosition());
                 }
                 Token tokName = matchNameOrAny();
@@ -1075,7 +1074,7 @@ public class Parser {
             if (!fInMethod) {
                 var missingName = declarationNameSlot(type);
                 if (missingName.isPresent()) {
-                    log(Severity.ERROR, INCOMPLETE_EXPRESSION, f_cursor, f_cursor);
+                    logIncomplete();
                     return retainDeclaration(mark(), lStartPos, null, IncompleteDeclarationStatement.Kind.PROPERTY,
                             List.of(missingName.orElseThrow()), new CompilerException("Missing declaration name"));
                 }
@@ -1390,9 +1389,7 @@ public class Parser {
         if (f_cursor != NO_CURSOR && (prev().getId() == Id.L_CURLY
                 || prev().getId() == Id.R_CURLY || prev().getId() == Id.SEMICOLON)
                 && endsAt(f_cursor)) {
-            log(Severity.ERROR, INCOMPLETE_EXPRESSION, f_cursor, f_cursor);
-            statements.add(new IncompleteStatement(
-                    new Token(f_cursor, f_cursor, Id.IDENTIFIER, ""), f_cursor, INCOMPLETE_EXPRESSION));
+            statements.add(cursorSite());
             match(Id.SEMICOLON);
         }
     }
@@ -3550,9 +3547,7 @@ public class Parser {
      */
     Expression parsePrimaryExpression(boolean fExtended) {
         if (f_cursor != NO_CURSOR && endsAt(f_cursor)) {
-            log(Severity.ERROR, INCOMPLETE_EXPRESSION, f_cursor, f_cursor);
-            return new IncompleteExpression(new IncompleteStatement(
-                    new Token(f_cursor, f_cursor, Id.IDENTIFIER, ""), f_cursor, INCOMPLETE_EXPRESSION));
+            return new IncompleteExpression(cursorSite());
         }
         switch (peek().getId()) {
         case ANY: {
@@ -3716,7 +3711,7 @@ public class Parser {
 
             if (left == null && name.getStartPosition() < f_cursor && f_cursor <= name.getEndPosition()
                     && endsAt(name.getEndPosition())) {
-                log(Severity.ERROR, INCOMPLETE_EXPRESSION, f_cursor, f_cursor);
+                logIncomplete();
                 throw new IncompleteSyntax(new IncompleteStatement(name, f_cursor, INCOMPLETE_EXPRESSION));
             }
 
@@ -4684,7 +4679,7 @@ public class Parser {
                 // with their owning NewExpression. No diagnostic escapes a discarded lookahead.
                 Mark mark = mark();
                 var branch = f_errs.get().branch(null);
-                try (var ignored = reportingTo(branch)) {
+                try (var _ = reportingTo(branch)) {
                     expect(Id.L_SQUARE);
                     int cDims    = 0;
                     int cIndexes = 0;
@@ -4846,7 +4841,7 @@ public class Parser {
             var names = new ArrayList<Token>();
             do {
                 boolean hole = fHeader && f_cursor != NO_CURSOR && canRetainTypeSlot();
-                Token name = hole ? new Token(f_cursor, f_cursor, Id.IDENTIFIER, "") : expect(Id.IDENTIFIER);
+                Token name = hole ? cursorToken() : expect(Id.IDENTIFIER);
                 names.add(name);
                 // A cursor in a qualifier owns this token only; the remaining dotted suffix
                 // stays in source. A trailing dot owns a zero-width insertion slot.
@@ -4855,7 +4850,7 @@ public class Parser {
                     var selected = expr == null
                             ? new NamedTypeExpression(null, names, tokAccess, null, null, name.getEndPosition())
                             : new NamedTypeExpression(expr, names, null, name.getEndPosition());
-                    log(Severity.ERROR, INCOMPLETE_EXPRESSION, f_cursor, f_cursor);
+                    logIncomplete();
                     throw new IncompleteHeader(IncompleteStatement.forDeclarationType(selected, f_cursor));
                 }
             } while (match(Id.DOT) != null);
@@ -5116,7 +5111,7 @@ public class Parser {
                         type = header ? parseDeclarationType(true) : parseExtendedTypeExpression();
                     } catch (IncompleteHeader error) {
                         throw error.withFormals(Stream.concat(typeParams.stream(),
-                                Stream.of(new Parameter(new BadTypeExpression((Expression) error.writtenType.clone()), param))).toList());
+                                Stream.of(new Parameter(new BadTypeExpression(error.writtenType.copyTree()), param))).toList());
                     }
                 }
                 typeParams.add(new Parameter(type, param));
@@ -5203,13 +5198,13 @@ public class Parser {
     /** An explicit empty generic slot has no invented type expression or generic owner. */
     private void retainEmptyTypeArgument(boolean header) {
         if (header && f_cursor != NO_CURSOR && canRetainTypeSlot()) {
-            throw incompleteHeader(new Token(f_cursor, f_cursor, Id.IDENTIFIER, ""));
+            throw incompleteHeader();
         }
     }
 
     /** Only explicit cursor probes can select an empty type slot at a grammar boundary. */
     private boolean canRetainTypeSlot() {
-        return m_cSpeculating == 0 && !m_fAvoidRecovery && !f_errs.get().isAbortDesired()
+        return canRecover()
                 && prev().getEndPosition() <= f_cursor
                 && f_cursor <= (eof() ? m_source.getPosition() : peek().getStartPosition())
                 && (switch (peek().getId()) {
@@ -5291,14 +5286,14 @@ public class Parser {
         if (match(Id.L_PAREN, required) != null) {
             params = new ArrayList<>();
             if (f_cursor != NO_CURSOR && canRetainIncomplete()) {
-                throw incompleteHeader(new Token(f_cursor, f_cursor, Id.IDENTIFIER, ""));
+                throw incompleteHeader();
             }
             if (match(Id.R_PAREN) == null) {
                 while (true) {
                     TypeExpression type = parseDeclarationType();
                     var missingName = declarationNameSlot(type);
                     if (missingName.isPresent()) {
-                        log(Severity.ERROR, INCOMPLETE_EXPRESSION, f_cursor, f_cursor);
+                        logIncomplete();
                         throw new IncompleteHeader(missingName.orElseThrow());
                     }
                     Token      name  = expect(Id.IDENTIFIER);
@@ -5309,7 +5304,7 @@ public class Parser {
                     params.add(new Parameter(type, name, value));
                     Token comma = match(Id.COMMA);
                     if (comma != null && f_cursor != NO_CURSOR && canRetainIncomplete()) {
-                        throw incompleteHeader(new Token(f_cursor, f_cursor, Id.IDENTIFIER, ""));
+                        throw incompleteHeader();
                     }
                     if ((comma == null ? expectPartialClose(Id.R_PAREN, params) : match(Id.R_PAREN)) != null) {
                         break;
@@ -5331,8 +5326,7 @@ public class Parser {
      * Keep the complete written type as syntax; no parameter or property is registered.
      */
     private Optional<IncompleteStatement> declarationNameSlot(TypeExpression type) {
-        return f_cursor != NO_CURSOR && m_cSpeculating == 0 && !m_fAvoidRecovery
-                && !f_errs.get().isAbortDesired() && !(type instanceof BadTypeExpression)
+        return f_cursor != NO_CURSOR && canRecover() && !(type instanceof BadTypeExpression)
                 && prev().getEndPosition() < f_cursor
                 && f_cursor <= (eof() ? m_source.getPosition() : peek().getStartPosition())
                 && m_source.toString(prev().getEndPosition(), f_cursor).isBlank()
@@ -5344,15 +5338,14 @@ public class Parser {
 
     private TypeExpression parseDeclarationType(boolean extended) {
         if (f_cursor != NO_CURSOR && canRetainIncomplete()) {
-            throw incompleteHeader(new Token(f_cursor, f_cursor, Id.IDENTIFIER, ""));
+            throw incompleteHeader();
         }
-        boolean header = f_cursor != NO_CURSOR && m_cSpeculating == 0 && !m_fAvoidRecovery
-                && !f_errs.get().isAbortDesired();
+        boolean header = f_cursor != NO_CURSOR && canRecover();
         TypeExpression type = parseIntersectingTypeExpression(extended, header);
         if (header) {
             var prefix = declarationTypePrefix(type);
             if (prefix.isPresent()) {
-                log(Severity.ERROR, INCOMPLETE_EXPRESSION, f_cursor, f_cursor);
+                logIncomplete();
                 throw new IncompleteHeader(IncompleteStatement.forDeclarationType(prefix.orElseThrow(), f_cursor), type, List.of());
             }
         }
@@ -5373,8 +5366,7 @@ public class Parser {
         var types = type instanceof FunctionTypeExpression function
                 ? Stream.concat(function.getReturnValues().stream().map(Parameter::getType),
                         function.getParamTypes().stream())
-                : StreamSupport.stream(type.children().spliterator(), false)
-                        .filter(TypeExpression.class::isInstance).map(TypeExpression.class::cast);
+                : type.childStream().filter(TypeExpression.class::isInstance).map(TypeExpression.class::cast);
         return types.flatMap(child -> declarationTypePrefix(child).stream()).findFirst();
     }
 
@@ -5383,7 +5375,7 @@ public class Parser {
         if (match(close) != null) {
             return;
         }
-        if (header && m_cSpeculating == 0 && !m_fAvoidRecovery && !f_errs.get().isAbortDesired()
+        if (header && canRecover()
                 && (atMissingClose() || peek(Id.IDENTIFIER) || peek(Id.COMP_GT))
                 && types.stream().anyMatch(type -> declarationTypePrefix(type).isPresent())) {
             return;
@@ -5391,9 +5383,32 @@ public class Parser {
         expect(close);
     }
 
-    private IncompleteHeader incompleteHeader(Token prefix) {
+    private IncompleteHeader incompleteHeader() {
+        return new IncompleteHeader(cursorSite());
+    }
+
+    /**
+     * @return whether this parse may recover from or retain incomplete syntax: it is not
+     *         speculating, not avoiding recovery and not aborted
+     */
+    private boolean canRecover() {
+        return m_cSpeculating == 0 && !m_fAvoidRecovery && !f_errs.get().isAbortDesired();
+    }
+
+    /** A zero-width name token at the cursor, for a slot where nothing is written yet. */
+    private Token cursorToken() {
+        return new Token(f_cursor, f_cursor, Id.IDENTIFIER, "");
+    }
+
+    /** Report the incomplete expression at the cursor. */
+    private void logIncomplete() {
         log(Severity.ERROR, INCOMPLETE_EXPRESSION, f_cursor, f_cursor);
-        return new IncompleteHeader(new IncompleteStatement(prefix, f_cursor, INCOMPLETE_EXPRESSION));
+    }
+
+    /** Report the incomplete expression and retain an empty name site at the cursor. */
+    private IncompleteStatement cursorSite() {
+        logIncomplete();
+        return new IncompleteStatement(cursorToken(), f_cursor, INCOMPLETE_EXPRESSION);
     }
 
     /** Unwinds header parsing while carrying the incomplete site, written type and formal parameters. */
@@ -5409,6 +5424,10 @@ public class Parser {
             this.writtenType = writtenType;
         }
 
+        private static List<Parameter> formalsOf(CompilerException error) {
+            return error instanceof IncompleteHeader incomplete ? incomplete.formals : List.of();
+        }
+
         private IncompleteHeader withFormals(List<Parameter> parameters) {
             return parameters == null ? this : new IncompleteHeader(site, writtenType,
                     Stream.concat(formals.stream(), parameters.stream()).distinct().toList());
@@ -5422,7 +5441,7 @@ public class Parser {
     /** Keep a type's real body for structure, but never register an unfinished inheritance header. */
     private TypeCompositionStatement retainTypeDeclaration(Mark header, long start, Token category,
             Token name, List<Token> qualified, List<IncompleteStatement> sites, CompilerException error) {
-        if (m_cSpeculating != 0 || m_fAvoidRecovery || f_errs.get().isAbortDesired()) {
+        if (!canRecover()) {
             throw error;
         }
         restore(header);
@@ -5434,7 +5453,7 @@ public class Parser {
                 StatementBlock body = parseTypeCompositionBody(category);
                 return new IncompleteTypeCompositionStatement(m_source, category, name, qualified, body,
                         start, body.getEndPosition(), sites,
-                        error instanceof IncompleteHeader incomplete ? incomplete.formals : List.of());
+                        IncompleteHeader.formalsOf(error));
             }
             if (match(Id.SEMICOLON) != null) {
                 break;
@@ -5443,7 +5462,7 @@ public class Parser {
         }
         return new IncompleteTypeCompositionStatement(m_source, category, name, qualified, null,
                 start, retainedDeclarationEnd(sites), sites,
-                error instanceof IncompleteHeader incomplete ? incomplete.formals : List.of());
+                IncompleteHeader.formalsOf(error));
     }
 
     /**
@@ -5453,7 +5472,7 @@ public class Parser {
      */
     private IncompleteDeclarationStatement retainDeclaration(Mark header, long start, Token name,
             IncompleteDeclarationStatement.Kind kind, List<IncompleteStatement> sites, CompilerException error) {
-        if (m_cSpeculating != 0 || m_fAvoidRecovery || f_errs.get().isAbortDesired()) {
+        if (!canRecover()) {
             throw error;
         }
         restore(header);
@@ -5484,13 +5503,12 @@ public class Parser {
             current();
         }
         return new IncompleteDeclarationStatement(kind, name, start, retainedDeclarationEnd(sites), sites,
-                error instanceof IncompleteHeader incomplete ? incomplete.formals : List.of());
+                IncompleteHeader.formalsOf(error));
     }
 
     /** An empty name slot at EOF includes the whitespace after its last written type token. */
     private long retainedDeclarationEnd(List<IncompleteStatement> sites) {
-        return Math.max(prev().getEndPosition(), sites.stream().mapToLong(IncompleteStatement::getEndPosition)
-                .max().orElse(prev().getEndPosition()));
+        return sites.stream().mapToLong(IncompleteStatement::getEndPosition).reduce(prev().getEndPosition(), Math::max);
     }
 
     /** Declaration return slots select types without publishing an unfinished callable. */
@@ -5631,9 +5649,7 @@ public class Parser {
         }
 
         if (partial && canRetainIncomplete() && peek(Id.COMMA)) {
-            log(Severity.ERROR, INCOMPLETE_EXPRESSION, f_cursor, f_cursor);
-            Expression hole = new IncompleteExpression(new IncompleteStatement(
-                    new Token(f_cursor, f_cursor, Id.IDENTIFIER, ""), f_cursor, INCOMPLETE_EXPRESSION));
+            Expression hole = new IncompleteExpression(cursorSite());
             return label == null ? hole : new LabeledExpression(label, hole);
         }
         if (partial && label != null && endsAt(f_cursor)) {
@@ -5708,7 +5724,7 @@ public class Parser {
                     argument = parseArgument(allowBindings, array, f_cursor != NO_CURSOR);
                 } catch (IncompleteArgument e) {
                     match(close);
-                    log(Severity.ERROR, INCOMPLETE_EXPRESSION, f_cursor, f_cursor);
+                    logIncomplete();
                     throw new IncompleteSyntax(IncompleteStatement.forNamedArgument(
                             callee, open, args, separators, f_cursor, e.name));
                 }
@@ -5762,7 +5778,7 @@ public class Parser {
 
     /** A selected member name can precede a call whose arguments must still be parsed and owned. */
     private boolean canRetainIncompleteAt(long cursor, boolean allowCall) {
-        if (!f_partialAnalysis || m_cSpeculating != 0 || m_fAvoidRecovery || f_errs.get().isAbortDesired()) {
+        if (!f_partialAnalysis || !canRecover()) {
             return false;
         }
         if (cursor == NO_CURSOR) {
@@ -5808,8 +5824,7 @@ public class Parser {
      * in the comment, not at the end of the code.
      */
     private boolean atLineEnd(long cursor) {
-        if (!f_partialAnalysis || m_cSpeculating != 0 || m_fAvoidRecovery || f_errs.get().isAbortDesired()
-                || cursor == NO_CURSOR || eof()) {
+        if (!f_partialAnalysis || !canRecover() || cursor == NO_CURSOR || eof()) {
             return false;
         }
         Token next = peek();
@@ -5850,8 +5865,7 @@ public class Parser {
     }
 
     private boolean atMissingClose() {
-        return f_cursor != NO_CURSOR && m_cSpeculating == 0 && !m_fAvoidRecovery
-                && !f_errs.get().isAbortDesired()
+        return f_cursor != NO_CURSOR && canRecover()
                 && (eof() || peek(Id.SEMICOLON) || peek(Id.R_CURLY)
                         || peek(Id.R_PAREN) || peek(Id.R_SQUARE) || peek(Id.L_CURLY));
     }
@@ -5871,7 +5885,7 @@ public class Parser {
     }
 
     private IncompleteSyntax incomplete(Expression receiver, Token dot, Token memberName) {
-        log(Severity.ERROR, INCOMPLETE_EXPRESSION, f_cursor, f_cursor);
+        logIncomplete();
         return new IncompleteSyntax(new IncompleteStatement(
                 receiver, dot, memberName, f_cursor, INCOMPLETE_EXPRESSION));
     }
@@ -6095,7 +6109,7 @@ public class Parser {
      * Always consume its first token before scanning, even if that token is a statement keyword.
      */
     private void recoverStatement(Mark start, CompilerException error) {
-        if (m_cSpeculating != 0 || m_fAvoidRecovery || f_errs.get().isAbortDesired()) {
+        if (!canRecover()) {
             throw error;
         }
         if (eof()) {
@@ -6104,12 +6118,8 @@ public class Parser {
         restore(start);
         Token token = current();
         switch (token.getId()) {
-        case L_CURLY, L_PAREN, L_SQUARE:
-            skipEnclosed(token.getId());
-            break;
-        default:
-            skipToNextStatement();
-            break;
+        case L_CURLY, L_PAREN, L_SQUARE -> skipEnclosed(token.getId());
+        default                         -> skipToNextStatement();
         }
     }
 

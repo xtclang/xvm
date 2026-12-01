@@ -2,9 +2,7 @@ package org.xvm.compiler.ast.partial;
 
 import java.util.Optional;
 import java.util.function.Predicate;
-import java.util.stream.IntStream;
 import java.util.stream.Stream;
-import java.util.stream.StreamSupport;
 
 import org.xvm.compiler.Token.Id;
 import org.xvm.compiler.ast.AstNode;
@@ -31,7 +29,7 @@ public final class PartialSyntax {
      * @return the direct children, including a retained anonymous source body when present
      */
     public static Stream<AstNode> children(AstNode node) {
-        var children = StreamSupport.stream(node.childNodes().spliterator(), false);
+        var children = node.childStream();
         return node instanceof NewExpression creation ? Stream.concat(children, creation.getUnregisteredBody().stream()) : children;
     }
 
@@ -79,10 +77,13 @@ public final class PartialSyntax {
             return Optional.empty();
         }
         var arguments = call.getArguments();
-        return IntStream.range(0, arguments.size()).mapToObj(index ->
-                valueCursor(arguments.get(index))
-                        .map(site -> new ArgumentCursor(site, index)))
-                .flatMap(Optional::stream).findFirst();
+        for (int index = 0; index < arguments.size(); ++index) {
+            var site = valueCursor(arguments.get(index));
+            if (site.isPresent()) {
+                return Optional.of(new ArgumentCursor(site.orElseThrow(), index));
+            }
+        }
+        return Optional.empty();
     }
 
     /**
@@ -101,7 +102,7 @@ public final class PartialSyntax {
         if (isArgumentBoundary(expression)) {
             return Optional.empty();
         }
-        var sites = StreamSupport.stream(expression.childNodes().spliterator(), false)
+        var sites = expression.childStream()
                 .filter(Expression.class::isInstance).map(Expression.class::cast)
                 .flatMap(child -> valueCursor(child).stream()).toList();
         return sites.size() == 1 ? Optional.of(sites.getFirst()) : Optional.empty();

@@ -122,12 +122,12 @@ public final class PartialAst {
             names.addAll(block.imports.keySet());
         }
         if (block.importsWild != null) {
-            block.importsWild.forEach(statement -> {
+            for (ImportStatement statement : block.importsWild) {
                 if (statement.getNameResolver().getConstant() instanceof IdentityConstant identity
                         && identity.getComponent() != null) {
                     names.addAll(identity.getComponent().getChildByNameMap().keySet());
                 }
-            });
+            }
         }
         return names;
     }

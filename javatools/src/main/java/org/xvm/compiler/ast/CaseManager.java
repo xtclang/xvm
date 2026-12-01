@@ -899,7 +899,7 @@ public class CaseManager<CookieType> {
         try {
             return compareValues(boundsThis.low(), boundsThat.low()) <= 0
                     && compareValues(boundsThis.high(), boundsThat.high()) >= 0;
-        } catch (Exception e) {
+        } catch (Exception _) {
             // incompatible or unsupported values cannot prove coverage
             return false;
         }

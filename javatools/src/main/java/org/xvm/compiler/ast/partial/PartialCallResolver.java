@@ -21,6 +21,7 @@ import org.xvm.asm.constants.IdentityConstant;
 import org.xvm.asm.constants.MethodConstant;
 import org.xvm.asm.constants.MultiMethodConstant;
 import org.xvm.asm.constants.PropertyConstant;
+import org.xvm.asm.constants.PropertyInfo;
 import org.xvm.asm.constants.SingletonConstant;
 import org.xvm.asm.constants.TypeConstant;
 import org.xvm.asm.constants.TypeInfo;
@@ -55,8 +56,8 @@ import org.xvm.compiler.ast.partial.PartialSyntax.ArgumentCursor;
 
 import org.xvm.util.PackedInteger;
 
-import static org.xvm.asm.ErrorListener.Silence.PROBE;
-import static org.xvm.asm.ErrorListener.silent;
+import static org.xvm.compiler.ast.partial.PartialQueries.probe;
+import static org.xvm.compiler.ast.partial.PartialQueries.silentProbe;
 
 /**
  * Inspects incomplete calls on the compiler worker while their lexical contexts still exist.
@@ -65,6 +66,10 @@ import static org.xvm.asm.ErrorListener.silent;
  * Candidates remain possibilities; inspection does not select an emittable call.
  */
 final class PartialCallResolver {
+    /** The literal spellings proposed as argument values; {@link #proposedLiteral} builds each one. */
+    private static final List<String> PROPOSED_LITERALS =
+            List.of("False", "True", "Null", "0", "0.0", "\"\"", "' '", "#00", "[]", "Map:[]", "Tuple:()");
+
     static CursorBinding inspect(IncompleteStatement site, Context ctx, TypeConstant required, ErrorListener errs) {
         if (site.getTarget() instanceof NewExpression creation) {
             return PartialConstructionResolver.inspect(site, creation, ctx, required, errs);
@@ -73,11 +78,8 @@ final class PartialCallResolver {
         if (errs.isAbortDesired()) {
             return scope;
         }
-        var probe = ErrorListener.cancellable(silent(PROBE), errs::isAbortDesired);
-        Target target = switch (site.getTarget()) {
-            case NameExpression callee -> target(callee, ctx, probe);
-            default -> null;
-        };
+        var probe = silentProbe(errs);
+        Target target = site.getTarget() instanceof NameExpression callee ? target(callee, ctx, probe) : null;
         if (target == null || errs.isAbortDesired()) {
             return functionScope(site, ctx, scope, errs);
         }
@@ -96,7 +98,7 @@ final class PartialCallResolver {
     private static CursorBinding methodScope(IncompleteStatement site, Context ctx, CursorBinding scope,
                                               Target target, ErrorListener errs) {
         String methodName = ((NameExpression) site.getTarget()).getName();
-        var lookup = ErrorListener.cancellable(ErrorListener.collecting(silent(PROBE)::log), errs::isAbortDesired);
+        var lookup = probe(errs);
         var info = target.type().ensureTypeInfo(ctx.getThisClassId(), lookup);
         if (lookup.hasSeriousErrors() || lookup.isAbortDesired()) {
             return scope;
@@ -110,10 +112,9 @@ final class PartialCallResolver {
                 .filter(method -> info.getType().getAccess() == Access.PRIVATE
                         || info.getMethodById(method).isVisible(ctx.getThisClassId()))
                 .toList();
-        var probe = ErrorListener.cancellable(silent(PROBE), errs::isAbortDesired);
+        var probe = silentProbe(errs);
         Function<List<Expression>, List<CursorBinding.Candidate>> fit = arguments -> {
-            var supplied = target.receiverArgument()
-                    ? Stream.concat(Stream.of(site.getReceiver().orElseThrow()), arguments.stream()).toList() : arguments;
+            var supplied = suppliedArguments(site, target, arguments);
             return methods.stream().takeWhile(method -> !errs.isAbortDesired())
                     .flatMap(method -> probeCallCandidate(site, ctx, target.type(), info, method,
                             supplied, probe).stream())
@@ -125,9 +126,15 @@ final class PartialCallResolver {
         var result = scope.withCandidates(candidates);
         return candidates.isEmpty() ? result : argumentValues(site, ctx, result, errs,
                 arguments -> fit.apply(arguments).stream().anyMatch(candidate ->
-                        validateArguments(ctx, candidate, target.receiverArgument()
-                                ? Stream.concat(Stream.of(site.getReceiver().orElseThrow()), arguments.stream()).toList()
-                                : arguments, errs)));
+                        validateArguments(ctx, candidate, suppliedArguments(site, target, arguments), errs)));
+    }
+
+    /** The written arguments, after the receiver when the receiver occupies the first argument slot. */
+    private static List<Expression> suppliedArguments(IncompleteStatement site, Target target,
+                                                      List<Expression> arguments) {
+        return target.receiverArgument()
+                ? Stream.concat(Stream.of(site.getReceiver().orElseThrow()), arguments.stream()).toList()
+                : arguments;
     }
 
     /**
@@ -137,7 +144,7 @@ final class PartialCallResolver {
      */
     static List<CursorBinding.Candidate> probeCallCandidate(AstNode site, Context ctx, TypeConstant target, TypeInfo info,
             MethodConstant method, List<Expression> arguments, ErrorListener errs) {
-        var written = arguments.stream().map(argument -> (Expression) argument.clone()).toList();
+        var written = arguments.stream().map(Expression::copyTree).toList();
         var result = new ArrayList<CursorBinding.Candidate>();
         PartialAst.matchMethod(site, ctx, target, info, method, written, errs, match -> {
             var signature = match.signature();
@@ -146,14 +153,8 @@ final class PartialCallResolver {
             var original = info.getMethodById(method).getSignature();
             // A pending method formal is not a concrete expected type. Retain its written
             // formal instead of leaking PendingTypeConstant or substituting Object.
-            var params = IntStream.range(0, resolved.getParamCount())
-                    .mapToObj(i -> resolved.getRawParams()[i].containsUnresolved()
-                            ? original.getRawParams()[i] : resolved.getRawParams()[i])
-                    .toArray(TypeConstant[]::new);
-            var returns = IntStream.range(0, resolved.getReturnCount())
-                    .mapToObj(i -> resolved.getRawReturns()[i].containsUnresolved()
-                            ? original.getRawReturns()[i] : resolved.getRawReturns()[i])
-                    .toArray(TypeConstant[]::new);
+            var params = keepWritten(resolved.getRawParams(), original.getRawParams());
+            var returns = keepWritten(resolved.getRawReturns(), original.getRawReturns());
             var copied = PartialAst.pool(site).ensureSignatureConstant(resolved.getName(), params, returns);
             var declaration = info.getMethodById(method).getTopmostMethodStructure(info).getIdentityConstant();
             InvocationBinding.arguments(written, ordered).ifPresent(mapping ->
@@ -162,11 +163,22 @@ final class PartialCallResolver {
         return List.copyOf(result);
     }
 
+    /** The resolved types, with the written type wherever a resolved type is still unresolved. */
+    private static TypeConstant[] keepWritten(TypeConstant[] resolved, TypeConstant[] written) {
+        var types = resolved.clone();
+        for (int i = 0; i < types.length; ++i) {
+            if (types[i].containsUnresolved()) {
+                types[i] = written[i];
+            }
+        }
+        return types;
+    }
+
     /** testFit can use an operator's optimistic implicit type; validate each actual insertion too. */
     static boolean validateArguments(Context ctx, CursorBinding.Candidate candidate,
                                      List<Expression> arguments, ErrorListener errs) {
         var trial = ctx.enter();
-        var probe = ErrorListener.cancellable(ErrorListener.collecting(silent(PROBE)::log), errs::isAbortDesired);
+        var probe = probe(errs);
         int formals = ((MethodStructure) candidate.method().getComponent()).getTypeParamCount();
         return arguments.stream().allMatch(written -> {
             var mapping = candidate.arguments().stream().filter(argument ->
@@ -177,7 +189,7 @@ final class PartialCallResolver {
             }
             var expected = candidate.signature().getRawParams()[formals + mapping.orElseThrow().parameterIndex()];
             Expression value = written instanceof LabeledExpression label ? label.getUnderlyingExpression() : written;
-            Expression validated = PartialAst.validate((Expression) value.clone(), trial, expected, probe);
+            Expression validated = PartialAst.validate(value.copyTree(), trial, expected, probe);
             return validated != null && validated.getTypeFit().isFit()
                     && !probe.hasSeriousErrors() && !probe.isAbortDesired();
         });
@@ -225,7 +237,7 @@ final class PartialCallResolver {
                 .takeWhile(variable -> !errs.isAbortDesired())
                 .filter(variable -> fitsName.test(variable.name())).toList();
         var literals = qualified ? List.<String>of()
-                : List.of("False", "True", "Null", "0", "0.0", "\"\"", "' '", "#00", "[]", "Map:[]", "Tuple:()").stream()
+                : PROPOSED_LITERALS.stream()
                 .filter(text -> text.startsWith(prefix))
                 .takeWhile(text -> !errs.isAbortDesired())
                 .filter(text -> {
@@ -235,24 +247,14 @@ final class PartialCallResolver {
         var expressions = instanceSpellings(cursor).takeWhile(text -> !errs.isAbortDesired())
                 .filter(text -> fitsValue.test(proposedInstance(cursor, text))).toList();
         var templates = qualified || !prefix.isEmpty() ? List.<String>of()
-                : Stream.concat(scope.candidates().stream().flatMap(candidate -> Arrays.stream(candidate.signature().getRawParams())),
-                        scope.functions().stream().flatMap(function -> Arrays.stream(PartialAst.pool(site).extractFunctionParams(function.type()))))
-                    .map(TypeConstant::resolveTypedefs).map(TypeConstant::removeNullable)
-                    .filter(TypeConstant::isFunction)
-                    .map(PartialAst.pool(site)::extractFunctionParams).filter(Objects::nonNull)
-                    .map(parameters -> parameters.length).distinct().sorted()
-                    .takeWhile(arity -> !errs.isAbortDesired())
-                    .filter(arity -> fitsValue.test(proposedLambda(cursor, arity)))
-                    .map(arity -> "(" + IntStream.range(0, arity).mapToObj(index -> "arg" + (index + 1))
-                            .collect(Collectors.joining(", ")) + ") -> TODO()")
-                    .toList();
+                : lambdaTemplates(site, cursor, scope, fitsValue, errs);
         var result = scope.withArgumentValues(variables).withArgumentLiterals(literals)
                 .withArgumentExpressions(expressions).withArgumentTemplates(templates);
         if (errs.isAbortDesired()) {
             return result;
         }
         var lookup = ErrorListener.cancellable(ErrorListener.collecting(errs::log), errs::isAbortDesired);
-        var receiver = qualified ? PartialAst.validate((Expression) cursor.getReceiver().orElseThrow().clone(), ctx.enter(), null, lookup) : null;
+        var receiver = qualified ? PartialAst.validate(cursor.getReceiver().orElseThrow().copyTree(), ctx.enter(), null, lookup) : null;
         if (qualified && (receiver == null || !receiver.getTypeFit().isFit())) {
             return result;
         }
@@ -260,21 +262,37 @@ final class PartialCallResolver {
         if (lookup.hasSeriousErrors() || lookup.isAbortDesired()) {
             return result;
         }
+        var shadowing = scope.variables().stream().map(CursorBinding.Variable::name).collect(Collectors.toSet());
         var propertyNames = info.ensurePropertiesByName().values().stream()
-                .filter(property -> property.getName().startsWith(prefix))
                 .filter(property -> qualified || scope.instance() || property.isConstant())
-                .filter(property -> qualified || scope.variables().stream().noneMatch(variable -> variable.name().equals(property.getName())))
                 .filter(property -> info.getType().getAccess() == Access.PRIVATE || property.isVisible(ctx.getThisClassId()))
-                .map(property -> property.getName());
+                .map(PropertyInfo::getName);
         var properties = Stream.concat(propertyNames, qualified ? Stream.empty() : CursorScope.valueNames(cursor).stream())
                 .filter(name -> name.startsWith(prefix))
-                .filter(name -> qualified || scope.variables().stream().noneMatch(variable -> variable.name().equals(name)))
+                .filter(name -> qualified || !shadowing.contains(name))
                 .distinct().sorted().takeWhile(name -> !errs.isAbortDesired())
                 .map(name -> propertyValue(cursor, ctx, name, errs))
                 .filter(Objects::nonNull)
                 .filter(property -> fitsName.test(property.name()))
                 .toList();
         return result.withArgumentProperties(properties);
+    }
+
+    /** Lambda templates of each arity that a function-typed parameter of a candidate accepts. */
+    private static List<String> lambdaTemplates(IncompleteStatement site, IncompleteStatement cursor,
+            CursorBinding scope, Predicate<Expression> fitsValue, ErrorListener errs) {
+        var pool = PartialAst.pool(site);
+        return Stream.concat(scope.candidates().stream().flatMap(candidate -> Arrays.stream(candidate.signature().getRawParams())),
+                        scope.functions().stream().flatMap(function -> Arrays.stream(pool.extractFunctionParams(function.type()))))
+                .map(TypeConstant::resolveTypedefs).map(TypeConstant::removeNullable)
+                .filter(TypeConstant::isFunction)
+                .map(pool::extractFunctionParams).filter(Objects::nonNull)
+                .map(parameters -> parameters.length).distinct().sorted()
+                .takeWhile(arity -> !errs.isAbortDesired())
+                .filter(arity -> fitsValue.test(proposedLambda(cursor, arity)))
+                .map(arity -> IntStream.rangeClosed(1, arity).mapToObj(index -> "arg" + index)
+                        .collect(Collectors.joining(", ", "(", ") -> TODO()")))
+                .toList();
     }
 
     /** A real inferred-parameter lambda on disposable syntax; the whole-call fitter proves its arity. */
@@ -306,7 +324,7 @@ final class PartialCallResolver {
                         List.of(new Token(cursor, cursor, Id.IDENTIFIER, "Map")), null, null, null, cursor),
                         new ArrayList<>(), new ArrayList<>(), cursor);
                 PartialAst.parentTree(map, site);
-                var probe = ErrorListener.cancellable(ErrorListener.collecting(silent(PROBE)::log), errs::isAbortDesired);
+                var probe = probe(errs);
                 yield new StageMgr(map, Stage.Resolved, probe).fastForward(20)
                         && !probe.hasSeriousErrors() && !probe.isAbortDesired() ? map : null;
             }
@@ -340,7 +358,7 @@ final class PartialCallResolver {
     /** Normal read validation supplies identity, narrowing and receiver-specific type substitution. */
     private static CursorBinding.Property propertyValue(IncompleteStatement site, Context ctx,
                                                         String name, ErrorListener errs) {
-        var validation = ErrorListener.cancellable(ErrorListener.collecting(silent(PROBE)::log), errs::isAbortDesired);
+        var validation = probe(errs);
         var expression = proposedName(site, name);
         var value = PartialAst.validate(expression, ctx.enter(), null, validation);
         return value != null && value.getTypeFit().isFit()
@@ -353,7 +371,7 @@ final class PartialCallResolver {
         long cursor = site.getEndPosition();
         var token = new Token(cursor, cursor, Id.IDENTIFIER, name);
         var expression = !site.isCall() && site.getReceiver().isPresent()
-                ? new NameExpression((Expression) site.getReceiver().orElseThrow().clone(), null, token, null, cursor)
+                ? new NameExpression(site.getReceiver().orElseThrow().copyTree(), null, token, null, cursor)
                 : new NameExpression(token);
         PartialAst.parentTree(expression, site);
         return expression;
@@ -379,9 +397,9 @@ final class PartialCallResolver {
                         || argument instanceof NonBindingExpression && PartialSyntax.argument(site).isEmpty())) {
             return List.of();
         }
-        var validation = ErrorListener.cancellable(ErrorListener.collecting(silent(PROBE)::log), errs::isAbortDesired);
+        var validation = probe(errs);
         var trial = ctx.enter();
-        var callee = PartialAst.validate((Expression) site.getTarget().clone(), trial, null, validation);
+        var callee = PartialAst.validate(site.getTarget().copyTree(), trial, null, validation);
         if (callee == null || !callee.getTypeFit().isFit() || validation.hasSeriousErrors() || validation.isAbortDesired()) {
             return List.of();
         }
@@ -393,19 +411,18 @@ final class PartialCallResolver {
         if (parameters == null || parameters.length < written.size()) {
             return List.of();
         }
-        var arguments = written.stream().map(argument -> (Expression) argument.clone())
+        var arguments = written.stream().map(Expression::copyTree)
                 .collect(Collectors.toCollection(ArrayList::new));
-        boolean fit = IntStream.range(0, arguments.size()).allMatch(index -> {
+        for (int index = 0; index < arguments.size(); ++index) {
             Expression argument = arguments.get(index);
             if (argument instanceof NonBindingExpression && PartialSyntax.argument(site).isPresent()) {
-                return true;
+                continue;
             }
             var value = PartialAst.validate(argument, trial, parameters[index], validation);
-            return value != null && value.isSingle() && value.getTypeFit().isFit()
-                    && !validation.hasSeriousErrors() && !validation.isAbortDesired();
-        });
-        if (!fit) {
-            return List.of();
+            if (value == null || !value.isSingle() || !value.getTypeFit().isFit()
+                    || validation.hasSeriousErrors() || validation.isAbortDesired()) {
+                return List.of();
+            }
         }
         var mapping = IntStream.range(0, written.size()).mapToObj(index -> {
             var argument = written.get(index);
@@ -434,17 +451,16 @@ final class PartialCallResolver {
             return null;
         }
         if (receiver instanceof NameExpression name) {
-            switch (name.getResolvedTarget()) {
-            case ClassConstant identity:
-                return new Target(identity.getType(), MethodKind.Function);
-            case TypedefConstant alias:
-                return new Target(alias.getReferredToType(), MethodKind.Function);
-            case SingletonConstant singleton:
-                return new Target(singleton.getClassConstant().getType(), MethodKind.Any);
-            case IdentityConstant identity when identity.getComponent() instanceof ClassStructure structure:
-                return new Target(identity.getType(), structure.isSingleton() ? MethodKind.Any : MethodKind.Function);
-            case null, default:
-                break;
+            Target target = switch (name.getResolvedTarget()) {
+                case ClassConstant identity      -> new Target(identity.getType(), MethodKind.Function);
+                case TypedefConstant alias       -> new Target(alias.getReferredToType(), MethodKind.Function);
+                case SingletonConstant singleton -> new Target(singleton.getClassConstant().getType(), MethodKind.Any);
+                case IdentityConstant identity when identity.getComponent() instanceof ClassStructure structure ->
+                        new Target(identity.getType(), structure.isSingleton() ? MethodKind.Any : MethodKind.Function);
+                case null, default -> null;
+            };
+            if (target != null) {
+                return target;
             }
         }
         return new Target(receiver.getType(), MethodKind.Method);

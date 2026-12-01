@@ -45,6 +45,14 @@ public final class LambdaBindings {
         return Collections.unmodifiableMap(new IdentityHashMap<>(captureOrigins));
     }
 
+    private void recordCapture(Register captured, Register origin) {
+        captureOrigins.put(captured, origin);
+    }
+
+    private void recordParameter(int index, ParameterBinding binding) {
+        parameters.put(index, binding);
+    }
+
     /**
      * Compiler-only writer owned by one lambda validation context. Its method identity guards
      * against exposing the original context's facts through a copied lambda. The returned facts
@@ -85,13 +93,13 @@ public final class LambdaBindings {
                     origin = context.getFormalMap().get(name);
                 }
                 if (origin instanceof Register source) {
-                    bindings.captureOrigins.put(register.getOriginalRegister(), source.getOriginalRegister());
+                    bindings.recordCapture(register.getOriginalRegister(), source.getOriginalRegister());
                 }
             } else {
                 int   sourceIndex = index - captures;
                 Token name        = BindingAst.bindLambdaParameter(lambda, sourceIndex, register);
                 if (name != null) {
-                    bindings.parameters.put(sourceIndex, new ParameterBinding(name, register));
+                    bindings.recordParameter(sourceIndex, new ParameterBinding(name, register));
                 }
             }
         }

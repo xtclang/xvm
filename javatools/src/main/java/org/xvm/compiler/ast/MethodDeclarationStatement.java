@@ -243,6 +243,13 @@ public class MethodDeclarationStatement
         return returns;
     }
 
+    /**
+     * @return the written parameters, or null when the declaration writes no parameter list
+     */
+    public List<Parameter> getParams() {
+        return params;
+    }
+
     @Override
     public Access getDefaultAccess() {
         // methods are *not* taking the parent's access by default

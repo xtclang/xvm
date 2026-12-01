@@ -3,7 +3,6 @@ package org.xvm.compiler.ast.bindings;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
-import java.util.Map;
 
 import org.xvm.asm.Constant;
 import org.xvm.asm.constants.TypeConstant;
@@ -84,7 +83,7 @@ public record InitializerBinding(List<Reference> references, List<TypedExpressio
         });
         facts.constructors().forEach((node, binding) ->
                 calls.add(new Call(Span.of(node), Span.of(node), binding, true)));
-        written.forEach(node -> {
+        for (AstNode node : written) {
             TypeConstant type = node instanceof Expression expression && expression.isValidated() &&
                     expression.getTypeFit().isFit() ? expression.getType() : null;
             if (type != null) {
@@ -99,7 +98,7 @@ public record InitializerBinding(List<Reference> references, List<TypedExpressio
                 name.getNameBindings().stream().filter(binding -> binding.target() != null)
                         .forEach(binding -> references.add(reference(binding.name(), binding.target(), type)));
             }
-        });
+        }
         return new InitializerBinding(references, expressions, calls);
     }
 

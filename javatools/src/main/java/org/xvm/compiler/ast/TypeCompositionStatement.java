@@ -2771,7 +2771,7 @@ public class TypeCompositionStatement
             // compute default values at run-time (see TypeConstant#mergeMixinTypeInfo)
             constructor.setShorthandInitialization(idSuper, aconstSuper);
         }
-        return listSuperArgs == null ? Collections.emptyList() : listSuperArgs;
+        return listSuperArgs == null ? List.of() : listSuperArgs;
     }
 
     private void disallowTypeParams(ErrorListener errs) {

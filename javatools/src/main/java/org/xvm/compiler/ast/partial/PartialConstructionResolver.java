@@ -24,8 +24,7 @@ import org.xvm.compiler.ast.NonBindingExpression;
 import org.xvm.compiler.ast.PartialAst;
 import org.xvm.compiler.ast.bindings.CursorBinding;
 
-import static org.xvm.asm.ErrorListener.Silence.PROBE;
-import static org.xvm.asm.ErrorListener.silent;
+import static org.xvm.compiler.ast.partial.PartialQueries.probe;
 
 /**
  * Inspects incomplete construction using normal type preparation and argument fitting through
@@ -40,12 +39,12 @@ final class PartialConstructionResolver {
         if (errs.isAbortDesired()) {
             return scope;
         }
-        var validation = ErrorListener.cancellable(ErrorListener.collecting(silent(PROBE)::log), errs::isAbortDesired);
+        var validation = probe(errs);
         // An anonymous declaration owns its class shell in this analysis attempt. Preparing a
         // detached clone would attach orphan components to the enclosing source method instead.
         // Stop before forwarding-constructor synthesis, capture validation or emission.
         boolean anonymous = PartialAst.hasAnonymousBody(creation);
-        var trial = anonymous ? creation : (NewExpression) creation.clone();
+        var trial = anonymous ? creation : creation.copyTree();
         var construction = PartialAst.prepareConstruction(trial, ctx.enter(), required, validation);
         if (construction == null || validation.hasSeriousErrors() || validation.isAbortDesired()) {
             return scope;
@@ -80,11 +79,8 @@ final class PartialConstructionResolver {
                         || !target.getMethodById(method).getTopmostMethodStructure(target).isSynthetic())
                 .map(method -> new Constructor(target, method))).toList();
         var written = arguments(site, PartialCallResolver.writtenArguments(site));
-        var candidates = methods.stream()
-                .takeWhile(method -> !errs.isAbortDesired())
-                .flatMap(method -> PartialCallResolver.probeCallCandidate(site, ctx, method.info().getType(), method.info(),
-                        method.method(), written, validation).stream()
-                        .map(candidate -> anonymous ? candidate : infer(trial, ctx, construction.result(), candidate, written, errs)))
+        var candidates = fitted(site, ctx, methods, written, validation, errs)
+                .map(candidate -> anonymous ? candidate : infer(trial, ctx, construction.result(), candidate, written, errs))
                 .filter(Objects::nonNull)
                 .filter(candidate -> site.getLeadingArguments().isEmpty()
                         || candidate.signature().getParamCount() > site.getLeadingArguments().size())
@@ -94,12 +90,21 @@ final class PartialConstructionResolver {
                 .toList();
         var result = scope.withCandidates(candidates);
         return candidates.isEmpty() ? result : PartialCallResolver.argumentValues(site, ctx, result, errs,
-                values -> methods.stream().takeWhile(method -> !errs.isAbortDesired())
-                        .flatMap(method -> PartialCallResolver.probeCallCandidate(site, ctx, method.info().getType(), method.info(),
-                                method.method(), arguments(site, values), validation).stream())
-                        // Ordinary construction validates against the prepared constructor, then
-                        // infers the result type. That later inference is not a new argument constraint.
-                        .anyMatch(candidate -> PartialCallResolver.validateArguments(ctx, candidate, arguments(site, values), errs)));
+                values -> {
+                    var supplied = arguments(site, values);
+                    // Ordinary construction validates against the prepared constructor, then
+                    // infers the result type. That later inference is not a new argument constraint.
+                    return fitted(site, ctx, methods, supplied, validation, errs).anyMatch(candidate ->
+                            PartialCallResolver.validateArguments(ctx, candidate, supplied, errs));
+                });
+    }
+
+    /** Each constructor's candidates that fit the provided arguments, until the analysis aborts. */
+    private static Stream<CursorBinding.Candidate> fitted(IncompleteStatement site, Context ctx,
+            List<Constructor> methods, List<Expression> arguments, ErrorListener validation, ErrorListener errs) {
+        return methods.stream().takeWhile(method -> !errs.isAbortDesired())
+                .flatMap(method -> PartialCallResolver.probeCallCandidate(site, ctx, method.info().getType(),
+                        method.info(), method.method(), arguments, validation).stream());
     }
 
     /** Candidate constructor paired with the type information that supplies its signature. */
@@ -117,9 +122,9 @@ final class PartialConstructionResolver {
         if (result.isParamsSpecified() || !owner.isParameterized()) {
             return candidate;
         }
-        var validation = ErrorListener.cancellable(ErrorListener.collecting(silent(PROBE)::log), errs::isAbortDesired);
+        var validation = probe(errs);
         var trial = ctx.enter();
-        List<Expression> ordered = written.stream().map(value -> (Expression) value.clone())
+        List<Expression> ordered = written.stream().map(Expression::copyTree)
                 .collect(Collectors.toCollection(ArrayList::new));
         ordered = PartialAst.orderArguments(creation, method, ordered, validation);
         if (ordered == null) {

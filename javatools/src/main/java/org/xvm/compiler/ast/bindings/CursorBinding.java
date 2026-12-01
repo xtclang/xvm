@@ -5,7 +5,6 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
-import java.util.stream.StreamSupport;
 
 import org.xvm.asm.Register;
 import org.xvm.asm.constants.IdentityConstant;
@@ -323,7 +322,9 @@ public record CursorBinding(List<Variable> variables, TypeConstant thisType, boo
     }
 
     private CursorBinding withCallFacts(CallFacts calls) {
-        return new CursorBinding(variables, thisType, instance, types, calls).withFormals(formals).withEnclosingExpressions(enclosingExpressions).withArgumentTemplates(argumentTemplates);
+        return new CursorBinding(variables, thisType, instance, types, calls.candidates(), calls.inspected(),
+                calls.functions(), calls.argumentValues(), calls.argumentProperties(), formals,
+                calls.argumentLiterals(), calls.argumentExpressions(), enclosingExpressions, argumentTemplates);
     }
 
     /**
@@ -356,7 +357,9 @@ public record CursorBinding(List<Variable> variables, TypeConstant thisType, boo
      * @return a new binding containing the replacement visible type names
      */
     public CursorBinding withTypes(List<NamedType> types) {
-        return new CursorBinding(variables, thisType, instance, types, callFacts()).withFormals(formals).withEnclosingExpressions(enclosingExpressions).withArgumentTemplates(argumentTemplates);
+        return new CursorBinding(variables, thisType, instance, types, candidates, callsInspected, functions,
+                argumentValues, argumentProperties, formals, argumentLiterals, argumentExpressions,
+                enclosingExpressions, argumentTemplates);
     }
 
     /**
@@ -389,7 +392,7 @@ public record CursorBinding(List<Variable> variables, TypeConstant thisType, boo
      * @return a new binding containing the replacement literal insertions
      */
     public CursorBinding withArgumentLiterals(List<String> literals) {
-        return withCallFacts(new CallFacts(candidates, callsInspected, functions, argumentValues, argumentProperties, literals, argumentExpressions));
+        return withCallFacts(callFacts().withArgumentLiterals(literals));
     }
 
     /**
@@ -400,8 +403,7 @@ public record CursorBinding(List<Variable> variables, TypeConstant thisType, boo
      * @return a new binding containing the replacement expression insertions
      */
     public CursorBinding withArgumentExpressions(List<String> expressions) {
-        return withCallFacts(new CallFacts(candidates, callsInspected, functions, argumentValues,
-                argumentProperties, argumentLiterals, expressions));
+        return withCallFacts(callFacts().withArgumentExpressions(expressions));
     }
 
     /**
@@ -503,6 +505,28 @@ public record CursorBinding(List<Variable> variables, TypeConstant thisType, boo
          */
         public CallFacts withArgumentProperties(List<Property> properties) {
             return new CallFacts(candidates, inspected, functions, argumentValues, properties, argumentLiterals, argumentExpressions);
+        }
+
+        /**
+         * Replace literal insertions without changing whether the call was inspected.
+         *
+         * @param literals  replacement validated literal source spellings
+         *
+         * @return new call facts containing the replacement literal insertions
+         */
+        public CallFacts withArgumentLiterals(List<String> literals) {
+            return new CallFacts(candidates, inspected, functions, argumentValues, argumentProperties, literals, argumentExpressions);
+        }
+
+        /**
+         * Replace enclosing-instance insertions without changing whether the call was inspected.
+         *
+         * @param expressions  replacement compiler-validated enclosing-instance expressions
+         *
+         * @return new call facts containing the replacement expression insertions
+         */
+        public CallFacts withArgumentExpressions(List<String> expressions) {
+            return new CallFacts(candidates, inspected, functions, argumentValues, argumentProperties, argumentLiterals, expressions);
         }
     }
 
@@ -643,8 +667,7 @@ public record CursorBinding(List<Variable> variables, TypeConstant thisType, boo
         }
 
         private static Stream<AstNode> nodes(AstNode node) {
-            return Stream.concat(Stream.of(node), StreamSupport.stream(node.children().spliterator(), false)
-                    .flatMap(Collector::nodes));
+            return Stream.concat(Stream.of(node), node.childStream().flatMap(Collector::nodes));
         }
     }
 }

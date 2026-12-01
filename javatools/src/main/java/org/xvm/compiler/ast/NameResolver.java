@@ -115,12 +115,11 @@ public class NameResolver
      *         logged an error to {@code errs} and given up all hope of resolving the name, or
      *         {@link Result#RESOLVED} to indicate that the name has been successfully resolved
      */
-    @SuppressWarnings("try") // closing the scope restores callback reporting on every exit
     public Result resolve(ErrorListener errs) {
         // Direct resolution uses the explicit listener parameter. ResolutionCollector callbacks
         // have no such parameter, so lend them the same listener for this call and restore the
         // previous destination on every exit (including nested calls and exceptions).
-        try (Reporting.Scope ignored = f_errs.to(errs)) {
+        try (var _ = f_errs.to(errs)) {
             return resolveStage(errs);
         }
     }

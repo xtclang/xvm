@@ -10,7 +10,6 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-import java.util.stream.StreamSupport;
 
 import org.xvm.asm.Argument;
 import org.xvm.asm.ClassStructure;
@@ -24,6 +23,7 @@ import org.xvm.asm.constants.ChildInfo;
 import org.xvm.asm.constants.IdentityConstant;
 import org.xvm.asm.constants.PropertyConstant;
 import org.xvm.asm.constants.TypeConstant;
+import org.xvm.asm.constants.TypeInfo;
 import org.xvm.asm.constants.TypeParameterConstant;
 
 import org.xvm.compiler.Compiler.Stage;
@@ -46,8 +46,8 @@ import org.xvm.compiler.ast.TypeCompositionStatement;
 import org.xvm.compiler.ast.TypeExpression;
 import org.xvm.compiler.ast.bindings.CursorBinding;
 
-import static org.xvm.asm.ErrorListener.Silence.PROBE;
-import static org.xvm.asm.ErrorListener.silent;
+import static org.xvm.compiler.ast.partial.PartialQueries.probe;
+import static org.xvm.compiler.ast.partial.PartialQueries.silentProbe;
 
 /** Capture cursor scope facts and resolve type-name candidates through normal contextual lookup. */
 final class CursorScope {
@@ -66,7 +66,7 @@ final class CursorScope {
 
     static List<CursorBinding.NamedType> types(IncompleteStatement site, Context ctx, ErrorListener errs) {
         String prefix = site.getCompletionPrefix();
-        var probe = ErrorListener.cancellable(silent(PROBE), errs::isAbortDesired);
+        var probe = silentProbe(errs);
         return names(site).stream().filter(name -> name.startsWith(prefix)).sorted()
                 .takeWhile(name -> !errs.isAbortDesired())
                 .map(name -> {
@@ -100,7 +100,7 @@ final class CursorScope {
                     return candidates.stream().filter(candidate -> candidate.identity().getComponent() instanceof ClassStructure child && child.isVirtualChild()).toList();
                 }
                 var bound = formalBound(parameters.get(firstName(type)), scope, parameters, Set.of(), errs);
-                var probe = ErrorListener.cancellable(ErrorListener.collecting(silent(PROBE)::log), errs::isAbortDesired);
+                var probe = probe(errs);
                 var first = bound == null ? null : bound.ensureTypeInfo(scope.getComponent().getIdentityConstant(), probe)
                         .getChildInfosByName().get(names.get(1).getValueText());
                 return first != null && first.getIdentity().getComponent() instanceof ClassStructure child
@@ -114,7 +114,7 @@ final class CursorScope {
             }
         }
         String prefix = site.getCompletionPrefix();
-        var probe = ErrorListener.cancellable(silent(PROBE), errs::isAbortDesired);
+        var probe = silentProbe(errs);
         return names(site, writtenFormals).stream().filter(name -> name.startsWith(prefix)).sorted()
                 .takeWhile(name -> !errs.isAbortDesired())
                 .map(name -> namedType(name, new NameResolver(scope, name).forceResolve(probe)))
@@ -136,24 +136,30 @@ final class CursorScope {
             ErrorListener errs) {
         var byName = parameters.stream().collect(Collectors.toMap(Parameter::getName, Function.identity(),
                 (first, second) -> first));
-        return parameters.stream().takeWhile(parameter -> !errs.isAbortDesired()).map(parameter -> {
-            if (parameter.getType() instanceof BadTypeExpression bad && PartialAst.writtenType(bad) instanceof TypeExpression written
-                    && site.getTarget() instanceof NamedTypeExpression selected
-                    && parameter.getName().startsWith(site.getCompletionPrefix())) {
-                var proposal = completeBound(written, selected.getNameToken(), parameter.getNameToken());
-                // Only the candidate's own guarded cycle may complete an unfinished bound. Keep
-                // its written text; this probe creates no formal identity or registered signature.
-                return writtenBound(proposal, scope, byName, Map.of(parameter.getName(), 0), 0, errs) == BoundSyntax.RECURSIVE
-                        ? new CursorBinding.Formal(parameter.getNameToken(), null, written + " (incomplete)") : null;
-            }
-            TypeConstant bound = formalBound(parameter, scope, byName, Set.of(), errs);
-            if (bound != null) {
-                return new CursorBinding.Formal(parameter.getNameToken(), bound);
-            }
-            return writtenBound(parameter.getType(), scope, byName, Map.of(parameter.getName(), 0), 0, errs)
-                    == BoundSyntax.RECURSIVE
-                    ? new CursorBinding.Formal(parameter.getNameToken(), null, parameter.getType().toString()) : null;
-        }).filter(Objects::nonNull).toList();
+        return parameters.stream().takeWhile(parameter -> !errs.isAbortDesired())
+                .map(parameter -> formal(parameter, site, scope, byName, errs))
+                .filter(Objects::nonNull).toList();
+    }
+
+    /** A formal with its resolved bound, or with its written text for a guarded recursive bound. */
+    private static CursorBinding.Formal formal(Parameter parameter, IncompleteStatement site, AstNode scope,
+            Map<String, Parameter> byName, ErrorListener errs) {
+        if (parameter.getType() instanceof BadTypeExpression bad && PartialAst.writtenType(bad) instanceof TypeExpression written
+                && site.getTarget() instanceof NamedTypeExpression selected
+                && parameter.getName().startsWith(site.getCompletionPrefix())) {
+            var proposal = completeBound(written, selected.getNameToken(), parameter.getNameToken());
+            // Only the candidate's own guarded cycle may complete an unfinished bound. Keep
+            // its written text; this probe creates no formal identity or registered signature.
+            return writtenBound(proposal, scope, byName, Map.of(parameter.getName(), 0), 0, errs) == BoundSyntax.RECURSIVE
+                    ? new CursorBinding.Formal(parameter.getNameToken(), null, written + " (incomplete)") : null;
+        }
+        TypeConstant bound = formalBound(parameter, scope, byName, Set.of(), errs);
+        if (bound != null) {
+            return new CursorBinding.Formal(parameter.getNameToken(), bound);
+        }
+        return writtenBound(parameter.getType(), scope, byName, Map.of(parameter.getName(), 0), 0, errs)
+                == BoundSyntax.RECURSIVE
+                ? new CursorBinding.Formal(parameter.getNameToken(), null, parameter.getType().toString()) : null;
     }
 
     /** Replace just the selected leaf on disposable syntax, retaining every other bound operand. */
@@ -163,10 +169,12 @@ final class CursorScope {
                 && named.getNameToken().getStartPosition() == selected.getStartPosition()) {
             return new NamedTypeExpression(null, List.of(name), null, null, null, named.getEndPosition());
         }
-        var copy = (TypeExpression) written.clone();
-        StreamSupport.stream(copy.children().spliterator(), false).filter(TypeExpression.class::isInstance)
-                .map(TypeExpression.class::cast).toList()
-                .forEach(child -> copy.replaceChild(child, completeBound(child, selected, name)));
+        var copy = written.copyTree();
+        for (AstNode child : copy.childStream().toList()) {
+            if (child instanceof TypeExpression childType) {
+                copy.replaceChild(childType, completeBound(childType, selected, name));
+            }
+        }
         return copy;
     }
 
@@ -185,7 +193,7 @@ final class CursorScope {
         // Resolve every operand so an unknown name or an unguarded sibling cycle still rejects it.
         if (type instanceof NullableTypeExpression || type instanceof DecoratedTypeExpression
                 || type instanceof BiTypeExpression) {
-            return StreamSupport.stream(type.children().spliterator(), false)
+            return type.childStream()
                     .filter(TypeExpression.class::isInstance).map(TypeExpression.class::cast)
                     .map(child -> writtenBound(child, scope, parameters, resolving, depth, errs))
                     .reduce(BoundSyntax.COMPLETE, BoundSyntax::combine);
@@ -209,7 +217,7 @@ final class CursorScope {
                     .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue));
             return writtenBound(parameter.getType(), scope, parameters, active, depth, errs);
         }
-        var probe = ErrorListener.cancellable(ErrorListener.collecting(silent(PROBE)::log), errs::isAbortDesired);
+        var probe = probe(errs);
         var reference = PartialAst.typeReference(named);
         PartialAst.inScope(reference, scope);
         var target = new NameResolver(reference, Arrays.asList(named.getNames()).iterator()).forceResolve(probe);
@@ -244,7 +252,7 @@ final class CursorScope {
             return null;
         }
         PartialAst.inScope(copy, scope);
-        var probe = ErrorListener.cancellable(ErrorListener.collecting(silent(PROBE)::log), errs::isAbortDesired);
+        var probe = probe(errs);
         TypeConstant bound = resolveType(copy, probe);
         return bound != null && visibleNames(copy, scope.getComponent().getIdentityConstant()) ? bound : null;
     }
@@ -260,7 +268,7 @@ final class CursorScope {
         }
         var active = Stream.concat(resolving.stream(), Stream.of(parameter.getName()))
                 .collect(Collectors.toUnmodifiableSet());
-        return substituteFormals((TypeExpression) parameter.getType().clone(), scope, parameters, active, errs);
+        return substituteFormals(parameter.getType().copyTree(), scope, parameters, active, errs);
     }
 
     /** Written references to sibling formals resolve through their bounds, never an outer homonym. */
@@ -279,7 +287,7 @@ final class CursorScope {
             return names.size() == 1 ? replacement
                     : new NamedTypeExpression(replacement, names.subList(1, names.size()), null, named.getEndPosition());
         }
-        var children = StreamSupport.stream(type.children().spliterator(), false).toList();
+        var children = type.childStream().toList();
         for (AstNode child : children) {
             if (child instanceof TypeExpression childType) {
                 TypeExpression replacement = substituteFormals(childType, scope, parameters, resolving, errs);
@@ -298,7 +306,7 @@ final class CursorScope {
         var names = Arrays.asList(type.getNames());
         var qualifier = names.subList(0, names.size() - 1);
         var owner = scope.getComponent().getIdentityConstant();
-        var lookup = ErrorListener.cancellable(ErrorListener.collecting(silent(PROBE)::log), errs::isAbortDesired);
+        var lookup = probe(errs);
         var resolver = new NameResolver(type, qualifier.iterator());
         var target = resolver.forceResolve(lookup);
         if (!(target instanceof IdentityConstant identity) || !isTypeIdentity(identity)
@@ -309,13 +317,8 @@ final class CursorScope {
         if (lookup.hasSeriousErrors() || lookup.isAbortDesired()) {
             return List.of();
         }
-        var probe = ErrorListener.cancellable(silent(PROBE), errs::isAbortDesired);
-        return info.getChildInfosByName().values().stream()
-                .filter(child -> child.getName().startsWith(prefix))
-                .filter(child -> info.getType().getAccess().canSee(child.getAccess())
-                        || child.getIdentity().getClassIdentity().isNestMateOf(owner))
-                .sorted(Comparator.comparing(ChildInfo::getName))
-                .takeWhile(child -> !errs.isAbortDesired())
+        var probe = silentProbe(errs);
+        return visibleChildren(info, owner, prefix, errs)
                 .map(child -> {
                     String name = child.getName();
                     var resolved = new NameResolver(type, Stream.concat(qualifier.stream(), Stream.of(name)).iterator())
@@ -327,13 +330,13 @@ final class CursorScope {
     /** Resolve only a disposable copy of the complete written qualifier, including its arguments. */
     private static List<CursorBinding.NamedType> parameterizedTypes(NamedTypeExpression type, AstNode scope,
                                                                    String prefix, ErrorListener errs) {
-        var left = (TypeExpression) PartialAst.qualifier(type).clone();
+        var left = PartialAst.qualifier(type).copyTree();
         var names = PartialAst.nameTokens(type);
         TypeExpression qualifier = names.size() == 1 ? left
                 : new NamedTypeExpression(left, names.subList(0, names.size() - 1), null,
                         names.get(names.size() - 2).getEndPosition());
         PartialAst.inScope(qualifier, scope);
-        var lookup = ErrorListener.cancellable(ErrorListener.collecting(silent(PROBE)::log), errs::isAbortDesired);
+        var lookup = probe(errs);
         var owner = scope.getComponent().getIdentityConstant();
         TypeConstant resolved = resolveType(qualifier, lookup);
         if (resolved == null || !visibleNames(qualifier, owner)) {
@@ -343,25 +346,31 @@ final class CursorScope {
         if (lookup.hasSeriousErrors() || lookup.isAbortDesired()) {
             return List.of();
         }
-        return info.getChildInfosByName().values().stream()
-                .filter(child -> child.getName().startsWith(prefix))
-                .filter(child -> info.getType().getAccess().canSee(child.getAccess())
-                        || child.getIdentity().getClassIdentity().isNestMateOf(owner))
-                .sorted(Comparator.comparing(ChildInfo::getName))
-                .takeWhile(child -> !errs.isAbortDesired())
+        return visibleChildren(info, owner, prefix, errs)
                 .map(child -> {
                     Token written = type.getNameToken();
                     var name = new Token(written.getStartPosition(), written.getEndPosition(), Id.IDENTIFIER, child.getName());
-                    var candidate = new NamedTypeExpression((TypeExpression) qualifier.clone(), List.of(name), null,
+                    var candidate = new NamedTypeExpression(qualifier.copyTree(), List.of(name), null,
                             written.getEndPosition());
                     PartialAst.inScope(candidate, scope);
-                    var probe = ErrorListener.cancellable(ErrorListener.collecting(silent(PROBE)::log), errs::isAbortDesired);
+                    var probe = probe(errs);
                     TypeConstant result = resolveType(candidate, probe);
                     var target = candidate.getNameBindings().getLast().target();
                     return result != null && target instanceof IdentityConstant identity
                             && isTypeIdentity(identity) && visible(identity, owner)
                             ? new CursorBinding.NamedType(child.getName(), identity, result) : null;
                 }).filter(Objects::nonNull).toList();
+    }
+
+    /** The type's children that the owner can see and whose names start with the prefix, by name. */
+    private static Stream<ChildInfo> visibleChildren(TypeInfo info, IdentityConstant owner, String prefix,
+                                                     ErrorListener errs) {
+        return info.getChildInfosByName().values().stream()
+                .filter(child -> child.getName().startsWith(prefix))
+                .filter(child -> info.getType().getAccess().canSee(child.getAccess())
+                        || child.getIdentity().getClassIdentity().isNestMateOf(owner))
+                .sorted(Comparator.comparing(ChildInfo::getName))
+                .takeWhile(child -> !errs.isAbortDesired());
     }
 
     private static TypeConstant resolveType(TypeExpression type, ErrorListener errs) {
@@ -378,7 +387,7 @@ final class CursorScope {
                 || named.getNameBindings().stream().allMatch(binding ->
                         binding.target() instanceof IdentityConstant identity && visible(identity, owner)
                         || binding.target() instanceof TypeConstant && named.getStage().compareTo(Stage.Validated) >= 0))
-                && StreamSupport.stream(node.children().spliterator(), false).allMatch(child -> visibleNames(child, owner));
+                && node.childStream().allMatch(child -> visibleNames(child, owner));
     }
 
     /** Every containing type must be visible, including ancestors hidden by an imported alias. */
@@ -393,23 +402,31 @@ final class CursorScope {
     }
 
     private static CursorBinding.NamedType namedType(String name, Argument target) {
-        if (target instanceof StatementBlock.TargetInfo info) {
-            target = info.getId();
-        } else if (target instanceof Register register && register.getType().isTypeOfType()) {
-            TypeConstant formal = register.getType().getParamType(0);
-            target = !formal.containsUnresolved() && formal.isSingleDefiningConstant()
-                    && formal.getDefiningConstant() instanceof TypeParameterConstant parameter
-                    && parameter.getRegister() == register.getIndex() ? parameter : null;
-        }
-        return target instanceof IdentityConstant identity && isTypeIdentity(identity)
+        Argument resolved = switch (target) {
+            case StatementBlock.TargetInfo info -> info.getId();
+            case Register register when register.getType().isTypeOfType() -> formalParameter(register);
+            case null, default -> target;
+        };
+        return resolved instanceof IdentityConstant identity && isTypeIdentity(identity)
                 ? new CursorBinding.NamedType(name, identity,
                         identity instanceof PropertyConstant property ? property.getFormalType() : identity.getType()) : null;
     }
 
+    /** The type parameter whose formal type the register holds, or null for any other register. */
+    private static TypeParameterConstant formalParameter(Register register) {
+        TypeConstant formal = register.getType().getParamType(0);
+        return !formal.containsUnresolved() && formal.isSingleDefiningConstant()
+                && formal.getDefiningConstant() instanceof TypeParameterConstant parameter
+                && parameter.getRegister() == register.getIndex() ? parameter : null;
+    }
+
     private static boolean isTypeIdentity(IdentityConstant identity) {
-        return identity instanceof PropertyConstant property ? property.isFormalType()
-                : identity instanceof TypeParameterConstant
-                    || identity.getComponent() instanceof ClassStructure || identity.getComponent() instanceof TypedefStructure;
+        return switch (identity) {
+            case PropertyConstant property -> property.isFormalType();
+            case TypeParameterConstant _   -> true;
+            default -> identity.getComponent() instanceof ClassStructure
+                    || identity.getComponent() instanceof TypedefStructure;
+        };
     }
 
     /** Candidate names only; ordinary read validation still proves accessibility and ownership. */
@@ -425,7 +442,7 @@ final class CursorScope {
         }
         return PartialCallResolver.instanceSpellings(site).takeWhile(text -> !errs.isAbortDesired())
                 .filter(text -> {
-                    var probe = ErrorListener.cancellable(ErrorListener.collecting(silent(PROBE)::log), errs::isAbortDesired);
+                    var probe = probe(errs);
                     var trial = ctx.enter();
                     try {
                         var value = PartialAst.validate(PartialCallResolver.proposedInstance(site, text), trial, required, probe);

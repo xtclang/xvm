@@ -139,15 +139,8 @@ public final class IncompleteTypeCompositionStatement extends TypeCompositionSta
     @Override
     public void validateContent(StageMgr mgr, ErrorListener errs) {
         mgr.deferChildren();
-        var bindings = mgr.getCursorBindings();
-        cursors.forEach(site -> {
-            bindings.begin(site);
-            if (site.isTypeCompletion() && bindings.isEnabled() && !errs.isAbortDesired()) {
-                PartialQueries.declarationBinding(site, isComponentNode() ? this : getParent(), formals, errs)
-                        .ifPresent(binding -> bindings.record(site, binding));
-            }
-            errs.error(Parser.INCOMPLETE_EXPRESSION, in(getSource(), site.getEndPosition(), site.getEndPosition()));
-        });
+        var scope = isComponentNode() ? this : getParent();
+        cursors.forEach(site -> PartialQueries.declarationCursor(mgr, site, scope, formals, getSource(), errs));
         if (cursors.isEmpty()) {
             errs.error(Parser.INCOMPLETE_EXPRESSION, in(getSource(), getEndPosition(), getEndPosition()));
         }

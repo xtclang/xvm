@@ -21,6 +21,8 @@ import java.util.Set;
 import java.util.function.BiConsumer;
 
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import java.util.stream.StreamSupport;
 
 import org.jetbrains.annotations.NotNull;
 
@@ -157,6 +159,16 @@ public abstract class AstNode
      */
     public Iterable<AstNode> childNodes() {
         return this::children;
+    }
+
+    /**
+     * Return a stream over a new traversal of this node's children, as {@link #childNodes()}
+     * iterates them.
+     *
+     * @return a stream of the child nodes
+     */
+    public Stream<AstNode> childStream() {
+        return StreamSupport.stream(childNodes().spliterator(), false);
     }
 
     /**

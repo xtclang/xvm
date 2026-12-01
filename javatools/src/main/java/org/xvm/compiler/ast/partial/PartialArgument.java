@@ -1,9 +1,9 @@
 package org.xvm.compiler.ast.partial;
 
+import java.util.ArrayList;
 import java.util.List;
-import java.util.stream.IntStream;
-import java.util.stream.StreamSupport;
 
+import org.xvm.compiler.ast.AstNode;
 import org.xvm.compiler.ast.Expression;
 import org.xvm.compiler.ast.LabeledExpression;
 import org.xvm.compiler.ast.NonBindingExpression;
@@ -33,8 +33,9 @@ final class PartialArgument {
 
     private static List<Expression> replace(IncompleteStatement call, int index, Expression value) {
         PartialAst.parentTree(value, call);
-        var arguments = call.getArguments();
-        return IntStream.range(0, arguments.size()).mapToObj(i -> i == index ? value : arguments.get(i)).toList();
+        var arguments = new ArrayList<>(call.getArguments());
+        arguments.set(index, value);
+        return List.copyOf(arguments);
     }
 
     private static Expression substitute(Expression written, Expression value) {
@@ -42,10 +43,11 @@ final class PartialArgument {
             return value;
         }
         var copy = written.copyTree();
-        var children = StreamSupport.stream(copy.childNodes().spliterator(), false).toList();
-        children.stream().filter(Expression.class::isInstance).map(Expression.class::cast)
-                .filter(child -> PartialSyntax.valueCursor(child).isPresent())
-                .forEach(child -> copy.replaceChild(child, substitute(child, value)));
+        for (AstNode child : copy.childStream().toList()) {
+            if (child instanceof Expression expression && PartialSyntax.valueCursor(expression).isPresent()) {
+                copy.replaceChild(expression, substitute(expression, value));
+            }
+        }
         return copy;
     }
 }

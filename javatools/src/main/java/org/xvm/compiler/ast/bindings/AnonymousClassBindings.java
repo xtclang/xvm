@@ -28,6 +28,10 @@ public final class AnonymousClassBindings {
         return Collections.unmodifiableMap(new IdentityHashMap<>(origins));
     }
 
+    private void recordOrigin(Register captured, Register origin) {
+        origins.put(captured, origin);
+    }
+
     /**
      * Compiler-only writer for one anonymous construction's capture associations. Existing
      * register allocation and capture rewriting use its immutable name map; publishing facts
@@ -87,7 +91,7 @@ public final class AnonymousClassBindings {
          * @param captured  the register used to read that capture inside the anonymous class
          */
         public void bind(String name, Register captured) {
-            bindings.origins.put(captured.getOriginalRegister(), registers.get(name).getOriginalRegister());
+            bindings.recordOrigin(captured.getOriginalRegister(), registers.get(name).getOriginalRegister());
         }
     }
 }

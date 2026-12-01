@@ -19,8 +19,11 @@ import java.util.HexFormat;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+
+import java.util.stream.Stream;
 
 import org.xvm.asm.constants.VersionConstant;
 
@@ -102,7 +105,7 @@ public final class DeclarationDigests {
             throws IOException {
         DeclarationDigests digests = new DeclarationDigests(file);
         file.writeApiTo(out, digests.flags::put);
-        try (var ignored = ConstantPool.withPool(file.getConstantPool())) {
+        try (var _ = ConstantPool.withPool(file.getConstantPool())) {
             digests.digestAll();
         }
         return digests;
@@ -125,8 +128,8 @@ public final class DeclarationDigests {
      *         pool
      */
     public String of(Constant constant) {
-        try (var ignored = ConstantPool.withPool(pool)) {
-            return digest(constant, new ArrayList<>()).digest;
+        try (var _ = ConstantPool.withPool(pool)) {
+            return digest(constant, new ArrayList<>()).digest();
         }
     }
 
@@ -137,7 +140,7 @@ public final class DeclarationDigests {
      *         order it names them
      */
     public List<Constant> references(Component component) {
-        try (var ignored = ConstantPool.withPool(pool)) {
+        try (var _ = ConstantPool.withPool(pool)) {
             return Collections.unmodifiableList(referencesOf(component));
         }
     }
@@ -149,13 +152,9 @@ public final class DeclarationDigests {
      *         the file holds them, as the API holds each of them apart
      */
     public static List<Component> children(Component component) {
-        var children = new ArrayList<Component>();
-        for (Component child : component.children()) {
-            for (Component each = child; each != null; each = each.getNextSibling()) {
-                children.add(each);
-            }
-        }
-        return children;
+        return component.children().stream()
+                .flatMap(child -> Stream.<Component>iterate(child, Objects::nonNull, Component::getNextSibling))
+                .toList();
     }
 
     /**
@@ -205,7 +204,7 @@ public final class DeclarationDigests {
         byte[] bytes = bytes(component);
         update(digest, bytes);
         for (Constant constant : distinct(referencesOf(component))) {
-            update(digest, digest(constant, new ArrayList<>()).digest.getBytes(StandardCharsets.UTF_8));
+            update(digest, digest(constant, new ArrayList<>()).digest().getBytes(StandardCharsets.UTF_8));
         }
         if (component instanceof MethodStructure method) {
             update(digest, new byte[] {flags.getOrDefault(method, -1).byteValue()});
@@ -243,8 +242,8 @@ public final class DeclarationDigests {
         var parts = new ArrayList<String>();
         for (Constant referenced : distinct(referencesOf(constant))) {
             Digest part = digest(referenced, path);
-            parts.add(part.digest);
-            back = Math.min(back, part.back);
+            parts.add(part.digest());
+            back = Math.min(back, part.back());
         }
         path.remove(depth);
 
@@ -272,10 +271,7 @@ public final class DeclarationDigests {
      */
     private byte[] bytes(XvmStructure structure) {
         List<Constant> referenced = distinct(referencesOf(structure));
-        int[]          positions  = new int[referenced.size()];
-        for (int i = 0; i < positions.length; ++i) {
-            positions[i] = referenced.get(i).getPosition();
-        }
+        int[]          positions  = referenced.stream().mapToInt(Constant::getPosition).toArray();
         try {
             for (int i = 0; i < positions.length; ++i) {
                 referenced.get(i).setPosition(i);
@@ -293,23 +289,10 @@ public final class DeclarationDigests {
     }
 
     /**
-     * What a component or constant registers, which is what writing it names by position. A class
-     * registers its type parameters with its own pool, so they are added here.
+     * What a component or constant registers, which is what writing it names by position.
      */
     private List<Constant> referencesOf(XvmStructure structure) {
-        return references.computeIfAbsent(structure, s -> {
-            var registered = new ArrayList<Constant>();
-            recorder.registered = registered;
-            s.registerConstants(recorder);
-            if (s instanceof ClassStructure clazz) {
-                clazz.getTypeParamsAsList().forEach(entry -> {
-                    recorder.register(entry.getKey());
-                    recorder.register(entry.getValue());
-                });
-            }
-            recorder.registered = new ArrayList<>();
-            return registered;
-        });
+        return references.computeIfAbsent(structure, recorder::record);
     }
 
     private static List<Constant> distinct(List<Constant> constants) {
@@ -365,6 +348,28 @@ public final class DeclarationDigests {
         Recorder(FileStructure file, ConstantPool pool) {
             super(file);
             this.pool = pool;
+        }
+
+        /**
+         * Record what a component or constant registers, in order. A class registers its type
+         * parameters with its own pool, so they are added here.
+         *
+         * @param structure  the component or constant
+         *
+         * @return what it registers
+         */
+        List<Constant> record(XvmStructure structure) {
+            var recorded = new ArrayList<Constant>();
+            registered = recorded;
+            structure.registerConstants(this);
+            if (structure instanceof ClassStructure clazz) {
+                clazz.getTypeParamsAsList().forEach(entry -> {
+                    register(entry.getKey());
+                    register(entry.getValue());
+                });
+            }
+            registered = new ArrayList<>();
+            return recorded;
         }
 
         @Override

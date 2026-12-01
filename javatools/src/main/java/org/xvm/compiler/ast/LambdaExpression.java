@@ -128,12 +128,12 @@ public class LambdaExpression
      *         its generated method has been validated
      */
     public LambdaBindings getSourceBindings() {
-        return m_ctxLambda == null ? null : m_ctxLambda.f_bindings.getBindings(m_lambda);
+        return m_ctxLambda == null ? null : m_ctxLambda.getBindingCollector().getBindings(m_lambda);
     }
 
     /** Record a generated parameter through the context that owns its source associations. */
     void bindSourceParameter(int index, Register register) {
-        m_ctxLambda.f_bindings.bind(this, m_ctxLambda, index, register);
+        m_ctxLambda.getBindingCollector().bind(this, m_ctxLambda, index, register);
     }
 
     /**
@@ -1408,6 +1408,13 @@ public class LambdaExpression
                     ensureDefiniteAssignments().put(sName, Assignment.AssignedOnce);
                 }
             }
+        }
+
+        /**
+         * @return the collector of the source bindings of the lambda that this context validates
+         */
+        LambdaBindings.Collector getBindingCollector() {
+            return f_bindings;
         }
 
         private final LambdaBindings.Collector f_bindings = new LambdaBindings.Collector();

@@ -307,21 +307,12 @@ public record InvocationBinding(MethodConstant method, SignatureConstant signatu
                 AstNode node = nodes.get(i);
                 if (node instanceof InvocationExpression invocation &&
                         invocation.isValidated() && invocation.getTypeFit().isFit()) {
-                    InvocationBinding binding = bindings.get(invocation);
-                    if (binding != null) {
-                        result.put(invocation, binding);
-                    }
-                    FunctionCall function = functions.get(invocation);
-                    if (function != null) {
-                        survivingFunctions.put(invocation, function);
-                    }
+                    retain(bindings, result, invocation);
+                    retain(functions, survivingFunctions, invocation);
                 }
                 if (node instanceof NewExpression construction && construction.isValidated() &&
                         construction.getTypeFit().isFit()) {
-                    InvocationBinding binding = constructors.get(construction);
-                    if (binding != null) {
-                        survivingConstructors.put(construction, binding);
-                    }
+                    retain(constructors, survivingConstructors, construction);
                 }
                 if (node instanceof PropertyDeclarationStatement property) {
                     InitializerBinding binding = initializers.get(property);
@@ -339,6 +330,14 @@ public record InvocationBinding(MethodConstant method, SignatureConstant signatu
             constructors.clear();
             initializers.clear();
             return new Facts(result, survivingFunctions, survivingConstructors, survivingInitializers);
+        }
+
+        /** Copy the key's entry, if there is one, from the scratch map to the surviving facts. */
+        private static <K, V> void retain(Map<K, V> from, Map<K, V> to, K key) {
+            V value = from.get(key);
+            if (value != null) {
+                to.put(key, value);
+            }
         }
     }
 }

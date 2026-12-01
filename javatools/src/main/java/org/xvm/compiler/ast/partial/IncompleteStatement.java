@@ -113,19 +113,6 @@ public final class IncompleteStatement extends Statement {
     }
 
     /**
-     * A missing declaration name after a complete written type; never fabricate a name token.
-     *
-     * @param type    the written type expression retained at the cursor
-     * @param cursor  the selected position in the owning Source snapshot
-     *
-     * @return a site retaining the complete type at the empty declaration-name slot
-     */
-    @SuppressWarnings("unused")
-    public static IncompleteStatement forDeclarationName(NamedTypeExpression type, long cursor) {
-        return forDeclarationName(type, type.getNameToken(), cursor);
-    }
-
-    /**
      * Retain a complete wrapped or compound type and its last written token, without a new name.
      *
      * @param type    the written type expression retained at the cursor
@@ -314,8 +301,11 @@ public final class IncompleteStatement extends Statement {
      * @return whether this site selects a call or a supported construction dimension
      */
     public boolean isCall() {
-        return operator.getId() == Id.L_PAREN || operator.getId() == Id.ASYNC_PAREN
-                || operator.getId() == Id.L_SQUARE && target instanceof NewExpression;
+        return switch (operator.getId()) {
+            case L_PAREN, ASYNC_PAREN -> true;
+            case L_SQUARE             -> target instanceof NewExpression;
+            default                   -> false;
+        };
     }
 
     /**
@@ -347,11 +337,10 @@ public final class IncompleteStatement extends Statement {
         if (isNameCompletion() || getDeclarationType().isPresent()) {
             return Optional.empty();
         }
-        return isCall()
-                ? target instanceof NameExpression name
-                        ? Optional.ofNullable(name.getLeftExpression())
-                        : Optional.empty()
-                : Optional.of(target);
+        if (!isCall()) {
+            return Optional.of(target);
+        }
+        return target instanceof NameExpression name ? Optional.ofNullable(name.getLeftExpression()) : Optional.empty();
     }
 
     @Override

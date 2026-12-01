@@ -70,7 +70,7 @@ public abstract class PrefixExpression
         if (actual != null && operand.isConstant()) {
             try {
                 value = operand.toConstant().apply(operator.getId(), null);
-            } catch (RuntimeException ignored) {
+            } catch (RuntimeException _) {
                 // not every constant supports every unary operation
             }
         }
