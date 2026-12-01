@@ -1,4 +1,4 @@
-This pull request replaces #693. It has the same code as #693's head, `21b94e9f2f`: its last commit's tree is #693's tree, byte for byte. Instead of #693's 700 commits, it is cut into 14 commits, each a review unit with its own review guide. It stays in draft while the first reviews start.
+This pull request replaces #693. It started from the same code as #693's head, `21b94e9f2f`, cut into 14 commits instead of #693's 700, each a review unit with its own review guide; the review's changes since are folded into the commits whose files they change. It stays in draft while the first reviews start.
 
 Start with [javatools/lsp-compiler.md — Compiler support for the language server](https://github.com/xtclang/xvm/blob/lagergren/lsp-pr-series/javatools/lsp-compiler.md). It explains what changed in javatools, why the compiler-backed language server needs it, how the mechanisms work, and their compatibility and validation contracts, with a file-by-file appendix of every changed javatools file.
 
@@ -45,9 +45,9 @@ Commits 1–13 change only files outside `lang/`, commit 14 only files in it. Th
 
 ## What each commit needs
 
-- X1a is the first commit. X2a, X4a and X5b also compile on master without the others and pass their tests there, and X4b does so on master with X2a, whose test fixtures it uses.
+- X1a is the first commit. X2a and X5b also compile on master without the others and pass their tests there.
 - X1b and X2c are text about X1a, X2b and X3.
-- X2b needs X1a, X3 needs X2b, and X4c needs X4b and the commits before it, whose files it changes.
+- X2b needs X1a, X3 needs X2b, X4a needs X3 and the commits before it, X4b needs X2a's test fixtures and X2b's `XdkModules`, and X4c needs X4b and the commits before it, whose files it changes.
 - X5a runs `lang/`'s tasks, which commit 14 adds; X5c's edits of tests need X1a–X4c, and X5d describes the build as X5c leaves it.
 
 ## Parts that stayed together
@@ -64,10 +64,10 @@ The debugger and its debug agent (X4c) are one commit too: the agent shares `Ses
 
 ## #811 and #812
 
-Two parts are open as pull requests of their own and drop out of this series when they merge:
+Two parts are open as pull requests of their own:
 
-- **#811 is X2a.** #811 has a third commit that #693 lacks (up to four spare keys per thread), so when #811 merges, a rebase drops X2a and keeps master's `TransientHasherReference` and its test.
-- **#812 is X4b,** its own diff, which applies to master and to X4a unchanged; when it merges, a rebase drops X4b. #693's version of it differs outside `lang/` in one line of `ServiceShutdownTest`, which shuts the runtime down through X4c's connector and comes with X4c.
+- **#811 is X2a,** with the review's changes to the watchdog and its tests, which #811 does not have yet. #811 has a third commit that #693 lacks (up to four spare keys per thread), so when #811 merges, a rebase keeps master's `TransientHasherReference` and its test, and X2a keeps the review's changes unless #811 takes them first.
+- **#812 is X4b,** its own diff with the review's two changes: xFuture's `callThen()` and `ServiceShutdownTest`'s shared `XdkModules` fixture, which #812 does not have yet. When #812 merges, a rebase leaves those two changes in X4b. #693's version of it differs outside `lang/` in one line of `ServiceShutdownTest`, which shuts the runtime down through X4c's connector and comes with X4c.
 
 # Try it
 
@@ -162,26 +162,27 @@ Follow the [debugging cases X304–X331](https://github.com/xtclang/xvm/blob/lag
 
 # Validation
 
-The series was checked against #693 and commit by commit:
+The series was checked commit by commit:
 
-- **The same code as #693:** the last commit's tree is #693's head, `21b94e9f2f`, and the diff between them is empty. Commits 1–13 change nothing in `lang/`.
-- **A gate per commit:** each X commit compiles javatools' main and test sources with no warnings and passes the test classes it adds or changes, read from their JUnit XML, not the console. Commit 14 compiles the language server's and the IntelliJ plugin's main and test sources and the VS Code extension with no warnings, and `tsc` and `eslint` report nothing.
+- **The code:** the series started from #693's head, `21b94e9f2f`; the review's changes are folded into the commits that own their files. Commits 1–13 change nothing in `lang/`.
+- **A gate per commit:** each X commit compiles javatools' main and test sources with no warnings, passes `spotlessCheck`, and passes the test classes it adds or changes, with `ModuleInfoTest` wherever `ModuleInfo` changes, read from their JUnit XML, not the console. Commit 14 compiles the language server's main and test sources with no warnings and passes its heap classes' tests and `spotlessCheck`.
 
 | Commit | Tests run | Passed | Skipped |
 | --- | --- | ---: | ---: |
-| X1a | 22 classes, the listener contract's and `ModuleInfoTest` among them | 221 | 0 |
-| X2a | `WatchdogTest`, `TransientHasherReferenceTest`; the same on master alone | 6 | 0 |
-| X2b | 17 classes | 103 | 0 |
-| X3 | 19 classes | 236 | 0 |
-| X4a | `ModuleInfoTest`, `CompilerTimestampTest` and 4 Gradle plugin classes; 138 on master alone | 140 | 7 |
-| X4b | `EmbeddingSupportTest`, `ServiceShutdownTest`; 33 on master with X2a | 34 | 0 |
-| X4c | 9 classes, `SessionDebuggerTest`'s 59 included | 111 | 0 |
+| X1a | 22 classes, the listener contract's and `ModuleInfoTest` among them | 225 | 0 |
+| X2a | `WatchdogTest`, `TransientHasherReferenceTest`; the same on master alone | 7 | 0 |
+| X2b | 17 classes and `ModuleInfoTest` | 202 | 0 |
+| X3 | 15 classes, `ModuleInfoTest` among them, most cases parameterized | 362 | 0 |
+| X4a | `ModuleInfoTest`, `CompilerTimestampTest` and 4 Gradle plugin classes | 140 | 7 |
+| X4b | `EmbeddingSupportTest`, `ServiceShutdownTest` | 34 | 0 |
+| X4c | 9 classes, `SessionDebuggerTest` included | 113 | 0 |
 | X5b | 6 build-logic classes; the same on master alone | 38 | 0 |
-| X5c | 7 classes | 94 | 5 |
+| X5c | 6 classes | 63 | 5 |
+| Lang | the heap classes' tests, in the complete tier | 26 | 0 |
 
 X1b, X2c and X5d change documentation (X5d also one comment in javatools' build), and X5a the CI workflow, which parses; each compiles. X4a's skips are the plugin's `ConfigurationCacheCompatibilityTest`, which needs `RUN_INTEGRATION_TESTS`; X5c's are `XtcProjectCreatorIntegrationTest`'s 4, for the same reason, and one `LexerTest` case that master disables.
 
-#693's CI passed on its head, `21b94e9f2f`, on 2026-12-01: the build and tests outside `lang/`, and in `lang/` the language server's default test tier, the packaged compiler server over stdio, the DAP server, the Plugin Verifier with its internal-API check, and the VS Code extension's build. The tree is the same here. #693's description keeps the history of its suite and playbook runs.
+#693's CI passed on its head, `21b94e9f2f`, on 2026-12-01: the build and tests outside `lang/`, and in `lang/` the language server's default test tier, the packaged compiler server over stdio, the DAP server, the Plugin Verifier with its internal-API check, and the VS Code extension's build. #693's description keeps the history of its suite and playbook runs.
 
 # Already on master
 

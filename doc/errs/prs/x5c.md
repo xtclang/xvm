@@ -16,6 +16,10 @@ Start reading at gradle/libs.versions.toml, then javatools' build.gradle.kts and
 
 Skip or skim: the small edits of the plugin's project delegate and .gitignore.
 
+Changed in review: ParserRecoveryTest is no longer this commit's: its parses go through X3's
+PartialParse, which waits on the watchdog. The other tests' edits are as before, on the review's
+versions of the tests.
+
 Prerequisites: X1a-X4c for its edits of their tests; the catalog and build files alone are
 independent.
 
@@ -23,7 +27,7 @@ From #693's commits 8, 10, 42, 100, 146, 148, 194, 279, 309, 317, 325, 364, 379,
 (their files outside lang/ and build-logic, except the documentation, which is X5d). Commit 10's
 version-catalog changes come here, after the commits that set the catalog up.
 
-Validation: javatools' main and test sources compile with no warnings; the 7 test classes this
-commit changes, read from their JUnit XML: 94 tests, 0 failures, 5 skipped
+Validation: javatools' main and test sources compile with no warnings, and spotlessCheck passes; the
+6 test classes this commit changes, read from their JUnit XML: 63 tests, 0 failures, 5 skipped
 (XtcProjectCreatorIntegrationTest's 4, which need RUN_INTEGRATION_TESTS, and one LexerTest case that
 master disables).

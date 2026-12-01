@@ -12,14 +12,19 @@ Runtime and Container.
 
 Skip or skim: the tests, ServiceShutdownTest and EmbeddingSupportTest's callback cases.
 
-Prerequisites: X2a, whose Await its tests wait through; #812's pull request is based on #811's
-branch. With X2a alone on master it compiles and its tests pass. It is #812's own diff, its two
-commits, which applies to master and to X4a unchanged; when #812 merges, a rebase drops it.
+Changed in review: xFuture posts its six callbacks through callThen(), which reports a dropped call
+and then passes the result on, in place of six copies of that code, and ServiceShutdownTest sets up
+its runtime first, finding the XDK's modules through X2b's shared XdkModules fixture. #812 has
+neither yet.
 
-This commit is #812's diff, not #693's commits 170 and 198, which are #812 as #693 carries it.
-Outside lang/ they differ in one line of ServiceShutdownTest, which shuts the runtime down through
-X4c's connector; that line comes with X4c.
+Prerequisites: X2a, whose Await its tests wait through, and X2b, whose test fixture XdkModules
+ServiceShutdownTest uses; #812's pull request is based on #811's branch. It is #812's own diff with
+the review's two changes above. When #812 merges, a rebase leaves those two changes here.
 
-Validation: javatools' main and test sources compile with no warnings; EmbeddingSupportTest and
-ServiceShutdownTest, read from their JUnit XML: 34 tests, 0 failures, 0 skipped. On master with X2a
-alone: 33 tests, 0 failures, 0 skipped.
+Before the review, this commit was #812's diff, not #693's commits 170 and 198, which are #812 as
+#693 carries it. Outside lang/ they differ in one line of ServiceShutdownTest, which shuts the
+runtime down through X4c's connector; that line comes with X4c.
+
+Validation: javatools' main and test sources compile with no warnings, and spotlessCheck passes;
+EmbeddingSupportTest and ServiceShutdownTest, read from their JUnit XML: 34 tests, 0 failures, 0
+skipped.

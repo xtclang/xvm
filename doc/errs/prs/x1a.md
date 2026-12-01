@@ -35,6 +35,13 @@ ModuleRepository, EmbeddingSupport and ModuleCompiler, which the listener contra
 and neither part compiles alone: the contract's Launcher calls ModuleRepository.of, and the read
 failures' EmbeddingSupport and ModuleCompiler report through the contract.
 
+Changed in review: the listener tests read their source from one field, and ErrorListenerSilenceTest
+runs each silence as an invocation of its own; CompilerDiagnosticsTest drops a test that
+LspRoundTripTest already makes; the listener, reporting, parser and round-trip tests are briefer;
+the parser's Attempt is final and its scopes go unnamed; new local collections are declared with
+var; and this commit no longer touches FileRepository, where its only change was a misalignment of
+three lines that X3 put back.
+
 Prerequisites: none; it applies to master.
 
 From #693's commits 1-4, 9, 11, 19, 41, 384, 386, 464 and 465 (their files outside lang/, except
@@ -44,6 +51,7 @@ change to EmbeddingSupport's embedded compiler goes with X2b, which adds that co
 adds the cause to ModuleInfo's read-failure report with this commit's qualified
 ErrorListener.NOWHERE. Commit 384's regression tests go with the commit whose change each tests.
 
-Validation: javatools' main and test sources compile with no warnings; the 22 test classes this
-commit adds or changes, ModuleInfoTest and the XDK's CompilerErrorsTest among them, read from their
-JUnit XML: 221 tests, 0 failures, 0 skipped.
+Validation: javatools' main and test sources compile with no warnings, and spotlessCheck passes; the
+22 test classes this commit adds or changes, ModuleInfoTest (with :javatools:moduleInfoTest, as
+ModuleInfo changes) and the XDK's CompilerErrorsTest among them, read from their JUnit XML: 225
+tests, 0 failures, 0 skipped.

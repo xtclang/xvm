@@ -22,6 +22,13 @@ SessionDebuggerTest with the debugger, and the debugger's test uses the agent's 
 debugger also changes four of #812's files: its hunks in ServiceContext, Container, Runtime and
 EmbeddingSupportTest are here, #812's in X4b.
 
+Changed in review: SessionDebugger reads frames through the accessors that the commit adds to Frame
+and ServiceContext, as xFuture now does too; a stop request is a sealed StopRequest and a hit
+count's comparison an enum; DebugProtocol holds its messages' classes typed; PureExpression reads
+its five levels of left-associative operators with one loop; SessionDebuggerTest's tests share a
+Debugged fixture and wait on work, never on the clock; and the runtime's and tools' new code uses
+arrow switches, helpers and the lint fixes of the review.
+
 Prerequisites: X4b and the commits before it, whose files it changes (EmbeddingSupport above all,
 and #812's runtime files).
 
@@ -30,6 +37,7 @@ From #693's commits 20, 30, 34, 39, 46-53, 55, 57, 59-63, 75, 78-80, 91, 101, 10
 through #811's fixtures from X2a), 198 (ServiceShutdownTest's shutdown through the connector), 215,
 318, 383, 430, 438, 608, 680 and 681 (their files outside lang/, less #812's diff in X4b).
 
-Validation: javatools' main and test sources compile with no warnings; the 9 test classes this
-commit adds or changes, SessionDebuggerTest, EmbeddingSupportTest, ServiceShutdownTest and
-DebugAgentTest among them, read from their JUnit XML: 111 tests, 0 failures, 0 skipped.
+Validation: javatools' main and test sources compile with no warnings, and spotlessCheck passes; the
+9 test classes this commit adds or changes, SessionDebuggerTest, EmbeddingSupportTest,
+ServiceShutdownTest and DebugAgentTest among them, read from their JUnit XML: 113 tests, 0 failures,
+0 skipped.

@@ -25,6 +25,13 @@ StatementBlock, NameResolver), and neither part compiles alone: Compiler's chang
 outcomes need, uses the facts' InvocationBinding, and EmbeddingSupport and ModuleInfo, which the
 facts change, cancel through the outcomes' ErrorListener.cancellable.
 
+Changed in review: InvocationBinding's Facts and Argument keep only their canonical constructors,
+since nothing on master or in lang/ calls the others; ModuleInfo parses each source through a
+SourceParser; DeclarationDigests and this commit's compiler code use the review's shared helpers,
+switches and loops; ErrorListenerCancellationTest's two tests move into ErrorListenerCancelTest; and
+the tests are briefer, with shared fixtures: XdkModules for the XDK's modules and AstFixtures for
+parsed trees.
+
 Prerequisites: X1a, whose listener contract it builds on in the files X1a changes.
 
 From #693's commits 5, 6, 10, 12, 115, 151, 160, 384 (two of its tests), 440, 442, 443, 459 and
@@ -34,5 +41,6 @@ partial-analysis code into compiler.ast.partial and documents X3's members; its 
 commit's constructors stays here. Commit 160's embedded compile reports every class's errors
 through the attempt's listener, here without X3's partial goal.
 
-Validation: javatools' main and test sources compile with no warnings; the 17 test classes this
-commit adds or changes, read from their JUnit XML: 103 tests, 0 failures, 0 skipped.
+Validation: javatools' main and test sources compile with no warnings, and spotlessCheck passes; the
+17 test classes this commit adds or changes, and ModuleInfoTest, as ModuleInfo changes, read from
+their JUnit XML: 202 tests, 0 failures, 0 skipped.

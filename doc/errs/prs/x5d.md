@@ -11,10 +11,13 @@ documents follow the build and the names the earlier commits use.
 
 Start reading at AGENTS.md.
 
+Changed in review: lsp-compiler.md names the merged test classes, ErrorListenerCancelTest and
+AstTreeCopyTest, where it named the classes they replace.
+
 Prerequisites: X5c and the commits before it, which it describes; the renamed documents are X2c's
 and doc/documentation.md, which master has.
 
 From #693's commits 21, 42, 123, 125, 284 and 431 (their documentation outside lang/).
 
-Validation: javatools' main and test sources compile with no warnings; besides the documentation,
-the commit changes one comment in javatools' build.gradle.kts.
+Validation: javatools' main and test sources compile with no warnings, and spotlessCheck passes;
+besides the documentation, the commit changes one comment in javatools' build.gradle.kts.

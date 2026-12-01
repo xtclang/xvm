@@ -18,15 +18,21 @@ and ForkedCommandLineBuilder.
 Skip or skim: the tests, xtc-cli.md and the plugin's and xunit's READMEs, which describe running,
 testing and debugging; xtc's --debug, which they describe, comes with X4c.
 
-Prerequisites: none to compile: on master alone it compiles and its tests pass (ModuleInfoTest
-without the cases X1a-X3 add). In the series it stacks on X3, whose ModuleInfo it changes.
+Changed in review: tool.Compiler's withProjectModules no longer sits between ensureLibraryRepo and
+its Javadoc, and collects the targets' sources into a set; ModuleInfoTest shares its helpers
+(canonical, createHelloBesideOther), with the review's moves of its X1a and X3 tests landing here;
+and the plugin's tests wait on work through the watchdog's Await, which the plugin's test classpath
+now has.
+
+Prerequisites: X3 and the commits before it: ModuleInfoTest's moved tests need X2b's and X3's
+ModuleInfo, and the plugin's tests need X2a's test fixtures.
 
 From #693's commits 27, 96, 98, 105 (the plugin README's debug section), 107, 116, 117, 178, 199,
 204, 244 and 383 (their files outside lang/, except tool.Runner, which X4c carries with the debug
 options; Runner's part of commit 178 comes with it).
 
-Validation: javatools' main and test sources compile with no warnings; ModuleInfoTest,
-CompilerTimestampTest and the plugin's 4 test classes this commit adds or changes, read from their
-JUnit XML: 140 tests, 0 failures, 7 skipped (the plugin's ConfigurationCacheCompatibilityTest, which
-needs RUN_INTEGRATION_TESTS). On master alone: 138 tests, 0 failures, the same 7 skipped. The
-snapshot workflow parses as YAML.
+Validation: javatools' main and test sources compile with no warnings, and spotlessCheck passes;
+ModuleInfoTest, CompilerTimestampTest and the plugin's 4 test classes this commit adds or changes,
+read from their JUnit XML: 140 tests, 0 failures, 7 skipped (the plugin's
+ConfigurationCacheCompatibilityTest, which needs RUN_INTEGRATION_TESTS). The snapshot workflow
+parses as YAML.
