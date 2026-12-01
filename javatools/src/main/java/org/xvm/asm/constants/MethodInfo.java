@@ -6,6 +6,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 import java.util.function.Predicate;
@@ -38,7 +39,7 @@ import static org.xvm.util.Handy.startList;
  * Represents all the information about a method (or function). For methods, this includes a method
  * chain, which is a sequence of method bodies representing implementations of the method.
  */
-public class MethodInfo
+public final class MethodInfo
         implements Constants {
     /**
      * Construct a MethodInfo for a method body.
@@ -1346,6 +1347,33 @@ public class MethodInfo
      */
     public boolean hasSuper(TypeInfo infoType) {
         return getSuper(infoType) != null;
+    }
+
+    /**
+     * The written method body selected by super dispatch, when there is one. Field, native,
+     * delegation and into-constraint bodies have no source method target. Inspection uses the
+     * same chain selection as getSuper(), without generating or optimizing forwarding code.
+     *
+     * @param infoType  the enclosing type information used to locate the inherited method
+     *
+     * @return the written super-dispatch target, or empty when no source method represents it
+     */
+    public Optional<MethodConstant> getSuperMethod(TypeInfo infoType) {
+        MethodStructure method = getTopmostMethodStructure(infoType);
+        if (method.getParent().getParent() instanceof PropertyStructure property &&
+                (method == property.getGetter() || method == property.getSetter()) &&
+                infoType.findProperty(property.getIdentityConstant()).hasField()) {
+            return Optional.empty();
+        }
+        MethodBody[] chain = m_aBodyResolved;
+        MethodBody body = chain == null ? findSuper(infoType, getChain())
+                : chain.length > 1 ? chain[1] : null;
+        return Optional.ofNullable(body)
+                .filter(candidate -> candidate.getImplementation() == Implementation.Explicit ||
+                        candidate.getImplementation() == Implementation.Default)
+                .map(MethodBody::getMethodStructure)
+                .filter(target -> !target.isSynthetic())
+                .map(MethodStructure::getIdentityConstant);
     }
 
     /**
