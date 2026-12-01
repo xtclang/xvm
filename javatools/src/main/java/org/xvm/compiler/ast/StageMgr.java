@@ -16,6 +16,7 @@ import org.xvm.asm.constants.IdentityConstant;
 import org.xvm.compiler.Compiler;
 import org.xvm.compiler.Compiler.Stage;
 import org.xvm.compiler.CompilerException;
+import org.xvm.compiler.InvocationBinding;
 
 import org.xvm.compiler.ast.AstNode.ChildIterator;
 
@@ -36,12 +37,25 @@ public class StageMgr {
      * @param errs         the error listener to log to
      */
     public StageMgr(AstNode node, Stage stageTarget, @NotNull ErrorListener errs) {
+        this(node, stageTarget, errs, InvocationBinding.Collector.NONE);
+    }
+
+    /**
+     * Progress a node while preserving the compilation attempt's call-fact collector.
+     *
+     * @param node         the node whose subtree is processed
+     * @param stageTarget  the target compiler stage
+     * @param errs         the diagnostic listener and abort policy for this operation
+     * @param bindings     the attempt-owned call-fact collector, or its NONE instance to disable collection
+     */
+    public StageMgr(AstNode node, Stage stageTarget, @NotNull ErrorListener errs, InvocationBinding.Collector bindings) {
         assert node != null;
         assert stageTarget != null && stageTarget.isTargetable();
 
         m_listRevisit = Collections.singletonList(node);
         m_target      = stageTarget;
-        m_errs        = requireNonNull(errs, "errs");
+        f_errs        = requireNonNull(errs, "errs");
+        f_bindings    = requireNonNull(bindings, "bindings");
     }
 
     /**
@@ -53,12 +67,25 @@ public class StageMgr {
      * @param errs         the error listener to log to
      */
     public StageMgr(List<AstNode> list, Stage stageTarget, @NotNull ErrorListener errs) {
+        this(list, stageTarget, errs, InvocationBinding.Collector.NONE);
+    }
+
+    /**
+     * Progress child nodes using the same collector as their enclosing compilation.
+     *
+     * @param list         the nonempty list of nodes whose subtrees are processed
+     * @param stageTarget  the target compiler stage
+     * @param errs         the diagnostic listener and abort policy for this operation
+     * @param bindings     the attempt-owned call-fact collector, or its NONE instance to disable collection
+     */
+    public StageMgr(List<AstNode> list, Stage stageTarget, @NotNull ErrorListener errs, InvocationBinding.Collector bindings) {
         assert list != null && !list.isEmpty();
         assert stageTarget != null && stageTarget.isTargetable();
 
         m_listRevisit = list;
         m_target      = stageTarget;
-        m_errs        = requireNonNull(errs, "errs");
+        f_errs        = requireNonNull(errs, "errs");
+        f_bindings    = requireNonNull(bindings, "bindings");
     }
 
     /**
@@ -77,7 +104,7 @@ public class StageMgr {
      *         target stage
      */
     public boolean processComplete() {
-        ErrorListener errs = m_errs;
+        ErrorListener errs = f_errs;
         if (errs.isAbortDesired()) {
             return false;
         }
@@ -164,7 +191,16 @@ public class StageMgr {
      * @return this Stage Manager's error list
      */
     public ErrorListener getErrorListener() {
-        return m_errs;
+        return f_errs;
+    }
+
+    /**
+     * Obtain the collector shared by this stage manager and its child stages.
+     *
+     * @return the attempt-owned collector, possibly the disabled NONE instance
+     */
+    public InvocationBinding.Collector getInvocationBindings() {
+        return f_bindings;
     }
 
     /**
@@ -198,7 +234,7 @@ public class StageMgr {
                 node.setStage(stageTarget.getTransitionStage());
                 switch (stageTarget) {
                 case Registered:
-                    node.registerStructures(this, m_errs);
+                    node.registerStructures(this, f_errs);
                     break;
 
                 case Loaded:
@@ -207,15 +243,15 @@ public class StageMgr {
                     return true;
 
                 case Resolved:
-                    node.resolveNames(this, m_errs);
+                    node.resolveNames(this, f_errs);
                     break;
 
                 case Validated:
-                    node.validateContent(this, m_errs);
+                    node.validateContent(this, f_errs);
                     break;
 
                 case Emitted:
-                    node.generateCode(this, m_errs);
+                    node.generateCode(this, f_errs);
                     break;
 
                 default:
@@ -444,7 +480,9 @@ public class StageMgr {
     /**
      * Error list to log processing errors to.
      */
-    private final ErrorListener m_errs;
+    private final ErrorListener f_errs;
+
+    private final InvocationBinding.Collector f_bindings;
 
     /**
      * The current node being processed if processing is occurring.

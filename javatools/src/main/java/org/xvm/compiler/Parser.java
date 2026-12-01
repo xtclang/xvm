@@ -5711,11 +5711,11 @@ public class Parser {
      * Begin a speculative parse: an attempt whose tokens and whose diagnostics both count only if
      * it is kept.
      *
-     * <p>The parser used to hand-roll this, buffering nothing and throwing away every diagnostic
-     * below ERROR even when the attempt was kept - which lost those diagnostics for good, because
-     * a kept attempt is the real parse and nothing re-reads those tokens. An attempt is a
-     * {@link ErrorListener#branch} instead, so keeping it merges what it had to say and dropping
-     * it drops the lot, which is the behaviour the rest of the compiler already gets.
+     * <p>An attempt is a {@link ErrorListener#branch}: keeping it merges what it had to say,
+     * warnings included, since a kept attempt is the real parse and nothing re-reads its tokens;
+     * dropping it drops the lot, as a branch does everywhere in the compiler.
+     *
+     * @return a scope that restores tokens and discards diagnostics unless the attempt is kept
      */
     public Attempt attempt() {
         return new Attempt();
@@ -5726,6 +5726,9 @@ public class Parser {
      */
     public final class Attempt
             implements AutoCloseable, ErrorListener {
+        /**
+         * Save the token position and install a diagnostic branch until this attempt is closed.
+         */
         public Attempt() {
             // read the destination before moving it: the branch buffers into whatever this parser
             // was reporting to when the attempt began
