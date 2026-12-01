@@ -1,25 +1,35 @@
 package org.xvm.util;
 
 /**
- * A reusable {@link HasherReference} intended for use in short-lived operations.
+ * A pooled {@link HasherReference} intended for use in short-lived operations.
  *
- * <p>{@link TransientHasherReference}s are obtained via {@link #of} and given back via {@link #close}. Each thread
- * keeps a few spare references, which only that thread takes and gives back, so a reference is never held by two
- * threads at once: one thread's close() would reset the key of the other's map operation under it. A thread keeps up to
- * {@link #SPARES} of them, so that lookups nested that deep, such as a lookup in a hasher's own code, reuse theirs too.
+ * <p>{@link TransientHasherReference} are obtained from the pool via {@link #of} and returned to the pool via
+ * {@link #close}. Each thread has a pool of its own, a stack that only that thread takes from and returns to, so a
+ * reference is never held by two threads at once: one thread's close() would reset the key of the other's map
+ * operation under it. A thread's stack grows to as many references as its lookups hold at once, nested ones included,
+ * and a reference is dropped after {@link #USES} uses, so that a stack that nested lookups grew shrinks again.
  */
 public class TransientHasherReference<T>
         extends HasherReference<T> implements AutoCloseable {
     /**
-     * How many spare references a thread keeps.
+     * How many uses a reference serves before {@link #close} drops it instead of returning it to the pool.
      */
-    static final int SPARES = 4;
+    static final int USES = 1024;
 
     /**
-     * Each thread's spare {@link TransientHasherReference}s, made when the thread first gives one back, so that a
-     * thread that never does, such as a short-lived virtual thread, makes none.
+     * The top of each thread's stack of {@link TransientHasherReference}s.
      */
-    private static final ThreadLocal<Spares> SPARES_OF_THREAD = new ThreadLocal<>();
+    private static final ThreadLocal<TransientHasherReference<?>> HEADS = new ThreadLocal<>();
+
+    /**
+     * The next in our stack
+     */
+    private TransientHasherReference<?> next;
+
+    /**
+     * How many times this reference was returned to the pool.
+     */
+    private int uses;
 
     /**
      * Construct a {@link TransientHasherReference}.
@@ -32,65 +42,35 @@ public class TransientHasherReference<T>
     }
 
     /**
-     * Return a {@link TransientHasherReference}: one of the calling thread's spares, or a new one if it has none left.
+     * Return a {@link TransientHasherReference}.
      *
      * @param referent the referent
      * @return the reference
      */
     public static <T> TransientHasherReference<T> of(T referent, Hasher<? super T> hasher) {
-        var spares = SPARES_OF_THREAD.get();
-        var spare  = spares == null ? null : spares.take();
-        if (spare == null) {
+        TransientHasherReference<?> ref = HEADS.get();
+        if (ref == null) {
             return new TransientHasherReference<>(referent, hasher);
         }
+        HEADS.set(ref.next);
 
         @SuppressWarnings("unchecked")
-        TransientHasherReference<T> keyRef = (TransientHasherReference<T>) spare;
+        TransientHasherReference<T> keyRef = (TransientHasherReference<T>) ref;
 
+        keyRef.next = null;
         keyRef.reset(referent, hasher);
         return keyRef;
     }
 
     /**
-     * Recycle this ref, as one of the calling thread's spares unless it already keeps {@link #SPARES}.
+     * Recycle this ref, unless it has served {@link #USES} uses.
      */
     @Override
     public void close() {
         reset(null, null);
-        var spares = SPARES_OF_THREAD.get();
-        if (spares == null) {
-            spares = new Spares();
-            SPARES_OF_THREAD.set(spares);
+        if (++uses < USES) {
+            next = HEADS.get();
+            HEADS.set(this);
         }
-        spares.give(this);
-    }
-
-    /**
-     * One thread's spare references, a stack of at most {@link #SPARES}, which only that thread uses.
-     */
-    private static final class Spares {
-        /**
-         * Take the spare given back last, or null when there is none.
-         */
-        TransientHasherReference<?> take() {
-            if (count == 0) {
-                return null;
-            }
-            var spare = refs[--count];
-            refs[count] = null;
-            return spare;
-        }
-
-        /**
-         * Keep {@code ref} as a spare, unless there are {@link #SPARES} already.
-         */
-        void give(TransientHasherReference<?> ref) {
-            if (count < refs.length) {
-                refs[count++] = ref;
-            }
-        }
-
-        private final TransientHasherReference<?>[] refs = new TransientHasherReference<?>[SPARES];
-        private int count;
     }
 }
