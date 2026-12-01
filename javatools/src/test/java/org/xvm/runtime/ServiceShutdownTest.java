@@ -56,7 +56,7 @@ public class ServiceShutdownTest {
 
     @AfterAll
     static void stopRuntime() {
-        container.f_runtime.shutdownXVM();
+        connector.shutdown();
     }
 
     @Test
@@ -79,7 +79,7 @@ public class ServiceShutdownTest {
     @Test
     public void aShutdownRequestedOfAServiceThatShutItselfDownIsThatShutdown() throws Exception {
         ServiceContext service = container.createServiceContext("ShutItself");
-        try (var ignored = ConstantPool.withPool(container.getConstantPool())) {
+        try (var _ = ConstantPool.withPool(container.getConstantPool())) {
             xService.INSTANCE.createServiceHandle(service, xService.INSTANCE.getCanonicalClass(),
                     xService.INSTANCE.getCanonicalType());
         }

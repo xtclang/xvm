@@ -10,6 +10,9 @@ and the `implicit.x` resource file from the "ecstasy" project.
 The compiler also supports the compiler-backed language server. Start with
 [Compiler support for the language server](LSP-COMPILER.md) for a complete walkthrough of the
 compiler changes, their rationale, the LSP consumers and the regression tests.
+`EmbeddingSupport.runMethod` and `InterpreterControl` run a built module's entry method in a reusable
+runtime, so the editors can run a program without Gradle; the language server's
+[embedded build and run](../lang/lsp-server/README.md#embedded-build-and-run) describes how.
 
 (Note: The test portion of this project may have dependencies
 on test frameworks.) 
@@ -51,6 +54,11 @@ LLVM-based adaptive compiler).
 
 * Command line is `org.xvm.tool.Runner`
 * Implementation in `org.xvm.runtime` package
+* Debugging by a host such as an IDE: `org.xvm.runtime.SessionDebugger`, a debugger driven by
+  calls, and `org.xvm.runtime.debug`, its protocol (`DebugProtocol`, `DebugCommands`) and the
+  agent (`DebugAgent`), which javatools registers as its `org.xvm.api.DebuggerProvider`, so
+  `xec`, `xtc run` and `xtc test` take `--debug` without `agent=`
+  (see [the CLI reference](../doc/xtc-cli.md#debugging-from-an-editor))
 
 **Warning:** This runtime is not speedy, by any stretch; this
 is expected, because it is only intended as a proof-of-concept.

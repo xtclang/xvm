@@ -63,6 +63,8 @@ public class xRTFunction
         TO_ARRAY     = getStructure().findMethod("toArray", 1);
         NATIVE_NO_OP = new NativeFunctionHandle((_, _, _) -> Op.R_NEXT);
 
+        FullyBoundHandle.NO_OP = FullyBoundHandle.makeNoOp(f_container);
+
         FUNCTION_ARRAY_TYPE  = pool.ensureArrayType(pool.typeFunction());
         EMPTY_FUNCTION_ARRAY = pool.ensureArrayConstant(FUNCTION_ARRAY_TYPE, Constant.NO_CONSTS);
 
@@ -972,7 +974,7 @@ public class xRTFunction
         }
 
         public FullyBoundHandle chain(FullyBoundHandle handle) {
-            if (handle != NO_OP) {
+            if (!(handle instanceof NoOpHandle)) {
                 assert m_next == null;
                 m_next = handle;
             }
@@ -1007,8 +1009,30 @@ public class xRTFunction
             return frameThis;
         }
 
-        public static FullyBoundHandle NO_OP =
-                new FullyBoundHandle(INSTANCE.f_container, null, Utils.OBJECTS_NONE) {
+        /**
+         * The handle that does nothing when it is chained or called, which {@link #initNative}
+         * makes for each runtime, from its native container. A chain tells a no-op by its class,
+         * not by this field: a construction that took its no-op before another runtime made its
+         * own still holds the earlier one.
+         */
+        public static FullyBoundHandle NO_OP;
+
+        /**
+         * @return a handle that does nothing when it is chained or called
+         */
+        static FullyBoundHandle makeNoOp(Container container) {
+            return new NoOpHandle(container);
+        }
+
+        /**
+         * A handle that does nothing when it is chained or called.
+         */
+        private static final class NoOpHandle
+                extends FullyBoundHandle {
+            NoOpHandle(Container container) {
+                super(container, null, Utils.OBJECTS_NONE);
+            }
+
             @Override
             public int callChain(Frame frame, ObjectHandle hTarget, Frame.Continuation continuation) {
                 return continuation.proceed(frame);
@@ -1023,7 +1047,7 @@ public class xRTFunction
             public String toString() {
                 return "NO_OP";
             }
-        };
+        }
     }
 
     /**
@@ -1537,10 +1561,10 @@ public class xRTFunction
      * @return the TypeConstant for a {@code ListMap<Parameter, Object>}
      */
     public static TypeConstant ensureListMapType() {
-        TypeConstant type = LISTMAP_TYPE;
+        TypeConstant type = INSTANCE.m_typeListMap;
         if (type == null) {
             ConstantPool pool = INSTANCE.pool();
-            LISTMAP_TYPE = type = pool.ensureParameterizedTypeConstant(
+            INSTANCE.m_typeListMap = type = pool.ensureParameterizedTypeConstant(
                     pool.ensureEcstasyTypeConstant("maps.ListMap"),
                     pool.typeParameter(), pool.typeObject());
         }
@@ -1573,7 +1597,8 @@ public class xRTFunction
 
     private static TypeConstant  FUNCTION_ARRAY_TYPE;
     private static ArrayConstant EMPTY_FUNCTION_ARRAY;
-    private static TypeConstant  LISTMAP_TYPE;
+
+    private TypeConstant m_typeListMap;
 
     /**
      * RTFunction:
