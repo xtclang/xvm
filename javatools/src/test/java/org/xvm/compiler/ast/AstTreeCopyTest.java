@@ -8,7 +8,6 @@ import org.junit.jupiter.api.Test;
 import org.xvm.compiler.Compiler.Stage;
 import org.xvm.compiler.Parser;
 import org.xvm.compiler.Source;
-import org.xvm.compiler.Token;
 import org.xvm.compiler.Token.Id;
 import org.xvm.compiler.ast.partial.IncompleteDeclarationStatement;
 import org.xvm.compiler.ast.partial.IncompleteExpression;
@@ -20,6 +19,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import static org.xvm.compiler.ast.AstFixtures.name;
+import static org.xvm.compiler.ast.AstFixtures.token;
 
 /** Tree copying preserves syntax ownership through both new and compatibility entry points. */
 class AstTreeCopyTest {
@@ -118,17 +120,5 @@ class AstTreeCopyTest {
     private static Parameter parameter(String name) {
         var type = new NamedTypeExpression(null, List.of(token("String")), null, null, null, 6);
         return new Parameter(type, token(name));
-    }
-
-    private static NameExpression name(String name) {
-        return new NameExpression(token(name));
-    }
-
-    private static Token token(String name) {
-        return new Token(0, name.length(), Id.IDENTIFIER, name);
-    }
-
-    private static Token token(Id id) {
-        return new Token(0, 1, id);
     }
 }

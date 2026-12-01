@@ -34,11 +34,11 @@ class DeclarationProvenanceTest {
         var errors = new ErrorList();
         assertEquals(NameResolver.Result.DEFERRED, resolver.resolve(errors));
         assertTrue(resolver.getResolvedNames().isEmpty());
-        assertTrue(type.getNameBindings().stream().allMatch(binding -> binding.target() == null));
+        assertTrue(unbound(type));
 
         owner.ready = true;
         // Observing bindings must not advance a resolver even when its dependency is now ready.
-        assertTrue(type.getNameBindings().stream().allMatch(binding -> binding.target() == null));
+        assertTrue(unbound(type));
         assertEquals(NameResolver.Result.RESOLVED, resolver.resolve(errors));
         var resolved = resolver.getResolvedNames();
         assertEquals(List.of("Outer", "Inner"), type.getNameBindings().stream()
@@ -49,7 +49,7 @@ class DeclarationProvenanceTest {
         assertEquals(resolved, resolver.getResolvedNames());
         assertThrows(UnsupportedOperationException.class, resolved::clear);
         assertThrows(UnsupportedOperationException.class, () -> type.getNameBindings().clear());
-        assertTrue(errors.getErrors().isEmpty());
+        assertEquals(List.of(), errors.getErrors());
     }
 
     @Test
@@ -66,7 +66,7 @@ class DeclarationProvenanceTest {
         assertEquals(resolved, type.getNameBindings().subList(0, 2).stream()
                 .map(NamedTypeExpression.NameBinding::target).toList());
         assertNull(type.getNameBindings().getLast().target());
-        assertTrue(before.stream().allMatch(binding -> binding.target() == null));
+        assertTrue(unbound(before));
         assertEquals(1, errors.getErrors().size());
         assertEquals(NameResolver.Result.ERROR, resolver.resolve(errors));
         assertEquals(resolved, resolver.getResolvedNames());
@@ -89,10 +89,10 @@ class DeclarationProvenanceTest {
         assertEquals(NameResolver.Result.RESOLVED, copiedResolver.resolve(errors));
         assertEquals(2, copiedResolver.getResolvedNames().size());
         assertTrue(resolver.getResolvedNames().isEmpty());
-        assertTrue(original.getNameBindings().stream().allMatch(binding -> binding.target() == null));
+        assertTrue(unbound(original));
         assertEquals(NameResolver.Result.RESOLVED, resolver.resolve(errors));
         assertEquals(resolver.getResolvedNames(), copiedResolver.getResolvedNames());
-        assertTrue(errors.getErrors().isEmpty());
+        assertEquals(List.of(), errors.getErrors());
     }
 
     @Test
@@ -111,6 +111,17 @@ class DeclarationProvenanceTest {
             assertSame(replacement, copy.getResolvedTarget());
             assertSame(original, parameter.getResolvedTarget());
         }
+    }
+
+    /**
+     * @return whether none of the type's names is bound to its target yet
+     */
+    private static boolean unbound(NamedTypeExpression type) {
+        return unbound(type.getNameBindings());
+    }
+
+    private static boolean unbound(List<NamedTypeExpression.NameBinding> bindings) {
+        return bindings.stream().allMatch(binding -> binding.target() == null);
     }
 
     /** Controls when a nested class scope becomes resolvable so retries can be checked for source provenance. */

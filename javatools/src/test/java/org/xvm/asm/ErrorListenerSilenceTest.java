@@ -30,14 +30,15 @@ public class ErrorListenerSilenceTest {
     private static final String SOURCE = "module TestSimple { void run() {} }";
     private static final String CODE   = "PARSER-03";
 
+    private final Source source = new Source(SOURCE);
+
     /**
-     * The reasons are separate names for the same behaviour. They have to stay indistinguishable
+     * The reasons are separate names for the same behavior. They have to stay indistinguishable
      * at runtime: the moment anything can branch on which one it holds, the listener has become
      * the mode flag it exists to avoid.
      */
     @Test
-    public void testTheSilencesAreIndistinguishableInBehaviour() {
-        Source source = new Source(SOURCE);
+    public void testTheSilencesAreIndistinguishableInBehavior() {
 
         assertNotSame(silent(PROBE), silent(DISCARD), "they are separate constants");
 
@@ -57,7 +58,6 @@ public class ErrorListenerSilenceTest {
      */
     @Test
     public void testSuppressCascadeIsSilentAndDoesNotDisturbTheCaller() {
-        Source    source = new Source(SOURCE);
         ErrorList errs   = new ErrorList(10);
 
         ErrorListener suppressed = errs.silence(CASCADE);
@@ -133,7 +133,7 @@ public class ErrorListenerSilenceTest {
         ErrorList parent = new ErrorList(ErrorList.FIRST_ERROR);
         var quiet = new ErrorListener.SilentErrorListener(parent, CASCADE);
         quiet.error(CODE, ErrorListener.NOWHERE, "discarded", "report");
-        assertTrue(parent.getErrors().isEmpty());
+        assertEquals(List.of(), parent.getErrors());
         assertFalse(quiet.isAbortDesired());
 
         parent.error(CODE, ErrorListener.NOWHERE, "retained", "report");

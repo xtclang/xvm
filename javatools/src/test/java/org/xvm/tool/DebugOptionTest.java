@@ -4,9 +4,6 @@ import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
 
-import java.net.URISyntaxException;
-import java.net.URL;
-
 import java.nio.charset.StandardCharsets;
 
 import java.nio.file.Files;
@@ -29,6 +26,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import org.xvm.api.DebuggerProvider;
+import org.xvm.api.XdkModules;
 
 import org.xvm.asm.ModuleRepository;
 import org.xvm.asm.ModuleStructure;
@@ -207,13 +205,13 @@ public class DebugOptionTest {
             source = dir.resolve("Debugged.x");
             Files.writeString(source, DEBUGGED);
             var builder = RunnerOptions.builder()
-                    .addModulePath(xdk())
+                    .addModulePath(XdkModules.directory())
                     .setOutputLocation(dir.toFile())
                     .setDebug(options)
                     .enableJit(jit)
                     .setTarget(source.toFile());
             return Launcher.launch(builder.build(), messages, silent(DISCARD));
-        } catch (IOException | URISyntaxException e) {
+        } catch (IOException e) {
             throw new IllegalStateException(e);
         }
     }
@@ -234,12 +232,6 @@ public class DebugOptionTest {
 
     private static List<String> events() {
         return new ArrayList<>(EVENTS);
-    }
-
-    private static File xdk() throws URISyntaxException {
-        URL modules = DebugOptionTest.class.getResource("/xdk-modules");
-        assertNotNull(modules, "the build puts the compiled XDK modules in the test resources");
-        return new File(modules.toURI());
     }
 
     /**

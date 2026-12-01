@@ -7,9 +7,6 @@ import java.io.PrintStream;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 
-import java.net.URISyntaxException;
-import java.net.URL;
-
 import java.nio.charset.StandardCharsets;
 
 import java.nio.file.Files;
@@ -19,13 +16,14 @@ import java.time.Duration;
 
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Timer;
 import java.util.TimerTask;
 
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -35,6 +33,8 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicReference;
 
 import java.util.function.Function;
+
+import java.util.regex.Pattern;
 
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -68,8 +68,8 @@ import org.xvm.runtime.SessionDebugger.Method;
 import org.xvm.runtime.SessionDebugger.ModuleInfo;
 import org.xvm.runtime.SessionDebugger.Scope;
 import org.xvm.runtime.SessionDebugger.StackFrameInfo;
-import org.xvm.runtime.SessionDebugger.StepTarget;
 import org.xvm.runtime.SessionDebugger.Step;
+import org.xvm.runtime.SessionDebugger.StepTarget;
 import org.xvm.runtime.SessionDebugger.Stop;
 import org.xvm.runtime.SessionDebugger.ThreadInfo;
 import org.xvm.runtime.SessionDebugger.Variable;
@@ -83,12 +83,15 @@ import org.xvm.runtime.template._native.temporal.xLocalClock;
 import org.xvm.testing.Await;
 import org.xvm.testing.Watchdog;
 
+import static java.util.Map.entry;
+
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -548,6 +551,37 @@ public class SessionDebuggerTest {
             """;
 
     /**
+     * A module whose run() starts a Worker service counting to 3,000,000, one line at a time, on
+     * line 7, and asks it for its count on line 18, the line that starts it: a stop holds a fiber
+     * only where a line starts, so once the worker counts, run() goes on to ask, also while the
+     * program is stopped, and then waits for the answer.
+     */
+    private static final String WAITS = """
+            module Waits {
+                service Worker {
+                    Int done;
+
+                    void work() {
+                        for (Int i : 0 ..< 3_000_000) {
+                            ++done;
+                        }
+                    }
+
+                    Int finished() = done;
+                }
+
+                Int run() {
+                    Worker worker = new Worker();
+                    @Inject Console console;
+                    console.print("working");
+                    worker.work^(); Int done = worker.finished();
+                    console.print($"done {done}");
+                    return done;
+                }
+            }
+            """;
+
+    /**
      * A module whose run() starts a Worker service, which adds to its count on line 7 for as long
      * as its going is True, prints "working" on line 17, then asks the worker for its count, prints
      * it and returns it. The loop is on one line, so the worker reaches that line only where it
@@ -904,8 +938,8 @@ public class SessionDebuggerTest {
             """;
 
     @BeforeAll
-    static void configure() throws URISyntaxException {
-        support       = new EmbeddingSupport().configure(xdk(), null);
+    static void configure() {
+        support       = new EmbeddingSupport().configure(XdkModules.repository(), null);
         closeWatchdog = Thread.ofPlatform().daemon().name("close watchdog").start(SessionDebuggerTest::watchCloses);
     }
 
@@ -990,7 +1024,7 @@ public class SessionDebuggerTest {
         Control      control = run("Targets", output, session);
         try (control) {
             Stop stop  = stops.next();
-            int  frame = session.stackTrace(stop.threadId()).getFirst().id();
+            int  frame = top(session, stop.threadId());
 
             // the calls in the order the line makes them, the same when asked again
             List<StepTarget> targets = session.stepInTargets(frame);
@@ -1007,7 +1041,7 @@ public class SessionDebuggerTest {
             // out to line 5, whose twice() the program does not call: the step ends at line 6
             Stop out = step(session, stops, into, Step.OUT);
             assertEquals("Targets.run:5", where(session, out));
-            List<StepTarget> line5 = session.stepInTargets(session.stackTrace(out.threadId()).getFirst().id());
+            List<StepTarget> line5 = session.stepInTargets(top(session, out.threadId()));
             assertEquals(List.of("twice(Int)"), line5.stream().map(StepTarget::label).toList());
             assertTrue(session.stepInto(out.threadId(), line5.getFirst().id()));
             assertEquals("Targets.run:6", where(session, stops.next()));
@@ -1015,9 +1049,7 @@ public class SessionDebuggerTest {
             // a call that is not of the stopped fiber's line is refused
             assertFalse(session.stepInto(out.threadId(), targets.getFirst().id()));
             session.setBreakpoints(source.toString(), List.of());
-            session.resume();
-            Await.run(control::join);
-            assertEquals(6L, control.result());
+            assertEquals(6L, resumeToEnd(session, control));
         }
     }
 
@@ -1033,9 +1065,9 @@ public class SessionDebuggerTest {
         Control      control = run("Watched", output, session);
         try (control) {
             Stop     stop    = stops.next();
-            int      frame   = session.stackTrace(stop.threadId()).getFirst().id();
+            int      frame   = top(session, stop.threadId());
             int      locals  = session.scopes(frame).getFirst().variablesReference();
-            Variable counter = read(session, locals).stream().filter(v -> v.name().equals("counter")).findFirst().get();
+            Variable counter = byName(read(session, locals)).get("counter");
 
             // a field of an object, the same each time; not a local, nor what is not a field
             Watchable count = session.watchable(counter.variablesReference(), "count");
@@ -1061,8 +1093,8 @@ public class SessionDebuggerTest {
             }
             Await.run(control::join);
             assertEquals(5L, control.result());
-            assertTrue(output.toString().contains("count=5"), output.toString());
-            assertEquals(null, stops.poll());
+            assertPrinted(output, "count=5");
+            assertNull(stops.poll());
         }
     }
 
@@ -1099,16 +1131,14 @@ public class SessionDebuggerTest {
             Stop again = stops.next();
             assertEquals("Restarts.inner:16", where(session, again));
             session.setBreakpoints(source.toString(), List.of());
-            assertTrue(session.restartFrame(session.stackTrace(again.threadId()).getFirst().id()));
+            assertTrue(session.restartFrame(top(session, again.threadId())));
             Stop top = stops.next();
             assertEquals("restart", top.reason());
             assertEquals("Restarts.inner:16", where(session, top));
 
-            session.resume();
-            Await.run(control::join);
-            assertEquals(42L, control.result());
-            assertEquals(2, output.toString().split("outer 20", -1).length - 1, output.toString());
-            assertEquals(null, stops.poll());
+            assertEquals(42L, resumeToEnd(session, control));
+            assertEquals(2, occurrences(output, "outer 20"), output.toString());
+            assertNull(stops.poll());
         }
     }
 
@@ -1137,22 +1167,16 @@ public class SessionDebuggerTest {
             assertEquals(List.of("Restarts.outer", "Restarts.run"),
                     session.stackTrace(restart.threadId()).stream().map(StackFrameInfo::name).toList());
 
-            session.resume();
-            Await.run(control::join);
-            assertEquals(42L, control.result());
-            assertEquals(2, output.toString().split("outer 20", -1).length - 1, output.toString());
-            assertEquals(null, stops.poll());
+            assertEquals(42L, resumeToEnd(session, control));
+            assertEquals(2, occurrences(output, "outer 20"), output.toString());
+            assertNull(stops.poll());
         }
     }
 
     @Test
     public void aStopListsTheFibersThatDoNotWaitAtALineWithWhatTheyDoAndTheStacksOfThoseThatStandStill()
             throws Exception {
-        // run() starts the worker on line 19, where it asks for the count: a stop holds a fiber only
-        // where a line starts, so once the worker counts, run() goes on to ask, also while the
-        // program is stopped, and then waits for the answer
-        Path  source  = compile("Waits", PROGRAM.replace("Program", "Waits").replace("worker.work^();", "")
-                .replace("Int done = worker.finished();", "worker.work^(); Int done = worker.finished();"));
+        Path  source  = compile("Waits", WAITS);
         Stops stops   = new Stops();
         var   session = debugger(stops);
         session.addModule(input().loadModule("Waits"));
@@ -1162,15 +1186,9 @@ public class SessionDebuggerTest {
         Control      control = run("Waits", output, session);
         try (control) {
             Stop             stop    = stops.next();
-            List<ThreadInfo> threads = Await.call(() -> {
-                while (true) {
-                    List<ThreadInfo> all = session.threads();
-                    if (all.stream().anyMatch(thread -> thread.name().equals("Waits (waiting)"))) {
-                        return all;
-                    }
-                    Thread.sleep(10);
-                }
-            });
+            List<ThreadInfo> threads = awaitValue("run()'s fiber to wait for the count",
+                    () -> Optional.of(session.threads())
+                            .filter(all -> all.stream().anyMatch(thread -> thread.name().equals("Waits (waiting)"))));
             List<String> names = threads.stream().map(ThreadInfo::name).toList();
             // the stopped fiber, run()'s that waits, and the worker's fiber for that call, once it
             // has taken it
@@ -1180,14 +1198,12 @@ public class SessionDebuggerTest {
 
             // the waiting fiber's own stack, the same when asked again, whose frames have no variables
             List<StackFrameInfo> waiting = session.stackTrace(threads.get(1).id());
-            assertEquals(List.of("Waits.run:19"), waiting.stream().map(frame -> frame.name() + ':' + frame.line()).toList());
+            assertEquals(List.of("Waits.run:18"), lines(waiting));
             assertEquals(waiting, session.stackTrace(threads.get(1).id()));
             assertTrue(session.scopes(waiting.getFirst().id()).isEmpty());
 
             session.setBreakpoints(source.toString(), List.of());
-            session.resume();
-            Await.run(control::join);
-            assertEquals(3_000_000L, control.result());
+            assertEquals(3_000_000L, resumeToEnd(session, control));
             assertTrue(session.threads().isEmpty());
         }
     }
@@ -1220,9 +1236,7 @@ public class SessionDebuggerTest {
             assertEquals(count, evaluate(session, top(session, other), "n").value());
 
             session.setBreakpoints(source.toString(), List.of());
-            session.resume();
-            Await.run(control::join);
-            assertEquals(5_000_000L, control.result());
+            assertEquals(5_000_000L, resumeToEnd(session, control));
         }
     }
 
@@ -1250,9 +1264,7 @@ public class SessionDebuggerTest {
             assertTrue(where(session, stepped).startsWith("Counter.count:"), where(session, stepped));
             assertEquals(count, evaluate(session, top(session, other), "n").value());
 
-            session.resume();
-            Await.run(control::join);
-            assertEquals(5_000_000L, control.result());
+            assertEquals(5_000_000L, resumeToEnd(session, control));
         }
     }
 
@@ -1284,9 +1296,7 @@ public class SessionDebuggerTest {
             assertEquals("pause", paused.reason());
             assertEquals(count, evaluate(session, top(session, other), "n").value());
 
-            session.resume();
-            Await.run(control::join);
-            assertEquals(5_000_000L, control.result());
+            assertEquals(5_000_000L, resumeToEnd(session, control));
         }
     }
 
@@ -1315,9 +1325,7 @@ public class SessionDebuggerTest {
             assertEquals("Counter ended, while the program's other fibers waited.", ended.description());
             assertEquals(count, evaluate(session, top(session, other), "n").value());
 
-            session.resume();
-            Await.run(control::join);
-            assertEquals(5_000_000L, control.result());
+            assertEquals(5_000_000L, resumeToEnd(session, control));
         }
     }
 
@@ -1335,8 +1343,7 @@ public class SessionDebuggerTest {
         Control control = run("Modules", new StringWriter(), session);
         try (control) {
             stops.next();
-            var modules = new HashMap<String, ModuleInfo>();
-            session.modules().forEach(module -> modules.put(module.name(), module));
+            var modules = session.modules().stream().collect(Collectors.toMap(ModuleInfo::name, Function.identity()));
 
             ModuleInfo program = modules.get("Modules");
             assertTrue(program.own());
@@ -1350,8 +1357,7 @@ public class SessionDebuggerTest {
             assertEquals(session.modules(), session.modules());
 
             session.setBreakpoints(source.toString(), List.of());
-            session.resume();
-            Await.run(control::join);
+            resumeToEnd(session, control);
         }
     }
 
@@ -1385,8 +1391,7 @@ public class SessionDebuggerTest {
             assertEquals(libraries + forEach.source(), forEach.path());
 
             session.setBreakpoints(source.toString(), List.of());
-            session.resume();
-            Await.run(control::join);
+            resumeToEnd(session, control);
         }
     }
 
@@ -1419,8 +1424,7 @@ public class SessionDebuggerTest {
             assertEquals(moved.getParent().toRealPath(), Path.of(library.sourceDir()).toRealPath());
 
             session.setBreakpoints(moved.toString(), List.of());
-            session.resume();
-            Await.run(control::join);
+            resumeToEnd(session, control);
         }
     }
 
@@ -1441,21 +1445,16 @@ public class SessionDebuggerTest {
             assertEquals("breakpoint", stop.reason());
             assertEquals(List.of(7), stop.breakpointIds());
             assertTrue(session.isStopped());
-            assertTrue(output.toString().contains("before"), output.toString());
-            assertFalse(output.toString().contains("after"), output.toString());
+            assertPrinted(output, "before");
+            assertNotPrinted(output, "after");
 
             List<StackFrameInfo> frames = session.stackTrace(stop.threadId());
-            assertEquals("Twice.twice", frames.get(0).name());
-            assertEquals(11, frames.get(0).line());
-            assertEquals(source.toRealPath(), Path.of(frames.get(0).path()).toRealPath());
-            assertEquals("Twice.run", frames.get(1).name());
-            assertEquals(5, frames.get(1).line());
+            assertEquals(List.of("Twice.twice:11", "Twice.run:5"), lines(frames));
+            assertEquals(source.toRealPath(), Path.of(frames.getFirst().path()).toRealPath());
             assertEquals(stop.threadId(), session.threads().getFirst().id());
 
-            session.resume();
-            Await.run(control::join);
-            assertEquals(42L, control.result());
-            assertTrue(output.toString().contains("after 42"), output.toString());
+            assertEquals(42L, resumeToEnd(session, control));
+            assertPrinted(output, "after 42");
             assertTrue(session.threads().isEmpty());
         }
     }
@@ -1478,9 +1477,7 @@ public class SessionDebuggerTest {
             assertEquals("breakpoint", stop.reason());
             assertEquals("Twice.choose", session.stackTrace(stop.threadId()).getFirst().name());
 
-            session.resume();
-            Await.run(control::join);
-            assertEquals(42L, control.result());
+            assertEquals(42L, resumeToEnd(session, control));
         }
     }
 
@@ -1528,13 +1525,11 @@ public class SessionDebuggerTest {
             assertEquals("function breakpoint", stop.reason());
             assertEquals(List.of(1), stop.breakpointIds());
             assertEquals("Entered.twice:15", where(session, stop));
-            assertEquals("3", evaluate(session, session.stackTrace(stop.threadId()).getFirst().id(), "n").value());
+            assertEquals("3", evaluate(session, top(session, stop.threadId()), "n").value());
 
             session.setMethodBreakpoints(List.of());
-            session.resume();
-            Await.run(control::join);
-            assertEquals(6L, control.result());
-            assertEquals(null, stops.poll());
+            assertEquals(6L, resumeToEnd(session, control));
+            assertNull(stops.poll());
         }
     }
 
@@ -1587,13 +1582,12 @@ public class SessionDebuggerTest {
             assertEquals(List.of("[0]=1", "[1]=2", "[2]=3"), elements.stream().map(e -> e.name() + '=' + e.value()).toList());
 
             // the caller's frame has its own locals; another service's state is not expanded
-            Map<String, Variable> run = byName(read(session, session.scopes(frames.get(1).id()).getFirst().variablesReference()));
+            Map<String, Variable> run = locals(session, frames.get(1).id());
             assertEquals("Vars.run", frames.get(1).name());
             assertEquals(0, run.get("counter").variablesReference());
             assertNotEquals(0, run.get("point").variablesReference());
 
-            session.resume();
-            Await.run(control::join);
+            resumeToEnd(session, control);
             // references last until the program resumes
             assertTrue(read(session, point.variablesReference()).isEmpty());
             assertTrue(session.scopes(frames.get(0).id()).isEmpty());
@@ -1636,8 +1630,7 @@ public class SessionDebuggerTest {
             assertFails("counter.count: another service's state is read only while it is stopped.", session, run,
                     "counter.count");
 
-            session.resume();
-            Await.run(control::join);
+            resumeToEnd(session, control);
             assertFails("The frame is not one of the stopped program's, so nothing can be evaluated in it.", session,
                     report, "sum");
         }
@@ -1655,7 +1648,7 @@ public class SessionDebuggerTest {
         Control      control = run("Exprs", output, session);
         try (control) {
             Stop stop  = stops.next();
-            int  frame = session.stackTrace(stop.threadId()).getFirst().id();
+            int  frame = top(session, stop.threadId());
 
             // what the program computed, and the same operations evaluated
             assertEquals(evaluate(session, frame, "wrapped").value(), evaluate(session, frame, "small + 10").value());
@@ -1663,34 +1656,32 @@ public class SessionDebuggerTest {
             assertEquals(evaluate(session, frame, "product").value(), evaluate(session, frame, "f * 3").value());
             assertEquals(evaluate(session, frame, "sum").value(), evaluate(session, frame, "d + d + d").value());
 
-            // Ecstasy's precedence, and each operator
-            var values = new LinkedHashMap<String, String>();
-            values.put("i + 1", "8");
-            values.put("i * 2 - 3 % 2", "13");
-            values.put("(i + 1) * 2", "16");
-            values.put("-i", "-7");
-            values.put("~i", "-8");
-            values.put("i << 2", "28");
-            values.put("i & 3 | 8", "11");
-            values.put("i ^ 1", "6");
-            values.put("1 + 2", "3");
-            values.put("octet > 200", "True");
-            values.put("c == 'x' && c < 'y'", "True");
-            values.put("s == \"ab\" && s < \"b\"", "True");
-            values.put("flag && i > 5", "True");
-            values.put("!flag || i < 0", "False");
-            values.put("flag & False", "False");
-            values.put("color == color && color != Null", "True");
-            values.put("none == Null", "True");
-            values.put("none ?: s", "\"ab\"");
-            values.put("i > 5 ? i : 0", "7");
-            values.put("1 < i < 10", "True");
-            values.put("ints[i - 6]", "2");
-            values.put("ints[1] + ints[2]", "5");
-            values.put("point.x * point.y", "12");
-            for (Map.Entry<String, String> entry : values.entrySet()) {
-                assertEquals(entry.getValue(), evaluate(session, frame, entry.getKey()).value(), entry.getKey());
-            }
+            // Ecstasy's precedence, and each operator, every one reported
+            assertAll(Stream.of(
+                    entry("i + 1", "8"),
+                    entry("i * 2 - 3 % 2", "13"),
+                    entry("(i + 1) * 2", "16"),
+                    entry("-i", "-7"),
+                    entry("~i", "-8"),
+                    entry("i << 2", "28"),
+                    entry("i & 3 | 8", "11"),
+                    entry("i ^ 1", "6"),
+                    entry("1 + 2", "3"),
+                    entry("octet > 200", "True"),
+                    entry("c == 'x' && c < 'y'", "True"),
+                    entry("s == \"ab\" && s < \"b\"", "True"),
+                    entry("flag && i > 5", "True"),
+                    entry("!flag || i < 0", "False"),
+                    entry("flag & False", "False"),
+                    entry("color == color && color != Null", "True"),
+                    entry("none == Null", "True"),
+                    entry("none ?: s", "\"ab\""),
+                    entry("i > 5 ? i : 0", "7"),
+                    entry("1 < i < 10", "True"),
+                    entry("ints[i - 6]", "2"),
+                    entry("ints[1] + ints[2]", "5"),
+                    entry("point.x * point.y", "12"))
+                    .map(c -> () -> assertEquals(c.getValue(), evaluate(session, frame, c.getKey()).value(), c.getKey())));
             assertEquals("IntLiteral", evaluate(session, frame, "1 + 2").type());
 
             // what is not evaluated says why
@@ -1713,10 +1704,8 @@ public class SessionDebuggerTest {
                     "s + i");
             assertFails("s + s would run String.toString(), which the debugger does not run here.", session, frame, "s + s");
 
-            session.resume();
-            Await.run(control::join);
-            assertEquals(7L, control.result());
-            assertTrue(output.toString().contains("(x=3, y=4) <n>"), output.toString());
+            assertEquals(7L, resumeToEnd(session, control));
+            assertPrinted(output, "(x=3, y=4) <n>");
         }
     }
 
@@ -1740,13 +1729,11 @@ public class SessionDebuggerTest {
         Control control = run("Boxes", new StringWriter(), session);
         try (control) {
             Stop stop  = stops.next();
-            int  frame = session.stackTrace(stop.threadId()).getFirst().id();
+            int  frame = top(session, stop.threadId());
             assertEquals("21", evaluate(session, frame, "size").value());
             assertEquals("21", evaluate(session, frame, "this.size").value());
 
-            session.resume();
-            Await.run(control::join);
-            assertEquals(42L, control.result());
+            assertEquals(42L, resumeToEnd(session, control));
         }
     }
 
@@ -1757,7 +1744,7 @@ public class SessionDebuggerTest {
         var  ref     = new AtomicReference<SessionDebugger>();
         var  session = debugger(stop -> {
             SessionDebugger self  = ref.get();
-            int             frame = self.stackTrace(stop.threadId()).getFirst().id();
+            int             frame = top(self, stop.threadId());
             self.variables(self.scopes(frame).getFirst().variablesReference())
                     .whenComplete((vars, e) -> {
                         if (e == null) {
@@ -1776,9 +1763,7 @@ public class SessionDebuggerTest {
             Map<String, Variable> vars = byName(Await.get(read));
             assertEquals("21", vars.get("n").value());
             assertEquals("42", vars.get("result").value());
-            session.resume();
-            Await.run(control::join);
-            assertEquals(42L, control.result());
+            assertEquals(42L, resumeToEnd(session, control));
         }
     }
 
@@ -1814,7 +1799,7 @@ public class SessionDebuggerTest {
             // over the return, to the caller's next line
             stop = step(session, stops, stop, Step.OVER);
             assertEquals("Steps.run:6", where(session, stop));
-            assertFalse(output.toString().contains("3 6"), output.toString());
+            assertNotPrinted(output, "3 6");
 
             // a fiber that does not wait cannot be stepped, and the program stays stopped
             assertFalse(session.step(stop.threadId() + 1000, Step.OVER));
@@ -1822,11 +1807,9 @@ public class SessionDebuggerTest {
 
             stop = step(session, stops, stop, Step.OVER);
             assertEquals("Steps.run:7", where(session, stop));
-            assertTrue(output.toString().contains("3 6"), output.toString());
+            assertPrinted(output, "3 6");
 
-            session.resume();
-            Await.run(control::join);
-            assertEquals(6L, control.result());
+            assertEquals(6L, resumeToEnd(session, control));
         }
     }
 
@@ -1854,9 +1837,7 @@ public class SessionDebuggerTest {
             assertEquals("StepsOut.add:11", where(session, stop));
 
             // the step ended there: resuming runs the program to its end
-            session.resume();
-            Await.run(control::join);
-            assertEquals(6L, control.result());
+            assertEquals(6L, resumeToEnd(session, control));
         }
     }
 
@@ -1874,7 +1855,7 @@ public class SessionDebuggerTest {
         try (control) {
             // the exception that run() catches does not stop the program
             Stop stop = stops.next();
-            assertTrue(output.toString().contains("caught"), output.toString());
+            assertPrinted(output, "caught");
             assertEquals("exception", stop.reason());
             assertEquals("Throws.check:16", where(session, stop));
             assertTrue(stop.description().startsWith("IllegalArgument"), stop.description());
@@ -1887,10 +1868,9 @@ public class SessionDebuggerTest {
             assertEquals("1", byName(vars).get("n").value());
 
             // it stops the program once, not again as it leaves run()
-            session.resume();
-            Await.run(control::join);
-            assertEquals(null, control.result());
-            assertEquals(null, stops.poll());
+            resumeToEnd(session, control);
+            assertNull(control.result());
+            assertNull(stops.poll());
         }
     }
 
@@ -1908,16 +1888,15 @@ public class SessionDebuggerTest {
             Stop stop = stops.next();
             assertEquals("ThrowsAll.check:14", where(session, stop));
             assertTrue(stop.description().endsWith(": caught one"), stop.description());
-            assertFalse(output.toString().contains("caught"), output.toString());
+            assertNotPrinted(output, "caught");
 
             session.resume();
             stop = stops.next();
             assertEquals("ThrowsAll.check:16", where(session, stop));
-            assertTrue(output.toString().contains("caught"), output.toString());
+            assertPrinted(output, "caught");
 
-            session.resume();
-            Await.run(control::join);
-            assertEquals(null, stops.poll());
+            resumeToEnd(session, control);
+            assertNull(stops.poll());
         }
     }
 
@@ -1938,12 +1917,12 @@ public class SessionDebuggerTest {
             for (String i : List.of("0", "2", "4")) {
                 Stop stop = stops.next();
                 assertEquals(List.of(1), stop.breakpointIds());
-                assertEquals(i, evaluate(session, session.stackTrace(stop.threadId()).getFirst().id(), "i").value());
+                assertEquals(i, evaluate(session, top(session, stop.threadId()), "i").value());
                 session.resume();
             }
             Await.run(control::join);
             assertEquals(10L, control.result());
-            assertEquals(null, stops.poll());
+            assertNull(stops.poll());
         }
 
         // the hit count counts the hits whose condition holds: the second even i is 2
@@ -1954,10 +1933,10 @@ public class SessionDebuggerTest {
         again.setBreakpoints(sourceDir.resolve("Counts.x").toString(), List.of(new Line(2, 7, "even", "2", null)));
         try (Control second = run("Counts", new StringWriter(), again)) {
             Stop stop = counted.next();
-            assertEquals("2", evaluate(again, again.stackTrace(stop.threadId()).getFirst().id(), "i").value());
+            assertEquals("2", evaluate(again, top(again, stop.threadId()), "i").value());
             again.resume();
             Await.run(second::join);
-            assertEquals(null, counted.poll());
+            assertNull(counted.poll());
         }
     }
 
@@ -1975,7 +1954,7 @@ public class SessionDebuggerTest {
             session.reset();
             Await.run(control::join);
             assertEquals(10L, control.result());
-            assertEquals(null, stops.poll());
+            assertNull(stops.poll());
             assertFalse(session.isStopped());
         }
     }
@@ -1992,12 +1971,12 @@ public class SessionDebuggerTest {
         try (Control control = run("Operators", new StringWriter(), session)) {
             for (String i : List.of("2", "4")) {
                 Stop stop = stops.next();
-                assertEquals(i, evaluate(session, session.stackTrace(stop.threadId()).getFirst().id(), "i").value());
+                assertEquals(i, evaluate(session, top(session, stop.threadId()), "i").value());
                 session.resume();
             }
             Await.run(control::join);
             assertEquals(10L, control.result());
-            assertEquals(null, stops.poll());
+            assertNull(stops.poll());
             assertEquals(List.of("i=0, twice=0, odd=False", "i=1, twice=2, odd=True", "i=2, twice=4, odd=False",
                                  "i=3, twice=6, odd=True", "i=4, twice=8, odd=False"), stops.logged);
         }
@@ -2017,13 +1996,13 @@ public class SessionDebuggerTest {
         try (control) {
             Await.run(control::join);
             assertEquals(10L, control.result());
-            assertEquals(null, stops.poll());
+            assertNull(stops.poll());
 
             // a path that names nothing says why, and a brace without its pair is text
             String nope = "<There is no variable \"nope\" in this frame.>";
             assertEquals(List.of("i=0, sum=0 " + nope, "i=1, sum=0 " + nope, "i=2, sum=1 " + nope,
                                  "i=3, sum=3 " + nope, "i=4, sum=6 " + nope, "sum {sum"), stops.logged);
-            assertTrue(output.toString().contains("sum 10"), output.toString());
+            assertPrinted(output, "sum 10");
         }
     }
 
@@ -2097,9 +2076,7 @@ public class SessionDebuggerTest {
             assertFails("Suit.Spades: Cards:Box has no field \"Spades\".", session, picked, "suit == Suit.Spades");
 
             session.setBreakpoints(source.toString(), List.of());
-            session.resume();
-            Await.run(control::join);
-            assertEquals(20L, control.result());
+            assertEquals(20L, resumeToEnd(session, control));
             assertNull(stops.poll());
         }
     }
@@ -2143,7 +2120,7 @@ public class SessionDebuggerTest {
             assertEquals(List.of("ThrowsInfo.check", "ThrowsInfo.run"),
                     session.stackTrace(stop.threadId()).stream().map(StackFrameInfo::name).toList());
             assertFalse(caught.uncaught());
-            assertEquals(null, session.exceptionInfo(stop.threadId() + 1));
+            assertNull(session.exceptionInfo(stop.threadId() + 1));
 
             session.resume();
             stop = stops.next();
@@ -2152,9 +2129,8 @@ public class SessionDebuggerTest {
             assertEquals("uncaught one", uncaught.text());
             assertTrue(uncaught.uncaught());
 
-            session.resume();
-            Await.run(control::join);
-            assertEquals(null, session.exceptionInfo(stop.threadId()));
+            resumeToEnd(session, control);
+            assertNull(session.exceptionInfo(stop.threadId()));
         }
     }
 
@@ -2171,10 +2147,9 @@ public class SessionDebuggerTest {
         try (Control control = run("ThrowsTyped", output, session)) {
             Stop stop = stops.next();
             assertEquals("ThrowsTyped.check:16", where(session, stop));
-            assertTrue(output.toString().contains("caught"), output.toString());
-            session.resume();
-            Await.run(control::join);
-            assertEquals(null, stops.poll());
+            assertPrinted(output, "caught");
+            resumeToEnd(session, control);
+            assertNull(stops.poll());
         }
 
         // an uncaught Exception: IllegalArgument extends it
@@ -2188,7 +2163,7 @@ public class SessionDebuggerTest {
             assertEquals("ThrowsBase.check:16", where(again, stop));
             again.resume();
             Await.run(control::join);
-            assertEquals(null, based.poll());
+            assertNull(based.poll());
         }
     }
 
@@ -2202,11 +2177,7 @@ public class SessionDebuggerTest {
         try (control) {
             // once it has printed a tick, every line it reaches is in the loop or in the code the
             // loop calls
-            Await.run(() -> {
-                while (ticks(output) == 0) {
-                    Thread.sleep(10);
-                }
-            });
+            Await.until(() -> ticks(output) > 0, "the first tick");
             session.pause();
             Stop stop = stops.next();
             assertEquals("pause", stop.reason());
@@ -2221,12 +2192,8 @@ public class SessionDebuggerTest {
             session.pause();
             int ticks = ticks(output);
             session.resume();
-            Await.run(() -> {
-                while (ticks(output) <= ticks) {
-                    Thread.sleep(10);
-                }
-            });
-            assertEquals(null, stops.poll());
+            Await.until(() -> ticks(output) > ticks, "a tick after the resume");
+            assertNull(stops.poll());
             assertFalse(session.isStopped());
         }
         assertFalse(control.running());
@@ -2249,11 +2216,9 @@ public class SessionDebuggerTest {
             StackFrameInfo top = session.stackTrace(stop.threadId()).getFirst();
             assertEquals("Entry.run", top.name());
             assertTrue(top.line() <= 4, "stopped before the first print: " + top.line());
-            assertFalse(output.toString().contains("before"), output.toString());
+            assertNotPrinted(output, "before");
 
-            session.resume();
-            Await.run(control::join);
-            assertEquals(42L, control.result());
+            assertEquals(42L, resumeToEnd(session, control));
         }
     }
 
@@ -2276,9 +2241,8 @@ public class SessionDebuggerTest {
             Stop stop = stops.next();
             assertEquals("assert:debug", stop.description());
             assertEquals(4, session.stackTrace(stop.threadId()).getFirst().line());
-            session.resume();
-            Await.run(control::join);
-            assertTrue(output.toString().contains("resumed"), output.toString());
+            resumeToEnd(session, control);
+            assertPrinted(output, "resumed");
         }
     }
 
@@ -2321,8 +2285,8 @@ public class SessionDebuggerTest {
         // the spinner's frame has its variables, which its own thread reads, and its service's
         // state stands still while the program is stopped
         int                   spinner = waitingAtLines(session, 2).get(1);
-        int                   frame   = session.stackTrace(spinner).getFirst().id();
-        Map<String, Variable> spin    = byName(read(session, session.scopes(frame).getFirst().variablesReference()));
+        int                   frame   = top(session, spinner);
+        Map<String, Variable> spin    = locals(session, frame);
         assertTrue(spin.containsKey("count"), spin.keySet().toString());
         String spins = byName(read(session, spin.get("this").variablesReference())).get("spins").value();
         // the spinner's fiber runs code in the stop, on its own service's thread, which therefore has its turn in
@@ -2334,8 +2298,8 @@ public class SessionDebuggerTest {
         Stop stepped = step(session, stops, stop, Step.OVER);
         assertEquals("step", stepped.reason());
         assertEquals("Shares.run:17", where(session, stepped));
-        assertTrue(output.toString().contains("spinning"), output.toString());
-        assertFalse(output.toString().contains("stepped"), output.toString());
+        assertPrinted(output, "spinning");
+        assertNotPrinted(output, "stepped");
 
         session.resume();
         // as above, the run is closed outside a try-with-resources
@@ -2361,13 +2325,12 @@ public class SessionDebuggerTest {
             assertEquals("Counter.add:6", where(session, into));
             assertNotEquals(stop.threadId(), into.threadId());
             List<StackFrameInfo> frames = session.stackTrace(into.threadId());
-            assertEquals("Calls.run", frames.get(1).name());
-            assertEquals(13, frames.get(1).line());
+            assertEquals(List.of("Counter.add:6", "Calls.run:13"), lines(frames));
 
             // the service's frame has its variables and its service's state; the caller's frame,
             // of another fiber, has none
             int                   add    = frames.get(0).id();
-            Map<String, Variable> locals = byName(read(session, session.scopes(add).getFirst().variablesReference()));
+            Map<String, Variable> locals = locals(session, add);
             assertEquals("2", locals.get("n").value());
             assertEquals("0", byName(read(session, locals.get("this").variablesReference())).get("count").value());
             assertEquals("0", evaluate(session, add, "count").value());
@@ -2377,11 +2340,9 @@ public class SessionDebuggerTest {
             Stop out = step(session, stops, into, Step.OUT);
             assertEquals("Calls.run:14", where(session, out));
             assertEquals(stop.threadId(), out.threadId());
-            assertEquals("2", evaluate(session, session.stackTrace(out.threadId()).getFirst().id(), "first").value());
+            assertEquals("2", evaluate(session, top(session, out.threadId()), "first").value());
 
-            session.resume();
-            Await.run(control::join);
-            assertEquals(7L, control.result());
+            assertEquals(7L, resumeToEnd(session, control));
         }
     }
 
@@ -2396,7 +2357,7 @@ public class SessionDebuggerTest {
         Control control = run("Stale", new StringWriter(), session);
         try (control) {
             Stop     first  = stops.next();
-            int      frame  = session.stackTrace(first.threadId()).getFirst().id();
+            int      frame  = top(session, first.threadId());
             int      locals = session.scopes(frame).getFirst().variablesReference();
             Variable point  = byName(read(session, locals)).get("point");
             assertEquals("1", byName(read(session, point.variablesReference())).get("y").value());
@@ -2404,7 +2365,7 @@ public class SessionDebuggerTest {
             // the next stop, at the same line of the same frame, hands out handles of its own
             session.resume();
             Stop     second     = stops.next();
-            int      nextFrame  = session.stackTrace(second.threadId()).getFirst().id();
+            int      nextFrame  = top(session, second.threadId());
             int      nextLocals = session.scopes(nextFrame).getFirst().variablesReference();
             Variable nextPoint  = byName(read(session, nextLocals)).get("point");
             assertEquals(first.threadId(), second.threadId());
@@ -2425,9 +2386,7 @@ public class SessionDebuggerTest {
             assertTrue(read(session, nextLocals).isEmpty());
 
             session.setBreakpoints(source.toString(), List.of());
-            session.resume();
-            Await.run(control::join);
-            assertEquals(6L, control.result());
+            assertEquals(6L, resumeToEnd(session, control));
         }
     }
 
@@ -2442,7 +2401,7 @@ public class SessionDebuggerTest {
         Control control = run("Races", new StringWriter(), session);
         try (control) {
             Stop stop   = stops.next();
-            int  frame  = session.stackTrace(stop.threadId()).getFirst().id();
+            int  frame  = top(session, stop.threadId());
             int  locals = session.scopes(frame).getFirst().variablesReference();
 
             // the stopped fiber makes reads while it holds the debugger's lock, which this thread
@@ -2495,7 +2454,7 @@ public class SessionDebuggerTest {
             // an expression without a value runs as a statement
             Variable printed = runCode(session, show, "console.print(\"from the console\")");
             assertEquals(SessionDebugger.NO_VALUE, printed.value());
-            assertTrue(output.toString().contains("from the console"), output.toString());
+            assertPrinted(output, "from the console");
 
             // in the caller's frame, a call into a service that is idle runs too
             assertEquals("2", runCode(session, caller, "counter.add(2)").value());
@@ -2504,12 +2463,11 @@ public class SessionDebuggerTest {
             // the program is stopped where it was, and goes on as before
             assertTrue(session.isStopped());
             assertEquals("Runs.show:37", where(session, stop));
-            assertFalse(output.toString().contains("box 5"), output.toString());
-            session.resume();
-            Await.run(control::join);
-            assertTrue(output.toString().contains("box 5"), output.toString());
+            assertNotPrinted(output, "box 5");
+            resumeToEnd(session, control);
+            assertPrinted(output, "box 5");
             assertEquals(10L, control.result());
-            assertEquals(null, stops.poll());
+            assertNull(stops.poll());
         }
     }
 
@@ -2527,8 +2485,8 @@ public class SessionDebuggerTest {
         Control      control = run("Values", output, session);
         try (control) {
             Stop stop   = stops.next();
-            int  frame  = session.stackTrace(stop.threadId()).getFirst().id();
-            var  locals = byName(read(session, session.scopes(frame).getFirst().variablesReference()));
+            int  frame  = top(session, stop.threadId());
+            var  locals = locals(session, frame);
 
             // a const's fields come first, then its computed property and its toString(), which are lazy
             List<Variable> point = read(session, locals.get("point").variablesReference());
@@ -2563,9 +2521,9 @@ public class SessionDebuggerTest {
             session.resume();
             assertEquals(List.of(), read(session, sum.variablesReference()));
             Await.run(control::join);
-            assertTrue(output.toString().contains("7 6"), output.toString());
+            assertPrinted(output, "7 6");
             assertEquals(6L, control.result());
-            assertEquals(null, stops.poll());
+            assertNull(stops.poll());
         }
     }
 
@@ -2580,17 +2538,18 @@ public class SessionDebuggerTest {
         Control control = run("Formats", new StringWriter(), session);
         try (control) {
             Stop stop  = stops.next();
-            int  frame = session.stackTrace(stop.threadId()).getFirst().id();
+            int  frame = top(session, stop.threadId());
             int  scope = session.scopes(frame).getFirst().variablesReference();
             var  plain = byName(read(session, scope));
             var  hex   = byName(Await.get(session.variables(scope, true)));
 
             // in decimal by default, and in hexadecimal when asked: a negative value of a type of fixed size in its
             // two's complement
+            var integers = List.of("big", "minus", "small", "octet", "wide", "top");
             assertEquals(List.of("255", "-1", "-1", "200", "-2", "18446744073709551615"),
-                    Stream.of("big", "minus", "small", "octet", "wide", "top").map(name -> plain.get(name).value()).toList());
+                    integers.stream().map(name -> plain.get(name).value()).toList());
             assertEquals(List.of("0xFF", "0xFFFFFFFFFFFFFFFF", "0xFF", "0xC8", "0x" + "F".repeat(31) + "E", "0xFFFFFFFFFFFFFFFF"),
-                    Stream.of("big", "minus", "small", "octet", "wide", "top").map(name -> hex.get(name).value()).toList());
+                    integers.stream().map(name -> hex.get(name).value()).toList());
             assertEquals("Int8", hex.get("small").type());
 
             // an evaluation, a run, a field and a lazy variable's value too
@@ -2613,9 +2572,7 @@ public class SessionDebuggerTest {
             assertFalse(plain.get("pair").value().contains("#"), plain.get("pair").value());
             assertFalse(plain.get("big").value().contains("#"), plain.get("big").value());
 
-            session.resume();
-            Await.run(control::join);
-            assertEquals(0L, control.result());
+            assertEquals(0L, resumeToEnd(session, control));
         }
     }
 
@@ -2630,7 +2587,7 @@ public class SessionDebuggerTest {
         Control control = run("Pages", new StringWriter(), session);
         try (control) {
             Stop     stop    = stops.next();
-            int      frame   = session.stackTrace(stop.threadId()).getFirst().id();
+            int      frame   = top(session, stop.threadId());
             int      scope   = session.scopes(frame).getFirst().variablesReference();
             Variable squares = byName(read(session, scope)).get("squares");
             assertEquals(250, squares.elements());
@@ -2661,9 +2618,7 @@ public class SessionDebuggerTest {
                     page(session, scope, Filter.NAMED, 1, 1).stream().map(Variable::name).toList());
             assertEquals(List.of(), page(session, scope, Filter.NAMED, 100, 0));
 
-            session.resume();
-            Await.run(control::join);
-            assertEquals(62001L, control.result());
+            assertEquals(62001L, resumeToEnd(session, control));
         }
     }
 
@@ -2679,7 +2634,7 @@ public class SessionDebuggerTest {
         Control      control = run("Sets", output, session);
         try (control) {
             Stop stop   = stops.next();
-            int  frame  = session.stackTrace(stop.threadId()).getFirst().id();
+            int  frame  = top(session, stop.threadId());
             int  scope  = session.scopes(frame).getFirst().variablesReference();
             var  locals = byName(read(session, scope));
 
@@ -2708,9 +2663,8 @@ public class SessionDebuggerTest {
             assertTrue(refused.getCause().getMessage().startsWith("[0] cannot be changed: "), refused.getCause().getMessage());
 
             // the program goes on with the new values
-            session.resume();
-            Await.run(control::join);
-            assertTrue(output.toString().contains("41 5 bye 7 [0, 9, 2] 1 [1, 2, 3]"), output.toString());
+            resumeToEnd(session, control);
+            assertPrinted(output, "41 5 bye 7 [0, 9, 2] 1 [1, 2, 3]");
             assertEquals(57L, control.result());
         }
     }
@@ -2728,7 +2682,7 @@ public class SessionDebuggerTest {
         try (control) {
             // in a Box's own method, the members of this are all of its own, the private ones too
             Stop bumps  = stops.next();
-            int  inside = session.stackTrace(bumps.threadId()).getFirst().id();
+            int  inside = top(session, bumps.threadId());
             var  hidden = new Completions(0, 2, List.of(new Completion("hidden", "field")));
             assertEquals(hidden, complete(session, inside, "hi", 2));
             assertEquals(new Completions(5, 2, hidden.items()), complete(session, inside, "this.hi", 7));
@@ -2736,7 +2690,7 @@ public class SessionDebuggerTest {
             session.resume();
 
             Stop stop  = stops.next();
-            int  frame = session.stackTrace(stop.threadId()).getFirst().id();
+            int  frame = top(session, stop.threadId());
             var  box   = new Completion("box", "variable");
             var  boxes = new Completion("boxes", "variable");
 
@@ -2766,9 +2720,8 @@ public class SessionDebuggerTest {
                     session.completions(frame + 1000, "bo", 2));
 
             // nothing of the program ran, and once it resumes, its frames are not stopped ones
-            session.resume();
-            Await.run(control::join);
-            assertTrue(output.toString().contains("3 1 1 hi"), output.toString());
+            resumeToEnd(session, control);
+            assertPrinted(output, "3 1 1 hi");
             assertEquals(3L, control.result());
             assertFails("The frame is not one of the stopped program's, so nothing can be evaluated in it.",
                     session.completions(frame, "bo", 2));
@@ -2787,17 +2740,16 @@ public class SessionDebuggerTest {
         Control control = run("Unstopped", new StringWriter(), session);
         try (control) {
             Stop stop = stops.next();
-            int  show = session.stackTrace(stop.threadId()).getFirst().id();
+            int  show = top(session, stop.threadId());
 
             // neither the breakpoint in bump() nor the exception stops stop the run's code
             assertEquals("1", runCode(session, show, "box.bump(1)").value());
             assertFails("box.fail() threw IllegalState: no.", session.run(show, "box.fail()", Await.LIVELOCK));
-            assertEquals(null, stops.poll());
+            assertNull(stops.poll());
 
             var failure = assertThrows(ExecutionException.class,
                     () -> Await.get(session.run(show, "nope + 1", Await.LIVELOCK)));
-            Throwable cause  = failure.getCause() instanceof CompletionException wrapped ? wrapped.getCause() : failure.getCause();
-            String    reason = cause.getMessage();
+            String reason = cause(failure).getMessage();
             assertTrue(reason.startsWith("nope + 1 does not compile: "), reason);
             assertFails("The frame is not one of the stopped program's, so nothing can be evaluated in it.",
                     session.run(show + 1000, "n", Await.LIVELOCK));
@@ -2805,9 +2757,7 @@ public class SessionDebuggerTest {
             // the run's exception was its own: the program goes on from where it stopped
             session.setBreakpoints(source.toString(), List.of());
             session.setExceptionStops(false, false);
-            session.resume();
-            Await.run(control::join);
-            assertEquals(6L, control.result());
+            assertEquals(6L, resumeToEnd(session, control));
         }
     }
 
@@ -2825,19 +2775,18 @@ public class SessionDebuggerTest {
             // stopped at the IllegalState that run() catches
             Stop stop = stops.next();
             assertEquals("Rethrows.check:14", where(session, stop));
-            int check = session.stackTrace(stop.threadId()).getFirst().id();
+            int check = top(session, stop.threadId());
 
             // the run throws another exception, which is its answer and stops nothing
             assertEquals("1", runCode(session, check, "n + 1").value());
             assertFails("check(1) threw IllegalArgument: uncaught one.", session.run(check, "check(1)", Await.LIVELOCK));
-            assertEquals(null, stops.poll());
+            assertNull(stops.poll());
 
             // the program's own exception goes on as it did: run() catches it and prints "caught"
             session.setExceptionStops(false, false);
-            session.resume();
-            Await.run(control::join);
-            assertTrue(output.toString().contains("caught"), output.toString());
-            assertEquals(null, control.result());
+            resumeToEnd(session, control);
+            assertPrinted(output, "caught");
+            assertNull(control.result());
         }
     }
 
@@ -2912,7 +2861,7 @@ public class SessionDebuggerTest {
         Control control = run("Ends", new StringWriter(), session);
         try (control) {
             Stop     stop  = stops.next();
-            int      frame = session.stackTrace(stop.threadId()).getFirst().id();
+            int      frame = top(session, stop.threadId());
             Duration limit = Duration.ofMillis(300);
 
             // the code unwinds, so the next run starts at once
@@ -2928,9 +2877,7 @@ public class SessionDebuggerTest {
             // the program is stopped where it was, and goes on from there
             assertTrue(session.isStopped());
             assertEquals("Ends.run:5", where(session, stop));
-            session.resume();
-            Await.run(control::join);
-            assertEquals(3L, control.result());
+            assertEquals(3L, resumeToEnd(session, control));
         }
     }
 
@@ -2951,12 +2898,12 @@ public class SessionDebuggerTest {
         });
         try (control) {
             Stop stop  = stops.next();
-            int  frame = session.stackTrace(stop.threadId()).getFirst().id();
+            int  frame = top(session, stop.threadId());
 
-            // a cancelled run's code unwinds, so the next run starts
-            CompletableFuture<Variable> cancelled = session.run(frame, "forever(n + console.readLine().size)", Await.LIVELOCK);
-            assertTrue(Await.tryAcquire(reading), () -> "not read: " + answer(cancelled));
-            assertTrue(cancelled.cancel(true));
+            // a canceled run's code unwinds, so the next run starts
+            CompletableFuture<Variable> canceled = session.run(frame, "forever(n + console.readLine().size)", Await.LIVELOCK);
+            assertTrue(Await.tryAcquire(reading), () -> "not read: " + answer(canceled));
+            assertTrue(canceled.cancel(true));
             assertEquals("4", runCode(session, frame, "n + 1").value());
 
             // the program's resume ends a run in progress, and the program goes on
@@ -2984,7 +2931,7 @@ public class SessionDebuggerTest {
             return "";
         });
         Stop stop  = stops.next();
-        int  frame = session.stackTrace(stop.threadId()).getFirst().id();
+        int  frame = top(session, stop.threadId());
 
         CompletableFuture<Variable> running = session.run(frame, "forever(n + console.readLine().size)", Await.LIVELOCK);
         assertTrue(Await.tryAcquire(reading), () -> "not read: " + answer(running));
@@ -3080,7 +3027,7 @@ public class SessionDebuggerTest {
         Control control  = run("Lets", new StringWriter(), session);
         commands.start(1, session, null);
         Stop stop  = stops.next();
-        int  frame = session.stackTrace(stop.threadId()).getFirst().id();
+        int  frame = top(session, stop.threadId());
 
         // forever() runs until the run is closed, so its answer comes after the worker lets go of the run, as the
         // answer of code that a close ends can, which the debugger gives on another thread
@@ -3108,7 +3055,7 @@ public class SessionDebuggerTest {
         waitingAtLines(session, 2);
 
         // the spinner's fiber waits at a line in its service, which therefore cannot answer
-        int frame = session.stackTrace(stop.threadId()).getFirst().id();
+        int frame = top(session, stop.threadId());
         assertFails("spinner.spins did not finish within 300 ms, so it was ended. It waits, perhaps for a service"
                 + " whose fiber is stopped, which does not run until the program resumes.",
                 session.run(frame, "spinner.spins", Duration.ofMillis(300)));
@@ -3137,9 +3084,9 @@ public class SessionDebuggerTest {
             Stop stop = stops.next();
             // the worker's fiber waits at the line of its loop, where it checks going before it adds
             waitingAtLines(session, 2);
-            int main   = session.stackTrace(stop.threadId()).getFirst().id();
+            int main   = top(session, stop.threadId());
             int worker = session.threads().stream().filter(t -> t.id() != stop.threadId()).findFirst().orElseThrow().id();
-            int frame  = session.stackTrace(worker).getFirst().id();
+            int frame  = top(session, worker);
             long count = Long.parseLong(evaluate(session, frame, "done").value());
 
             // while the whole program runs, the worker counts on: the run's code waits for a line
@@ -3147,15 +3094,12 @@ public class SessionDebuggerTest {
             // again; once the run ends, it waits again, further on, with frames of its own, and
             // its old ones no longer read anything
             CompletableFuture<Variable> busy = session.run(main, "busy() + console.readLine().size", Await.LIVELOCK, true);
-            Await.run(() -> {
-                while (session.threads().stream().anyMatch(t -> t.id() == worker && !t.name().endsWith(")"))) {
-                    Thread.sleep(10);
-                }
-            });
+            awaitThat("the worker to leave its wait",
+                    () -> session.threads().stream().noneMatch(t -> t.id() == worker && !t.name().endsWith(")")));
             lines.add("");
             assertEquals("199990000", Await.get(busy).value());
             waitingAtLines(session, 2);
-            int  again = session.stackTrace(worker).getFirst().id();
+            int  again = top(session, worker);
             long done  = Long.parseLong(evaluate(session, again, "done").value());
             assertNotEquals(frame, again);
             assertTrue(done > count, done + " > " + count);
@@ -3165,17 +3109,15 @@ public class SessionDebuggerTest {
             // told to stop, the worker goes on past a breakpoint on its count, which does not stop
             // it, and ends its work without adding, and code that waits on the work gets its answer
             session.setBreakpoints(source.toString(), List.of(new Line(1, 17), new Line(2, 7)));
-            int self = byName(read(session, session.scopes(again).getFirst().variablesReference())).get("this")
+            int self = locals(session, again).get("this")
                     .variablesReference();
             assertEquals("False", set(session, self, "going", "False").value());
             assertEquals(String.valueOf(done), Await.get(session.run(main, "worker.finished()", Await.LIVELOCK, true)).value());
             assertTrue(session.isStopped());
 
             // the program goes on from its stop, which the worker's breakpoint never added to
-            session.resume();
-            Await.run(control::join);
-            assertEquals(done, control.result());
-            assertTrue(output.toString().contains("done " + done), output.toString());
+            assertEquals(done, resumeToEnd(session, control));
+            assertPrinted(output, "done " + done);
             assertNull(stops.poll());
         }
     }
@@ -3195,8 +3137,8 @@ public class SessionDebuggerTest {
         assertFalse(control.running());
         assertFalse(session.isStopped());
         // the program ended where it stopped, without running on to its end
-        assertEquals(null, control.result());
-        assertFalse(output.toString().contains("after"), output.toString());
+        assertNull(control.result());
+        assertNotPrinted(output, "after");
 
         // assert:debug continues again: the run's debugger was replaced when the run ended
         compile("After", """
@@ -3292,18 +3234,15 @@ public class SessionDebuggerTest {
     private static int counting(SessionDebugger session, BlockingQueue<String> lines, int except)
             throws InterruptedException {
         lines.add("");
-        return Await.call("another counter to wait at a line", () -> {
-            while (true) {
-                for (ThreadInfo thread : session.threads()) {
-                    List<StackFrameInfo> stack = thread.id() == except ? List.of() : session.stackTrace(thread.id());
-                    if (!stack.isEmpty() && stack.getFirst().name().endsWith("Counter.count")
-                            && !session.scopes(stack.getFirst().id()).isEmpty()) {
-                        return thread.id();
-                    }
-                }
-                Thread.sleep(10);
-            }
-        });
+        return awaitValue("another counter to wait at a line", () -> session.threads().stream()
+                .map(ThreadInfo::id)
+                .filter(id -> id != except)
+                .filter(id -> {
+                    List<StackFrameInfo> stack = session.stackTrace(id);
+                    return !stack.isEmpty() && stack.getFirst().name().endsWith("Counter.count")
+                            && !session.scopes(stack.getFirst().id()).isEmpty();
+                })
+                .findFirst());
     }
 
     private static Completions complete(SessionDebugger session, int frame, String text, int offset) throws Exception {
@@ -3338,8 +3277,72 @@ public class SessionDebuggerTest {
     private static void assertFails(String reason, CompletableFuture<?> evaluation) {
         var failure = assertThrows(ExecutionException.class,
                 () -> Await.get(evaluation));
-        Throwable cause = failure.getCause() instanceof CompletionException wrapped ? wrapped.getCause() : failure.getCause();
-        assertEquals(reason, cause.getMessage());
+        assertEquals(reason, cause(failure).getMessage());
+    }
+
+    /**
+     * @return why an evaluation, run or read failed, which a stage of the answer may have wrapped
+     */
+    private static Throwable cause(ExecutionException failure) {
+        return failure.getCause() instanceof CompletionException wrapped ? wrapped.getCause() : failure.getCause();
+    }
+
+    /**
+     * Resume the stopped program and wait for it to end.
+     *
+     * @return the program's result
+     */
+    private static Long resumeToEnd(SessionDebugger session, Control control) {
+        session.resume();
+        Await.run(control::join);
+        return control.result();
+    }
+
+    /**
+     * @return the frame's local variables, by name
+     */
+    private static Map<String, Variable> locals(SessionDebugger session, int frame) throws Exception {
+        return byName(read(session, session.scopes(frame).getFirst().variablesReference()));
+    }
+
+    /**
+     * @return the frames as "Module.method:line"
+     */
+    private static List<String> lines(List<StackFrameInfo> frames) {
+        return frames.stream().map(frame -> frame.name() + ':' + frame.line()).toList();
+    }
+
+    private static void assertPrinted(StringWriter output, String text) {
+        assertTrue(output.toString().contains(text), () -> "\"" + text + "\" is not in the output: " + output);
+    }
+
+    private static void assertNotPrinted(StringWriter output, String text) {
+        assertFalse(output.toString().contains(text), () -> "\"" + text + "\" is in the output: " + output);
+    }
+
+    /**
+     * Poll until the poll answers a value, on a thread of the watchdog's, as each wait of these tests is: the
+     * debugger's state that a poll reads takes its lock, so a poll that blocks fails as a hang too.
+     *
+     * @return the value
+     */
+    private static <T> T awaitValue(Object what, Callable<Optional<T>> poll) {
+        return Await.call(what, () -> {
+            while (true) {
+                Optional<T> value = poll.call();
+                if (value.isPresent()) {
+                    return value.get();
+                }
+                Thread.sleep(10);
+            }
+        });
+    }
+
+    /**
+     * Poll until the condition holds, as {@link #awaitValue} polls.
+     */
+    private static void awaitThat(Object what, Callable<Boolean> condition) {
+        awaitValue(what, () -> condition.call() ? Optional.of(true) : Optional.empty());
     }
 
     private static Map<String, Variable> byName(List<Variable> vars) {
@@ -3402,7 +3405,14 @@ public class SessionDebuggerTest {
      * @return how many ticks the Ticks module has printed so far
      */
     private static int ticks(StringWriter output) {
-        return output.toString().split("tick ", -1).length - 1;
+        return occurrences(output, "tick ");
+    }
+
+    /**
+     * @return how many times the program has printed the text so far
+     */
+    private static int occurrences(StringWriter output, String text) {
+        return output.toString().split(Pattern.quote(text), -1).length - 1;
     }
 
     /**
@@ -3412,30 +3422,14 @@ public class SessionDebuggerTest {
      * @return the IDs of the fibers that wait at a line, the stopped one first
      */
     private static List<Integer> waitingAtLines(SessionDebugger session, int count) {
-        return Await.call(() -> {
-            while (true) {
-                List<Integer> ids = session.threads().stream()
+        return awaitValue(count + " fibers to wait at a line", () -> Optional.of(session.threads().stream()
                         .filter(thread -> !thread.name().endsWith(")"))
                         .map(ThreadInfo::id)
-                        .toList();
-                if (ids.size() >= count) {
-                    return ids;
-                }
-                Thread.sleep(10);
-            }
-        });
+                        .toList())
+                .filter(ids -> ids.size() >= count));
     }
 
     private static ModuleRepository input() {
         return new DirRepository(outputDir.toFile(), true);
-    }
-
-    /**
-     * @return the compiled XDK modules, which the build puts in the test resources
-     */
-    private static ModuleRepository xdk() throws URISyntaxException {
-        URL modules = SessionDebuggerTest.class.getResource("/xdk-modules");
-        assertNotNull(modules, "the build puts the compiled XDK modules in the test resources");
-        return new DirRepository(new File(modules.toURI()), true);
     }
 }

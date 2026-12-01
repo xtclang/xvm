@@ -1,8 +1,5 @@
 package org.xvm.compiler.ast;
 
-import java.util.stream.Stream;
-import java.util.stream.StreamSupport;
-
 import org.junit.jupiter.api.Test;
 
 import org.xvm.asm.ErrorList;
@@ -13,6 +10,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
+import static org.xvm.compiler.ast.AstFixtures.descendants;
+
 /** Source lookup also applies to parsed trees that failed before child adoption. */
 class CompositionSourceTest {
     @Test
@@ -21,16 +20,12 @@ class CompositionSourceTest {
         var errors = new ErrorList();
         var tree = new Parser(source, errors).parseSource();
         assertFalse(errors.hasSeriousErrors());
+        // the nodes without adopting them, which would give them the source
         var defaults = descendants(tree).filter(CompositionNode.Default.class::isInstance).toList();
         assertFalse(defaults.isEmpty());
         defaults.forEach(node -> assertNull(node.getSource()));
 
         tree.introduceParentage();
         defaults.forEach(node -> assertSame(source, node.getSource()));
-    }
-
-    private static Stream<AstNode> descendants(AstNode node) {
-        return Stream.concat(Stream.of(node), StreamSupport.stream(node.childNodes().spliterator(), false)
-                .flatMap(CompositionSourceTest::descendants));
     }
 }

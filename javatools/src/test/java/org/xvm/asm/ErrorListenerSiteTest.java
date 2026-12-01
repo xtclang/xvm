@@ -27,9 +27,10 @@ public class ErrorListenerSiteTest {
     private static final String SOURCE = "module TestSimple { void run() {} }";
     private static final String CODE   = "PARSER-03";
 
+    private final Source source = new Source(SOURCE);
+
     @Test
     public void testParametersArePassedAsATrailingVarargs() {
-        Source    source = new Source(SOURCE);
         ErrorList errs   = new ErrorList(10);
 
         errs.error(CODE, in(source, 3, 7), "a", "b");
@@ -42,7 +43,6 @@ public class ErrorListenerSiteTest {
 
     @Test
     public void testSeverityVerbsAgreeWithTheSeverityTheyName() {
-        Source    source = new Source(SOURCE);
         ErrorList errs   = new ErrorList(10);
 
         errs.info (CODE, in(source, 0, 1), "x", "y");
@@ -61,7 +61,6 @@ public class ErrorListenerSiteTest {
      */
     @Test
     public void testSiteIsExhaustivelySwitchable() {
-        Source    source = new Source(SOURCE);
         ErrorList errs   = new ErrorList(10);
 
         errs.error(CODE, in(source, 3, 7), "a", "b");
@@ -84,7 +83,6 @@ public class ErrorListenerSiteTest {
      */
     @Test
     public void testATeeReportsToBothAndKeepsEithersAbort() {
-        Source    source  = new Source(SOURCE);
         ErrorList watcher = new ErrorList(ErrorList.UNLIMITED);
         ErrorList budget  = new ErrorList(FIRST_ERROR);
 

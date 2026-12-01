@@ -23,6 +23,7 @@ import org.xvm.asm.FileRepository;
 import org.xvm.compiler.Parser;
 import org.xvm.compiler.Source;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -41,6 +42,14 @@ class EmbeddingRepositoryFailureTest {
     private PrintStream original;
     private PrintStream captured;
 
+    /** A file of the repository that is not a compiled module. */
+    private Path broken;
+
+    @BeforeEach
+    void writeBrokenModule() throws IOException {
+        broken = Files.writeString(directory.resolve("broken.xtc"), "not a compiled module");
+    }
+
     @BeforeEach
     void captureRepositoryOutput() {
         original = System.out;
@@ -55,38 +64,30 @@ class EmbeddingRepositoryFailureTest {
     }
 
     @Test
-    void incompleteSourcePreservesSeparateRepositoryReadReports() throws IOException {
-        Path file = directory.resolve("broken.xtc");
-        Files.writeString(file, "not a compiled module");
-        var support = new EmbeddingSupport().configure(new FileRepository(file.toFile(), true), null);
+    void incompleteSourcePreservesSeparateRepositoryReadReports() {
+        var support = new EmbeddingSupport().configure(new FileRepository(broken.toFile(), true), null);
         var errors = new ErrorList();
 
         var result = support.analyzeIncomplete(new Source("module Test { void run() { console."), null, errors);
 
         assertNull(result.pool());
         assertTrue(errors.hasError(Parser.UNEXPECTED_EOF));
-        assertTrue(output.toString(StandardCharsets.UTF_8).contains(file.toString()));
-        assertFalse(errors.getErrors().stream().anyMatch(error -> error.getMessage().contains("broken.xtc")));
+        assertReportedOnTheConsoleOnly(errors);
     }
 
     @Test
-    void moduleCompilerDoesNotAttributeAnUnreadableFileToAMissingModule() throws IOException {
-        Path file = directory.resolve("broken.xtc");
-        Files.writeString(file, "not a compiled module");
-        var compiler = new ModuleCompiler(new FileRepository(file.toFile(), true));
+    void moduleCompilerDoesNotAttributeAnUnreadableFileToAMissingModule() {
+        var compiler = new ModuleCompiler(new FileRepository(broken.toFile(), true));
         var errors = new ErrorList();
 
         assertNull(compiler.compile("module Test {}", null, errors));
         assertTrue(errors.hasSeriousErrors());
-        assertTrue(output.toString(StandardCharsets.UTF_8).contains(file.toString()));
-        assertFalse(errors.getErrors().stream().anyMatch(error -> error.getMessage().contains("broken.xtc")));
+        assertReportedOnTheConsoleOnly(errors);
     }
 
     @Test
-    void embeddingDoesNotAttributeAnUnreadableFileToAMissingModule() throws IOException {
-        Path file = directory.resolve("broken.xtc");
-        Files.writeString(file, "not a compiled module");
-        List.of(new FileRepository(file.toFile(), true),
+    void embeddingDoesNotAttributeAnUnreadableFileToAMissingModule() {
+        List.of(new FileRepository(broken.toFile(), true),
                 new DirRepository(directory.toFile(), true)).forEach(repository -> {
             output.reset();
             var support = new EmbeddingSupport().configure(repository, null);
@@ -96,8 +97,18 @@ class EmbeddingRepositoryFailureTest {
 
             assertFalse(result.succeeded());
             assertTrue(errors.hasSeriousErrors());
-            assertTrue(output.toString(StandardCharsets.UTF_8).contains(file.toString()));
-            assertFalse(errors.getErrors().stream().anyMatch(error -> error.getMessage().contains("broken.xtc")));
+            assertReportedOnTheConsoleOnly(errors);
         });
+    }
+
+    /**
+     * Assert that the repository reported the broken file on the console, and that no diagnostic of the source
+     * names it.
+     */
+    private void assertReportedOnTheConsoleOnly(ErrorList errors) {
+        String console = output.toString(StandardCharsets.UTF_8);
+        assertTrue(console.contains(broken.toString()), () -> "the console does not name " + broken + ": " + console);
+        assertEquals(List.of(), errors.getErrors().stream()
+                .filter(error -> error.getMessage().contains("broken.xtc")).toList());
     }
 }

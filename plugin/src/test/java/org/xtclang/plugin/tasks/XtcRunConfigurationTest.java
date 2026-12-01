@@ -68,18 +68,18 @@ class XtcRunConfigurationTest {
     @Test
     void reportedAndDebuggedTestRunsAlwaysRun() {
         final var task = newProject().getTasks().named("testXtc", XtcTestTask.class).get();
+        final var internal = (TaskInternal) task;
         final var outputs = task.getOutputs();
-        assertTrue(outputs.getUpToDateSpec().isSatisfiedBy((TaskInternal) task));
-        assertTrue(outputs.getDoNotCacheIfSpecs().stream().noneMatch(spec -> spec.isSatisfiedBy((TaskInternal) task)));
+        assertTrue(outputs.getUpToDateSpec().isSatisfiedBy(internal));
+        assertTrue(outputs.getDoNotCacheIfSpecs().stream().noneMatch(spec -> spec.isSatisfiedBy(internal)));
 
         task.setTestReportOption("json");
-        assertFalse(outputs.getUpToDateSpec().isSatisfiedBy((TaskInternal) task));
-        assertTrue(outputs.getDoNotCacheIfSpecs().stream().anyMatch(spec -> spec.isSatisfiedBy((TaskInternal) task)));
+        assertFalse(outputs.getUpToDateSpec().isSatisfiedBy(internal));
+        assertTrue(outputs.getDoNotCacheIfSpecs().stream().anyMatch(spec -> spec.isSatisfiedBy(internal)));
 
         final var debugged = newProject().getTasks().named("testXtc", XtcTestTask.class).get();
         debugged.getDebug().set("listen:5005");
-        final var debuggedOutputs = debugged.getOutputs();
-        assertFalse(debuggedOutputs.getUpToDateSpec().isSatisfiedBy((TaskInternal) debugged));
+        assertFalse(debugged.getOutputs().getUpToDateSpec().isSatisfiedBy((TaskInternal) debugged));
     }
 
     @Test

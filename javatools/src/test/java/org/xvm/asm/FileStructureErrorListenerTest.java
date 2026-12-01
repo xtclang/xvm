@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.xvm.asm.ErrorListener.Site;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
 import static org.xvm.util.Severity.WARNING;
@@ -19,7 +20,7 @@ public class FileStructureErrorListenerTest {
             file.log(errors, WARNING, "VERIFY-75", "x", "Atomic");
         }
         assertEquals(1, errors.getErrors().size());
-        assertSame(file, ((Site.At) errors.getErrors().getFirst().site()).xs());
+        assertSame(file, assertInstanceOf(Site.At.class, errors.getErrors().getFirst().site()).xs());
     }
 
     @Test

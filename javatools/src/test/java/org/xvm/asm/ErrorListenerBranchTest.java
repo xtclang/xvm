@@ -29,6 +29,8 @@ public class ErrorListenerBranchTest {
     private static final String SOURCE = "module TestSimple { void run() {} }";
     private static final String CODE   = "PARSER-03";
 
+    private final Source source = new Source(SOURCE);
+
     /**
      * A listener of the shape a host would write: it collects, and overrides nothing else.
      */
@@ -50,7 +52,6 @@ public class ErrorListenerBranchTest {
      */
     @Test
     public void testBranchOfAHostListenerDoesNotAbortAfterOneError() {
-        Source        source = new Source(SOURCE);
         HostListener  host   = new HostListener();
         ErrorListener branch = host.branch(null);
 
@@ -63,7 +64,6 @@ public class ErrorListenerBranchTest {
 
     @Test
     public void testBranchOfAHostListenerMergesEverythingItCollected() {
-        Source        source = new Source(SOURCE);
         HostListener  host   = new HostListener();
         ErrorListener branch = host.branch(null);
 
@@ -76,11 +76,10 @@ public class ErrorListenerBranchTest {
     }
 
     /**
-     * An ErrorList branch is the reference behaviour the above has to match.
+     * An ErrorList branch is the reference behavior the above has to match.
      */
     @Test
     public void testBranchOfAnErrorListBehavesTheSame() {
-        Source        source = new Source(SOURCE);
         ErrorList     parent = new ErrorList(UNLIMITED);
         ErrorListener branch = parent.branch(null);
 
@@ -111,7 +110,6 @@ public class ErrorListenerBranchTest {
      */
     @Test
     public void testABareLambdaAnswersAsThoughNothingWasReported() {
-        Source source = new Source(SOURCE);
         var seen = new ArrayList<String>();
         ErrorListener naive = err -> seen.add(err.getCode());
 
@@ -127,7 +125,6 @@ public class ErrorListenerBranchTest {
      */
     @Test
     public void testACollectingListenerAnswersTruthfully() {
-        Source source = new Source(SOURCE);
         var seen = new ArrayList<String>();
         ErrorListener host = collecting(err -> seen.add(err.getCode()));
 

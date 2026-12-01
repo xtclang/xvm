@@ -1,7 +1,6 @@
 package org.xvm.compiler;
 
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -92,9 +91,8 @@ public class LspRoundTripTest {
     public void testAnEditorGetsPlacedProblemsForEveryOpenDocument() {
         ErrorList errs = new ErrorList(UNLIMITED);
 
-        var byDocument = new LinkedHashMap<String, List<Published>>();
-        byDocument.put(URI_A, compile(URI_A, BROKEN_A, errs));
-        byDocument.put(URI_B, compile(URI_B, BROKEN_B, errs));
+        // the documents compile in this order, as the arguments are evaluated
+        var byDocument = Map.of(URI_A, compile(URI_A, BROKEN_A, errs), URI_B, compile(URI_B, BROKEN_B, errs));
 
         byDocument.forEach((uri, found) -> {
             assertFalse(found.isEmpty(), uri + " does not compile, so it must produce problems");

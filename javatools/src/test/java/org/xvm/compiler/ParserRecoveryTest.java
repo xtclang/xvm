@@ -476,9 +476,9 @@ public class ParserRecoveryTest {
                 parse(Parser.forPartialAnalysis(new Source(text), cursor, budget)));
         assertEquals(1, budget.getSeriousErrorCount());
 
-        ErrorListener cancelled = ErrorListener.cancellable(new ErrorList(), () -> true);
+        ErrorListener canceled = ErrorListener.cancellable(new ErrorList(), () -> true);
         assertThrows(CompilerException.class, () ->
-                parse(Parser.forPartialAnalysis(new Source(text), cursor, cancelled)));
+                parse(Parser.forPartialAnalysis(new Source(text), cursor, canceled)));
 
         ErrorList errs = new ErrorList();
         Parser parser = Parser.forPartialAnalysis(new Source(text), cursor, errs);

@@ -13,7 +13,6 @@ import org.xvm.compiler.ast.ExpressionStatement;
 import org.xvm.compiler.ast.InvocationExpression;
 import org.xvm.compiler.ast.LabeledExpression;
 import org.xvm.compiler.ast.LambdaExpression;
-import org.xvm.compiler.ast.NameExpression;
 import org.xvm.compiler.ast.NewExpression;
 import org.xvm.compiler.ast.NonBindingExpression;
 import org.xvm.compiler.ast.ParenthesizedExpression;
@@ -27,6 +26,9 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import static org.xvm.compiler.ast.AstFixtures.name;
+import static org.xvm.compiler.ast.AstFixtures.token;
 
 /** Syntax searches must preserve scope boundaries and leave both source and trial ownership intact. */
 public class PartialSyntaxTest {
@@ -226,17 +228,5 @@ public class PartialSyntaxTest {
     private static IncompleteExpression hole(long cursor) {
         return new IncompleteExpression(new IncompleteStatement(
                 new Token(cursor - 2, cursor, Id.IDENTIFIER, "pr"), cursor, Parser.INCOMPLETE_EXPRESSION));
-    }
-
-    private static NameExpression name(String name) {
-        return new NameExpression(token(name));
-    }
-
-    private static Token token(String name) {
-        return new Token(0, name.length(), Id.IDENTIFIER, name);
-    }
-
-    private static Token token(Id id) {
-        return new Token(0, 1, id, null);
     }
 }

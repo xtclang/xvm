@@ -23,13 +23,14 @@ public class ErrorListenerAbortTest {
     private static final String SOURCE = "module TestSimple { void run() {} }";
     private static final String CODE   = "PARSER-03";
 
+    private final Source source = new Source(SOURCE);
+
     /**
      * The budget still stops the work; it is just asked for rather than returned from the act of
      * recording.
      */
     @Test
     public void testTheErrorBudgetStillAborts() {
-        Source    source = new Source(SOURCE);
         ErrorList errs   = new ErrorList(2);
 
         errs.error(CODE, in(source, 0, 1), "a");
@@ -59,7 +60,6 @@ public class ErrorListenerAbortTest {
 
     @Test
     public void testUnlimitedNeverAbortsOnCount() {
-        Source    source = new Source(SOURCE);
         ErrorList errs   = new ErrorList(ErrorList.UNLIMITED);
 
         IntStream.range(0, 50).forEach(i -> errs.error(CODE, in(source, i, i + 1), "a"));
@@ -73,7 +73,6 @@ public class ErrorListenerAbortTest {
      */
     @Test
     public void testFatalAbortsRegardlessOfBudget() {
-        Source    source = new Source(SOURCE);
         ErrorList errs   = new ErrorList(ErrorList.UNLIMITED);
 
         errs.fatal(CODE, in(source, 0, 1), "a");
@@ -89,7 +88,6 @@ public class ErrorListenerAbortTest {
      */
     @Test
     public void testTheFallbackListenerReportsRatherThanThrowing() {
-        Source source = new Source(SOURCE);
         var runtime = new ErrorListener.RuntimeErrorListener();
 
         assertDoesNotThrow(() ->

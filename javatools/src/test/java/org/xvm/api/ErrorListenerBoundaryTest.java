@@ -5,6 +5,7 @@ import java.nio.file.Path;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.api.io.TempDir;
 
 import org.xvm.asm.Component.SimpleCollector;
@@ -42,59 +43,43 @@ import static org.xvm.asm.ErrorListener.silent;
 class ErrorListenerBoundaryTest {
     @Test
     void parserAndLexerRejectMissingListeners() {
-        assertEquals("errs", assertThrows(NullPointerException.class,
-                () -> new Lexer(new Source("module Boundary {}"), null)).getMessage());
-        assertEquals("errs", assertThrows(NullPointerException.class,
-                () -> new Parser(new Source("module Boundary {}"), null)).getMessage());
+        assertRejected(() -> new Lexer(new Source("module Boundary {}"), null));
+        assertRejected(() -> new Parser(new Source("module Boundary {}"), null));
     }
 
     @Test
     void compilerAndStageManagersRejectMissingListeners() {
         var module = module();
-        assertEquals("errs", assertThrows(NullPointerException.class,
-                () -> new Compiler(module, null)).getMessage());
-        assertEquals("errs", assertThrows(NullPointerException.class,
-                () -> new StageMgr(module, Stage.Registered, null)).getMessage());
-        assertEquals("errs", assertThrows(NullPointerException.class,
-                () -> new StageMgr(List.<AstNode>of(module), Stage.Registered, null)).getMessage());
+        assertRejected(() -> new Compiler(module, null));
+        assertRejected(() -> new StageMgr(module, Stage.Registered, null));
+        assertRejected(() -> new StageMgr(List.<AstNode>of(module), Stage.Registered, null));
     }
 
     @Test
     void embeddingRejectsMissingListenersBeforeCompilationOrFileAccess(@TempDir Path directory) {
         var support = new EmbeddingSupport().configure(new BuildRepository(), null);
-        assertEquals("errs", assertThrows(NullPointerException.class,
-                () -> support.compile("module Boundary {}", null, null)).getMessage());
-        assertEquals("errs", assertThrows(NullPointerException.class,
-                () -> support.compile(directory.resolve("missing.x").toFile(), null, null, null))
-                .getMessage());
+        assertRejected(() -> support.compile("module Boundary {}", null, null));
+        assertRejected(() -> support.compile(directory.resolve("missing.x").toFile(), null, null, null));
     }
 
     @Test
     void moduleCompilerRejectsMissingListenersBeforeCompilationOrFileAccess(@TempDir Path directory) {
         var compiler = new ModuleCompiler(new BuildRepository());
-        assertEquals("errs", assertThrows(NullPointerException.class,
-                () -> compiler.compile("module Boundary {}", null, null)).getMessage());
-        assertEquals("errs", assertThrows(NullPointerException.class,
-                () -> compiler.compile(directory.resolve("missing.x").toFile(), null, null, null))
-                .getMessage());
+        assertRejected(() -> compiler.compile("module Boundary {}", null, null));
+        assertRejected(() -> compiler.compile(directory.resolve("missing.x").toFile(), null, null, null));
     }
 
     @Test
     void launcherRejectsMissingListenersBeforeDispatch() {
         var console = new Console() {};
-        assertEquals("errs", assertThrows(NullPointerException.class,
-                () -> Launcher.launch("build", new String[]{"--help"}, console, null))
-                .getMessage());
-        assertEquals("errs", assertThrows(NullPointerException.class,
-                () -> Launcher.launch(new CompilerOptions.Builder().build(), console, null))
-                .getMessage());
+        assertRejected(() -> Launcher.launch("build", new String[]{"--help"}, console, null));
+        assertRejected(() -> Launcher.launch(new CompilerOptions.Builder().build(), console, null));
     }
 
     @Test
     void resolutionCollectorsMustChooseAndRetainTheirDestination() throws NoSuchMethodException {
         assertFalse(ResolutionCollector.class.getMethod("getErrorListener").isDefault());
-        assertEquals("errs", assertThrows(NullPointerException.class,
-                () -> new SimpleCollector(null)).getMessage());
+        assertRejected(() -> new SimpleCollector(null));
         var errors = new ErrorList();
         var collector = new SimpleCollector(errors);
         assertSame(errors, collector.getErrorListener());
@@ -118,6 +103,13 @@ class ErrorListenerBoundaryTest {
         var module = module();
         assertThrows(NullPointerException.class,
                 () -> module.log(null, Severity.ERROR, Parser.MISSING_SEMICOLON));
+    }
+
+    /**
+     * Assert that the call rejects its missing listener, by the listener parameter's name.
+     */
+    private static void assertRejected(Executable call) {
+        assertEquals("errs", assertThrows(NullPointerException.class, call).getMessage());
     }
 
     private static TypeCompositionStatement module() {

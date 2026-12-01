@@ -1,18 +1,11 @@
 package org.xvm.api;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
-
-import java.net.URISyntaxException;
 
 import java.nio.file.Files;
 
@@ -29,10 +22,14 @@ import org.junit.jupiter.api.Test;
 import org.xvm.asm.Component;
 import org.xvm.asm.ConstantPool;
 import org.xvm.asm.DeclarationDigests;
-import org.xvm.asm.DirRepository;
 import org.xvm.asm.ErrorList;
 import org.xvm.asm.FileStructure;
 import org.xvm.asm.ModuleStructure;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Each declaration of a module has a digest of its own API ({@link DeclarationDigests}): a change
@@ -66,27 +63,30 @@ class DeclarationDigestsTest {
     private EmbeddingSupport support;
 
     @BeforeEach
-    void configure() throws URISyntaxException {
-        var modules = DeclarationDigestsTest.class.getResource("/xdk-modules");
-        assertNotNull(modules, "the build puts the compiled XDK modules in the test resources");
-        support = new EmbeddingSupport().configure(new DirRepository(new File(modules.toURI()), true), null);
+    void configure() {
+        support = new EmbeddingSupport().configure(XdkModules.repository(), null);
     }
 
     @Test
     void aChangeOfBodiesAndAnAddedDeclarationLeaveEveryOtherDigest() {
         String changed = LIBRARY
-                .replace("return n > base ? \"positive\" : \"other\";",
-                        "if (n == 42) {\n            return \"the answer\";\n        }\n"
-                        + "        return n > base ? \"more\" : \"less\";")
-                .replace("static Int Limit = 10;", "static Int Limit = 10;\n\n    void reset() {}");
+                .replace("        return n > base ? \"positive\" : \"other\";\n", """
+                                if (n == 42) {
+                                    return "the answer";
+                                }
+                                return n > base ? "more" : "less";
+                        """)
+                .replace("    static Int Limit = 10;\n", """
+                            static Int Limit = 10;
+
+                            void reset() {}
+                        """);
         var before = digests(compile(LIBRARY));
         var after  = digests(compile(changed));
 
-        var added = new TreeSet<String>(after.keySet());
-        added.removeAll(before.keySet());
-        assertEquals(Set.of("reset", "reset()"), names(after, added));
+        assertEquals(Set.of("reset", "reset()"), names(after, missingFrom(before, after)));
         assertTrue(after.keySet().containsAll(before.keySet()));
-        before.forEach((key, digest) -> assertEquals(digest.digest, after.get(key).digest, digest.name));
+        before.forEach((key, digest) -> assertEquals(digest.digest(), after.get(key).digest(), digest.name()));
     }
 
     @Test
@@ -95,13 +95,7 @@ class DeclarationDigestsTest {
         var after  = digests(compile(LIBRARY.replace("Int base = 1", "Int base = 2")));
 
         assertEquals(before.keySet(), after.keySet());
-        var changed = new TreeSet<String>();
-        before.forEach((key, digest) -> {
-            if (!digest.digest.equals(after.get(key).digest)) {
-                changed.add(digest.name);
-            }
-        });
-        assertEquals(Set.of("describe(Int, Int)"), changed);
+        assertEquals(Set.of("describe(Int, Int)"), changed(before, after));
     }
 
     @Test
@@ -110,31 +104,21 @@ class DeclarationDigestsTest {
         var after  = digests(compile(LIBRARY.replace("Int area();", "Int area(Int scale);")
                 .replace("Int area() = side * side;", "Int area(Int scale) = side * side * scale;")));
 
-        var removed = new TreeSet<String>(before.keySet());
-        removed.removeAll(after.keySet());
-        assertEquals(Set.of("Shape.area()", "Square.area()"), names(before, removed));
-        var changed = new TreeSet<String>();
-        before.forEach((key, digest) -> {
-            if (after.containsKey(key) && !digest.digest.equals(after.get(key).digest)) {
-                changed.add(digest.name);
-            }
-        });
-        assertTrue(changed.isEmpty(), changed::toString);
+        assertEquals(Set.of("Shape.area()", "Square.area()"), names(before, missingFrom(after, before)));
+        assertEquals(Set.of(), changed(before, after));
     }
 
     @Test
-    void everyDigestOfTheXdksEcstasyIsReproducible() throws IOException, URISyntaxException {
-        var modules = DeclarationDigestsTest.class.getResource("/xdk-modules");
-        assertNotNull(modules);
-        File ecstasy = new File(new File(modules.toURI()), "ecstasy.xtc");
+    void everyDigestOfTheXdksEcstasyIsReproducible() throws IOException {
+        File ecstasy = new File(XdkModules.directory(), "ecstasy.xtc");
         assertTrue(ecstasy.isFile(), ecstasy::toString);
         byte[] bytes = Files.readAllBytes(ecstasy.toPath());
 
         var first  = read(bytes);
         var second = read(bytes);
-        assertEquals(0, first.unstable, "the components and constants that write a constant they do not register");
-        assertFalse(first.digests.isEmpty());
-        assertEquals(first.digests, second.digests);
+        assertEquals(0, first.unstable(), "the components and constants that write a constant they do not register");
+        assertFalse(first.digests().isEmpty());
+        assertEquals(first.digests(), second.digests());
     }
 
     /** What one read of a module file digests, by its components' identity digests. */
@@ -155,7 +139,7 @@ class DeclarationDigestsTest {
 
     private static Map<String, Declared> digests(byte[] module) {
         try {
-            return read(module).digests;
+            return read(module).digests();
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
@@ -178,7 +162,25 @@ class DeclarationDigestsTest {
     }
 
     private static Set<String> names(Map<String, Declared> digests, Set<String> keys) {
-        return keys.stream().map(key -> digests.get(key).name).collect(Collectors.toCollection(TreeSet::new));
+        return keys.stream().map(key -> digests.get(key).name()).collect(Collectors.toCollection(TreeSet::new));
+    }
+
+    /**
+     * @return the keys of the digests that the other digests do not have
+     */
+    private static Set<String> missingFrom(Map<String, Declared> other, Map<String, Declared> digests) {
+        return digests.keySet().stream().filter(key -> !other.containsKey(key)).collect(Collectors.toSet());
+    }
+
+    /**
+     * @return the names of the declarations that both have, whose digests differ
+     */
+    private static Set<String> changed(Map<String, Declared> before, Map<String, Declared> after) {
+        return before.entrySet().stream()
+                .filter(entry -> after.containsKey(entry.getKey())
+                        && !entry.getValue().digest().equals(after.get(entry.getKey()).digest()))
+                .map(entry -> entry.getValue().name())
+                .collect(Collectors.toCollection(TreeSet::new));
     }
 
     private byte[] compile(String source) {

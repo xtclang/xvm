@@ -110,13 +110,13 @@ public class ParserAttemptTest {
                 inner.keep();
             }
             assertTrue(outer.hasError(CODE));
-            assertTrue(errors.getErrors().isEmpty());
+            assertEquals(List.of(), errors.getErrors());
             assertFalse(parser.recoverable());
         }
         assertEquals(first.getId(), parser.peek().getId());
         assertEquals(first.getStartPosition(), parser.peek().getStartPosition());
         assertTrue(parser.recoverable());
-        assertTrue(errors.getErrors().isEmpty());
+        assertEquals(List.of(), errors.getErrors());
         parser.log(Severity.WARNING, CODE, 2, 3);
         assertEquals(1, errors.getErrors().size(), "the caller's destination is restored");
     }
@@ -173,7 +173,7 @@ public class ParserAttemptTest {
             var parser = new Parser(new Source(source), errors);
             assertEquals(source.startsWith("module example") ? "example.com" : null,
                     parser.parseModuleNameIgnoreEverythingElse());
-            assertTrue(errors.getErrors().isEmpty());
+            assertEquals(List.of(), errors.getErrors());
             parser.log(Severity.WARNING, CODE, 0, 1);
             assertEquals(1, errors.getErrors().size());
         });

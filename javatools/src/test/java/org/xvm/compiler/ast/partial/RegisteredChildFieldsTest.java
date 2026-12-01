@@ -4,19 +4,16 @@ import java.lang.reflect.Field;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.stream.StreamSupport;
 
 import org.junit.jupiter.api.Test;
 
 import org.xvm.asm.ErrorListener;
 import org.xvm.asm.MethodStructure.Code;
 
-import org.xvm.compiler.Token;
-import org.xvm.compiler.Token.Id;
+import org.xvm.compiler.ast.AstFixtures;
 import org.xvm.compiler.ast.AstNode;
 import org.xvm.compiler.ast.Context;
 import org.xvm.compiler.ast.Expression;
-import org.xvm.compiler.ast.NameExpression;
 import org.xvm.compiler.ast.Statement;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -24,6 +21,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import static org.xvm.compiler.ast.AstFixtures.name;
 
 /** Exercise actual AST operations on private registered fields outside the base AST package. */
 public class RegisteredChildFieldsTest {
@@ -83,11 +82,7 @@ public class RegisteredChildFieldsTest {
     }
 
     private static List<AstNode> snapshot(AstNode node) {
-        return StreamSupport.stream(node.childNodes().spliterator(), false).toList();
-    }
-
-    private static NameExpression name(String name) {
-        return new NameExpression(new Token(0, name.length(), Id.IDENTIFIER, name));
+        return AstFixtures.snapshot(node.childNodes());
     }
 
     /** Supplies an inherited child field that must participate in traversal and copying. */

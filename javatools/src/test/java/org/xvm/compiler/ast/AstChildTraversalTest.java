@@ -4,17 +4,15 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.NoSuchElementException;
 
-import java.util.stream.StreamSupport;
-
 import org.junit.jupiter.api.Test;
-
-import org.xvm.compiler.Token;
-import org.xvm.compiler.Token.Id;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import static org.xvm.compiler.ast.AstFixtures.name;
+import static org.xvm.compiler.ast.AstFixtures.snapshot;
 
 /** Repeatable child views must preserve the compiler's existing one-shot mutation cursor. */
 public class AstChildTraversalTest {
@@ -117,15 +115,7 @@ public class AstChildTraversalTest {
         assertThrows(IllegalStateException.class, () -> leaf.children().replaceWith(name("other")));
     }
 
-    private static List<AstNode> snapshot(Iterable<AstNode> children) {
-        return StreamSupport.stream(children.spliterator(), false).toList();
-    }
-
     private static ExpressionStatement statement(String name) {
         return new ExpressionStatement(name(name));
-    }
-
-    private static NameExpression name(String name) {
-        return new NameExpression(new Token(0, name.length(), Id.IDENTIFIER, name));
     }
 }

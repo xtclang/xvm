@@ -28,13 +28,15 @@ public class ErrorListenerCancelTest {
     private static final String SOURCE = "module TestSimple { void run() {} }";
     private static final String CODE   = "PARSER-03";
 
+    private final Source source = new Source(SOURCE);
+
     @Test
     public void testTheWorkIsNotAbandonedUntilSomebodySaysSo() {
         ErrorList     errs  = new ErrorList(UNLIMITED);
         AtomicBoolean stop  = new AtomicBoolean();
         ErrorListener quits = cancellable(errs, stop::get);
 
-        quits.error(CODE, in(new Source(SOURCE), 0, 1), "a");
+        quits.error(CODE, in(source, 0, 1), "a");
         assertFalse(quits.isAbortDesired(), "an error is not by itself a reason to stop");
 
         stop.set(true);
@@ -51,7 +53,7 @@ public class ErrorListenerCancelTest {
         AtomicBoolean stop  = new AtomicBoolean();
         ErrorListener quits = cancellable(errs, stop::get);
 
-        quits.error(CODE, in(new Source(SOURCE), 0, 1), "a");
+        quits.error(CODE, in(source, 0, 1), "a");
         stop.set(true);
 
         assertEquals(1, errs.getErrors().size(), "what it heard, it keeps");
@@ -68,7 +70,7 @@ public class ErrorListenerCancelTest {
         ErrorList     budget = new ErrorList(1);
         ErrorListener quits  = cancellable(budget, () -> false);
 
-        quits.error(CODE, in(new Source(SOURCE), 0, 1), "a");
+        quits.error(CODE, in(source, 0, 1), "a");
 
         assertTrue(quits.isAbortDesired(), "the budget is spent, and nobody cancelled");
     }
@@ -98,7 +100,7 @@ public class ErrorListenerCancelTest {
         ErrorListener quits  = cancellable(ErrorListener.collecting(err -> seen.add(err.getCode())), () -> false);
         ErrorListener branch = quits.branch(null);
 
-        branch.error(CODE, in(new Source(SOURCE), 0, 1), "a");
+        branch.error(CODE, in(source, 0, 1), "a");
         assertEquals(List.of(), seen, "a branch buffers until it is merged");
 
         branch.merge();
@@ -109,8 +111,8 @@ public class ErrorListenerCancelTest {
     public void testTeeRetainsCodesFromEitherListener() {
         ErrorList first  = new ErrorList(UNLIMITED);
         ErrorList second = new ErrorList(UNLIMITED);
-        first.error(CODE, in(new Source(SOURCE), 0, 1), "a");
-        second.error("PARSER-04", in(new Source(SOURCE), 0, 1), "b");
+        first.error(CODE, in(source, 0, 1), "a");
+        second.error("PARSER-04", in(source, 0, 1), "b");
 
         ErrorListener tee = ErrorListener.tee(first, second);
         assertTrue(tee.hasError(CODE));
@@ -126,10 +128,10 @@ public class ErrorListenerCancelTest {
         ErrorListener tee    = ErrorListener.tee(cancellable(errs, stop::get), copy);
         ErrorListener branch = tee.branch(null).branch(null);
 
-        branch.error(CODE, in(new Source(SOURCE), 0, 1), "a");
+        branch.error(CODE, in(source, 0, 1), "a");
         assertFalse(branch.isAbortDesired());
-        assertTrue(errs.getErrors().isEmpty());
-        assertTrue(copy.getErrors().isEmpty());
+        assertEquals(List.of(), errs.getErrors());
+        assertEquals(List.of(), copy.getErrors());
         stop.set(true);
         assertTrue(branch.isAbortDesired());
         branch.merge().merge();
@@ -143,8 +145,8 @@ public class ErrorListenerCancelTest {
             ErrorList     errs  = new ErrorList(UNLIMITED);
             AtomicBoolean stop  = new AtomicBoolean();
             ErrorListener quiet = cancellable(errs, stop::get).silence(why);
-            quiet.error(CODE, in(new Source(SOURCE), 0, 1), "a");
-            assertTrue(errs.getErrors().isEmpty());
+            quiet.error(CODE, in(source, 0, 1), "a");
+            assertEquals(List.of(), errs.getErrors());
             assertFalse(quiet.hasSeriousErrors());
             assertFalse(quiet.isAbortDesired());
             stop.set(true);

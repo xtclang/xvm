@@ -1,11 +1,7 @@
 package org.xvm.api;
 
-import java.io.File;
 import java.io.PrintWriter;
 import java.io.StringWriter;
-
-import java.net.URISyntaxException;
-import java.net.URL;
 
 import java.time.Duration;
 
@@ -15,7 +11,6 @@ import org.junit.jupiter.api.Test;
 
 import org.xvm.api.EmbeddingSupport.Control;
 
-import org.xvm.asm.DirRepository;
 import org.xvm.asm.ErrorList;
 import org.xvm.asm.ModuleStructure;
 
@@ -78,12 +73,8 @@ public class RuntimeRetentionTest {
     /**
      * Run a module that leaves a timer's alarm pending, in a new EmbeddingSupport, to its end.
      */
-    private static EmbeddingSupport run(String name) throws URISyntaxException {
-        URL modules = RuntimeRetentionTest.class.getResource("/xdk-modules");
-        assertNotNull(modules, "the build puts the compiled XDK modules in the test resources");
-        File xdk = new File(modules.toURI());
-
-        EmbeddingSupport support = new EmbeddingSupport().configure(new DirRepository(xdk, true), null);
+    private static EmbeddingSupport run(String name) {
+        EmbeddingSupport support = new EmbeddingSupport().configure(XdkModules.repository(), null);
         ErrorList        errs    = new ErrorList(25);
         ModuleStructure  module  = support.compile("""
                 module %s {
@@ -95,7 +86,7 @@ public class RuntimeRetentionTest {
                         console.print("returned");
                     }
                 }
-                """.formatted(name), new DirRepository(xdk, true), errs);
+                """.formatted(name), XdkModules.repository(), errs);
         assertNotNull(module, () -> "compile failed: " + errs.getErrors());
 
         Control control = support.run(module, new PrintWriter(new StringWriter(), true), null, null, errs);

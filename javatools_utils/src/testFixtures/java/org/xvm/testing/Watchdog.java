@@ -33,6 +33,7 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -245,14 +246,14 @@ public final class Watchdog implements AutoCloseable {
      * Run the assertion until it passes; a hang fails with its last failure as the cause.
      */
     public void untilAsserted(Action assertion, Object what) {
-        AssertionError[] last = {null};
+        var last = new AtomicReference<AssertionError>();
         try {
             waitFor(what == null ? assertion : what, nanos -> {
                 try {
                     assertion.run();
                     return Boolean.TRUE;
                 } catch (AssertionError e) {
-                    last[0] = e;
+                    last.set(e);
                 } catch (Throwable e) {
                     throw Watchdog.<RuntimeException>sneaky(e);
                 }
@@ -260,8 +261,8 @@ public final class Watchdog implements AutoCloseable {
                 return PENDING;
             });
         } catch (AssertionError hung) {
-            if (last[0] != null && hung.getCause() == null) {
-                hung.initCause(last[0]);
+            if (last.get() != null && hung.getCause() == null) {
+                hung.initCause(last.get());
             }
             throw hung;
         } catch (InterruptedException e) {

@@ -5,6 +5,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 import org.xvm.asm.ErrorList;
+import org.xvm.asm.ErrorListener.ErrorInfo;
 
 import org.xvm.compiler.ast.StatementBlock;
 import org.xvm.compiler.ast.TypeCompositionStatement;
@@ -29,12 +30,11 @@ class CompilerDuplicateTypeTest {
 
         assertTrue(errors.hasSeriousErrors());
         assertEquals(List.of(Compiler.DUPLICATE_NAME),
-                errors.getErrors().stream().map(error -> error.getCode()).toList());
+                errors.getErrors().stream().map(ErrorInfo::getCode).toList());
+        // the name, and where the second class's name is: its line, and its start and end offsets
         var error = errors.getErrors().getFirst();
-        assertEquals("Taken", error.getParams()[0]);
-        assertEquals(0, error.getLine());
-        assertEquals(6, error.getOffset());
-        assertEquals(11, error.getEndOffset());
+        assertEquals(List.of("Taken", 0, 6, 11),
+                List.of(error.getParams()[0], error.getLine(), error.getOffset(), error.getEndOffset()));
     }
 
     @Test

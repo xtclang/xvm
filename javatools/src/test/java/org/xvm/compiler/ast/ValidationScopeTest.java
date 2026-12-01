@@ -65,7 +65,7 @@ class ValidationScopeTest {
                 assertEquals(1, registrations);
                 assertEquals(0, innerContext.registrations);
                 assertEquals(1, outerErrors.getErrors().size());
-                assertTrue(innerErrors.getErrors().isEmpty());
+                assertEquals(List.of(), innerErrors.getErrors());
                 throw outerFailure;
             }
         };

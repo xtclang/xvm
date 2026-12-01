@@ -305,7 +305,7 @@ public class EmbeddingSupportTest {
                     waiting.countDown();
                 }
             });
-            Await.run(() -> waiting.await());
+            Await.await(waiting, "the run to wait");
             assertTrue(output.toString().contains("waiting"),
                     () -> "Waiting ended before it suspended: " + output);
 

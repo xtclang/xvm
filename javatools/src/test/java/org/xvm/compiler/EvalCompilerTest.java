@@ -1,8 +1,10 @@
 package org.xvm.compiler;
 
+import java.util.List;
+
 import org.junit.jupiter.api.Test;
 
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * Checks that an evaluation compiler owns a usable diagnostic buffer before compilation begins. Callers must
@@ -12,6 +14,6 @@ class EvalCompilerTest {
     @Test
     void diagnosticsAreAvailableBeforeCompilation() {
         var compiler = new EvalCompiler(null, "return 1;");
-        assertTrue(compiler.getErrors().isEmpty());
+        assertEquals(List.of(), compiler.getErrors());
     }
 }
