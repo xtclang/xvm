@@ -164,6 +164,11 @@ public class InterpreterConnector
         return nResult;
     }
 
+    @Override
+    public void shutdown() {
+        f_runtime.shutdownXVM();
+    }
+
     // ----- data fields ---------------------------------------------------------------------------
 
     /**

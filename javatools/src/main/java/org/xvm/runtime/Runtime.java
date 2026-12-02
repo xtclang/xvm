@@ -4,6 +4,7 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.Timer;
 import java.util.WeakHashMap;
 
 import java.util.concurrent.ExecutorService;
@@ -112,7 +113,16 @@ public class Runtime {
         return f_idProducer.getAndIncrement();
     }
 
+    /**
+     * @return the timer that this runtime's alarms and wake-ups fall due on
+     */
+    public Timer getTimer() {
+        return f_timer;
+    }
+
     public void shutdownXVM() {
+        // the timer goes first, so that no alarm or wake-up falls due on a shut-down executor
+        f_timer      .cancel();
         f_executorIO .shutdown();
         f_executorXVM.shutdown();
     }
@@ -160,6 +170,12 @@ public class Runtime {
      * The executor for IO services.
      */
     public final ExecutorService f_executorIO;
+
+    /**
+     * The timer for the alarms and wake-ups of this runtime's services; its thread ends when
+     * {@link #shutdownXVM()} cancels it.
+     */
+    private final Timer f_timer = new Timer("ecstasy:LocalClock", true);
 
     /**
      * The set of containers (stored as a Map with no values); used only for debugging.

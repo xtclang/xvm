@@ -102,6 +102,12 @@ public abstract class Connector {
      */
     public abstract int join() throws InterruptedException;
 
+    /**
+     * Release this connector's runtime resources after its last run.
+     */
+    public void shutdown() {
+    }
+
     // ----- data fields ---------------------------------------------------------------------------
 
     /**
