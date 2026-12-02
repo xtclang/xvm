@@ -6,6 +6,7 @@ import java.io.StringWriter;
 import java.time.Duration;
 
 import java.util.Set;
+import java.util.TimerTask;
 
 import org.junit.jupiter.api.Test;
 
@@ -29,23 +30,30 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * What keeps a runtime once its host is done with it, which a JVM that makes another runtime would
- * otherwise carry: its timers' pending alarms and its worker threads, which shutting its
- * interpreter down ends, and the values its templates cache, which each runtime makes for itself.
+ * otherwise carry: its timer, whose thread holds its pending alarms, and its worker threads, which
+ * shutting its interpreter down ends, and the values its templates cache, which each runtime makes
+ * for itself.
  */
 public class RuntimeRetentionTest {
     @Test
-    public void shuttingDownAnInterpreterCancelsItsTimersAlarmsAndEndsItsThreads() throws Exception {
+    public void shuttingDownAnInterpreterCancelsItsTimerAndEndsItsThreads() throws Exception {
         EmbeddingSupport support   = run("Alarms");
         Runtime          runtime   = field(support.ensureConnector(), "f_runtime");
         NativeContainer  container = field(support.ensureConnector(), "f_containerNative");
         assertEquals(1, pendingAlarms(container), "the program's day-long alarm is pending");
 
         support.shutdownInterpreter();
-        assertEquals(0, pendingAlarms(container));
+        // the runtime's timer is canceled, which discards the pending alarm
+        assertThrows(IllegalStateException.class, () -> runtime.getTimer().schedule(new TimerTask() {
+            @Override
+            public void run() {
+            }
+        }, 1));
         assertTrue(runtime.f_executorXVM.isShutdown());
         assertTrue(runtime.f_executorIO.isShutdown());
     }

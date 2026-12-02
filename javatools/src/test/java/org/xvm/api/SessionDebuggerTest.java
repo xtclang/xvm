@@ -7,6 +7,8 @@ import java.io.PrintStream;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 
+import java.lang.reflect.Field;
+
 import java.nio.charset.StandardCharsets;
 
 import java.nio.file.Files;
@@ -55,6 +57,7 @@ import org.xvm.asm.ModuleRepository;
 import org.xvm.runtime.Container;
 import org.xvm.runtime.Fiber;
 import org.xvm.runtime.Frame;
+import org.xvm.runtime.Runtime;
 import org.xvm.runtime.ServiceContext;
 import org.xvm.runtime.SessionDebugger;
 import org.xvm.runtime.SessionDebugger.Breakpoint;
@@ -2822,8 +2825,9 @@ public class SessionDebuggerTest {
         // a breakpoint that nothing reaches: the program's lines are checked all along
         assertTrue(debug.breakAt(new Line(1, 16)).getFirst().verified());
 
-        // the runner sets each alarm of its own on the clock's Java timer, and this one counts them
-        Timer     timer     = xLocalClock.TIMER;
+        // the runner sets each alarm of its own on the runtime's Java timer, and this one counts them
+        Runtime   runtime   = ((InterpreterConnector) support.ensureConnector()).getNativeContainer().f_runtime;
+        Timer     timer     = runtime.getTimer();
         Semaphore scheduled = new Semaphore(0);
         Timer     counting  = new Timer("ecstasy:LocalClock", true) {
             @Override
@@ -2834,7 +2838,7 @@ public class SessionDebuggerTest {
         };
         var lines = new LinkedBlockingQueue<String>();
         Semaphore reading = new Semaphore(0);
-        xLocalClock.TIMER = counting;
+        replaceTimer(runtime, counting);
         try {
             Control control = debug.run(echo -> {
                 reading.release();
@@ -2852,8 +2856,8 @@ public class SessionDebuggerTest {
             Await.run(control::close);
             assertFalse(control.running());
         } finally {
-            // the clock's own timer back first, so that no alarm of another runtime meets a canceled one
-            xLocalClock.TIMER = timer;
+            // the runtime's own timer back first, so that no alarm of a later test meets a canceled one
+            replaceTimer(runtime, timer);
             counting.cancel();
             // the reader's read, which the close left waiting on its own thread
             lines.add("");
@@ -3335,6 +3339,16 @@ public class SessionDebuggerTest {
                 new PrintWriter(output, true), consoleInput, sourceDir.toFile(), session, errs);
         assertNotNull(control, () -> moduleName + " did not start: " + errs.getErrors());
         return control;
+    }
+
+    /**
+     * Replace the runtime's timer, which it keeps in a final field, so that a test's own timer sees
+     * the alarms that the runtime's services set.
+     */
+    private static void replaceTimer(Runtime runtime, Timer timer) throws ReflectiveOperationException {
+        Field field = Runtime.class.getDeclaredField("f_timer");
+        field.setAccessible(true);
+        field.set(runtime, timer);
     }
 
     /**
