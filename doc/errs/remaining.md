@@ -2661,9 +2661,8 @@ IntelliJ's UP24, and UP07's waits for a baseline. UP13 is LSP4IJ's extension poi
   `XDebugSession.setPauseActionSupported(true)`, so IntelliJ never enables Pause Program in a DAP session, ours
   included (kevinhagel's [#2365](https://github.com/redhat-developer/lsp4ij/issues/2365)); X308 passed because the
   probe calls `XDebugSession.pause()`, which the action calls but which doesn't check the flag. Fixed by our
-  [#2366](https://github.com/redhat-developer/lsp4ij/pull/2366), merged 2026-11-30 (`3f4fd2ab`), for 0.30.2. To do
-  after 0.30.2: X308 pauses through the Pause Program action, or checks that IntelliJ enables it, and Pause is
-  checked natively.
+  [#2366](https://github.com/redhat-developer/lsp4ij/pull/2366), merged 2026-11-30 (`3f4fd2ab`), in 0.30.2. **Done
+  2026-12-02:** X308 checks that IntelliJ enables Pause Program in the session before it pauses, and passes on 0.30.2.
 - [x] UP33 ([#1761](https://github.com/redhat-developer/lsp4ij/pull/1761), merged 2026-10-26): the exception hint from `exceptionInfo`. Gate: X307's
   hint shows the exception and its stack without the runner's frames.
   **On 0.30.1:** `a0185cd0cd` and `7bbf0ecfa4`.
@@ -2707,14 +2706,17 @@ IntelliJ's UP24, and UP07's waits for a baseline. UP13 is LSP4IJ's extension poi
   **On 0.30.1:** `d01cd346a0`.
 - UP13 stays: the `createSettings` override is LSP4IJ's supported extension point.
 
-### LSP4IJ: fixed for 0.30.2, not released (UP80–UP83)
+### LSP4IJ: fixed in 0.30.2 (UP80–UP83), done 2026-12-02
+
+**Done 2026-12-02:** the plugin builds against LSP4IJ 0.30.2, and the bridges and waits below are gone, but UP80's Go to
+wait, which stays as the playbook's own ([the register](errs-upstream-issues.md) has each one's validation).
 
 The plugin ships against LSP4IJ 0.30.1, and 0.30.2 has no release date, so these four fixes are not yet in
 users' hands. Decided 2026-11-23: until 0.30.2 is out, the plugin works around each one well enough in the
 product itself, not only in the playbook, or the gap is recorded here; each workaround is tagged
 `// TODO LSP4IJ: UPxx` and goes once a release has the fix ([the register](errs-upstream-issues.md)).
 
-- [ ] UP83 ([#2126](https://github.com/redhat-developer/lsp4ij/issues/2126), our
+- [x] UP83 ([#2126](https://github.com/redhat-developer/lsp4ij/issues/2126), our
   [#2127](https://github.com/redhat-developer/lsp4ij/pull/2127), merged): an edit made while LSP4IJ connects
   a file never reaches the server. Bridged in the plugin on 2026-11-23: `OpenedTextRepair` watches the
   didOpen notifications that go to the server, and when one carried older text than the document now has,
@@ -2727,7 +2729,7 @@ product itself, not only in the playbook, or the gap is recorded here; each work
   edit falls in the window. The plugin's unit tests' stub server does not start the bridge, so
   `XtcCompletionTest`'s typed prefix cases wait until LSP4IJ has connected the file before they type. To do
   after 0.30.2: remove `OpenedTextRepair` and its registration in `XtcLanguageServerFactory`, and those waits.
-- [ ] UP81 ([#2097](https://github.com/redhat-developer/lsp4ij/issues/2097), fixed upstream): when the server
+- [x] UP81 ([#2097](https://github.com/redhat-developer/lsp4ij/issues/2097), fixed upstream): when the server
   stops with 100 or more closed documents, LSP4IJ 0.30.1 submits a read action per file at once to clear their
   Project view marks, and IntelliJ logs "Too many non-blocking read actions submitted at once" as an IDE error.
   The marks are cleared all the same: users see an error report, nothing stops working. Decided 2026-11-23: no
@@ -2738,7 +2740,7 @@ product itself, not only in the playbook, or the gap is recorded here; each work
   (`PlaybookIde`, `// TODO LSP4IJ: UP81`); any other IDE error still fails it. The filter matches the error of the
   full run of 2026-11-22 (`run-2421176764147966521`), which failed on it in X145. To do after 0.30.2: remove the
   filter.
-- [ ] UP82 ([#2129](https://github.com/redhat-developer/lsp4ij/issues/2129), our fix merged): Quick
+- [x] UP82 ([#2129](https://github.com/redhat-developer/lsp4ij/issues/2129), our fix merged): Quick
   Documentation shows nothing when the hover answer takes more than 500 ms, as right after a start or
   during a large compile. Bridged in the plugin on 2026-11-23: `LateHoverDocumentation`, a documentation
   target provider registered after LSP4IJ's, takes the hover request that LSP4IJ's provider made
@@ -2762,7 +2764,7 @@ product itself, not only in the playbook, or the gap is recorded here; each work
   (RequestCancelled, -32800) and still fails on one the server rejected. The tour's second Ctrl+Q is gone. The provider uses five LSP4IJ internal APIs, reviewed
   in `verifier-lsp4ij-apis.txt`. To do after 0.30.2: remove the provider, its registration and those
   entries.
-- [ ] UP80 ([#2093](https://github.com/redhat-developer/lsp4ij/issues/2093), fixed upstream): a Go to
+- [x] UP80 ([#2093](https://github.com/redhat-developer/lsp4ij/issues/2093), fixed upstream): a Go to
   Declaration, Implementation, Type Definition or References request that ends unanswered, canceled or
   failed shows "No … found". Decided 2026-11-23: no product bridge, a known gap until 0.30.2. The message
   comes from the `finally` of LSP4IJ's `AbstractLSPGoToAction` task, which the plugin cannot reach: a bridge
