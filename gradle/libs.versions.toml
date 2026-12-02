@@ -22,9 +22,6 @@ acme4j = "3.5.1"
 apache-commons-cli = "1.11.0"
 bouncycastle = "1.87"
 gson = "2.15.0"
-jakarta-activation = "2.1.4"
-jakarta-xml-bind-api = "4.0.5"
-jaxb-runtime = "4.0.9"
 jetbrains-annotations = "26.1.0"
 jetty = "12.1.15"
 jline = "4.0.16"
@@ -191,9 +188,6 @@ apache-commons-cli = { module = "commons-cli:commons-cli", version.ref = "apache
 bouncycastle-pkix = { module = "org.bouncycastle:bcpkix-jdk18on", version.ref = "bouncycastle" }
 bouncycastle-provider = { module = "org.bouncycastle:bcprov-jdk18on", version.ref = "bouncycastle" }
 gson = { module = "com.google.code.gson:gson", version.ref = "gson" }
-jakarta-activation-api = { module = "jakarta.activation:jakarta.activation-api", version.ref = "jakarta-activation" }
-jakarta-xml-bind-api = { module = "jakarta.xml.bind:jakarta.xml.bind-api", version.ref = "jakarta-xml-bind-api" }
-jaxb-runtime = { module = "org.glassfish.jaxb:jaxb-runtime", version.ref = "jaxb-runtime" }
 jetbrains-annotations = { module = "org.jetbrains:annotations", version.ref = "jetbrains-annotations" }
 jetty-server = { module = "org.eclipse.jetty:jetty-server", version.ref = "jetty" }
 jetty-websocket-server = { module = "org.eclipse.jetty.websocket:jetty-websocket-jetty-server", version.ref = "jetty" }
@@ -253,6 +247,3 @@ lang-jsoup = { module = "org.jsoup:jsoup", version.ref = "lang-jsoup" }
 lang-intellij-bouncycastle-bom = { module = "org.bouncycastle:bc-jdk18on-bom", version.ref = "bouncycastle" }
 lang-intellij-netty-bom = { module = "io.netty:netty-bom", version.ref = "lang-intellij-netty" }
 lang-intellij-opentelemetry-bom = { module = "io.opentelemetry:opentelemetry-bom", version.ref = "lang-intellij-opentelemetry" }
-
-[bundles]
-unicode = ["jakarta-activation-api", "jakarta-xml-bind-api", "jaxb-runtime"]

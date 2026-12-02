@@ -1,14 +1,10 @@
 package org.xvm.tool;
 
-import static java.util.Objects.requireNonNull;
-import static java.util.Objects.requireNonNullElseGet;
-
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.FileWriter;
 import java.io.IOException;
-import java.io.StringReader;
+import java.io.InputStream;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -19,18 +15,18 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
-import jakarta.xml.bind.JAXBContext;
-import jakarta.xml.bind.JAXBException;
-import jakarta.xml.bind.Unmarshaller;
-import jakarta.xml.bind.annotation.XmlAccessType;
-import jakarta.xml.bind.annotation.XmlAccessorType;
-import jakarta.xml.bind.annotation.XmlAttribute;
-import jakarta.xml.bind.annotation.XmlElement;
-import jakarta.xml.bind.annotation.XmlElementWrapper;
-import jakarta.xml.bind.annotation.XmlElements;
-import jakarta.xml.bind.annotation.XmlRootElement;
+
+import javax.xml.stream.XMLInputFactory;
+import javax.xml.stream.XMLStreamException;
+import javax.xml.stream.XMLStreamReader;
 
 import org.xvm.util.ConstOrdinalList;
+
+import static java.util.Objects.requireNonNull;
+import static java.util.Objects.requireNonNullElseGet;
+
+import static javax.xml.stream.XMLStreamConstants.END_ELEMENT;
+import static javax.xml.stream.XMLStreamConstants.START_ELEMENT;
 
 /**
  * Using the raw information from {@code ./resources/unicode/*.zip}, build the Unicode data tables
@@ -39,12 +35,11 @@ import org.xvm.util.ConstOrdinalList;
 public class BuildUnicodeTables {
     public static final boolean TEST = false;
 
+    private static final String UCD_NAMESPACE = "http://www.unicode.org/ns/2003/ucd/1.0";
     private static final String UCD_ALL_FLAT_ZIP = "ucd.all.flat.zip";
     private static final String UCD_ALL_FLAT_XML = "ucd.all.flat.xml";
     private static final File OUTPUT_DIR = new File("./build/resources/unicode/");
     private static final int BUF_SIZE = 256;
-    private static final long MB = 1024L * 1024L;
-    private static final long GB = MB * 1024L;
 
     private final String[] asArgs;
 
@@ -60,14 +55,14 @@ public class BuildUnicodeTables {
      *
      * @param asArgs command line arguments
      */
-    static void main(final String[] asArgs) throws IOException, JAXBException {
+    static void main(final String[] asArgs) throws IOException, XMLStreamException {
         new BuildUnicodeTables(asArgs).run();
     }
 
     /**
      * Execute the Launcher tool.
      */
-    public void run() throws IOException, JAXBException {
+    public void run() throws IOException, XMLStreamException {
         out("Locating Unicode raw data ...");
         final List<CharData> listRaw = loadData();
 
@@ -121,51 +116,79 @@ public class BuildUnicodeTables {
         writeResult("Blocks", blocks);
     }
 
-    public List<CharData> loadData() throws IOException, JAXBException {
-        final String sXML;
+    public List<CharData> loadData() throws IOException, XMLStreamException {
         if (TEST) {
-            sXML = loadDataTest();
-        } else {
-            final var zip = getZipFile();
-            final ZipEntry entryXML = zip.getEntry(UCD_ALL_FLAT_XML);
-            final long lRawLen = entryXML.getSize();
-            assert 2 * GB > lRawLen;
-
-            final int cbRaw = (int)lRawLen;
-            final byte[] abRaw = new byte[cbRaw];
-            try (var in = zip.getInputStream(entryXML)) {
-                final int cbActual = in.readNBytes(abRaw, 0, cbRaw);
-                assert cbActual == cbRaw;
-                sXML = new String(abRaw);
+            ClassLoader loader = requireNonNullElseGet(BuildUnicodeTables.class.getClassLoader(),
+                    ClassLoader::getSystemClassLoader);
+            try (InputStream in = requireNonNull(loader.getResourceAsStream("test.xml"))) {
+                return readRepertoire(in);
             }
         }
 
-        final JAXBContext jaxbContext = JAXBContext.newInstance(UCDData.class);
-        final Unmarshaller jaxbUnmarshaller = jaxbContext.createUnmarshaller();
-        final UCDData data = (UCDData)jaxbUnmarshaller.unmarshal(new StringReader(sXML));
-        return data.repertoire;
+        try (ZipFile zip = getZipFile()) {
+            ZipEntry entry = zip.getEntry(UCD_ALL_FLAT_XML);
+            if (entry == null) {
+                throw new IOException("Missing " + UCD_ALL_FLAT_XML + " in " + zip.getName());
+            }
+
+            try (InputStream in = zip.getInputStream(entry)) {
+                return readRepertoire(in);
+            }
+        }
     }
 
-    private static String loadDataTest() throws IOException {
-        final String sXML;
-        final ClassLoader loader = requireNonNullElseGet(BuildUnicodeTables.class.getClassLoader(), ClassLoader::getSystemClassLoader);
-        final String sFile = requireNonNull(loader.getResource("test.xml")).getFile();
-        final File file = new File(sFile);
-        assert file.exists();
-        assert file.isFile();
-        assert file.canRead();
+    private static List<CharData> readRepertoire(InputStream in) throws XMLStreamException {
+        XMLInputFactory factory = XMLInputFactory.newDefaultFactory();
+        factory.setProperty(XMLInputFactory.SUPPORT_DTD, false);
+        factory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
 
-        final long lRawLen = file.length();
-        assert 2 * GB > lRawLen;
+        XMLStreamReader reader = factory.createXMLStreamReader(in);
+        try {
+            reader.nextTag();
+            reader.require(START_ELEMENT, UCD_NAMESPACE, "ucd");
 
-        final int cbRaw = (int)lRawLen;
-        final byte[] abRaw = new byte[cbRaw];
-        try (var in = new FileInputStream(file)) {
-            final int cbActual = in.readNBytes(abRaw, 0, cbRaw);
-            assert cbActual == cbRaw;
-            sXML = new String(abRaw);
+            List<CharData> repertoire   = new ArrayList<>();
+            int            depth        = 1;
+            boolean        inRepertoire = false;
+            while (reader.hasNext()) {
+                int event = reader.next();
+                if (event == START_ELEMENT) {
+                    ++depth;
+                    boolean isUcd = UCD_NAMESPACE.equals(reader.getNamespaceURI());
+                    if (depth == 2) {
+                        inRepertoire = isUcd && reader.getLocalName().equals("repertoire");
+                    } else if (depth == 3 && inRepertoire && isUcd) {
+                        // flat UCD entries appear directly under repertoire
+                        switch (reader.getLocalName()) {
+                        case "char", "noncharacter", "surrogate", "reserved" ->
+                                repertoire.add(readCharData(reader));
+                        }
+                    }
+                } else if (event == END_ELEMENT) {
+                    --depth;
+                }
+            }
+            return repertoire;
+        } finally {
+            reader.close();
         }
-        return sXML;
+    }
+
+    private static CharData readCharData(XMLStreamReader reader) {
+        CharData data = new CharData();
+        data.codepoint      = reader.getAttributeValue("", "cp");
+        data.codepointStart = reader.getAttributeValue("", "first-cp");
+        data.codepointEnd   = reader.getAttributeValue("", "last-cp");
+        data.name           = reader.getAttributeValue("", "na");
+        data.gc             = reader.getAttributeValue("", "gc");
+        data.nt             = reader.getAttributeValue("", "nt");
+        data.nv             = reader.getAttributeValue("", "nv");
+        data.ccc            = reader.getAttributeValue("", "ccc");
+        data.slc            = reader.getAttributeValue("", "slc");
+        data.suc            = reader.getAttributeValue("", "suc");
+        data.stc            = reader.getAttributeValue("", "stc");
+        data.blk            = reader.getAttributeValue("", "blk");
+        return data;
     }
 
     private File resolveArgumentAsFile() {
@@ -300,73 +323,29 @@ public class BuildUnicodeTables {
 
     // ----- inner classes -------------------------------------------------------------------------
 
-    @XmlRootElement(name = "ucd")
-    @XmlAccessorType(XmlAccessType.FIELD)
-    public static class UCDData {
-        @XmlElement
-        public String description;
-
-        //              @XmlElement(name="group"       ), // note: none present in Unicode 13 data
-        @XmlElements({ @XmlElement(name = "char"), @XmlElement(name = "noncharacter"), @XmlElement(name = "surrogate"), @XmlElement(name = "reserved") })
-        @XmlElementWrapper
-        public List<CharData> repertoire = new ArrayList<>();
-
-        @Override
-        public String toString() {
-            final var sb = new StringBuilder();
-            sb.append("UCD description=").append(description).append(", repertoire=\n");
-
-            int c = 0;
-            for (final var item : repertoire) {
-                if (BUF_SIZE < c) {
-                    sb.append(",\n...");
-                    break;
-                } else if (0 < c++) {
-                    sb.append(",\n");
-                }
-
-                sb.append(item);
-            }
-            return sb.toString();
-        }
-    }
-
-    @XmlAccessorType(XmlAccessType.FIELD)
     public static class CharData {
-        @XmlAttribute(name = "cp")
         String codepoint;
 
-        @XmlAttribute(name = "first-cp")
         String codepointStart;
 
-        @XmlAttribute(name = "last-cp")
         String codepointEnd;
 
-        @XmlAttribute(name = "na")
         String name;
 
-        @XmlAttribute(name = "gc")
         String gc;
 
-        @XmlAttribute(name = "nt")
         String nt;
 
-        @XmlAttribute(name = "nv")
         String nv;
 
-        @XmlAttribute(name = "ccc")
         String ccc;
 
-        @XmlAttribute(name = "slc")
         String slc;
 
-        @XmlAttribute(name = "suc")
         String suc;
 
-        @XmlAttribute(name = "stc")
         String stc;
 
-        @XmlAttribute(name = "blk")
         String blk;
 
         int cat() {
