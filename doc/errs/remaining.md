@@ -2474,7 +2474,8 @@ too and X350 ([#741](https://github.com/xtclang/xvm/issues/741)). Rechecked on 2
 says which errs commit took the release, or why it stays open. Kept since the 0.30.0 branch: UP03's
 guarded entry points, UP12, UP13 and UP21's `ClosedRefactoringDocuments`; UP14, kept with them, is
 removed (`f012284915`), and UP04's rename guard turned out to be XVM's own rename (`467730297d`). Their removal gates ran on 0.30.1 on 2026-11-23, and each item
-says what they showed: UP03 waits for a release with the fix of UP84 (#2135), UP12 for
+says what they showed: UP03 waited for a release with the fix of UP84 (#2135) and is XVM's own rename and move since
+2026-12-02, UP12 for
 IntelliJ's UP24, and UP07's waits for a baseline. UP13 is LSP4IJ's extension point. What waits for 0.30.2 is in #741's to-do list. The gates are in
 [the register](errs-upstream-issues.md#register).
 
@@ -2643,13 +2644,17 @@ IntelliJ's UP24, and UP07's waits for a baseline. UP13 is LSP4IJ's extension poi
 - [x] UP27 (#1700): remove `EditorRefresh`; gate: the many-file X146 burst and the long
   X137/X146/X259 run. On the 0.30.0 branch: `bba29c4b4d`.
   **On 0.30.1:** `e96ffc056d`.
-- [ ] UP03 (#1720, #1739): narrow the guarded Rename/Move entry points; gate: X103 and X130.
+- [x] UP03 (#1720, #1739): narrow the guarded Rename/Move entry points; gate: X103 and X130. **Closed 2026-12-02:**
+  reclassified as XVM's own file rename and move, as UP04's rename was: they have the server prove an operation with
+  `xtc/renameFilesProposal`, whose answer carries the module graph's change, which LSP4IJ's `willRenameFiles` can't,
+  and they stop a refused one, which LSP4IJ renames all the same (UP100, #2436). Their `TODO LSP4IJ: UP03` tags are gone.
   **On 0.30.1:** 0.30.1 has #1720, #1739 and #1755: it sends `willRenameFiles` before a rename's or
   move's write action (`WillRenameFilesPreparation`) and renames a resource whose parent changes, so
   the UP03 tags describe 0.21.0. Kept since the 0.30.0 branch; on 2026-11-23 its removal gate ran on
   0.30.1 with the bridge off, on an experiment branch: X103 passes, and X128 fails on UP84, a new
   LSP4IJ bug that drops the `willRenameFiles` edit to a file that IntelliJ has loaded but the server
-  hasn't opened (filed as #2135, our fix #2137). So this stays open until a release fixes UP84.
+  hasn't opened (filed as #2135, our fix #2137). So this stayed open until a release fixed UP84, 0.30.2, whose gate
+  showed the reclassification above.
 - [x] UP03: LSP4IJ #1740, the UI wait during the `will*` requests of an IDE rename or move, was fixed by our
   [#1755](https://github.com/redhat-developer/lsp4ij/pull/1755), merged 2026-10-26 (`d85f2c9b`), released in 0.30.1; the
   guarded entry points stay until a release with it passes X103 and X130 without them.

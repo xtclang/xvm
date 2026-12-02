@@ -27,8 +27,10 @@ commanded code action's edit for resolve again (UP85); and the playbook drops it
 of UP80, UP81, UP89 and UP98, and checks that IntelliJ enables Pause Program (UP30, X308).
 IntelliJ's X350 checks native Go to Definition in a library view again
 (redhat-developer/lsp4ij#2028), and the playbook IDE no longer syncs files when it is activated
-again (X116, X118, #2031). UP03's rename and move entry points stay: they also stop a rename the
-server refuses, which LSP4IJ drops (redhat-developer/lsp4ij#2436).
+again (X116, X118, #2031). The plugin's own file rename and move (UP03) stay as Ecstasy
+refactorings: the server proves them with xtc/renameFilesProposal, whose answer carries the module
+graph's change, which LSP4IJ's standard willRenameFiles can't carry, and they stop a rename the
+server refuses, which LSP4IJ's own path renames all the same (redhat-developer/lsp4ij#2436).
 
 Prerequisites: X1a-X5d.
 
