@@ -11,6 +11,7 @@ import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.psi.PsiManager
 import com.intellij.refactoring.move.MoveHandler
 import com.intellij.refactoring.move.MoveHandlerDelegate
+import com.intellij.refactoring.rename.RenameHandler
 import com.intellij.refactoring.rename.RenameHandlerRegistry
 import org.xtclang.idea.lsp.XtcFileMoveHandler
 import org.xtclang.idea.lsp.XtcFileRenameHandler
@@ -56,7 +57,9 @@ object FileTreeOperations {
                     .build()
             val handlers = MoveHandlerDelegate.EP_NAME.extensionList
             val selected = handlers.firstOrNull { it.canMove(elements, directory, null) }
-            check(selected is XtcFileMoveHandler) {
+            // the plugin's handler where it is registered, as in the product; IntelliJ's choice otherwise, as with UP03's
+            // entry points off for their removal gate
+            check(selected is XtcFileMoveHandler || handlers.none { it is XtcFileMoveHandler }) {
                 "Unexpected Move handler: ${selected?.javaClass?.name}; candidates=" +
                     handlers.joinToString {
                         "${it.javaClass.name}=${it.canMove(elements, directory, null)}"
@@ -108,10 +111,12 @@ object FileTreeOperations {
             DumbService.getInstance(project).smartInvokeLater {
                 WriteIntentReadAction.run {
                     val handler = RenameHandlerRegistry.getInstance().getRenameHandler(context)
-                    check(handler is XtcFileRenameHandler) {
+                    // the plugin's handler where it is registered, as in the product; IntelliJ's choice otherwise, as
+                    // with UP03's entry points off for their removal gate
+                    check(handler is XtcFileRenameHandler || RenameHandler.EP_NAME.extensionList.none { it is XtcFileRenameHandler }) {
                         "Unexpected file Rename handler: $handler"
                     }
-                    handler.invoke(project, arrayOf(psi), context)
+                    checkNotNull(handler) { "No file Rename handler" }.invoke(project, arrayOf(psi), context)
                 }
             }
         }
