@@ -2708,8 +2708,8 @@ IntelliJ's UP24, and UP07's waits for a baseline. UP13 is LSP4IJ's extension poi
 
 ### LSP4IJ: fixed in 0.30.2 (UP80–UP83), done 2026-12-02
 
-**Done 2026-12-02:** the plugin builds against LSP4IJ 0.30.2, and the bridges and waits below are gone, but UP80's Go to
-wait, which stays as the playbook's own ([the register](errs-upstream-issues.md) has each one's validation).
+**Done 2026-12-02:** the plugin builds against LSP4IJ 0.30.2, and the bridges and waits below are gone, UP80's Go to wait
+with them ([the register](errs-upstream-issues.md) has each one's validation).
 
 The plugin ships against LSP4IJ 0.30.1, and 0.30.2 has no release date, so these four fixes are not yet in
 users' hands. Decided 2026-11-23: until 0.30.2 is out, the plugin works around each one well enough in the

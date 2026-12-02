@@ -24,9 +24,11 @@ formatter honors (errs' fix of 2026-12-01, which #693 never had). The plugin bui
 OpenedTextRepair (UP83), XtcClientFeatures' refresh of a connected document's marks (UP86) and the
 plugin's own call hierarchy (UP88), with five plus three reviewed internal APIs; the server leaves a
 commanded code action's edit for resolve again (UP85); and the playbook drops its waits and filters
-of UP81, UP89 and UP98, and checks that IntelliJ enables Pause Program (UP30, X308). UP03's rename
-and move entry points stay: they also stop a rename the server refuses, which LSP4IJ drops
-(redhat-developer/lsp4ij#2436).
+of UP80, UP81, UP89 and UP98, and checks that IntelliJ enables Pause Program (UP30, X308).
+IntelliJ's X350 checks native Go to Definition in a library view again
+(redhat-developer/lsp4ij#2028), and the playbook IDE no longer syncs files when it is activated
+again (X116, X118, #2031). UP03's rename and move entry points stay: they also stop a rename the
+server refuses, which LSP4IJ drops (redhat-developer/lsp4ij#2436).
 
 Prerequisites: X1a-X5d.
 
@@ -42,8 +44,10 @@ reported nothing; this review does not change them.
 On LSP4IJ 0.30.2: the IntelliJ plugin's main, test and integration-test sources compile;
 verifyPlugin is compatible with IU-262.10968.63 and IU-263.7307.200, and verifyPluginInternalApis
 finds 128 known LSP4IJ usages, none unreviewed; the plugin's unit tests, 63 classes, 276 tests, 0
-failures; lsp-server's code-action classes, 209 tests, 0 failures, XdkRenameServerTest with every
-case 42; the full IntelliJ catalog in the container, 355 passed, the same 10 partial and 2 not
-implemented as on 0.30.1 (run-13982037903589867399, whose run failed on an IDE freeze in X77 under a
-second container's load, UP99, redhat-developer/lsp4ij#2434; X77 alone passes); VS Code's X334; the
-IntelliJ tour's Reading code, Navigation, and Settings and the server sections.
+failures; lsp-server's whole suite with every case (-PlspTests=all), 365 classes, 2,994 tests, 0
+failures, 3 skipped; the full IntelliJ catalog in the container, 356 passed, 9 partial and 2 not
+implemented, X350 full again, no IDE failure (run-6380434546173122457); the full VS Code catalog,
+365 of 366 passed and X218's known VS Code Undo order (run-FBTA7U); the IntelliJ tour's Reading
+code, Navigation, and Settings and the server sections. An earlier full IntelliJ catalog, run beside
+a second container, failed on an IDE freeze in X77 while the server stalled under that load (UP99,
+redhat-developer/lsp4ij#2434); X77 alone passes.
