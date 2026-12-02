@@ -1,25 +1,35 @@
 package org.xvm.util;
 
-import java.util.concurrent.atomic.AtomicReferenceArray;
-
 /**
  * A pooled {@link HasherReference} intended for use in short-lived operations.
  *
  * <p>{@link TransientHasherReference} are obtained from the pool via {@link #of} and returned to the pool via
- * {@link #close}.
+ * {@link #close}. Each thread has a pool of its own, a stack that only that thread takes from and returns to, so a
+ * reference is never held by two threads at once: one thread's close() would reset the key of the other's map
+ * operation under it. A thread's stack grows to as many references as its lookups hold at once, nested ones included,
+ * and a reference is dropped after {@link #USES} uses, so that a stack that nested lookups grew shrinks again.
  */
 public class TransientHasherReference<T>
         extends HasherReference<T> implements AutoCloseable {
     /**
-     * Stacks of {@link TransientHasherReference}s.
+     * How many uses a reference serves before {@link #close} drops it instead of returning it to the pool.
      */
-    private static final AtomicReferenceArray<TransientHasherReference<?>> HEADS =
-            new AtomicReferenceArray<>(Integer.highestOneBit(Runtime.getRuntime().availableProcessors()) << 1);
+    static final int USES = 1024;
+
+    /**
+     * The top of each thread's stack of {@link TransientHasherReference}s.
+     */
+    private static final ThreadLocal<TransientHasherReference<?>> HEADS = new ThreadLocal<>();
 
     /**
      * The next in our stack
      */
     private TransientHasherReference<?> next;
+
+    /**
+     * How many times this reference was returned to the pool.
+     */
+    private int uses;
 
     /**
      * Construct a {@link TransientHasherReference}.
@@ -38,15 +48,11 @@ public class TransientHasherReference<T>
      * @return the reference
      */
     public static <T> TransientHasherReference<T> of(T referent, Hasher<? super T> hasher) {
-        int slot = Thread.currentThread().hashCode() & (HEADS.length() - 1);
-        TransientHasherReference<?> ref = HEADS.get(slot);
-        while (ref != null && !HEADS.compareAndSet(slot, ref, ref.next)) {
-            ref = HEADS.get(slot);
-        }
-
+        TransientHasherReference<?> ref = HEADS.get();
         if (ref == null) {
             return new TransientHasherReference<>(referent, hasher);
         }
+        HEADS.set(ref.next);
 
         @SuppressWarnings("unchecked")
         TransientHasherReference<T> keyRef = (TransientHasherReference<T>) ref;
@@ -57,15 +63,14 @@ public class TransientHasherReference<T>
     }
 
     /**
-     * Recycle this ref.
+     * Recycle this ref, unless it has served {@link #USES} uses.
      */
     @Override
     public void close() {
         reset(null, null);
-        int slot = Thread.currentThread().hashCode() & (HEADS.length() - 1);
-        next = HEADS.get(slot);
-        while (!HEADS.compareAndSet(slot, next, this)) {
-            next = HEADS.get(slot);
+        if (++uses < USES) {
+            next = HEADS.get();
+            HEADS.set(this);
         }
     }
 }
