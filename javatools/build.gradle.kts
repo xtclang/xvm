@@ -193,13 +193,13 @@ val jar = tasks.named<Jar>("jar") {
     dependsOn(tasks.processResources)
 
     // Declare inputs that affect jar content
-    inputs.files(configurations.compileClasspath)
+    inputs.files(configurations.runtimeClasspath)
     inputs.files(ecstasyResourcesDir)  // Track changes to ecstasy resources
     inputs.property("manifestSemanticVersion", semanticVersion)
     inputs.property("manifestVersion", version.toString())
 
     // Build your fat-jar content lazily
-    from(configurations.compileClasspath.map { cfg ->
+    from(configurations.runtimeClasspath.map { cfg ->
         cfg.filter { it.name.endsWith(".jar") }.map { file ->
             zipTree(file).matching {
                 // Exclude module-info files from dependencies - fat JARs should not be JPMS modules
