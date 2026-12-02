@@ -34,10 +34,11 @@ internal class PreflightedRenames(
         ScopedValue.where(applying, Move(from, to)).run(change)
     }
 
-    // TODO LSP4IJ: UP03 — VFS preflight blocks the EDT even for an already approved edit.
-    // Its Move listener also sends oldPath -> oldPath. Those requests need no server edit.
-    // Keep real unowned renames and all notifications intact; remove when upstream accepts
-    // transaction ownership and correct move targets without waiting under the write lock.
+    // The plugin's own file rename and move (XtcFileRenameHandler, XtcFileMoveHandler, UP03) apply an edit that the
+    // server already proved; the physical operation they then make sends LSP4IJ's VFS listener's willRenameFiles for
+    // it again, and for a move also oldPath -> oldPath, which would wait for the server under the write lock. Those
+    // requests need no server edit, and are answered here. Renames that no handler of the plugin owns, and all
+    // notifications, go to the server as before.
     fun endpoint(delegate: Endpoint): Endpoint =
         object : Endpoint {
             override fun request(

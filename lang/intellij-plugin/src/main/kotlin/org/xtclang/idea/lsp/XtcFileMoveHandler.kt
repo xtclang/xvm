@@ -23,10 +23,14 @@ import javax.swing.JLabel
 import javax.swing.JPanel
 import javax.swing.event.DocumentEvent
 
-/** Community Move entry point: the compiler sees every old path before VFS changes anything. */
+/**
+ * The plugin's own Move of Ecstasy sources (UP03): the server proves the move with `xtc/renameFilesProposal` before
+ * anything changes, and its answer carries the edit with the module graph's change, the configured source and resource
+ * roots and the dependencies, which LSP4IJ's standard `workspace/willRenameFiles` can't carry. Its dialog also renames
+ * a single file as it moves it, and a move the server refuses changes nothing and says why. All of it is one undo
+ * command.
+ */
 class XtcFileMoveHandler : MoveHandlerDelegate() {
-    // TODO LSP4IJ: UP03 — remove this bridge when native Move preflights willRenameFiles and applies
-    // both URI parents and names in one version-checked undo command (shared X130 acceptance).
     override fun canMove(
         elements: Array<out PsiElement>,
         targetContainer: PsiElement?,

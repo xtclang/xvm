@@ -83,7 +83,6 @@ class XtcRenameEdit
                     } else {
                         if (!ProvedTexts.current(edit, proved, snapshot.read())) return@compute false
                         graph?.beforeApply()
-                        // TODO LSP4IJ: UP03 — 0.21 only renames the basename, ignoring a changed parent URI.
                         // Apply resource moves through VFS inside this same undo command.
                         // Scope the already approved physical operation so the VFS listener does
                         // not request another compiler edit while this write command holds the EDT.

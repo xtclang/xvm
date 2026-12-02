@@ -12,14 +12,13 @@ import com.intellij.refactoring.rename.RenameHandler
 import com.redhat.devtools.lsp4ij.LanguageServerWrapper
 
 /**
- * Request compiler proof before changing a file's physical path. IntelliJ's VFS before-event for
- * rename runs after the filesystem mutation, too late for LSP4IJ's willRenameFiles listener.
+ * The plugin's own Rename of an Ecstasy file (UP03): the server proves it with `xtc/renameFilesProposal` before the
+ * file's path changes, as [XtcFileMoveHandler] has a move proved, and a rename it refuses stops with its message.
+ * LSP4IJ's own path renames a refused file all the same (redhat-developer/lsp4ij#2436, UP100).
  */
 class XtcFileRenameHandler :
     RenameHandler,
     TitledHandler {
-    // TODO LSP4IJ: UP03 — move willRenameFiles preflight before the physical mutation; its current VFS
-    // before-event is already too late. Then this host-specific preflight can be removed.
     override fun getActionTitle(): String = "Rename Ecstasy file and references"
 
     override fun isAvailableOnDataContext(dataContext: DataContext): Boolean {
