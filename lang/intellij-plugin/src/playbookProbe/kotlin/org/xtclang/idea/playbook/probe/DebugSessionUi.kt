@@ -701,13 +701,18 @@ object DebugSessionUi {
         return texts.toString()
     }
 
-    /** Pauses the module's running session, as the Pause Program action does. */
+    /**
+     * Pauses the module's running session, as the Pause Program action does, which IntelliJ enables only in a session
+     * that supports pausing: LSP4IJ's DAP sessions do since 0.30.2 (UP30).
+     */
     @JvmStatic
     fun pause(
         project: Project,
         module: String,
     ) {
-        checkNotNull(session(project, module)) { "No debug session of $module" }.pause()
+        val session = checkNotNull(session(project, module)) { "No debug session of $module" }
+        check((session as XDebugSessionImpl).isPauseActionSupported()) { "IntelliJ does not enable Pause Program in $module's session" }
+        session.pause()
     }
 
     /** Stops the module's session, as the Stop action does. */

@@ -164,13 +164,6 @@ class CompilerPlaybook(
                 return@with
             }
             configure(shared.graph)
-            withContext(OnDispatcher.EDT) {
-                // TODO LSP4IJ: UP98 — LSP4IJ 0.30.1 traces a server's messages only once the console has a node for
-                //  the server (redhat-developer/lsp4ij#19), so the console opens before the first case's traffic;
-                //  our redhat-developer/lsp4ij#2060 traces from the start, for 0.30.2. Drop this then.
-                getToolWindow("Language Servers").show()
-                getToolWindow("Language Servers").hide()
-            }
             case(
                 shared.dependencyNavigation.id,
                 "Initial compiler configuration and cross-module definition",
@@ -1696,16 +1689,6 @@ class CompilerPlaybook(
                     // use the complete selection specified by the shared scenario.
                     val selectionEnd = if (data.values["initiallyValid"]?.asBoolean == false) at else at + data.text("selected").length
                     val refusals = quickFix(editor, at, data.text("title"), selectionEnd)
-                    if (companion) {
-                        // TODO LSP4IJ: UP89 — LSP4IJ applies a resolved action's edit only to the documents as they
-                        // were when the action ran, and refuses the whole edit, with an error hint only, when a target
-                        // was opened since ("The document was opened after the edit was requested"), even a closed file
-                        // opened with its text unchanged, as the companion was when it opened before the reply (X214,
-                        // in run-7200481125011092613). It opens once the edit has changed its document.
-                        awaitApplied("local refactoring changes the closed ${data.text("destinationFile")}", refusals::first) {
-                            documentText(data.text("destinationFile")) == data.text("expected")
-                        }
-                    }
                     val destination = if (companion) open(data.text("destinationFile")) else editor
                     val destinationOriginal = if (companion) data.text("destinationSource") else original
                     awaitApplied("local refactoring matches shared source", refusals::first) { destination.text == data.text("expected") }
