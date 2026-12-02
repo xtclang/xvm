@@ -21,7 +21,7 @@ X2a, #811's diff, dropped out when #811 merged, and X4c leaves a finished runtim
 | 10 | `46332f4edc` | X5b: the build checks in build-logic: the Plugin Verifier gate and installPlugin | 15 | light review | [x5b.md](x5b.md) |
 | 11 | `81424fdeaf` | X5c: catalog versions, test hang detection and build defaults | 13 | light review | [x5c.md](x5c.md) |
 | 12 | `787d2366fa` | X5d: the documentation's lowercase names, AGENTS.md and the guides | 9 | light review | [x5d.md](x5d.md) |
-| 13 | `687d64f4f5` | Lang: everything of #693 in lang/ | 1,110 | me | [lang.md](lang.md) |
+| 13 | `ee6ceefd0e` | Lang: everything of #693 in lang/ | 1,110 | me | [lang.md](lang.md) |
 
 ## How to review
 

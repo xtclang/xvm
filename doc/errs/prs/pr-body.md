@@ -38,7 +38,7 @@ Review one commit at a time, in order: each builds on the ones before it, compil
 | 10 | [X5b](https://github.com/xtclang/xvm/pull/838/commits/46332f4edc8fe96e64b8fc6de2fe614a31b9307d) | The build checks in build-logic: the Plugin Verifier gate and `installPlugin` | 15 | +1,467 −37 | light review |
 | 11 | [X5c](https://github.com/xtclang/xvm/pull/838/commits/81424fdeaf92d34af69b3595bdbd66d8444276df) | Catalog versions, test hang detection and build defaults | 13 | +178 −93 | light review |
 | 12 | [X5d](https://github.com/xtclang/xvm/pull/838/commits/787d2366fad75653c8a7284163cd6e3393fe0b79) | The documentation's lowercase names, AGENTS.md and the guides | 9 | +28 −31 | light review |
-| 13 | [Lang](https://github.com/xtclang/xvm/pull/838/commits/687d64f4f543ef0ca700893da04c7defd34937fc) | Everything in `lang/`: the language server, both editors, embedded runs and tests, debugging and the test infrastructure | 1,110 | +212,674 −7,166 | me |
+| 13 | [Lang](https://github.com/xtclang/xvm/pull/838/commits/ee6ceefd0e31feec336498f16e57178f980df322) | Everything in `lang/`: the language server, both editors, embedded runs and tests, debugging and the test infrastructure | 1,110 | +212,623 −7,166 | me |
 
 Commits 1–12 change only files outside `lang/`, commit 13 only files in it. The X commits divide the work by file: each file's change is in one commit, so no commit holds half of another's change to a file, and none of #693's history had to be reordered. The one exception is #812 (X4b): it is #812's own diff, placed before the debugger, whose hunks in four of #812's files follow in X4c.
 
