@@ -54,18 +54,6 @@ internal fun Driver.nativeLocations(
         invokeAction(action, component = editor.component)
     }
 
-    // No Go to request or answer outlives the check, so none acts in a later case: a Go to's task queues its answer for
-    // the EDT before its progress ends, to run under the write-intent lock, which the EDT's queue may run after a call of
-    // the driver that comes later and takes no lock, as while a write action runs. So the check waits for the progress
-    // to end and then for the EDT to run what was queued before. The caret alone does not wait when a target is where
-    // the lookup starts, as an implementation that is the declaration it is asked at. On LSP4IJ 0.30.1 such a late
-    // empty answer also showed a modal "No … found" that held every later case (UP80, fixed in 0.30.2).
-    val name = Path.of(document.file).fileName.toString()
-
-    fun settle() {
-        awaitUi("native $kind's request in $name ends", HANG_LIMIT) { !goToRuns(name) }
-        utility(NonModalEvents::class).drain()
-    }
     if (expected.isEmpty()) {
         val support = semanticSupport(document.editor)
         val feature =
@@ -82,7 +70,6 @@ internal fun Driver.nativeLocations(
                 !future.isCompletedExceptionally() &&
                 future.get().isEmpty()
         }
-        settle()
         dismissPopups()
         return
     }
@@ -127,7 +114,7 @@ internal fun Driver.nativeLocations(
                     }
                 },
                 checker = { it in expectedPoints },
-            ).also { settle() }
+            )
         }
     check(opened.toSet() == expectedPoints.toSet()) {
         "Expected $expectedPoints; native destinations: $opened"
@@ -238,36 +225,6 @@ interface NativeLocationsFuture : ClientFuture {
 @Remote("com.redhat.devtools.lsp4ij.usages.LocationData", plugin = "com.redhat.devtools.lsp4ij")
 interface NativeLocation {
     fun location(): ClientValue
-}
-
-/**
- * Whether an LSP4IJ Go to request in the file [name] runs: the progress of its task, which LSP4IJ titles
- * `Find implementation(s) of 'Name.x' at '42'`, and so on for declarations, type definitions and references
- * (`lsp.goto.*.progress.title`, in the playbook's English). Read without the EDT, which a modal dialog may hold.
- */
-private fun Driver.goToRuns(name: String): Boolean =
-    utility(NativeProgress::class).getCurrentIndicators().any { indicator ->
-        // a progress that is not a task's has no title
-        runCatching { indicator.getTitle() }.getOrNull()?.let { it.startsWith("Find ") && "(s) of '$name' at '" in it } == true
-    }
-
-/** The EDT's queue of the events that run outside a modal dialog under the write-intent lock, as LSP4IJ's Go to answers do. */
-@Remote("org.xtclang.idea.playbook.probe.NonModalEvents", plugin = "org.xtclang.playbook.probe")
-internal interface NonModalEvents {
-    /** Returns once the EDT has run each such event that was queued before the call. */
-    fun drain()
-}
-
-/** IntelliJ's running progress, among it that of LSP4IJ's Go to requests. */
-@Remote("com.intellij.openapi.progress.impl.CoreProgressManager")
-interface NativeProgress {
-    fun getCurrentIndicators(): List<NativeTitledIndicator>
-}
-
-/** Reads the title of a task from its progress. */
-@Remote("com.intellij.openapi.progress.util.TitledIndicator")
-interface NativeTitledIndicator {
-    fun getTitle(): String?
 }
 
 /** Requests hover through the installed client's feature support. */
