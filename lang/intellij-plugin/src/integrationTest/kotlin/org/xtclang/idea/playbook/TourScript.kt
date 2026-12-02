@@ -2932,8 +2932,9 @@ private fun Tour.settings() {
         within(HANG) { "Number of cards dealt" in popupText() }
         dismiss()
         toolWindow("Language Servers", true)
-        // the server's process, whose Traces tab shows what the IDE and the server said
-        within(HANG) { selectRow("Language Servers", "started") }
+        // the server's process, whose Traces tab shows what the IDE and the server said: its row is "started pid:…", and
+        // since LSP4IJ 0.30.2 the server's own row says "[started]" too
+        within(HANG) { selectRow("Language Servers", "pid:") }
     }
     verify("Ctrl+Alt+X, L shows the server's log, and hides it again") {
         // the keys, as a user presses them: the keymap decides, so a shortcut the plugin lost does nothing
