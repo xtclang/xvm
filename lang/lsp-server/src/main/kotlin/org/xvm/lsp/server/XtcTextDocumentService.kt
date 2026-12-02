@@ -2341,13 +2341,10 @@ class XtcTextDocumentService(
                 }
                 val edit = action.edit
                 if (edit != null && !canConvertEdit(edit)) return@mapNotNull null
-                // TODO LSP4IJ: UP85 — 0.30.1 resolves an action only when it has neither an edit nor a command, and runs
-                // the command of one with a command alone, so an action with a command carries its edit
                 val handle =
                     edit
-                        ?.takeIf {
-                            (server.resolvesCodeActionEdit && action.outsideUses == null) || !server.presentation.actionLiterals
-                        }?.let {
+                        ?.takeIf { server.resolvesCodeActionEdit || !server.presentation.actionLiterals }
+                        ?.let {
                             actionReports.remember(
                                 resolveRevision,
                                 action.title,

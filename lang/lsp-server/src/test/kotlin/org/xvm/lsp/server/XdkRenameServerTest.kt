@@ -1488,9 +1488,16 @@ class XdkRenameServerTest {
             val message =
                 "Ecstasy: modules outside the workspace that use 'unused' are not changed by this safe delete. To include them, $ADD_CONSUMERS."
             assertThat(command.arguments).containsExactly(message)
-            // LSP4IJ resolves no action with a command (UP85): it carries its edit, which a private member's leaves for resolve
-            assertThat(publicMember.edit).isNotNull()
-            assertThat(publicMember.data).isNull()
+            // its edit is left for resolve, as a private member's, also with a command: LSP4IJ resolves such an action
+            // since 0.30.2 (UP85), and VS Code always has
+            assertThat(publicMember.edit).isNull()
+            assertThat(publicMember.data).isNotNull()
+            assertThat(
+                server.textDocumentService
+                    .resolveCodeAction(publicMember)
+                    .awaited()
+                    .edit,
+            ).isNotNull()
             val privateMember = deletion("hidden")
             assertThat(privateMember.command).isNull()
             assertThat(privateMember.edit).isNull()
