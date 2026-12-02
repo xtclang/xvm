@@ -10,8 +10,10 @@ import java.nio.file.Path;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import org.xvm.asm.Annotation;
@@ -19,12 +21,16 @@ import org.xvm.asm.ClassStructure;
 import org.xvm.asm.Component;
 import org.xvm.asm.Component.Composition;
 import org.xvm.asm.Component.Contribution;
+import org.xvm.asm.Constant;
 import org.xvm.asm.ConstantPool;
+import org.xvm.asm.Constants.Access;
 import org.xvm.asm.FileStructure;
 import org.xvm.asm.MethodStructure;
 import org.xvm.asm.ModuleRepository;
 import org.xvm.asm.ModuleStructure;
 import org.xvm.asm.MultiMethodStructure;
+
+import org.xvm.asm.constants.TypeInfo;
 
 import org.xvm.tool.Compiler;
 import org.xvm.tool.Console;
@@ -82,7 +88,9 @@ class AnnotationParamsTest {
     /**
      * A class that extends an annotated class declared after it. The compiler builds the
      * subclass's type info, which hashes the base's annotation, before it validates the
-     * annotation, which names its arguments out of order and leaves one to its default.
+     * annotation, which names its arguments out of order and leaves one to its default. The base
+     * extends a class of its own, so that the validation of its annotations doesn't rebuild the
+     * type infos built from it, as it does for a class whose only contribution is the annotation.
      */
     private static final String SUBCLASS_FIRST = """
             module Ordered {
@@ -91,7 +99,9 @@ class AnnotationParamsTest {
                 class Derived(Int n) extends Base(n) {}
 
                 @Tag(value="chosen", name="cfg")
-                class Base(Int n) {}
+                class Base(Int n) extends Root {}
+
+                class Root {}
             }
             """;
 
@@ -129,16 +139,25 @@ class AnnotationParamsTest {
 
     @Test
     void aSubclassDeclaredFirstLeavesTheBaseItsArgumentsInOrder() throws IOException, URISyntaxException {
-        Path out = work.resolve("ordered");
-        run("Ordered", SUBCLASS_FIRST, out, false);
+        Path out      = work.resolve("ordered");
+        var  compiler = run("Ordered", SUBCLASS_FIRST, out, false);
 
         ModuleStructure  module = new FileStructure(out.resolve("Ordered.xtc").toFile()).getModule();
         ConstantPool     pool   = module.getConstantPool();
         List<Annotation> tags   = annotations(module.getChild("Base"));
         assertEquals(1, tags.size(), tags::toString);
+        Annotation tag = tags.getFirst();
         assertEquals(List.of(pool.ensureStringConstant("cfg"), pool.ensureStringConstant("chosen"),
                         pool.valDefault()),
-                List.of(tags.getFirst().getParams()), tags.getFirst()::getValueString);
+                List.of(tag.getParams()), tag::getValueString);
+
+        // the subclass's type info, which hashed the annotation, holds the same arguments once the
+        // compiler has validated the module
+        List<Annotation> inherited = compiler.typeInfoAnnotations.get("Derived").stream()
+                .filter(anno -> anno.getValueString().contains(":Tag("))
+                .toList();
+        assertEquals(1, inherited.size(), inherited::toString);
+        assertEquals(arguments(tag), arguments(inherited.getFirst()), inherited.getFirst()::getValueString);
     }
 
     /**
@@ -179,6 +198,10 @@ class AnnotationParamsTest {
         return compiler;
     }
 
+    private static List<String> arguments(Annotation anno) {
+        return Arrays.stream(anno.getParams()).map(Constant::getValueString).toList();
+    }
+
     private static List<Annotation> annotations(Component component) {
         return component.getContributionsAsList().stream()
                 .filter(contrib -> contrib.getComposition() == Composition.Annotation)
@@ -197,6 +220,14 @@ class AnnotationParamsTest {
         final boolean         hash;
         final Set<Annotation> cache = new HashSet<>();
 
+        /**
+         * The annotations that the private type info of each class of the module holds once the
+         * compiler has validated the module, by class name.
+         */
+        final Map<String, List<Annotation>> typeInfoAnnotations = new HashMap<>();
+
+        ModuleRepository repoLib;
+
         HashingCompiler(CompilerOptions options, String module, boolean hash) {
             super(options, new Console() {}, null);
             this.module = module;
@@ -207,9 +238,27 @@ class AnnotationParamsTest {
         protected void injectNativeTurtle(ModuleRepository repoLib) {
             // the compiler injects the turtle after it resolves the names and before it validates
             super.injectNativeTurtle(repoLib);
+            this.repoLib = repoLib;
             if (hash) {
                 cacheAnnotations(extractBuildRepo(repoLib).loadModule(module));
             }
+        }
+
+        @Override
+        protected void generateCode(List<org.xvm.compiler.Compiler> compilers) {
+            // the compiler generates the code once it has validated the module
+            ModuleStructure structure = extractBuildRepo(repoLib).loadModule(module);
+            ConstantPool    pool      = structure.getConstantPool();
+            for (Component child : structure.children()) {
+                if (child instanceof ClassStructure clz) {
+                    TypeInfo info = pool.ensureAccessTypeConstant(clz.getFormalType(), Access.PRIVATE)
+                            .ensureTypeInfo();
+                    List<Annotation> annos = new ArrayList<>(List.of(info.getClassAnnotations()));
+                    annos.addAll(List.of(info.getMixinAnnotations()));
+                    typeInfoAnnotations.put(clz.getName(), annos);
+                }
+            }
+            super.generateCode(compilers);
         }
 
         private void cacheAnnotations(Component component) {
