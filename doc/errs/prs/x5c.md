@@ -3,7 +3,7 @@ X5c: Catalog versions, test hang detection and build defaults
 What it adds. The version catalog's LSP4IJ 0.30.1, IntelliJ 2026.2.3 and the newer IDE the
 playbook can drive, the Plugin Verifier and ZIP Signer, the IDE Starter's test libraries, and the
 opt-in static analysis tools of lang (detekt, PMD). javatools' and javatools_utils' tests detect a
-hang by the CPU a test stops using instead of by wall-clock time, through #811's fixtures (X2a),
+hang by the CPU a test stops using instead of by wall-clock time, through #811's fixtures,
 and the tests that waited on a clock wait through them. The root build gains the container
 playbook tasks. The build defaults: the language server's compiler adapter by default, more
 metaspace for Gradle, the XDK's libraries as one catalog bundle, javatools' build info from

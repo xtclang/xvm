@@ -25,7 +25,7 @@ and the plugin's tests wait on work through the watchdog's Await, which the plug
 now has.
 
 Prerequisites: X3 and the commits before it: ModuleInfoTest's moved tests need X2b's and X3's
-ModuleInfo, and the plugin's tests need X2a's test fixtures.
+ModuleInfo, and the plugin's tests need #811's test fixtures, which are on master.
 
 From #693's commits 27, 96, 98, 105 (the plugin README's debug section), 107, 116, 117, 178, 199,
 204, 244 and 383 (their files outside lang/, except tool.Runner, which X4c carries with the debug

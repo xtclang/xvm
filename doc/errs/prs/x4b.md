@@ -18,11 +18,10 @@ through Runtime.reportFailure, as the services' other failures are, instead of o
 ServiceShutdownTest sets up its runtime first, finding the XDK's modules through X2b's shared
 XdkModules fixture.
 
-Prerequisites: X2a, whose Await its tests wait through, and X2b, whose test fixture XdkModules
-ServiceShutdownTest uses; #812's pull request is based on #811's branch. It is #812 as it
-stands: its two commits, and the review's changes, which #812 has as a third, with its own copy of
-XdkModules. When #812 merges, a rebase drops this commit, and X2b's identical XdkModules then adds
-nothing.
+Prerequisites: X2b, whose test fixture XdkModules ServiceShutdownTest uses, and #811's Await on
+master, which its tests wait through. It is #812 as it stands: its two commits, and the review's
+changes, which #812 has as a third, with its own copy of XdkModules. When #812 merges, a rebase
+drops this commit, and X2b's identical XdkModules then adds nothing.
 
 Before the review, this commit was #812's diff, not #693's commits 170 and 198, which are #812 as
 #693 carries it. Outside lang/ they differ in one line of ServiceShutdownTest, which shuts the

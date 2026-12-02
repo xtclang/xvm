@@ -1,4 +1,4 @@
-This pull request replaces #693. It started from the same code as #693's head, `21b94e9f2f`, cut into 14 commits instead of #693's 700, each a review unit with its own review guide; the review's changes since are folded into the commits whose files they change. It stays in draft while the first reviews start.
+This pull request replaces #693. It started from the same code as #693's head, `21b94e9f2f`, cut into 14 commits instead of #693's 700, each a review unit with its own review guide; the review's changes since are folded into the commits whose files they change. X2a dropped out when it merged as #811, which leaves 13. It stays in draft while the first reviews start.
 
 Start with [javatools/lsp-compiler.md — Compiler support for the language server](https://github.com/xtclang/xvm/blob/lagergren/lsp-pr-series/javatools/lsp-compiler.md). It explains what changed in javatools, why the compiler-backed language server needs it, how the mechanisms work, and their compatibility and validation contracts, with a file-by-file appendix of every changed javatools file.
 
@@ -26,29 +26,28 @@ Review one commit at a time, in order: each builds on the ones before it, compil
 
 | # | Commit | What it holds | Files | Lines | Review |
 | ---: | --- | --- | ---: | --- | --- |
-| 1 | [X1a](https://github.com/xtclang/xvm/pull/838/commits/2bd4dc5646545bec13f4afab171ddeccf70a536c) | The error-listener contract and repository read failures | 116 | +3,787 −758 | Gene, Cam |
-| 2 | [X1b](https://github.com/xtclang/xvm/pull/838/commits/dbe0909437a32cc10d9d26258ce452575379eded) | The error-listener contract in javatools' README | 1 | +380 −1 | Gene, Cam |
-| 3 | [X2a](https://github.com/xtclang/xvm/pull/838/commits/91303d8c93068f6762ccde45e034e3d49160f63b) | A hasher map's spare key per thread (#811), with the hang-detection test fixtures | 7 | +1,153 −17 | Gene, Cam |
-| 4 | [X2b](https://github.com/xtclang/xvm/pull/838/commits/956b75331cc051b8a31f8c0fbbff80484998084e) | Compilation outcomes, snapshots, cancellation and the compiler's semantic facts | 60 | +4,035 −356 | Gene, Cam |
-| 5 | [X2c](https://github.com/xtclang/xvm/pull/838/commits/ed3701f033ea8aa1275327a6e2aa02f9b4e0038d) | The compiler's support for the language server, LSP-COMPILER.md | 2 | +1,338 −378 | Gene, Cam |
-| 6 | [X3](https://github.com/xtclang/xvm/pull/838/commits/61715ba7cea2818b750e2dafbfea2122ea917ac4) | Analysis of incomplete source, grouped source bindings and the AST cleanup | 109 | +8,559 −2,302 | Gene, Cam |
-| 7 | [X4a](https://github.com/xtclang/xvm/pull/838/commits/548eb15c78cf905de19879c403d3f80333e18de7) | Running and testing from the editors: xtc, xunit and the Gradle plugin | 25 | +767 −87 | Gene, Cam |
-| 8 | [X4b](https://github.com/xtclang/xvm/pull/838/commits/6dc64f9b30c01d0c6df4fea5c38b3206e82d2976) | Future callbacks and service shutdowns (#812) | 6 | +325 −68 | Gene, Cam |
-| 9 | [X4c](https://github.com/xtclang/xvm/pull/838/commits/116b696bc41d06df56493887df72cf2232bb2ef5) | The runtime debugger and its agent, and runs for a host | 50 | +11,552 −152 | Gene, Cam |
-| 10 | [X5a](https://github.com/xtclang/xvm/pull/838/commits/10fe4c3a07f8a7b136a268843fc83b4c1a6127d4) | CI's test tiers for `lang/` | 1 | +79 −7 | light review |
-| 11 | [X5b](https://github.com/xtclang/xvm/pull/838/commits/6f8a5f273b0d088f2e58cd5262aa83fd14818b31) | The build checks in build-logic: the Plugin Verifier gate and `installPlugin` | 15 | +1,467 −37 | light review |
-| 12 | [X5c](https://github.com/xtclang/xvm/pull/838/commits/f1cf6af1712718990671af91f9e3853813e2ce1d) | Catalog versions, test hang detection and build defaults | 13 | +178 −93 | light review |
-| 13 | [X5d](https://github.com/xtclang/xvm/pull/838/commits/0b7d260234e182f8653310cd337584c2e541eb68) | The documentation's lowercase names, AGENTS.md and the guides | 9 | +28 −31 | light review |
-| 14 | [Lang](https://github.com/xtclang/xvm/pull/838/commits/b3f535b2bffa9724f9939eae85785dd506526397) | Everything in `lang/`: the language server, both editors, embedded runs and tests, debugging and the test infrastructure | 1,113 | +213,086 −7,166 | me |
+| 1 | [X1a](https://github.com/xtclang/xvm/pull/838/commits/0d471f0acf67a030de6385b106a8c2d038b955f2) | The error-listener contract and repository read failures | 116 | +3,787 −758 | Gene, Cam |
+| 2 | [X1b](https://github.com/xtclang/xvm/pull/838/commits/025a2315f66aecb94bbfff02f9c7258d92747b5c) | The error-listener contract in javatools' README | 1 | +380 −1 | Gene, Cam |
+| 3 | [X2b](https://github.com/xtclang/xvm/pull/838/commits/0baf3c655b0ff197c4faee9cc316d205ce9e1cf2) | Compilation outcomes, snapshots, cancellation and the compiler's semantic facts | 60 | +4,035 −356 | Gene, Cam |
+| 4 | [X2c](https://github.com/xtclang/xvm/pull/838/commits/52cc50e1f7d2326bdcc1d1bcca65e4c7781b7bf9) | The compiler's support for the language server, LSP-COMPILER.md | 2 | +1,338 −378 | Gene, Cam |
+| 5 | [X3](https://github.com/xtclang/xvm/pull/838/commits/e995c3181481ecf893ba8ec04635210ad37d651f) | Analysis of incomplete source, grouped source bindings and the AST cleanup | 109 | +8,559 −2,302 | Gene, Cam |
+| 6 | [X4a](https://github.com/xtclang/xvm/pull/838/commits/054649836a4fc51e2e4565b25a5636eab612e1e5) | Running and testing from the editors: xtc, xunit and the Gradle plugin | 25 | +767 −87 | Gene, Cam |
+| 7 | [X4b](https://github.com/xtclang/xvm/pull/838/commits/19b057d475d86108250bae7d4c5c59dce443633a) | Future callbacks and service shutdowns (#812) | 6 | +325 −68 | Gene, Cam |
+| 8 | [X4c](https://github.com/xtclang/xvm/pull/838/commits/6ccaf81f51643e23113204a3d4ffcd9f5f120c05) | The runtime debugger and its agent, and runs for a host | 48 | +11,538 −152 | Gene, Cam |
+| 9 | [X5a](https://github.com/xtclang/xvm/pull/838/commits/759b13bc58a7ae37299a930ab20bf80da5961a86) | CI's test tiers for `lang/` | 1 | +79 −7 | light review |
+| 10 | [X5b](https://github.com/xtclang/xvm/pull/838/commits/11f57190bd5ae90762044839ad40fa143ba66ebb) | The build checks in build-logic: the Plugin Verifier gate and `installPlugin` | 15 | +1,467 −37 | light review |
+| 11 | [X5c](https://github.com/xtclang/xvm/pull/838/commits/2e49ea57341eca3c378fb99712d06bed140f6547) | Catalog versions, test hang detection and build defaults | 13 | +178 −93 | light review |
+| 12 | [X5d](https://github.com/xtclang/xvm/pull/838/commits/b034135f4fd436c5994e9b35b7fe56ea3ebb5d0a) | The documentation's lowercase names, AGENTS.md and the guides | 9 | +28 −31 | light review |
+| 13 | [Lang](https://github.com/xtclang/xvm/pull/838/commits/14967b715198e58f8e65f3007a3794d16ca430d7) | Everything in `lang/`: the language server, both editors, embedded runs and tests, debugging and the test infrastructure | 1,113 | +213,109 −7,166 | me |
 
-Commits 1–13 change only files outside `lang/`, commit 14 only files in it. The X commits divide the work by file: each file's change is in one commit, so no commit holds half of another's change to a file, and none of #693's history had to be reordered. The one exception is #812 (X4b): it is #812's own diff, placed before the debugger, whose hunks in four of #812's files follow in X4c.
+Commits 1–12 change only files outside `lang/`, commit 13 only files in it. The X commits divide the work by file: each file's change is in one commit, so no commit holds half of another's change to a file, and none of #693's history had to be reordered. The one exception is #812 (X4b): it is #812's own diff, placed before the debugger, whose hunks in four of #812's files follow in X4c.
 
 ## What each commit needs
 
-- X1a is the first commit. X2a and X5b also compile on master without the others and pass their tests there.
+- X1a is the first commit. X5b also compiles on master without the others and passes its tests there.
 - X1b and X2c are text about X1a, X2b and X3.
-- X2b needs X1a, X3 needs X2b, X4a needs X3 and the commits before it, X4b needs X2a's test fixtures and X2b's `XdkModules`, and X4c needs X4b and the commits before it, whose files it changes.
-- X5a runs `lang/`'s tasks, which commit 14 adds; X5c's edits of tests need X1a–X4c, and X5d describes the build as X5c leaves it.
+- X2b needs X1a, X3 needs X2b, X4a needs X3 and the commits before it, X4b needs #811's test fixtures, on master, and X2b's `XdkModules`, and X4c needs X4b and the commits before it, whose files it changes.
+- X5a runs `lang/`'s tasks, which commit 13 adds; X5c's edits of tests need X1a–X4c, and X5d describes the build as X5c leaves it.
 
 ## Parts that stayed together
 
@@ -62,12 +61,11 @@ The debugger and its debug agent (X4c) are one commit too: the agent shares `Ses
 
 `lang/` is one commit. The plan had two: the server, code actions, the XDK's library sources and both editors first, then embedded build, run and tests, debugging and the test infrastructure. The first does not exist without the second in #693's history: the second's commits wove embedded builds, runs and debugging into the server's core files before later commits of the first changed them, so replaying the first alone needs 63 hunks in 17 files resolved by hand, and taking the second's code back into it pulls in 33 of its 37 main-code files.
 
-## #811 and #812
+## #811, #812 and #833
 
-Two parts are open as pull requests of their own:
-
-- **#811 is X2a:** #811 as it stands, its three commits (the third, spare keys for nested lookups, is one #693 lacked) and the review's changes, which #811 has as a fourth and a fifth commit. When #811 merges, a rebase drops X2a.
-- **#812 is X4b:** #812 as it stands, its two commits and the review's changes (xFuture's `callThen()`, a dropped callback reported through `Runtime.reportFailure`, and `ServiceShutdownTest`'s shared `XdkModules` fixture), which #812 has as a third commit with its own copy of `XdkModules`. When #812 merges, a rebase drops X4b, and X2b's identical `XdkModules` then adds nothing. #693's version of it differs outside `lang/` in one line of `ServiceShutdownTest`, which shuts the runtime down through X4c's connector and comes with X4c.
+- **#811 was X2a** and merged as `7463c7af1e`: its three commits (the third, spare keys for nested lookups, is one #693 lacked) and the review's changes. The rebase onto it dropped X2a.
+- **#833 merged too.** It gives each runtime a timer of its own, which `shutdownXVM()` cancels, so X4c's connector leaves a finished runtime's alarms to it instead of canceling them itself.
+- **#812 is X4b**, still open as a pull request of its own: #812 as it stands, its two commits and the review's changes (xFuture's `callThen()`, a dropped callback reported through `Runtime.reportFailure`, and `ServiceShutdownTest`'s shared `XdkModules` fixture), which #812 has as a third commit with its own copy of `XdkModules`. When #812 merges, a rebase drops X4b, and X2b's identical `XdkModules` then adds nothing. #693's version of it differs outside `lang/` in one line of `ServiceShutdownTest`, which shuts the runtime down through X4c's connector and comes with X4c.
 
 # Try it
 
@@ -164,13 +162,12 @@ Follow the [debugging cases X304–X331](https://github.com/xtclang/xvm/blob/lag
 
 The series was checked commit by commit:
 
-- **The code:** the series started from #693's head, `21b94e9f2f`; the review's changes are folded into the commits that own their files. Commits 1–13 change nothing in `lang/`.
-- **A gate per commit:** each X commit compiles javatools' main and test sources with no warnings, passes `spotlessCheck`, and passes the test classes it adds or changes, with `ModuleInfoTest` wherever `ModuleInfo` changes, read from their JUnit XML, not the console. Commit 14 compiles the language server's main and test sources with no warnings and passes its heap classes' tests and `spotlessCheck`.
+- **The code:** the series started from #693's head, `21b94e9f2f`; the review's changes are folded into the commits that own their files. Commits 1–12 change nothing in `lang/`.
+- **A gate per commit:** each X commit compiles javatools' main and test sources with no warnings, passes `spotlessCheck`, and passes the test classes it adds or changes, with `ModuleInfoTest` wherever `ModuleInfo` changes, read from their JUnit XML, not the console. Commit 13 compiles the language server's main and test sources with no warnings and passes its heap classes' tests and `spotlessCheck`.
 
 | Commit | Tests run | Passed | Skipped |
 | --- | --- | ---: | ---: |
 | X1a | 22 classes, the listener contract's and `ModuleInfoTest` among them | 225 | 0 |
-| X2a | `WatchdogTest`, `TransientHasherReferenceTest`; the same on master alone | 7 | 0 |
 | X2b | 17 classes and `ModuleInfoTest` | 202 | 0 |
 | X3 | 15 classes, `ModuleInfoTest` among them, most cases parameterized | 362 | 0 |
 | X4a | `ModuleInfoTest`, `CompilerTimestampTest` and 4 Gradle plugin classes | 140 | 7 |
@@ -180,17 +177,19 @@ The series was checked commit by commit:
 | X5c | 6 classes | 63 | 5 |
 | Lang | the heap classes' tests, in the complete tier | 26 | 0 |
 
-X1b, X2c and X5d change documentation (X5d also one comment in javatools' build), and X5a the CI workflow, which parses; each compiles. X4a's skips are the plugin's `ConfigurationCacheCompatibilityTest`, which needs `RUN_INTEGRATION_TESTS`; X5c's are `XtcProjectCreatorIntegrationTest`'s 4, for the same reason, and one `LexerTest` case that master disables.
+X1b, X2c and X5d change documentation (X5d also one comment in javatools' build), and X5a the CI workflow, which parses; each compiles.
+
+After the rebase onto master with #811 and #833, every X commit compiles again, and the classes of the commits the rebase touched, rerun at their own commits, pass with no failures: X1a's 21 classes and `ModuleInfoTest` (through its own task, 97 cases), 317 tests; X2b, 202; X3, 362; X4a, 140 with the same 7 skipped; X4b, 34; X4c, 113; X5c, 63 with the same 5 skipped. X4a's skips are the plugin's `ConfigurationCacheCompatibilityTest`, which needs `RUN_INTEGRATION_TESTS`; X5c's are `XtcProjectCreatorIntegrationTest`'s 4, for the same reason, and one `LexerTest` case that master disables.
 
 #693's CI passed on its head, `21b94e9f2f`, on 2026-12-01: the build and tests outside `lang/`, and in `lang/` the language server's default test tier, the packaged compiler server over stdio, the DAP server, the Plugin Verifier with its internal-API check, and the VS Code extension's build. #693's description keeps the history of its suite and playbook runs.
 
 # Already on master
 
-Parts of this work landed on master as pull requests of their own, and the branch was rebased onto each: #699 and #700 (comparison and equality chains, tuple foreach targets), #703 (running a named entry method with arguments and console input), #709, #716 (ending embedded runs, and kills with a pending call), #717 (the lexer at a source's end), #718 (`assert:debug` in embedded runs), #720 (weak map arrays), #723 (`Nibble` from its bits), #724 (a JSON string's `\u` escapes, and a `Char`'s), #731, #734 (the temporary module file), #735 (the console debugger's `E` with injected variables), #742 (the caller's javadoc for `Runtime`'s debugger accessors), #743 (the javadoc errors, with javadoc in `check`), #744 (three Dependabot alerts, and `vscode-languageclient` 11.0.0), #755, #756, #757, #764, #772, #776, #800, #802 (unused constructor arguments and default values), #804 (`runXtc` keeps `xtcRun`'s settings), #808 (the plugin tests' one network download dropped), #810 (the IntelliJ plugin installable in every JetBrains IDE), #813, #820, #823, #826, #827, #830 and #836.
+Parts of this work landed on master as pull requests of their own, and the branch was rebased onto each: #699 and #700 (comparison and equality chains, tuple foreach targets), #703 (running a named entry method with arguments and console input), #709, #716 (ending embedded runs, and kills with a pending call), #717 (the lexer at a source's end), #718 (`assert:debug` in embedded runs), #720 (weak map arrays), #723 (`Nibble` from its bits), #724 (a JSON string's `\u` escapes, and a `Char`'s), #731, #734 (the temporary module file), #735 (the console debugger's `E` with injected variables), #742 (the caller's javadoc for `Runtime`'s debugger accessors), #743 (the javadoc errors, with javadoc in `check`), #744 (three Dependabot alerts, and `vscode-languageclient` 11.0.0), #755, #756, #757, #764, #772, #776, #800, #802 (unused constructor arguments and default values), #804 (`runXtc` keeps `xtcRun`'s settings), #808 (the plugin tests' one network download dropped), #810 (the IntelliJ plugin installable in every JetBrains IDE), #811 (a hasher map's spare key per thread, with the hang-detection test fixtures), #813, #820, #823, #826, #827, #830, #833 (DIRECT runs that take turns, and a runtime's own timer) and #836.
 
 # Known follow-ups
 
-- **Review and landing order:** X1a–X4c for review by Gene and Cam, X5a–X5d for a lighter look, and `lang/` by me. #811 and #812 can merge first; the series drops them on its next rebase.
+- **Review and landing order:** X1a–X4c for review by Gene and Cam, X5a–X5d for a lighter look, and `lang/` by me. #812 can merge first; the series drops X4b on its next rebase.
 - **Upstream fixes:** every upstream issue and pull request this work filed, in LSP4IJ, LSP4J, VS Code and the IntelliJ Platform, with its state and the release it goes into, is tracked in #741. The plugin builds against LSP4IJ 0.30.1, which has every LSP4IJ fix of ours merged by its release; fixes merged since wait for the next release, most with a workaround in the plugin meanwhile, and IntelliJ's Pause Program waits for 0.30.2.
 - **Native editor limits:** VS Code's X218, the Undo of a batch move, fails on VS Code's own Undo order (microsoft/vscode#344765; our fix is microsoft/vscode#344772). X130 passes through a workaround for VS Code's Explorer after a refresh (microsoft/vscode#219122; our fix is microsoft/vscode#344760).
 - **Release and defaults:** review the broad build defaults and older setup prose before any of this merges; Marketplace publishing authentication is set up separately.

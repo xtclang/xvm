@@ -29,15 +29,22 @@ its five levels of left-associative operators with one loop; SessionDebuggerTest
 Debugged fixture and wait on work, never on the clock; and the runtime's and tools' new code uses
 arrow switches, helpers and the lint fixes of the review.
 
+Changed by the rebase onto #833, which gives each runtime a timer of its own that shutdownXVM()
+cancels: the connector's shutdown is #833's, so this commit no longer cancels the native timers'
+alarms itself, and TimerHandle.cancelAlarms() is gone. RuntimeRetentionTest checks that the
+shutdown cancels the runtime's timer, and SessionDebuggerTest counts the runner's polls on the
+runtime's own timer, which it swaps through reflection for its run, in place of the static
+xLocalClock.TIMER that #833 removed.
+
 Prerequisites: X4b and the commits before it, whose files it changes (EmbeddingSupport above all,
 and #812's runtime files).
 
 From #693's commits 20, 30, 34, 39, 46-53, 55, 57, 59-63, 75, 78-80, 91, 101, 103, 105, 114, 129,
 141, 142, 166, 169, 174, 178 (Runner's part), 194 (its edits of the debugger's test, which wait
-through #811's fixtures from X2a), 198 (ServiceShutdownTest's shutdown through the connector), 215,
+through #811's fixtures), 198 (ServiceShutdownTest's shutdown through the connector), 215,
 318, 383, 430, 438, 608, 680 and 681 (their files outside lang/, less #812's diff in X4b).
 
 Validation: javatools' main and test sources compile with no warnings, and spotlessCheck passes; the
 9 test classes this commit adds or changes, SessionDebuggerTest, EmbeddingSupportTest,
 ServiceShutdownTest and DebugAgentTest among them, read from their JUnit XML: 113 tests, 0 failures,
-0 skipped.
+0 skipped, before the rebase onto #833 and again after it.
