@@ -12,14 +12,12 @@ import org.eclipse.lsp4j.jsonrpc.messages.ResponseMessage
 
 /**
  * Records the latest pull-diagnostic report of each open document and the editor snapshot it was asked for, as a test
- * waiting for the diagnostics of an edit needs to know, and [XtcClientFeatures]' bridge of UP86, which [recorded] tells
- * of each report recorded for a document's text as it is. A full report's items are kept by its result ID, also when
+ * waiting for the diagnostics of an edit needs to know. A full report's items are kept by its result ID, also when
  * the text changed while it came, as LSP4IJ can apply it then: an unchanged report names the report it repeats, and
  * counts its items. State belongs to one connection; a close forgets the document's reports.
  */
 internal class DiagnosticResultMessages(
     private val snapshot: (String) -> Snapshot?,
-    private val recorded: (String) -> Unit = {},
 ) {
     private val lock = Any()
     private val requests = mutableMapOf<String, Pending>()
@@ -103,7 +101,6 @@ internal class DiagnosticResultMessages(
             val pending = synchronized(lock) { response?.let { requests[it.id] } }
             val current = pending?.uri?.let(snapshot)
             val report = response?.result as? DocumentDiagnosticReport
-            var now = false
             if (pending != null && response != null) {
                 synchronized(lock) {
                     // Snapshot lookup runs outside this lock. Close/cancel may retire the request
@@ -114,14 +111,12 @@ internal class DiagnosticResultMessages(
                         // a late reply for an earlier state never replaces the record of the current one
                         if (items != null && current == pending.snapshot) {
                             reports[pending.uri] = Report(pending.snapshot, items)
-                            now = true
                         }
                     }
                 }
             }
             // Client callbacks may re-enter the transport; never invoke them under our lock.
             next.consume(message)
-            if (now) recorded(checkNotNull(pending).uri)
         }
 
     /**

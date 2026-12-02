@@ -6,31 +6,27 @@ import com.intellij.platform.backend.documentation.impl.computeDocumentationAsyn
 import com.intellij.platform.backend.documentation.impl.computeDocumentationBlocking
 import com.intellij.psi.PsiFile
 import com.intellij.testFramework.fixtures.CodeInsightTestFixture
-import com.redhat.devtools.lsp4ij.LSPFileSupport
-import com.redhat.devtools.lsp4ij.LSPIJUtils
-import com.redhat.devtools.lsp4ij.features.documentation.LSPHoverParams
+import com.intellij.testFramework.runInEdtAndGet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
 import org.eclipse.lsp4j.Hover
 import org.eclipse.lsp4j.MarkupContent
 import org.eclipse.lsp4j.MarkupKind
-import org.eclipse.lsp4j.TextDocumentIdentifier
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
 import org.xtclang.idea.LightEditor
 import org.xtclang.idea.StubLanguageServer
 import java.util.concurrent.CompletableFuture
-import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Quick Documentation (Ctrl+Q) in an Ecstasy file shows the server's hover however long the server takes to answer:
- * LSP4IJ 0.30.1 waits 500 ms for it (UP82), and LateHoverDocumentation shows a later answer once it comes. The
- * documentation shows once, whichever of the two has the answer.
+ * LSP4IJ waits 500 ms for it, and since 0.30.2 (redhat-developer/lsp4ij#2130, UP82) shows a later answer once it comes,
+ * in a file whose languages register no documentation provider, as Ecstasy's don't. The documentation shows once.
  */
-class LateHoverDocumentationTest {
+class LateHoverTest {
     @JvmField
     @RegisterExtension
     val editor = LightEditor(StubLanguageServer(hover = true))
@@ -49,26 +45,23 @@ class LateHoverDocumentationTest {
     }
 
     @Test
-    fun `Quick Documentation that IntelliJ cancels while it waits leaves the hover request to LSP4IJ`() {
-        val answer = CompletableFuture<Hover?>()
-        editor.server.hovers = { answer }
-        val (targets, request) = editor.open("Late.x", SOURCE) { file -> documentationTargets(file) to hoverRequest(file) }
-        val waiting = request.numberOfDependents
+    fun `Quick Documentation that IntelliJ cancels while it waits shows the hover at the next one`() {
+        // the server holds its first answer, which the cancellation ends, and answers the next request at once
+        val asked = AtomicInteger()
+        editor.server.hovers = { if (asked.getAndIncrement() == 0) CompletableFuture() else CompletableFuture.completedFuture(hover()) }
+        val targets = editor.open("Late.x", SOURCE) { file -> documentationTargets(file) }
         runBlocking(Dispatchers.Default) {
             val computing = computeDocumentationAsync(targets.single().createPointer())
-            // once the documentation waits for the request, an hour at most
-            val start = System.nanoTime()
-            while (request.numberOfDependents == waiting) {
-                check(System.nanoTime() - start < HANG_NANOS) { "The documentation never waited for the hover" }
-                delay(10)
-            }
+            editor.await("the documentation waits for the hover") { waitingForHover() }
             // as IntelliJ cancels it, such as when the popup closes
             computing.cancelAndJoin()
         }
-        assertThat(request.isCancelled).describedAs("LSP4IJ's hover request").isFalse()
-        assertThat(answer.isCancelled).describedAs("the server's hover").isFalse()
-        answer.complete(hover())
-        assertThat(documentation(targets)).singleElement().asString().contains(DOCUMENTATION)
+        val next = runInEdtAndGet { editor.fixture.documentationTargets(editor.fixture.file) }
+        assertThat(documentation(next))
+            .describedAs("the documentation of the next targets %s", next.map { it.javaClass.name })
+            .singleElement()
+            .asString()
+            .contains(DOCUMENTATION)
     }
 
     @Test
@@ -85,14 +78,12 @@ class LateHoverDocumentationTest {
     private fun CodeInsightTestFixture.documentationTargets(file: PsiFile): List<DocumentationTarget> =
         IdeDocumentationTargetProvider.getInstance(project).documentationTargets(editor, file, editor.caretModel.offset)
 
-    // LSP4IJ's request for the hover at the caret, which its provider and LateHoverDocumentation share; its answer
-    // type, LSP4IJ's HoverData, is not visible here
-    @Suppress("INFERRED_INVISIBLE_RETURN_TYPE_WARNING")
-    private fun CodeInsightTestFixture.hoverRequest(file: PsiFile): CompletableFuture<*> {
-        val offset = editor.caretModel.offset
-        val params = LSPHoverParams(TextDocumentIdentifier(), LSPIJUtils.toPosition(offset, editor.document), offset)
-        return LSPFileSupport.getSupport(file).hoverSupport.getHover(params)
-    }
+    // a thread waits for the hover at LSP4IJ's own wait, LSPDocumentationTargetProvider.await, as its pending target's
+    // documentation does: read for a test only, as nothing else tells that the documentation has started to wait
+    private fun waitingForHover() =
+        Thread.getAllStackTraces().values.any { stack ->
+            stack.any { it.className == LSP4IJ_DOCUMENTATION_PROVIDER && it.methodName == "await" }
+        }
 
     private fun documentation(targets: List<DocumentationTarget>) =
         targets.mapNotNull { computeDocumentationBlocking(it.createPointer())?.html }
@@ -100,7 +91,7 @@ class LateHoverDocumentationTest {
     private fun hover() = Hover(MarkupContent(MarkupKind.MARKDOWN, DOCUMENTATION))
 
     companion object {
-        private val HANG_NANOS = TimeUnit.HOURS.toNanos(1)
+        private const val LSP4IJ_DOCUMENTATION_PROVIDER = "com.redhat.devtools.lsp4ij.features.documentation.LSPDocumentationTargetProvider"
         private const val DOCUMENTATION = "The deck of cards."
         private const val SOURCE = "module M {\n    void run() {\n        Int <caret>count = 0;\n    }\n}\n"
     }

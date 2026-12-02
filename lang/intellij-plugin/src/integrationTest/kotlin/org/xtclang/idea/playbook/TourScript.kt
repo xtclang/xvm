@@ -3001,8 +3001,8 @@ private fun Tour.settings() {
         expect(within(HANG) { firstHover(pid) != null } && firstHover(pid) == "replied") {
             "The server's first hover after the restart: ${firstHover(pid)}"
         }
-        // the hover after a restart waits for the module's compile, which can take LSP4IJ 0.30.1 longer than the 500 ms
-        // it waits (UP82): the plugin's LateHoverDocumentation shows it once it comes, at the first Ctrl+Q
+        // the hover after a restart waits for the module's compile, which can take longer than the 500 ms LSP4IJ waits:
+        // since 0.30.2 LSP4IJ shows it once it comes, at the first Ctrl+Q (UP82)
         expect(within(HANG) { "Number of cards dealt" in popupText() }) {
             "The documentation after the restart: ${popupText().take(300)}"
         }
@@ -3085,8 +3085,8 @@ private fun Tour.settings() {
             dismissGotIt()
         }
         // the open editor's next request starts the server again, which opens the file once it has initialized; the
-        // edit is made while it starts, before the file is open there, and must still reach it: on LSP4IJ 0.30.1 the
-        // plugin's OpenedTextRepair sends the text again when the didOpen was older (UP83)
+        // edit is made while it starts, before the file is open there, and must still reach it, as LSP4IJ opens the file
+        // with the edits made while the server started since 0.30.2 (UP83)
         open(source("Eights.x"), 0)
         replace("return drawPile.popCard();", 0, "return drawPile.popCrd();")
         expect(within(HANG) { serverState().startsWith("started") && serverHasFile(source("Eights.x")) }) {

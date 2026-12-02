@@ -171,9 +171,8 @@
             implementationClass="com.redhat.devtools.lsp4ij.features.codeBlockProvider.LSPCodeBlockProvider"/>
         <typeHierarchyProvider language="Ecstasy"
             implementationClass="com.redhat.devtools.lsp4ij.features.typeHierarchy.LSPTypeHierarchyProvider"/>
-        <!-- TODO LSP4IJ: UP88 — LSP4IJ's, whose callers IntelliJ computes again after a write action interrupts them -->
         <callHierarchyProvider language="Ecstasy"
-            implementationClass="org.xtclang.idea.lsp.XtcCallHierarchyProvider"/>
+            implementationClass="com.redhat.devtools.lsp4ij.features.callHierarchy.LSPCallHierarchyProvider"/>
 
         <!-- Project Generator for New Project wizard (IntelliJ IDEA) -->
         <newProjectWizard.generator
@@ -235,11 +234,6 @@
 
         <!-- Probe active editor delegates in the sandbox so we can verify registration -->
         <postStartupActivity implementation="org.xtclang.idea.editor.XtcEditorStartupActivity"/>
-
-        <!-- Quick Documentation of a hover that takes LSP4IJ 0.30.1 longer than 500 ms (UP82): after LSP4IJ's -->
-        <platform.backend.documentation.targetProvider id="xtcLateHoverDocumentation"
-                                                       implementation="org.xtclang.idea.lsp.LateHoverDocumentation"
-                                                       order="after LSPDocumentationTargetProvider"/>
 
     </extensions>
 

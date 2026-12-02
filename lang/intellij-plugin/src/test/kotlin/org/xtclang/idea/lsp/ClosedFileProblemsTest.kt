@@ -249,8 +249,8 @@ class ClosedFileProblemsTest {
     /**
      * The result ID that LSP4IJ's connected document of [file] names in its next pull, from the report it applied last.
      *
-     * TODO LSP4IJ: UP86 — read at LSP4IJ's own seam, `DocumentContentSynchronizer.getPullResultId`, for a test only, as
-     *  nothing else tells that LSP4IJ has applied a report that changed nothing
+     * Read at LSP4IJ's own seam, `DocumentContentSynchronizer.getPullResultId`, for a test only, as nothing else tells
+     * that LSP4IJ has applied a report that changed nothing.
      */
     private fun pullResultId(file: VirtualFile): String? {
         val synchronizer =
@@ -276,17 +276,25 @@ class ClosedFileProblemsTest {
     }
 
     @Test
-    fun `an error that reaches a file's editor before LSP4IJ connects it stays marked through another document's report`() {
-        // as a report of the document in another document's pull, or in the workspace's, which is not its own pull's
-        staysMarkedUntilOwnReport { child -> editor.connection().updateDiagnostics(child, "stub", emptyList(), null) }
+    fun `an error marked before LSP4IJ connects its file is marked again by the file's own report after another document's`() {
+        // as a report of the document in another document's pull, or in the workspace's, which is not its own pull's:
+        // since 0.30.2 LSP4IJ marks the editor as such a report says, so the mark of an error still there is gone until
+        // the document's own report brings it back (UP86)
+        staysMarkedUntilOwnReport(stays = false) { child ->
+            editor.connection().updateDiagnostics(child, "stub", emptyList(), null)
+        }
     }
 
     /**
      * Gives a file the error unknown-type before LSP4IJ connects its document, as [openMarkedBeforeConnection] does, with
      * the error still there: the connected document's own pull reports it, and comes once [beforeReport] has updated
-     * the file's diagnostics, as another report can. Until that report comes, the file's mark must stay; and with it.
+     * the file's diagnostics, as another report can. Until that report comes, the file's mark must stay, if [stays]; and
+     * with it.
      */
-    private fun staysMarkedUntilOwnReport(beforeReport: (VirtualFile) -> Unit) {
+    private fun staysMarkedUntilOwnReport(
+        stays: Boolean = true,
+        beforeReport: (VirtualFile) -> Unit,
+    ) {
         val root = file("Root.x", "module Root {}\n")
         val child = file("Root/Child.x", "class Child extends Base {}\n")
         editor.openConnected(root)
@@ -304,7 +312,7 @@ class ClosedFileProblemsTest {
         beforeReport(child)
         editor.await("LSP4IJ has nothing more to mark in Child.x's editor") { !applier.isRefreshPending(child) }
         runInEdtAndWait { UIUtil.dispatchAllInvocationEvents() }
-        assertThat(marks(child)).contains("unknown-type")
+        if (stays) assertThat(marks(child)).contains("unknown-type")
 
         answer.complete(Unit)
         editor.await("LSP4IJ has Child.x's report, and nothing more to mark in its editor") {
@@ -324,10 +332,10 @@ class ClosedFileProblemsTest {
     ) {
         // LSP4IJ marks an editor's diagnostics once the daemon has its passes, which a light test's has after a first run
         runInEdtAndWait { editor.fixture.doHighlighting() }
-        // TODO LSP4IJ: UP86 — the file's editor opens, and before LSP4IJ connects its document, a workspace report or a
-        //  related document's report gives the file an error: LSP4IJ keeps it in a document of the file without a
-        //  connection, and the editor marks it. The connection waits here for that, at LSP4IJ's own seam, to make
-        //  certain of the order that only sometimes comes otherwise
+        // the file's editor opens, and before LSP4IJ connects its document, a workspace report or a related document's
+        // report gives the file an error: LSP4IJ keeps it in a document of the file without a connection, and the
+        // editor marks it (UP86). The connection waits here for that, at LSP4IJ's own seam, to make certain of the order
+        // that only sometimes comes otherwise
         val connecting = CountDownLatch(1)
         val marked = CountDownLatch(1)
         setBeforeRegistration {

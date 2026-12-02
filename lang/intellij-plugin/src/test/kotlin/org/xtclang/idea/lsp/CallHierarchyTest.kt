@@ -7,6 +7,8 @@ import com.intellij.openapi.application.edtWriteAction
 import com.intellij.openapi.application.readAction
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.testFramework.runInEdtAndGet
+import com.redhat.devtools.lsp4ij.features.callHierarchy.LSPCallHierarchyIncomingCallsTreeStructure
+import com.redhat.devtools.lsp4ij.features.callHierarchy.LSPCallHierarchyProvider
 import com.redhat.devtools.lsp4ij.features.hierarchy.LSPHierarchyNodeDescriptor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -33,10 +35,10 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Call Hierarchy (Ctrl+Alt+H) in an Ecstasy file shows a method's callers also when a write action comes while IntelliJ
- * waits for them: LSP4IJ 0.30.1 then cancels the request and returns no callers (UP88), which IntelliJ keeps, and
- * XtcCallHierarchyProvider's structure throws the cancellation, so that IntelliJ asks again after the write action.
+ * waits for them: since 0.30.2 (redhat-developer/lsp4ij#2279, UP88) LSP4IJ's structures throw the cancellation, so that
+ * IntelliJ asks again after the write action, where 0.30.1's returned no callers, which IntelliJ kept.
  */
-class XtcCallHierarchyProviderTest {
+class CallHierarchyTest {
     @JvmField
     @RegisterExtension
     val editor = LightEditor(StubLanguageServer(callHierarchy = true))
@@ -45,8 +47,8 @@ class XtcCallHierarchyProviderTest {
     lateinit var directory: Path
 
     @Test
-    fun `an Ecstasy file's call hierarchy is the plugin's`() {
-        assertThat(LanguageCallHierarchy.INSTANCE.forLanguage(XtcIntelliJLanguage)).isInstanceOf(XtcCallHierarchyProvider::class.java)
+    fun `an Ecstasy file's call hierarchy is LSP4IJ's`() {
+        assertThat(LanguageCallHierarchy.INSTANCE.forLanguage(XtcIntelliJLanguage)).isInstanceOf(LSPCallHierarchyProvider::class.java)
     }
 
     @Test
@@ -75,7 +77,7 @@ class XtcCallHierarchyProviderTest {
                             .add(CommonDataKeys.PSI_FILE, this.file)
                             .add(CommonDataKeys.EDITOR, editor)
                             .build()
-                    XtcCallHierarchyProvider.Callers(project, checkNotNull(XtcCallHierarchyProvider().getTarget(context)))
+                    LSPCallHierarchyIncomingCallsTreeStructure(project, checkNotNull(LSPCallHierarchyProvider().getTarget(context)))
                 }
             }
         val callers =

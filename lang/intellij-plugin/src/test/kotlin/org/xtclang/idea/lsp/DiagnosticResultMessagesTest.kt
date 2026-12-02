@@ -30,8 +30,7 @@ class DiagnosticResultMessagesTest {
     private val initial = DiagnosticResultMessages.Snapshot(Any(), 1, "module Diagnostics {}")
     private val buffers = mutableMapOf(uri to initial)
     private val received = mutableListOf<Message>()
-    private val recorded = mutableListOf<String>()
-    private val guard = DiagnosticResultMessages(buffers::get) { recorded += it }
+    private val guard = DiagnosticResultMessages(buffers::get)
     private val outgoing = guard.outgoing(MessageConsumer {})
     private val incoming = guard.incoming(MessageConsumer { received.add(it) })
 
@@ -150,7 +149,6 @@ class DiagnosticResultMessagesTest {
         request("3", previous = "second")
         unchanged("3", "second")
         assertThat(guard.currentItems(uri)).isEqualTo(0)
-        assertThat(recorded).containsExactly(uri, uri)
     }
 
     @Test
