@@ -1,6 +1,6 @@
 X5c: Catalog versions, test hang detection and build defaults
 
-What it adds. The version catalog's LSP4IJ 0.30.1, IntelliJ 2026.2.3 and the newer IDE the
+What it adds. The version catalog's LSP4IJ 0.30.2, IntelliJ 2026.2.3 and the newer IDE the
 playbook can drive, the Plugin Verifier and ZIP Signer, the IDE Starter's test libraries, and the
 opt-in static analysis tools of lang (detekt, PMD). javatools' and javatools_utils' tests detect a
 hang by the CPU a test stops using instead of by wall-clock time, through #811's fixtures,
@@ -19,6 +19,9 @@ Skip or skim: the small edits of the plugin's project delegate and .gitignore.
 Changed in review: ParserRecoveryTest is no longer this commit's: its parses go through X3's
 PartialParse, which waits on the watchdog. The other tests' edits are as before, on the review's
 versions of the tests.
+
+Changed after the review: LSP4IJ 0.30.2 (released 2026-11-30, with eleven of our fixes) in place of
+0.30.1; the plugin's bridges of those fixes went with it, in the Lang commit.
 
 Prerequisites: X1a-X4c for its edits of their tests; the catalog and build files alone are
 independent.
