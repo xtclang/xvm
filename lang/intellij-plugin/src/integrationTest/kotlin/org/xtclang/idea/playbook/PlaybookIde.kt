@@ -102,7 +102,11 @@ internal class PlaybookIde(
                 </application>
                 """.trimIndent(),
             )
-            // Unsaved-overlay scenarios must not be silently saved by an application focus change.
+            // Unsaved-overlay scenarios must not be silently saved by an application focus change. Nor does a focus
+            // change refresh the files: under Xvfb, with no window manager, closing a dialog deactivates and activates
+            // the IDE, so the refresh that "Synchronize files on frame activation" starts can look up a file that a
+            // rename is moving, which deletes the file (IJPL-262431, X116 and X118). On a desktop, closing a dialog
+            // leaves the IDE active.
             Files.writeString(
                 optionsDirectory.resolve("ide.general.xml"),
                 """
@@ -110,6 +114,7 @@ internal class PlaybookIde(
                   <component name="GeneralSettings">
                     <option name="autoSaveFiles" value="false" />
                     <option name="autoSaveIfInactive" value="false" />
+                    <option name="autoSyncFiles" value="false" />
                   </component>
                 </application>
                 """.trimIndent(),
