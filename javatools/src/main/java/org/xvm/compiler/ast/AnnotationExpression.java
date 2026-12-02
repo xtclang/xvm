@@ -332,8 +332,13 @@ public class AnnotationExpression
             if (annoResolved != anno) {
                 // something hashed the annotation before its parameters were resolved, so it
                 // could not take them in place; put the resolved annotation wherever the
-                // structures hold this one
+                // structures hold this one, and rebuild the TypeInfos that were built from the
+                // class before now, which hold this one too
                 comp.replaceAnnotation(anno, annoResolved);
+                ClassStructure clz = comp instanceof ClassStructure clzComp
+                        ? clzComp
+                        : comp.getContainingClass();
+                pool().invalidateTypeInfos(clz.getIdentityConstant());
             }
             m_anno = annoResolved;
         }
