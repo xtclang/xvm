@@ -1,8 +1,5 @@
 package org.xvm.tool;
 
-import static java.util.Objects.requireNonNull;
-import static java.util.Objects.requireNonNullElseGet;
-
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.FileWriter;
@@ -23,10 +20,13 @@ import javax.xml.stream.XMLInputFactory;
 import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamReader;
 
+import org.xvm.util.ConstOrdinalList;
+
+import static java.util.Objects.requireNonNull;
+import static java.util.Objects.requireNonNullElseGet;
+
 import static javax.xml.stream.XMLStreamConstants.END_ELEMENT;
 import static javax.xml.stream.XMLStreamConstants.START_ELEMENT;
-
-import org.xvm.util.ConstOrdinalList;
 
 /**
  * Using the raw information from {@code ./resources/unicode/*.zip}, build the Unicode data tables
@@ -160,9 +160,8 @@ public class BuildUnicodeTables {
                     } else if (depth == 3 && inRepertoire && isUcd) {
                         // flat UCD entries appear directly under repertoire
                         switch (reader.getLocalName()) {
-                        case "char", "noncharacter", "surrogate", "reserved":
-                            repertoire.add(readCharData(reader));
-                            break;
+                        case "char", "noncharacter", "surrogate", "reserved" ->
+                                repertoire.add(readCharData(reader));
                         }
                     }
                 } else if (event == END_ELEMENT) {
