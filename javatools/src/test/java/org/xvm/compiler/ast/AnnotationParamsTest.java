@@ -40,9 +40,9 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 /**
  * The compiler puts an annotation into the structures before it resolves the annotation's
  * arguments, and an annotation whose hash is cached cannot take its resolved arguments in place.
- * Whether anything hashed an annotation before then, such as an assert or a tool's cache, must not
- * change the compiled module: every structure that holds the annotation ends up with the resolved
- * one, which carries the default arguments.
+ * Whether anything hashed an annotation before then, such as an assert, a tool's cache or the
+ * compiler itself, must not change the compiled module: every structure that holds the annotation
+ * ends up with the resolved one, which carries its arguments in order and the default ones.
  */
 class AnnotationParamsTest {
     /**
@@ -79,6 +79,22 @@ class AnnotationParamsTest {
             }
             """;
 
+    /**
+     * A class that extends an annotated class declared after it. The compiler builds the
+     * subclass's type info, which hashes the base's annotation, before it validates the
+     * annotation, which names its arguments out of order and leaves one to its default.
+     */
+    private static final String SUBCLASS_FIRST = """
+            module Ordered {
+                annotation Tag(String name, String value, Int level = 0);
+
+                class Derived(Int n) extends Base(n) {}
+
+                @Tag(value="chosen", name="cfg")
+                class Base(Int n) {}
+            }
+            """;
+
     @TempDir
     Path work;
 
@@ -111,30 +127,56 @@ class AnnotationParamsTest {
         assertArrayEquals(plain, hashed, "hashing the annotations early changed the module");
     }
 
+    @Test
+    void aSubclassDeclaredFirstLeavesTheBaseItsArgumentsInOrder() throws IOException, URISyntaxException {
+        Path out = work.resolve("ordered");
+        run("Ordered", SUBCLASS_FIRST, out, false);
+
+        ModuleStructure  module = new FileStructure(out.resolve("Ordered.xtc").toFile()).getModule();
+        ConstantPool     pool   = module.getConstantPool();
+        List<Annotation> tags   = annotations(module.getChild("Base"));
+        assertEquals(1, tags.size(), tags::toString);
+        assertEquals(List.of(pool.ensureStringConstant("cfg"), pool.ensureStringConstant("chosen"),
+                        pool.valDefault()),
+                List.of(tags.getFirst().getParams()), tags.getFirst()::getValueString);
+    }
+
     /**
      * Compile the source, hashing its annotations between name resolution and validation if asked.
      *
      * @return the bytes of the module that the compiler wrote
      */
     private byte[] compile(boolean hash) throws IOException, URISyntaxException {
+        Path out      = work.resolve(hash ? "hashed" : "plain");
+        var  compiler = run("Defaults", SOURCE, out, hash);
+        if (hash) {
+            assertEquals(6, compiler.cache.size(), () -> "hashed " + compiler.cache);
+        }
+        return Files.readAllBytes(out.resolve("Defaults.xtc"));
+    }
+
+    /**
+     * Compile the source of the named module into the given directory, hashing its annotations
+     * between name resolution and validation if asked.
+     *
+     * @return the compiler, which has run
+     */
+    private HashingCompiler run(String module, String text, Path out, boolean hash)
+            throws IOException, URISyntaxException {
         var modules = AnnotationParamsTest.class.getResource("/xdk-modules");
         assertNotNull(modules, "the build puts the compiled XDK modules in the test resources");
 
-        Path source = work.resolve("Defaults.x");
-        Path out    = work.resolve(hash ? "hashed" : "plain");
-        Files.writeString(source, SOURCE);
+        Path source = work.resolve(module + ".x");
+        Files.writeString(source, text);
 
         var options = CompilerOptions.builder()
                 .addModulePath(new File(modules.toURI()))
                 .setOutputLocation(out)
                 .addInputFile(source.toFile())
                 .build();
-        var compiler = new HashingCompiler(options, hash);
+        var compiler = new HashingCompiler(options, module, hash);
         assertEquals(0, compiler.run());
-        if (hash) {
-            assertEquals(6, compiler.cache.size(), () -> "hashed " + compiler.cache);
-        }
-        return Files.readAllBytes(out.resolve("Defaults.xtc"));
+        return compiler;
     }
 
     private static List<Annotation> annotations(Component component) {
@@ -151,12 +193,14 @@ class AnnotationParamsTest {
      */
     private static final class HashingCompiler
             extends Compiler {
+        final String          module;
         final boolean         hash;
         final Set<Annotation> cache = new HashSet<>();
 
-        HashingCompiler(CompilerOptions options, boolean hash) {
+        HashingCompiler(CompilerOptions options, String module, boolean hash) {
             super(options, new Console() {}, null);
-            this.hash = hash;
+            this.module = module;
+            this.hash   = hash;
         }
 
         @Override
@@ -164,7 +208,7 @@ class AnnotationParamsTest {
             // the compiler injects the turtle after it resolves the names and before it validates
             super.injectNativeTurtle(repoLib);
             if (hash) {
-                cacheAnnotations(extractBuildRepo(repoLib).loadModule("Defaults"));
+                cacheAnnotations(extractBuildRepo(repoLib).loadModule(module));
             }
         }
 
