@@ -16,10 +16,9 @@ These mechanisms are general Java embedding APIs. `javatools` does not depend on
 IntelliJ, VS Code, TextMate or tree-sitter. Protocol messages, document versions, scheduling,
 editor presentation and refactoring edits remain in `lang/lsp-server`.
 
-This guide describes the combined implementation, including supporting changes that can be
-reviewed or merged independently. The [diagnostic design and migration guide](#diagnostics-cancellation-and-reporting-scopes)
-below includes the error-listener rationale and API examples. Java source links are relative to
-this directory and can be followed from a rendered Markdown document.
+The [diagnostic design and migration guide](#diagnostics-cancellation-and-reporting-scopes) below
+includes the error-listener rationale and API examples. Java source links are relative to this
+directory.
 
 ## Contents
 
@@ -32,10 +31,9 @@ this directory and can be followed from a rendered Markdown document.
 - [Declaration analysis and unfinished source](#declaration-analysis-and-unfinished-source)
 - [AST traversal, copying and the partial-analysis package](#ast-traversal-copying-and-the-partial-analysis-package)
 - [Constant pools, caches and dependency inputs](#constant-pools-caches-and-dependency-inputs)
-- [Why ordinary AST and runtime files also changed](#why-ordinary-ast-and-runtime-files-also-changed)
+- [Contracts carried through ordinary AST and runtime code](#contracts-carried-through-ordinary-ast-and-runtime-code)
 - [Compatibility and limits](#compatibility-and-limits)
 - [Tests and reproduction](#tests-and-reproduction)
-- [Appendix: file-by-file compiler changes](#appendix-file-by-file-compiler-changes)
 
 ## Why the previous compiler interface was insufficient
 
@@ -189,8 +187,7 @@ call sites, so adding a callback at the outer API could not repair what happened
 This caused observable failures. The default branch for a host listener imposed a one-error
 budget the host had never requested: the lexer stopped at the first recoverable error and never
 reported the next one. A previously created branch could also ignore its parent's later abort
-request. Two regression tests reproduce those failures on the old compiler with exactly the same
-test source that passes on the repaired implementation.
+request. The [listener regression tests](#listener-regression-tests) reproduce both failures.
 
 Reporting also had inconsistent control-flow effects. `log` returned an abort decision, but the
 fallback `RuntimeErrorListener` instead threw an exception for ERROR and FATAL. Selecting a
@@ -225,9 +222,8 @@ introduce a different failure path merely because that report has a particular s
 
 * **The boolean return from `log`** is replaced by a reporting call followed by an explicit policy
   query where the caller needs to stop. There is one continuation query for wrappers to preserve.
-* **`BLACKHOLE` and `BlackholeErrorListener`** are replaced by named suppression factories.
-  Removing the old symbols makes unmigrated call sites fail to compile, requiring each caller to
-  identify its reason for silence and whether a parent's abort policy must survive.
+* **`BLACKHOLE` and `BlackholeErrorListener`** are replaced by named suppression factories, so
+  each caller states its reason for silence and whether a parent's abort policy must survive.
 * **Null-to-discard fallback at compilation boundaries** is replaced by a required listener.
   Passing `silent(DISCARD)` still supports a caller that deliberately wants no reports; accidentally
   omitting the destination no longer looks like a successful choice of silence.
@@ -333,9 +329,8 @@ results, and stop obsolete work at compiler checkpoints. It cannot reconstruct d
 the compiler discarded or obtain errors from work that an unintended one-error budget prevented.
 Leaving those failures in place blocks a reliable compiler-backed adapter, regardless of how much
 code is added around the public entry point. These changes establish the reporting foundation;
-the result, source-snapshot and cached-diagnostic APIs described in this guide complete the host-facing path.
-The exact helper names and the decision to remove a legacy alias are API design choices. The
-delivery, state and stopping guarantees they implement are the essential requirements.
+the result, source-snapshot and cached-diagnostic APIs described in this guide complete the
+host-facing path.
 
 ### Compatibility with ordinary compilation
 
@@ -346,18 +341,14 @@ explicit discard listener only for its external delegate; its console still repo
 and the lexer/parser still stop when the applicable policy requires it. The changes repair
 diagnostic delivery and listener ownership without introducing an IDE dependency into the compiler.
 
-There is strong regression evidence for that continuity: the full Java suite for this listener
-migration executed 418 tests successfully, and all 24 rebuilt XDK modules matched a freshly built
-master baseline after normalizing only module creation timestamps. The [focused checks](#historical-listener-regression-evidence) add
-direct coverage of reporting, aborts, boundary validation and launcher behavior. These historical results
-support confidence in ordinary compilation; they are evidence for the tested paths, not an
-exhaustive guarantee for every source program or external integration.
+The [listener regression tests](#listener-regression-tests) cover reporting, aborts, boundary
+validation and launcher behavior directly.
 
-**The Java embedding API deliberately changes at the planned 0.5.0 boundary.** Existing Java
-callers and listener implementations must migrate and recompile. Changed return types, removed
-symbols, rejected nulls and the runtime listener's new exception behavior prevent a claim of
-100% source or binary compatibility, even for a non-LSP Java consumer. The migration steps below
-identify those changes explicitly so ordinary consumers can preserve their intended behavior.
+**The Java embedding API changes incompatibly.** Existing Java callers and listener
+implementations must migrate and recompile: changed return types, removed symbols, rejected nulls
+and the runtime listener's new exception behavior rule out source or binary compatibility, even
+for a Java consumer that is not a language server. The migration steps below list the changes so
+ordinary consumers can keep their intended behavior.
 
 ### Code tour and practical usage
 
@@ -503,11 +494,8 @@ uses `@Nullable`, including `suppressed()` on a standalone sink. Public construc
 still reject invalid null arguments immediately; annotations also expose the contract to IDEs
 and Kotlin callers.
 
-The names make intent searchable and reviewable. `BLACKHOLE` did not distinguish those purposes,
-and substituting it for an active listener also removed access to that listener's stop policy.
-Removing the old constant and class makes missed migrations visible to the Java compiler. A
-deprecated alias was possible, but would allow unexplained suppression to survive the migration.
-Callers that want exactly the old standalone discard behavior can use `silent(DISCARD)`.
+The names make intent searchable and reviewable. Callers that want exactly the old standalone
+discard behavior use `silent(DISCARD)`.
 
 Stable ownership is equally important. In
 [TypeConstant](src/main/java/org/xvm/asm/constants/TypeConstant.java), `cascade(incomplete, errors)`
@@ -523,9 +511,8 @@ ownership work is described separately below.
 
 #### 6. Migrate Java callers and implementations
 
-The planned release boundary is **0.5.0**. Recompile Java clients and listener implementations
-after applying these changes; Java cannot retain compatibility overloads that differ only by
-the return type of `log`.
+Recompile Java clients and listener implementations after applying these changes; Java cannot
+keep compatibility overloads that differ only by the return type of `log`.
 
 | Previous use | Replacement and consequence |
 |---|---|
@@ -542,8 +529,7 @@ the return type of `log`.
 `Parser.attempt()` replaces `Parser.SafeLookAhead`: use `Attempt.keep()` in place of
 `keepResults()`. A kept attempt merges its buffered diagnostics, including warnings; a discarded
 attempt restores its tokens and recovery state. Nested attempts observe their parent's abort
-request. This removes a public nested parser class and requires source migration/recompilation at
-the same breaking release boundary described above.
+request. This removes a public nested parser class, so its callers migrate and recompile too.
 
 Parser and resolver destinations use `Reporting` scopes, closed in reverse order with
 try-with-resources. `NameResolver.getErrorListener()` is null outside `resolve`; callbacks borrow
@@ -575,7 +561,10 @@ or constant pool. Explicit inspection supplies it, for example through
 a successful TypeInfo build and replays them on later explicit lookups. This fixes the case where
 a silent probe populated a cache before the selected source use: the real consumer must still
 receive the warning. An `ErrorList` deduplicates repeated reports; a raw callback can observe each
-replay. Invalidation replaces the cached facts and their retained reports.
+replay. Invalidation replaces the cached facts and their retained reports. The diagnostics are
+recorded just after the TypeInfo is published, not with it: a thread that reads the TypeInfo in
+that window replays the previous list. [#847](https://github.com/xtclang/xvm/issues/847) tracks
+stamping them into the TypeInfo itself.
 
 The no-argument TypeInfo lookup remains an explicitly silent metadata query. Diagnostic-sensitive
 code must choose the listener-taking operation. Some inspections build TypeInfo and can report new
@@ -827,8 +816,9 @@ retains its original parent until the caller adopts it elsewhere.
 
 This is **not a fresh parse or a deep copy of the compiler**. The default implementation still
 starts with shallow cloning and reflectively copies registered child fields. Non-child bindings
-and transient fields can remain shared unless an override handles them. A validated clone must
-not be treated as an independent unvalidated program.
+and transient fields can remain shared unless an override handles them;
+[#848](https://github.com/xtclang/xvm/issues/848) tracks the shared state master's `clone()`
+already has. A validated clone must not be treated as an independent unvalidated program.
 
 `Expression`, `Statement`, `TypeExpression` and specialized nodes use covariant `copyTree` return
 types, so callers do not need to cast a copied expression back from `AstNode`. Constructor-based
@@ -885,8 +875,9 @@ operations have different cost and reporting contracts.
 
 `EmbeddingSupport.footprint(compilation)` inspects the supplied attempt's pool without starting an
 interpreter. A host reads a compilation's pool, successful or not, through `Compilation.pool()`;
-the runtime's own pool is not part of the embedding API. The footprint's heap count is JVM-wide
-used heap, not a measurement of memory owned exclusively by that compilation.
+the runtime's own pool is not part of the embedding API. `footprint()` without a compilation
+measures the repository and heap between compiles, also without starting the runtime. The heap
+count is JVM-wide used heap, not a measurement of memory owned exclusively by that compilation.
 
 The supporting [TransientThreadLocal](../javatools_utils/src/main/java/org/xvm/util/TransientThreadLocal.java)
 correction treats null as absence instead of storing a null-valued entry that still retains its
@@ -908,10 +899,10 @@ retain immutable bytes and reopen compiler-owned structures for an attempt. This
 dependency diagnostics separate from tolerant repository scans and avoids sharing a mutable
 `FileStructure` across requests. Compiler queue/progress presentation belongs to the adapter.
 
-## Why ordinary AST and runtime files also changed
+## Contracts carried through ordinary AST and runtime code
 
-The number of touched AST files is larger than the number of new concepts. Several contracts must
-be carried through existing compiler operations rather than implemented only at an entry point:
+Several contracts must be carried through existing compiler operations rather than implemented only
+at an entry point:
 
 | Change group | Why existing files participate |
 | --- | --- |
@@ -936,23 +927,17 @@ compilation as well:
   conditional, negated and argument contexts as well as the corresponding nonconstant cases.
 
 Emitted programs and tooling probes must use one consistent set of rules. These are not alternate
-semantics enabled by an editor flag; some supporting corrections are already present independently
-of the remaining tooling changes.
-
-The source AST discussed here is distinct from the removed binary AST implementation. Tooling
-does not restore that implementation or serialize its binding/cursor records into `.xtc` files.
-The separate binary-format change requires older affected `.xtc` artifacts to be rebuilt; it
-should not be mistaken for an LSP wire-format requirement.
+semantics enabled by an editor flag.
 
 ## Compatibility and limits
 
 - **Ordinary Ecstasy compilation uses the same pipeline and validation rules.** Optional binding
   collectors default to `NONE` in ordinary compiler construction. Cursor analysis is explicitly
   requested; recovered syntax does not authorize emission of an invalid program.
-- **The Java embedding API is intentionally not universally source/binary compatible.** The
-  planned breaking release boundary covers changed listener signatures, removed `BLACKHOLE` and
-  `SafeLookAhead` APIs, required listeners and changed fallback runtime-listener behavior. Existing
-  Java consumers must migrate and recompile; see the [migration guide](#6-migrate-java-callers-and-implementations).
+- **The Java embedding API is intentionally not source or binary compatible.** Listener
+  signatures changed, `BLACKHOLE` and `SafeLookAhead` are removed, listeners are required and the
+  fallback runtime listener no longer throws. Existing Java consumers must migrate and recompile;
+  see the [migration guide](#6-migrate-java-callers-and-implementations).
 - **Partial facts have narrower guarantees than complete results.** An available syntax tree,
   resolved declaration graph, fitted candidate and emitted module answer different questions.
   Unsupported source damage yields diagnostics or absent facts, not invented semantic certainty.
@@ -969,20 +954,11 @@ should not be mistaken for an LSP wire-format requirement.
 
 ### Java result records and nullable progress
 
-The five source-binding classes now live in `org.xvm.compiler.ast.bindings`. Java/Kotlin consumers
-must update imports and recompile; moving a public class changes its binary name. This is part of
-the planned embedding API migration, not a change to emitted Ecstasy code or the `.xtc` format.
+The source-binding classes live in `org.xvm.compiler.ast.bindings`. `CursorBinding` has fourteen
+components; prefer its accessors to record patterns, which break whenever a component is added.
 
-Retained convenience constructors do not preserve a record's old deconstruction shape.
-`CursorBinding` has fourteen components; Java clients using record patterns must adapt to the
-current shape even where an older constructor descriptor remains available. Prefer accessors
-when the consumer does not need deconstruction.
-
-`PartialAnalysis` accepts and returns a nullable `ConstantPool`, like `Compilation`: null means
-semantic analysis did not start. Its retained three- through six-argument constructors take that
-pool directly, not an `Optional` parameter. Consumers of an earlier development API must recompile,
-pass the pool or null and replace `pool().orElse(...)` with a null check. Optional return values
-elsewhere remain appropriate where their API declares them.
+`PartialAnalysis` holds a nullable `ConstantPool`, like `Compilation`: null means semantic analysis
+did not start. Optional return values elsewhere remain appropriate where their API declares them.
 
 Collection snapshots retain compiler-owned values. Constructor compatibility and immutable
 collection wrappers do not extend those values' lifetime or permit concurrent AST/pool access.
@@ -1004,13 +980,12 @@ through its transport and editor integration.
 | Declaration analysis, cursor candidates and recovery. | [CompilerDeclarationAnalysisTest](../lang/lsp-server/src/test/kotlin/org/xvm/lsp/adapter/CompilerDeclarationAnalysisTest.kt), [CompilerPartialFactsTest](../lang/lsp-server/src/test/kotlin/org/xvm/lsp/adapter/CompilerPartialFactsTest.kt), [ParserRecoveryTest](src/test/java/org/xvm/compiler/ParserRecoveryTest.java), [XdkPartialAnalysisTest](../lang/lsp-server/src/test/kotlin/org/xvm/lsp/adapter/XdkPartialAnalysisTest.kt), [XdkDeclarationHeaderTest](../lang/lsp-server/src/test/kotlin/org/xvm/lsp/adapter/XdkDeclarationHeaderTest.kt). |
 | Packaged compiler server and editor behavior. | [XdkStdioTest](../lang/lsp-server/src/test/kotlin/org/xvm/lsp/server/XdkStdioTest.kt) and the [manual/automated editor playbook](../lang/doc/manual-test-plan.md). |
 
-### Historical listener regression evidence
+### Listener regression tests
 
 The strongest evidence is the pair of
 [host regression tests](src/test/java/org/xvm/asm/ErrorListenerHostRegressionTest.java).
-Their source uses API shapes available on both sides of the reporting change. On the previous
-implementation at `1d9352b6f`, both compile and fail for the expected behavioral reason. On the
-repaired implementation, the same source passes both cases:
+Their source uses API shapes available on both sides of the reporting change: before it, both
+compile and fail for the reason they describe, and now both pass:
 
 * `hostBranchLetsLexerReportBothErrors` sends two bad string escapes through the real lexer.
   Previously it threw after the first error because the default branch had a one-error budget.
@@ -1027,24 +1002,14 @@ abort suites cover collection, forwarding, replay and suppression.
 listeners and destination retention; these assertions enforce the chosen API contract rather than
 claiming that every API change reproduces an old bug.
 
-The 2026-10-09 focused run on this implementation passed **60 tests with zero failures, errors
-or skips**. Earlier full-suite verification of the same production listener migration passed
-418 executed Java tests, with 42 skips recorded separately. A forced XDK rebuild produced
-24 modules matching the master baseline after normalizing creation timestamps. The separate
-integration checkout combining the reporting changes with the embedding foundations also passed
-the real compiler-consumer test with no skips. These checks cover different scopes; the 60 focused
-tests are not presented as a substitute for compilation and integration validation.
-
 Run the focused tests, `errorListenerTest`, from the repository root:
 
 ```bash
 ./gradlew :javatools:errorListenerTest --rerun-tasks --no-build-cache
 ```
 
-These focused cases do not require installed XDK modules. The numerical receipts above
-describe the listener migration at that time, not a fresh run of the complete implementation.
-The broader commands below cover compiled-module consumers and packaged-server integration;
-neither historical counts nor a green task substitute for checking current failures and skips.
+These focused cases do not require installed XDK modules. The commands below cover
+compiled-module consumers and packaged-server integration.
 
 ### Run the compiler and embedding consumers
 
@@ -1056,8 +1021,8 @@ require installed modules:
 ./gradlew :javatools:test --rerun-tasks --no-build-cache
 ```
 
-A focused embedding-consumer run, `embeddingConsumerTest`, exercises the new API boundaries without
-launching an IDE:
+A focused embedding-consumer run, `embeddingConsumerTest`, exercises the embedding API boundaries
+without launching an IDE:
 
 ```bash
 ./gradlew :lang:lsp-server:embeddingConsumerTest \
@@ -1076,220 +1041,4 @@ Exercise the packaged artifact separately:
 Check the JUnit XML under `javatools/build/test-results/test` and
 `lang/lsp-server/build/test-results/{test,compilerStdioTest}` for failures **and skips**. Some Java
 tests conditionally skip when compiled modules are absent; a green task alone does not establish
-that they ran. The test links and commands here describe coverage and reproduction, not a claim
-that every suite has just been rerun. Current CI results and their artifacts provide that receipt.
-
-## Appendix: file-by-file compiler changes
-
-This inventory records the `javatools` portion of the full implementation review when this guide
-was added and updated for binding-package organization: **148 files (97 modified and 51 added)**,
-including this document. It describes what changed in each file and why, rather than restating
-everything that file does.
-Supporting changes already in the review's base and changes outside `javatools` are discussed
-in the main guide but are not counted again here.
-
-The files are grouped by responsibility. **Modified** means an existing file changed; **Added**
-means a new file in this review. A small listener migration is not a new language feature, and
-a test file is not an additional production mechanism. Every file link opens the corresponding
-source or document in this checkout.
-
-### Documentation and embedding entry points
-
-| File | Change | What changed and why |
-| --- | --- | --- |
-| [README.md](README.md) | Modified | Keeps a short architecture overview and links to this guide for the consolidated diagnostic design, listener migration and compiler contracts. |
-| [lsp-compiler.md](lsp-compiler.md) | Added | Explains the compiler-to-LSP data flow, API guarantees, partial-analysis limits, compatibility implications and test coverage; this appendix maps those mechanisms to their files. |
-| [src/main/java/org/xvm/api/EmbeddingSupport.java](src/main/java/org/xvm/api/EmbeddingSupport.java) | Modified | Returns compilation outcomes, retained source trees and identity-based semantic facts; adds declaration/cursor analysis over source snapshots, explicit bootstrap configuration and footprint inspection without starting the runtime. |
-| [src/main/java/org/xvm/api/ModuleCompiler.java](src/main/java/org/xvm/api/ModuleCompiler.java) | Modified | Requires an explicit listener and reports compilation, input and output failures through it. Retains the simpler module/boolean result APIs and documents repository sharing constraints. |
-| [src/main/java/org/xvm/api/InterpreterControl.java](src/main/java/org/xvm/api/InterpreterControl.java) | Modified | Routes an unhandled interpreted exception through the guaranteed listener with the module as its diagnostic site, removing the nullable-listener discard path. |
-
-### Diagnostics, structures and repositories
-
-| File | Change | What changed and why |
-| --- | --- | --- |
-| [Annotation.java](src/main/java/org/xvm/asm/Annotation.java) | Modified | Separates diagnostic emission from the abort query when rejecting a non-annotation type; logging no longer returns the stop decision. |
-| [ClassStructure.java](src/main/java/org/xvm/asm/ClassStructure.java) | Modified | Uses an explicitly silent probe when looking up a Service member, replacing the global blackhole sentinel. |
-| [Component.java](src/main/java/org/xvm/asm/Component.java) | Modified | Requires a destination for resolution collectors and reports cyclical contributions through the typed fatal/site API. |
-| [ComponentResolver.java](src/main/java/org/xvm/asm/ComponentResolver.java) | Modified | Removes the default discard listener from the resolution-collector interface. Implementations must choose where resolution diagnostics go. |
-| [ConstantPool.java](src/main/java/org/xvm/asm/ConstantPool.java) | Modified | Exposes implicit-import names without loading or resolving their components, allowing cursor scope queries to enumerate names using the language's own import table. |
-| [ErrorList.java](src/main/java/org/xvm/asm/ErrorList.java) | Modified | Makes retained diagnostics, deduplication, shared default budgets, parent-aware branches and replay explicit. Branch delivery and abort policy remain distinct operations. |
-| [ErrorListener.java](src/main/java/org/xvm/asm/ErrorListener.java) | Modified | Defines diagnostic sites, severity helpers, collection/forwarding/cancellation wrappers, branches and named silence reasons. Separates reporting from abort queries and replaces the blackhole/null conventions. |
-| [FileStructure.java](src/main/java/org/xvm/asm/FileStructure.java) | Modified | Removes storage and inheritance of an ambient error listener, so a reused module structure cannot carry one host's diagnostic destination into another operation. |
-| [MethodStructure.java](src/main/java/org/xvm/asm/MethodStructure.java) | Modified | Uses a shared probe listener for speculative common-type inference and the explicit diagnostic-site API for unsupported dynamic type parameters. |
-| [Reporting.java](src/main/java/org/xvm/asm/Reporting.java) | Added | Adds a scoped diagnostic destination for callbacks that cannot take a listener parameter. Closing a scope restores the previous destination, including after nested calls or exceptions. |
-| [XvmStructure.java](src/main/java/org/xvm/asm/XvmStructure.java) | Modified | Makes structural reporting use the listener supplied by the caller; removes ambient lookup and the boolean return from the logging helper. |
-
-### Type information and inherited method metadata
-
-| File | Change | What changed and why |
-| --- | --- | --- |
-| [ImmutableTypeConstant.java](src/main/java/org/xvm/asm/constants/ImmutableTypeConstant.java) | Modified | Reports redundant immutability and queries abort separately, preserving the validation decision under the revised listener contract. |
-| [MethodBody.java](src/main/java/org/xvm/asm/constants/MethodBody.java) | Modified | Exposes the existing FromInto mixin constraint metadata for inspection without generating a forwarding implementation. |
-| [MethodInfo.java](src/main/java/org/xvm/asm/constants/MethodInfo.java) | Modified | Adds a source-method query for super dispatch using the compiler's existing chain selection; synthetic, native, field and other non-source targets remain absent. |
-| [PropertyInfo.java](src/main/java/org/xvm/asm/constants/PropertyInfo.java) | Modified | Anchors ignored duplicate/super annotation warnings to the contributing property's identity, so the reported structure matches the annotation being ignored. |
-| [TypeCollector.java](src/main/java/org/xvm/asm/constants/TypeCollector.java) | Modified | Replaces blackhole use in speculative common-type inference with explicit probes, sharing one within a local sequence where appropriate. |
-| [TypeConstant.java](src/main/java/org/xvm/asm/constants/TypeConstant.java) | Modified | Uses explicit reporting for TypeInfo construction, retains and replays cached diagnostics to later callers, and distinguishes speculative/cascade suppression from real validation. Cache invalidation also clears retained diagnostic state. |
-| [TypeInfoReal.java](src/main/java/org/xvm/asm/constants/TypeInfoReal.java) | Modified | Marks the parent-newability check as a silent probe while retaining the caller's listener for the surrounding TypeInfo computation. |
-| [UnresolvedTypeConstant.java](src/main/java/org/xvm/asm/constants/UnresolvedTypeConstant.java) | Modified | Reports an unresolved type through the error/site API, retaining the constant as the diagnostic location. |
-
-### Compiler phases, parsing and exported facts
-
-| File | Change | What changed and why |
-| --- | --- | --- |
-| [Compiler.java](src/main/java/org/xvm/compiler/Compiler.java) | Modified | Owns a final listener and optional invocation/cursor collectors and passes them through compiler stages. Registration recognizes host cancellation without inventing an error or retaining a listener on the file structure. |
-| [EvalCompiler.java](src/main/java/org/xvm/compiler/EvalCompiler.java) | Modified | Creates its diagnostic buffer at construction so hosts can inspect errors before lambda compilation, with an explicit first-error policy. |
-| [Lexer.java](src/main/java/org/xvm/compiler/Lexer.java) | Modified | Uses explicit sites/listeners and checks cancellation even while reading valid tokens. Unterminated string handling stops at EOF instead of repeatedly reporting when no error budget stops it. |
-| [Parser.java](src/main/java/org/xvm/compiler/Parser.java) | Modified | Replaces implicit lookahead listener swapping with scoped attempts; adds bounded syntax recovery and opt-in cursor/header parsing while preserving written positions and later declarations. Unrelated parse errors still block semantic compilation. |
-| [Token.java](src/main/java/org/xvm/compiler/Token.java) | Modified | Migrates token diagnostics to explicit source-span or no-location sites with trailing message arguments; the helper no longer returns an abort decision. |
-
-### Binding facts and collectors
-
-| File | Change | What changed and why |
-| --- | --- | --- |
-| [AnonymousClassBindings.java](src/main/java/org/xvm/compiler/ast/bindings/AnonymousClassBindings.java) | Added | Associates anonymous-class captures and generated properties with their enclosing source registers, so navigation and rename can follow the original declaration. |
-| [CursorBinding.java](src/main/java/org/xvm/compiler/ast/bindings/CursorBinding.java) | Added | Defines immutable collections of scope, type, candidate-call and argument-proposal facts for an explicit cursor query. Its collector publishes inspected source sites without presenting candidates as selected executable calls. |
-| [InitializerBinding.java](src/main/java/org/xvm/compiler/ast/bindings/InitializerBinding.java) | Added | Captures source references, types and call facts before successful constant folding discards an initializer's temporary method; excludes validation contexts and disposable AST identities from the published provenance. |
-| [InvocationBinding.java](src/main/java/org/xvm/compiler/ast/bindings/InvocationBinding.java) | Added | Records selected methods, function types, constructors and source-to-parameter argument associations. Attempt-owned collectors discard stale/trial facts and publish maps keyed by source-node identity. |
-| [LambdaBindings.java](src/main/java/org/xvm/compiler/ast/bindings/LambdaBindings.java) | Added | Maps written lambda parameters and generated capture parameters back to their source registers, distinguishing source declarations from synthetic compiler parameters. |
-
-### AST ownership, contexts and semantic provenance
-
-| File | Change | What changed and why |
-| --- | --- | --- |
-| [AnonInnerClass.java](src/main/java/org/xvm/compiler/ast/AnonInnerClass.java) | Modified | Enforces the non-null listener contract at construction even when assertions are disabled; this particular edit does not add a new anonymous-class algorithm. |
-| [AstNode.java](src/main/java/org/xvm/compiler/ast/AstNode.java) | Modified | Adds repeatable child traversal and the documented copyTree contract, preserves the legacy clone entry point, supports inherited registered child fields and carries fact collectors into child staging. Reporting requires an explicit destination. |
-| [BindingAst.java](src/main/java/org/xvm/compiler/ast/BindingAst.java) | Added | Supplies the single cross-package operation that associates a lambda parameter with its existing register, keeping AST field/setter visibility unchanged while binding collection lives in ast.bindings. |
-| [CompositionNode.java](src/main/java/org/xvm/compiler/ast/CompositionNode.java) | Modified | Makes source lookup safe for unparented parsed compositions and implicit compositions with no type child, supporting inspection before normal tree adoption. |
-| [Context.java](src/main/java/org/xvm/compiler/ast/Context.java) | Modified | Propagates the attempt's call/cursor collectors through lexical contexts and makes diagnostic/probe ownership explicit during name and this resolution. |
-| [Expression.java](src/main/java/org/xvm/compiler/ast/Expression.java) | Modified | Adds the covariant copyTree result and uses it for exhaustive fit trials. Makes type-fitting probes explicitly silent instead of depending on whether a caller happened to pass null or a reporting listener. |
-| [ForEachStatement.java](src/main/java/org/xvm/compiler/ast/ForEachStatement.java) | Modified | Holds the context/listener pair for lazy loop variables in ValidationScope and restores it on every validation exit; speculative fitting uses explicit probes. |
-| [ForStatement.java](src/main/java/org/xvm/compiler/ast/ForStatement.java) | Modified | Replaces separate nullable callback fields with ValidationScope and restores the previous scope after normal, early and exceptional validation exits. |
-| [ImportStatement.java](src/main/java/org/xvm/compiler/ast/ImportStatement.java) | Modified | Exposes the written alias, qualified-name tokens and already-resolved import identity without restarting name resolution, giving tooling exact import provenance. |
-| [InvocationExpression.java](src/main/java/org/xvm/compiler/ast/InvocationExpression.java) | Modified | Publishes validated method/function/super call facts and written argument mappings, exposes the invoked expression/selected method and uses explicit probes. Keeps failed argument fitting from being overwritten by successful return-type matching. |
-| [LambdaExpression.java](src/main/java/org/xvm/compiler/ast/LambdaExpression.java) | Modified | Exposes the arrow token and retained source bindings, carries collectors into generated-method validation and supplies a typed tree copy; diagnostic probes and sites use the explicit listener API. |
-| [MethodDeclarationStatement.java](src/main/java/org/xvm/compiler/ast/MethodDeclarationStatement.java) | Modified | Exposes declaration names and documentation, retains formal-parameter identities and carries collectors through annotation/default/body validation and generated method compilation. |
-| [NameExpression.java](src/main/java/org/xvm/compiler/ast/NameExpression.java) | Modified | Exposes the resolved constant or register and supplies a typed tree copy. Also preserves the callable type and hidden generic bindings of bound method references; speculative resolution selects an explicit probe. |
-| [NameResolver.java](src/main/java/org/xvm/compiler/ast/NameResolver.java) | Modified | Scopes the caller's listener across collector callbacks and releases it on all exits. Retains successfully resolved qualified-name segments without restarting lookup when tooling inspects them. |
-| [NamedTypeExpression.java](src/main/java/org/xvm/compiler/ast/NamedTypeExpression.java) | Modified | Exposes tokens and resolved identities for individual qualified-name segments. Migrates specialized copying, including the non-child dynamic expression, to copyTree and uses an explicit default-type probe. |
-| [NewExpression.java](src/main/java/org/xvm/compiler/ast/NewExpression.java) | Modified | Shares construction preparation with partial queries, records selected constructors and capture origins, exposes written arguments/deferred bodies and propagates collectors. Cursor-containing bodies avoid publishing disposable capture-analysis clones or emitting an unfinished construction. |
-| [Parameter.java](src/main/java/org/xvm/compiler/ast/Parameter.java) | Modified | Retains a parameter's resolved register, constructor-property identity or formal type constant for source consumers, with a typed copy that keeps the binding slot independent when a copy is rebound. |
-| [PartialAst.java](src/main/java/org/xvm/compiler/ast/PartialAst.java) | Added | Provides one documented internal bridge from ast.partial to ordinary parenting, validation, scope, call-fitting and construction operations. Keeps those operations out of the embedding API and avoids widening existing AST members individually. |
-| [PropertyDeclarationStatement.java](src/main/java/org/xvm/compiler/ast/PropertyDeclarationStatement.java) | Modified | Exposes the property name token, records initializer provenance before folding and carries collectors into real initializer methods. A cursor initializer is inspected through source-owned nodes rather than disposable folding clones. |
-| [StageMgr.java](src/main/java/org/xvm/compiler/ast/StageMgr.java) | Modified | Retains a final non-null listener and the attempt's call/cursor collectors across stage processing. Existing constructors select disabled collectors for ordinary compilation. |
-| [Statement.java](src/main/java/org/xvm/compiler/ast/Statement.java) | Modified | Adds the covariant copyTree result and restores the validation context in finally, including when partial validation supplies an explicit value-context callback. |
-| [StatementBlock.java](src/main/java/org/xvm/compiler/ast/StatementBlock.java) | Modified | Threads collectors through method/root contexts, records parameter and capture associations, and adds a typed tree copy. TypeInfo queries during contextual lookup use the current listener. |
-| [TryStatement.java](src/main/java/org/xvm/compiler/ast/TryStatement.java) | Modified | Keeps the finally-validation context and listener together and restores them after nested validation or failure, avoiding stale callback state on a retained tree. |
-| [TypeCompositionStatement.java](src/main/java/org/xvm/compiler/ast/TypeCompositionStatement.java) | Modified | Exposes declaration/formal/constructor-parameter provenance and supports syntax-only incomplete subclasses. Rejects conflicting unconditional type declarations before an invalid composite cast, respects deferred children and propagates collectors into constructors. |
-| [TypeExpression.java](src/main/java/org/xvm/compiler/ast/TypeExpression.java) | Modified | Adds a covariant copyTree result and replaces null-listener type queries with explicit probes while keeping reporting queries tied to their supplied listener. |
-| [TypedefStatement.java](src/main/java/org/xvm/compiler/ast/TypedefStatement.java) | Modified | Exposes the written alias token, allowing navigation and rename to use its exact declaration range. |
-| [ValidationScope.java](src/main/java/org/xvm/compiler/ast/ValidationScope.java) | Added | Represents a live context/listener pair for lazy validation callbacks. Null at the owning statement means no active scope; an active scope cannot contain a missing context or listener. |
-| [VariableDeclarationStatement.java](src/main/java/org/xvm/compiler/ast/VariableDeclarationStatement.java) | Modified | Exposes the existing declaration register and documents matching narrowed uses through original-register identity, rather than matching local names by spelling. |
-| [WhileStatement.java](src/main/java/org/xvm/compiler/ast/WhileStatement.java) | Modified | Uses ValidationScope for lazy loop variables and restores the previous scope after validation, including exceptions, rather than leaving context/listener fields attached to the statement. |
-
-### Expression call-site migration
-
-| File | Change | What changed and why |
-| --- | --- | --- |
-| [AnnotationExpression.java](src/main/java/org/xvm/compiler/ast/AnnotationExpression.java) | Modified | Uses a named probe when resolving an annotation argument as a method reference; real annotation validation keeps its reporting listener. |
-| [ArrayAccessExpression.java](src/main/java/org/xvm/compiler/ast/ArrayAccessExpression.java) | Modified | Replaces null/blackhole listeners in index, slice, tuple, matrix and operator-fit queries with explicit probes, sharing a local probe across related candidate checks. |
-| [AsExpression.java](src/main/java/org/xvm/compiler/ast/AsExpression.java) | Modified | Uses explicit probes for implicit cast-type lookup and operand-fit checks. |
-| [AssignmentStatement.java](src/main/java/org/xvm/compiler/ast/AssignmentStatement.java) | Modified | Uses one local probe for speculative right-hand-side, tuple-unpacking and future-value fitting before the chosen assignment is validated. |
-| [CaseManager.java](src/main/java/org/xvm/compiler/ast/CaseManager.java) | Modified | Uses a shared probe for case-value versus range fitting, leaving selected case validation responsible for diagnostics. |
-| [CmpChainExpression.java](src/main/java/org/xvm/compiler/ast/CmpChainExpression.java) | Modified | Supplies an explicit probe when testing operands against a common comparison type. |
-| [CmpExpression.java](src/main/java/org/xvm/compiler/ast/CmpExpression.java) | Modified | Uses an explicit probe when selecting a common operand type. |
-| [ElseExpression.java](src/main/java/org/xvm/compiler/ast/ElseExpression.java) | Modified | Marks the alternative expression's multi-value fitting as a probe instead of passing a null listener. |
-| [ElvisExpression.java](src/main/java/org/xvm/compiler/ast/ElvisExpression.java) | Modified | Uses explicit probes for alternative/conditional fitting and always branches the supplied listener where diagnostics must be retained for a chosen interpretation. |
-| [ListExpression.java](src/main/java/org/xvm/compiler/ast/ListExpression.java) | Modified | Uses a probe for implicit lookup of the list's explicitly written type. |
-| [MapExpression.java](src/main/java/org/xvm/compiler/ast/MapExpression.java) | Modified | Uses a probe for implicit lookup of the map's explicitly written type. |
-| [NonBindingExpression.java](src/main/java/org/xvm/compiler/ast/NonBindingExpression.java) | Modified | Uses a probe to inspect the type of an unbound argument placeholder. |
-| [NotNullExpression.java](src/main/java/org/xvm/compiler/ast/NotNullExpression.java) | Modified | Uses probes for type/value interpretations and conditional multi-value fitting, keeping speculative failures out of ordinary diagnostics. |
-| [ParenthesizedExpression.java](src/main/java/org/xvm/compiler/ast/ParenthesizedExpression.java) | Modified | Shares an explicit probe between tuple and single-value interpretations before selecting the validation path. |
-| [RelOpExpression.java](src/main/java/org/xvm/compiler/ast/RelOpExpression.java) | Modified | Uses explicit probes for operator and operand fitting and calls the revised type-fitting helper, whose silence policy is internal to that helper. |
-| [ReturnStatement.java](src/main/java/org/xvm/compiler/ast/ReturnStatement.java) | Modified | Uses one probe for competing multi-value, conditional, future and tuple interpretations before validating the chosen return form. |
-| [SequentialAssignExpression.java](src/main/java/org/xvm/compiler/ast/SequentialAssignExpression.java) | Modified | Adds the probe static imports alongside the expression migration. There is no executable behavior change in this file's diff. |
-| [StatementExpression.java](src/main/java/org/xvm/compiler/ast/StatementExpression.java) | Modified | Uses probes when inspecting temporary statement bodies and an explicit source site when reporting a missing return. |
-| [TemplateExpression.java](src/main/java/org/xvm/compiler/ast/TemplateExpression.java) | Modified | Shares a probe while choosing String versus Object handling for interpolated values. |
-| [TernaryExpression.java](src/main/java/org/xvm/compiler/ast/TernaryExpression.java) | Modified | Uses local probes for the competing arm types and conditional False forms, replacing nullable listeners without changing which chosen arms are subsequently validated. |
-| [TraceExpression.java](src/main/java/org/xvm/compiler/ast/TraceExpression.java) | Modified | Explicitly suppresses reports when adopting the already-validated wrapped expression's types and constants. |
-| [TupleExpression.java](src/main/java/org/xvm/compiler/ast/TupleExpression.java) | Modified | Uses an explicit probe to obtain a written tuple type during implicit-type inspection. |
-| [UnaryComplementExpression.java](src/main/java/org/xvm/compiler/ast/UnaryComplementExpression.java) | Modified | Marks required-type fitting as a probe before selecting the complement operator. |
-| [UnaryMinusExpression.java](src/main/java/org/xvm/compiler/ast/UnaryMinusExpression.java) | Modified | Marks required-type fitting as a probe before selecting the negation operator. |
-
-### Partial syntax and compiler-backed cursor queries
-
-| File | Change | What changed and why |
-| --- | --- | --- |
-| [CursorScope.java](src/main/java/org/xvm/compiler/ast/partial/CursorScope.java) | Added | Captures visible variables, enclosing-instance information and type-name candidates through ordinary contextual lookup, retaining real accessibility and narrowing rules. |
-| [IncompleteDeclarationStatement.java](src/main/java/org/xvm/compiler/ast/partial/IncompleteDeclarationStatement.java) | Added | Retains an unfinished declaration header and selected type prefix as syntax without registering an invented method/property component, parameter list or body context. |
-| [IncompleteExpression.java](src/main/java/org/xvm/compiler/ast/partial/IncompleteExpression.java) | Added | Keeps an incomplete operation inside its real assignment, return or other value context. It inspects the intact prefix but never supplies a valid value or permits emission. |
-| [IncompleteLocalDeclaration.java](src/main/java/org/xvm/compiler/ast/partial/IncompleteLocalDeclaration.java) | Added | Retains the written type/initializer when a local name is missing, without inventing a local register or inferred declaration identity. |
-| [IncompleteStatement.java](src/main/java/org/xvm/compiler/ast/partial/IncompleteStatement.java) | Added | Owns the selected bare name, member or call prefix, including arguments and cursor metadata. Validation publishes prefix facts and then fails deliberately so the unfinished operation cannot emit code. |
-| [IncompleteTypeCompositionStatement.java](src/main/java/org/xvm/compiler/ast/partial/IncompleteTypeCompositionStatement.java) | Added | Retains unfinished type headers and bodies without contributing inheritance/member facts. A root module can register its written namespace/core import solely to establish the query scope. |
-| [PartialArgument.java](src/main/java/org/xvm/compiler/ast/partial/PartialArgument.java) | Added | Builds disposable argument trials with the correct lexical parentage, preserving labels and other written arguments without replacing retained source syntax. |
-| [PartialCallResolver.java](src/main/java/org/xvm/compiler/ast/partial/PartialCallResolver.java) | Added | Uses normal lookup and argument fitting to inspect possible method/function calls at the cursor. Candidate signatures remain possibilities rather than a selected executable call. |
-| [PartialConstructionResolver.java](src/main/java/org/xvm/compiler/ast/partial/PartialConstructionResolver.java) | Added | Reuses ordinary construction preparation and fitting for incomplete constructors, stopping before synthesis and emission instead of maintaining a second constructor type checker. |
-| [PartialQueries.java](src/main/java/org/xvm/compiler/ast/partial/PartialQueries.java) | Added | Coordinates semantic inspection for incomplete nodes through PartialAst, collecting facts while their real compiler context is live and keeping compiler internals out of the host API. |
-| [PartialSyntax.java](src/main/java/org/xvm/compiler/ast/partial/PartialSyntax.java) | Added | Provides read-only containment, cursor and argument-slot queries, including deferred anonymous bodies. Respects boundaries where a nested call or lambda owns a different argument context. |
-| [ProposedLiteralToken.java](src/main/java/org/xvm/compiler/ast/partial/ProposedLiteralToken.java) | Added | Carries the spelling of a disposable zero-width literal proposal so normal literal conversion can inspect it; it is never installed in the source tree or published as a source binding. |
-
-### Tool drivers, runtime consumers and diagnostic text
-
-| File | Change | What changed and why |
-| --- | --- | --- |
-| [java/org/xvm/runtime/template/_native/lang/src/xRTCompiler.java](src/main/java/org/xvm/runtime/template/_native/lang/src/xRTCompiler.java) | Modified | Adapts the runtime compiler's diagnostics to explicit no-location sites and trailing varargs, preserving its existing result completion path. |
-| [java/org/xvm/runtime/template/_native/reflect/xRTType.java](src/main/java/org/xvm/runtime/template/_native/reflect/xRTType.java) | Modified | Uses named probes for reflective newability queries instead of the removed blackhole sentinel; no editor dependency is introduced. |
-| [java/org/xvm/tool/Bundler.java](src/main/java/org/xvm/tool/Bundler.java) | Modified | Aligns its constructor naming/documentation with the required listener passed to Launcher; bundling behavior is unchanged by this edit. |
-| [java/org/xvm/tool/Compiler.java](src/main/java/org/xvm/tool/Compiler.java) | Modified | Extracts the ordinary declaration phases so embedding can stop before body validation/emission, while full compilation still runs them. Uses explicit diagnostics and abort queries without sentinel comparisons. |
-| [java/org/xvm/tool/Disassembler.java](src/main/java/org/xvm/tool/Disassembler.java) | Modified | Aligns its constructor with Launcher's explicit listener contract; this is integration and documentation rather than a disassembly redesign. |
-| [java/org/xvm/tool/Initializer.java](src/main/java/org/xvm/tool/Initializer.java) | Modified | Documents and forwards the explicit listener required by Launcher, retaining the initializer's existing work. |
-| [java/org/xvm/tool/Launcher.java](src/main/java/org/xvm/tool/Launcher.java) | Modified | Requires a final diagnostic destination, chooses explicit discard for CLI-only dispatch and forwards a fatal diagnostic to the host before console handling can abort. |
-| [java/org/xvm/tool/ModuleInfo.java](src/main/java/org/xvm/tool/ModuleInfo.java) | Modified | Adds snapshot-backed source identity, text and directory-entry hooks; accepts a parser strategy and exposes retained per-file syntax after loading failure. Node buffers are final and parsing observes host cancellation. |
-| [java/org/xvm/tool/Runner.java](src/main/java/org/xvm/tool/Runner.java) | Modified | Aligns constructor naming/documentation with the explicit Launcher listener, retaining the execution path. |
-| [java/org/xvm/tool/TestRunner.java](src/main/java/org/xvm/tool/TestRunner.java) | Modified | Forwards the listener through the revised Runner constructor and aligns its parameter naming; it adds no LSP-specific test-running behavior. |
-| [resources/errors.properties](src/main/resources/errors.properties) | Modified | Adds the incomplete-expression diagnostic used by retained partial syntax, keeping the diagnostic code/message available through normal compiler reporting. |
-
-### Embedding and diagnostic contract tests
-
-| File | Change | What changed and why |
-| --- | --- | --- |
-| [api/BindingIdentitySnapshotTest.java](src/test/java/org/xvm/api/BindingIdentitySnapshotTest.java) | Added | Checks identity-based method/function/constructor maps at publication boundaries, detached immutable cursor maps and rejection of null entries. |
-| [api/EmbeddingFootprintTest.java](src/test/java/org/xvm/api/EmbeddingFootprintTest.java) | Added | Checks that footprint inspection measures the supplied attempt and does not bootstrap the runtime. |
-| [api/ErrorListenerBoundaryTest.java](src/test/java/org/xvm/api/ErrorListenerBoundaryTest.java) | Added | Checks rejection of missing listeners before compilation/file access and verifies that collectors, stage managers and AST reporting retain an explicitly chosen destination. |
-| [asm/ErrorListenerAbortTest.java](src/test/java/org/xvm/asm/ErrorListenerAbortTest.java) | Added | Checks the shared default budget, unlimited mode, fatal abort policy and the fallback listener's reporting behavior. |
-| [asm/ErrorListenerBranchTest.java](src/test/java/org/xvm/asm/ErrorListenerBranchTest.java) | Added | Checks host and ErrorList branches, full merge delivery, harmless merge on an unbranched listener and the distinction between a bare callback and a stateful collector. |
-| [asm/ErrorListenerCancelTest.java](src/test/java/org/xvm/asm/ErrorListenerCancelTest.java) | Added | Checks cancellation through pre-existing branches and merges without replacing the wrapped budget or affecting a separate attempt. |
-| [asm/ErrorListenerHostRegressionTest.java](src/test/java/org/xvm/asm/ErrorListenerHostRegressionTest.java) | Added | Exercises real lexer failures through a host branch, proving that two errors survive and that a later parent abort reaches an already-created branch. |
-| [asm/ErrorListenerMigrationTest.java](src/test/java/org/xvm/asm/ErrorListenerMigrationTest.java) | Added | Checks duplicate delivery versus buffering, parent budget/abort propagation, retained branch source sites and parser/lexer stopping after the configured budget is spent. |
-| [asm/ErrorListenerSilenceTest.java](src/test/java/org/xvm/asm/ErrorListenerSilenceTest.java) | Added | Checks silence reasons, standalone versus parent-derived silence, idempotent suppression and observation of later parent abort requests. |
-| [asm/ErrorListenerSiteTest.java](src/test/java/org/xvm/asm/ErrorListenerSiteTest.java) | Added | Checks trailing varargs, severity helpers, exhaustive diagnostic sites, tee delivery/abort behavior and replay of retained diagnostics. |
-| [asm/FileStructureErrorListenerTest.java](src/test/java/org/xvm/asm/FileStructureErrorListenerTest.java) | Modified | Replaces ambient-listener expectations with explicit delivery and verifies that reusing a structure does not reuse the previous request's listener. |
-| [asm/ReportingTest.java](src/test/java/org/xvm/asm/ReportingTest.java) | Added | Checks nested destination restoration after exceptions, restoration of an inactive state and rejection of a null active destination. |
-
-### Parser, AST and partial-analysis tests
-
-| File | Change | What changed and why |
-| --- | --- | --- |
-| [compiler/CompilerCancellationTest.java](src/test/java/org/xvm/compiler/CompilerCancellationTest.java) | Added | Checks that canceled structure registration stops without throwing or fabricating a source error. |
-| [compiler/ast/bindings/CursorBindingTest.java](src/test/java/org/xvm/compiler/ast/bindings/CursorBindingTest.java) | Added | Checks grouped cursor-fact construction, immutable snapshots and independent updates that preserve unrelated call, argument and enclosing-instance facts. |
-| [compiler/EvalCompilerTest.java](src/test/java/org/xvm/compiler/EvalCompilerTest.java) | Added | Checks that diagnostics can be queried before compilation starts. |
-| [compiler/ParserAttemptTest.java](src/test/java/org/xvm/compiler/ParserAttemptTest.java) | Added | Checks kept/discarded and nested attempts, token rewind, recovery restoration, lexer reports, callback exceptions, caller abort and module-name scanning. |
-| [compiler/ParserDeclarationNameTest.java](src/test/java/org/xvm/compiler/ParserDeclarationNameTest.java) | Added | Checks unfinished declaration-name slots, retained written types/initializers, independent children and following declarations; rejects slots outside supported contexts and honors stopping policies. |
-| [compiler/ParserRecoveryTest.java](src/test/java/org/xvm/compiler/ParserRecoveryTest.java) | Added | Exercises ordinary recovery and explicit cursor parsing across expressions, calls, delimiters, declaration/type headers and EOF. Checks positions, following declarations, ownership, speculation and cancellation/budgets. |
-| [compiler/ParserTest.java](src/test/java/org/xvm/compiler/ParserTest.java) | Modified | Migrates the existing discarded-lookahead regression to Parser.Attempt and updates the explanation of speculative diagnostic suppression. |
-| [compiler/ast/AstChildTraversalTest.java](src/test/java/org/xvm/compiler/ast/AstChildTraversalTest.java) | Added | Checks repeated/interleaved traversal, live views versus snapshots, exhaustion and preservation of the legacy mutable replacement/removal cursor. |
-| [compiler/ast/AstTreeCopyTest.java](src/test/java/org/xvm/compiler/ast/AstTreeCopyTest.java) | Added | Checks recovery-node metadata, independent owned children, retained cursor tokens and immutable header lists when partial syntax is copied inside ordinary trees; it also checks typed and legacy copies of ordinary nodes for metadata preservation and independent child ownership. |
-| [compiler/ast/CompositionSourceTest.java](src/test/java/org/xvm/compiler/ast/CompositionSourceTest.java) | Added | Checks source lookup for a default composition before adoption, when no parent or explicit type supplies a source. |
-| [compiler/ast/DeclarationProvenanceTest.java](src/test/java/org/xvm/compiler/ast/DeclarationProvenanceTest.java) | Added | Checks qualified-name prefixes across deferred/failed resolution and retries, resolver ownership after copying and independent rebinding of copied parameters. |
-| [compiler/ast/NameResolverReportingTest.java](src/test/java/org/xvm/compiler/ast/NameResolverReportingTest.java) | Added | Checks that direct resolution and callbacks use the same caller, release the listener afterward and restore outer reporting through nested, deferred and exceptional calls. |
-| [compiler/ast/ValidationScopeTest.java](src/test/java/org/xvm/compiler/ast/ValidationScopeTest.java) | Added | Exercises callback behavior after nested failures, finally-scope restoration and early loop exits; also checks that active scopes cannot contain missing state. |
-| [compiler/ast/partial/PartialSyntaxTest.java](src/test/java/org/xvm/compiler/ast/partial/PartialSyntaxTest.java) | Added | Checks deferred anonymous syntax, exact cursor containment, argument ownership across labels/groups/nested calls, copying and disposable substitutions without changing written syntax. |
-| [compiler/ast/partial/RegisteredChildFieldsTest.java](src/test/java/org/xvm/compiler/ast/partial/RegisteredChildFieldsTest.java) | Added | Checks inherited and declared child fields in traversal, dumping, copying, replacement and removal, including independent mutable child lists. |
-
-### Existing tool test integration
-
-| File | Change | What changed and why |
-| --- | --- | --- |
-| [BundlerTest.java](src/test/java/org/xvm/tool/BundlerTest.java) | Modified | Passes explicit discard listeners through existing launcher/bundler tests, preserving their CLI and artifact assertions under the new contract. |
-| [LauncherErrorHandlingTest.java](src/test/java/org/xvm/tool/LauncherErrorHandlingTest.java) | Modified | Migrates callbacks and explicit listener choices and adds a regression proving that the host receives a fatal diagnostic before console handling throws. |
-| [LauncherVersionTest.java](src/test/java/org/xvm/tool/LauncherVersionTest.java) | Modified | Uses explicit discard listeners for version commands, preserving the existing output-format checks. |
-| [ModuleInfoTest.java](src/test/java/org/xvm/tool/ModuleInfoTest.java) | Modified | Adds a snapshot-source case that parses before its directory exists and checks one owned diagnostic buffer from node construction; migrates existing diagnostic assertions to the new API. |
+that they ran.
