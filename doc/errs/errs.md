@@ -836,9 +836,7 @@ The embedding API accepts named in-memory source and preserves the result of eac
 
 ```java
 // the document carries its own name, so its diagnostics are distinguishable from another
-// unsaved document's - the name belongs to the document, not to the act of compiling it
-embedding.compile(new Source(text, uri), null, errs);
-
+// unsaved document's - the name belongs to the document, not to the act of compiling it;
 // and a failed compilation no longer answers with nothing but null: the structures a
 // verification error was raised against still exist, and the pool they were interned in is
 // the only way to reach them
@@ -870,7 +868,7 @@ library, not just the part the compiler bootstraps against. Nothing used it or i
 
 | Change | Why the host needs it |
 |---|---|
-| `Source(text, name)` and `compile(Source, repository, errs)` | Unsaved text carries its source identity into diagnostics. The existing string entry point remains a convenience. |
+| `Source(text, name)` and `compileModule(Source, repository, errs)` | Unsaved text carries its source identity into diagnostics. The existing string entry point remains a convenience (#838's review removed `compile(Source, ...)`, which only it called). |
 | `compileModule(...)` and `Compilation` | Keep the AST, file structure and compilation pool produced before an error; `succeeded()` describes whether a module was completed. `Compilation.forFile(...)` names a partial result without positional null arguments. |
 | Explicit, non-null listeners | Reporting reaches the supplied host listener through parsing, resolution, validation, TypeInfo construction and repository failures. Diagnostic sites, collectors, branch/merge, budgets and cancellation have explicit contracts. |
 | Diagnostic identity and TypeInfo replay | Distinct source/position/message combinations survive deduplication; a later reporting consumer can receive diagnostics from cached TypeInfo. |

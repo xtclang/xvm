@@ -374,28 +374,7 @@ public class EmbeddingSupport {
      * @see ModuleCompiler#compile(String, ModuleRepository, ErrorListener)
      */
     public ModuleStructure compile(String source, ModuleRepository input, @NotNull ErrorListener errs) {
-        return compile(new Source(source), input, errs);
-    }
-
-    /**
-     * Compile a module held in memory, as a named document.
-     *
-     * <p>A diagnostic's identity includes the name of the source it came from, so a host holding
-     * several documents that are not on disk - an editor's unsaved buffers - has to be able to
-     * tell them apart. Without a name, two documents with a problem at the same offset produce
-     * the same identity and a listener that deduplicates discards the second. The name belongs to
-     * the document rather than to the act of compiling it, which is why this takes a
-     * {@link Source}: {@code new Source(text, uri)} says it once, where a second String parameter
-     * would sit next to the first and be silently swappable with it.
-     *
-     * @param source  the source to compile, carrying whatever name it was created with
-     * @param input   (optional) the module repository to read any required modules from
-     * @param errs    the ErrorListener to log any compiler messages to
-     *
-     * @return the resulting ModuleStructure, or null if a compiler error occurred
-     */
-    public ModuleStructure compile(Source source, ModuleRepository input, @NotNull ErrorListener errs) {
-        return compileModule(source, input, errs).module();
+        return compileModule(new Source(source), input, errs).module();
     }
 
     /**
@@ -488,6 +467,14 @@ public class EmbeddingSupport {
 
     /**
      * Compile a module held in memory, and answer with everything the attempt produced.
+     *
+     * <p>A diagnostic's identity includes the name of the source it came from, so a host holding
+     * several documents that are not on disk - an editor's unsaved buffers - has to be able to
+     * tell them apart. Without a name, two documents with a problem at the same offset produce
+     * the same identity and a listener that deduplicates discards the second. The name belongs to
+     * the document rather than to the act of compiling it, which is why this takes a
+     * {@link Source}: {@code new Source(text, uri)} says it once, where a second String parameter
+     * would sit next to the first and be silently swappable with it.
      *
      * @param source  the source to compile, carrying whatever name it was created with
      * @param input   (optional) the module repository to read any required modules from

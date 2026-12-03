@@ -35,7 +35,9 @@ already logs before and after the compile; the record keeps it for the host. Emb
 getConstantPool(), which read like an accessor but started a runtime, is gone, and so is
 ensureRuntimePool(), the name it had taken: nothing used either. Compilation keeps only its
 canonical constructor, whose parameters' docs are aligned: the others kept older shapes of the
-record, which is new in this commit.
+record, which is new in this commit. compile(String) compiles through compileModule(), and
+compile(Source), which only it called, is gone; compileModule()'s doc says why a document needs its
+name.
 
 Prerequisites: X1a, whose listener contract it builds on in the files X1a changes.
 
