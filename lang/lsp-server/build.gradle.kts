@@ -343,17 +343,18 @@ fun focusedTest(
     name: String,
     description: String,
     vararg classes: String,
-) = tasks.register<Test>(name) {
-    group = "verification"
-    this.description = description
-    testClassesDirs =
-        sourceSets.test
-            .get()
-            .output.classesDirs
-    classpath = sourceSets.test.get().runtimeClasspath
-    serverTestSettings()
-    filter { classes.forEach { includeTestsMatching("org.xvm.lsp.$it") } }
-}.also(::reportTimings)
+) = tasks
+    .register<Test>(name) {
+        group = "verification"
+        this.description = description
+        testClassesDirs =
+            sourceSets.test
+                .get()
+                .output.classesDirs
+        classpath = sourceSets.test.get().runtimeClasspath
+        serverTestSettings()
+        filter { classes.forEach { includeTestsMatching("org.xvm.lsp.$it") } }
+    }.also(::reportTimings)
 
 // The checks that the docs run on their own: lang/doc/manual-test-plan.md's compiler output checks, dependency and
 // source graph host checks, and configured graph queries (its section I), and javatools/lsp-compiler.md's
