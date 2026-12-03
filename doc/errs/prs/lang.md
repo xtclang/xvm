@@ -16,7 +16,8 @@ vscode-extension/src/test), the test fixtures and the generated grammar files.
 
 Changed in review: HprofAnalyzer counts objects and bytes in a Tally and orders every table by one
 comparator, and HprofHeap holds a field's offset and type in a FieldLayout record. The preview
-script builds #838 into the pre-release where #693's previews began.
+script builds #838 into the pre-release where #693's previews began. The manual test plan shows
+the compile log line as the server writes it, without Footprint's heap.
 
 Changed after the review: the IntelliJ Code Style page shows only the indentation options the
 formatter honors (errs' fix of 2026-12-01, which #693 never had). The plugin builds against LSP4IJ

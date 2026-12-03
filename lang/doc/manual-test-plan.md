@@ -349,13 +349,11 @@ Clients can also ask over JSON-RPC (`xtc/healthCheck`), which answers with `adap
 holding on to, which is the quickest way to tell it is really running:
 
 ```
-XdkAdapter - compile: uri=file:///X.x, 106 bytes, 1 diagnostic(s), 3 symbol(s), queue=1,
-             waited 160us, compiled in 64ms [modules=24, constants=207196, invalidations=10, heap=281MB]
+XdkAdapter - compile: scope=file:///X.x in 0.1 s, heap 280 MB -> 281 MB [modules=24, constants=207196, invalidations=10]
 ```
 
-`queue` is how many documents are waiting: compilations are serialized, because the compiler was
-not written for two at once. `waited` growing while you type is the sign that serializing has
-started to hurt.
+Compilations are serialized, because the compiler was not written for two at once; the execution
+trace shows what waits in the queue and for how long (7a.5).
 
 ### 4. Create Test File
 
@@ -625,7 +623,7 @@ is observable under mock or tree-sitter.
 | 7a.4 | Steady state | Edit the same file ten times, watching `compiled in` | Settles to tens of milliseconds. A number that keeps climbing means something is accumulating - compare `footprint` across the run |
 | 7a.5 | Queue depth and contents | Type quickly across two or three open files | In the execution trace, inspect `queueSize` and FIFO `queuedJobs`, plus `debouncingJobs` and `runningJobs`. Job IDs, operation names and URIs show what is waiting and running; `waitMs` and `runMs` separate delay from execution. |
 | 7a.6 | Superseded edit | Type continuously for several seconds without pausing | Log shows `superseded before it started, skipped` or `superseded after ..., abandoned`. No diagnostics are published for text that has already been replaced - a squiggle under an identifier you have finished typing is the failure this prevents |
-| 7a.7 | Memory over a session | Leave the server up, edit for a while, watch `heap=` in the `footprint` on each line | Normal allocation/GC produces a sawtooth. Record sustained growth across repeated collections or after closing files; a single increasing sequence is not proof of retained compiler state. |
+| 7a.7 | Memory over a session | Leave the server up, edit for a while, watch the heap figures (`heap ... -> ...`) on each `compile:` line | Normal allocation/GC produces a sawtooth. Record sustained growth across repeated collections or after closing files; a single increasing sequence is not proof of retained compiler state. |
 | 7a.8 | A diagnostic no other adapter can find | See the duplicate-annotation file below | One `WARNING VERIFY-75`, the annotation is ignored |
 | 7a.9 | A file that has gone badly wrong | Paste a hundred lines of non-Ecstasy text into a `.x` file, or the playbook's 600 declarations of unresolvable types | Each error is reported once, and the report stops at the compiler's budget of 512 serious errors (`ErrorListener.DEFAULT_MAX_ERRORS`) rather than growing with the file; none is an internal compiler failure (EMB-5) |
 | 7a.10 | References follow meaning, not spelling | Two classes each with a property `x`; Shift+F12 on one | Only that class's `x`. A text search cannot do this, and neither can a grammar |

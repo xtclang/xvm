@@ -174,11 +174,14 @@ public class EmbeddingSupport {
      * @param heapBytes      used heap, which is the JVM's figure and not the compiler's alone
      */
     public record Footprint(int modules, int constants, int invalidations, long heapBytes) {
+        /**
+         * @return the compiler's counts; the heap is left out, since a host that logs a compile
+         *         logs the heap around it
+         */
         @Override
         public String toString() {
             return "modules=" + modules + ", constants=" + constants
-                    + ", invalidations=" + invalidations
-                    + ", heap=" + (heapBytes / (1024 * 1024)) + "MB";
+                    + ", invalidations=" + invalidations;
         }
     }
 

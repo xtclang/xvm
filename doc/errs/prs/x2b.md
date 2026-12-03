@@ -30,7 +30,8 @@ since nothing on master or in lang/ calls the others; ModuleInfo parses each sou
 SourceParser; DeclarationDigests and this commit's compiler code use the review's shared helpers,
 switches and loops; ErrorListenerCancellationTest's two tests move into ErrorListenerCancelTest; and
 the tests are briefer, with shared fixtures: XdkModules for the XDK's modules and AstFixtures for
-parsed trees.
+parsed trees. Footprint's string leaves out the heap, which the language server's compile line
+already logs before and after the compile; the record keeps it for the host.
 
 Prerequisites: X1a, whose listener contract it builds on in the files X1a changes.
 
