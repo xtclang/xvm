@@ -320,6 +320,23 @@ tasks.withType<Test>().configureEach {
 tasks.test {
     serverTestSettings()
 }
+reportTimings(tasks.test)
+
+/** Log where [test]'s time went after each run of it, passed or failed (TestTimingReportTask). */
+fun reportTimings(test: TaskProvider<Test>) {
+    val report =
+        tasks.register<TestTimingReportTask>("${test.name}Timings") {
+            group = "verification"
+            description = "Log the timing and category breakdown of ${test.name}"
+            mustRunAfter(test)
+            val xml = layout.buildDirectory.dir("test-results/${test.name}")
+            results.from(xml.map { it.asFileTree.matching { include("*.xml") } })
+            packageRoot.set("org.xvm.lsp")
+            title.set("LSP ${test.name}")
+            markdownFile.set(layout.buildDirectory.file("reports/test-timings/${test.name}.md"))
+        }
+    test.configure { finalizedBy(report) }
+}
 
 /** A task that runs some of the suite's classes, by their names under org.xvm.lsp, with the suite's settings. */
 fun focusedTest(
@@ -336,7 +353,7 @@ fun focusedTest(
     classpath = sourceSets.test.get().runtimeClasspath
     serverTestSettings()
     filter { classes.forEach { includeTestsMatching("org.xvm.lsp.$it") } }
-}
+}.also(::reportTimings)
 
 // The checks that the docs run on their own: lang/doc/manual-test-plan.md's compiler output checks, dependency and
 // source graph host checks, and configured graph queries (its section I), and javatools/lsp-compiler.md's
@@ -542,6 +559,7 @@ val compilerStdioTest =
         systemProperty("xtc.lsp.jar", serverJar.get().asFile.absolutePath)
         testLogging { events("failed") }
     }
+reportTimings(compilerStdioTest)
 
 tasks.check {
     if (lspAdapter in listOf("compiler", "xtc", "full")) {
