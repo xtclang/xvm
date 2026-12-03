@@ -4,7 +4,7 @@ import com.intellij.notification.Notification
 import com.intellij.notification.NotificationType
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.application.ApplicationManager
-import com.intellij.openapi.fileEditor.FileEditorManager
+import com.intellij.openapi.fileEditor.OpenFileDescriptor
 import com.intellij.openapi.progress.ProgressIndicator
 import com.intellij.openapi.progress.Task
 import com.intellij.openapi.progress.util.ProgressIndicatorUtils
@@ -59,7 +59,7 @@ open class HeapReportAction : XtcProjectAction() {
                     if (project.isDisposed) return@invokeLater
                     val file = opened?.first
                     if (file != null) {
-                        FileEditorManager.getInstance(project).openFile(file, true)
+                        OpenFileDescriptor(project, file).navigate(true)
                         notify(project, NotificationType.INFORMATION, opened.second)
                     } else {
                         // the server's reason, which a refused request carries in the exception that the future's wraps

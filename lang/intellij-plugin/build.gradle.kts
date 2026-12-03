@@ -11,6 +11,8 @@ import org.jetbrains.intellij.platform.gradle.IntelliJPlatformType
 import org.jetbrains.intellij.platform.gradle.TestFrameworkType
 import org.jetbrains.intellij.platform.gradle.tasks.PrepareSandboxTask
 import org.jetbrains.intellij.platform.gradle.tasks.VerifyPluginTask
+import org.jetbrains.kotlin.gradle.dsl.JvmDefaultMode
+import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 import java.io.File
 import java.util.jar.JarInputStream
 import java.util.zip.ZipFile
@@ -1227,4 +1229,12 @@ intellijPlatformTesting.testIdeUi.register("testCompilerPlaybook") {
         // the tour's and playbook's progress lines as they come, so a container log shows how far a run is
         testLogging.events("passed", "skipped", "failed", "standard_out")
     }
+}
+
+// The platform's Kotlin interfaces have real default methods. Kotlin's default mode would still give every class of
+// ours that implements one a compatibility bridge for each default method it does not override, which the Plugin
+// Verifier reports as our use of them, deprecated ones included (EditorTabTitleProvider.getEditorTabTooltipText). No
+// Java code implements this plugin's own interfaces, so nothing needs their DefaultImpls either.
+tasks.withType<KotlinCompile>().configureEach {
+    compilerOptions.jvmDefault.set(JvmDefaultMode.NO_COMPATIBILITY)
 }
