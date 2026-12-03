@@ -317,6 +317,9 @@ public class xRTServer
 
         Server  server  = new Server(pool);
         Binding binding = new Binding(server, router, null);
+
+        server.setStopTimeout(STOP_TIMEOUT_MS);
+        server.setStopAtShutdown(true); // send WebSocket close frames when the server or JVM stops
         server.setHandler(router);
         ServerWebSocketContainer.ensure(server);
         hServer.setBinding(binding);
@@ -1329,6 +1332,12 @@ public class xRTServer
     private enum Stage {OPEN, HEADERS_SET, FINAL_WRITE_PENDING, COMPLETED}
 
     // ----- data fields and constants -------------------------------------------------------------
+
+    /**
+     * Maximum time, in milliseconds, for Jetty's graceful shutdown phase. Shutdown should finish
+     * sooner; stopping the remaining components can take additional time.
+     */
+    private static final int STOP_TIMEOUT_MS = 5_000;
 
     /**
      * Cached canonical type.
