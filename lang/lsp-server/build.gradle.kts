@@ -558,6 +558,16 @@ val compilerStdioTest =
         inputs.file(serverJar).withPropertyName("serverJar").withPathSensitivity(PathSensitivity.NONE)
         dependsOn(fatJar)
         systemProperty("xtc.lsp.jar", serverJar.get().asFile.absolutePath)
+        // Its classes run one at a time, as JUnit's default; one that opts in with @Execution(CONCURRENT), as
+        // XdkStdioTest does, whose tests each start their own server process in their own directory, runs that many of
+        // its tests side by side: 2, or -PlspStdioThreads. Gradle's forks would not help: they split by class.
+        systemProperty("junit.jupiter.execution.parallel.enabled", "true")
+        systemProperty("junit.jupiter.execution.parallel.mode.default", "same_thread")
+        systemProperty("junit.jupiter.execution.parallel.config.strategy", "fixed")
+        systemProperty(
+            "junit.jupiter.execution.parallel.config.fixed.parallelism",
+            providers.gradleProperty("lspStdioThreads").orElse("2").get(),
+        )
         testLogging { events("failed") }
     }
 reportTimings(compilerStdioTest)

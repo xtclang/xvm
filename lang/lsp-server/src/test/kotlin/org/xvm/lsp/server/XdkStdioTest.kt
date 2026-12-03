@@ -84,6 +84,8 @@ import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
+import org.junit.jupiter.api.parallel.Execution
+import org.junit.jupiter.api.parallel.ExecutionMode
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import org.xvm.testing.awaited
@@ -106,6 +108,8 @@ import java.util.jar.JarOutputStream
  * Process tests consume the actual fat JAR, including its manifest, resources and logging setup.
  */
 @Tag("compiler-stdio")
+// each test runs its own server process in its own directory, so they run side by side (compilerStdioTest)
+@Execution(ExecutionMode.CONCURRENT)
 class XdkStdioTest {
     @TempDir lateinit var directory: Path
 
