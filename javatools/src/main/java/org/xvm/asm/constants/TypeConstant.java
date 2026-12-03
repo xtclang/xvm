@@ -2149,16 +2149,6 @@ public abstract class TypeConstant
     }
 
     /**
-     * The diagnostics produced while this type's TypeInfo was built, replayed to later callers
-     * that get the memoized result; see {@link #replayDiagnostics}.
-     *
-     * <p>Empty until the TypeInfo has been built, and empty afterwards when building it had nothing
-     * to say - which is the ordinary case. Never null: "not built yet" and "built quietly" are
-     * the same answer to everyone who reads this, so there is nothing for a third state to say.
-     */
-    private transient volatile List<ErrorInfo> m_diagnostics = List.of();
-
-    /**
      * @return the invalidation count that this TypeConstant has already processed
      */
     protected int getInvalidationCount() {
@@ -8654,6 +8644,19 @@ public abstract class TypeConstant
     private static final AtomicReferenceFieldUpdater<TypeConstant, TypeInfo> s_typeinfo =
             AtomicReferenceFieldUpdater.newUpdater(TypeConstant.class, TypeInfo.class, "m_typeinfo");
     private final transient AtomicInteger m_cRecursiveDepth = new AtomicInteger();
+
+    /**
+     * The diagnostics produced while this type's TypeInfo was built, replayed to later callers
+     * that get the memoized result; see {@link #replayDiagnostics}.
+     *
+     * <p>Empty until the TypeInfo has been built, and empty afterwards when building it had nothing
+     * to say - which is the ordinary case. Never null: "not built yet" and "built quietly" are
+     * the same answer to everyone who reads this, so there is nothing for a third state to say.
+     *
+     * <p>This is written after the build publishes its TypeInfo, not with it: a thread that reads
+     * the TypeInfo in between replays the previous list.
+     */
+    private transient volatile List<ErrorInfo> m_diagnostics = List.of();
 
     /**
      * The last time that we checked the invalidations from the ConstantPool, we cached the number
