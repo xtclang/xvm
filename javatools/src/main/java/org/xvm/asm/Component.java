@@ -24,8 +24,6 @@ import java.util.function.Consumer;
 
 import java.util.stream.Stream;
 
-import org.jetbrains.annotations.NotNull;
-
 import org.xvm.asm.constants.ClassConstant;
 import org.xvm.asm.constants.ConditionalConstant;
 import org.xvm.asm.constants.IdentityConstant;
@@ -48,8 +46,6 @@ import org.xvm.compiler.Constants;
 import org.xvm.util.Handy;
 import org.xvm.util.Hash;
 import org.xvm.util.ListMap;
-
-import static java.util.Objects.requireNonNull;
 
 import static org.xvm.asm.ErrorListener.at;
 
@@ -3533,8 +3529,8 @@ public abstract class Component
      */
     public static class SimpleCollector
             implements ResolutionCollector {
-        public SimpleCollector(@NotNull ErrorListener errs) {
-            m_errs = requireNonNull(errs, "errs");
+        public SimpleCollector(ErrorListener errs) {
+            m_errs = errs;
         }
 
         @Override

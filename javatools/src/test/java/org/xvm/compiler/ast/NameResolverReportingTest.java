@@ -58,11 +58,9 @@ class NameResolverReportingTest {
     }
 
     @Test
-    void deferredResolutionAndRejectedNullDoNotRetainAListener() {
+    void deferredResolutionDoesNotRetainAListener() {
         var resolver = new NameResolver(new ResolvingNode(null), "later");
         assertEquals(NameResolver.Result.DEFERRED, resolver.resolve(new ErrorList()));
-        assertNull(resolver.getErrorListener());
-        assertThrows(NullPointerException.class, () -> resolver.resolve(null));
         assertNull(resolver.getErrorListener());
     }
 

@@ -18,6 +18,8 @@ import java.util.Set;
 
 import java.util.stream.Collectors;
 
+import org.jetbrains.annotations.NotNull;
+
 import org.xvm.api.Connector;
 import org.xvm.api.DebuggerProvider;
 import org.xvm.api.InterpreterConnector;
@@ -76,7 +78,7 @@ public class Runner extends Launcher<RunnerOptions> {
      * @param console  representation of the terminal within which this command is run, or null
      * @param errs     the ErrorListener to receive errors
      */
-    public Runner(RunnerOptions options, Console console, ErrorListener errs) {
+    public Runner(RunnerOptions options, Console console, @NotNull ErrorListener errs) {
         super(options, console, errs);
     }
 

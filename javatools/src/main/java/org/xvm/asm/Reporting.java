@@ -1,7 +1,5 @@
 package org.xvm.asm;
 
-import static java.util.Objects.requireNonNull;
-
 /**
  * A diagnostic destination that can be diverted for a lexical scope.
  *
@@ -51,7 +49,7 @@ public final class Reporting {
 
         private Scope(ErrorListener errs) {
             previous    = destination;
-            destination = requireNonNull(errs, "errs");
+            destination = errs;
         }
 
         @Override

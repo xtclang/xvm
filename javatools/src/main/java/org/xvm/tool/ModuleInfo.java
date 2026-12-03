@@ -13,6 +13,8 @@ import java.util.TreeMap;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import org.jetbrains.annotations.NotNull;
+
 import org.xvm.asm.ErrorList;
 import org.xvm.asm.ErrorListener;
 import org.xvm.asm.FileStructure;
@@ -820,7 +822,7 @@ public class ModuleInfo {
      * @return the root {@link Node} of the tree, or null if the ModuleInfo does not know the source
      *         location, or if serious errors occur loading the source tree
      */
-    public Node getSourceTree(ErrorListener errs) {
+    public Node getSourceTree(@NotNull ErrorListener errs) {
         return getSourceTree(errs, STANDARD_PARSER);
     }
 
@@ -835,7 +837,7 @@ public class ModuleInfo {
      *
      * @return the assembled source root, or null if loading or parsing prevented assembly
      */
-    public Node getSourceTree(ErrorListener errs, SourceParser parse) {
+    public Node getSourceTree(@NotNull ErrorListener errs, SourceParser parse) {
         Objects.requireNonNull(errs, "errs");
         Objects.requireNonNull(parse, "parse");
         if (errs.isAbortDesired()) {

@@ -510,6 +510,7 @@ public class EmbeddingSupport {
      */
     public Compilation compileModule(Source source, ModuleRepository input, @NotNull ErrorListener errs) {
         requireNonNull(source, "source");
+        requireNonNull(errs, "errs");
         return compileModule(listener -> ParsedSources.parse(source, listener), input, errs);
     }
 
@@ -528,6 +529,7 @@ public class EmbeddingSupport {
      */
     public Compilation compileModule(ModuleInfo sources, ModuleRepository input, @NotNull ErrorListener errs) {
         requireNonNull(sources, "sources");
+        requireNonNull(errs, "errs");
         return compileModule(listener -> ParsedSources.parse(sources, listener), input, errs);
     }
 
@@ -568,6 +570,7 @@ public class EmbeddingSupport {
      */
     public Optional<DeclarationAnalysis> analyzeDeclarations(Source source, ModuleRepository input, @NotNull ErrorListener errs) {
         requireNonNull(source, "source");
+        requireNonNull(errs, "errs");
         return analyzeDeclarations(listener -> ParsedSources.parse(source, listener), input, errs);
     }
 
@@ -582,6 +585,7 @@ public class EmbeddingSupport {
      */
     public Optional<DeclarationAnalysis> analyzeDeclarations(ModuleInfo sources, ModuleRepository input, @NotNull ErrorListener errs) {
         requireNonNull(sources, "sources");
+        requireNonNull(errs, "errs");
         return analyzeDeclarations(listener -> ParsedSources.parse(sources, listener), input, errs);
     }
 
@@ -693,6 +697,7 @@ public class EmbeddingSupport {
      */
     public PartialAnalysis analyzeIncomplete(Source source, ModuleRepository input, @NotNull ErrorListener errs) {
         requireNonNull(source, "source");
+        requireNonNull(errs, "errs");
         return analyzeIncomplete(listener -> {
             var tree = Parser.forPartialAnalysis(source, listener).parseSource();
             return new ParsedSources(tree, List.of(tree));
@@ -751,6 +756,7 @@ public class EmbeddingSupport {
      */
     public PartialAnalysis analyzeIncomplete(Source source, long cursor, ModuleRepository input, @NotNull ErrorListener errs) {
         requireNonNull(source, "source");
+        requireNonNull(errs, "errs");
         return analyzeIncomplete(listener -> {
             var tree = Parser.forPartialAnalysis(source, cursor, listener).parseSource();
             return new ParsedSources(tree, List.of(tree));
@@ -775,6 +781,7 @@ public class EmbeddingSupport {
     public PartialAnalysis analyzeIncomplete(ModuleInfo sources, File sourceFile, long cursor,
                                             ModuleRepository input, @NotNull ErrorListener errs) {
         requireNonNull(sources, "sources");
+        requireNonNull(errs, "errs");
         var name = resolveFile(requireNonNull(sourceFile, "sourceFile")).getPath();
         return analyzeIncomplete(listener -> {
             var assembly = ErrorListener.cancellable(ErrorListener.collecting(listener::log), listener::isAbortDesired);
@@ -798,7 +805,6 @@ public class EmbeddingSupport {
     private PartialAnalysis analyzeIncomplete(Function<ErrorListener, ParsedSources> parse, String boundaryCode,
                                              ModuleRepository input, ErrorListener errs) {
         verifyConfigured();
-        requireNonNull(errs, "errs");
         var delivered = new HashSet<String>();
         var host = ErrorListener.cancellable(ErrorListener.collecting(error -> {
             if (delivered.add(error.genUID())) {
@@ -893,7 +899,6 @@ public class EmbeddingSupport {
                                        ModuleRepository input, ErrorListener errs,
                                        CursorBinding.Collector cursors, CompilationGoal goal) {
         verifyConfigured();
-        requireNonNull(errs, "errs");
         var compiler = new EmbeddingCompiler(parse, input, cfgRepo, errs, cursors, goal);
         try {
             return new CompilerAttempt(compiler, !errs.isAbortDesired() && compiler.process() == 0
@@ -1194,7 +1199,7 @@ public class EmbeddingSupport {
             PrintWriter               console,
             File                      rootDir,
             Map<String, List<String>> injections,
-            ErrorListener             errs) {
+            @NotNull ErrorListener    errs) {
         return run(new InstantRepository(module), module.getName(), module.getVersion(),
                 console, rootDir, injections, null, errs);
     }

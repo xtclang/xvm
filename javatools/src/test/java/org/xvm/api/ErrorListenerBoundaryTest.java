@@ -79,7 +79,6 @@ class ErrorListenerBoundaryTest {
     @Test
     void resolutionCollectorsMustChooseAndRetainTheirDestination() throws NoSuchMethodException {
         assertFalse(ResolutionCollector.class.getMethod("getErrorListener").isDefault());
-        assertRejected(() -> new SimpleCollector(null));
         var errors = new ErrorList();
         var collector = new SimpleCollector(errors);
         assertSame(errors, collector.getErrorListener());

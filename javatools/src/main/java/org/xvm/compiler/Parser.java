@@ -18,6 +18,8 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import org.jetbrains.annotations.NotNull;
+
 import org.xvm.asm.ErrorList;
 import org.xvm.asm.ErrorListener;
 import org.xvm.asm.Reporting;
@@ -54,10 +56,10 @@ public class Parser {
      * Construct an Ecstasy lexical analyzer.
      *
      * @param source   the source to parse
-     * @param listener the error listener
+     * @param errs     the error listener
      */
-    public Parser(Source source, ErrorListener listener) {
-        this(source, listener, null, false, NO_CURSOR);
+    public Parser(Source source, @NotNull ErrorListener errs) {
+        this(source, requireNonNull(errs, "errs"), null, false, NO_CURSOR);
     }
 
     /**
@@ -65,12 +67,12 @@ public class Parser {
      * partial analysis. Errors are still reported; this does not make the source compilable.
      *
      * @param source    the source snapshot to parse
-     * @param listener  the diagnostic listener and abort policy for this parse
+     * @param errs      the diagnostic listener and abort policy for this parse
      *
      * @return a parser that retains only the explicitly supported incomplete syntax boundaries
      */
-    public static Parser forPartialAnalysis(Source source, ErrorListener listener) {
-        return new Parser(source, listener, null, true, NO_CURSOR);
+    public static Parser forPartialAnalysis(Source source, @NotNull ErrorListener errs) {
+        return new Parser(source, requireNonNull(errs, "errs"), null, true, NO_CURSOR);
     }
 
     /**
@@ -84,15 +86,15 @@ public class Parser {
      *
      * @param source    the source snapshot to parse
      * @param cursor    the selected position in the owning Source snapshot
-     * @param listener  the diagnostic listener and abort policy for this parse
+     * @param errs      the diagnostic listener and abort policy for this parse
      *
      * @return a parser that retains only the explicitly supported incomplete syntax boundaries
      */
-    public static Parser forPartialAnalysis(Source source, long cursor, ErrorListener listener) {
+    public static Parser forPartialAnalysis(Source source, long cursor, @NotNull ErrorListener errs) {
         if (cursor == NO_CURSOR) {
             throw new IllegalArgumentException("A source cursor position is required");
         }
-        return new Parser(source, listener, null, true, cursor);
+        return new Parser(source, requireNonNull(errs, "errs"), null, true, cursor);
     }
 
     /**
@@ -113,7 +115,7 @@ public class Parser {
         }
 
         m_source = source;
-        f_errs   = new Reporting(requireNonNull(errs, "errs"));
+        f_errs   = new Reporting(errs);
         // Lexical reports and cancellation follow the active speculative attempt.
         ErrorListener lexicalReports = new ErrorListener() {
             @Override

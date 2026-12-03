@@ -11,6 +11,8 @@ import java.util.NoSuchElementException;
 
 import java.util.function.Consumer;
 
+import org.jetbrains.annotations.NotNull;
+
 import org.xvm.asm.ErrorListener;
 import org.xvm.asm.Version;
 
@@ -43,7 +45,7 @@ public class Lexer
      *
      * @param source  the source to parse
      */
-    public Lexer(Source source, ErrorListener errs) {
+    public Lexer(Source source, @NotNull ErrorListener errs) {
         if (source == null) {
             throw new IllegalArgumentException("Source required");
         }

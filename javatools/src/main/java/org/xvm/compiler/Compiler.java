@@ -2,6 +2,8 @@ package org.xvm.compiler;
 
 import static java.util.Objects.requireNonNull;
 
+import org.jetbrains.annotations.NotNull;
+
 import org.xvm.asm.ConstantPool;
 import org.xvm.asm.ErrorListener;
 import org.xvm.asm.FileStructure;
@@ -29,7 +31,7 @@ public class Compiler {
      * @param stmtModule  the statement representing all of the code in the module
      * @param errs        the listener to log any errors to during the various phases of compilation
      */
-    public Compiler(TypeCompositionStatement stmtModule, ErrorListener errs) {
+    public Compiler(TypeCompositionStatement stmtModule, @NotNull ErrorListener errs) {
         this(stmtModule, errs, BindingCollectors.NONE);
     }
 
@@ -40,7 +42,7 @@ public class Compiler {
      * @param errs        the diagnostic listener and abort policy for this operation
      * @param collectors  the attempt-owned fact collectors, or their NONE instance to disable collection
      */
-    public Compiler(TypeCompositionStatement stmtModule, ErrorListener errs, BindingCollectors collectors) {
+    public Compiler(TypeCompositionStatement stmtModule, @NotNull ErrorListener errs, BindingCollectors collectors) {
         if (stmtModule == null) {
             throw new IllegalArgumentException("AST node for module required");
         }

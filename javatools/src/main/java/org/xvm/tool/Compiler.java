@@ -14,6 +14,8 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import org.jetbrains.annotations.NotNull;
+
 import org.xvm.asm.ClassStructure;
 import org.xvm.asm.ConstantPool;
 import org.xvm.asm.Constants;
@@ -114,10 +116,6 @@ import static org.xvm.util.Severity.WARNING;
  */
 public class Compiler extends Launcher<CompilerOptions> {
 
-    public Compiler(CompilerOptions options) {
-        this(options, Launcher.DEFAULT_CONSOLE, null);
-    }
-
     /**
      * Compiler constructor for programmatic use.
      *
@@ -125,7 +123,7 @@ public class Compiler extends Launcher<CompilerOptions> {
      * @param console  representation of the terminal within which this command is run, or null
      * @param errs     the ErrorListener to receive errors
      */
-    public Compiler(CompilerOptions options, Console console, ErrorListener errs) {
+    public Compiler(CompilerOptions options, Console console, @NotNull ErrorListener errs) {
         super(options, console, errs);
     }
 

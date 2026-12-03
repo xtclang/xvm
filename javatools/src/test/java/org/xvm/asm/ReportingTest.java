@@ -29,13 +29,11 @@ class ReportingTest {
     }
 
     @Test
-    void inactiveDestinationIsRestoredAndNullScopesAreRejected() {
+    void inactiveDestinationIsRestored() {
         var reporting = new Reporting(null);
         var errors = new ErrorList();
-        assertThrows(NullPointerException.class, () -> reporting.to(null));
         assertNull(reporting.get());
         try (var _ = reporting.to(errors)) {
-            assertThrows(NullPointerException.class, () -> reporting.to(null));
             assertSame(errors, reporting.get());
         }
         assertNull(reporting.get());

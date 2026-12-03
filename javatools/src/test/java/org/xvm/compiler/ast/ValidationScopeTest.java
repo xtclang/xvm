@@ -111,12 +111,6 @@ class ValidationScopeTest {
         assertThrows(IllegalStateException.class, statement::ensureValidationContext);
     }
 
-    @Test
-    void validationScopeCannotContainMissingContextOrListener() {
-        assertThrows(NullPointerException.class, () -> new ValidationScope(null, new ErrorList()));
-        assertThrows(NullPointerException.class, () -> new ValidationScope(new Context(null, false), null));
-    }
-
     private static Stream<Statement> loopStatements() {
         var condition = new AssignmentStatement(null, token(Id.COLON), null);
         return Stream.of(

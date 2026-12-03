@@ -753,7 +753,7 @@ public interface ErrorListener {
         /**
          * @param errs  the destination for runtime diagnostics
          */
-        public RuntimeErrorListener(ErrorListener errs) {
+        public RuntimeErrorListener(@NotNull ErrorListener errs) {
             f_errs = requireNonNull(errs, "errs");
         }
 
