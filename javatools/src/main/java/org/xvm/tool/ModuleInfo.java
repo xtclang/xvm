@@ -909,6 +909,8 @@ public class ModuleInfo {
                 dir.classNodes().values().forEach(file -> collectParsedSources(file, sources));
                 dir.packageNodes().forEach(pkg -> collectParsedSources(pkg, sources));
             }
+            // a FileNode with a file is a .x source; the one without is an implied package's
+            // synthetic source
             case FileNode file when file.file() != null && file.ast() instanceof StatementBlock block ->
                     sources.add(block);
             case null, default -> {

@@ -499,6 +499,10 @@ public class StageMgr {
      */
     private final ErrorListener f_errs;
 
+    /**
+     * The attempt's collectors of tooling facts, shared with the stages this manager starts, or their
+     * NONE instance when nobody asked for them.
+     */
     private final BindingCollectors f_collectors;
 
     /**
