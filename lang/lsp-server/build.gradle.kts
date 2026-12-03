@@ -558,6 +558,8 @@ val compilerStdioTest =
         inputs.file(serverJar).withPropertyName("serverJar").withPathSensitivity(PathSensitivity.NONE)
         dependsOn(fatJar)
         systemProperty("xtc.lsp.jar", serverJar.get().asFile.absolutePath)
+        // XdkStdioTest's servers start from an AOT cache of the classes one training server loaded
+        systemProperty("xtc.lsp.aotCache", temporaryDir.resolve("lsp-server.aot").absolutePath)
         // Its classes run one at a time, as JUnit's default; one that opts in with @Execution(CONCURRENT), as
         // XdkStdioTest does, whose tests each start their own server process in their own directory, runs that many of
         // its tests side by side: 2, or -PlspStdioThreads. Gradle's forks would not help: they split by class.

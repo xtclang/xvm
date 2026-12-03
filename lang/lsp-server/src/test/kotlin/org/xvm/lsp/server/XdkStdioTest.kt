@@ -1715,6 +1715,7 @@ class XdkStdioTest {
         jar: Path,
         directory: Path,
         invalidXdkHome: Boolean = false,
+        jvmOptions: List<String> = aotCacheOptions(jar),
     ) : AutoCloseable {
         // Keep child traces after JUnit deletes its temporary workspace, without mixing sessions.
         val traceDirectory =
@@ -1736,6 +1737,7 @@ class XdkStdioTest {
                 "-Duser.home=$directory",
                 "-Dxtc.trace.directory=$traceDirectory",
                 "-Dxtc.trace.level=INFO",
+                *jvmOptions.toTypedArray(),
                 "-jar",
                 jar.toString(),
             ).apply {
@@ -2000,5 +2002,45 @@ class XdkStdioTest {
             "module Stdio { String run() { String label = \"ok\"; return label; } }"
         const val BROKEN = "module Stdio { Int run() { return missing; } }"
         const val BOOTSTRAP = "org/xvm/lsp/xdk/mack.xtc"
+
+        // stdout carries the protocol: the JVM's own warnings, such as a cache it cannot use, go to stderr
+        val JVM_WARNINGS_TO_STDERR = listOf("-Xlog:disable", "-Xlog:all=warning:stderr")
+
+        /**
+         * An AOT cache of the packaged server: the classes that one training session loaded, linked and profiled,
+         * which every other session's JVM maps instead of loading them again, and so starts faster; each test starts
+         * its own server. Only the training JVM writes it, when it exits. Null when the task names no cache, as when a
+         * test runs from the IDE, or when the training JVM wrote none.
+         */
+        val aotCache: Path? by lazy {
+            System.getProperty("xtc.lsp.aotCache")?.let { train(Path.of(it)) }
+        }
+
+        /** The options that start a session of the packaged [jar] from [aotCache]; none for a changed copy. */
+        fun aotCacheOptions(jar: Path): List<String> {
+            val cache = aotCache ?: return emptyList()
+            return if (jar == Path.of(System.getProperty("xtc.lsp.jar"))) {
+                listOf("-XX:AOTCache=$cache") + JVM_WARNINGS_TO_STDERR
+            } else {
+                emptyList()
+            }
+        }
+
+        private fun train(cache: Path): Path? {
+            Files.deleteIfExists(cache)
+            val directory = Files.createTempDirectory(Files.createDirectories(cache.parent), "training")
+            try {
+                val options = listOf("-XX:AOTCacheOutput=$cache") + JVM_WARNINGS_TO_STDERR
+                Session(Path.of(System.getProperty("xtc.lsp.jar")), directory, jvmOptions = options).use { session ->
+                    session.initialize()
+                    session.open(BROKEN)
+                    session.diagnosticsAt(1)
+                    session.shutdownAndExit()
+                }
+            } finally {
+                directory.toFile().deleteRecursively()
+            }
+            return cache.takeIf { Files.isRegularFile(it) }
+        }
     }
 }
