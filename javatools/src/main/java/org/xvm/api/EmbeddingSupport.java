@@ -23,7 +23,7 @@ import java.util.stream.Stream;
 
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-import org.jetbrains.annotations.VisibleForTesting;
+import org.jetbrains.annotations.TestOnly;
 
 import org.xvm.asm.ConstantPool;
 import org.xvm.asm.DirRepository;
@@ -265,7 +265,7 @@ public class EmbeddingSupport {
      * starts another. The singleton's runtime lasts as long as the JVM; this is for the tests,
      * which make instances of their own.
      */
-    @VisibleForTesting
+    @TestOnly
     void shutdown() {
         synchronized (LOCK) {
             if (connector != null) {
@@ -1144,7 +1144,7 @@ public class EmbeddingSupport {
     /**
      * Create a runtime container and execute the specified module.
      *
-     * The "customerInjector" option allows the caller to indicate an Ecstasy Injector class that
+     * The "customInjector" option allows the caller to indicate an Ecstasy Injector class that
      * will be loaded into its own container, and provided with the full set of injectable resources
      * that Ecstasy supports, also including any provided String injections; in turn, that
      * implementation provides the injections that will be available to the specified module within
@@ -1254,8 +1254,8 @@ public class EmbeddingSupport {
         verifyConfigured();
         requireNonNull(errs, "errs");
 
-        var repository = new LinkedRepository(input, cfgRepo);
-        var module = version == null
+        ModuleRepository repository = new LinkedRepository(input, cfgRepo);
+        ModuleStructure module = version == null
                 ? repository.loadModule(moduleName)
                 : repository.loadModule(moduleName, version, true);
         if (module == null) {
@@ -1268,7 +1268,7 @@ public class EmbeddingSupport {
         }
 
         try {
-            var connector = ensureConnector();
+            Connector connector = ensureConnector();
             return useJit()
                     ? JitControl.create(connector, module, repository, console, rootDir, errs)
                     : InterpreterControl.create(connector, module, repository, entry, console,
