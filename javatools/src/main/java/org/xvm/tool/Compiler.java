@@ -119,9 +119,9 @@ public class Compiler extends Launcher<CompilerOptions> {
     /**
      * Compiler constructor for programmatic use.
      *
-     * @param options  pre-configured compiler options
-     * @param console  representation of the terminal within which this command is run, or null
-     * @param errs     the ErrorListener to receive errors
+     * @param options     pre-configured compiler options
+     * @param console     representation of the terminal within which this command is run, or null
+     * @param errs        the ErrorListener to receive errors
      */
     public Compiler(CompilerOptions options, Console console, @NotNull ErrorListener errs) {
         super(options, console, errs);

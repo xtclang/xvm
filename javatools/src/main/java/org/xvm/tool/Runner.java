@@ -74,9 +74,9 @@ public class Runner extends Launcher<RunnerOptions> {
     /**
      * Runner constructor for programmatic use.
      *
-     * @param options  pre-configured runner options
-     * @param console  representation of the terminal within which this command is run, or null
-     * @param errs     the ErrorListener to receive errors
+     * @param options     pre-configured runner options
+     * @param console     representation of the terminal within which this command is run, or null
+     * @param errs        the ErrorListener to receive errors
      */
     public Runner(RunnerOptions options, Console console, @NotNull ErrorListener errs) {
         super(options, console, errs);

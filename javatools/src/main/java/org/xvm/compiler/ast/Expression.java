@@ -511,8 +511,8 @@ public abstract class Expression
      *                      has already been applied; {@link TypeFit#isPacking()} indicates that a
      *                      tuple packing has already been applied; {@link TypeFit#isUnpacking()}
      *                      indicates that a tuple un-packing has already been applied
-     * @param constVal  a constant value, iff this expression is constant (optional)
-     * @param errs      the error list to log any errors to
+     * @param constVal      a constant value, iff this expression is constant (optional)
+     * @param errs          the error list to log any errors to
      *
      * @return an expression to use (which may or may not be "this"), or null to indicate that the
      *         compilation should halt as soon as is practical
@@ -2339,8 +2339,8 @@ public abstract class Expression
          * @param fLocalPropOk  if no L-value is provided, then this is used to indicate whether the
          *                      resulting argument can be a property constant indicating a local
          *                      property value
-         * @param code  the code object to which the assembly is added
-         * @param errs  the error listener to log to
+         * @param code          the code object to which the assembly is added
+         * @param errs          the error listener to log to
          *
          * @return an argument, if an Assignable was not provided
          */

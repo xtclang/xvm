@@ -61,9 +61,9 @@ public class Disassembler extends Launcher<DisassemblerOptions> {
     /**
      * Disassembler constructor for programmatic use.
      *
-     * @param options  pre-configured disassembler options
-     * @param console  representation of the terminal within which this command is run, or null
-     * @param errs     the ErrorListener to receive errors
+     * @param options     pre-configured disassembler options
+     * @param console     representation of the terminal within which this command is run, or null
+     * @param errs        the ErrorListener to receive errors
      */
     public Disassembler(DisassemblerOptions options, Console console, @NotNull ErrorListener errs) {
         super(options, console, errs);

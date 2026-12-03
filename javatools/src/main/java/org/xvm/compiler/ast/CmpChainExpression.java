@@ -339,7 +339,7 @@ public class CmpChainExpression
     /**
      * Choose a common type for all the specified expressions.
      *
-     * @param ctx  the context
+     * @param ctx       the context
      *
      * @return the selected common type, or null
      */

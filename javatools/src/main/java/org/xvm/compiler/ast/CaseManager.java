@@ -607,7 +607,7 @@ public class CaseManager<CookieType> {
     /**
      * Add any existing type inference information to the specified context.
      *
-     * @param ctx  the context to use
+     * @param ctx       the context to use
      *
      * @return true iff the switch contains any type inferring conditions
      */
@@ -689,7 +689,7 @@ public class CaseManager<CookieType> {
     /**
      * Finish the switch validation.
      *
-     * @param errs  the error list to log to
+     * @param errs    the error list to log to
      *
      * @return true iff the validation succeeded
      */

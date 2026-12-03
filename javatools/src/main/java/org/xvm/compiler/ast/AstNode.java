@@ -828,7 +828,7 @@ public abstract class AstNode
     /**
      * If any of the children of this node have been previously deferred, catch them up now.
      *
-     * @param errs        the error list to log to
+     * @param errs  the error list to log to
      * @param collectors  the enclosing compilation attempt's fact collectors
      *
      * @return true if the children got caught up; false if the catch-up aborted

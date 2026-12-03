@@ -30,9 +30,9 @@ public class Initializer extends Launcher<InitializerOptions> {
     /**
      * Initializer constructor for programmatic use.
      *
-     * @param options  pre-configured initializer options
-     * @param console  representation of the terminal within which this command is run, or null
-     * @param errs     the ErrorListener to receive errors
+     * @param options     pre-configured initializer options
+     * @param console     representation of the terminal within which this command is run, or null
+     * @param errs        the ErrorListener to receive errors
      */
     public Initializer(InitializerOptions options, Console console, @NotNull ErrorListener errs) {
         super(options, console, errs);

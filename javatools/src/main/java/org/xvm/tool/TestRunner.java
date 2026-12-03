@@ -80,9 +80,9 @@ public class TestRunner extends Runner {
     /**
      * TestRunner constructor for programmatic invocation.
      *
-     * @param options  the runner options (RunnerOptions or TestRunnerOptions)
-     * @param console  representation of the terminal within which this command is run
-     * @param errs     the ErrorListener to receive errors
+     * @param options     the runner options (RunnerOptions or TestRunnerOptions)
+     * @param console     representation of the terminal within which this command is run
+     * @param errs        the ErrorListener to receive errors
      */
     public TestRunner(final TestRunnerOptions options, final Console console, final @NotNull ErrorListener errs) {
         super(options, console, errs);

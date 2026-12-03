@@ -50,9 +50,9 @@ public class Bundler extends Launcher<BundlerOptions> {
     /**
      * Bundler constructor for programmatic use.
      *
-     * @param options  pre-configured bundler options
-     * @param console  representation of the terminal within which this command is run, or null
-     * @param errs     the ErrorListener to receive errors
+     * @param options     pre-configured bundler options
+     * @param console     representation of the terminal within which this command is run, or null
+     * @param errs        the ErrorListener to receive errors
      */
     public Bundler(BundlerOptions options, Console console, @NotNull ErrorListener errs) {
         super(options, console, errs);

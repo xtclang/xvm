@@ -210,10 +210,10 @@ public abstract class Launcher<T extends LauncherOptions>
      * <p>Supported commands: build, run, test (or --help, --version).
      * Shell scripts call with the command directly (xcc calls with "build", xec with "run").
      *
-     * @param cmd      command name: build, run, or test
-     * @param args     command line arguments (options and files)
-     * @param console  console for output (must not be null)
-     * @param errs     the ErrorListener to receive errors
+     * @param cmd          command name: build, run, or test
+     * @param args         command line arguments (options and files)
+     * @param console      console for output (must not be null)
+     * @param errs         the ErrorListener to receive errors
      *
      * @return exit code (0 for success, non-zero for error)
      */
@@ -293,8 +293,8 @@ public abstract class Launcher<T extends LauncherOptions>
      *
      * @param options      pre-built options (CompilerOptions, RunnerOptions, or
      *                     DisassemblerOptions)
-     * @param console  console for output (must not be null)
-     * @param errs     the ErrorListener to receive errors
+     * @param console      console for output (must not be null)
+     * @param errs         the ErrorListener to receive errors
      *
      * @return exit code (0 for success, non-zero for error)
      */
