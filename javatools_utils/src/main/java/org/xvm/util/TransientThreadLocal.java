@@ -40,7 +40,7 @@ public class TransientThreadLocal<T>
     @Override
     public T get() {
         var map   = TRANSIENT_MAP.get();
-        T   value = (T) map.get(this);
+        T   value = cast(map.get(this));
 
         if (value == null) {
             value = initialValue();
@@ -77,7 +77,7 @@ public class TransientThreadLocal<T>
      */
     public T compute(Function<? super T, ? extends T> fn) {
         var map      = TRANSIENT_MAP.get();
-        T   valueOld = (T) map.get(this);
+        T   valueOld = cast(map.get(this));
         T   valueNew = fn.apply(valueOld == null ? initialValue() : valueOld);
 
         if (valueNew == null) {
@@ -99,7 +99,7 @@ public class TransientThreadLocal<T>
      */
     public T computeIfAbsent(Supplier<? extends T> fn) {
         var map      = TRANSIENT_MAP.get();
-        T   valueOld = (T) map.get(this);
+        T   valueOld = cast(map.get(this));
 
         if (valueOld == null) {
             T valueNew = fn.get();
@@ -122,7 +122,7 @@ public class TransientThreadLocal<T>
      */
     public Sentry<T> push(T value) {
         var map          = TRANSIENT_MAP.get();
-        T   valuePrev    = (T) map.put(this, value);
+        T   valuePrev    = cast(map.put(this, value));
         T   valueRestore = valuePrev == null ? initialValue() : valuePrev;
 
         return valueRestore == null
@@ -138,6 +138,17 @@ public class TransientThreadLocal<T>
                         map.put(TransientThreadLocal.this, valueRestore);
                     }
                 };
+    }
+
+    /**
+     * @param value  a value from {@link #TRANSIENT_MAP}, under this thread-local's own key
+     *
+     * @return the value as this thread-local's type, which it is: only this thread-local puts a
+     *         value under its key
+     */
+    @SuppressWarnings("unchecked")
+    private T cast(Object value) {
+        return (T) value;
     }
 
     /**
