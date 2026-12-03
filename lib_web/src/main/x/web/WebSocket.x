@@ -133,6 +133,13 @@
 
     /**
      * Submit a `Message` to be sent to the other end of the `WebSocket`.
+     *
+     * A synchronous invocation waits for the underlying transport to finish writing the message.
+     *
+     * Successful completion does not guarantee that the peer has received or processed the message.
+     * Applications requiring confirmation from the peer must implement an acknowledgement protocol.
+     *
+     * @param msg  the Message to send to the peer
      */
     void send(Message msg) = underlying?.send(msg) : assert;
 
