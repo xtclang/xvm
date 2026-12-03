@@ -37,7 +37,8 @@ ensureRuntimePool(), the name it had taken: nothing used either. Compilation kee
 canonical constructor, whose parameters' docs are aligned: the others kept older shapes of the
 record, which is new in this commit. compile(String) compiles through compileModule(), and
 compile(Source), which only it called, is gone; compileModule()'s doc says why a document needs its
-name.
+name. Its comments wrap at 100 columns and its code at 120, with no line starting with +, and its
+comments say what the code does rather than how it changed.
 
 Prerequisites: X1a, whose listener contract it builds on in the files X1a changes.
 

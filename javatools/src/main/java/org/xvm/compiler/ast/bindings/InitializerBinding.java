@@ -66,7 +66,8 @@ public record InitializerBinding(List<Reference> references, List<TypedExpressio
      * @param written  the original initializer nodes captured before validation rewrites
      * @param facts    the validated call and construction facts from this initializer attempt
      *
-     * @return detached source associations retained after discarding the synthetic initializer method
+     * @return detached source associations retained after discarding the synthetic
+     *         initializer method
      */
     public static InitializerBinding capture(List<AstNode> written, InvocationBinding.Facts facts) {
         var references = new ArrayList<Reference>();

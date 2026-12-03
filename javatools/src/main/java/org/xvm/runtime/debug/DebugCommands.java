@@ -51,10 +51,11 @@ import org.xvm.runtime.debug.DebugProtocol.Threads;
 import org.xvm.runtime.debug.DebugProtocol.Variables;
 
 /**
- * The debug half of the worker protocol where the program runs: the runtime debugger of each run under the debugger,
- * by the run's ID, and the {@link DebugProtocol} commands that ask it, which it answers over a {@link DebugChannel}.
- * The language server's execution worker serves it over its standard input and output, and the {@link DebugAgent}
- * over a socket, to a debugger that attached to a program the launcher runs.
+ * The debug half of the worker protocol where the program runs: the runtime debugger of each run
+ * under the debugger, by the run's ID, and the {@link DebugProtocol} commands that ask it, which it
+ * answers over a {@link DebugChannel}. The language server's execution worker serves it over its
+ * standard input and output, and the {@link DebugAgent} over a socket, to a debugger that attached
+ * to a program the launcher runs.
  */
 public class DebugCommands {
     /**
@@ -70,7 +71,8 @@ public class DebugCommands {
     private final Map<Long, SessionDebugger> debuggers = new ConcurrentHashMap<>();
 
     /**
-     * Code that runs on a stopped fiber, by the run and the request that ran it, which a {@link Cancel} names.
+     * Code that runs on a stopped fiber, by the run and the request that ran it, which a
+     * {@link Cancel} names.
      */
     private final Map<Code, CompletableFuture<Variable>> running = new ConcurrentHashMap<>();
 
@@ -86,8 +88,8 @@ public class DebugCommands {
     }
 
     /**
-     * Reports a run's stops as {@link Stopped} events and its logpoints' messages as {@link Logged} events, each after
-     * {@code before}, which sends what the program printed before them.
+     * Reports a run's stops as {@link Stopped} events and its logpoints' messages as {@link Logged}
+     * events, each after {@code before}, which sends what the program printed before them.
      *
      * @param id      the run's ID
      * @param before  sends what the program printed so far
@@ -111,11 +113,12 @@ public class DebugCommands {
     }
 
     /**
-     * Sets up a run's debugger, before the program starts or as a debugger attaches: installs the setup's
-     * breakpoints, reporting how each file's were installed, and its function breakpoints, reporting how they were,
-     * its exception stops and, if it asks, the stop on entry and the time limit of a lazy variable's code. The
-     * program's modules are known by then, so the breakpoints in their files are verified and the stop on entry is
-     * in the program's code, not in the libraries before it. The commands with the run's ID then ask this debugger.
+     * Sets up a run's debugger, before the program starts or as a debugger attaches: installs the
+     * setup's breakpoints, reporting how each file's were installed, and its function breakpoints,
+     * reporting how they were, its exception stops and, if it asks, the stop on entry and the time
+     * limit of a lazy variable's code. The program's modules are known by then, so the breakpoints
+     * in their files are verified and the stop on entry is in the program's code, not in the
+     * libraries before it. The commands with the run's ID then ask this debugger.
      *
      * @param id        the run's ID
      * @param debugger  the run's runtime debugger
@@ -130,7 +133,8 @@ public class DebugCommands {
                 debugger.setOnDemandLimit(Duration.ofMillis(setup.onDemand()));
             }
             for (var source : list(setup.breakpoints())) {
-                channel.send(new Breakpoints(id, source.path(), debugger.setBreakpoints(source.path(), list(source.breakpoints()))));
+                channel.send(new Breakpoints(id, source.path(),
+                        debugger.setBreakpoints(source.path(), list(source.breakpoints()))));
             }
             var functions = list(setup.functions());
             if (!functions.isEmpty()) {
@@ -147,8 +151,8 @@ public class DebugCommands {
     }
 
     /**
-     * Lets go of a run that has ended: its debugger, and the code it ran, also code whose answer is still to come, as
-     * the debugger answers code that a close ended on another thread.
+     * Lets go of a run that has ended: its debugger, and the code it ran, also code whose answer is
+     * still to come, as the debugger answers code that a close ended on another thread.
      *
      * @param id  the run's ID
      *
@@ -165,15 +169,19 @@ public class DebugCommands {
      *
      * @param command  the command
      *
-     * @return false if it is not one, as an agent's own {@link Attach}, {@link Debug} and {@link Detach} are not
+     * @return false if it is not one, as an agent's own {@link Attach}, {@link Debug} and
+     *         {@link Detach} are not
      */
     public boolean handle(Command command) {
         switch (command) {
             case SetBreakpoints set         -> reply(set, debugger -> debugger.setBreakpoints(set.source().path(),
                                                        list(set.source().breakpoints())));
-            case SetFunctionBreakpoints set -> reply(set, debugger -> debugger.setMethodBreakpoints(list(set.breakpoints())));
-            case DataBreakpointInfo info    -> reply(info, debugger -> debugger.watchable(info.variablesReference(), info.name()));
-            case SetDataBreakpoints set     -> reply(set, debugger -> debugger.setDataBreakpoints(list(set.breakpoints())));
+            case SetFunctionBreakpoints set -> reply(set,
+                    debugger -> debugger.setMethodBreakpoints(list(set.breakpoints())));
+            case DataBreakpointInfo info    -> reply(info,
+                    debugger -> debugger.watchable(info.variablesReference(), info.name()));
+            case SetDataBreakpoints set     -> reply(set,
+                    debugger -> debugger.setDataBreakpoints(list(set.breakpoints())));
             case Threads threads            -> reply(threads, SessionDebugger::threads);
             case Modules modules            -> reply(modules, SessionDebugger::modules);
             case StackTrace trace           -> reply(trace, debugger -> debugger.stackTrace(trace.threadId()));
@@ -189,9 +197,11 @@ public class DebugCommands {
             case RunCode run                -> runCode(run);
             case Cancel cancel              -> cancel(cancel);
             case ExceptionInfo info         -> reply(info, debugger -> debugger.exceptionInfo(info.threadId()));
-            case Step step                  -> reply(step, debugger -> debugger.step(step.threadId(), step.step(), step.alone()));
+            case Step step                  -> reply(step,
+                    debugger -> debugger.step(step.threadId(), step.step(), step.alone()));
             case StepInTargets targets      -> reply(targets, debugger -> debugger.stepInTargets(targets.frameId()));
-            case StepInto into              -> reply(into, debugger -> debugger.stepInto(into.threadId(), into.targetId(), into.alone()));
+            case StepInto into              -> reply(into,
+                    debugger -> debugger.stepInto(into.threadId(), into.targetId(), into.alone()));
             case RestartFrame restart       -> reply(restart, debugger -> debugger.restartFrame(restart.frameId()));
             case ContinueAlone alone        -> reply(alone, debugger -> debugger.resume(alone.threadId()));
             case SetExceptionStops set      -> debugger(set.id()).ifPresent(debugger -> stops(debugger, set.stops()));
@@ -205,12 +215,13 @@ public class DebugCommands {
     }
 
     /**
-     * Answers, as {@code evaluate} does, with the value of code run on the fiber that waits at the frame; a
-     * {@link Cancel} of its request ends it before its limit.
+     * Answers, as {@code evaluate} does, with the value of code run on the fiber that waits at the
+     * frame; a {@link Cancel} of its request ends it before its limit.
      */
     private void runCode(RunCode run) {
         later(run, debugger -> {
-            var code = debugger.run(run.frameId(), run.expression(), Duration.ofMillis(run.limit()), run.program(), run.hex());
+            var code = debugger.run(run.frameId(), run.expression(),
+                    Duration.ofMillis(run.limit()), run.program(), run.hex());
             var key  = new Code(run.id(), run.request());
             running.put(key, code);
             if (!debuggers.containsKey(run.id())) {
@@ -222,7 +233,8 @@ public class DebugCommands {
     }
 
     /**
-     * Ends the code that a {@link RunCode} runs, if it still runs: its request is the one the {@link Cancel} names.
+     * Ends the code that a {@link RunCode} runs, if it still runs: its request is the one the
+     * {@link Cancel} names.
      */
     private void cancel(Cancel cancel) {
         var code = running.get(new Code(cancel.id(), cancel.request()));
@@ -238,13 +250,15 @@ public class DebugCommands {
         if (stops == null) {
             debugger.setExceptionStops(false, List.of(), false, List.of());
         } else {
-            debugger.setExceptionStops(stops.all(), list(stops.allTypes()), stops.uncaught(), list(stops.uncaughtTypes()));
+            debugger.setExceptionStops(stops.all(), list(stops.allTypes()),
+                    stops.uncaught(), list(stops.uncaughtTypes()));
         }
     }
 
     /**
-     * Answers a request with what the run's debugger gives; a run without one, or one that ended, answers with an
-     * error. The answer is made first, since asking the debugger must not wait while holding the channel.
+     * Answers a request with what the run's debugger gives; a run without one, or one that ended,
+     * answers with an error. The answer is made first, since asking the debugger must not wait
+     * while holding the channel.
      */
     private <A> void reply(Request<A> request, Function<SessionDebugger, A> answer) {
         channel.send(debugger(request.id())
@@ -253,9 +267,9 @@ public class DebugCommands {
     }
 
     /**
-     * Answers, as {@link #reply} does, once the waiting fiber that holds what the request reads has read it on its own
-     * thread, so the commands that follow, such as {@link Continue}, do not wait for the read; a failed read answers
-     * with its reason.
+     * Answers, as {@link #reply} does, once the waiting fiber that holds what the request reads has
+     * read it on its own thread, so the commands that follow, such as {@link Continue}, do not wait
+     * for the read; a failed read answers with its reason.
      */
     private <A> void later(Request<A> request, Function<SessionDebugger, CompletableFuture<A>> read) {
         var debugger = debugger(request.id());

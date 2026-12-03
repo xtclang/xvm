@@ -76,13 +76,14 @@ public class Parser {
     }
 
     /**
-     * Retain a supported incomplete statement at a cursor, without truncating the source.
-     * The cursor uses a position token obtained from {@link Source#getPosition()} for this text.
+     * Retain a supported incomplete statement at a cursor, without truncating the source. The
+     * cursor uses a position token obtained from {@link Source#getPosition()} for this text.
      * Supports missing member/call suffixes, typed member prefixes and calls before an existing
      * closing parenthesis at statement and final call-argument boundaries. Cursor-selected syntax
-     * need not be malformed; it is inspected as a prefix, without validating the selected operation.
-     * Missing call/group/index closers around that operation retain their enclosing syntax at a
-     * statement or outer-delimiter boundary; a cursor at EOF also retains unfinished blocks.
+     * need not be malformed; it is inspected as a prefix, without validating the selected
+     * operation. Missing call/group/index closers around that operation retain their enclosing
+     * syntax at a statement or outer-delimiter boundary; a cursor at EOF also retains
+     * unfinished blocks.
      *
      * @param source    the source snapshot to parse
      * @param cursor    the selected position in the owning Source snapshot
@@ -1031,7 +1032,8 @@ public class Parser {
                     Expression initializer = parseExpression();
                     expect(Id.SEMICOLON);
                     logIncomplete();
-                    return new IncompleteLocalDeclaration(missingName.orElseThrow(), initializer, prev().getEndPosition());
+                    return new IncompleteLocalDeclaration(missingName.orElseThrow(),
+                            initializer, prev().getEndPosition());
                 }
                 Token tokName = matchNameOrAny();
                 if (tokName == null) {
@@ -1148,7 +1150,8 @@ public class Parser {
             return new ExpressionStatement(expr);
         }
 
-        // what is being typed at the end of a line ends its statement there; the later line is the next one
+        // what is being typed at the end of a line ends its statement there; the later line is the
+        // next one
         if (containsCursorHole(expr) && !eof()
                 && Source.calculateLine(peek().getStartPosition()) > Source.calculateLine(expr.getEndPosition())) {
             return new ExpressionStatement(expr);
@@ -3309,8 +3312,8 @@ public class Parser {
                             name = expect(Id.IDENTIFIER);
                         }
                     }
-                    // a cursor at the name's start, right after the dot, completes the member too, with
-                    // nothing of it typed
+                    // a cursor at the name's start, right after the dot, completes the member too,
+                    // with nothing of it typed
                     if (noDeRef == null && name.getId() == Id.IDENTIFIER
                             && name.getStartPosition() <= f_cursor && f_cursor <= name.getEndPosition()
                             && endsAt(name.getEndPosition(), true)) {
@@ -5113,8 +5116,8 @@ public class Parser {
                     try {
                         type = header ? parseDeclarationType(true) : parseExtendedTypeExpression();
                     } catch (IncompleteHeader error) {
-                        throw error.withFormals(Stream.concat(typeParams.stream(),
-                                Stream.of(new Parameter(new BadTypeExpression(error.writtenType.copyTree()), param))).toList());
+                        Parameter formal = new Parameter(new BadTypeExpression(error.writtenType.copyTree()), param);
+                        throw error.withFormals(Stream.concat(typeParams.stream(), Stream.of(formal)).toList());
                     }
                 }
                 typeParams.add(new Parameter(type, param));
@@ -5351,7 +5354,8 @@ public class Parser {
             var prefix = declarationTypePrefix(type);
             if (prefix.isPresent()) {
                 logIncomplete();
-                throw new IncompleteHeader(IncompleteStatement.forDeclarationType(prefix.orElseThrow(), f_cursor), type, List.of());
+                throw new IncompleteHeader(IncompleteStatement.forDeclarationType(prefix.orElseThrow(),
+                        f_cursor), type, List.of());
             }
         }
         return type;
@@ -5745,7 +5749,7 @@ public class Parser {
                 if (value instanceof IncompleteExpression partial && partial.getSite().isNameCompletion()
                         && endsAt(f_cursor) && !peek(Id.COMMA)) {
                     match(close);
-                    throw new IncompleteSyntax(IncompleteStatement.forArgumentPrefix(callee, open,
+                    throw new IncompleteSyntax(IncompleteStatement.forArgPrefix(callee, open,
                             args, separators, f_cursor,
                             argument instanceof LabeledExpression labeled ? labeled.getNameToken() : null,
                             partial.getSite().getMemberName().orElseThrow()));
@@ -5826,10 +5830,10 @@ public class Parser {
 
     /**
      * What is being typed at the end of its line, before code on a later line that cannot continue
-     * it, ends there: the later line is the next statement, not the rest of a name, a member access,
-     * a value or a call's arguments. Without this, what is typed and that statement parse as one,
-     * which is an error, and the cursor has no site. A cursor after a comment at the line's end is
-     * in the comment, not at the end of the code.
+     * it, ends there: the later line is the next statement, not the rest of a name, a member
+     * access, a value or a call's arguments. Without this, what is typed and that statement parse
+     * as one, which is an error, and the cursor has no site. A cursor after a comment at the line's
+     * end is in the comment, not at the end of the code.
      */
     private boolean atLineEnd(long cursor) {
         if (!f_partialAnalysis || !canRecover() || cursor == NO_CURSOR || eof()) {
@@ -6561,13 +6565,13 @@ public class Parser {
      * }
      * </code></pre>
      *
-     * <p>The parser is a recursive descent, and a level of nesting in the source costs a dozen or so
+     * The parser is a recursive descent, and a level of nesting in the source costs a dozen or so
      * Java frames. Without a limit, sufficiently nested source exhausts the thread's stack, and a
      * StackOverflowError is not something a caller can be asked to handle: it escapes the compiler
      * and reaches whatever embeds it. Counting the levels turns that into an ordinary error with a
      * source position.
      *
-     * <p>The count is shared by every construct that nests, because they nest through each other -
+     * The count is shared by every construct that nests, because they nest through each other -
      * a type inside an expression inside a statement - so one budget bounds the descent no matter
      * how the source alternates between them. It counts levels of parsing rather than levels of
      * source: one construct can pass more than one guard on its way down, so the limit is a bound
@@ -6614,11 +6618,9 @@ public class Parser {
      * Begin a speculative parse: an attempt whose tokens and whose diagnostics both count only if
      * it is kept.
      *
-     * <p>The parser used to hand-roll this, buffering nothing and throwing away every diagnostic
-     * below ERROR even when the attempt was kept - which lost those diagnostics for good, because
-     * a kept attempt is the real parse and nothing re-reads those tokens. An attempt is a
-     * {@link ErrorListener#branch} instead, so keeping it merges what it had to say and dropping
-     * it drops the lot, which is the behaviour the rest of the compiler already gets.
+     * <p>An attempt is a {@link ErrorListener#branch}: keeping it merges what it had to say,
+     * warnings included, since a kept attempt is the real parse and nothing re-reads its tokens;
+     * dropping it drops the lot, as a branch does everywhere in the compiler.
      *
      * @return a scope that restores tokens and discards diagnostics unless the attempt is kept
      */

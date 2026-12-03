@@ -86,8 +86,8 @@ import static org.xvm.util.Severity.ERROR;
  * Ecstasy classes. Without configuration, EmbeddingSupport will attempt to locate the core Ecstasy
  * classes using the "XDK_HOME" OS property.
  *
- * <p>Hosts must serialize compilations that share this instance's configured repository. Configuration
- * must complete before compilation or execution begins.
+ * <p>Hosts must serialize compilations that share this instance's configured repository.
+ * Configuration must complete before compilation or execution begins.
  *
  * <p>EmbeddingSupport is a singleton because running a module requires the interpreter, and the
  * interpreter keeps JVM-wide state. When the Connector creates its NativeContainer, the container
@@ -181,8 +181,8 @@ public class EmbeddingSupport {
          */
         @Override
         public String toString() {
-            return "modules=" + modules + ", constants=" + constants
-                    + ", invalidations=" + invalidations;
+            return "modules=" + modules + ", constants=" + constants +
+                    ", invalidations=" + invalidations;
         }
     }
 
@@ -406,11 +406,10 @@ public class EmbeddingSupport {
     /**
      * The outcome of compiling a source or module source tree.
      *
-     * <p>A failed compilation used to answer with nothing but null, which threw away everything the
-     * attempt had built. That is most of what a host wants when it fails: the structures a
-     * verification error was raised against still exist, and the pool they were interned in is
-     * the only way to reach them - to ask a type what building its TypeInfo had to say, for
-     * instance.
+     * <p>A failed compilation keeps everything the attempt built, which is most of what a host
+     * wants when it fails: the structures a verification error was raised against still exist,
+     * and the pool they were interned in is the only way to reach them - to ask a type what
+     * building its TypeInfo had to say, for instance.
      *
      * <p>Recovered source trees have not entered compiler passes. Traverse their children using
      * each root's Source; child parent pointers may not yet be installed. Binding maps are
@@ -560,15 +559,16 @@ public class EmbeddingSupport {
     }
 
     /**
-     * Resolve one source's declarations in a fresh attempt. Body errors are outside this operation's
-     * scope; syntax, linkage, declaration errors and cancellation prevent a result.
+     * Resolve one source's declarations in a fresh attempt. Body errors are outside this
+     * operation's scope; syntax, linkage, declaration errors and cancellation prevent a result.
      *
      * @param source  the source to parse
      * @param input   optional compiled dependencies
      * @param errs    the host listener
      * @return resolved declarations, never a compiled module
      */
-    public Optional<DeclarationAnalysis> analyzeDeclarations(Source source, ModuleRepository input, @NotNull ErrorListener errs) {
+    public Optional<DeclarationAnalysis> analyzeDeclarations(Source source, ModuleRepository input,
+                                                             @NotNull ErrorListener errs) {
         requireNonNull(source, "source");
         requireNonNull(errs, "errs");
         return analyzeDeclarations(listener -> ParsedSources.parse(source, listener), input, errs);
@@ -583,7 +583,8 @@ public class EmbeddingSupport {
      * @param errs     the host listener
      * @return resolved declarations, empty after any declaration failure or cancellation
      */
-    public Optional<DeclarationAnalysis> analyzeDeclarations(ModuleInfo sources, ModuleRepository input, @NotNull ErrorListener errs) {
+    public Optional<DeclarationAnalysis> analyzeDeclarations(ModuleInfo sources, ModuleRepository input,
+                                                             @NotNull ErrorListener errs) {
         requireNonNull(sources, "sources");
         requireNonNull(errs, "errs");
         return analyzeDeclarations(listener -> ParsedSources.parse(sources, listener), input, errs);
@@ -612,7 +613,8 @@ public class EmbeddingSupport {
      *
      * @param sourceTrees       available source syntax, including unvalidated recovered trees
      * @param sites             incomplete source sites retained by this attempt
-     * @param pool              the attempt's constant pool, or null if semantic analysis did not start
+     * @param pool              the attempt's constant pool, or null if semantic analysis did
+     *                          not start
      * @param callBindings      validated method calls keyed by source invocation identity
      * @param cursorBindings    visible scope and candidate facts keyed by incomplete site identity
      * @param functionBindings  validated function signatures keyed by source invocation identity
@@ -680,9 +682,11 @@ public class EmbeddingSupport {
      * @param input   compiled dependencies, or null to use only the configured core repository
      * @param errs    the host's diagnostic listener and abort policy
      *
-     * @return retained source trees and available cursor/binding facts, without an executable module
+     * @return retained source trees and available cursor/binding facts, without an
+     *         executable module
      */
-    public PartialAnalysis analyzeIncomplete(Source source, long cursor, ModuleRepository input, @NotNull ErrorListener errs) {
+    public PartialAnalysis analyzeIncomplete(Source source, long cursor, ModuleRepository input,
+                                             @NotNull ErrorListener errs) {
         requireNonNull(source, "source");
         requireNonNull(errs, "errs");
         return analyzeIncomplete(listener -> {
@@ -693,10 +697,11 @@ public class EmbeddingSupport {
 
     /**
      * Analyze an explicit cursor in one file of a module snapshot. Uses the same source loading,
-     * overlay and resource contract as {@link #compileModule(ModuleInfo, ModuleRepository, ErrorListener)}.
-     * The cursor refers to the selected file's snapshot, which may contain unsaved text. Neither
-     * this ModuleInfo nor its parsed trees may be reused for another attempt or normal compilation.
-     * Only the recognized cursor diagnostic is deferred during assembly; other source errors abort it.
+     * overlay and resource contract as
+     * {@link #compileModule(ModuleInfo, ModuleRepository, ErrorListener)}. The cursor refers to the
+     * selected file's snapshot, which may contain unsaved text. Neither this ModuleInfo nor its
+     * parsed trees may be reused for another attempt or normal compilation. Only the recognized
+     * cursor diagnostic is deferred during assembly; other source errors abort it.
      *
      * @param sources     a fresh module source snapshot for this attempt
      * @param sourceFile  the file in that snapshot containing the cursor
@@ -763,7 +768,8 @@ public class EmbeddingSupport {
         }
 
         var cursors = new CursorBinding.Collector();
-        var attempt = runCompiler(listener -> parsed, input, host, cursors, CompilationGoal.PARTIAL).compiler().result();
+        var attempt = runCompiler(listener -> parsed, input, host,
+                cursors, CompilationGoal.PARTIAL).compiler().result();
         // Anonymous construction can replace its deferred body with an owned class/validation
         // clone. Publish only surviving syntax, never the pre-validation cursor identity.
         // Primary-constructor defaults can expose the same surviving node through both the
@@ -809,8 +815,10 @@ public class EmbeddingSupport {
         }
     }
 
-    private Compilation compileModule(Function<ErrorListener, ParsedSources> parse, ModuleRepository input, ErrorListener errs) {
-        return runCompiler(parse, input, errs, CursorBinding.Collector.NONE, CompilationGoal.MODULE).compiler().result();
+    private Compilation compileModule(Function<ErrorListener, ParsedSources> parse,
+                                      ModuleRepository input, ErrorListener errs) {
+        return runCompiler(parse, input, errs, CursorBinding.Collector.NONE,
+                CompilationGoal.MODULE).compiler().result();
     }
 
     /**
@@ -940,7 +948,8 @@ public class EmbeddingSupport {
                 return checkErrors("source parsing");
             }
             var stmt = block.getStatements().getLast();
-            if (!(stmt instanceof TypeCompositionStatement stmtModule) || stmtModule.getCategory().getId() != Id.MODULE) {
+            if (!(stmt instanceof TypeCompositionStatement stmtModule)
+                    || stmtModule.getCategory().getId() != Id.MODULE) {
                 stmt.log(this, ERROR, ERR_MODULE_SOURCE);
                 return checkErrors("source parsing");
             }
@@ -1106,7 +1115,7 @@ public class EmbeddingSupport {
     /**
      * Create a runtime container and execute the provided module.
      *
-     * <p>A limited set of injections are made available to the module, including the console, clock,
+     * A limited set of injections are made available to the module, including the console, clock,
      * and other "safe" injectable types. The FileSystem is provided as detailed by the "rootDir"
      * parameter.
      *
@@ -1135,7 +1144,7 @@ public class EmbeddingSupport {
     /**
      * Create a runtime container and execute the specified module.
      *
-     * <p>The "customerInjector" option allows the caller to indicate an Ecstasy Injector class that
+     * The "customerInjector" option allows the caller to indicate an Ecstasy Injector class that
      * will be loaded into its own container, and provided with the full set of injectable resources
      * that Ecstasy supports, also including any provided String injections; in turn, that
      * implementation provides the injections that will be available to the specified module within

@@ -24,34 +24,38 @@ import org.xvm.compiler.ast.partial.IncompleteStatement;
  * @param instance              whether the current scope permits instance access
  * @param types                 compiler-resolved type names visible at the cursor
  * @param candidates            methods whose signatures fit the written arguments
- * @param callsInspected        whether call fitting ran, distinguishing rejection from an uninspected call
+ * @param callsInspected        whether call fitting ran, distinguishing rejection from an
+ *                              uninspected call
  * @param functions             function signatures whose written arguments fit
- * @param argumentValues        readable variables whose insertion fits a call candidate
- * @param argumentProperties    property reads whose insertion fits a call candidate
- * @param formals               written formal names and constraints, without invented declaration identities
- * @param argumentLiterals      literal spellings validated as candidate argument insertions
- * @param argumentExpressions   enclosing-instance expressions validated as candidate argument insertions
- * @param enclosingExpressions  enclosing-instance expressions available in the current value context
- * @param argumentTemplates     compiler-fitted source templates for the argument slot
+ * @param argValues             readable variables whose insertion fits a call candidate
+ * @param argProperties         property reads whose insertion fits a call candidate
+ * @param formals               written formal names and constraints, without invented
+ *                              declaration identities
+ * @param argLiterals           literal spellings validated as candidate argument insertions
+ * @param argExpressions        enclosing-instance expressions validated as candidate
+ *                              argument insertions
+ * @param enclosingExpressions  enclosing-instance expressions available in the current
+ *                              value context
+ * @param argTemplates          compiler-fitted source templates for the argument slot
  */
 public record CursorBinding(List<Variable> variables, TypeConstant thisType, boolean instance,
                             List<NamedType> types, List<Candidate> candidates, boolean callsInspected,
-                            List<FunctionCandidate> functions, List<Variable> argumentValues,
-                            List<Property> argumentProperties, List<Formal> formals,
-                            List<String> argumentLiterals, List<String> argumentExpressions, List<String> enclosingExpressions,
-                            List<String> argumentTemplates) {
+                            List<FunctionCandidate> functions, List<Variable> argValues,
+                            List<Property> argProperties, List<Formal> formals,
+                            List<String> argLiterals, List<String> argExpressions, List<String> enclosingExpressions,
+                            List<String> argTemplates) {
     public CursorBinding {
         variables = List.copyOf(variables);
         types = List.copyOf(types);
         candidates = List.copyOf(candidates);
         functions = List.copyOf(functions);
-        argumentValues = List.copyOf(argumentValues);
-        argumentProperties = List.copyOf(argumentProperties);
+        argValues = List.copyOf(argValues);
+        argProperties = List.copyOf(argProperties);
         formals = List.copyOf(formals);
-        argumentLiterals = List.copyOf(argumentLiterals);
-        argumentExpressions = List.copyOf(argumentExpressions);
+        argLiterals = List.copyOf(argLiterals);
+        argExpressions = List.copyOf(argExpressions);
         enclosingExpressions = List.copyOf(enclosingExpressions);
-        argumentTemplates = List.copyOf(argumentTemplates);
+        argTemplates = List.copyOf(argTemplates);
     }
 
     /**
@@ -61,9 +65,9 @@ public record CursorBinding(List<Variable> variables, TypeConstant thisType, boo
      *
      * @return a new binding containing the replacement templates
      */
-    public CursorBinding withArgumentTemplates(List<String> templates) {
+    public CursorBinding withArgTemplates(List<String> templates) {
         return new CursorBinding(variables, thisType, instance, types, candidates, callsInspected,
-                functions, argumentValues, argumentProperties, formals, argumentLiterals, argumentExpressions,
+                functions, argValues, argProperties, formals, argLiterals, argExpressions,
                 enclosingExpressions, templates);
     }
 
@@ -76,7 +80,7 @@ public record CursorBinding(List<Variable> variables, TypeConstant thisType, boo
      */
     public CursorBinding withEnclosingExpressions(List<String> expressions) {
         return new CursorBinding(variables, thisType, instance, types, candidates, callsInspected,
-                functions, argumentValues, argumentProperties, formals, argumentLiterals, argumentExpressions, expressions, argumentTemplates);
+                functions, argValues, argProperties, formals, argLiterals, argExpressions, expressions, argTemplates);
     }
 
     /**
@@ -84,9 +88,10 @@ public record CursorBinding(List<Variable> variables, TypeConstant thisType, boo
      * no resolved type until its declaration exists; only that case supplies text instead.
      *
      * @param name               the written formal name token
-     * @param constraint         the resolved constraint, or null when only its recursive source spelling is
-     *                           available
-     * @param writtenConstraint  the recursive source spelling, or null when the constraint is resolved
+     * @param constraint         the resolved constraint, or null when only its recursive source
+     *                           spelling is available
+     * @param writtenConstraint  the recursive source spelling, or null when the constraint
+     *                           is resolved
      */
     public record Formal(Token name, TypeConstant constraint, String writtenConstraint) {
         /**
@@ -115,7 +120,8 @@ public record CursorBinding(List<Variable> variables, TypeConstant thisType, boo
      */
     public CursorBinding withFormals(List<Formal> formals) {
         return new CursorBinding(variables, thisType, instance, types, candidates, callsInspected,
-                functions, argumentValues, argumentProperties, formals, argumentLiterals, argumentExpressions, enclosingExpressions, argumentTemplates);
+                functions, argValues, argProperties, formals, argLiterals, argExpressions,
+                enclosingExpressions, argTemplates);
     }
 
     /**
@@ -136,13 +142,14 @@ public record CursorBinding(List<Variable> variables, TypeConstant thisType, boo
      * @return an immutable grouped view of the current call candidates and insertion facts
      */
     public CallFacts callFacts() {
-        return new CallFacts(candidates, callsInspected, functions, argumentValues, argumentProperties, argumentLiterals, argumentExpressions);
+        return new CallFacts(candidates, callsInspected, functions,
+                argValues, argProperties, argLiterals, argExpressions);
     }
 
     private CursorBinding withCallFacts(CallFacts calls) {
         return new CursorBinding(variables, thisType, instance, types, calls.candidates(), calls.inspected(),
-                calls.functions(), calls.argumentValues(), calls.argumentProperties(), formals,
-                calls.argumentLiterals(), calls.argumentExpressions(), enclosingExpressions, argumentTemplates);
+                calls.functions(), calls.argValues(), calls.argProperties(), formals,
+                calls.argLiterals(), calls.argExpressions(), enclosingExpressions, argTemplates);
     }
 
     /**
@@ -176,19 +183,20 @@ public record CursorBinding(List<Variable> variables, TypeConstant thisType, boo
      */
     public CursorBinding withTypes(List<NamedType> types) {
         return new CursorBinding(variables, thisType, instance, types, candidates, callsInspected, functions,
-                argumentValues, argumentProperties, formals, argumentLiterals, argumentExpressions,
-                enclosingExpressions, argumentTemplates);
+                argValues, argProperties, formals, argLiterals, argExpressions,
+                enclosingExpressions, argTemplates);
     }
 
     /**
-     * Readable source variables whose proposed insertion fits at least one incomplete-call candidate.
+     * Readable source variables whose proposed insertion fits at least one
+     * incomplete-call candidate.
      *
      * @param values  replacement readable variable insertions that fit a call candidate
      *
      * @return a new binding containing the replacement variable insertions
      */
-    public CursorBinding withArgumentValues(List<Variable> values) {
-        return withCallFacts(callFacts().withArgumentValues(values));
+    public CursorBinding withArgValues(List<Variable> values) {
+        return withCallFacts(callFacts().withArgValues(values));
     }
 
     /**
@@ -198,8 +206,8 @@ public record CursorBinding(List<Variable> variables, TypeConstant thisType, boo
      *
      * @return a new binding containing the replacement property insertions
      */
-    public CursorBinding withArgumentProperties(List<Property> properties) {
-        return withCallFacts(callFacts().withArgumentProperties(properties));
+    public CursorBinding withArgProperties(List<Property> properties) {
+        return withCallFacts(callFacts().withArgProperties(properties));
     }
 
     /**
@@ -209,8 +217,8 @@ public record CursorBinding(List<Variable> variables, TypeConstant thisType, boo
      *
      * @return a new binding containing the replacement literal insertions
      */
-    public CursorBinding withArgumentLiterals(List<String> literals) {
-        return withCallFacts(callFacts().withArgumentLiterals(literals));
+    public CursorBinding withArgLiterals(List<String> literals) {
+        return withCallFacts(callFacts().withArgLiterals(literals));
     }
 
     /**
@@ -220,8 +228,8 @@ public record CursorBinding(List<Variable> variables, TypeConstant thisType, boo
      *
      * @return a new binding containing the replacement expression insertions
      */
-    public CursorBinding withArgumentExpressions(List<String> expressions) {
-        return withCallFacts(callFacts().withArgumentExpressions(expressions));
+    public CursorBinding withArgExpressions(List<String> expressions) {
+        return withCallFacts(callFacts().withArgExpressions(expressions));
     }
 
     /**
@@ -229,24 +237,26 @@ public record CursorBinding(List<Variable> variables, TypeConstant thisType, boo
      * An inspected empty candidate list means rejection, not absence of inspection. Updating
      * argument values, properties or literals preserves that distinction.
      *
-     * @param candidates           methods whose signatures fit the written arguments
-     * @param inspected            whether call fitting ran, distinguishing rejection from an uninspected call
-     * @param functions            function signatures whose written arguments fit
-     * @param argumentValues       readable variables whose insertion fits a call candidate
-     * @param argumentProperties   property reads whose insertion fits a call candidate
-     * @param argumentLiterals     literal spellings validated as candidate argument insertions
-     * @param argumentExpressions  enclosing-instance expressions validated as candidate argument insertions
+     * @param candidates      methods whose signatures fit the written arguments
+     * @param inspected       whether call fitting ran, distinguishing rejection from an
+     *                        uninspected call
+     * @param functions       function signatures whose written arguments fit
+     * @param argValues       readable variables whose insertion fits a call candidate
+     * @param argProperties   property reads whose insertion fits a call candidate
+     * @param argLiterals     literal spellings validated as candidate argument insertions
+     * @param argExpressions  enclosing-instance expressions validated as candidate
+     *                        argument insertions
      */
     public record CallFacts(List<Candidate> candidates, boolean inspected,
-                            List<FunctionCandidate> functions, List<Variable> argumentValues,
-                            List<Property> argumentProperties, List<String> argumentLiterals, List<String> argumentExpressions) {
+                            List<FunctionCandidate> functions, List<Variable> argValues,
+                            List<Property> argProperties, List<String> argLiterals, List<String> argExpressions) {
         public CallFacts {
             candidates = List.copyOf(candidates);
             functions = List.copyOf(functions);
-            argumentValues = List.copyOf(argumentValues);
-            argumentProperties = List.copyOf(argumentProperties);
-            argumentLiterals = List.copyOf(argumentLiterals);
-            argumentExpressions = List.copyOf(argumentExpressions);
+            argValues = List.copyOf(argValues);
+            argProperties = List.copyOf(argProperties);
+            argLiterals = List.copyOf(argLiterals);
+            argExpressions = List.copyOf(argExpressions);
         }
 
         /**
@@ -257,7 +267,7 @@ public record CursorBinding(List<Variable> variables, TypeConstant thisType, boo
          * @return new call facts with the replacement methods and inspection recorded
          */
         public CallFacts withCandidates(List<Candidate> candidates) {
-            return new CallFacts(candidates, true, functions, argumentValues, argumentProperties, argumentLiterals, argumentExpressions);
+            return new CallFacts(candidates, true, functions, argValues, argProperties, argLiterals, argExpressions);
         }
 
         /**
@@ -268,7 +278,7 @@ public record CursorBinding(List<Variable> variables, TypeConstant thisType, boo
          * @return new call facts with the replacement functions and inspection recorded
          */
         public CallFacts withFunctions(List<FunctionCandidate> functions) {
-            return new CallFacts(candidates, true, functions, argumentValues, argumentProperties, argumentLiterals, argumentExpressions);
+            return new CallFacts(candidates, true, functions, argValues, argProperties, argLiterals, argExpressions);
         }
 
         /**
@@ -278,8 +288,8 @@ public record CursorBinding(List<Variable> variables, TypeConstant thisType, boo
          *
          * @return new call facts containing the replacement variable insertions
          */
-        public CallFacts withArgumentValues(List<Variable> values) {
-            return new CallFacts(candidates, inspected, functions, values, argumentProperties, argumentLiterals, argumentExpressions);
+        public CallFacts withArgValues(List<Variable> values) {
+            return new CallFacts(candidates, inspected, functions, values, argProperties, argLiterals, argExpressions);
         }
 
         /**
@@ -289,8 +299,8 @@ public record CursorBinding(List<Variable> variables, TypeConstant thisType, boo
          *
          * @return new call facts containing the replacement property insertions
          */
-        public CallFacts withArgumentProperties(List<Property> properties) {
-            return new CallFacts(candidates, inspected, functions, argumentValues, properties, argumentLiterals, argumentExpressions);
+        public CallFacts withArgProperties(List<Property> properties) {
+            return new CallFacts(candidates, inspected, functions, argValues, properties, argLiterals, argExpressions);
         }
 
         /**
@@ -300,8 +310,8 @@ public record CursorBinding(List<Variable> variables, TypeConstant thisType, boo
          *
          * @return new call facts containing the replacement literal insertions
          */
-        public CallFacts withArgumentLiterals(List<String> literals) {
-            return new CallFacts(candidates, inspected, functions, argumentValues, argumentProperties, literals, argumentExpressions);
+        public CallFacts withArgLiterals(List<String> literals) {
+            return new CallFacts(candidates, inspected, functions, argValues, argProperties, literals, argExpressions);
         }
 
         /**
@@ -311,8 +321,8 @@ public record CursorBinding(List<Variable> variables, TypeConstant thisType, boo
          *
          * @return new call facts containing the replacement expression insertions
          */
-        public CallFacts withArgumentExpressions(List<String> expressions) {
-            return new CallFacts(candidates, inspected, functions, argumentValues, argumentProperties, argumentLiterals, expressions);
+        public CallFacts withArgExpressions(List<String> expressions) {
+            return new CallFacts(candidates, inspected, functions, argValues, argProperties, argLiterals, expressions);
         }
     }
 

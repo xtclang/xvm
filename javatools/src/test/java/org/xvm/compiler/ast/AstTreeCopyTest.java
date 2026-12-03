@@ -71,14 +71,14 @@ class AstTreeCopyTest {
 
     @Test
     void callCopiesRetainCursorTokensAndKeepArgumentEditsIndependent() {
-        var original = IncompleteStatement.forArgumentPrefix(name("call"), token(Id.L_PAREN),
+        var original = IncompleteStatement.forArgPrefix(name("call"), token(Id.L_PAREN),
                 List.of(name("argument")), List.of(token(Id.COMMA)), 20, token("label"), token("prefix"));
         ((AstNode) original).introduceParentage();
         for (IncompleteStatement copy : List.of(original.copyTree(), (IncompleteStatement) original.clone())) {
             assertSame(original.getOperator(), copy.getOperator());
             assertEquals(original.getSeparators(), copy.getSeparators());
             assertEquals(original.getPendingArgumentName(), copy.getPendingArgumentName());
-            assertEquals(original.getArgumentPrefix(), copy.getArgumentPrefix());
+            assertEquals(original.getArgPrefix(), copy.getArgPrefix());
             var replacement = name("replacement");
             copy.replaceChild(copy.getArguments().getFirst(), replacement);
             assertSame(copy, replacement.getParent());

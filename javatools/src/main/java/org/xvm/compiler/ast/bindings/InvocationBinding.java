@@ -124,10 +124,10 @@ public record InvocationBinding(MethodConstant method, SignatureConstant signatu
 
     /**
      * Compiler-worker scratch space owned by one compilation attempt, never by an AST node.
-     * Validation may replace or invalidate entries. Publication retains only successfully
-     * validated invocations still present in the final tree, excluding speculative clones and
-     * discarded rewrites. Finishing clears scratch entries, including discarded clones, even if
-     * a compiler context survives with the returned tree. The result is detached from the collector.
+     * Validation may replace or invalidate entries. Publication retains only successfully validated
+     * invocations still present in the final tree, excluding speculative clones and discarded
+     * rewrites. Finishing clears scratch entries, including discarded clones, even if a compiler
+     * context survives with the returned tree. The result is detached from the collector.
      */
     public static final class Collector {
         /** Ordinary compiler clients need not collect tooling facts. This instance never writes. */
@@ -230,7 +230,8 @@ public record InvocationBinding(MethodConstant method, SignatureConstant signatu
          *
          * @param roots  the surviving source roots to publish facts for
          *
-         * @return immutable method-call facts keyed by surviving invocation identity; scratch entries are cleared
+         * @return immutable method-call facts keyed by surviving invocation identity; scratch
+         *         entries are cleared
          */
         public Map<InvocationExpression, InvocationBinding> finish(List<? extends AstNode> roots) {
             return finishFacts(roots).methods();
@@ -241,15 +242,17 @@ public record InvocationBinding(MethodConstant method, SignatureConstant signatu
          *
          * @param roots  the surviving source roots to publish facts for
          *
-         * @return immutable call and initializer facts for surviving syntax; scratch entries are cleared
+         * @return immutable call and initializer facts for surviving syntax; scratch entries
+         *         are cleared
          */
         public Facts finishFacts(List<? extends AstNode> roots) {
             var result = new IdentityHashMap<InvocationExpression, InvocationBinding>();
             var survivingFunctions = new IdentityHashMap<InvocationExpression, FunctionCall>();
             var survivingConstructors = new IdentityHashMap<NewExpression, InvocationBinding>();
             var survivingInitializers = new IdentityHashMap<PropertyDeclarationStatement, InitializerBinding>();
-            // a loop validates a clone of its body and keeps it (WhileStatement), so a property declared there, such as
-            // a static local, survives as a copy of the statement that recorded its facts; both declare one property
+            // a loop validates a clone of its body and keeps it (WhileStatement), so a property
+            // declared there, such as a static local, survives as a copy of the statement that
+            // recorded its facts; both declare one property
             var initializersByProperty = new IdentityHashMap<Component, InitializerBinding>();
             initializers.forEach((property, binding) -> {
                 if (property.getComponent() != null) {

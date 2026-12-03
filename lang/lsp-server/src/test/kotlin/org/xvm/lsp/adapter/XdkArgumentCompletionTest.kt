@@ -262,9 +262,9 @@ class XdkArgumentCompletionTest {
         assertThat(site.arguments).isEmpty()
         assertThat(site.source.toRawString()).isEqualTo(text)
         val binding = analysis.cursorBindings()[site]!!
-        assertThat(binding.argumentValues().map { it.name() }).containsExactly("text")
+        assertThat(binding.argValues().map { it.name() }).containsExactly("text")
         assertThat(binding.candidates()).hasSize(1)
-        assertThatThrownBy { (binding.argumentValues() as MutableList).clear() }
+        assertThatThrownBy { (binding.argValues() as MutableList).clear() }
             .isInstanceOf(UnsupportedOperationException::class.java)
         val snapshot = analysis.semanticSnapshot(errors)
         val copied = snapshot.sites.single()
@@ -281,7 +281,7 @@ class XdkArgumentCompletionTest {
                     .submit<List<String>> {
                         snapshot.sites
                             .single()
-                            .argumentValues
+                            .argValues
                             .map { it.name }
                     }.get(),
             ).containsExactlyInAnyOrderElementsOf(

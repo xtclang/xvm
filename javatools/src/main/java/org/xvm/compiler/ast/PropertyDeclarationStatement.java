@@ -513,8 +513,10 @@ public class PropertyDeclarationStatement
                     }
 
                     // Only successful constant folding publishes clone-free facts. Real methods
-                    // validate their source-owned initializer below; failed/revisited probes publish none.
-                    if (!fMethodRequired && bindings.isEnabled() && !errs.isAbortDesired() && !errs.hasSeriousErrors()) {
+                    // validate their source-owned initializer below; failed/revisited probes
+                    // publish none.
+                    if (!fMethodRequired && bindings.isEnabled()
+                            && !errs.isAbortDesired() && !errs.hasSeriousErrors()) {
                         mgr.getInvocationBindings().record(this,
                                 InitializerBinding.capture(written, bindings.finishFacts(List.of(stmtInit))));
                     }
@@ -534,7 +536,8 @@ public class PropertyDeclarationStatement
                         value = null;
 
                         // "catch up" the newly created initializer to our stage
-                        if (!new StageMgr(initializer, Stage.Validated, errs, mgr.getBindingCollectors()).fastForward(10)) {
+                        if (!new StageMgr(initializer, Stage.Validated, errs,
+                                mgr.getBindingCollectors()).fastForward(10)) {
                             // basically an assertion
                             log(errs, Severity.FATAL, Compiler.FATAL_ERROR, initializer);
                         }

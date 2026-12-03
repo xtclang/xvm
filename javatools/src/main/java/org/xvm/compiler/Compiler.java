@@ -40,7 +40,8 @@ public class Compiler {
      *
      * @param stmtModule  the assembled module declaration to compile
      * @param errs        the diagnostic listener and abort policy for this operation
-     * @param collectors  the attempt-owned fact collectors, or their NONE instance to disable collection
+     * @param collectors  the attempt-owned fact collectors, or their NONE instance to
+     *                    disable collection
      */
     public Compiler(TypeCompositionStatement stmtModule, @NotNull ErrorListener errs, BindingCollectors collectors) {
         if (stmtModule == null) {

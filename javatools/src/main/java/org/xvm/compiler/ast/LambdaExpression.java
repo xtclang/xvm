@@ -82,7 +82,8 @@ public class LambdaExpression
      */
     public LambdaExpression(List<? extends AstNode> params, Token operator, StatementBlock body, long lStartPos) {
         if (!params.isEmpty() && params.getFirst() instanceof Expression) {
-            this.paramNames = params.stream().map(Expression.class::cast).collect(Collectors.toCollection(ArrayList::new));
+            this.paramNames = params.stream().map(Expression.class::cast)
+                    .collect(Collectors.toCollection(ArrayList::new));
         } else {
             this.params = params.stream().map(Parameter.class::cast).collect(Collectors.toCollection(ArrayList::new));
         }
@@ -1226,8 +1227,8 @@ public class LambdaExpression
 
     public String toSignatureString() {
         List<?> source = params == null ? paramNames : params;
-        return source.stream().map(Object::toString).collect(Collectors.joining(", ", "(", ") "))
-                + operator.getId().TEXT;
+        return source.stream().map(Object::toString).collect(Collectors.joining(", ", "(", ") ")) +
+                operator.getId().TEXT;
     }
 
     @Override

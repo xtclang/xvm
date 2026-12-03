@@ -470,10 +470,8 @@ public abstract class Expression
      * @see #testFit(Context, TypeConstant, boolean, ErrorListener)
      */
     protected TypeFit testFitAsType(Context ctx, TypeConstant typeRequired, boolean fExhaustive) {
-        // a fit test reports nothing: its answer is the return value. Staging used to be handed
-        // the caller's listener, so whether a staging failure inside a probe was reported as a
-        // real error depended on what that caller happened to pass. validateAsType(), below,
-        // already had this right
+        // a fit test reports nothing: its answer is the return value, so staging runs under a
+        // probe, as in validateAsType() below
         ErrorListener probe = silent(PROBE);
 
         TypeExpression exprType = toTypeExpression();

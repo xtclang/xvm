@@ -236,18 +236,18 @@ class XdkPropertyArgumentCompletionTest {
         val analysis = EmbeddingSupport.instance().analyzeIncomplete(source, cursor, null, errors)
         val site = analysis.sites().single()
         val binding = analysis.cursorBindings()[site]!!
-        assertThat(binding.argumentValues()).isEmpty()
-        assertThat(binding.argumentProperties().map { it.name() }).containsExactly("value")
-        assertThatThrownBy { (binding.argumentProperties() as MutableList).clear() }
+        assertThat(binding.argValues()).isEmpty()
+        assertThat(binding.argProperties().map { it.name() }).containsExactly("value")
+        assertThatThrownBy { (binding.argProperties() as MutableList).clear() }
             .isInstanceOf(UnsupportedOperationException::class.java)
         assertThat(
             binding
                 .withTypes(emptyList())
                 .withCandidates(emptyList())
                 .withFunctions(emptyList())
-                .withArgumentValues(emptyList())
-                .argumentProperties(),
-        ).isEqualTo(binding.argumentProperties())
+                .withArgValues(emptyList())
+                .argProperties(),
+        ).isEqualTo(binding.argProperties())
         assertThat(site.arguments).isEmpty()
         assertThat(source.toRawString()).isEqualTo(text)
         val snapshot = analysis.semanticSnapshot(errors)
@@ -260,7 +260,7 @@ class XdkPropertyArgumentCompletionTest {
                     .submit<List<String>> {
                         snapshot.sites
                             .single()
-                            .argumentValues
+                            .argValues
                             .map { it.name }
                     }.get(),
             ).containsExactly("value")

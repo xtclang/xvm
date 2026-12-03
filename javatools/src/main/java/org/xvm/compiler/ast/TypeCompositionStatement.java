@@ -294,8 +294,8 @@ public class TypeCompositionStatement
                          MIXIN -> Zone.InClass;
                     case METHOD -> Zone.InMethod;
                     case PROPERTY -> Zone.InProperty;
-                    default -> throw new IllegalStateException("this=" + structThis.getFormat()
-                            + ", parent=" + structParent.getFormat());
+                    default -> throw new IllegalStateException("this=" + structThis.getFormat() +
+                            ", parent=" + structParent.getFormat());
                 };
             }
             case ENUMVALUE ->
@@ -2271,7 +2271,8 @@ public class TypeCompositionStatement
     }
 
     /** Bifurcating a class preserves its structure type; narrow the heterogeneous repository API here. */
-    private static List<ClassStructure> collectClassComponents(ComponentBifurcator bifurcator, ConditionalConstant condition) {
+    private static List<ClassStructure> collectClassComponents(ComponentBifurcator bifurcator,
+                                                               ConditionalConstant condition) {
         var components = new ArrayList<Component>();
         bifurcator.collectMatchingComponents(condition, components);
         return components.stream().map(ClassStructure.class::cast).toList();

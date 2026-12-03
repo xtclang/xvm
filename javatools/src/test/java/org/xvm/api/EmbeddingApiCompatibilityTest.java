@@ -69,15 +69,15 @@ public class EmbeddingApiCompatibilityTest {
         var type = new FileStructure("Compatibility").getModule().getIdentityConstant().getType();
         var original = new CursorBinding(List.of(), type, true);
         assertFalse(original.callsInspected());
-        var literalScope = original.withArgumentLiterals(List.of("0"));
+        var literalScope = original.withArgLiterals(List.of("0"));
         assertEquals(List.of("0"), literalScope.withCandidates(List.of()).withTypes(List.of())
-                .withFormals(List.of()).withArgumentProperties(List.of()).argumentLiterals());
-        assertEquals(List.of("0"), literalScope.callFacts().withFunctions(List.of()).argumentLiterals());
+                .withFormals(List.of()).withArgProperties(List.of()).argLiterals());
+        assertEquals(List.of("0"), literalScope.callFacts().withFunctions(List.of()).argLiterals());
         assertEquals(0, switch (original) {
             case CursorBinding(var variables, var thisType, var instance, var types,
-                    var methods, var inspected, var callable, var argumentValues, var properties, var formals,
+                    var methods, var inspected, var callable, var argValues, var properties, var formals,
                     var literals, var expressions, var enclosing, var templates) -> variables.size() + types.size()
-                            + methods.size() + callable.size() + argumentValues.size() + properties.size() + formals.size()
+                            + methods.size() + callable.size() + argValues.size() + properties.size() + formals.size()
                             + literals.size() + expressions.size() + enclosing.size() + templates.size();
         });
     }
@@ -86,19 +86,19 @@ public class EmbeddingApiCompatibilityTest {
     public void updatingCallFactsPreservesIndependentCursorProposals() {
         var type = new FileStructure("Compatibility").getModule().getIdentityConstant().getType();
         var scope = new CursorBinding(List.of(), type, true)
-                .withArgumentLiterals(List.of("0"))
-                .withArgumentExpressions(List.of("value"))
+                .withArgLiterals(List.of("0"))
+                .withArgExpressions(List.of("value"))
                 .withEnclosingExpressions(List.of("Outer.this"))
-                .withArgumentTemplates(List.of("() -> TODO()"));
+                .withArgTemplates(List.of("() -> TODO()"));
         var updated = scope.withCandidates(List.of()).withFunctions(List.of())
-                .withArgumentProperties(List.of()).withTypes(List.of()).withFormals(List.of());
+                .withArgProperties(List.of()).withTypes(List.of()).withFormals(List.of());
         assertTrue(updated.callsInspected());
         assertFalse(scope.callsInspected());
-        assertEquals(scope.argumentLiterals(), updated.argumentLiterals());
-        assertEquals(scope.argumentExpressions(), updated.argumentExpressions());
+        assertEquals(scope.argLiterals(), updated.argLiterals());
+        assertEquals(scope.argExpressions(), updated.argExpressions());
         assertEquals(scope.enclosingExpressions(), updated.enclosingExpressions());
-        assertEquals(scope.argumentTemplates(), updated.argumentTemplates());
-        assertThrows(UnsupportedOperationException.class, () -> updated.argumentTemplates().add("invalid"));
+        assertEquals(scope.argTemplates(), updated.argTemplates());
+        assertThrows(UnsupportedOperationException.class, () -> updated.argTemplates().add("invalid"));
     }
 
     @Test

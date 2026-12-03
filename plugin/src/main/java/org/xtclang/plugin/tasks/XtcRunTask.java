@@ -217,8 +217,8 @@ public abstract class XtcRunTask extends XtcLauncherTask<XtcRuntimeExtension> im
     ExecutionStrategy createStrategy() {
         final ExecutionMode mode = getExecutionMode().get();
         if (mode == ExecutionMode.DIRECT && getDebug().isPresent()) {
-            throw new GradleException("[plugin] Task '" + getName() + "' cannot debug a DIRECT run: the debugger's agent"
-                + " would run in the Gradle daemon. Run it in its own JVM, with --mode=ATTACHED.");
+            throw new GradleException("[plugin] Task '" + getName() + "' cannot debug a DIRECT run: the debugger's agent" +
+                " would run in the Gradle daemon. Run it in its own JVM, with --mode=ATTACHED.");
         }
         return switch (mode) {
             case DIRECT -> new DirectStrategy(logger, getDirectRuntimeService());

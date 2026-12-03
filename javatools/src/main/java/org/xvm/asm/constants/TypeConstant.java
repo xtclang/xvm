@@ -1790,18 +1790,13 @@ public abstract class TypeConstant
      * reporting anything about the attempt.
      *
      * <p>A TypeConstant is an interned value shared by everything, so when it is asked to build a
-     * TypeInfo and given no listener it has no caller to ask. It used to walk up to its file
-     * structure and report to whatever that file was last told - an ambient lookup which, for the
-     * two thirds of these call sites that run after compilation is over, ended at a listener that
-     * prints to stdout. Measured across a full XDK build and test run, that listener never
-     * received anything, and during a compilation the file was parked on a silence anyway. So the
-     * silence is said here instead of arranged elsewhere.
+     * TypeInfo without a listener, it has no caller to report to, and reports nothing.
      *
      * <p>This convenience read does not report diagnostics to a host. It is used by speculative and
      * metadata queries, including provisional compositions. Diagnostics recorded by a completed
      * build remain available for replay; a caller responsible for reporting a selected source use
-     * must pass its listener to {@link #ensureTypeInfo(ErrorListener)}. Silence here is not evidence
-     * that every diagnostic encountered is spurious.
+     * must pass its listener to {@link #ensureTypeInfo(ErrorListener)}. Silence here is not
+     * evidence that every diagnostic encountered is spurious.
      *
      * @return the flattened TypeInfo that represents the resolved type of this TypeConstant
      */
@@ -1860,8 +1855,8 @@ public abstract class TypeConstant
     /**
      * Report the diagnostics that were produced while this type's TypeInfo was built.
      *
-     * <p>Deduplication in the receiving listener makes this idempotent: a caller that asks twice, or
-     * two callers sharing a listener, are told once.
+     * <p>Deduplication in the receiving listener makes this idempotent: a caller that asks twice,
+     * or two callers sharing a listener, are told once.
      *
      * @param errs  the listener to replay them to
      */
@@ -3645,14 +3640,16 @@ public abstract class TypeConstant
             case Into: {
                 // append to the call chain
                 TypeConstant typeContrib = contrib.getTypeConstant(); // already resolved
-                TypeInfo     infoContrib = typeContrib.adjustAccess(constId).ensureTypeInfoInternal(cascade(fIncomplete, errs));
+                TypeInfo     infoContrib = typeContrib.adjustAccess(constId)
+                        .ensureTypeInfoInternal(cascade(fIncomplete, errs));
 
                 if (!isComplete(infoContrib)) {
                     fIncomplete |= computeIncomplete(composition, typeContrib, infoContrib, setDepends);
                 }
                 if (infoContrib != null) {
                     infoContrib.contributeChains(listmapClassChain, listmapDefaultChain, listmapRootChain, composition);
-                    layerOnTypeParams(mapTypeParams, typeContrib, infoContrib.getTypeParams(), cascade(fIncomplete, errs));
+                    layerOnTypeParams(mapTypeParams, typeContrib,
+                            infoContrib.getTypeParams(), cascade(fIncomplete, errs));
                 }
                 break;
             }
@@ -3811,7 +3808,8 @@ public abstract class TypeConstant
                 int nBasePropRank = mapProps.size();
                 int nBaseMethRank = mapMethods.size();
 
-                if (!collectSelfTypeParameters(struct, mapTypeParams, mapContribProps, nBasePropRank, cascade(fIncomplete, errs))) {
+                if (!collectSelfTypeParameters(struct, mapTypeParams,
+                        mapContribProps, nBasePropRank, cascade(fIncomplete, errs))) {
                     fIncomplete = true;
                 }
 
@@ -4126,7 +4124,8 @@ public abstract class TypeConstant
 
                     if (infoSet != null) {
                         infoSet = infoSet.layerOn(new MethodInfo(new MethodBody(idSet,
-                                idSet.getSignature(), Implementation.Implicit), nRank + 1), false, cascade(!fComplete, errs));
+                                idSet.getSignature(), Implementation.Implicit), nRank + 1), false,
+                                cascade(!fComplete, errs));
                     }
                 }
 

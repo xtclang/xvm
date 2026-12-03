@@ -308,7 +308,8 @@ public class StatementBlock
      *
      * @param code        the method code object receiving generated instructions
      * @param errs        the diagnostic listener and abort policy for this operation
-     * @param collectors  the attempt-owned fact collectors, or their NONE instance to disable collection
+     * @param collectors  the attempt-owned fact collectors, or their NONE instance to
+     *                    disable collection
      *
      * @return whether compilation completed without a condition that must stop further progress
      */
@@ -572,7 +573,8 @@ public class StatementBlock
          *
          * @param stmt        the method body whose context is being created
          * @param method      the method whose body is being compiled
-         * @param collectors  the attempt-owned fact collectors, or their NONE instance to disable collection
+         * @param collectors  the attempt-owned fact collectors, or their NONE instance to
+         *                    disable collection
          */
         public RootContext(StatementBlock stmt, MethodStructure method, BindingCollectors collectors) {
             super(null, false);

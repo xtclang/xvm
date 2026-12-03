@@ -158,7 +158,8 @@ public class Compiler extends Launcher<CompilerOptions> {
 
         List<File>       resDirs   = opts.getResourceLocations();
         File             outputLoc = opts.getOutputLocation().orElse(null);
-        List<ModuleInfo> targets   = withProjectModules(selectTargets(opts.getInputLocations(), resDirs, outputLoc), outputLoc);
+        List<ModuleInfo> targets   = withProjectModules(selectTargets(opts.getInputLocations(),
+                resDirs, outputLoc), outputLoc);
 
         prevModules = targets;
         // a test module's project modules link from the project's binary directory when up to date

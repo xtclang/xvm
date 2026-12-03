@@ -84,7 +84,8 @@ public abstract class LoopStatement
 
             String labelName    = ((LabeledStatement) getParent()).getName();
             String registerName = labelName + '.' + name;
-            Token  tok          = new Token(keyword.getStartPosition(), keyword.getEndPosition(), Id.IDENTIFIER, registerName);
+            Token  tok          = new Token(keyword.getStartPosition(),
+                    keyword.getEndPosition(), Id.IDENTIFIER, registerName);
 
             reg = ctx.createRegister(first ? pool().typeBoolean() : pool().typeInt64(), registerName);
             labelVars.ctx().registerVar(tok, reg, labelVars.errs());

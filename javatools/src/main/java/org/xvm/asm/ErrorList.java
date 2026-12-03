@@ -9,7 +9,8 @@ import org.xvm.compiler.ast.AstNode;
 import org.xvm.util.Severity;
 
 /**
- * An operation's diagnostic buffer with deduplication, severity state, and an optional count budget.
+ * An operation's diagnostic buffer with deduplication, severity state, and an optional
+ * count budget.
  *
  * <p>The first report for each {@link ErrorInfo#genUID()} is retained in insertion order. Each
  * retained ERROR or FATAL counts toward the budget; warnings and informational reports do not.
@@ -25,10 +26,11 @@ public class ErrorList
     // ----- constructors --------------------------------------------------------------------------
 
     /**
-     * Construct a buffer that requests an abort on its {@link ErrorListener#DEFAULT_MAX_ERRORS}-th serious report.
+     * Construct a buffer that requests an abort on its {@link ErrorListener#DEFAULT_MAX_ERRORS}-th
+     * serious report.
      *
-     * <p>Use {@link #ErrorList(int)} with {@link #FIRST_ERROR}, {@link #UNLIMITED}, or a caller-specific
-     * positive budget when that policy is required.
+     * <p>Use {@link #ErrorList(int)} with {@link #FIRST_ERROR}, {@link #UNLIMITED}, or a
+     * caller-specific positive budget when that policy is required.
      */
     public ErrorList() {
         this(ErrorListener.DEFAULT_MAX_ERRORS);
@@ -38,7 +40,8 @@ public class ErrorList
      * Construct a buffer with the requested serious-error budget.
      *
      * @param cMaxErrors  request an abort when this many retained ERROR/FATAL reports have arrived;
-     *                    non-positive values disable the count limit, conventionally {@link #UNLIMITED}
+     *                    non-positive values disable the count limit, conventionally
+     *                    {@link #UNLIMITED}
      */
     public ErrorList(int cMaxErrors) {
         f_cMaxErrors = cMaxErrors;
@@ -59,9 +62,9 @@ public class ErrorList
     /**
      * Create a diagnostic buffer with this list's count budget and parent abort policy.
      *
-     * <p>The child counts its own retained reports; it does not subtract the parent's count from its
-     * budget. It requests an abort when either its own policy or the parent's policy says to stop.
-     * Reports reach this list only when the child is merged.
+     * <p>The child counts its own retained reports; it does not subtract the parent's count from
+     * its budget. It requests an abort when either its own policy or the parent's policy says to
+     * stop. Reports reach this list only when the child is merged.
      *
      * @param node  the optional source context for structure-site diagnostics
      *
@@ -76,7 +79,8 @@ public class ErrorList
      * Record the first report for this diagnostic's UID and update severity and budget state.
      *
      * <p>Duplicate UIDs do not add entries or spend the count budget. This method does not stop the
-     * caller or refuse reports after the budget is reached; query {@link #isAbortDesired()} explicitly.
+     * caller or refuse reports after the budget is reached; query
+     * {@link #isAbortDesired()} explicitly.
      *
      * @param err  the diagnostic to record
      */
@@ -214,9 +218,10 @@ public class ErrorList
     /**
      * A temporary diagnostic buffer whose accepted reports can be merged into a parent listener.
      *
-     * <p>It retains its own deduplication and count state while observing the parent's abort request.
-     * Discarding the branch leaves the parent's diagnostics untouched. Merging forwards reports and
-     * returns the parent without clearing the branch, so callers should merge an accepted branch once.
+     * <p>It retains its own deduplication and count state while observing the parent's abort
+     * request. Discarding the branch leaves the parent's diagnostics untouched. Merging forwards
+     * reports and returns the parent without clearing the branch, so callers should merge an
+     * accepted branch once.
      */
     public static class BranchedErrorListener
             extends ErrorList {
@@ -246,7 +251,8 @@ public class ErrorList
             // against a structure carries no source location of its own, and the node is the
             // location the brancher knew about
             if (f_node != null && site instanceof Site.At) {
-                site = ErrorListener.in(f_node.getSource(), f_node.getStartPosition(), f_node.getEndPosition());
+                site = ErrorListener.in(f_node.getSource(), f_node.getStartPosition(),
+                        f_node.getEndPosition());
             }
             super.log(severity, sCode, site, aoParam);
         }

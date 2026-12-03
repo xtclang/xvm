@@ -140,9 +140,10 @@ public class Runner extends Launcher<RunnerOptions> {
             }
             checkErrors("module identification");
 
-            // a test module in its project's test source directory, as "xtc init" makes one, imports
-            // the project's modules: they load from the project's binary directory, and the compiler
-            // compiles them with it, as "xtc build" does; when one of them changed, it compiles again
+            // a test module in its project's test source directory, as "xtc init" makes one,
+            // imports the project's modules: they load from the project's binary directory, and the
+            // compiler compiles them with it, as "xtc build" does; when one of them changed, it
+            // compiles again
             List<File> modulePath = requireNonNull(info).withProjectBinaries(opts.getModulePath());
             if (!modulePath.equals(opts.getModulePath())) {
                 repo = configureLibraryRepo(modulePath);
@@ -342,8 +343,8 @@ public class Runner extends Launcher<RunnerOptions> {
             }
             var provider = provider(named, jar == null ? classes : jar);
             if (provider.isEmpty()) {
-                return debugFailure("--debug needs a debugger provider; name its jar with agent=<jar>, or put it on"
-                        + " the class path");
+                return debugFailure("--debug needs a debugger provider; name its jar with agent=<jar>, or put it on" +
+                        " the class path");
             }
             DebuggerProvider.Session session;
             try {
@@ -362,8 +363,8 @@ public class Runner extends Launcher<RunnerOptions> {
     /**
      * @return the debugger provider to use: the first that the agent jar's own service file names,
      *         as the class path's providers come first, javatools' own among them, or else the
-     *         first there is. It is chosen by its name: its class may come from a class loader above
-     *         the jar's, so where it was loaded from does not tell
+     *         first there is. It is chosen by its name: its class may come from a class loader
+     *         above the jar's, so where it was loaded from does not tell
      */
     private static Optional<DebuggerProvider> provider(Set<String> named, ClassLoader loader) {
         var providers = ServiceLoader.load(DebuggerProvider.class, loader).stream().toList();

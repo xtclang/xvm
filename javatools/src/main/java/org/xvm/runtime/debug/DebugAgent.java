@@ -41,28 +41,31 @@ import com.google.gson.JsonParser;
 
 /**
  * The debugger agent of a program that the launcher runs with {@code --debug}, as in
- * {@code xec --debug listen:127.0.0.1:5005,suspend App.x}: the launcher finds it through {@code META-INF/services},
- * and a language server's debug session attaches to the program through it, speaking the debug half of the worker
- * protocol ({@link DebugCommands}, {@link DebugProtocol}) over a socket, one JSON object per line, as with a run in
- * the language server's execution worker.
+ * {@code xec --debug listen:127.0.0.1:5005,suspend App.x}: the launcher finds it through
+ * {@code META-INF/services}, and a language server's debug session attaches to the program through
+ * it, speaking the debug half of the worker protocol ({@link DebugCommands}, {@link DebugProtocol})
+ * over a socket, one JSON object per line, as with a run in the language server's execution worker.
  *
- * <p>The options, after the launcher's: {@code listen:<host>:<port>}, where the agent waits for a debugger to
- * attach, and once one has detached, for the next, while the program runs; port 0 takes a free port, and the agent
- * prints the port it listens on to the program's error stream; or {@code connect:<host>:<port>}, where a debugger
- * waits for the program. The host must be this machine's, a loopback address. {@code suspend} holds the program
- * before its first line until a debugger has attached and sent its setup; {@code token=<token>} refuses a debugger
- * that does not send that token.
+ * <p>The options, after the launcher's: {@code listen:<host>:<port>}, where the agent waits for a
+ * debugger to attach, and once one has detached, for the next, while the program runs; port 0 takes
+ * a free port, and the agent prints the port it listens on to the program's error stream; or
+ * {@code connect:<host>:<port>}, where a debugger waits for the program. The host must be this
+ * machine's, a loopback address. {@code suspend} holds the program before its first line until a
+ * debugger has attached and sent its setup; {@code token=<token>} refuses a debugger that does not
+ * send that token.
  *
- * <p>The exchange: the debugger sends {@link Attach}, which the agent answers with {@link Ready}, or with
- * {@link Refused}, closing the connection; the debugger sends {@link Debug}, which the agent answers as the worker
- * does a run's setup, then with {@link Started}; the debugger's commands to the run follow. {@link Detach}, or the
- * connection closing, drops what the debugger asked for and resumes the program, which runs on; the program's end is
- * an {@link Exit}. With no debugger attached, a stop, as at {@code assert:debug}, is resumed at once. The program's
- * console stays its own: its output and input do not go over the connection.
+ * <p>The exchange: the debugger sends {@link Attach}, which the agent answers with {@link Ready},
+ * or with {@link Refused}, closing the connection; the debugger sends {@link Debug}, which the
+ * agent answers as the worker does a run's setup, then with {@link Started}; the debugger's
+ * commands to the run follow. {@link Detach}, or the connection closing, drops what the debugger
+ * asked for and resumes the program, which runs on; the program's end is an {@link Exit}. With no
+ * debugger attached, a stop, as at {@code assert:debug}, is resumed at once. The program's console
+ * stays its own: its output and input do not go over the connection.
  */
 public class DebugAgent implements DebuggerProvider {
     /**
-     * How long closing waits for the agent's thread, which a debugger that does not read could hold up.
+     * How long closing waits for the agent's thread, which a debugger that does not read could
+     * hold up.
      */
     private static final Duration CLOSE_LIMIT = Duration.ofSeconds(5);
 
@@ -74,8 +77,8 @@ public class DebugAgent implements DebuggerProvider {
     }
 
     /**
-     * The options of the agent: whether it listens or connects, where, whether the program waits for a debugger
-     * before its first line, and the token a debugger must send, or null.
+     * The options of the agent: whether it listens or connects, where, whether the program waits
+     * for a debugger before its first line, and the token a debugger must send, or null.
      */
     public record Options(boolean listen, InetAddress address, int port, boolean suspend, String token) {
         public static final String USAGE =
@@ -147,7 +150,8 @@ public class DebugAgent implements DebuggerProvider {
     }
 
     /**
-     * One program's debugging: the program's runtime debugger, and the debugger attached to it, if any.
+     * One program's debugging: the program's runtime debugger, and the debugger attached to it,
+     * if any.
      */
     private static class Agent implements Session {
         private final Options          options;
@@ -156,7 +160,8 @@ public class DebugAgent implements DebuggerProvider {
         private final SessionDebugger  debugger;
 
         /**
-         * Completes once a debugger has attached and sent its setup, which a suspended program waits for.
+         * Completes once a debugger has attached and sent its setup, which a suspended program
+         * waits for.
          */
         private final CompletableFuture<Void> released = new CompletableFuture<>();
 
@@ -183,7 +188,8 @@ public class DebugAgent implements DebuggerProvider {
         private ServerSocket server;
 
         /**
-         * The thread that waits for a debugger and serves it, which ends before {@link #close} returns.
+         * The thread that waits for a debugger and serves it, which ends before
+         * {@link #close} returns.
          */
         private Thread thread;
 
@@ -213,8 +219,8 @@ public class DebugAgent implements DebuggerProvider {
         }
 
         /**
-         * The debugger attached to the program: the run ID it chose, where it hears from the program, and the
-         * listener that reports the program's stops to it.
+         * The debugger attached to the program: the run ID it chose, where it hears from the
+         * program, and the listener that reports the program's stops to it.
          */
         private record Attached(long id, DebugChannel channel, SessionDebugger.Listener listener) {
         }
@@ -225,15 +231,16 @@ public class DebugAgent implements DebuggerProvider {
         }
 
         /**
-         * Waits for a debugger, or connects to one, and, with {@code suspend}, until it has sent its setup.
+         * Waits for a debugger, or connects to one, and, with {@code suspend}, until it has sent
+         * its setup.
          */
         void open() throws IOException {
             debugger.addModule(module);
             if (options.listen()) {
                 var listening = new ServerSocket(options.port(), 1, options.address());
                 server = listening;
-                System.err.println("Listening for the debugger at " + options.address().getHostAddress() + ":"
-                        + listening.getLocalPort());
+                System.err.println("Listening for the debugger at " + options.address().getHostAddress() + ":" +
+                        listening.getLocalPort());
                 daemon(() -> {
                     while (!closed) {
                         Socket accepted;
@@ -276,8 +283,10 @@ public class DebugAgent implements DebuggerProvider {
             Long id = null;
             DebugCommands commands = null;
             try {
-                var channel = new DebugChannel(new PrintStream(socket.getOutputStream(), false, StandardCharsets.UTF_8));
-                var lines   = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
+                var channel = new DebugChannel(new PrintStream(socket.getOutputStream(),
+                        false, StandardCharsets.UTF_8));
+                var lines   = new BufferedReader(new InputStreamReader(socket.getInputStream(),
+                        StandardCharsets.UTF_8));
                 commands    = new DebugCommands(channel);
                 id          = hello(lines, channel);
                 if (id == null) {
@@ -309,7 +318,8 @@ public class DebugAgent implements DebuggerProvider {
             } catch (Exception e) {
                 // the connection closed, or what came is not the protocol
             } finally {
-                // first no stop goes to this debugger, then the program runs on without what it asked for
+                // first no stop goes to this debugger, then the program runs on without what it
+                // asked for
                 attached = null;
                 if (id != null) {
                     commands.remove(id);
@@ -324,7 +334,8 @@ public class DebugAgent implements DebuggerProvider {
         }
 
         /**
-         * Takes the debugger's setup, then reports that the program runs, or that it has ended already.
+         * Takes the debugger's setup, then reports that the program runs, or that it has
+         * ended already.
          */
         private void setUp(long id, DebugChannel channel, DebugCommands commands, Debug debug) {
             // the debugger hears of stops from the first breakpoint it installs
@@ -393,7 +404,8 @@ public class DebugAgent implements DebuggerProvider {
         }
 
         /**
-         * Ends the debugging, and waits for the agent's thread to end: the launcher closes the agent's jar next.
+         * Ends the debugging, and waits for the agent's thread to end: the launcher closes the
+         * agent's jar next.
          */
         @Override
         public void close() {

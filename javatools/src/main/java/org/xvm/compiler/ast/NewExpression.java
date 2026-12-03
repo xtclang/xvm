@@ -1629,8 +1629,8 @@ public class NewExpression
      */
     private transient Map<String, Boolean>  m_mapCapture;
     /**
-     * The capture-analysis result: enclosing registers and source origins for their local reads.
-     * Replaces the former name-to-register map; created when capture analysis completes.
+     * The capture-analysis result: enclosing registers and source origins for their local reads;
+     * created when capture analysis completes.
      */
     private transient AnonymousClassBindings.Collector m_captureBindings;
 

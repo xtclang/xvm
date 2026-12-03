@@ -155,7 +155,7 @@ class XdkArrayDimensionTest {
         assertThat(site.target.parent).isSameAs(site)
         assertThat(site.leadingArguments).isEmpty()
         assertThat(analysis.cursorBindings()[site]!!.candidates()).hasSize(1)
-        assertThat(analysis.cursorBindings()[site]!!.argumentValues().map { it.name() })
+        assertThat(analysis.cursorBindings()[site]!!.argValues().map { it.name() })
             .containsExactly("number")
         assertListenersStop(incomplete.source, incomplete.cursor)
     }

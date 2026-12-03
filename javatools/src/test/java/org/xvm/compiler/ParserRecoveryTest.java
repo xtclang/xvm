@@ -401,14 +401,14 @@ public class ParserRecoveryTest {
         assertTrue(site.isCall());
         assertEquals(1, site.getArguments().size());
         assertEquals(1, site.getSeparators().size());
-        assertEquals("te", site.getArgumentPrefix().orElseThrow().getValueText());
+        assertEquals("te", site.getArgPrefix().orElseThrow().getValueText());
         assertEquals(prefix.length() - 2, Source.calculateOffset(
-                site.getArgumentPrefix().orElseThrow().getStartPosition()));
+                site.getArgPrefix().orElseThrow().getStartPosition()));
         assertEquals(pending, site.getPendingArgumentName().map(Token::getValueText).orElse(""));
         var clone = (IncompleteStatement) site.clone();
         assertNotSame(site.getTarget(), clone.getTarget());
         assertNotSame(site.getArguments().getFirst(), clone.getArguments().getFirst());
-        assertEquals(site.getArgumentPrefix(), clone.getArgumentPrefix());
+        assertEquals(site.getArgPrefix(), clone.getArgPrefix());
         assertEquals(site.getPendingArgumentName(), clone.getPendingArgumentName());
         assertTrue(names(tree).contains("later"));
         assertEquals(parsed.text(), parsed.source().toRawString());
@@ -444,11 +444,11 @@ public class ParserRecoveryTest {
         assertEquals(Token.Id.L_SQUARE, site.getOperator().getId());
         assertInstanceOf(NewExpression.class, site.getTarget());
         assertTrue(site.getLeadingArguments().isEmpty());
-        assertEquals("nu", site.getArgumentPrefix().orElseThrow().getValueText());
+        assertEquals("nu", site.getArgPrefix().orElseThrow().getValueText());
         assertEquals(parsed.cursor(), site.getEndPosition());
         var clone = (IncompleteStatement) site.clone();
         assertNotSame(site.getTarget(), clone.getTarget());
-        assertEquals(site.getArgumentPrefix(), clone.getArgumentPrefix());
+        assertEquals(site.getArgPrefix(), clone.getArgPrefix());
         assertTrue(names(parsed.tree()).contains("later"));
         assertEquals(parsed.text(), parsed.source().toRawString());
     }

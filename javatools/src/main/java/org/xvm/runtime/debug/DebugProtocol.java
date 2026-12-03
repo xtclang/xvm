@@ -16,21 +16,23 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 /**
- * The messages of the worker protocol that a program's debugging exchanges with its debugger, as records: the
- * {@link Command commands} that the debugger sends, the {@link Event events} that come back, and the {@link Setup}
- * that a run under the debugger starts with. Both ends use these records, the program's in the language server's
- * execution worker or under the launcher's {@code --debug} ({@link DebugCommands}, {@link DebugAgent}), and the
- * debugger's in the language server, so the protocol is defined here alone.
+ * The messages of the worker protocol that a program's debugging exchanges with its debugger, as
+ * records: the {@link Command commands} that the debugger sends, the {@link Event events} that come
+ * back, and the {@link Setup} that a run under the debugger starts with. Both ends use these
+ * records, the program's in the language server's execution worker or under the launcher's
+ * {@code --debug} ({@link DebugCommands}, {@link DebugAgent}), and the debugger's in the language
+ * server, so the protocol is defined here alone.
  *
- * <p>A message is one JSON object per line: its record's components, by their names, and its name, its record's
- * simple name with a lower-case first letter, as its {@code command} or {@code event}. The answers to the
- * {@link Request requests} are the runtime debugger's own records, in a {@link Reply}. The worker's own commands and
- * events, of a run's build, console and memory, are the worker's.
+ * <p>A message is one JSON object per line: its record's components, by their names, and its name,
+ * its record's simple name with a lower-case first letter, as its {@code command} or {@code event}.
+ * The answers to the {@link Request requests} are the runtime debugger's own records, in a
+ * {@link Reply}. The worker's own commands and events, of a run's build, console and memory, are
+ * the worker's.
  */
 public final class DebugProtocol {
     /**
-     * The worker protocol's version, which a worker and an agent report in {@link Ready}; raised whenever a command
-     * or event, of a run or of its debugger, changes.
+     * The worker protocol's version, which a worker and an agent report in {@link Ready}; raised
+     * whenever a command or event, of a run or of its debugger, changes.
      */
     public static final int VERSION = 26;
 
@@ -59,11 +61,12 @@ public final class DebugProtocol {
     }
 
     /**
-     * What a run under the debugger starts with: the breakpoints of its files, its exception stops, whether it stops
-     * at its first line, its function breakpoints, the directory of each module's sources that the host knows, by
-     * module name, in place of the directory the module records (see {@link SessionDebugger#setSourceDirs}), and how
-     * many milliseconds the code that computes a lazy variable's value may run, in place of the debugger's own limit
-     * (see {@link SessionDebugger#setOnDemandLimit}), or null to keep it.
+     * What a run under the debugger starts with: the breakpoints of its files, its exception stops,
+     * whether it stops at its first line, its function breakpoints, the directory of each module's
+     * sources that the host knows, by module name, in place of the directory the module records
+     * (see {@link SessionDebugger#setSourceDirs}), and how many milliseconds the code that computes
+     * a lazy variable's value may run, in place of the debugger's own limit (see
+     * {@link SessionDebugger#setOnDemandLimit}), or null to keep it.
      */
     public record Setup(List<Source> breakpoints, ExceptionStops exceptions, boolean stopOnEntry,
                         List<SessionDebugger.Method> functions, Map<String, String> sourceDirs, Long onDemand) {
@@ -79,7 +82,8 @@ public final class DebugProtocol {
     }
 
     /**
-     * A command that a {@link Reply} with its {@code request} number answers, with an answer of type {@code A}.
+     * A command that a {@link Reply} with its {@code request} number answers, with an answer of
+     * type {@code A}.
      */
     public sealed interface Request<A> extends Command {
         long request();
@@ -106,7 +110,8 @@ public final class DebugProtocol {
     public record Modules(long id, long request) implements Request<List<SessionDebugger.ModuleInfo>> {
     }
 
-    public record StackTrace(long id, long request, int threadId) implements Request<List<SessionDebugger.StackFrameInfo>> {
+    public record StackTrace(long id, long request,
+                             int threadId) implements Request<List<SessionDebugger.StackFrameInfo>> {
     }
 
     public record Scopes(long id, long request, int frameId) implements Request<List<SessionDebugger.Scope>> {
@@ -129,44 +134,50 @@ public final class DebugProtocol {
     }
 
     /**
-     * Runs code on the fiber that waits at the frame, for at most {@code limit} milliseconds, and with
-     * {@code program}, the whole program meanwhile; a {@link Cancel} of its request ends it before then.
+     * Runs code on the fiber that waits at the frame, for at most {@code limit} milliseconds, and
+     * with {@code program}, the whole program meanwhile; a {@link Cancel} of its request ends it
+     * before then.
      */
     public record RunCode(long id, long request, int frameId, String expression, long limit, boolean program,
                           boolean hex) implements Request<Variable> {
     }
 
     /**
-     * Ends the code that the {@link RunCode} with the {@code request} number runs; it then answers that it was
-     * cancelled.
+     * Ends the code that the {@link RunCode} with the {@code request} number runs; it then answers
+     * that it was cancelled.
      */
     public record Cancel(long id, long request) implements Command {
     }
 
     /**
-     * Answers with the exception the fiber stopped the program at; none when it stopped it for another reason.
+     * Answers with the exception the fiber stopped the program at; none when it stopped it for
+     * another reason.
      */
     public record ExceptionInfo(long id, long request, int threadId) implements Request<SessionDebugger.ExceptionInfo> {
     }
 
     /**
-     * Steps a fiber, {@code alone} while the program's other fibers stay stopped; answers whether it was stepped.
+     * Steps a fiber, {@code alone} while the program's other fibers stay stopped; answers whether
+     * it was stepped.
      */
     public record Step(long id, long request, int threadId, SessionDebugger.Step step, boolean alone)
             implements Request<Boolean> {
     }
 
-    public record StepInTargets(long id, long request, int frameId) implements Request<List<SessionDebugger.StepTarget>> {
+    public record StepInTargets(long id, long request,
+                                int frameId) implements Request<List<SessionDebugger.StepTarget>> {
     }
 
-    public record StepInto(long id, long request, int threadId, int targetId, boolean alone) implements Request<Boolean> {
+    public record StepInto(long id, long request, int threadId, int targetId,
+                           boolean alone) implements Request<Boolean> {
     }
 
     public record RestartFrame(long id, long request, int frameId) implements Request<Boolean> {
     }
 
     /**
-     * Continues a fiber alone, while the program's other fibers stay stopped; answers whether it was continued.
+     * Continues a fiber alone, while the program's other fibers stay stopped; answers whether it
+     * was continued.
      */
     public record ContinueAlone(long id, long request, int threadId) implements Request<Boolean> {
     }
@@ -181,15 +192,16 @@ public final class DebugProtocol {
     }
 
     /**
-     * A debugger attaches to a program under the launcher's {@code --debug}, with the run ID it uses from then on and
-     * the program's token, if it has one; the agent answers with {@link Ready} or {@link Refused}.
+     * A debugger attaches to a program under the launcher's {@code --debug}, with the run ID it
+     * uses from then on and the program's token, if it has one; the agent answers with
+     * {@link Ready} or {@link Refused}.
      */
     public record Attach(long id, String token) implements Command {
     }
 
     /**
-     * An attached debugger's setup, with the names of the program's own modules besides its main one; the agent
-     * answers as a worker does a run's setup, then with {@link Started}.
+     * An attached debugger's setup, with the names of the program's own modules besides its main
+     * one; the agent answers as a worker does a run's setup, then with {@link Started}.
      */
     public record Debug(long id, List<String> modules, Setup setup) implements Command {
     }
@@ -216,8 +228,9 @@ public final class DebugProtocol {
     }
 
     /**
-     * A worker or an agent is ready: its process, the protocol it speaks, and the bundled XDK a worker runs, or the
-     * module of the program an agent debugs. A worker of the first protocol reports no protocol.
+     * A worker or an agent is ready: its process, the protocol it speaks, and the bundled XDK a
+     * worker runs, or the module of the program an agent debugs. A worker of the first protocol
+     * reports no protocol.
      */
     public record Ready(long pid, Integer protocol, String xdk, String module) implements Event {
     }
@@ -355,8 +368,8 @@ public final class DebugProtocol {
     }
 
     /**
-     * A message without a member of a number or a boolean is refused, since Gson would make it zero or false; one
-     * without an object, a list or a text has null there.
+     * A message without a member of a number or a boolean is refused, since Gson would make it zero
+     * or false; one without an object, a list or a text has null there.
      */
     private static <T> T message(JsonObject json, String kind, Map<String, Class<? extends T>> types) {
         var name = json.get(kind);
@@ -373,7 +386,8 @@ public final class DebugProtocol {
     }
 
     /**
-     * @return the records of a sealed interface of messages, and of the sealed interfaces it permits, by their names
+     * @return the records of a sealed interface of messages, and of the sealed interfaces it
+     *         permits, by their names
      */
     private static <T> Map<String, Class<? extends T>> names(Class<T> sealed) {
         var names = new HashMap<String, Class<? extends T>>();

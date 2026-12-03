@@ -94,7 +94,7 @@ public class PartialSyntaxTest {
         assertEquals(1, selected.index());
         assertSame(value.getSite(), selected.cursor());
         assertSame(selected.cursor(), PartialSyntax.valueCursor(argument).orElseThrow());
-        assertSame(call, selected.cursor().getArgumentCall().orElseThrow());
+        assertSame(call, selected.cursor().getArgCall().orElseThrow());
         assertSame(call, argument.getParent());
         assertSame(value, selected.cursor().getParent());
         assertEquals(selected, PartialSyntax.argument(call).orElseThrow());
@@ -124,7 +124,7 @@ public class PartialSyntaxTest {
         assertTrue(PartialSyntax.containsAt(call, 20));
         assertTrue(PartialSyntax.valueCursor(boundary).isEmpty());
         assertTrue(PartialSyntax.argument(call).isEmpty());
-        assertTrue(value.getSite().getArgumentCall().isEmpty());
+        assertTrue(value.getSite().getArgCall().isEmpty());
     }
 
     @Test
@@ -135,8 +135,8 @@ public class PartialSyntaxTest {
 
         assertTrue(PartialSyntax.containsAt(outer, 20));
         assertTrue(PartialSyntax.argument(outer).isEmpty());
-        assertSame(inner, value.getSite().getArgumentCall().orElseThrow());
-        assertTrue(inner.getArgumentCall().isEmpty());
+        assertSame(inner, value.getSite().getArgCall().orElseThrow());
+        assertTrue(inner.getArgCall().isEmpty());
     }
 
     @Test
@@ -150,8 +150,8 @@ public class PartialSyntaxTest {
         assertTrue(PartialSyntax.containsAt(call, 30));
         assertTrue(PartialSyntax.valueCursor(ambiguous).isEmpty());
         assertTrue(PartialSyntax.argument(call).isEmpty());
-        assertTrue(left.getSite().getArgumentCall().isEmpty());
-        assertTrue(right.getSite().getArgumentCall().isEmpty());
+        assertTrue(left.getSite().getArgCall().isEmpty());
+        assertTrue(right.getSite().getArgCall().isEmpty());
     }
 
     @Test
@@ -164,7 +164,7 @@ public class PartialSyntaxTest {
 
         assertTrue(PartialSyntax.containsAt(dimensions, 20));
         assertTrue(PartialSyntax.argument(dimensions).isEmpty());
-        assertTrue(value.getSite().getArgumentCall().isEmpty());
+        assertTrue(value.getSite().getArgCall().isEmpty());
     }
 
     @Test
@@ -175,8 +175,8 @@ public class PartialSyntaxTest {
         var selected = PartialSyntax.argument(clone).orElseThrow();
 
         assertNotSame(value.getSite(), selected.cursor());
-        assertSame(clone, selected.cursor().getArgumentCall().orElseThrow());
-        assertSame(original, value.getSite().getArgumentCall().orElseThrow());
+        assertSame(clone, selected.cursor().getArgCall().orElseThrow());
+        assertSame(original, value.getSite().getArgCall().orElseThrow());
         assertSame(value.getSite(), PartialSyntax.argument(original).orElseThrow().cursor());
         assertTrue(PartialSyntax.containsAt(clone, 20));
         assertEquals(original.toDumpString(), clone.toDumpString());
@@ -206,7 +206,7 @@ public class PartialSyntaxTest {
         assertSame(trialValue, replacement.getParent());
         assertFalse(PartialSyntax.contains(trialLabel));
         assertSame(compound, value.getParent());
-        assertSame(call, selected.cursor().getArgumentCall().orElseThrow());
+        assertSame(call, selected.cursor().getArgCall().orElseThrow());
         assertEquals(before, call.toDumpString());
     }
 

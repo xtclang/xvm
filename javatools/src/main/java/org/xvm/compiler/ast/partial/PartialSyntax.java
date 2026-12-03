@@ -12,9 +12,9 @@ import org.xvm.compiler.ast.LambdaExpression;
 import org.xvm.compiler.ast.NewExpression;
 
 /**
- * Read-only queries over retained partial syntax, shared by parsing and compiler validation.
- * These operations neither resolve names nor attach trial children. Results refer to the caller's
- * current tree; they are not detached semantic snapshots and must not outlive that tree's ownership.
+ * Read-only queries over retained partial syntax, shared by parsing and compiler validation. These
+ * operations neither resolve names nor attach trial children. Results refer to the caller's current
+ * tree; they are not detached semantic snapshots and must not outlive that tree's ownership.
  */
 public final class PartialSyntax {
     private PartialSyntax() {
@@ -30,7 +30,8 @@ public final class PartialSyntax {
      */
     public static Stream<AstNode> children(AstNode node) {
         var children = node.childStream();
-        return node instanceof NewExpression creation ? Stream.concat(children, creation.getUnregisteredBody().stream()) : children;
+        return node instanceof NewExpression creation
+                ? Stream.concat(children, creation.getUnregisteredBody().stream()) : children;
     }
 
     /** A value cursor and its written argument slot; no inferred type or candidate is retained. */
@@ -69,7 +70,8 @@ public final class PartialSyntax {
      *
      * @param call  the retained incomplete call whose arguments are inspected
      *
-     * @return the first supported written argument containing a value cursor, or empty if none exists
+     * @return the first supported written argument containing a value cursor, or empty if
+     *         none exists
      */
     public static Optional<ArgumentCursor> argument(IncompleteStatement call) {
         // Multiple array dimensions are not positional arguments to an ordinary constructor.
@@ -92,8 +94,8 @@ public final class PartialSyntax {
      *
      * @param expression  the written value expression to inspect
      *
-     * @return the unique value cursor in the expression, or empty when absent, ambiguous or behind a call/scope
-     *         boundary
+     * @return the unique value cursor in the expression, or empty when absent, ambiguous or behind
+     *         a call/scope boundary
      */
     public static Optional<IncompleteStatement> valueCursor(Expression expression) {
         if (expression instanceof IncompleteExpression hole) {
@@ -115,7 +117,7 @@ public final class PartialSyntax {
      *
      * @return the real containing incomplete call, or empty outside a supported argument context
      */
-    public static Optional<IncompleteStatement> argumentCall(IncompleteStatement site) {
+    public static Optional<IncompleteStatement> argCall(IncompleteStatement site) {
         AstNode parent = site.getParent();
         while (parent instanceof Expression expression && !isArgumentBoundary(expression)) {
             parent = parent.getParent();
@@ -126,6 +128,7 @@ public final class PartialSyntax {
     }
 
     private static boolean isArgumentBoundary(Expression expression) {
-        return expression instanceof LambdaExpression || expression instanceof InvocationExpression || expression instanceof NewExpression;
+        return expression instanceof LambdaExpression || expression instanceof InvocationExpression
+                || expression instanceof NewExpression;
     }
 }

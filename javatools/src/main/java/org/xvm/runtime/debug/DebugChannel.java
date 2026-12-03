@@ -7,9 +7,9 @@ import java.util.function.Consumer;
 import com.google.gson.JsonObject;
 
 /**
- * Where a program's debugging sends the events of the worker protocol, one JSON object per line: the standard
- * output of the language server's execution worker, or the socket of the program's {@link DebugAgent}. Events are
- * sent whole, one at a time.
+ * Where a program's debugging sends the events of the worker protocol, one JSON object per line:
+ * the standard output of the language server's execution worker, or the socket of the program's
+ * {@link DebugAgent}. Events are sent whole, one at a time.
  */
 public class DebugChannel {
     private final PrintStream out;

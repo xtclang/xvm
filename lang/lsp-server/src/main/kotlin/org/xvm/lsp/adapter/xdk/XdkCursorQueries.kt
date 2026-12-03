@@ -43,7 +43,7 @@ internal object XdkCursorQueries {
                 AdapterPosition(prefix.range.end.line, prefix.range.end.column),
             )
         val members =
-            if (site.kind == PartialSemanticModel.Kind.CALL) site.argumentValues else site.members
+            if (site.kind == PartialSemanticModel.Kind.CALL) site.argValues else site.members
         val calls = text != null && !followedByCall(text, prefix.range.end)
         val ordinary =
             members
@@ -91,7 +91,7 @@ internal object XdkCursorQueries {
                     )
                 }
         val literals =
-            site.argumentLiterals
+            site.argLiterals
                 .filter { it.startsWith(prefix.text) }
                 .map { text ->
                     CompletionItem(
@@ -103,7 +103,7 @@ internal object XdkCursorQueries {
                     )
                 }
         val instances =
-            site.argumentExpressions.map { text ->
+            site.argExpressions.map { text ->
                 CompletionItem(text, CompletionKind.VALUE, "Enclosing instance fitting this argument", text, TextEdit(range, text))
             }
         val enclosing =
@@ -111,7 +111,7 @@ internal object XdkCursorQueries {
                 CompletionItem(text, CompletionKind.VALUE, "Accessible enclosing instance", text, TextEdit(range, text))
             }
         val templates =
-            site.argumentTemplates.map { text ->
+            site.argTemplates.map { text ->
                 CompletionItem(
                     text,
                     CompletionKind.SNIPPET,
@@ -124,7 +124,7 @@ internal object XdkCursorQueries {
             }
         return (
             ordinary.filterNot {
-                it.label in site.argumentLiterals || it.label in site.argumentExpressions ||
+                it.label in site.argLiterals || it.label in site.argExpressions ||
                     it.label in site.enclosingExpressions
             } +
                 formals + literals + instances + enclosing + templates + model.syntaxCompletions

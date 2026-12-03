@@ -103,15 +103,15 @@ class PartialSemanticModel
                 val callCandidates: List<CallCandidate>? = null,
                 val pendingArgumentName: String? = null,
                 val functions: List<FunctionCandidate> = emptyList(),
-                val argumentValues: List<Member> = emptyList(),
+                val argValues: List<Member> = emptyList(),
                 val argumentOffset: Int = 0,
                 val formals: List<Formal> = emptyList(),
-                val argumentLiterals: List<String> = emptyList(),
+                val argLiterals: List<String> = emptyList(),
                 /** Written type spelling at an empty declaration-name slot; no resolved identity. */
                 val declarationNameType: DeclarationName? = null,
-                val argumentExpressions: List<String> = emptyList(),
+                val argExpressions: List<String> = emptyList(),
                 val enclosingExpressions: List<String> = emptyList(),
-                val argumentTemplates: List<String> = emptyList(),
+                val argTemplates: List<String> = emptyList(),
             ) {
                 /**
                  * Source argument index only; no argument-to-parameter mapping exists for an incomplete

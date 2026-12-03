@@ -1110,10 +1110,9 @@ public class ModuleInfo {
 
         /**
          * The errors accumulated on (or under) this node. A Node is an ErrorListener, so it has
-         * to be able to answer for what it has seen from the moment it exists: the list used to be
-         * built on first use, which left the three queries above answering "nothing" for a node
-         * nobody had logged to yet, and left two threads able to build two lists and keep
-         * different halves of the errors.
+         * to be able to answer for what it has seen from the moment it exists; the list is built
+         * with the node, so the three queries above answer for it from the start, and two threads
+         * can't build two lists and keep different halves of the errors.
          */
         private final ErrorList f_errs = new ErrorList();
     }

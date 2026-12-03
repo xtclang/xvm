@@ -40,12 +40,14 @@ runs each silence as an invocation of its own; CompilerDiagnosticsTest drops a t
 LspRoundTripTest already makes; the listener, reporting, parser and round-trip tests are briefer;
 the parser's Attempt is final and its scopes go unnamed; new local collections are declared with
 var; and this commit no longer touches FileRepository, where its only change was a misalignment of
-three lines that X3 put back. A listener is checked only at the trust boundaries, where code
-outside the compiler and runtime hands one in, and each such parameter is @NotNull: the embedding
-API's public entry points, the compiler's front doors (Lexer, Parser, Compiler, StageMgr), the
-tools and their commands, ModuleInfo.getSourceTree and the listener API's own wrappers. The checks
-inside (SimpleCollector, Reporting's scopes, AnonInnerClass, ValidationScope) are gone, and so is
-the tool Compiler's one-argument constructor, which passed a null listener and so always threw.
+three lines that X3 put back. A listener is checked only at the trust boundaries, where code outside
+the compiler and runtime hands one in, and each such parameter is @NotNull: the embedding API's
+public entry points, the compiler's front doors (Lexer, Parser, Compiler, StageMgr), the tools and
+their commands, ModuleInfo.getSourceTree and the listener API's own wrappers. The checks inside
+(SimpleCollector, Reporting's scopes, AnonInnerClass, ValidationScope) are gone, and so is the tool
+Compiler's one-argument constructor, which passed a null listener and so always threw. Its comments
+wrap at 100 columns and its code at 120, with no line starting with +, and its comments say what the
+code does rather than how it changed.
 
 Prerequisites: none; it applies to master.
 

@@ -213,20 +213,20 @@ import org.xvm.runtime.template.text.xString.StringHandle;
  * <p><b>Breakpoints.</b> A breakpoint is installed by file and line: it stops every fiber that
  * reaches the first op of that line in any method compiled from that file. A file is the module's
  * source directory and the class's source path, compared as real paths. The directory is the one
- * the host gives for the module ({@link #setSourceDirs}): a compiled module does not record where it
- * was compiled, so a module the host names no directory for has no breakpoints. A breakpoint may have a condition, an expression whose Boolean value must be True; a hit
- * count, which counts the hits whose condition holds; and a log message, which makes it a logpoint
- * that logs the message, with the values of the expressions in braces in it, and does not stop. The
- * fiber that reaches it evaluates them on its own thread, as it would variables; a condition that
- * cannot be evaluated stops the program and says why. A breakpoint may also be installed by a
- * method's name ({@link #setMethodBreakpoints}): it stops at the first line of each of the
- * program's methods of that name, with the reason "function breakpoint", as DAP calls it. A data
- * breakpoint watches a field of an object ({@link #watchable}, {@link #setDataBreakpoints}): once
- * the field's value changes, the program stops at the next line that a fiber of the object's
- * service reaches, with the reason "data breakpoint". Thrown
- * exceptions may stop the program only for some exception classes, those named and the classes
- * that extend them, and the host can read the exception that stopped the program
- * ({@link #exceptionInfo}).
+ * the host gives for the module ({@link #setSourceDirs}): a compiled module does not record where
+ * it was compiled, so a module the host names no directory for has no breakpoints. A breakpoint may
+ * have a condition, an expression whose Boolean value must be True; a hit count, which counts the
+ * hits whose condition holds; and a log message, which makes it a logpoint that logs the message,
+ * with the values of the expressions in braces in it, and does not stop. The fiber that reaches it
+ * evaluates them on its own thread, as it would variables; a condition that cannot be evaluated
+ * stops the program and says why. A breakpoint may also be installed by a method's name
+ * ({@link #setMethodBreakpoints}): it stops at the first line of each of the program's methods of
+ * that name, with the reason "function breakpoint", as DAP calls it. A data breakpoint watches a
+ * field of an object ({@link #watchable}, {@link #setDataBreakpoints}): once the field's value
+ * changes, the program stops at the next line that a fiber of the object's service reaches, with
+ * the reason "data breakpoint". Thrown exceptions may stop the program only for some exception
+ * classes, those named and the classes that extend them, and the host can read the exception that
+ * stopped the program ({@link #exceptionInfo}).
  *
  * <p><b>The host's code, and the program's end.</b> The host's own code, in the container it names
  * with {@link #setHost}, is not debugged, and stacks, the exception's included, end where the host
@@ -492,8 +492,8 @@ public final class SessionDebugger implements Debugger {
 
     /**
      * The ops of the native frame that a run's code runs in, on the waiting fiber, above the frame
-     * where it waits: call the compiled expression, make its value's text, and return, which ends the
-     * run.
+     * where it waits: call the compiled expression, make its value's text, and return, which ends
+     * the run.
      */
     private final Op[] runOps = {
         nativeOp("RunExpression", this::callExpression),
@@ -739,13 +739,13 @@ public final class SessionDebugger implements Debugger {
     /**
      * A variable of a scope, or a field or element of a value: its name, its value and its type in
      * words, the reference that {@link #variables} reads its fields or elements by, or 0 if it has
-     * none, and whether it is lazy. An array of more than {@link #MAX_ELEMENTS} elements ends with a
-     * variable named "..." whose value says how many more there are.
+     * none, and whether it is lazy. An array of more than {@link #MAX_ELEMENTS} elements ends with
+     * a variable named "..." whose value says how many more there are.
      *
      * <p>A lazy variable is one whose value takes running the program's code: an object's computed
-     * property, or its {@code toString()} ({@link #TO_STRING}). Its value is {@link #LAZY}, its type
-     * {@code ""}, since it has no value yet, and reading its reference runs the code and answers with
-     * one variable, of the same name, that has the value and its type.
+     * property, or its {@code toString()} ({@link #TO_STRING}). Its value is {@link #LAZY}, its
+     * type {@code ""}, since it has no value yet, and reading its reference runs the code and
+     * answers with one variable, of the same name, that has the value and its type.
      *
      * @param name                the variable's or field's name, an element's index in brackets,
      *                            such as {@code "[0]"}, or the expression that was evaluated or run
@@ -933,7 +933,8 @@ public final class SessionDebugger implements Debugger {
         for (Line request : lines) {
             int line = methods == null ? -1 : breakableLine(methods, request.line());
             if (line < 0) {
-                result.add(new Breakpoint(request.id(), request.line(), false, methods == null ? NOT_IN_PROGRAM : NO_CODE));
+                result.add(new Breakpoint(request.id(), request.line(),
+                        false, methods == null ? NOT_IN_PROGRAM : NO_CODE));
                 continue;
             }
             try {
@@ -1137,10 +1138,11 @@ public final class SessionDebugger implements Debugger {
      * @param allTypes       the names of the exception classes that every thrown exception means,
      *                       or none for all of them
      * @param uncaught       true to stop at the exceptions that no frame will catch
-     * @param uncaughtTypes  the names of the exception classes that the uncaught exceptions mean, or
-     *                       none for all of them
+     * @param uncaughtTypes  the names of the exception classes that the uncaught exceptions mean,
+     *                       or none for all of them
      */
-    public synchronized void setExceptionStops(boolean all, List<String> allTypes, boolean uncaught, List<String> uncaughtTypes) {
+    public synchronized void setExceptionStops(boolean all, List<String> allTypes,
+                                               boolean uncaught, List<String> uncaughtTypes) {
         exceptionStops = new ExceptionStops(all, Set.copyOf(allTypes), uncaught, Set.copyOf(uncaughtTypes));
         updateActive();
     }
@@ -1238,7 +1240,8 @@ public final class SessionDebugger implements Debugger {
                 ServiceContext service   = fiber.getContext();
                 Container      container = service.getContainer();
                 String         name      = container == stopped ? service.getName()
-                                                                : container.getModule().getName() + '/' + service.getName();
+                                                                : container.getModule()
+                                                                        .getName() + '/' + service.getName();
                 threads.add(new ThreadInfo(id, name + " (" + doing(fiber.getStatus()) + ')'));
             }
         }
@@ -1303,16 +1306,16 @@ public final class SessionDebugger implements Debugger {
      * immutable; an object of another service is read only on that service's own thread, so its
      * variable has no reference. Each value with fields or elements gets a new reference.
      *
-     * <p>An object's fields are followed by its lazy variables ({@link Variable#lazy}): one for each
-     * computed property, a property without a field whose getter computes its value, and one for its
-     * {@code toString()} ({@link #TO_STRING}). Reading a lazy variable's reference runs its code, the
-     * getter or {@code toString()}, on the waiting fiber, as {@link #run} runs code, so what it
-     * changes stays changed and nothing in it stops the program; it may take at most
-     * {@link #ON_DEMAND}, or the limit the host set. The answer is one variable, named as the lazy one, with the value: a
-     * property's value as {@link #run} shows it, or the String that {@code toString()} returned, in
-     * quotes as other strings are shown. A run
-     * that throws, or that does not end in time, fails the read with the reason, such as
-     * "fail threw IllegalState: no." Cancelling the answer ends the run.
+     * <p>An object's fields are followed by its lazy variables ({@link Variable#lazy}): one for
+     * each computed property, a property without a field whose getter computes its value, and one
+     * for its {@code toString()} ({@link #TO_STRING}). Reading a lazy variable's reference runs its
+     * code, the getter or {@code toString()}, on the waiting fiber, as {@link #run} runs code, so
+     * what it changes stays changed and nothing in it stops the program; it may take at most
+     * {@link #ON_DEMAND}, or the limit the host set. The answer is one variable, named as the lazy
+     * one, with the value: a property's value as {@link #run} shows it, or the String that
+     * {@code toString()} returned, in quotes as other strings are shown. A run that throws, or that
+     * does not end in time, fails the read with the reason, such as "fail threw IllegalState: no."
+     * Cancelling the answer ends the run.
      *
      * @param reference  a reference that {@link #scopes} or an earlier read returned
      *
@@ -1341,11 +1344,11 @@ public final class SessionDebugger implements Debugger {
 
     /**
      * Read a part of the variables of a scope, or of the fields or elements of a value, as
-     * {@link #variables(int, boolean)} does: those the filter takes, from the one at start, count of
-     * them, or all from there if count is 0. An array's elements are read only for that part, so a
-     * host can read a large array a page at a time, as {@link Variable#elements} tells it is one; a
-     * read of all of them from start reads its first {@link #MAX_ELEMENTS}, then says how many more
-     * there are. A lazy variable's value is not filtered.
+     * {@link #variables(int, boolean)} does: those the filter takes, from the one at start, count
+     * of them, or all from there if count is 0. An array's elements are read only for that part, so
+     * a host can read a large array a page at a time, as {@link Variable#elements} tells it is one;
+     * a read of all of them from start reads its first {@link #MAX_ELEMENTS}, then says how many
+     * more there are. A lazy variable's value is not filtered.
      *
      * @param filter  which children to read
      * @param start   the index of the first one to read
@@ -1353,7 +1356,8 @@ public final class SessionDebugger implements Debugger {
      *
      * @return as {@link #variables(int)} does, but only the part asked for
      */
-    public CompletableFuture<List<Variable>> variables(int reference, boolean hex, Filter filter, int start, int count) {
+    public CompletableFuture<List<Variable>> variables(int reference, boolean hex,
+                                                       Filter filter, int start, int count) {
         var future = new CompletableFuture<List<Variable>>();
         synchronized (this) {
             Halt   current = halt;
@@ -1375,7 +1379,8 @@ public final class SessionDebugger implements Debugger {
      * Called while holding this debugger's monitor.
      *
      * @return the variable with the value, or none if its fiber no longer waits; fails, with the
-     *         reason in words, if the code throws or does not end in time. Cancelling it ends the run.
+     *         reason in words, if the code throws or does not end in time. Cancelling it ends
+     *         the run.
      */
     private CompletableFuture<List<Variable>> compute(Halt current, Lazy lazy, boolean hex) {
         if (!current.stacks.containsKey(lazy.thread())) {
@@ -1417,15 +1422,16 @@ public final class SessionDebugger implements Debugger {
      *
      * @return the value, as a variable named by the expression, with a reference to its fields or
      *         elements; fails, with the reason in words, if the text is not such an expression, it
-     *         cannot be evaluated, the frame is not one of this stop's, or the program resumes first
+     *         cannot be evaluated, the frame is not one of this stop's, or the program
+     *         resumes first
      */
     public CompletableFuture<Variable> evaluate(int frameId, String expression) {
         return evaluate(frameId, expression, false);
     }
 
     /**
-     * Evaluate an expression in a stopped frame as {@link #evaluate(int, String)} does, and show its
-     * integer value in hexadecimal if hex is true, as {@link #variables(int, boolean)} does.
+     * Evaluate an expression in a stopped frame as {@link #evaluate(int, String)} does, and show
+     * its integer value in hexadecimal if hex is true, as {@link #variables(int, boolean)} does.
      *
      * @param hex  true to show integers in hexadecimal
      *
@@ -1443,7 +1449,9 @@ public final class SessionDebugger implements Debugger {
         synchronized (this) {
             Halt    current = halt;
             FrameAt at      = current == null ? null : current.frames.get(frameId);
-            if (at == null || !request(current, new Read(new Evaluation(at.thread(), at.frame(), parsed), hex, Filter.ALL, 0, 0,
+            if (at == null
+                    || !request(current,
+                    new Read(new Evaluation(at.thread(), at.frame(), parsed), hex, Filter.ALL, 0, 0,
                     future))) {
                 return CompletableFuture.failedFuture(new IllegalArgumentException(NOT_STOPPED));
             }
@@ -1491,7 +1499,8 @@ public final class SessionDebugger implements Debugger {
             Halt   current = halt;
             Target target  = current == null ? null : current.targets.get(reference);
             if (!(target instanceof Locals || target instanceof Children)
-                    || !request(current, new Read(new Assignment(target, name, parsed), hex, Filter.ALL, 0, 0, future))) {
+                    || !request(current,
+                            new Read(new Assignment(target, name, parsed), hex, Filter.ALL, 0, 0, future))) {
                 return CompletableFuture.failedFuture(new IllegalArgumentException(NOT_CHANGED));
             }
         }
@@ -1545,8 +1554,8 @@ public final class SessionDebugger implements Debugger {
     }
 
     /**
-     * Run an expression's code in a stopped frame, on the fiber that waits there: any expression the
-     * compiler compiles in the frame, such as {@code list.size}, {@code point.toString()} or
+     * Run an expression's code in a stopped frame, on the fiber that waits there: any expression
+     * the compiler compiles in the frame, such as {@code list.size}, {@code point.toString()} or
      * {@code counter.add(1)}, which {@link #evaluate} refuses. The value is shown by its
      * {@code toString()}, which runs too; an expression that has no value, such as a call to a
      * method that returns nothing, runs as a statement, whose value is {@link #NO_VALUE}.
@@ -1558,28 +1567,29 @@ public final class SessionDebugger implements Debugger {
      * no breakpoint, exception stop or pause; an exception it throws is its answer.
      *
      * <p>Which fibers run meanwhile, and why: the fiber that runs the code, and the fibers of other
-     * services that it calls, which began after the run did. Every other fiber stays where it waits,
-     * so what the user inspects does not change underneath. A Java debugger instead lets every thread
-     * run while it evaluates, by default: Java threads share memory and locks, so a method evaluated
-     * on one stopped thread can need a lock that another stopped thread holds, and only letting them
-     * all run avoids that deadlock. An Ecstasy service runs one fiber at a time and shares no mutable
-     * state with other services, so the code can only wait on another service by calling it, and the
-     * fibers that the call reaches run. What it cannot do, which the time limit then ends: call into
-     * a service whose own fiber is stopped in the middle of a method, since that fiber holds the
-     * service's thread; wait for work that an unrelated fiber would do, such as a future that another
-     * service completes; and wait while its own service runs another of its fibers, which waits at its
-     * next line and holds the service's thread. The program's clocks stand still, as they do while it
-     * is stopped, so code that waits for a timer waits until the time limit too.
+     * services that it calls, which began after the run did. Every other fiber stays where it
+     * waits, so what the user inspects does not change underneath. A Java debugger instead lets
+     * every thread run while it evaluates, by default: Java threads share memory and locks, so a
+     * method evaluated on one stopped thread can need a lock that another stopped thread holds, and
+     * only letting them all run avoids that deadlock. An Ecstasy service runs one fiber at a time
+     * and shares no mutable state with other services, so the code can only wait on another service
+     * by calling it, and the fibers that the call reaches run. What it cannot do, which the time
+     * limit then ends: call into a service whose own fiber is stopped in the middle of a method,
+     * since that fiber holds the service's thread; wait for work that an unrelated fiber would do,
+     * such as a future that another service completes; and wait while its own service runs another
+     * of its fibers, which waits at its next line and holds the service's thread. The program's
+     * clocks stand still, as they do while it is stopped, so code that waits for a timer waits
+     * until the time limit too.
      *
      * <p>How a run ends before its code does: at its time limit, which counts from when it starts;
      * when the host cancels its answer; when the program resumes or steps; and when the program is
-     * stopped for good ({@link #terminate}). The answer then fails at once, with the reason, and the
-     * code unwinds: from every line it, or a fiber it called, reaches, an {@code IllegalState} is
-     * raised, again at each line, so that a "catch" cannot keep it going, until it is back where the
-     * run called it; once the program is stopped for good, its fiber ends there instead. Code that
-     * waits, as for a stopped service, or in a native call that blocks, reaches no line, so it unwinds
-     * only once it gets its answer, such as when the program resumes; until then the fiber does not
-     * wait in the stop again, and other runs, and reads of its frames, wait for it.
+     * stopped for good ({@link #terminate}). The answer then fails at once, with the reason, and
+     * the code unwinds: from every line it, or a fiber it called, reaches, an {@code IllegalState}
+     * is raised, again at each line, so that a "catch" cannot keep it going, until it is back where
+     * the run called it; once the program is stopped for good, its fiber ends there instead. Code
+     * that waits, as for a stopped service, or in a native call that blocks, reaches no line, so it
+     * unwinds only once it gets its answer, such as when the program resumes; until then the fiber
+     * does not wait in the stop again, and other runs, and reads of its frames, wait for it.
      *
      * <p>One run at a time: another, from any frame, starts once this one ends, and reads of the
      * running fiber's frames are made once it waits again; those of other fibers are not delayed.
@@ -1599,10 +1609,10 @@ public final class SessionDebugger implements Debugger {
      *                    expression typed into a debug console
      *
      * @return the value, as a variable named by the expression, whose value is the value's
-     *         {@code toString()}, with a reference to its fields or elements; fails, with the reason
-     *         in words, if the expression does not compile, it or its value's {@code toString()}
-     *         throws, the frame is not one of this stop's, or the run ends before its code does.
-     *         Cancelling it ends the run.
+     *         {@code toString()}, with a reference to its fields or elements; fails, with the
+     *         reason in words, if the expression does not compile, it or its value's
+     *         {@code toString()} throws, the frame is not one of this stop's, or the run ends
+     *         before its code does. Cancelling it ends the run.
      */
     public CompletableFuture<Variable> run(int frameId, String expression, Duration limit) {
         return run(frameId, expression, limit, false);
@@ -1859,7 +1869,8 @@ public final class SessionDebugger implements Debugger {
             return null;
         }
         var name   = method.isConstructor() ? "new " + method.getNamespace().getName() : method.getName();
-        var params = Arrays.stream(method.getRawParams()).map(TypeConstant::getValueString).collect(Collectors.joining(", "));
+        var params = Arrays.stream(method.getRawParams())
+                .map(TypeConstant::getValueString).collect(Collectors.joining(", "));
         return name + '(' + params + ')';
     }
 
@@ -2271,10 +2282,10 @@ public final class SessionDebugger implements Debugger {
 
     /**
      * @return the stack where the frame is, of its fiber and the fibers that called it, as
-     *         {@link Frame#getStackFrameArray} gives it, without the host's own code, where the host
-     *         calls the program: an entry is the host's when its fiber runs in the host's container,
-     *         also when that fiber has moved on from its call, so that the entry knows only the
-     *         method that called, such as the runner's {@code Container.invoke}
+     *         {@link Frame#getStackFrameArray} gives it, without the host's own code, where the
+     *         host calls the program: an entry is the host's when its fiber runs in the host's
+     *         container, also when that fiber has moved on from its call, so that the entry knows
+     *         only the method that called, such as the runner's {@code Container.invoke}
      */
     private List<Frame.StackFrame> programStack(Frame frame) {
         // each fiber holds the fiber that called it only weakly: holding the chain here keeps the
@@ -2435,7 +2446,8 @@ public final class SessionDebugger implements Debugger {
     }
 
     /**
-     * @return what the host reads of the exception the program stops at, in the frame that throws it
+     * @return what the host reads of the exception the program stops at, in the frame that
+     *         throws it
      */
     private ExceptionInfo infoOf(Frame frame, ExceptionHandle exception, boolean uncaught) {
         ObjectHandle text = exception.getField(null, "text");
@@ -2460,7 +2472,8 @@ public final class SessionDebugger implements Debugger {
             }
             trace.append("\n\t").append(at == null
                     ? Frame.formatFrameDetails(null, stackFrame.function, -1, null, null)
-                    : Frame.formatFrameDetails(at.getContext(), stackFrame.function, stackFrame.iPC, at.getOps(), at.getCaller()));
+                    : Frame.formatFrameDetails(at.getContext(), stackFrame.function,
+                            stackFrame.iPC, at.getOps(), at.getCaller()));
             fiberEnds = stackFrame.boundary;
         }
         return trace.append('\n').toString();
@@ -2468,8 +2481,8 @@ public final class SessionDebugger implements Debugger {
 
     /**
      * @return what the breakpoint with the specified ID does as the frame reaches it: it stops,
-     *         saying why if its condition cannot be evaluated, unless its condition or its hit count
-     *         does not hold, or it is a logpoint, which logs its message and runs on
+     *         saying why if its condition cannot be evaluated, unless its condition or its hit
+     *         count does not hold, or it is a logpoint, which logs its message and runs on
      */
     private Hit hit(Frame frame, int id) {
         Options options = installed.optionsById().get(id);
@@ -2547,7 +2560,8 @@ public final class SessionDebugger implements Debugger {
      */
     private boolean isProgram(Frame frame) {
         ClassStructure clazz = frame.getContainingClass();
-        return moduleNames.isEmpty() || clazz != null && moduleNames.contains(clazz.getFileStructure().getModule().getName());
+        return moduleNames.isEmpty() || clazz != null
+                && moduleNames.contains(clazz.getFileStructure().getModule().getName());
     }
 
     /**
@@ -2567,8 +2581,8 @@ public final class SessionDebugger implements Debugger {
      * @param exception  the exception the program stops at, or null
      * @param next       what the hook that stops returns once the stop ends
      *
-     * @return {@link Op#R_CALL} if the fiber runs code first ({@link #run}), which the hook returns;
-     *         otherwise what next returns
+     * @return {@link Op#R_CALL} if the fiber runs code first ({@link #run}), which the hook
+     *         returns; otherwise what next returns
      */
     private int stop(Frame frame, String reason, String description, List<Integer> breakpointIds,
                      StopRequest request, ExceptionInfo exception, ToIntFunction<Frame> next) {
@@ -2581,8 +2595,10 @@ public final class SessionDebugger implements Debugger {
                 waitAt(other, frame);
                 Running run = waitWhile(other, frame);
                 if (run != null) {
-                    // once the run ends, the fiber waits for that stop again before it makes its own
-                    return start(run, frame, f -> stop(f, reason, description, breakpointIds, request, exception, next));
+                    // once the run ends, the fiber waits for that stop again before it makes
+                    // its own
+                    return start(run, frame,
+                            f -> stop(f, reason, description, breakpointIds, request, exception, next));
                 }
                 if (Thread.currentThread().isInterrupted() || runsOn(frame)) {
                     // a run of the whole program lets the fiber go on without its stop
@@ -2637,8 +2653,8 @@ public final class SessionDebugger implements Debugger {
      *
      * @param next  what the hook returns once the stop ends
      *
-     * @return {@link Op#R_CALL} if the fiber runs code first, which the hook returns; otherwise what
-     *         next returns
+     * @return {@link Op#R_CALL} if the fiber runs code first, which the hook returns; otherwise
+     *         what next returns
      */
     private int park(Frame frame, ToIntFunction<Frame> next) {
         Halt current;
@@ -2653,12 +2669,13 @@ public final class SessionDebugger implements Debugger {
 
     /**
      * Wait in the specified stop, as one of its fibers, until it ends. A run of code that the host
-     * asks of this fiber meanwhile starts at once, as the hook returns into it, and once it ends the
-     * fiber waits here again.
+     * asks of this fiber meanwhile starts at once, as the hook returns into it, and once it ends
+     * the fiber waits here again.
      *
      * @param next  what the hook returns once the stop ends
      *
-     * @return {@link Op#R_CALL} if a run starts, which the hook returns; otherwise what next returns
+     * @return {@link Op#R_CALL} if a run starts, which the hook returns; otherwise what
+     *         next returns
      */
     private int await(Halt current, Frame frame, ToIntFunction<Frame> next) {
         Running run;
@@ -2996,10 +3013,12 @@ public final class SessionDebugger implements Debugger {
                         ? List.of()
                         : part(fields(current, frame, object, hex), read);
                 case Children _ -> List.of();
-                case Evaluation(int _, Frame scope, PureExpression e) -> List.of(resolve(current, frame, scope, e, hex));
+                case Evaluation(int _, Frame scope,
+                        PureExpression e) -> List.of(resolve(current, frame, scope, e, hex));
                 case Assignment assignment -> List.of(assign(current, frame, assignment, hex));
                 case Completing completing -> {
-                    // nothing waits on the answer itself, so making it here runs none of the host's code
+                    // nothing waits on the answer itself, so making it here runs none of the
+                    // host's code
                     completing.answer().complete(complete(frame, completing));
                     yield List.of();
                 }
@@ -3147,8 +3166,8 @@ public final class SessionDebugger implements Debugger {
                             : typeText(object) + " has no field " + name + '.');
                 }
                 if (!object.isMutable()) {
-                    throw new IllegalArgumentException(name + " is a field of an immutable " + typeText(object)
-                            + ", which cannot be changed.");
+                    throw new IllegalArgumentException(name + " is a field of an immutable " + typeText(object) +
+                            ", which cannot be changed.");
                 }
                 if (field.isTransient() || field.isInflated()) {
                     throw new IllegalArgumentException(name + HELD_BY_REF);
@@ -3199,7 +3218,8 @@ public final class SessionDebugger implements Debugger {
         }
 
         String typed = text.substring(start, end);
-        return new Completions(start, end - start, names.stream().filter(name -> name.label().startsWith(typed)).toList());
+        return new Completions(start, end - start,
+                names.stream().filter(name -> name.label().startsWith(typed)).toList());
     }
 
     /**
@@ -3248,15 +3268,18 @@ public final class SessionDebugger implements Debugger {
         var members = new LinkedHashMap<String, Completion>();
         for (var entry : info.sortedProperties()) {
             PropertyInfo property = entry.getValue();
-            if (!property.isConstant() && !property.isFormalType() && (all || property.getRefAccess() == Access.PUBLIC)) {
-                members.putIfAbsent(property.getName(), new Completion(property.getName(), property.hasField() ? "field" : "property"));
+            if (!property.isConstant() && !property.isFormalType()
+                    && (all || property.getRefAccess() == Access.PUBLIC)) {
+                members.putIfAbsent(property.getName(),
+                        new Completion(property.getName(), property.hasField() ? "field" : "property"));
             }
         }
         info.getMethods().entrySet().stream()
                 .filter(entry -> {
                     MethodInfo method = entry.getValue();
                     IdentityConstant owner = entry.getKey().getNamespace();
-                    return (all || method.getAccess() == Access.PUBLIC) && !method.isConstructor() && !method.isFunction()
+                    return (all || method.getAccess() == Access.PUBLIC)
+                            && !method.isConstructor() && !method.isFunction()
                             && !(owner instanceof PropertyConstant) && !(owner instanceof MethodConstant);
                 })
                 .map(entry -> entry.getKey().getName())
@@ -3301,10 +3324,11 @@ public final class SessionDebugger implements Debugger {
     }
 
     /**
-     * @return the value of the assignment's expression, evaluated in the frame for a variable of the
-     *         specified type
+     * @return the value of the assignment's expression, evaluated in the frame for a variable of
+     *         the specified type
      *
-     * @throws IllegalArgumentException if it cannot be evaluated, is unassigned, or is not of the type
+     * @throws IllegalArgumentException if it cannot be evaluated, is unassigned, or is not of
+     *                                  the type
      */
     private static ObjectHandle valueFor(Frame waitingFrame, Frame frame, Assignment assignment, TypeConstant type) {
         PureExpression expression = assignment.expression();
@@ -3313,8 +3337,8 @@ public final class SessionDebugger implements Debugger {
             throw new IllegalArgumentException(expression.text() + " is unassigned.");
         }
         if (!value.getType().isA(type)) {
-            throw new IllegalArgumentException(expression.text() + " is " + typeText(value) + ", not "
-                    + type.getValueString() + ", so " + assignment.name() + " cannot take it.");
+            throw new IllegalArgumentException(expression.text() + " is " + typeText(value) + ", not " +
+                    type.getValueString() + ", so " + assignment.name() + " cannot take it.");
         }
         return value;
     }
@@ -3327,8 +3351,8 @@ public final class SessionDebugger implements Debugger {
     }
 
     /**
-     * @return the object's fields, then a lazy variable for each of its computed properties, and one
-     *         for its {@code toString()}
+     * @return the object's fields, then a lazy variable for each of its computed properties, and
+     *         one for its {@code toString()}
      */
     private List<Variable> fields(Halt current, Frame waitingFrame, GenericHandle object, boolean hex) {
         var vars = new ArrayList<Variable>();
@@ -3370,8 +3394,10 @@ public final class SessionDebugger implements Debugger {
 
         int thread   = threadId(waitingFrame);
         int children = hasChildren(waitingFrame, shown) ? reference(current, new Children(thread, shown)) : 0;
-        int elements = shown instanceof ArrayHandle array ? (int) Math.min(array.m_hDelegate.m_cSize, Integer.MAX_VALUE) : 0;
-        return new Variable(name, valueText(shown, hex), typeText(shown), children, false, children == 0 ? 0 : elements);
+        int elements = shown instanceof ArrayHandle array
+                ? (int) Math.min(array.m_hDelegate.m_cSize, Integer.MAX_VALUE) : 0;
+        return new Variable(name, valueText(shown, hex), typeText(shown),
+                children, false, children == 0 ? 0 : elements);
     }
 
     /**
@@ -3416,7 +3442,8 @@ public final class SessionDebugger implements Debugger {
         }
         if (value instanceof JavaLong integer && integer.getTemplate() instanceof xConstrainedInteger type
                 && !type.isSigned() && integer.getValue() < 0) {
-            // the runtime holds a UInt64 in a long, so that one of 2^63 or more would read as negative
+            // the runtime holds a UInt64 in a long, so that one of 2^63 or more would read
+            // as negative
             return Long.toUnsignedString(integer.getValue());
         }
 
@@ -3445,8 +3472,8 @@ public final class SessionDebugger implements Debugger {
 
     /**
      * @return an integer's value in hexadecimal, such as {@code 0x1F}: a negative one of a type of
-     *         fixed size in its two's complement, such as {@code 0xFF} for an {@code Int8} of -1, and
-     *         one of an unbounded type with its sign; null if the value is not an integer
+     *         fixed size in its two's complement, such as {@code 0xFF} for an {@code Int8} of -1,
+     *         and one of an unbounded type with its sign; null if the value is not an integer
      */
     static String hexText(ObjectHandle value) {
         return switch (value) {
@@ -3461,7 +3488,8 @@ public final class SessionDebugger implements Debugger {
 
     /**
      * @return the value in hexadecimal: in the two's complement of the specified number of bits if
-     *         it is negative, or with its sign if the number of bits is 0, for a type without a size
+     *         it is negative, or with its sign if the number of bits is 0, for a type without
+     *         a size
      */
     private static String hex(BigInteger value, int bits) {
         BigInteger shown = value.signum() < 0 && bits > 0 ? value.add(BigInteger.ONE.shiftLeft(bits)) : value;
@@ -3632,7 +3660,8 @@ public final class SessionDebugger implements Debugger {
                         run.run().hex());
                 String   hexText = run.run().hex() ? hexText(registers[VALUE]) : null;
                 String   text    = hexText != null ? hexText : cut(((StringHandle) registers[TEXT]).getStringValue());
-                answer.completeAsync(() -> new Variable(shown.name(), text, shown.type(), shown.variablesReference(), false,
+                answer.completeAsync(() -> new Variable(shown.name(), text,
+                        shown.type(), shown.variablesReference(), false,
                         shown.elements()));
             }
         }
@@ -3667,8 +3696,8 @@ public final class SessionDebugger implements Debugger {
 
     /**
      * The first op of a lazy variable's run: the value of the object's computed property, through
-     * its getter, goes on the native frame's stack, or the object itself for its {@code toString()};
-     * a getter that fails at once ends the run with that exception.
+     * its getter, goes on the native frame's stack, or the object itself for its
+     * {@code toString()}; a getter that fails at once ends the run with that exception.
      */
     private static int computeValue(Frame trampoline, ObjectHandle object, PropertyConstant property) {
         if (property == null) {
@@ -3764,9 +3793,9 @@ public final class SessionDebugger implements Debugger {
 
     /**
      * Let a run's code go on past a line or an {@code assert:debug}, since nothing stops it; code
-     * that was ended, by its deadline, a cancel or the program's resume, unwinds instead, from every
-     * line it reaches, so that a "catch" in it cannot keep it going; and once the program is being
-     * stopped for good, its fiber ends there.
+     * that was ended, by its deadline, a cancel or the program's resume, unwinds instead, from
+     * every line it reaches, so that a "catch" in it cannot keep it going; and once the program is
+     * being stopped for good, its fiber ends there.
      */
     private int goOn(Running run, Frame frame, int pc) {
         if (terminating) {
@@ -3800,8 +3829,8 @@ public final class SessionDebugger implements Debugger {
         String expression = run.run().expression();
         String reason     = expression + " did not finish within " + inWords(run.limit()) + ", so it was ended.";
         if (!run.program() && run.fiber().getStatus() == FiberStatus.Waiting) {
-            reason += " It waits, perhaps for a service whose fiber is stopped, which does not run until the"
-                    + " program resumes.";
+            reason += " It waits, perhaps for a service whose fiber is stopped, which does not run until the" +
+                    " program resumes.";
         }
         endRun(run, reason);
     }
@@ -3893,7 +3922,8 @@ public final class SessionDebugger implements Debugger {
         }
 
         String                path      = sourcePath(function);
-        Map<Integer, Integer> idsByLine = path == null ? Map.of() : current.idsByFile().getOrDefault(canonical(path), Map.of());
+        Map<Integer, Integer> idsByLine = path == null ? Map.of()
+                : current.idsByFile().getOrDefault(canonical(path), Map.of());
         Integer               entered   = enteredId(current, function);
         if (idsByLine.isEmpty() && entered == null) {
             return NO_BREAKS;
@@ -3964,7 +3994,8 @@ public final class SessionDebugger implements Debugger {
     // ----- source index --------------------------------------------------------------------------
 
     private void index(Component component) {
-        // a method without code, such as an interface's or a native one, has no lines; getOps() throws for it
+        // a method without code, such as an interface's or a native one, has no lines; getOps()
+        // throws for it
         if (component instanceof MethodStructure method && method.ensureCode() != null) {
             String path = sourcePath(method);
             if (path != null) {
@@ -3977,7 +4008,8 @@ public final class SessionDebugger implements Debugger {
                     }
                 }
                 int first = method.getSourceLineNumber() + 1;
-                var spans = new MethodLines(functionName(method), first, first + method.getSourceLineCount() - 1, codeLines);
+                var spans = new MethodLines(functionName(method), first,
+                        first + method.getSourceLineCount() - 1, codeLines);
                 methodsByFile.computeIfAbsent(canonical(path), _ -> new ArrayList<>()).add(spans);
             }
         }
@@ -4243,8 +4275,8 @@ public final class SessionDebugger implements Debugger {
         static HitCount parse(String text) {
             Matcher matcher = FORM.matcher(text);
             if (!matcher.matches() || "%".equals(matcher.group(1)) && Integer.parseInt(matcher.group(2)) == 0) {
-                throw new IllegalArgumentException("The hit count \"" + text
-                        + "\" is not N, to stop at the Nth hit, or >= N, > N or % N, for a number N.");
+                throw new IllegalArgumentException("The hit count \"" + text +
+                        "\" is not N, to stop at the Nth hit, or >= N, > N or % N, for a number N.");
             }
             String     operator   = matcher.group(1);
             Comparison comparison = operator == null ? Comparison.AT : switch (operator) {
@@ -4458,9 +4490,9 @@ public final class SessionDebugger implements Debugger {
     }
 
     /**
-     * A read the host asked for, which the waiting fiber makes on its thread: what it reads, whether
-     * it shows integers in hexadecimal, which children it takes, from which one and how many of
-     * them, 0 for all from there, and its answer.
+     * A read the host asked for, which the waiting fiber makes on its thread: what it reads,
+     * whether it shows integers in hexadecimal, which children it takes, from which one and how
+     * many of them, 0 for all from there, and its answer.
      */
     private record Read(Target target, boolean hex, Filter filter, int start, int count,
                         CompletableFuture<List<Variable>> future) {
@@ -4469,8 +4501,8 @@ public final class SessionDebugger implements Debugger {
     /**
      * Code the host asks a waiting fiber to run: the frame it runs in, the expression, or the
      * value's property or {@code toString()} that a lazy variable shows, which the expression then
-     * names, how long it may run, whether the whole program runs meanwhile, whether an integer value
-     * shows in hexadecimal, and the answer.
+     * names, how long it may run, whether the whole program runs meanwhile, whether an integer
+     * value shows in hexadecimal, and the answer.
      */
     private record Run(Frame frame, String expression, Computed computed, Duration limit, boolean program,
                        boolean hex, CompletableFuture<Variable> answer) {

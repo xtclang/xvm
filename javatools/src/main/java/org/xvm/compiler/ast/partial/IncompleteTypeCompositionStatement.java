@@ -32,7 +32,8 @@ public final class IncompleteTypeCompositionStatement extends TypeCompositionSta
 
     private final List<Parameter> formals;
 
-    private static final Field[] CHILD_FIELDS = fieldsForNames(IncompleteTypeCompositionStatement.class, "body", "cursors", "formals");
+    private static final Field[] CHILD_FIELDS = fieldsForNames(IncompleteTypeCompositionStatement.class,
+            "body", "cursors", "formals");
 
     /**
      * Retain a written type header and its query sites without making the declaration emittable.
@@ -44,7 +45,8 @@ public final class IncompleteTypeCompositionStatement extends TypeCompositionSta
      * @param end       the declaration's exclusive source end
      * @param cursors   the incomplete type or name query sites retained in the header
      */
-    public IncompleteTypeCompositionStatement(Source source, Token category, Token name, long start, long end, List<IncompleteStatement> cursors) {
+    public IncompleteTypeCompositionStatement(Source source,
+            Token category, Token name, long start, long end, List<IncompleteStatement> cursors) {
         this(source, category, name, null, null, start, end, cursors, List.of());
     }
 
@@ -59,9 +61,11 @@ public final class IncompleteTypeCompositionStatement extends TypeCompositionSta
      * @param start      the declaration's inclusive source start
      * @param end        the declaration's exclusive source end
      * @param cursors    the incomplete type or name query sites retained in the header
-     * @param formals    written formal names and constraints, without invented declaration identities
+     * @param formals    written formal names and constraints, without invented
+     *                   declaration identities
      */
-    public IncompleteTypeCompositionStatement(Source source, Token category, Token name, List<Token> qualified, StatementBlock body, long start, long end, List<IncompleteStatement> cursors, List<Parameter> formals) {
+    public IncompleteTypeCompositionStatement(Source source, Token category, Token name, List<Token> qualified,
+            StatementBlock body, long start, long end, List<IncompleteStatement> cursors, List<Parameter> formals) {
         super(source, category, name, start, end);
         this.cursors = List.copyOf(cursors);
         this.formals = List.copyOf(formals);
@@ -80,7 +84,8 @@ public final class IncompleteTypeCompositionStatement extends TypeCompositionSta
      * @param end       the declaration's exclusive source end
      * @param cursors   the incomplete type or name query sites retained in the header
      */
-    public IncompleteTypeCompositionStatement(Source source, Token category, Token name, StatementBlock body, long start, long end, List<IncompleteStatement> cursors) {
+    public IncompleteTypeCompositionStatement(Source source, Token category, Token name,
+            StatementBlock body, long start, long end, List<IncompleteStatement> cursors) {
         this(source, category, name, start, end, cursors);
         this.body = body;
     }

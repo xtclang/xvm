@@ -69,14 +69,14 @@ import org.xvm.runtime.template.text.xString.StringHandle;
  * the other side, as the compiler converts it; between two literals, an operator computes what the
  * compiler would.
  *
- * <p>Where {@code ==} or {@code !=} compares it with a value of an enumeration, an enum value can be
- * written by the name of the enumeration, as {@code rank == Rank.Queen}, or by a path that ends in
- * that name, as {@code Cards.Rank.Queen}: it is looked up by its name among the values of the other
- * side's own enumeration, which the runtime holds natively, so nothing of the program runs and no
- * module is searched. A path whose first name is a variable or a field of {@code this} reads those
- * instead. As in the program, {@code Null} is a value of no enumeration but {@code Nullable}, so it
- * is not equal to {@code Rank.Queen}; nothing else is compared with an enum value written so, and
- * it is read nowhere else.
+ * <p>Where {@code ==} or {@code !=} compares it with a value of an enumeration, an enum value can
+ * be written by the name of the enumeration, as {@code rank == Rank.Queen}, or by a path that ends
+ * in that name, as {@code Cards.Rank.Queen}: it is looked up by its name among the values of the
+ * other side's own enumeration, which the runtime holds natively, so nothing of the program runs
+ * and no module is searched. A path whose first name is a variable or a field of {@code this} reads
+ * those instead. As in the program, {@code Null} is a value of no enumeration but {@code Nullable},
+ * so it is not equal to {@code Rank.Queen}; nothing else is compared with an enum value written so,
+ * and it is read nowhere else.
  *
  * <p>The values are read, and the operations run, on the thread of the waiting fiber whose frame
  * holds them, through that frame's stack, which is left as it was.
@@ -256,7 +256,8 @@ record PureExpression(String text, Node root) {
             return one == two;
         }
         TypeConstant type = one.getType();
-        return ((BooleanHandle) run(waitingFrame, binary, () -> type.callEquals(waitingFrame, one, two, Op.A_STACK))).get();
+        return ((BooleanHandle) run(waitingFrame, binary,
+                () -> type.callEquals(waitingFrame, one, two, Op.A_STACK))).get();
     }
 
     /**
@@ -286,8 +287,9 @@ record PureExpression(String text, Node root) {
         Operand  other = first ? right : left;
         Node     node  = first ? binary.right() : binary.left();
         if (!(other instanceof Value)) {
-            throw new IllegalArgumentException(binary.text() + ": " + name.text() + " is compared only with a value of its"
-                    + " enumeration, not with " + node.text() + ".");
+            throw new IllegalArgumentException(binary.text() + ": " +
+                    name.text() + " is compared only with a value of its" +
+                    " enumeration, not with " + node.text() + ".");
         }
 
         ObjectHandle value = assigned(other, node);
@@ -296,20 +298,22 @@ record PureExpression(String text, Node root) {
             return false;
         }
         if (!(value instanceof EnumHandle enumValue)) {
-            throw new IllegalArgumentException(binary.text() + ": " + name.text() + " is compared only with a value of its"
-                    + " enumeration, and " + node.text() + " is " + SessionDebugger.typeText(value) + ".");
+            throw new IllegalArgumentException(binary.text() + ": " +
+                    name.text() + " is compared only with a value of its" +
+                    " enumeration, and " + node.text() + " is " + SessionDebugger.typeText(value) + ".");
         }
 
         xEnum  enumeration = enumValue.getTemplate();
         String type        = enumeration.getStructure().getName();
         if (!type.equals(name.type())) {
-            throw new IllegalArgumentException(binary.text() + ": " + node.text() + " is a value of " + type + ", not of "
-                    + name.type() + ".");
+            throw new IllegalArgumentException(binary.text() + ": " +
+                    node.text() + " is a value of " + type + ", not of " +
+                    name.type() + ".");
         }
         int ordinal = enumeration.getNames().indexOf(name.value());
         if (ordinal < 0) {
-            throw new IllegalArgumentException(binary.text() + ": " + type + " has no value \"" + name.value()
-                    + "\"; its values are " + String.join(", ", enumeration.getNames()) + ".");
+            throw new IllegalArgumentException(binary.text() + ": " + type + " has no value \"" + name.value() +
+                    "\"; its values are " + String.join(", ", enumeration.getNames()) + ".");
         }
         return enumValue.getOrdinal() == ordinal;
     }
@@ -341,8 +345,8 @@ record PureExpression(String text, Node root) {
             throw notNative(binary, binary.op(), value);
         }
         if (!count.getType().equals(typeInt)) {
-            throw new IllegalArgumentException(binary.text() + ": " + binary.op().TEXT + " shifts by an Int, not by "
-                    + SessionDebugger.typeText(count) + ".");
+            throw new IllegalArgumentException(binary.text() + ": " + binary.op().TEXT + " shifts by an Int, not by " +
+                    SessionDebugger.typeText(count) + ".");
         }
         OpSupport support = value.getOpSupport();
         return run(waitingFrame, binary, () -> switch (binary.op()) {
@@ -357,7 +361,8 @@ record PureExpression(String text, Node root) {
         ObjectHandle one;
         ObjectHandle two;
         if (op == Id.ADD && left instanceof Value && assigned(left, binary.left()) instanceof StringHandle string) {
-            // a string joins the text of any value whose text the runtime makes without running code
+            // a string joins the text of any value whose text the runtime makes without
+            // running code
             one = string;
             two = right instanceof Literal(LiteralConstant literal)
                     ? handle(waitingFrame, literal, binary)
@@ -392,7 +397,8 @@ record PureExpression(String text, Node root) {
      * @throws IllegalArgumentException if the operator does not take the type, or the sides have
      *                                  different types
      */
-    private static Sides sides(Frame waitingFrame, Binary binary, Operand left, Operand right, Predicate<ObjectHandle> takes) {
+    private static Sides sides(Frame waitingFrame, Binary binary, Operand left,
+                               Operand right, Predicate<ObjectHandle> takes) {
         // at most one side is a literal
         ObjectHandle known = left instanceof Value ? assigned(left, binary.left()) : assigned(right, binary.right());
         if (!takes.test(known)) {
@@ -406,8 +412,9 @@ record PureExpression(String text, Node root) {
                 ? converted(waitingFrame, literal, known.getType(), binary)
                 : assigned(right, binary.right());
         if (!sameType(one, two)) {
-            throw new IllegalArgumentException(binary.text() + ": " + binary.op().TEXT + " takes two values of the same type, not "
-                    + SessionDebugger.typeText(one) + " and " + SessionDebugger.typeText(two) + ".");
+            throw new IllegalArgumentException(binary.text() + ": " +
+                    binary.op().TEXT + " takes two values of the same type, not " +
+                    SessionDebugger.typeText(one) + " and " + SessionDebugger.typeText(two) + ".");
         }
         return new Sides(one, two);
     }
@@ -430,7 +437,8 @@ record PureExpression(String text, Node root) {
         try {
             converted = literal.convertTo(type);
         } catch (ArithmeticException e) {
-            throw new IllegalArgumentException(node.text() + ": " + literal.getValue() + " is out of range for " + name + ".");
+            throw new IllegalArgumentException(node.text() + ": " +
+                    literal.getValue() + " is out of range for " + name + ".");
         }
         if (converted == null || converted == literal) {
             throw new IllegalArgumentException(node.text() + ": " + literal.getValue() + " is not a " + name + ".");
@@ -481,12 +489,13 @@ record PureExpression(String text, Node root) {
         MethodStructure function = call == null || call == next ? null : call.getFunction();
         waitingFrame.m_frameNext = next;
         String code = function == null ? "the program's code" : SessionDebugger.functionName(function) + "()";
-        throw new IllegalArgumentException(node.text() + " would run " + code + ", which the debugger does not run here.");
+        throw new IllegalArgumentException(node.text() + " would run " +
+                code + ", which the debugger does not run here.");
     }
 
     private static IllegalArgumentException notNative(Node node, Id op, ObjectHandle value) {
-        return new IllegalArgumentException(node.text() + ": " + op.TEXT + " is not evaluated on "
-                + SessionDebugger.typeText(value) + " without running the program's code.");
+        return new IllegalArgumentException(node.text() + ": " + op.TEXT + " is not evaluated on " +
+                SessionDebugger.typeText(value) + " without running the program's code.");
     }
 
     // ----- values --------------------------------------------------------------------------------
@@ -498,8 +507,8 @@ record PureExpression(String text, Node root) {
         return switch (operand) {
             case Value(ObjectHandle value) -> value;
             case Literal(LiteralConstant literal) -> handle(waitingFrame, literal, node);
-            case EnumName name -> throw new IllegalArgumentException(name.text()
-                    + " is read only where == or != compares it with a value of its enumeration.");
+            case EnumName name -> throw new IllegalArgumentException(name.text() +
+                    " is read only where == or != compares it with a value of its enumeration.");
         };
     }
 
@@ -578,7 +587,8 @@ record PureExpression(String text, Node root) {
     }
 
     /**
-     * @return the frame's innermost variable of the specified name, or else the field of {@code this}
+     * @return the frame's innermost variable of the specified name, or else the field of
+     *         {@code this}
      */
     private static ObjectHandle variableOrField(Frame frame, String name) {
         int variable = variableIndex(frame, name);
@@ -651,11 +661,14 @@ record PureExpression(String text, Node root) {
     private static ObjectHandle fieldOf(Frame waitingFrame, Frame frame, Field field) {
         if (names(field.target()) instanceof List<String> path && !isNamed(frame, path.getFirst())
                 && Character.isUpperCase(path.getLast().charAt(0))) {
-            throw new IllegalArgumentException("There is no variable \"" + path.getFirst() + "\" in this frame, and an enum"
-                    + " value written by its enumeration's name, such as " + field.text() + ", is read only where == or !="
-                    + " compares it with a value of that enumeration.");
+            throw new IllegalArgumentException("There is no variable \"" +
+                    path.getFirst() + "\" in this frame, and an enum" +
+                    " value written by its enumeration's name, such as " +
+                    field.text() + ", is read only where == or !=" +
+                    " compares it with a value of that enumeration.");
         }
-        return field(waitingFrame, onTheWay(waitingFrame, frame, field.target(), field.text()), field.name(), field.text());
+        return field(waitingFrame, onTheWay(waitingFrame, frame, field.target(), field.text()),
+                field.name(), field.text());
     }
 
     /**
@@ -674,14 +687,16 @@ record PureExpression(String text, Node root) {
      */
     private static ObjectHandle field(Frame waitingFrame, ObjectHandle value, String name, String path) {
         if (!(value instanceof GenericHandle object) || value instanceof EnumHandle || value.getComposition() == null) {
-            throw new IllegalArgumentException(path + ": " + SessionDebugger.typeText(value) + " has no fields to read.");
+            throw new IllegalArgumentException(path + ": " +
+                    SessionDebugger.typeText(value) + " has no fields to read.");
         }
         if (value instanceof ServiceHandle service && service.f_context != waitingFrame.f_context) {
             throw new IllegalArgumentException(path + ": another service's state is read only while it is stopped.");
         }
         FieldInfo field = DebugConsole.getFieldLayout(object.getComposition()).get(name);
         if (field == null) {
-            throw new IllegalArgumentException(path + ": " + SessionDebugger.typeText(value) + " has no field \"" + name + "\".");
+            throw new IllegalArgumentException(path + ": " +
+                    SessionDebugger.typeText(value) + " has no field \"" + name + "\".");
         }
         return object.getField(field.getIndex());
     }
@@ -696,7 +711,8 @@ record PureExpression(String text, Node root) {
                 ? converted(waitingFrame, literal, typeInt, index)
                 : assigned(operand, index);
         if (!(value instanceof JavaLong number) || !value.getType().equals(typeInt)) {
-            throw new IllegalArgumentException(index.text() + " is " + SessionDebugger.typeText(value) + ", not an Int index.");
+            throw new IllegalArgumentException(index.text() + " is " +
+                    SessionDebugger.typeText(value) + ", not an Int index.");
         }
         return number.getValue();
     }
@@ -717,8 +733,9 @@ record PureExpression(String text, Node root) {
     }
 
     private static IllegalArgumentException notEvaluated(String text) {
-        return new IllegalArgumentException("\"" + text + "\" is not evaluated: only variables, their fields and array"
-                + " elements, literals and operators are, such as point.x + 1 or ints[i] > 0.");
+        return new IllegalArgumentException("\"" + text +
+                "\" is not evaluated: only variables, their fields and array" +
+                " elements, literals and operators are, such as point.x + 1 or ints[i] > 0.");
     }
 
     // ----- parsing -------------------------------------------------------------------------------

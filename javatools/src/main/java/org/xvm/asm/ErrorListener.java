@@ -31,8 +31,8 @@ import static org.xvm.util.Handy.quotedString;
  * callers use to decide whether work may continue.
  *
  * <p>Reporting and continuation are separate operations. {@link #log(ErrorInfo)} delivers a
- * diagnostic; {@link #isAbortDesired()} answers the current stop policy. A compiler caller that
- * previously consumed the boolean result of {@code log} must query the policy explicitly:
+ * diagnostic; {@link #isAbortDesired()} answers the current stop policy. A caller that stops on
+ * errors asks after reporting:
  * <pre>{@code
  * errors.error(code, ErrorListener.in(source, start, end), arguments);
  * if (errors.isAbortDesired()) {
@@ -40,9 +40,7 @@ import static org.xvm.util.Handy.quotedString;
  * }
  * }</pre>
  * <p>This gives forwarding listeners one place to preserve a parent's error budget or abort
- * request. It also lets a host query a stop policy independently of emitting another diagnostic.
- * Changing {@code log} to {@code void} is an intentional source and binary API change; existing
- * Java implementations and callers must migrate and recompile.
+ * request, and lets a host ask for the stop policy without emitting another diagnostic.
  *
  * <p>Use {@link #collecting(Consumer)} to deliver diagnostics to a host callback while maintaining
  * severity and code state, {@link ErrorList} to retain and deduplicate reports with an error
@@ -51,9 +49,8 @@ import static org.xvm.util.Handy.quotedString;
  *
  * <p>Use {@link #branch(AstNode)} when speculative diagnostics may need to be kept, or
  * {@link #silence(Silence)} when they must be discarded while preserving this listener's abort
- * policy. {@link #silent(Silence)} is a standalone discard sink with no parent policy. The named
- * reasons replace the ambiguous intent of an unnamed discard sink such as {@code BLACKHOLE};
- * they do not select different compiler modes.
+ * policy. {@link #silent(Silence)} is a standalone discard sink with no parent policy. The
+ * reason says why reports are dropped; it does not select a compiler mode.
  *
  * <p>Keep an operation's original listener reference stable. Pass a derived silence or branch to
  * temporary work instead of replacing the owner with a discard sink. This preserves the destination
@@ -76,9 +73,9 @@ public interface ErrorListener {
      *
      * <p>Implementations decide whether to retain, forward, deduplicate, or discard the report.
      * Reporting supplies no continuation result. Call {@link #isAbortDesired()} at the caller's
-     * stop checkpoints, and use {@link #hasSeriousErrors()} or {@link #hasError(String)} when deciding
-     * whether a compiler result is usable. A custom reporting callback must maintain those queries
-     * itself or be wrapped with {@link #collecting(Consumer)}.
+     * stop checkpoints, and use {@link #hasSeriousErrors()} or {@link #hasError(String)} when
+     * deciding whether a compiler result is usable. A custom reporting callback must maintain those
+     * queries itself or be wrapped with {@link #collecting(Consumer)}.
      *
      * @param err  the diagnostic to report
      */
@@ -127,12 +124,12 @@ public interface ErrorListener {
      * Construct and report a diagnostic with an explicit location and trailing message arguments.
      *
      * <p>Use {@link #in(Source, long, long)} for source text, {@link #at(XvmStructure)} for an
-     * assembled structure, or {@link #NOWHERE} when no location is available. Packaging the location
-     * as a {@link Site} leaves the final parameter available for varargs, so callers need not build
-     * an {@code Object[]} between the message code and location arguments.
+     * assembled structure, or {@link #NOWHERE} when no location is available. Packaging the
+     * location as a {@link Site} leaves the final parameter available for varargs, so callers need
+     * not build an {@code Object[]} between the message code and location arguments.
      *
-     * <p>The default implementation creates an {@link ErrorInfo} and delegates to {@link #log(ErrorInfo)}.
-     * It does not test the listener's abort policy or stop the caller.
+     * <p>The default implementation creates an {@link ErrorInfo} and delegates to
+     * {@link #log(ErrorInfo)}. It does not test the listener's abort policy or stop the caller.
      *
      * @param severity  the diagnostic severity
      * @param sCode     the message code from the compiler's error resources
@@ -213,14 +210,14 @@ public interface ErrorListener {
      * Create a stateful listener that forwards every report to a host callback.
      *
      * <p>Use this when an embedding host or editor collects diagnostics through a consumer, but the
-     * compiler still needs accurate state queries. Before invoking the consumer, the listener records
-     * the highest severity and the reported code. {@link #hasSeriousErrors()} becomes true for ERROR
-     * or FATAL, {@link #hasError(String)} recognizes codes from any severity, and
+     * compiler still needs accurate state queries. Before invoking the consumer, the listener
+     * records the highest severity and the reported code. {@link #hasSeriousErrors()} becomes true
+     * for ERROR or FATAL, {@link #hasError(String)} recognizes codes from any severity, and
      * {@link #isAbortDesired()} becomes true only for FATAL. There is no count budget.
      *
-     * <p>Every report is forwarded, including duplicates; use {@link ErrorList} for deduplication or
-     * a count budget. If the consumer throws, its exception propagates and the recorded state remains.
-     * Create a new listener for each independent operation; there is no reset operation.
+     * <p>Every report is forwarded, including duplicates; use {@link ErrorList} for deduplication
+     * or a count budget. If the consumer throws, its exception propagates and the recorded state
+     * remains. Create a new listener for each independent operation; there is no reset operation.
      *
      * @param consumer  the destination for each diagnostic, invoked synchronously
      *
@@ -260,8 +257,8 @@ public interface ErrorListener {
                 return "Collecting(worst=" + m_severity + ")";
             }
 
-            private final Set<String> f_setCodes = ConcurrentHashMap.newKeySet();
-            private volatile Severity           m_severity = Severity.NONE;
+            private final    Set<String> f_setCodes = ConcurrentHashMap.newKeySet();
+            private volatile Severity    m_severity = Severity.NONE;
         };
     }
 
@@ -416,7 +413,8 @@ public interface ErrorListener {
      * Describe a diagnostic over a source span.
      *
      * <p>Positions use the encoding returned by {@link Source#getPosition()}, not byte offsets or
-     * LSP positions. This factory stores the supplied values without validating or copying the source.
+     * LSP positions. This factory stores the supplied values without validating or copying
+     * the source.
      *
      * @param source    the source being diagnosed; prefer {@link #NOWHERE} if absent
      * @param lPosStart  the encoded start position, inclusive
@@ -466,15 +464,16 @@ public interface ErrorListener {
     /**
      * Create a temporary buffer for diagnostics from work whose reports may later be retained.
      *
-     * <p>For speculative validation, pass the branch to the trial operation and call {@link #merge()}
-     * once if its reports should reach this listener. Otherwise discard the branch. Reports are
-     * buffered and deduplicated in an {@link ErrorList}; they are not forwarded during the trial.
-     * Use {@link #silence(Silence)} instead when the reports must never be retained.
+     * <p>For speculative validation, pass the branch to the trial operation and call
+     * {@link #merge()} once if its reports should reach this listener. Otherwise discard the
+     * branch. Reports are buffered and deduplicated in an {@link ErrorList}; they are not forwarded
+     * during the trial. Use {@link #silence(Silence)} instead when the reports must never
+     * be retained.
      *
-     * <p>The default branch has an unlimited count budget, still aborts on its own FATAL, and observes
-     * this parent's abort request. {@link ErrorList#branch(AstNode)} instead copies its configured
-     * count budget. A supplied node re-anchors structure-site reports to that node's source span;
-     * explicit source-site reports retain their own location.
+     * <p>The default branch has an unlimited count budget, still aborts on its own FATAL, and
+     * observes this parent's abort request. {@link ErrorList#branch(AstNode)} instead copies its
+     * configured count budget. A supplied node re-anchors structure-site reports to that node's
+     * source span; explicit source-site reports retain their own location.
      *
      * @param node  the optional source context for structure-site diagnostics
      *
@@ -487,10 +486,10 @@ public interface ErrorListener {
     /**
      * Publish a branch's retained diagnostics to its parent and return the parent.
      *
-     * <p>The default implementation is a no-op returning this listener, for a sink that has no parent.
-     * A {@link ErrorList.BranchedErrorListener} forwards its retained reports without clearing them;
-     * merging it again replays them again. A parent {@link ErrorList} can deduplicate that replay,
-     * but an arbitrary callback need not. Merge each accepted branch once.
+     * <p>The default implementation is a no-op returning this listener, for a sink that has no
+     * parent. A {@link ErrorList.BranchedErrorListener} forwards its retained reports without
+     * clearing them; merging it again replays them again. A parent {@link ErrorList} can
+     * deduplicate that replay, but an arbitrary callback need not. Merge each accepted branch once.
      *
      * @return the parent for a branch, or this listener when there is nothing to merge
      */
@@ -501,34 +500,35 @@ public interface ErrorListener {
     /**
      * The caller's reason for deliberately discarding diagnostics.
      *
-     * <p>The legacy {@code BLACKHOLE} name did not distinguish a type-fit probe, follow-on errors
-     * from incomplete analysis, and a caller that deliberately wanted no reports. Naming the reason
-     * makes that decision reviewable and searchable. These reasons have the same discard behavior;
-     * compiler semantics must not depend on which reason was selected.
+     * <p>A reason distinguishes a type-fit probe, follow-on errors from incomplete analysis, and a
+     * caller that wants no reports, which makes each decision reviewable and searchable. The
+     * reasons have the same discard behavior; compiler semantics must not depend on which reason
+     * was selected.
      *
-     * <p>Suppression does not buffer diagnostics for later publication. Use {@link #branch(AstNode)}
-     * when deciding whether reports should eventually be kept. Use a derived {@link #silence(Silence)}
-     * when the parent listener's stop policy must remain active.
+     * <p>Suppression does not buffer diagnostics for later publication. Use
+     * {@link #branch(AstNode)} when deciding whether reports should eventually be kept. Use a
+     * derived {@link #silence(Silence)} when the parent listener's stop policy must remain active.
      */
     enum Silence {
         /**
-         * Speculative work whose return value answers the question, such as whether an expression fits
-         * a candidate type. Its failure is not a diagnostic for the user's program. Use a branch instead
-         * if the trial's reports may be needed when all alternatives fail.
+         * Speculative work whose return value answers the question, such as whether an expression
+         * fits a candidate type. Its failure is not a diagnostic for the user's program. Use a
+         * branch instead if the trial's reports may be needed when all alternatives fail.
          */
         PROBE,
 
         /**
-         * Follow-on diagnostics from information already known to be incomplete. Discard them to avoid
-         * burying the original failure in its consequences. Derive this silence from the operation's
-         * listener when its abort policy must remain active. Discarded reports cannot later be recovered.
+         * Follow-on diagnostics from information already known to be incomplete. Discard them to
+         * avoid burying the original failure in its consequences. Derive this silence from the
+         * operation's listener when its abort policy must remain active. Discarded reports cannot
+         * later be recovered.
          */
         CASCADE,
 
         /**
-         * An explicit decision not to receive diagnostics at this destination, for example a command-line
-         * launcher's external delegate when its console already reports them. This is the general-purpose
-         * replacement for an intentional {@code BLACKHOLE}; choose PROBE or CASCADE when those reasons apply.
+         * An explicit decision not to receive diagnostics at this destination, for example a
+         * command-line launcher's external delegate when its console already reports them. Choose
+         * PROBE or CASCADE when those reasons apply.
          */
         DISCARD
     }
@@ -536,9 +536,10 @@ public interface ErrorListener {
     /**
      * Obtain a shared discard sink without a parent listener or inherited stop policy.
      *
-     * <p>It retains no diagnostics, reports no serious errors or codes, never requests an abort, and
-     * is silent. All reasons behave identically. If the caller already has an operation listener,
-     * prefer {@link #silence(Silence)} to preserve that listener's abort or cancellation request.
+     * <p>It retains no diagnostics, reports no serious errors or codes, never requests an abort,
+     * and is silent. All reasons behave identically. If the caller already has an operation
+     * listener, prefer {@link #silence(Silence)} to preserve that listener's abort or
+     * cancellation request.
      *
      * @param why  the reason for discarding reports
      *
@@ -554,12 +555,13 @@ public interface ErrorListener {
     }
 
     /**
-     * Create a discard wrapper for part of this listener's operation while retaining its stop policy.
+     * Create a discard wrapper for part of this listener's operation while retaining its
+     * stop policy.
      *
      * <p>The wrapper does not forward, retain, or replay reports, and its serious-error and code
-     * queries return false. Its abort query delegates to this listener, so suppressing reports cannot
-     * cancel a parent's stop request. {@link SilentErrorListener#suppressed()} exposes that parent,
-     * not the discarded diagnostics. The parent itself is not modified.
+     * queries return false. Its abort query delegates to this listener, so suppressing reports
+     * cannot cancel a parent's stop request. {@link SilentErrorListener#suppressed()} exposes that
+     * parent, not the discarded diagnostics. The parent itself is not modified.
      *
      * <p>Silencing an existing {@link SilentErrorListener} returns the same instance and keeps its
      * original reason, even when a different reason is requested.
@@ -675,8 +677,8 @@ public interface ErrorListener {
         /**
          * Return the listener whose reports this wrapper suppresses.
          *
-         * <p>This is a reference to the original destination, not a buffer of discarded diagnostics.
-         * The wrapper does not mutate or silence that destination for other callers.
+         * <p>This is a reference to the original destination, not a buffer of discarded
+         * diagnostics. The wrapper does not mutate or silence that destination for other callers.
          *
          * @return the parent listener, or null for a standalone discard sink
          */
@@ -737,8 +739,9 @@ public interface ErrorListener {
      * A forwarding sink that remembers an abort request after an ERROR or FATAL report.
      *
      * <p>Reports go to the supplied listener, or to {@link #STDERR} for standalone callers.
-     * Reporting does not deliberately throw to stop the operation; callers must query {@link #isAbortDesired()} and
-     * choose their own failure handling. The abort flag remains set for the life of this instance.
+     * Reporting does not deliberately throw to stop the operation; callers must query
+     * {@link #isAbortDesired()} and choose their own failure handling. The abort flag remains set
+     * for the life of this instance.
      *
      * <p>This sink does not collect diagnostic codes or override the serious-error query. Use
      * {@link ErrorList} or {@link ErrorListener#collecting(Consumer)} for a stateful compiler host.
@@ -766,10 +769,8 @@ public interface ErrorListener {
         }
 
         /**
-         * This used to throw from inside log(), which made the decision to stop - and the type of
-         * the exception that stopped it - a property of who was listening rather than of what went
-         * wrong. A caller that asks gets the same answer; a caller that does not is no longer
-         * interrupted in the middle of reporting.
+         * @return true once an ERROR or worse has been reported: reporting never throws, so the
+         *         caller decides whether to stop, whatever listener it reports to
          */
         @Override
         public boolean isAbortDesired() {
@@ -834,9 +835,9 @@ public interface ErrorListener {
         /**
          * Describe this diagnostic's location as a source span, structure, or unpositioned report.
          *
-         * <p>A source takes precedence when present. Otherwise a non-null structure yields a structure
-         * site; if neither is present, the result is {@link ErrorListener#NOWHERE}. No structure-to-source
-         * lookup or copying of compiler objects occurs here.
+         * <p>A source takes precedence when present. Otherwise a non-null structure yields a
+         * structure site; if neither is present, the result is {@link ErrorListener#NOWHERE}. No
+         * structure-to-source lookup or copying of compiler objects occurs here.
          *
          * @return the diagnostic location
          */
@@ -1075,8 +1076,9 @@ public interface ErrorListener {
     ErrorListener RUNTIME = new RuntimeErrorListener();
 
     /**
-     * Default serious-error budget for compilation, shared by tools and {@link ErrorList#ErrorList()}.
-     * Pass an explicit budget to {@link ErrorList#ErrorList(int)} when a different policy is needed.
+     * Default serious-error budget for compilation, shared by tools and
+     * {@link ErrorList#ErrorList()}. Pass an explicit budget to {@link ErrorList#ErrorList(int)}
+     * when a different policy is needed.
      */
     int DEFAULT_MAX_ERRORS = 512;
 

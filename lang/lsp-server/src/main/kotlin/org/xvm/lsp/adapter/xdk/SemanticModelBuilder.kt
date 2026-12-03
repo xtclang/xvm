@@ -1181,7 +1181,7 @@ private class SemanticModelBuilder(
         )
         val sites =
             analysis.sites().map { site ->
-                val operation: IncompleteStatement = site.argumentCall.getOrNull() ?: site
+                val operation: IncompleteStatement = site.argCall.getOrNull() ?: site
                 val parents = generateSequence(site.parent) { it.parent }.toList()
                 val owner =
                     parents.filterIsInstance<TypeCompositionStatement>().firstOrNull()?.component
@@ -1335,7 +1335,7 @@ private class SemanticModelBuilder(
                             },
                         ),
                     memberPrefix =
-                        (site.argumentPrefix.orElse(null) ?: site.memberName.orElse(null))?.let { name ->
+                        (site.argPrefix.orElse(null) ?: site.memberName.orElse(null))?.let { name ->
                             PartialSemanticModel.MemberPrefix(
                                 site.completionPrefix,
                                 location(site.source, name.startPosition, name.endPosition).range,
@@ -1436,19 +1436,19 @@ private class SemanticModelBuilder(
                                 )
                             },
                         ),
-                    argumentValues =
+                    argValues =
                         immutableList(
-                            callFacts?.argumentValues().orEmpty().mapNotNull(::sourceVariable) +
+                            callFacts?.argValues().orEmpty().mapNotNull(::sourceVariable) +
                                 callFacts
-                                    ?.argumentProperties()
+                                    ?.argProperties()
                                     .orEmpty()
                                     .mapNotNull(::sourceProperty),
                         ),
                     argumentOffset = operation.leadingArguments.size,
-                    argumentLiterals = immutableList(callFacts?.argumentLiterals().orEmpty()),
-                    argumentExpressions = immutableList(callFacts?.argumentExpressions().orEmpty()),
+                    argLiterals = immutableList(callFacts?.argLiterals().orEmpty()),
+                    argExpressions = immutableList(callFacts?.argExpressions().orEmpty()),
                     enclosingExpressions = immutableList(cursor?.enclosingExpressions().orEmpty()),
-                    argumentTemplates = immutableList(cursor?.argumentTemplates().orEmpty()),
+                    argTemplates = immutableList(cursor?.argTemplates().orEmpty()),
                 )
             }
         return if (errors.isAbortDesired) {

@@ -92,7 +92,8 @@ final class PartialQueries {
      *
      * @param site            the retained incomplete source site
      * @param scope           the enclosing lexical scope used to resolve the unfinished header
-     * @param writtenFormals  written formal parameters that shadow outer names without registering identities
+     * @param writtenFormals  written formal parameters that shadow outer names without
+     *                        registering identities
      * @param errs            the diagnostic listener and abort policy for this operation
      *
      * @return visible type and formal facts, or empty when no enclosing class scope is available
@@ -113,7 +114,8 @@ final class PartialQueries {
      * @param mgr      the stage manager of the declaration that retains the cursor
      * @param site     the retained incomplete source site
      * @param scope    the enclosing lexical scope used to resolve the unfinished header
-     * @param formals  written formal parameters that shadow outer names without registering identities
+     * @param formals  written formal parameters that shadow outer names without
+     *                 registering identities
      * @param source   the source of the declaration that retains the cursor
      * @param errs     the diagnostic listener and abort policy for this operation
      */

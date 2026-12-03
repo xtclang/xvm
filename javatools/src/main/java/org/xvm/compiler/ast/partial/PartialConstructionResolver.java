@@ -80,20 +80,21 @@ final class PartialConstructionResolver {
                 .map(method -> new Constructor(target, method))).toList();
         var written = arguments(site, PartialCallResolver.writtenArguments(site));
         var candidates = fitted(site, ctx, methods, written, validation, errs)
-                .map(candidate -> anonymous ? candidate : infer(trial, ctx, construction.result(), candidate, written, errs))
+                .map(candidate -> anonymous ? candidate
+                        : infer(trial, ctx, construction.result(), candidate, written, errs))
                 .filter(Objects::nonNull)
                 .filter(candidate -> site.getLeadingArguments().isEmpty()
                         || candidate.signature().getParamCount() > site.getLeadingArguments().size())
-                .filter(candidate -> !anonymous || site.getArgumentPrefix().isEmpty()
+                .filter(candidate -> !anonymous || site.getArgPrefix().isEmpty()
                         || candidate.signature().getParamCount() > written.size())
                 .filter(candidate -> PartialCallResolver.acceptsLabel(site, candidate))
                 .toList();
         var result = scope.withCandidates(candidates);
-        return candidates.isEmpty() ? result : PartialCallResolver.argumentValues(site, ctx, result, errs,
+        return candidates.isEmpty() ? result : PartialCallResolver.argValues(site, ctx, result, errs,
                 values -> {
                     var supplied = arguments(site, values);
-                    // Ordinary construction validates against the prepared constructor, then
-                    // infers the result type. That later inference is not a new argument constraint.
+                    // Ordinary construction validates against the prepared constructor, then infers
+                    // the result type. That later inference is not a new argument constraint.
                     return fitted(site, ctx, methods, supplied, validation, errs).anyMatch(candidate ->
                             PartialCallResolver.validateArguments(ctx, candidate, supplied, errs));
                 });
@@ -133,7 +134,8 @@ final class PartialConstructionResolver {
         for (int index = 0; index < ordered.size() && !validation.isAbortDesired(); ++index) {
             var value = ordered.get(index);
             if (!(value instanceof NonBindingExpression)) {
-                var validated = PartialAst.validate(value, trial, candidate.signature().getRawParams()[index], validation);
+                var validated = PartialAst.validate(value, trial,
+                        candidate.signature().getRawParams()[index], validation);
                 if (validated == null || !validated.getTypeFit().isFit()) {
                     return null;
                 }

@@ -18,7 +18,8 @@ public final class IncompleteLocalDeclaration extends Statement {
     private final Expression initializer;
     private final long end;
 
-    private static final Field[] CHILD_FIELDS = fieldsForNames(IncompleteLocalDeclaration.class, "cursor", "initializer");
+    private static final Field[] CHILD_FIELDS = fieldsForNames(IncompleteLocalDeclaration.class,
+            "cursor", "initializer");
 
     /**
      * Retain an unfinished local declaration and its written initializer as syntax.

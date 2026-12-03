@@ -64,10 +64,8 @@ public interface ComponentResolver {
         /**
          * Provide an ErrorListener to report resolution issues to.
          *
-         * Deliberately not defaulted. A default of "discard" would mean a collector that had not
-         * thought about diagnostics and one that had decided against them looked identical at the
-         * point of resolution, which is the distinction the listener exists to make. A collector
-         * that genuinely wants none says so by naming a silent listener.
+         * <p>Every collector chooses its own; one that wants no diagnostics returns a silent
+         * listener ({@link ErrorListener#silent}), whose reason says why its reports are dropped.
          */
         ErrorListener getErrorListener();
     }

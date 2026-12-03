@@ -278,10 +278,11 @@ public abstract class AstNode
      *
      * <p>The default implementation still uses shallow cloning followed by reflective copying of
      * registered children; copied child lists are mutable. Constructor-based overrides must copy
-     * and adopt their children and preserve root metadata with {@link #copyTreeMetadataTo(AstNode)}.
-     * Specialize this method rather than {@link #clone()} so both entry points behave alike.
-     * Declare a covariant return type when specializing, so callers can copy that node type without
-     * a cast. A caller-selected method type parameter would not enforce that relationship.
+     * and adopt their children and preserve root metadata with
+     * {@link #copyTreeMetadataTo(AstNode)}. Specialize this method rather than {@link #clone()} so
+     * both entry points behave alike. Declare a covariant return type when specializing, so callers
+     * can copy that node type without a cast. A caller-selected method type parameter would not
+     * enforce that relationship.
      *
      * @return  a tree copy of this node
      */
@@ -996,7 +997,8 @@ public abstract class AstNode
      * others, and any parameter that is not explicitly specified remains un-bound. For example,
      * given {@code void foo(Int a, Int b = 0, Boolean c = False, Int d = 1)}, the call expression
      * {@code foo(1, c=True)} invokes {@code foo(1, 0, True, 1)}, while the equivalent binding
-     * expression {@code &foo(1, c=True)} produces a function of type {@code function void (Int, Int)},
+     * expression {@code &foo(1, c=True)} produces a function of type
+     * {@code function void (Int, Int)},
      * where parameters {@code b} and {@code d} remain unbound.
      *
      * @param ctx           the compilation context
@@ -1969,8 +1971,8 @@ public abstract class AstNode
                                 || clz.getModule() != AstNode.class.getModule()
                                 || clzTry.getModule() != AstNode.class.getModule()
                                 || !field.trySetAccessible())) {
-                        throw new IllegalStateException("cannot access registered child field "
-                                + clzTry.getName() + '.' + names[i]);
+                        throw new IllegalStateException("cannot access registered child field " +
+                                clzTry.getName() + '.' + names[i]);
                     }
                     fields[i] = field;
                     continue NextField;
@@ -2149,7 +2151,8 @@ public abstract class AstNode
                 }
 
                 if (value instanceof ListIterator<?> iter) {
-                    // Registered child lists contain AstNodes; reflection erases their element type.
+                    // Registered child lists contain AstNodes; reflection erases their
+                    // element type.
                     @SuppressWarnings("unchecked")
                     var children = (ListIterator<AstNode>) iter;
                     children.set(newChild);

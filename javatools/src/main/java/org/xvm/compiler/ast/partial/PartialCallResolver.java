@@ -124,7 +124,7 @@ final class PartialCallResolver {
         var candidates = fit.apply(writtenArguments(site)).stream()
                 .filter(candidate -> acceptsLabel(site, candidate)).toList();
         var result = scope.withCandidates(candidates);
-        return candidates.isEmpty() ? result : argumentValues(site, ctx, result, errs,
+        return candidates.isEmpty() ? result : argValues(site, ctx, result, errs,
                 arguments -> fit.apply(arguments).stream().anyMatch(candidate ->
                         validateArguments(ctx, candidate, suppliedArguments(site, target, arguments), errs)));
     }
@@ -142,7 +142,8 @@ final class PartialCallResolver {
      * generic inference rules. Cloned arguments and a child context isolate speculative changes.
      * Missing parameters are permitted; no best-overload selection or invocation validation occurs.
      */
-    static List<CursorBinding.Candidate> probeCallCandidate(AstNode site, Context ctx, TypeConstant target, TypeInfo info,
+    static List<CursorBinding.Candidate> probeCallCandidate(AstNode site, Context ctx,
+                                                            TypeConstant target, TypeInfo info,
             MethodConstant method, List<Expression> arguments, ErrorListener errs) {
         var written = arguments.stream().map(Expression::copyTree).toList();
         var result = new ArrayList<CursorBinding.Candidate>();
@@ -199,7 +200,7 @@ final class PartialCallResolver {
                                               CursorBinding scope, ErrorListener errs) {
         var functions = function(site, ctx, writtenArguments(site), errs);
         var result = scope.withFunctions(functions);
-        return functions.isEmpty() ? result : argumentValues(site, ctx, result, errs,
+        return functions.isEmpty() ? result : argValues(site, ctx, result, errs,
                 arguments -> !function(site, ctx, arguments, errs).isEmpty());
     }
 
@@ -208,7 +209,7 @@ final class PartialCallResolver {
      * for resolution, but are never installed in the source tree or selected as complete calls.
      * This preserves generic inference and conversions without copying type rules into the host.
      */
-    static CursorBinding argumentValues(IncompleteStatement site, Context ctx,
+    static CursorBinding argValues(IncompleteStatement site, Context ctx,
             CursorBinding scope, ErrorListener errs, Predicate<List<Expression>> fits) {
         var written = site.getArguments();
         var nested = PartialSyntax.argument(site);
@@ -248,13 +249,14 @@ final class PartialCallResolver {
                 .filter(text -> fitsValue.test(proposedInstance(cursor, text))).toList();
         var templates = qualified || !prefix.isEmpty() ? List.<String>of()
                 : lambdaTemplates(site, cursor, scope, fitsValue, errs);
-        var result = scope.withArgumentValues(variables).withArgumentLiterals(literals)
-                .withArgumentExpressions(expressions).withArgumentTemplates(templates);
+        var result = scope.withArgValues(variables).withArgLiterals(literals)
+                .withArgExpressions(expressions).withArgTemplates(templates);
         if (errs.isAbortDesired()) {
             return result;
         }
         var lookup = ErrorListener.cancellable(ErrorListener.collecting(errs::log), errs::isAbortDesired);
-        var receiver = qualified ? PartialAst.validate(cursor.getReceiver().orElseThrow().copyTree(), ctx.enter(), null, lookup) : null;
+        var receiver = qualified
+                ? PartialAst.validate(cursor.getReceiver().orElseThrow().copyTree(), ctx.enter(), null, lookup) : null;
         if (qualified && (receiver == null || !receiver.getTypeFit().isFit())) {
             return result;
         }
@@ -265,9 +267,11 @@ final class PartialCallResolver {
         var shadowing = scope.variables().stream().map(CursorBinding.Variable::name).collect(Collectors.toSet());
         var propertyNames = info.ensurePropertiesByName().values().stream()
                 .filter(property -> qualified || scope.instance() || property.isConstant())
-                .filter(property -> info.getType().getAccess() == Access.PRIVATE || property.isVisible(ctx.getThisClassId()))
+                .filter(property -> info.getType().getAccess() == Access.PRIVATE
+                        || property.isVisible(ctx.getThisClassId()))
                 .map(PropertyInfo::getName);
-        var properties = Stream.concat(propertyNames, qualified ? Stream.empty() : CursorScope.valueNames(cursor).stream())
+        var properties = Stream.concat(propertyNames, qualified
+                ? Stream.empty() : CursorScope.valueNames(cursor).stream())
                 .filter(name -> name.startsWith(prefix))
                 .filter(name -> qualified || !shadowing.contains(name))
                 .distinct().sorted().takeWhile(name -> !errs.isAbortDesired())
@@ -275,15 +279,17 @@ final class PartialCallResolver {
                 .filter(Objects::nonNull)
                 .filter(property -> fitsName.test(property.name()))
                 .toList();
-        return result.withArgumentProperties(properties);
+        return result.withArgProperties(properties);
     }
 
     /** Lambda templates of each arity that a function-typed parameter of a candidate accepts. */
     private static List<String> lambdaTemplates(IncompleteStatement site, IncompleteStatement cursor,
             CursorBinding scope, Predicate<Expression> fitsValue, ErrorListener errs) {
         var pool = PartialAst.pool(site);
-        return Stream.concat(scope.candidates().stream().flatMap(candidate -> Arrays.stream(candidate.signature().getRawParams())),
-                        scope.functions().stream().flatMap(function -> Arrays.stream(pool.extractFunctionParams(function.type()))))
+        return Stream.concat(scope.candidates().stream()
+                .flatMap(candidate -> Arrays.stream(candidate.signature().getRawParams())),
+                        scope.functions().stream()
+                        .flatMap(function -> Arrays.stream(pool.extractFunctionParams(function.type()))))
                 .map(TypeConstant::resolveTypedefs).map(TypeConstant::removeNullable)
                 .filter(TypeConstant::isFunction)
                 .map(pool::extractFunctionParams).filter(Objects::nonNull)
@@ -400,7 +406,8 @@ final class PartialCallResolver {
         var validation = probe(errs);
         var trial = ctx.enter();
         var callee = PartialAst.validate(site.getTarget().copyTree(), trial, null, validation);
-        if (callee == null || !callee.getTypeFit().isFit() || validation.hasSeriousErrors() || validation.isAbortDesired()) {
+        if (callee == null || !callee.getTypeFit().isFit()
+                || validation.hasSeriousErrors() || validation.isAbortDesired()) {
             return List.of();
         }
         var type = callee.getType().resolveTypedefs();
@@ -426,14 +433,16 @@ final class PartialCallResolver {
         }
         var mapping = IntStream.range(0, written.size()).mapToObj(index -> {
             var argument = written.get(index);
-            return new InvocationBinding.Argument(argument.getStartPosition(), argument.getEndPosition(), index, false, null);
+            return new InvocationBinding.Argument(argument.getStartPosition(),
+                    argument.getEndPosition(), index, false, null);
         }).toList();
         return List.of(new CursorBinding.FunctionCandidate(type, mapping));
     }
 
     /** Preserve later arguments while letting an unknown slot remain unbound during enumeration. */
     static List<Expression> writtenArguments(IncompleteStatement site) {
-        return PartialSyntax.argument(site).map(argument -> PartialArgument.unbound(site, argument)).orElseGet(site::getArguments);
+        return PartialSyntax.argument(site).map(argument -> PartialArgument.unbound(site, argument))
+                .orElseGet(site::getArguments);
     }
 
     private static Target target(NameExpression callee, Context ctx, ErrorListener errs) {
@@ -443,7 +452,8 @@ final class PartialCallResolver {
             return switch (resolved) {
                 case TargetInfo target when target.getId() instanceof MultiMethodConstant ->
                         new Target(target.getTargetType(), target.hasThis() ? MethodKind.Any : MethodKind.Function);
-                case MultiMethodConstant methods -> new Target(methods.getParentConstant().getType(), MethodKind.Function);
+                case MultiMethodConstant methods -> new Target(methods.getParentConstant()
+                        .getType(), MethodKind.Function);
                 case null, default -> null;
             };
         }

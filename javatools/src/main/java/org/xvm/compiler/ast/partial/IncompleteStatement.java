@@ -44,7 +44,7 @@ public final class IncompleteStatement extends Statement {
     private final long        endPosition;
     private final String      diagnosticCode;
     private final Token       cursorName;
-    private final Token       argumentPrefix;
+    private final Token       argPrefix;
 
     private static final Field[] CHILD_FIELDS = fieldsForNames(IncompleteStatement.class, "target", "arguments");
 
@@ -52,12 +52,14 @@ public final class IncompleteStatement extends Statement {
      * Retain a bounded unfinished operation and its written children for explicit partial analysis.
      *
      * @param target       the written receiver, callee or declaration type
-     * @param operator     the written operator or opening delimiter selecting the incomplete operation
+     * @param operator     the written operator or opening delimiter selecting the
+     *                     incomplete operation
      * @param arguments    the complete written arguments preceding the cursor slot
      * @param separators   the top-level comma tokens between written arguments
      * @param endPosition  the written source range's exclusive end
      */
-    public IncompleteStatement(Expression target, Token operator, List<Expression> arguments, List<Token> separators, long endPosition) {
+    public IncompleteStatement(Expression target, Token operator, List<Expression> arguments,
+                               List<Token> separators, long endPosition) {
         this(target, operator, arguments, separators, endPosition, Parser.UNEXPECTED_EOF);
     }
 
@@ -65,13 +67,16 @@ public final class IncompleteStatement extends Statement {
      * Retain a bounded unfinished operation and its written children for explicit partial analysis.
      *
      * @param target          the written receiver, callee or declaration type
-     * @param operator        the written operator or opening delimiter selecting the incomplete operation
+     * @param operator        the written operator or opening delimiter selecting the
+     *                        incomplete operation
      * @param arguments       the complete written arguments preceding the cursor slot
      * @param separators      the top-level comma tokens between written arguments
      * @param endPosition     the written source range's exclusive end
-     * @param diagnosticCode  the boundary diagnostic that prevents this incomplete operation from being emitted
+     * @param diagnosticCode  the boundary diagnostic that prevents this incomplete operation from
+     *                        being emitted
      */
-    public IncompleteStatement(Expression target, Token operator, List<Expression> arguments, List<Token> separators, long endPosition, String diagnosticCode) {
+    public IncompleteStatement(Expression target, Token operator, List<Expression> arguments,
+                               List<Token> separators, long endPosition, String diagnosticCode) {
         this(target, operator, arguments, separators, endPosition, diagnosticCode, null);
     }
 
@@ -82,7 +87,8 @@ public final class IncompleteStatement extends Statement {
      * @param dot             the member-access dot token
      * @param memberName      the written member token selected by the cursor
      * @param cursor          the selected position in the owning Source snapshot
-     * @param diagnosticCode  the boundary diagnostic that prevents this incomplete operation from being emitted
+     * @param diagnosticCode  the boundary diagnostic that prevents this incomplete operation from
+     *                        being emitted
      */
     public IncompleteStatement(Expression receiver, Token dot, Token memberName, long cursor, String diagnosticCode) {
         this(receiver, dot, List.of(), List.of(), cursor, diagnosticCode, memberName);
@@ -93,7 +99,8 @@ public final class IncompleteStatement extends Statement {
      *
      * @param name            the written unqualified name prefix
      * @param cursor          the selected position in the owning Source snapshot
-     * @param diagnosticCode  the boundary diagnostic that prevents this incomplete operation from being emitted
+     * @param diagnosticCode  the boundary diagnostic that prevents this incomplete operation from
+     *                        being emitted
      */
     public IncompleteStatement(Token name, long cursor, String diagnosticCode) {
         this(new NameExpression(name), name, List.of(), List.of(), cursor, diagnosticCode, name);
@@ -177,7 +184,7 @@ public final class IncompleteStatement extends Statement {
      *
      * @return an incomplete call retaining the argument prefix and optional label
      */
-    public static IncompleteStatement forArgumentPrefix(Expression callee, Token open,
+    public static IncompleteStatement forArgPrefix(Expression callee, Token open,
             List<Expression> arguments, List<Token> separators, long cursor, Token label, Token prefix) {
         return new IncompleteStatement(callee, open, arguments, separators, cursor,
                 Parser.INCOMPLETE_EXPRESSION, label, prefix);
@@ -191,7 +198,7 @@ public final class IncompleteStatement extends Statement {
 
     private IncompleteStatement(Expression target, Token operator, List<Expression> arguments,
                                 List<Token> separators, long endPosition, String diagnosticCode,
-                                Token cursorName, Token argumentPrefix) {
+                                Token cursorName, Token argPrefix) {
         this.target         = target;
         this.operator       = operator;
         this.arguments      = new ArrayList<>(arguments);
@@ -199,7 +206,7 @@ public final class IncompleteStatement extends Statement {
         this.endPosition    = endPosition;
         this.diagnosticCode = diagnosticCode;
         this.cursorName     = cursorName;
-        this.argumentPrefix = argumentPrefix;
+        this.argPrefix      = argPrefix;
     }
 
     /**
@@ -235,7 +242,7 @@ public final class IncompleteStatement extends Statement {
      * @return the text before the cursor within the selected token, or an empty string
      */
     public String getCompletionPrefix() {
-        return getArgumentPrefix().or(this::getMemberName).map(name ->
+        return getArgPrefix().or(this::getMemberName).map(name ->
                 endPosition < name.getEndPosition()
                         ? getSource().toString(name.getStartPosition(), endPosition)
                         : name.getValueText()).orElse("");
@@ -255,8 +262,8 @@ public final class IncompleteStatement extends Statement {
      *
      * @return the original argument prefix token, or empty when absent
      */
-    public Optional<Token> getArgumentPrefix() {
-        return Optional.ofNullable(argumentPrefix);
+    public Optional<Token> getArgPrefix() {
+        return Optional.ofNullable(argPrefix);
     }
 
     /**
@@ -264,8 +271,8 @@ public final class IncompleteStatement extends Statement {
      *
      * @return the containing incomplete call, or empty outside a supported argument context
      */
-    public Optional<IncompleteStatement> getArgumentCall() {
-        return PartialSyntax.argumentCall(this);
+    public Optional<IncompleteStatement> getArgCall() {
+        return PartialSyntax.argCall(this);
     }
 
     /**
@@ -311,7 +318,8 @@ public final class IncompleteStatement extends Statement {
     /**
      * Determine whether the cursor selects an unqualified name prefix.
      *
-     * @return whether this site selects an unqualified name rather than an empty declaration-name slot
+     * @return whether this site selects an unqualified name rather than an empty
+     *         declaration-name slot
      */
     public boolean isNameCompletion() {
         return operator.getId() == Id.IDENTIFIER && getDeclarationType().isEmpty();
@@ -362,7 +370,7 @@ public final class IncompleteStatement extends Statement {
     public IncompleteStatement copyTree() {
         var copy = new IncompleteStatement(target.copyTree(), operator,
                 arguments.stream().map(Expression::copyTree).toList(),
-                separators, endPosition, diagnosticCode, cursorName, argumentPrefix);
+                separators, endPosition, diagnosticCode, cursorName, argPrefix);
         copy.adopt(copy.target);
         copy.adopt(copy.arguments);
         return copyTreeMetadataTo(copy);

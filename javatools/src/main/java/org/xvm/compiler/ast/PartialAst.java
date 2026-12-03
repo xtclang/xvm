@@ -57,7 +57,8 @@ public final class PartialAst {
     }
 
     /**
-     * Parent a newly built trial tree, including its descendants, without attaching it to a source child field.
+     * Parent a newly built trial tree, including its descendants, without attaching it to a source
+     * child field.
      *
      * @param <T>    the concrete node type, preserved for the caller
      * @param node   the trial tree
@@ -192,7 +193,8 @@ public final class PartialAst {
      * @param errs      the listener and abort policy
      * @return prepared types, or null if preparation failed
      */
-    public static Construction prepareConstruction(NewExpression creation, Context ctx, TypeConstant required, ErrorListener errs) {
+    public static Construction prepareConstruction(NewExpression creation, Context ctx,
+                                                   TypeConstant required, ErrorListener errs) {
         var prepared = creation.prepareConstruction(ctx, required, errs, true);
         return prepared == null ? null : new Construction(prepared.result(), prepared.target(),
                 prepared.superType(), prepared.requiresNewable());
@@ -203,10 +205,12 @@ public final class PartialAst {
      *
      * @param result           the inferred result type
      * @param target           the type whose constructors are inspected
-     * @param superType        the prepared superclass type for anonymous construction, otherwise null
+     * @param superType        the prepared superclass type for anonymous construction,
+     *                         otherwise null
      * @param requiresNewable  whether ordinary construction requires a newable target
      */
-    public record Construction(TypeConstant result, TypeConstant target, TypeConstant superType, boolean requiresNewable) {}
+    public record Construction(TypeConstant result, TypeConstant target,
+            TypeConstant superType, boolean requiresNewable) {}
 
     /**
      * Identify the real fixed-size constructor selected by array-dimension syntax.
@@ -227,7 +231,8 @@ public final class PartialAst {
      * @param errs       the listener and abort policy
      * @return the parameter-ordered arguments, or null if labels cannot be arranged
      */
-    public static List<Expression> orderArguments(AstNode site, MethodStructure method, List<Expression> arguments, ErrorListener errs) {
+    public static List<Expression> orderArguments(AstNode site,
+            MethodStructure method, List<Expression> arguments, ErrorListener errs) {
         return site.containsNamedArgs(arguments) ? site.rearrangeNamedArgs(method, arguments, errs) : arguments;
     }
 

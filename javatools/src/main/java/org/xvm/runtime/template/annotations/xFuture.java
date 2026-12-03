@@ -624,8 +624,8 @@ public class xFuture
         if (exCall == null || !context.isTerminated()) {
             return false;
         }
-        Runtime.reportFailure("A future's completion was not passed on: " + context
-                + " has terminated, so it cannot call " + hFunction, exCall);
+        Runtime.reportFailure("A future's completion was not passed on: " + context +
+                " has terminated, so it cannot call " + hFunction, exCall);
         return true;
     }
 

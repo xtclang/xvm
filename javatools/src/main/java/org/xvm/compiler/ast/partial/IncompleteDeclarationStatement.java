@@ -33,7 +33,8 @@ public final class IncompleteDeclarationStatement extends Statement {
     private final long        end;
     private final List<Parameter> formals;
 
-    private static final Field[] CHILD_FIELDS = fieldsForNames(IncompleteDeclarationStatement.class, "cursors", "formals");
+    private static final Field[] CHILD_FIELDS = fieldsForNames(IncompleteDeclarationStatement.class,
+            "cursors", "formals");
 
     /** Distinguishes the declaration headers retained when parsing stops at incomplete syntax. */
     public enum Kind { METHOD, PROPERTY }
@@ -47,7 +48,8 @@ public final class IncompleteDeclarationStatement extends Statement {
      * @param end      the declaration's exclusive source end
      * @param cursors  the incomplete type or name query sites retained in the header
      */
-    public IncompleteDeclarationStatement(Kind kind, Token name, long start, long end, List<IncompleteStatement> cursors) {
+    public IncompleteDeclarationStatement(Kind kind, Token name, long start, long end,
+                                          List<IncompleteStatement> cursors) {
         this(kind, name, start, end, cursors, List.of());
     }
 
@@ -61,7 +63,8 @@ public final class IncompleteDeclarationStatement extends Statement {
      * @param cursors  the incomplete type or name query sites retained in the header
      * @param formals  written formal names and constraints, without invented declaration identities
      */
-    public IncompleteDeclarationStatement(Kind kind, Token name, long start, long end, List<IncompleteStatement> cursors, List<Parameter> formals) {
+    public IncompleteDeclarationStatement(Kind kind, Token name,
+            long start, long end, List<IncompleteStatement> cursors, List<Parameter> formals) {
         this.kind = kind;
         this.name = name;
         this.start = start;

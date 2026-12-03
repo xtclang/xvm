@@ -48,7 +48,8 @@ public class StageMgr {
      * @param node         the node whose subtree is processed
      * @param stageTarget  the target compiler stage
      * @param errs         the diagnostic listener and abort policy for this operation
-     * @param collectors   the attempt-owned fact collectors, or their NONE instance to disable collection
+     * @param collectors   the attempt-owned fact collectors, or their NONE instance to
+     *                     disable collection
      */
     public StageMgr(AstNode node, Stage stageTarget, @NotNull ErrorListener errs, BindingCollectors collectors) {
         assert node != null;
@@ -78,7 +79,8 @@ public class StageMgr {
      * @param list         the nonempty list of nodes whose subtrees are processed
      * @param stageTarget  the target compiler stage
      * @param errs         the diagnostic listener and abort policy for this operation
-     * @param collectors   the attempt-owned fact collectors, or their NONE instance to disable collection
+     * @param collectors   the attempt-owned fact collectors, or their NONE instance to
+     *                     disable collection
      */
     public StageMgr(List<AstNode> list, Stage stageTarget, @NotNull ErrorListener errs, BindingCollectors collectors) {
         assert list != null && !list.isEmpty();
