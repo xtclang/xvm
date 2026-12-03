@@ -575,7 +575,7 @@ the newest runtime passes.
 
 ### 3.2 Shutdown, then a new runtime
 
-`shutdownInterpreter()` calls `InterpreterConnector.shutdown()`. That cancels the native
+`EmbeddingSupport.shutdown()` calls `InterpreterConnector.shutdown()`. That cancels the native
 container's timer alarms and calls `shutdownXVM()` (`api/EmbeddingSupport.java:263-270`,
 `api/InterpreterConnector.java:194-203`). `shutdownXVM()` calls `shutdown()`, not `shutdownNow()`,
 so running tasks finish (`runtime/Runtime.java:153-156`). Nothing resets the statics.
@@ -673,7 +673,7 @@ reaching them through the container each template refers to
   not cover the process effects in 2.3, (iv). Those do not prevent a second runtime, but they break
   isolation between runtimes.
 - **"`configure` would become a constructor."** Yes. A `close()` is also needed, to replace the
-  test-only `shutdownInterpreter()`.
+  test-only `EmbeddingSupport.shutdown()`.
 
 The proposal names the right destination but underestimates the reach. The Javadoc counts about
 150 assignments, while the readers number about 1,000 direct reads and 1,000 helper calls.
@@ -849,7 +849,7 @@ not hidden.
   replaced. The class stays non-final, because a test subclasses it
   (`javatools/src/test/java/org/xvm/api/EmbeddingApiCompatibilityTest.java:153`).
 - **`close()`.** Make the class implement `AutoCloseable`. `close()` is idempotent, closes the
-  runs' `Control`s, and shuts the connector down. It replaces the test-only `shutdownInterpreter()`
+  runs' `Control`s, and shuts the connector down. It replaces the test-only `EmbeddingSupport.shutdown()`
   (`api/EmbeddingSupport.java:263-270`). After `close()`, runs and `ensureConnector()` throw
   `IllegalStateException`.
 - **The lock** becomes per instance instead of static (`api/EmbeddingSupport.java:124`).
@@ -1274,7 +1274,7 @@ connector for the xunit module (`tool/TestRunner.java:89-111`).
 - `poolThreads()` reports the interpreter's fixed pool and 0 otherwise (`:293-297`). The JIT has no
   pool, and with task 6 it has one thread per active run, not a pool. It stays 0; the diagnostic
   reports live runs.
-- *Shutdown, interpreter.* `shutdownInterpreter()` calls `connector.shutdown()` under the static lock
+- *Shutdown, interpreter.* `EmbeddingSupport.shutdown()` calls `connector.shutdown()` under the static lock
   and drops the connector (`:263-270`). `InterpreterConnector.shutdown()` cancels the native
   container's timer alarms and shuts the runtime's executors down
   (`api/InterpreterConnector.java:184-194`). *The JIT has* the inherited no-op
@@ -1554,7 +1554,7 @@ the change, what makes the risk, and the test that accepts it.
 - *Change.* The backend comes from configuration (a constructor argument or a `configure` option), not
   from a constant. `runMethod` passes the entry point and console input to `JitControl`. The debugger
   refusal stays. A non-null `rootDir` is reported as unsupported, since the JIT injects no file
-  system (A.6). `shutdownInterpreter()` becomes the `close()` of 4.6 and calls `connector.shutdown()`
+  system (A.6). `EmbeddingSupport.shutdown()` becomes the `close()` of 4.6 and calls `connector.shutdown()`
   for either backend. `registeredConsoles()` and `poolThreads()` stay 0 for the JIT, as A.2 explains. A
   new `jitDiagnostics()` returns live runs, containers, type systems and module loaders, read from
   the `Xvm`'s registries. `footprint()` does not change.

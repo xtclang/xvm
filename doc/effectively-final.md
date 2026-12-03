@@ -1006,7 +1006,7 @@ Mostly compiler AST nodes with extra constructors for synthetic nodes (`MethodDe
 
 | Class | Path | Fields:line | Writes outside constructors |
 |---|---|---|---|
-| EmbeddingSupport | org/xvm/api/EmbeddingSupport.java | `connector`:141 | `ensureConnector`:250; `shutdownInterpreter`:267 |
+| EmbeddingSupport | org/xvm/api/EmbeddingSupport.java | `connector`:141 | `ensureConnector`:250; `shutdown`:267 |
 | ClassStructure | org/xvm/asm/ClassStructure.java | `m_typeFormal`:3794, `m_typeNormalized`:3799 | `addTypeParam`:590,591; `getFormalType`:688; `registerConstants`:3337,3338; `getNormalizedType`:719,745 |
 | ConstantPool | org/xvm/asm/ConstantPool.java | 169 fields at :3840-4024, for example `m_valEcstasy`:3840, `m_clzComparable`:3841, `m_clzObject`:3842, `m_clzInner`:3843 | one accessor per field, :2176-2449; `optimize`:3505-3673 |
 | FileRepository | org/xvm/asm/FileRepository.java | `cachedModuleStructures`:377 | `storeModule`:162; `validateCache`:243; `ensureModuleCache`:346 |

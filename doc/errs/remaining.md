@@ -2421,7 +2421,7 @@ breakpoint list, which the editors replace.
     `xRTSignature.PARAM_ARRAY`, from the first runtime, which every later runtime used too.
   - `FullyBoundHandle.NO_OP`, made from the first runtime when its class was loaded.
 
-  `EmbeddingSupport.shutdownInterpreter()` (for tests) shuts a connector down: its timers' alarms
+  `EmbeddingSupport.shutdown()` (for tests) shuts a connector down: its timers' alarms
   are canceled and its executors end. The cached values are fields of each runtime's templates,
   and `NO_OP` is made by each runtime; the embedding and debugger tests shut their interpreter down.
   `RuntimeRetentionTest` checks both without waiting for the collector. The `javatools` test JVM now

@@ -2,6 +2,7 @@ package org.xvm.api;
 
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.VisibleForTesting;
 
 import static java.util.Objects.requireNonNull;
 
@@ -260,11 +261,12 @@ public class EmbeddingSupport {
     }
 
     /**
-     * Shut down this instance's interpreter, if it has one, so that its runtime can be collected;
-     * a later run starts another. The singleton's interpreter lasts as long as the JVM; this is for
-     * the tests, which make instances of their own.
+     * Shut down this instance's runtime, if it has one, so that it can be collected; a later run
+     * starts another. The singleton's runtime lasts as long as the JVM; this is for the tests,
+     * which make instances of their own.
      */
-    void shutdownInterpreter() {
+    @VisibleForTesting
+    void shutdown() {
         synchronized (LOCK) {
             if (connector != null) {
                 connector.shutdown();

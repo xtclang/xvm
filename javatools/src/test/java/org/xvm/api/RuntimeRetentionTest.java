@@ -47,7 +47,7 @@ public class RuntimeRetentionTest {
         NativeContainer  container = field(support.ensureConnector(), "f_containerNative");
         assertEquals(1, pendingAlarms(container), "the program's day-long alarm is pending");
 
-        support.shutdownInterpreter();
+        support.shutdown();
         // the runtime's timer is canceled, which discards the pending alarm
         assertThrows(IllegalStateException.class, () -> runtime.getTimer().schedule(new TimerTask() {
             @Override
@@ -65,7 +65,7 @@ public class RuntimeRetentionTest {
         NativeContainer  firstContainer = field(first.ensureConnector(), "f_containerNative");
         assertSame(firstContainer, ((ClassComposition) xRTSignature.ensureParamArray()).getContainer());
         assertSame(firstContainer, FullyBoundHandle.NO_OP.getComposition().getContainer());
-        first.shutdownInterpreter();
+        first.shutdown();
 
         EmbeddingSupport next = run("Next");
         try {
@@ -74,7 +74,7 @@ public class RuntimeRetentionTest {
             assertSame(nextContainer, ((ClassComposition) xRTSignature.ensureParamArray()).getContainer());
             assertSame(nextContainer, FullyBoundHandle.NO_OP.getComposition().getContainer());
         } finally {
-            next.shutdownInterpreter();
+            next.shutdown();
         }
     }
 

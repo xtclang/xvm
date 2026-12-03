@@ -100,7 +100,7 @@ public class EmbeddingSupportTest {
      */
     @AfterAll
     static void shutdown() {
-        support.shutdownInterpreter();
+        support.shutdown();
     }
 
     @Test

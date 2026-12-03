@@ -953,7 +953,7 @@ public class SessionDebuggerTest {
     @AfterAll
     static void shutdown() {
         closeWatchdog.interrupt();
-        support.shutdownInterpreter();
+        support.shutdown();
     }
 
     /**

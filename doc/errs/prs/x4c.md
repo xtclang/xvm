@@ -27,7 +27,8 @@ and ServiceContext, as xFuture now does too; a stop request is a sealed StopRequ
 count's comparison an enum; DebugProtocol holds its messages' classes typed; PureExpression reads
 its five levels of left-associative operators with one loop; SessionDebuggerTest's tests share a
 Debugged fixture and wait on work, never on the clock; and the runtime's and tools' new code uses
-arrow switches, helpers and the lint fixes of the review.
+arrow switches, helpers and the lint fixes of the review. EmbeddingSupport's shutdownInterpreter()
+is shutdown(), marked @VisibleForTesting, since it shuts down whichever connector there is.
 
 Changed by the rebase onto #833, which gives each runtime a timer of its own that shutdownXVM()
 cancels: the connector's shutdown is #833's, so this commit no longer cancels the native timers'
