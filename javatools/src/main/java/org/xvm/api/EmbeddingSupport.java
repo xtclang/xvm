@@ -625,7 +625,7 @@ public class EmbeddingSupport {
         /**
          * No facts: no source syntax and no sites, and no semantic analysis.
          */
-        private static final PartialAnalysis NONE = new PartialAnalysis(List.of(), List.of(), null);
+        private static final PartialAnalysis NONE = syntaxOnly(List.of());
 
         public PartialAnalysis {
             sourceTrees      = List.copyOf(sourceTrees);
@@ -636,58 +636,21 @@ public class EmbeddingSupport {
         }
 
         /**
-         * Create partial facts with cursor and selected-method bindings.
-         *
-         * @param sourceTrees     the available per-source syntax trees, including recovered trees
-         * @param sites           the retained incomplete source sites
-         * @param pool            the attempt's pool, or null if semantic analysis did not start
-         * @param callBindings    validated method-call facts keyed by invocation identity
-         * @param cursorBindings  visible scope and candidate facts keyed by incomplete-site identity
-         */
-        public PartialAnalysis(List<StatementBlock> sourceTrees, List<IncompleteStatement> sites,
-                               @Nullable ConstantPool pool,
-                               Map<InvocationExpression, InvocationBinding> callBindings,
-                               Map<IncompleteStatement, CursorBinding> cursorBindings) {
-            this(sourceTrees, sites, pool, callBindings, cursorBindings, Map.of());
-        }
-
-        /**
-         * Create partial facts with call and receiver information only.
-         *
-         * @param sourceTrees   the available per-source syntax trees, including recovered trees
-         * @param sites         the retained incomplete source sites
-         * @param pool          the attempt's pool, or null if semantic analysis did not start
-         * @param callBindings  validated method-call facts keyed by invocation identity
-         */
-        public PartialAnalysis(List<StatementBlock> sourceTrees, List<IncompleteStatement> sites,
-                               @Nullable ConstantPool pool, Map<InvocationExpression, InvocationBinding> callBindings) {
-            this(sourceTrees, sites, pool, callBindings, Map.of());
-        }
-
-        /**
-         * Create partial facts with syntax and receiver information only.
-         *
          * @param sourceTrees  the available per-source syntax trees, including recovered trees
-         * @param sites        the retained incomplete source sites
-         * @param pool         the attempt's pool, or null if semantic analysis did not start
+         *
+         * @return the syntax alone, without sites and without semantic analysis
          */
-        public PartialAnalysis(List<StatementBlock> sourceTrees, List<IncompleteStatement> sites, @Nullable ConstantPool pool) {
-            this(sourceTrees, sites, pool, Map.of());
+        private static PartialAnalysis syntaxOnly(List<StatementBlock> sourceTrees) {
+            return new PartialAnalysis(sourceTrees, List.of(), null, Map.of(), Map.of(), Map.of());
         }
     }
 
     /**
-     * Analyze the intact prefix of one trailing incomplete expression statement in a single
-     * source module. Supports a member-access dot or unfinished call at EOF, with complete
-     * preceding declarations/statements and arguments. Other syntax errors prevent semantic
-     * analysis; returns, assignments, incomplete nested arguments and module member files are
-     * outside this bounded contract. Complete input has no incomplete site and is not compiled.
-     *
-     * <p>Parsing reports immediately to the host and respects its budget/cancellation. Only the
-     * recognized EOF boundary may enter compiler passes. The incomplete statement validates its
-     * intact children in the real method context, then fails validation before method emission.
-     * Its repeated EOF diagnostic stops the compiler internally without being delivered twice
-     * to the host. Other diagnostics and unexpected failures remain visible.
+     * Analyze the intact prefix of one trailing incomplete expression statement at the end of a
+     * single source module: a member-access dot or an unfinished call. Complete input has no
+     * incomplete site and is not compiled, and other syntax errors prevent semantic analysis.
+     * What the analysis supports, and how its diagnostics reach the host, is described in
+     * javatools/lsp-compiler.md, under "Declaration analysis and unfinished source".
      *
      * @param source  a fresh named source for this attempt
      * @param input   the optional repository of compiled dependencies
@@ -705,47 +668,12 @@ public class EmbeddingSupport {
     }
 
     /**
-     * Analyze an incomplete member access or call at an explicit source position, including before
-     * existing closing braces or a semicolon. Source text is unchanged and later declarations retain
-     * their positions. The cursor must come from {@link Source#getPosition()} for this exact text.
-     *
-     * <p>Expression queries support standalone statements, assignment and initializer values, single
-     * return values, and nested call arguments, including named arguments and existing closing
-     * parentheses. Member tokens retain their completion prefix. A cursor before a call's closing
-     * parenthesis inspects its receiver and written arguments even when the selected syntax is
-     * complete. The selected member or call itself is not validated. Bare-name prefixes and empty
-     * statement boundaries expose visible scope; a named argument awaiting its value retains its
-     * label. Candidate signatures infer types from written arguments. Compound and conditional
-     * values, and arguments following the cursor, retain their real contexts.
-     *
-     * <p>Recovery retains missing call/group/tuple parentheses and index/list/map brackets at
-     * statement or outer-delimiter boundaries. Declaration values can retain missing terminators,
-     * parameter defaults can retain a missing closing parenthesis before a body, and a cursor at
-     * EOF can retain missing block braces. Recovery does not invent operands, declaration names or
-     * types, or literal contents, and does not repair unrelated errors.
-     *
-     * <p>Construction queries reuse normal receiver/type preparation, including virtual, inner and
-     * annotated types, required-type and argument-derived class inference, and parenthesized array
-     * initializers. Anonymous construction prepares the retained declaration and fits its own or
-     * superclass constructors without emitting forwarding constructors or running capture analysis.
-     * Single-dimensional array brackets fit the fixed-size constructor's size parameter, including
-     * an empty/final-name slot and a missing closing bracket. A following supplier is parsed for
-     * recovery but is outside this prefix proof. Multidimensional construction remains unsupported.
-     *
-     * <p>Declaration queries resolve member, return and method-parameter type prefixes through the
-     * enclosing compiler scope. Flat qualified names resolve their qualifier and visible nested
-     * types, replacing only the final written identifier. Unqualified empty parameter slots are
-     * supported. An unfinished header retains its written name and range but registers no method,
-     * property component or parameters. Written leaf names inside parameterized and compound types
-     * participate, including bounded missing angle/group closers; these are visible-type suggestions,
-     * not proof of generic constraints. Empty type/qualified slots, selected qualifier tokens,
-     * parameterized qualifiers, generic base names and function/sequence types are supported.
-     *
-     * <p>Generic-method, multiple-return and type-composition headers query their enclosing scope.
-     * Unregistered formals hide outer names without acquiring invented identities. A root module
-     * header registers only its written namespace/core import; its incomplete body and compositions
-     * cannot emit or contribute facts. Other syntax errors prevent semantic analysis, and cursors
-     * outside supported boundaries yield no site. Partial facts never promise executable output.
+     * Analyze an incomplete member access, call, construction or declaration at an explicit source
+     * position, including before existing closing braces or a semicolon. The source text is
+     * unchanged and later declarations keep their positions; the cursor must come from
+     * {@link Source#getPosition()} for this exact text. The editing contexts this supports, and
+     * what recovery retains and what it doesn't, are described in javatools/lsp-compiler.md, under
+     * "Declaration analysis and unfinished source".
      *
      * @param source  a fresh named source whose text remains unchanged during this attempt
      * @param cursor  the encoded source position at which to inspect incomplete syntax
@@ -826,12 +754,12 @@ public class EmbeddingSupport {
         }
 
         if (parsed.root() == null) {
-            return new PartialAnalysis(parsed.sources(), List.of(), null);
+            return PartialAnalysis.syntaxOnly(parsed.sources());
         }
         var sites = incompleteSites(parsed.root()).distinct().toList();
         if (sites.size() != 1 || syntaxErrors.getErrors().stream().anyMatch(error ->
                 error.getSeverity().isAtLeast(ERROR) && !error.getCode().equals(boundaryCode))) {
-            return new PartialAnalysis(parsed.sources(), List.of(), null);
+            return PartialAnalysis.syntaxOnly(parsed.sources());
         }
 
         var cursors = new CursorBinding.Collector();

@@ -54,18 +54,14 @@ public class EmbeddingApiCompatibilityTest {
     }
 
     @Test
-    public void partialAnalysisAcceptsAnAbsentPoolWithoutAnOptionalParameter() {
+    public void partialAnalysisAcceptsAnAbsentPool() {
         var pool = new FileStructure("PartialCompatibility").getConstantPool();
-        var syntaxOnly = new EmbeddingSupport.PartialAnalysis(List.of(), List.of(), null);
+        var syntaxOnly = new EmbeddingSupport.PartialAnalysis(List.of(), List.of(), null, Map.of(), Map.of(),
+                Map.of());
         assertNull(syntaxOnly.pool());
         assertTrue(syntaxOnly.callBindings().isEmpty());
-
-        List.of(
-                new EmbeddingSupport.PartialAnalysis(List.of(), List.of(), pool),
-                new EmbeddingSupport.PartialAnalysis(List.of(), List.of(), pool, Map.of()),
-                new EmbeddingSupport.PartialAnalysis(List.of(), List.of(), pool, Map.of(), Map.of()),
-                new EmbeddingSupport.PartialAnalysis(List.of(), List.of(), pool, Map.of(), Map.of(), Map.of()))
-            .forEach(analysis -> assertSame(pool, analysis.pool()));
+        assertSame(pool, new EmbeddingSupport.PartialAnalysis(List.of(), List.of(), pool, Map.of(), Map.of(),
+                Map.of()).pool());
     }
 
     @Test

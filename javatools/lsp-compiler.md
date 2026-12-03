@@ -719,15 +719,26 @@ Cursor-aware parsing is enabled explicitly with `Parser.forPartialAnalysis`, thr
 declarations after the cursor. It does not truncate the document and rebase later locations, nor
 does it replace every syntax error with invented valid code.
 
-The overload without an explicit cursor is deliberately narrow: a trailing incomplete expression
-statement at EOF. The explicit-cursor overloads support a broader set of editing contexts, including
-one selected member file in a module snapshot. They must receive a position produced by
-`Source.getPosition()` for the exact source being analyzed.
+The overload without an explicit cursor is deliberately narrow. It analyzes the intact prefix of one
+trailing incomplete expression statement at the end of a single source module, a member-access dot
+or an unfinished call, with complete declarations, statements and arguments before it. Other syntax
+errors prevent semantic analysis; returns, assignments, incomplete nested arguments and module
+member files are outside its contract; and complete input has no incomplete site and is not
+compiled. Parsing reports to the host as it goes and respects its budget and cancellation. Only the
+recognized EOF boundary may enter compiler passes: the incomplete statement validates its intact
+children in the real method context, then fails validation before method emission, and its
+repeated EOF diagnostic stops the compiler internally without reaching the host twice. Other
+diagnostics and unexpected failures stay visible.
+
+The explicit-cursor overloads support a broader set of editing contexts, including one selected
+member file in a module snapshot. They must receive a position produced by `Source.getPosition()`
+for the exact source being analyzed; the source text is unchanged, and later declarations keep
+their positions.
 
 ### Retain a bounded incomplete site and inspect its real context
 
-The explicit-cursor path supports the following groups; the
-[API Javadoc](src/main/java/org/xvm/api/EmbeddingSupport.java) defines the detailed boundaries:
+The explicit-cursor path supports the following groups, whose boundaries the paragraphs after the
+table detail:
 
 | Editing context | Retained information |
 | --- | --- |
@@ -737,6 +748,44 @@ The explicit-cursor path supports the following groups; the
 | A single-dimensional array size slot. | Fitting against the fixed-size constructor's size parameter. A following supplier is parsed for recovery but is not proved by this prefix analysis; multidimensional construction is unsupported. |
 | Missing delimiters or a terminator around a supported site. | Bounded missing parentheses, brackets, angle/group closers and, at an EOF cursor, block braces. No invented operand, declaration name/type or literal contents. |
 | Unfinished member/return/parameter types and declaration headers. | Visible types, qualified-name components and written formals with their shadowing constraints. Unfinished methods/properties do not register completed declarations or invented parameters. A root module header registers only its written namespace/core import. |
+
+**Expression contexts.** Standalone statements, assignment and initializer values, single return
+values, and nested call arguments, including named arguments and existing closing parentheses.
+Member tokens keep their completion prefix. A cursor before a call's closing parenthesis inspects
+its receiver and written arguments even when the selected syntax is complete; the selected member
+or call itself is not validated. Bare-name prefixes and empty statement boundaries expose the
+visible scope, and a named argument awaiting its value keeps its label. Candidate signatures infer
+types from the written arguments. Compound and conditional values, and arguments after the cursor,
+keep their real contexts.
+
+**Recovery.** Missing call, group and tuple parentheses and missing index, list and map brackets are
+retained at statement or outer-delimiter boundaries. Declaration values can retain missing
+terminators, parameter defaults a missing closing parenthesis before a body, and a cursor at EOF
+missing block braces. Recovery doesn't invent operands, declaration names or types, or literal
+contents, and doesn't repair unrelated errors.
+
+**Construction.** Construction reuses the ordinary receiver and type preparation, including virtual,
+inner and annotated types, required-type and argument-derived class inference, and parenthesized
+array initializers. Anonymous construction prepares the retained declaration and fits its own or
+its superclass's constructors without emitting forwarding constructors or running capture analysis.
+Single-dimensional array brackets fit the fixed-size constructor's size parameter, including an
+empty or final-name slot and a missing closing bracket. A following supplier is parsed for
+recovery but isn't part of the prefix proof, and multidimensional construction is unsupported.
+
+**Declarations.** Member, return and method-parameter type prefixes resolve through the enclosing
+compiler scope. Flat qualified names resolve their qualifier and visible nested types, replacing
+only the final written identifier, and unqualified empty parameter slots are supported. An
+unfinished header keeps its written name and range but registers no method, property component or
+parameters. Written leaf names inside parameterized and compound types take part, including bounded
+missing angle and group closers; these are visible-type suggestions, not proof of generic
+constraints. Empty type and qualified slots, selected qualifier tokens, parameterized qualifiers,
+generic base names, and function and sequence types are supported.
+
+**Headers.** Generic-method, multiple-return and type-composition headers query their enclosing
+scope. Unregistered formals hide outer names without acquiring invented identities. A root module
+header registers only its written namespace and core import; its incomplete body and compositions
+can't emit or contribute facts. Other syntax errors prevent semantic analysis, cursors outside the
+supported boundaries yield no site, and partial facts never promise executable output.
 
 The embedding implementation requires one selected innermost incomplete site and rejects semantic
 analysis if other serious syntax errors remain outside its recognized boundary. Recognized boundary
