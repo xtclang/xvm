@@ -970,12 +970,6 @@ jobs:
                   cache-read-only: ${{ github.ref != 'refs/heads/master' }}
                   enable-debug: false
 
-            # The pass markers (the Record steps below) need a file to save; lang-plan looks them up.
-            - name: Prepare lang check markers
-              if: github.event_name == 'pull_request' && needs.changes.outputs.lang == 'true'
-              shell: bash
-              run: echo "$GITHUB_SHA" > "$RUNNER_TEMP/lang-ci-marker"
-
             - name: Compute IntelliJ plugin publish version
               if: |
                   success() &&
@@ -1011,16 +1005,15 @@ jobs:
                   # Gradle stops at the first failing task and names it in the output.
                   # - core: tree-sitter grammar compiles (tree-sitter generate), parser handles the
                   #   XDK corpus, native libraries build for all platforms (cached by content
-                  #   hash); both LSP adapters against one compiler-default artifact; the packaged
-                  #   compiler LSP over stdio, beside the adapters' tests; DSL tests, which also
-                  #   read the XDK corpus
+                  #   hash); the packaged compiler LSP over stdio; DSL tests, which also read the
+                  #   XDK corpus. Both LSP adapters' own tests run in lsp-tests.
                   # - VS Code extension: headless integration tests, then bundle and package the VSIX, and,
                   #   only when the repository variable VSCODE_MARKETPLACE_PUBLISH is true, the
                   #   Marketplace pre-release VSIX, whose patch is this workflow's run number
                   LANG_TASKS=""
                   if [ "$VALIDATE_CORE" = "true" ]; then
                       LANG_TASKS="$LANG_TASKS :lang:tree-sitter:validateTreeSitterGrammar :lang:tree-sitter:testTreeSitterParse"
-                      LANG_TASKS="$LANG_TASKS :lang:tree-sitter:buildAllNativeLibrariesOnDemand :lang:lsp-server:test :lang:dsl:test"
+                      LANG_TASKS="$LANG_TASKS :lang:tree-sitter:buildAllNativeLibrariesOnDemand :lang:dsl:test"
                       LANG_TASKS="$LANG_TASKS :lang:lsp-server:compilerStdioTest"
                   fi
                   if [ "$VALIDATE_VSCODE" = "true" ]; then
@@ -1068,15 +1061,14 @@ jobs:
                   # Keep the same packaged default for every lang test and the stdio checks. Switching
                   # defaults rewrites build-info and the JAR, invalidating every test's classpath and
                   # rerunning the entire suite. Tests select Tree-sitter explicitly where needed.
-                  # A fourth worker for the stdio tests beside the server tests' three JVMs
-                  ./gradlew $GRADLE_OPTIONS --max-workers=4 $LANG_OPTS -Plsp.adapter=compiler $LANG_TASKS
+                  # The LSP server's own tests run in lsp-tests: lang's check would run them here too.
+                  ./gradlew $GRADLE_OPTIONS $LANG_OPTS -Plsp.adapter=compiler $LANG_TASKS -x :lang:lsp-server:test
 
                   echo ""
                   if [ "$VALIDATE_CORE" = "true" ]; then
                       echo "✅ Grammar: VALID"
                       echo "✅ Corpus parsing: PASSED"
                       echo "✅ Native libraries: BUILT"
-                      echo "✅ Compiler and Tree-sitter adapter tests: PASSED"
                       echo "✅ Packaged compiler LSP over stdio: PASSED"
                       echo "✅ DSL tests: PASSED"
                   fi
@@ -1102,100 +1094,21 @@ jobs:
                   done
                   true
 
-            - name: Require compiler-consumer test results
+            - name: Require the stdio test results
               if: |
                   success() &&
                   needs.lang-plan.outputs.validate-core == 'true'
               shell: bash
-              run: |
-                  python3 - <<'PYTEST'
-                  from pathlib import Path
-                  from xml.etree import ElementTree
-                  results = Path("lang/lsp-server/build/test-results/test")
-                  suites = [
-                      "adapter.CompilerConsumerTest",
-                      "adapter.XdkAdapterTest",
-                      "adapter.XdkNavigationTest",
-                      "adapter.XdkDiagnosticTest",
-                      "adapter.XdkAdapterLifecycleTest",
-                      "adapter.SemanticModelTest",
-                      "adapter.CompilerProjectTest",
-                      "adapter.TypeInfoDiagnosticsTest",
-                      "adapter.TypeInfoFinalCompositionTest",
-                      "adapter.EmbeddingDiagnosticsTest",
-                      "adapter.XdkModuleSessionTest",
-                      "adapter.XdkRecoveryTest",
-                      "adapter.XdkPartialAnalysisTest",
-                      "adapter.CompilerCallSiteTest",
-                      "server.XdkModuleServerTest",
-                      "server.XdkLanguageServerTest",
-                      "server.AdapterBackendTest",
-                  ]
-                  import os, re
-                  # the default tier runs only a parameterized test's first case and skips the others, which
-                  # JUnit names [2] and on (the report keeps no reason); any other skip is a test that did not
-                  # run, which these suites must not have
-                  later = re.compile(r"\[(\d+)\]")
-                  tiered = os.environ.get("ORG_GRADLE_PROJECT_lspTests", "default") != "all"
-                  def counts(path):
-                      result = ElementTree.parse(path).getroot()
-                      found = {key: int(result.attrib[key]) for key in ("tests", "failures", "errors")}
-                      skipped = [case.get("name") for case in result.iter("testcase") if case.find("skipped") is not None]
-                      cases = [name for name in skipped if tiered and (m := later.match(name)) and int(m.group(1)) > 1]
-                      found["skipped"] = len(skipped) - len(cases)
-                      found["later cases"] = len(cases)
-                      return found
-                  for suite in suites:
-                      found = counts(results / f"TEST-org.xvm.lsp.{suite}.xml")
-                      assert found["tests"] > 0 and all(found[key] == 0 for key in ("failures", "errors", "skipped")), (suite, found)
-                      print(suite, found)
-                  found = counts("lang/lsp-server/build/test-results/compilerStdioTest/TEST-org.xvm.lsp.server.XdkStdioTest.xml")
-                  assert found["tests"] > 0 and all(found[key] == 0 for key in ("failures", "errors", "skipped")), ("server.XdkStdioTest", found)
-                  print("server.XdkStdioTest", found)
-                  PYTEST
+              run: python3 .github/scripts/lsp-test-results.py stdio lang/lsp-server/build/test-results/compilerStdioTest
 
-            - name: Upload LSP test results and timings
+            - name: Upload the stdio test results and timings
               if: always()
               uses: actions/upload-artifact@v7
               with:
-                  name: lsp-test-results-${{ env.ARTIFACT_SHA }}
+                  name: lsp-stdio-test-results-${{ env.ARTIFACT_SHA }}
                   path: lang/lsp-server/build/test-results/**/*.xml
                   if-no-files-found: ignore
                   retention-days: 7
-
-            # The main build ran the IntelliJ plugin checks (the lang composite attached, the Plugin
-            # Verifier) and passed; later runs of this pull request on the same inputs skip them.
-            - name: Record IntelliJ plugin checks pass
-              if: |
-                  success() &&
-                  github.event_name == 'pull_request' &&
-                  needs.lang-plan.outputs.verify-intellij == 'true'
-              uses: actions/cache/save@v6
-              with:
-                  path: ${{ runner.temp }}/lang-ci-marker
-                  key: lang-intellij-passed-${{ needs.changes.outputs.intellij-fingerprint }}
-
-            # The checks that lang validation ran passed; later runs of this pull request on the
-            # same inputs skip them.
-            - name: Record lang core checks pass
-              if: |
-                  success() &&
-                  github.event_name == 'pull_request' &&
-                  needs.lang-plan.outputs.validate-core == 'true'
-              uses: actions/cache/save@v6
-              with:
-                  path: ${{ runner.temp }}/lang-ci-marker
-                  key: lang-core-passed-${{ needs.changes.outputs.core-fingerprint }}
-
-            - name: Record VS Code extension checks pass
-              if: |
-                  success() &&
-                  github.event_name == 'pull_request' &&
-                  needs.lang-plan.outputs.validate-vscode == 'true'
-              uses: actions/cache/save@v6
-              with:
-                  path: ${{ runner.temp }}/lang-ci-marker
-                  key: lang-vscode-passed-${{ needs.changes.outputs.vscode-fingerprint }}
 
             - name: Upload VS Code extension
               if: |
@@ -1344,15 +1257,161 @@ jobs:
               if: failure()
               uses: actions/upload-artifact@v7
               with:
-                  name: ci-diagnostics-${{ env.ARTIFACT_SHA }}
+                  name: ci-diagnostics-lang-${{ env.ARTIFACT_SHA }}
                   path: ci-artifacts/diagnostics
                   if-no-files-found: ignore
                   retention-days: 7
 
 
+    # The LSP server's own tests, both adapters', in two parts side by side beside the lang job, in which they took 13.5
+    # of 22.6 minutes. A test method's part follows from a hash of its name (lsp-server's -PlspTestPart, its test
+    # sources' TestParts), so with thousands of methods the parts take about as long each, whichever tests come and go.
+    # Each part builds the XDK and the server itself.
+    lsp-tests:
+        name: LSP server tests (part ${{ matrix.part }} of 2)
+        needs: [changes, lang-plan]
+        # as the lang job ran them: for the core checks, and through lang's check for the IntelliJ plugin's
+        if: |
+            github.event.inputs.platforms != 'windows-latest' &&
+            (
+                needs.lang-plan.outputs.validate-core == 'true' ||
+                needs.lang-plan.outputs.verify-intellij == 'true' ||
+                needs.lang-plan.outputs.effective == 'true'
+            )
+        runs-on: ubuntu-latest
+        strategy:
+            fail-fast: false
+            matrix:
+                part: [1, 2]
+        steps:
+            - name: Fetch Sources
+              uses: actions/checkout@v7
+              with:
+                  fetch-depth: 0  # Full history for git version details (palantir git-version in javatools)
+                  show-progress: true
+                  persist-credentials: false
+
+            - name: Setup XVM Project
+              id: versions
+              uses: ./.github/actions/setup-xvm-project
+              with:
+                  setup-build: true
+                  # Only master writes the Gradle cache that PR runs restore from. Caches saved from
+                  # a PR ref are visible only to later runs of that same PR, and saving one cost
+                  # about 75 s of "Post Setup" per run.
+                  cache-read-only: ${{ github.ref != 'refs/heads/master' }}
+                  enable-debug: false
+
+            - name: Run part ${{ matrix.part }} of the LSP server's tests
+              shell: bash
+              env:
+                  GRADLE_OPTS: ${{ steps.versions.outputs.gradle-jvm-opts }}
+              run: |
+                  GRADLE_OPTIONS="${{ steps.versions.outputs.gradle-options }}"
+                  # the lang build, and the same packaged default as the lang job's
+                  ./gradlew $GRADLE_OPTIONS -PincludeBuildLang=true -PincludeBuildAttachLang=true -Plsp.adapter=compiler \
+                      -PlspTestPart=${{ matrix.part }}/2 :lang:lsp-server:test
+
+            - name: Summarize LSP test timings
+              if: always()
+              shell: bash
+              run: |
+                  for report in lang/lsp-server/build/reports/test-timings/*.md; do
+                      [ -f "$report" ] && cat "$report" >> "$GITHUB_STEP_SUMMARY"
+                  done
+                  true
+
+            - name: Upload LSP test results and timings
+              if: always()
+              uses: actions/upload-artifact@v7
+              with:
+                  name: lsp-test-results-part-${{ matrix.part }}-${{ env.ARTIFACT_SHA }}
+                  path: lang/lsp-server/build/test-results/test/*.xml
+                  if-no-files-found: ignore
+                  retention-days: 7
+
+            - name: Upload LSP test reports and server logs
+              if: failure()
+              uses: actions/upload-artifact@v7
+              with:
+                  name: lsp-test-reports-part-${{ matrix.part }}-${{ env.ARTIFACT_SHA }}
+                  path: lang/lsp-server/build/reports
+                  if-no-files-found: ignore
+                  retention-days: 7
+
+    # After the lang job and both parts of the LSP server's tests: the suites that drive the compiler ran, across the
+    # parts, and the checks that passed are recorded, so that later runs of a pull request on the same inputs skip them
+    # (lang-plan looks the markers up).
+    lang-complete:
+        name: Lang checks complete
+        needs: [changes, lang-plan, lang, lsp-tests]
+        if: |
+            !cancelled() &&
+            needs.lang.result == 'success' &&
+            (needs.lsp-tests.result == 'success' || needs.lsp-tests.result == 'skipped')
+        runs-on: ubuntu-latest
+        steps:
+            - name: Fetch the results script
+              uses: actions/checkout@v7
+              with:
+                  sparse-checkout: .github/scripts
+                  persist-credentials: false
+
+            - name: Download the LSP test results
+              if: needs.lsp-tests.result == 'success'
+              uses: actions/download-artifact@v8
+              with:
+                  pattern: lsp-test-results-part-*-${{ env.ARTIFACT_SHA }}
+                  path: lsp-test-results
+
+            - name: Require the compiler consumers' test results
+              if: needs.lsp-tests.result == 'success'
+              shell: bash
+              run: python3 .github/scripts/lsp-test-results.py consumers lsp-test-results/*
+
+            # The pass markers (the Record steps below) need a file to save.
+            - name: Prepare lang check markers
+              if: github.event_name == 'pull_request' && needs.changes.outputs.lang == 'true'
+              shell: bash
+              run: echo "$GITHUB_SHA" > "$RUNNER_TEMP/lang-ci-marker"
+
+            # The IntelliJ plugin checks (lang's check, with the LSP server's tests in lsp-tests, and the
+            # Plugin Verifier) passed; later runs of this pull request on the same inputs skip them.
+            - name: Record IntelliJ plugin checks pass
+              if: |
+                  success() &&
+                  github.event_name == 'pull_request' &&
+                  needs.lang-plan.outputs.verify-intellij == 'true'
+              uses: actions/cache/save@v6
+              with:
+                  path: ${{ runner.temp }}/lang-ci-marker
+                  key: lang-intellij-passed-${{ needs.changes.outputs.intellij-fingerprint }}
+
+            # The core checks (the lang job's and lsp-tests') passed; later runs of this pull request on
+            # the same inputs skip them.
+            - name: Record lang core checks pass
+              if: |
+                  success() &&
+                  github.event_name == 'pull_request' &&
+                  needs.lang-plan.outputs.validate-core == 'true'
+              uses: actions/cache/save@v6
+              with:
+                  path: ${{ runner.temp }}/lang-ci-marker
+                  key: lang-core-passed-${{ needs.changes.outputs.core-fingerprint }}
+
+            - name: Record VS Code extension checks pass
+              if: |
+                  success() &&
+                  github.event_name == 'pull_request' &&
+                  needs.lang-plan.outputs.validate-vscode == 'true'
+              uses: actions/cache/save@v6
+              with:
+                  path: ${{ runner.temp }}/lang-ci-marker
+                  key: lang-vscode-passed-${{ needs.changes.outputs.vscode-fingerprint }}
+
     build-complete:
         name: All builds complete
-        needs: [changes, lang-plan, build-and-test, lang, integration-test]
+        needs: [changes, lang-plan, build-and-test, lang, lsp-tests, lang-complete, integration-test]
         runs-on: ubuntu-latest
         if: always()
         steps:
@@ -1362,11 +1421,15 @@ jobs:
                   PLAN_RESULT="${{ needs.lang-plan.result }}"
                   BUILD_RESULT="${{ needs.build-and-test.result }}"
                   LANG_RESULT="${{ needs.lang.result }}"
+                  LSP_TESTS_RESULT="${{ needs.lsp-tests.result }}"
+                  LANG_COMPLETE_RESULT="${{ needs.lang-complete.result }}"
                   INTEGRATION_RESULT="${{ needs.integration-test.result }}"
                   echo "changes           : $CHANGES_RESULT (docs-only: ${{ needs.changes.outputs.docs-only }})"
                   echo "lang-plan         : $PLAN_RESULT"
                   echo "build-and-test    : $BUILD_RESULT"
                   echo "lang              : $LANG_RESULT"
+                  echo "lsp-tests         : $LSP_TESTS_RESULT"
+                  echo "lang-complete     : $LANG_COMPLETE_RESULT"
                   echo "integration-test  : $INTEGRATION_RESULT"
                   if [ "$CHANGES_RESULT" != "success" ]; then
                     echo "❌ classifying the changes failed or was cancelled"
@@ -1388,6 +1451,14 @@ jobs:
                   # skipped when the change needs no lang check, or a Windows-only run has none
                   if [ "$LANG_RESULT" != "success" ] && [ "$LANG_RESULT" != "skipped" ]; then
                     echo "❌ the lang checks failed or were cancelled"
+                    exit 1
+                  fi
+                  if [ "$LSP_TESTS_RESULT" != "success" ] && [ "$LSP_TESTS_RESULT" != "skipped" ]; then
+                    echo "❌ the LSP server's tests failed or were cancelled"
+                    exit 1
+                  fi
+                  if [ "$LANG_COMPLETE_RESULT" != "success" ] && [ "$LANG_COMPLETE_RESULT" != "skipped" ]; then
+                    echo "❌ checking the LSP server's test results or recording the passed lang checks failed"
                     exit 1
                   fi
                   if [ "$INTEGRATION_RESULT" = "skipped" ] && [ "${{ github.event.inputs.platforms }}" = "windows-latest" ]; then
@@ -1518,14 +1589,16 @@ jobs:
     # Dependabot merges are skipped to avoid permission issues
     trigger-publishing:
         name: Trigger snapshot publishing workflows
-        needs: [build-and-test, lang, integration-test]
+        needs: [build-and-test, lang, lsp-tests, lang-complete, integration-test]
         runs-on: ubuntu-latest
-        # the lang job is skipped when the change needs no lang check, which must not stop the snapshots
+        # the lang jobs are skipped when the change needs no lang check, which must not stop the snapshots
         if: |
             !cancelled() &&
             needs.build-and-test.result == 'success' &&
             needs.integration-test.result == 'success' &&
             (needs.lang.result == 'success' || needs.lang.result == 'skipped') &&
+            (needs.lsp-tests.result == 'success' || needs.lsp-tests.result == 'skipped') &&
+            (needs.lang-complete.result == 'success' || needs.lang-complete.result == 'skipped') &&
             github.actor != 'dependabot[bot]' &&
             (
                 (github.ref == 'refs/heads/master' && github.event_name == 'push')

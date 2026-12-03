@@ -197,7 +197,7 @@ dependencies {
     // Testing
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
-    testRuntimeOnly(libs.junit.platform.launcher)
+    testImplementation(libs.junit.platform.launcher)
     testImplementation(libs.assertj)
     testImplementation(libs.mockito)
     testImplementation(libs.awaitility)
@@ -319,6 +319,12 @@ tasks.withType<Test>().configureEach {
 
 tasks.test {
     serverTestSettings()
+    // -PlspTestPart=k/n runs the k-th of n parts of these tests, which CI runs side by side (the test sources' TestParts)
+    providers.gradleProperty("lspTestPart").orNull?.let { part ->
+        val (k, n) = part.split('/').map(String::toInt)
+        require(k in 1..n) { "-PlspTestPart=$part is not k/n with 1 <= k <= n" }
+        systemProperty("xtc.lsp.testPart", part)
+    }
 }
 reportTimings(tasks.test)
 
