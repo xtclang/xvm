@@ -59,7 +59,10 @@ module TestAstExpressions {
             } else {
                 assert False;
             }
-            if (!a.is(String) || !b.is(Int)) {
+            // the negated form, on values the first test has not narrowed
+            Object c = boxed("abc");
+            Object d = boxed(Int:7);
+            if (!c.is(String) || !d.is(Int)) {
                 assert False;
             }
 

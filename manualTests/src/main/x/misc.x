@@ -928,15 +928,15 @@ module TestMisc {
         Complete complete = new Complete();
         assert complete.f() == "Complete.f";
 
-        // it is still a usable type: the subclass is an Incomplete
+        // it is still a usable type: the subclass is an Incomplete, also at run time
         Incomplete asBase = complete;
         assert asBase.f() == "Complete.f";
-        assert asBase.is(Incomplete);
+        assert opaque(complete).is(Incomplete);
 
         // and the explicitly abstract one behaves the same way
         AlsoComplete also = new AlsoComplete();
         assert also.f() == "AlsoComplete.f";
-        assert also.is(AlsoAbstract);
+        assert opaque(also).is(AlsoAbstract);
 
         console.print("an incomplete class is abstract, and its subclass is instantiable");
     }
@@ -944,6 +944,11 @@ module TestMisc {
     interface HasF {
         String f();
     }
+
+    /**
+     * The value as an Object, so that a test of its type is decided at run time.
+     */
+    Object opaque(Object value) = value;
 
     /**
      * Implements HasF without supplying f(), so it is implicitly abstract.
