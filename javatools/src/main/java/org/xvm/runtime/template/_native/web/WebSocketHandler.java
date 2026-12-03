@@ -63,7 +63,7 @@ public class WebSocketHandler {
             ObjectHandle hReason = xString.makeHandle(sReason);
 
             CompletableFuture<?> cf = fError
-                    ? f_context.postRequest(null, f_onError, new ObjectHandle[] {hStatus}, 0)
+                    ? f_context.postRequest(null, f_onError, new ObjectHandle[] {hStatus, hReason}, 0)
                     : CompletableFuture.completedFuture(null);
             if (cf != null) {
                 cf.whenComplete((result, failure) ->

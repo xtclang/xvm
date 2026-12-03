@@ -9,22 +9,28 @@
      * Construct a WebSocket service with the subprotocol and incoming message size limit to use
      * when a connection is established. The subprotocol is negotiated during the opening handshake.
      *
-     * @param maxMessageSize  (optional) the maximum size, in bytes, of a complete incoming text or
-     *                        binary message, including all fragments
-     * @param protocol        (optional) the application subprotocol to negotiate; for a server
-     *                        endpoint, the client must offer this value in its
-     *                        `Sec-WebSocket-Protocol` header
-     * @param idleTimeout     (optional) the transport idle timeout, at least one second
+     * @param maxMessageSize   (optional) the maximum size, in bytes, of a complete incoming text or
+     *                         binary message, including all fragments
+     * @param protocol         (optional) the application subprotocol to negotiate; for a server
+     *                         endpoint, the client must offer this value in its
+     *                         `Sec-WebSocket-Protocol` header
+     * @param idleTimeout      (optional) the transport idle timeout, at least one second
+     * @param maxPendingBytes  (optional) the pending output byte threshold; zero disables the check
      *
      * @see [RFC 6455 §4.2.2](https://www.rfc-editor.org/rfc/rfc6455.html#section-4.2.2)
      * @see [RFC 6455 §10.4](https://www.rfc-editor.org/rfc/rfc6455.html#section-10.4)
      */
-    construct(Int maxMessageSize = 64ki, String? protocol = Null, Duration? idleTimeout = Null) {
-        assert:arg idleTimeout >= Second as "Idle timeout too small";
+    construct(Int maxMessageSize = 64ki, String? protocol = Null, Duration? idleTimeout = Null,
+              Int maxPendingBytes = 0) {
+        this.maxMessageSize  = maxMessageSize;
+        this.protocol        = protocol;
+        this.idleTimeout     = idleTimeout;
+        this.maxPendingBytes = maxPendingBytes;
+    }
 
-        this.maxMessageSize = maxMessageSize;
-        this.protocol       = protocol;
-        this.idleTimeout    = idleTimeout;
+    assert() {
+        assert:arg idleTimeout >= Second as "Idle timeout too small";
+        assert:arg maxPendingBytes >= 0 as "Pending send limit must not be negative";
     }
 
     // ----- customizable WebSocket actions --------------------------------------------------------
@@ -44,8 +50,11 @@
 
     /**
      * Invoked when an error condition is reported to the `WebSocket`.
+     *
+     * @param errorCode  the error status code
+     * @param reason     a description of the error
      */
-    void onError(UInt16 errorCode) {}
+    void onError(UInt16 errorCode, String reason) {}
 
     /**
      * Invoked when the `WebSocket` connects.
@@ -89,6 +98,13 @@
      * implies no timeout.
      */
     public/private Duration? idleTimeout;
+
+    /**
+     * The pending outgoing byte threshold, configured before connecting. Zero disables the check.
+     * If the pending count reported by [stats] already exceeds this threshold when a send begins,
+     * that message is discarded and [PolicyViolation] is reported to [onError].
+     */
+    public/private Int maxPendingBytes;
 
     /**
      * The maximum message size for this `WebSocket`.
@@ -138,12 +154,21 @@
      *
      * A synchronous invocation waits for the underlying transport to finish writing the message.
      *
+     * If pending output already exceeds [maxPendingBytes], the message is discarded and [onError]
+     * is invoked with [PolicyViolation] instead.
+     *
      * Successful completion does not guarantee that the peer has received or processed the message.
      * Applications requiring confirmation from the peer must implement an acknowledgement protocol.
      *
      * @param msg  the Message to send to the peer
      */
-    void send(Message msg) = underlying?.send(msg) : assert;
+    void send(Message msg) {
+        if (0 < maxPendingBytes < stats()) {
+            onError(PolicyViolation, "Pending send byte limit exceeded");
+            return;
+        }
+        underlying?.send(msg) : assert;
+    }
 
     /**
      * Obtain the connection's byte and message statistics. Statistics remain available after

@@ -765,7 +765,7 @@ public class xRTServer
         WebSocketHandler handler = new WebSocketHandler(hSocket.f_connection, hImpl.f_context,
                 bindWebSocketCallback(frame, hImpl, "onConnect", 0),
                 bindWebSocketCallback(frame, hImpl, "onMessage", 1),
-                bindWebSocketCallback(frame, hImpl, "onError", 1),
+                bindWebSocketCallback(frame, hImpl, "onError", 2),
                 bindWebSocketCallback(frame, hImpl, "onDisconnect", 2));
         hSocket.f_connection.connect(handler);
         return Op.R_NEXT;

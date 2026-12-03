@@ -78,13 +78,13 @@ service RTWebSocket<Message extends String|Byte[]>(RTServer server, Object conte
     }
 
     @Override
-    void onError(UInt16 errorCode) {
+    void onError(UInt16 errorCode, String reason) {
         if (disconnectNotified) {
             return;
         }
         closed = True;
         try {
-            endpoint.onError(errorCode);
+            endpoint.onError(errorCode, reason);
         } catch (Exception ignore) {
             // allow disconnect notification to proceed if the error callback fails
         }
@@ -118,7 +118,7 @@ service RTWebSocket<Message extends String|Byte[]>(RTServer server, Object conte
             server.closeWebSocket(context, code, reason);
         } catch (Exception ignore) {}
         try {
-            onError(code);
+            onError(code, reason);
         } catch (Exception ignore) {}
         onDisconnect(code, reason);
     }
