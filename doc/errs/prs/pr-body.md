@@ -1,4 +1,4 @@
-This pull request replaces #693. It started from the same code as #693's head, `21b94e9f2f`, and is 13 commits instead of #693's 700, each a review unit with its own review guide; the review's changes since are folded into the commits whose files they change. X2a, a fourteenth, merged on its own as #811.
+This pull request replaces #693. It started from the same code as #693's head, `21b94e9f2f`, and is 13 commits instead of #693's 700, each a review unit with its own review guide; the review's changes up to the 13 are folded into the commits whose files they change, and later ones sit in commits on top of them. X2a, a fourteenth, merged on its own as #811.
 
 Start with [javatools/lsp-compiler.md — Compiler support for the language server](https://github.com/xtclang/xvm/blob/lagergren/lsp-pr-series/javatools/lsp-compiler.md). It explains what changed in javatools, why the compiler-backed language server needs it, how the mechanisms work, and their compatibility and validation contracts.
 
