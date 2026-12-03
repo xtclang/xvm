@@ -115,8 +115,8 @@ public class SessionDebuggerTest {
     /**
      * Why text that is not an expression the debugger evaluates is not evaluated, after the text.
      */
-    private static final String NOT_EVALUATED = " is not evaluated: only variables, their fields and array elements,"
-            + " literals and operators are, such as point.x + 1 or ints[i] > 0.";
+    private static final String NOT_EVALUATED = " is not evaluated: only variables, their fields and array elements," +
+            " literals and operators are, such as point.x + 1 or ints[i] > 0.";
 
     @TempDir
     static Path outputDir;
@@ -978,8 +978,8 @@ public class SessionDebuggerTest {
                     if (!closing) {
                         closingSince.remove(thread);
                     } else if (now - closingSince.computeIfAbsent(thread, _ -> now) > STALLED_CLOSE.toNanos()) {
-                        System.err.println("A close has not returned for " + STALLED_CLOSE.toSeconds() + " s on "
-                                + thread.getName() + ":\n" + fibers());
+                        System.err.println("A close has not returned for " + STALLED_CLOSE.toSeconds() + " s on " +
+                                thread.getName() + ":\n" + fibers());
                         closingSince.put(thread, Long.MAX_VALUE);
                     }
                 });
@@ -1960,16 +1960,17 @@ public class SessionDebuggerTest {
                     frame, "rank == Rank.Queeen");
             debug.assertFails("count == Rank.Queen: Rank.Queen is compared only with a value of its enumeration, and count is Int.",
                     frame, "count == Rank.Queen");
-            debug.assertFails("There is no variable \"Rank\" in this frame, and an enum value written by its enumeration's name,"
-                    + " such as Rank.Queen, is read only where == or != compares it with a value of that enumeration.",
+            debug.assertFails("There is no variable \"Rank\" in this frame, and an enum value written by its" +
+                    " enumeration's name, such as Rank.Queen, is read only where == or != compares it with a" +
+                    " value of that enumeration.",
                     frame, "Rank.Queen");
 
             // a condition with a value the enumeration does not have stops at the next hit and says why
             debug.breakAt(new Line(2, 11, "rank == Rank.Queeen", null, null));
             session.resume();
             Stop typo = debug.next();
-            assertEquals("The condition cannot be evaluated: rank == Rank.Queeen: Rank has no value \"Queeen\"; its values"
-                    + " are Jack, Queen, King, Ace.", typo.description());
+            assertEquals("The condition cannot be evaluated: rank == Rank.Queeen: Rank has no value \"Queeen\";" +
+                    " its values are Jack, Queen, King, Ace.", typo.description());
             assertEquals("14", debug.evaluate(debug.top(typo.threadId()), "count").value());
 
             // a variable named like the enumeration is what its name reads
@@ -1992,10 +1993,10 @@ public class SessionDebuggerTest {
         var debug = debug("NotUnderstood", LOOP);
 
         assertEquals(List.of(new Breakpoint(1, 7, false, "The condition \"i >\"" + NOT_EVALUATED),
-                             new Breakpoint(2, 7, false, "The hit count \"often\" is not N, to stop at the Nth hit,"
-                                     + " or >= N, > N or % N, for a number N."),
-                             new Breakpoint(3, 7, false, "The hit count \"% 0\" is not N, to stop at the Nth hit,"
-                                     + " or >= N, > N or % N, for a number N."),
+                             new Breakpoint(2, 7, false, "The hit count \"often\" is not N, to stop at the Nth hit," +
+                                     " or >= N, > N or % N, for a number N."),
+                             new Breakpoint(3, 7, false, "The hit count \"% 0\" is not N, to stop at the Nth hit," +
+                                     " or >= N, > N or % N, for a number N."),
                              new Breakpoint(4, 7, false, "In the log message, \"i +\"" + NOT_EVALUATED),
                              new Breakpoint(5, 7, true, null)),
                 debug.breakAt(new Line(1, 7, "i >", null, null),
@@ -2902,8 +2903,8 @@ public class SessionDebuggerTest {
 
         // the spinner's fiber waits at a line in its service, which therefore cannot answer
         int frame = debug.top(stop.threadId());
-        assertFails("spinner.spins did not finish within 300 ms, so it was ended. It waits, perhaps for a service"
-                + " whose fiber is stopped, which does not run until the program resumes.",
+        assertFails("spinner.spins did not finish within 300 ms, so it was ended. It waits, perhaps for a service" +
+                " whose fiber is stopped, which does not run until the program resumes.",
                 session.run(frame, "spinner.spins", Duration.ofMillis(300)));
 
         // once the program resumes, the call is answered and the run's code unwinds; the spinner

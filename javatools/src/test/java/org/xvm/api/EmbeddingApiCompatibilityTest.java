@@ -4,6 +4,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import java.util.stream.Stream;
+
 import org.junit.jupiter.api.Test;
 
 import org.xvm.asm.ErrorListener;
@@ -76,9 +78,9 @@ public class EmbeddingApiCompatibilityTest {
         assertEquals(0, switch (original) {
             case CursorBinding(var variables, var thisType, var instance, var types,
                     var methods, var inspected, var callable, var argValues, var properties, var formals,
-                    var literals, var expressions, var enclosing, var templates) -> variables.size() + types.size()
-                            + methods.size() + callable.size() + argValues.size() + properties.size() + formals.size()
-                            + literals.size() + expressions.size() + enclosing.size() + templates.size();
+                    var literals, var expressions, var enclosing, var templates) -> Stream.of(variables, types,
+                            methods, callable, argValues, properties, formals, literals, expressions, enclosing,
+                            templates).mapToInt(List::size).sum();
         });
     }
 

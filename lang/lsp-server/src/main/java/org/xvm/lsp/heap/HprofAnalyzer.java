@@ -442,8 +442,8 @@ public final class HprofAnalyzer {
             }
             int    top   = heap.topDominator(i);
             String label = heap.gcRootLabel(top);
-            add(byRoot, (label == null ? "reachable from several GC roots" : label) + ": "
-                    + HprofHeap.shortName(heap.className(top)), heap.size(i));
+            add(byRoot, (label == null ? "reachable from several GC roots" : label) + ": " +
+                    HprofHeap.shortName(heap.className(top)), heap.size(i));
             add(byClass, heap.className(i), heap.size(i));
         }
         long objects = byClass.values().stream().mapToLong(Tally::count).sum();

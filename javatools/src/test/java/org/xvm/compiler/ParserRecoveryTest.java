@@ -53,8 +53,8 @@ public class ParserRecoveryTest {
     @ValueSource(strings = {" + 1", " < 1", " == 1", " ? 1 : 0", " ?: 1", " * 2"})
     public void selectedMembersBeforeOperatorsRetainBothOperandsAndFollowingStatements(String suffix) {
         var errors = new ErrorList();
-        var parsed = PartialParse.of("module Recovery { void run(String text) { val value = text.si§ze"
-                + suffix + "; Int after = 1; } }", errors);
+        var parsed = PartialParse.of("module Recovery { void run(String text) { val value = text.si§ze" +
+                suffix + "; Int after = 1; } }", errors);
         var sites  = nodes(parsed.tree(), IncompleteStatement.class).toList();
         assertEquals(1, sites.size());
         assertEquals("size", sites.getFirst().getMemberName().orElseThrow().getValueText());
@@ -73,8 +73,8 @@ public class ParserRecoveryTest {
     public void memberCursorsBeforeWrittenCallsRetainTheirArgumentsAndFollowingStatements(String expression,
                                                                                            int arguments) {
         var errors = new ErrorList();
-        var parsed = PartialParse.of("module Recovery { void run(String text) { String value = "
-                + expression + "; Int after = 1; } }", errors);
+        var parsed = PartialParse.of("module Recovery { void run(String text) { String value = " +
+                expression + "; Int after = 1; } }", errors);
         assertNotNull(parsed.tree());
         assertTrue(parsed.tree().toDumpString().contains("after"));
         var call = nodes(parsed.tree(), IncompleteStatement.class).filter(IncompleteStatement::isCall)
@@ -434,8 +434,8 @@ public class ParserRecoveryTest {
     @ValueSource(strings = {"]", "", "](\"x\")"})
     public void dimensionCursorRetainsItsOwnerWithoutDuplicatingLookaheadDiagnostics(String suffix) {
         var reported = new ArrayList<String>();
-        var parsed = PartialParse.of("module Recovery { void run(Int number) { new String[nu§" + suffix
-                + "; } Int later = 1; }", ErrorListener.collecting(error -> reported.add(error.getCode())));
+        var parsed = PartialParse.of("module Recovery { void run(Int number) { new String[nu§" + suffix +
+                "; } Int later = 1; }", ErrorListener.collecting(error -> reported.add(error.getCode())));
         var sites = nodes(parsed.tree(), IncompleteStatement.class).toList();
         assertEquals(List.of(Parser.INCOMPLETE_EXPRESSION), reported);
         assertEquals(1, sites.size());
