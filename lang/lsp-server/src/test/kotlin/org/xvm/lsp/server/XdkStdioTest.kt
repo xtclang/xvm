@@ -90,6 +90,8 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import org.xvm.testing.awaited
 import org.xvm.testing.what
+import java.nio.file.FileSystem
+import java.nio.file.FileSystems
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.Properties
@@ -100,9 +102,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit.SECONDS
-import java.util.jar.JarEntry
 import java.util.jar.JarFile
-import java.util.jar.JarOutputStream
 
 /**
  * Process tests consume the actual fat JAR, including its manifest, resources and logging setup.
@@ -1611,26 +1611,13 @@ class XdkStdioTest {
 
     @Test
     fun `an invalid packaged backend setting fails startup explicitly`() {
-        val invalid = directory.resolve("invalid-setting.jar")
-        JarFile(packagedJar().toFile()).use { original ->
-            JarOutputStream(Files.newOutputStream(invalid)).use { output ->
-                for (entry in original.entries()) {
-                    output.putNextEntry(JarEntry(entry.name))
-                    original.getInputStream(entry).use { input ->
-                        if (entry.name == "lsp-version.properties") {
-                            Properties().apply {
-                                load(input)
-                                setProperty("lsp.adapter", "compielr")
-                                store(output, null)
-                            }
-                        } else {
-                            input.copyTo(output)
-                        }
-                    }
-                    output.closeEntry()
-                }
+        val invalid =
+            packagedJarCopy(directory.resolve("invalid-setting.jar")) { jar ->
+                val file = jar.getPath("lsp-version.properties")
+                val properties = Properties().apply { Files.newInputStream(file).use(::load) }
+                properties.setProperty("lsp.adapter", "compielr")
+                Files.newOutputStream(file).use { properties.store(it, null) }
             }
-        }
         Session(invalid, directory).use { it.expectExit(1) }
         assertThat(Files.readString(directory.resolve("stderr.log")))
             .contains("Unknown lsp.adapter 'compielr'; expected treesitter, compiler or mock")
@@ -1638,18 +1625,12 @@ class XdkStdioTest {
 
     @Test
     fun `a missing bundled bootstrap reports an analysis failure`() {
-        val damaged = directory.resolve("damaged.jar")
-        JarFile(packagedJar().toFile()).use { original ->
-            assertThat(original.getJarEntry(BOOTSTRAP)).isNotNull()
-            JarOutputStream(Files.newOutputStream(damaged)).use { output ->
-                for (entry in original.entries()) {
-                    if (entry.name == BOOTSTRAP) continue
-                    output.putNextEntry(JarEntry(entry.name))
-                    original.getInputStream(entry).use { it.copyTo(output) }
-                    output.closeEntry()
-                }
+        val damaged =
+            packagedJarCopy(directory.resolve("damaged.jar")) { jar ->
+                val bootstrap = jar.getPath(BOOTSTRAP)
+                assertThat(bootstrap).exists()
+                Files.delete(bootstrap)
             }
-        }
         Session(damaged, directory).use { session ->
             session.initialize()
             session.open(VALID)
@@ -1668,6 +1649,20 @@ class XdkStdioTest {
             session.server.exit()
             session.expectExit(1)
         }
+    }
+
+    /**
+     * A copy of the packaged jar at [target], changed by [change] through a ZIP file system: copying the jar's bytes and
+     * rewriting it there keeps every other entry's compressed bytes, where rewriting each entry recompresses the jar's
+     * 17,000 entries, which took the longest of these tests.
+     */
+    private fun packagedJarCopy(
+        target: Path,
+        change: (FileSystem) -> Unit,
+    ): Path {
+        Files.copy(packagedJar(), target)
+        FileSystems.newFileSystem(target).use(change)
+        return target
     }
 
     private fun packagedJar(): Path {
