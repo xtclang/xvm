@@ -174,9 +174,9 @@
      * Obtain the connection's byte and message statistics. Statistics remain available after
      * disconnecting; before connecting, all values are zero.
      *
-     * Text payloads are measured in UTF-8 bytes. WebSocket framing and transport overhead are
-     * excluded. Pending sends have been submitted to the transport and have neither completed nor
-     * failed; service requests awaiting execution are excluded.
+     * Byte counts are approximate for text and exact for binary. WebSocket framing and transport
+     * overhead are excluded. Pending sends have been submitted to the transport and have neither
+     * completed nor failed; service requests awaiting execution are excluded.
      *
      * @return bytesSendPending     the payload bytes in pending sends
      * @return messagesSendPending  the number of pending sends
