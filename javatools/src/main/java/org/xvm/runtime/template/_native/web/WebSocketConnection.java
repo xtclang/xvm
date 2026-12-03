@@ -9,6 +9,7 @@ import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
 
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 
 import org.eclipse.jetty.websocket.api.Callback;
 import org.eclipse.jetty.websocket.api.Session;
@@ -61,6 +62,8 @@ public class WebSocketConnection
 
     @Override
     public void onWebSocketText(String sMessage) {
+        f_cBytesReceived.addAndGet(sMessage.length());
+        f_cMessagesReceived.incrementAndGet();
         m_handler.onMessage(sMessage);
     }
 
@@ -68,6 +71,8 @@ public class WebSocketConnection
     public void onWebSocketBinary(ByteBuffer buffer, Callback callback) {
         byte[] ab = new byte[buffer.remaining()];
         buffer.get(ab);
+        f_cBytesReceived.addAndGet(ab.length);
+        f_cMessagesReceived.incrementAndGet();
         m_handler.onMessage(ab);
         callback.succeed();
     }
@@ -99,6 +104,30 @@ public class WebSocketConnection
         return session != null && session.isOpen() && !f_fClosed.get();
     }
 
+    public long getBytesSent() {
+        return f_cBytesSent.get();
+    }
+
+    public long getBytesReceived() {
+        return f_cBytesReceived.get();
+    }
+
+    public long getMessagesSent() {
+        return f_cMessagesSent.get();
+    }
+
+    public long getMessagesReceived() {
+        return f_cMessagesReceived.get();
+    }
+
+    public long getBytesSendPending() {
+        return f_cBytesSendPending.get();
+    }
+
+    public long getMessagesSendPending() {
+        return f_cMessagesSendPending.get();
+    }
+
     public void demand() {
         if (isOpen()) {
             m_session.demand();
@@ -123,17 +152,35 @@ public class WebSocketConnection
             throw new IOException("WebSocket is closed");
         }
 
-        return Callback.Completable.with(callback -> {
+        long cbMessage = message instanceof String s ? s.length() : ((byte[]) message).length;
+        f_cBytesSendPending.addAndGet(cbMessage);
+        f_cMessagesSendPending.incrementAndGet();
+
+        Callback.Completable    callback = new Callback.Completable();
+        CompletableFuture<Void> cf       = callback.whenComplete((result, error) -> {
+            if (error == null) {
+                f_cBytesSent.addAndGet(cbMessage);
+                f_cMessagesSent.incrementAndGet();
+            }
+            f_cBytesSendPending.addAndGet(-cbMessage);
+            f_cMessagesSendPending.decrementAndGet();
+        });
+
+        try {
             if (message instanceof String sText) {
                 m_session.sendText(sText, callback);
             } else {
                 m_session.sendBinary(ByteBuffer.wrap((byte[]) message), callback);
             }
-        });
+        } catch (RuntimeException | Error e) {
+            callback.fail(e);
+            throw e;
+        }
+        return cf;
     }
 
     public CompletableFuture<Void> close(int nCode, String sReason) {
-        // WebSocket.disconnect() supplies the application's callback and clears its delegate
+        // WebSocket.disconnect() supplies the application's callback
         f_fNotified.set(true);
 
         if (f_fClosed.compareAndSet(false, true)) {
@@ -173,4 +220,12 @@ public class WebSocketConnection
 
     private volatile boolean m_fReady;
     private volatile boolean m_fError;
+
+    // statistics
+    private final AtomicLong f_cBytesSent           = new AtomicLong();
+    private final AtomicLong f_cBytesReceived       = new AtomicLong();
+    private final AtomicLong f_cBytesSendPending    = new AtomicLong();
+    private final AtomicLong f_cMessagesSent        = new AtomicLong();
+    private final AtomicLong f_cMessagesReceived    = new AtomicLong();
+    private final AtomicLong f_cMessagesSendPending = new AtomicLong();
 }

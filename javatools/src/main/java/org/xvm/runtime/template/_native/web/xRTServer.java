@@ -92,6 +92,7 @@ import org.xvm.runtime.template.collections.xArray.Mutability;
 import org.xvm.runtime.template.collections.xByteArray;
 import org.xvm.runtime.template.collections.xTuple;
 
+import org.xvm.runtime.template.numbers.xInt64;
 import org.xvm.runtime.template.numbers.xUInt16;
 
 import org.xvm.runtime.template.text.xString;
@@ -138,6 +139,7 @@ public class xRTServer
         markNativeMethod("sendWebSocket",           null, VOID);
         markNativeMethod("isWebSocketOpen",         null, BOOLEAN);
         markNativeMethod("closeWebSocket",          null, VOID);
+        markNativeMethod("getWebSocketStats",       null, null);
 
         markNativeMethod("getReceivedAtAddress",   null, null);
         markNativeMethod("getReceivedFromAddress", null, null);
@@ -264,6 +266,16 @@ public class xRTServer
     public int invokeNativeNN(Frame frame, MethodStructure method, ObjectHandle hTarget,
                               ObjectHandle[] ahArg, int[] aiReturn) {
         switch (method.getName()) {
+        case "getWebSocketStats":
+            WebSocketConnection connection = ((WebSocketHandle) ahArg[0]).f_connection;
+            return frame.assignValues(aiReturn,
+                    xInt64.makeHandle(connection.getBytesSendPending()),
+                    xInt64.makeHandle(connection.getMessagesSendPending()),
+                    xInt64.makeHandle(connection.getBytesSent()),
+                    xInt64.makeHandle(connection.getMessagesSent()),
+                    xInt64.makeHandle(connection.getBytesReceived()),
+                    xInt64.makeHandle(connection.getMessagesReceived()));
+
         case "getReceivedAtAddress":
             return invokeGetReceivedAtAddress(frame, (HttpContextHandle) ahArg[0], aiReturn);
 
@@ -305,6 +317,9 @@ public class xRTServer
 
         Server  server  = new Server(pool);
         Binding binding = new Binding(server, router, null);
+
+        server.setStopTimeout(STOP_TIMEOUT_MS);
+        server.setStopAtShutdown(true); // send WebSocket close frames when the server or JVM stops
         server.setHandler(router);
         ServerWebSocketContainer.ensure(server);
         hServer.setBinding(binding);
@@ -753,7 +768,7 @@ public class xRTServer
         WebSocketHandler handler = new WebSocketHandler(hSocket.f_connection, hImpl.f_context,
                 bindWebSocketCallback(frame, hImpl, "onConnect", 0),
                 bindWebSocketCallback(frame, hImpl, "onMessage", 1),
-                bindWebSocketCallback(frame, hImpl, "onError", 1),
+                bindWebSocketCallback(frame, hImpl, "onError", 2),
                 bindWebSocketCallback(frame, hImpl, "onDisconnect", 2));
         hSocket.f_connection.connect(handler);
         return Op.R_NEXT;
@@ -1317,6 +1332,12 @@ public class xRTServer
     private enum Stage {OPEN, HEADERS_SET, FINAL_WRITE_PENDING, COMPLETED}
 
     // ----- data fields and constants -------------------------------------------------------------
+
+    /**
+     * Maximum time, in milliseconds, for Jetty's graceful shutdown phase. Shutdown should finish
+     * sooner; stopping the remaining components can take additional time.
+     */
+    private static final int STOP_TIMEOUT_MS = 5_000;
 
     /**
      * Cached canonical type.
