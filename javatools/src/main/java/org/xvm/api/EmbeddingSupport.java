@@ -296,7 +296,7 @@ public class EmbeddingSupport {
      *
      * @return the number of threads in the runtime's pool
      */
-    public int poolThreads() {
+    public int runtimeThreads() {
         return ensureConnector() instanceof InterpreterConnector interpreter
                 ? interpreter.getNativeContainer().f_runtime.f_executorXVM.getPoolSize()
                 : 0;

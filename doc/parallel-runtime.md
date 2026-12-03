@@ -954,7 +954,7 @@ None of these tests may depend on the collector or on machine speed: no `System.
   - their 1 ms alarms fire, so their clocks are not frozen;
   - every stop the debugger reports belongs to the debugged run's container.
 - **After all runs close.** Assert `registeredConsoles() == 0` (`api/EmbeddingSupport.java:279-283`),
-  an unchanged `poolThreads()` (`api/EmbeddingSupport.java:293-297`), and an empty registry of run
+  an unchanged `runtimeThreads()` (`api/EmbeddingSupport.java:293-297`), and an empty registry of run
   containers. The registry is weak today (`runtime/Runtime.java:217`), so stage 6 must make it
   explicit for this check to be possible without the collector.
 - **Consecutive runs.** Run the same programs one after another, 200 times, on the one runtime,
@@ -1265,13 +1265,13 @@ connector for the xunit module (`tool/TestRunner.java:89-111`).
   and `registeredConsoles()` stays 0 by construction. Custom injectors stay refused until child
   containers exist.
 
-**`footprint()`, `poolThreads()` and shutdown.**
+**`footprint()`, `runtimeThreads()` and shutdown.**
 
 - `footprint()` reads the configured repository, a compilation's pool and the heap, and touches no
   runtime (`api/EmbeddingSupport.java:190-206`). It needs no change. It says nothing about the JIT,
   whose memory is mostly generated classes in metaspace, which `totalMemory() - freeMemory()` does not
   count (`:203-205`). *To build:* a separate JIT diagnostic, task 10.
-- `poolThreads()` reports the interpreter's fixed pool and 0 otherwise (`:293-297`). The JIT has no
+- `runtimeThreads()` reports the interpreter's fixed pool and 0 otherwise (`:293-297`). The JIT has no
   pool, and with task 6 it has one thread per active run, not a pool. It stays 0; the diagnostic
   reports live runs.
 - *Shutdown, interpreter.* `EmbeddingSupport.shutdown()` calls `connector.shutdown()` under the static lock
@@ -1555,7 +1555,7 @@ the change, what makes the risk, and the test that accepts it.
   from a constant. `runMethod` passes the entry point and console input to `JitControl`. The debugger
   refusal stays. A non-null `rootDir` is reported as unsupported, since the JIT injects no file
   system (A.6). `EmbeddingSupport.shutdown()` becomes the `close()` of 4.6 and calls `connector.shutdown()`
-  for either backend. `registeredConsoles()` and `poolThreads()` stay 0 for the JIT, as A.2 explains. A
+  for either backend. `registeredConsoles()` and `runtimeThreads()` stay 0 for the JIT, as A.2 explains. A
   new `jitDiagnostics()` returns live runs, containers, type systems and module loaders, read from
   the `Xvm`'s registries. `footprint()` does not change.
 - *Risk.* Low. Several instances at once need 4.6's per-instance lock (`api/EmbeddingSupport.java:124`);

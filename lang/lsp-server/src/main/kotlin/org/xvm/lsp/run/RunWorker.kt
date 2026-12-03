@@ -284,7 +284,7 @@ object RunWorker {
          * Threads of the runtime's own worker pool, which is fixed in size. Not those in its thread group: a thread that a
          * pool thread starts joins it, such as the JDK's for the debugger's time limits, which it starts when needed.
          */
-        private fun poolThreads(): Int = EmbeddingSupport.instance().poolThreads()
+        private fun poolThreads(): Int = EmbeddingSupport.instance().runtimeThreads()
 
         /** Ends each run's input and closes the runs, waiting at most [limit] for them to end. */
         fun stopAll(limit: Duration) {

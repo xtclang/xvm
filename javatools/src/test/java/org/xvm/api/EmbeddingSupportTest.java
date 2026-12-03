@@ -591,12 +591,12 @@ public class EmbeddingSupportTest {
     }
 
     @Test
-    public void poolThreadsAreThoseOfTheRuntimesPoolAndNotAThreadOneOfThemStarts() throws Exception {
+    public void runtimeThreadsAreThoseOfTheRuntimesPoolAndNotAThreadOneOfThemStarts() throws Exception {
         ThreadPoolExecutor pool = assertInstanceOf(InterpreterConnector.class, support.ensureConnector())
                 .getNativeContainer().f_runtime.f_executorXVM;
         // with each of the pool's threads started, a task does not start another
         pool.prestartAllCoreThreads();
-        assertEquals(pool.getCorePoolSize(), support.poolThreads());
+        assertEquals(pool.getCorePoolSize(), support.runtimeThreads());
 
         // a thread that a pool thread starts joins the pool's thread group, as the JDK's for a
         // CompletableFuture's timeout does when the debugger sets a time limit on a stopped fiber
@@ -605,7 +605,7 @@ public class EmbeddingSupportTest {
                 "the start of a thread by a pool thread");
         try {
             assertEquals("XVM", started.getThreadGroup().getName());
-            assertEquals(pool.getCorePoolSize(), support.poolThreads());
+            assertEquals(pool.getCorePoolSize(), support.runtimeThreads());
         } finally {
             release.complete(null);
             Await.join(started, "the thread that the pool thread started");
