@@ -1064,6 +1064,24 @@ jobs:
                   # Keep the same packaged default for every lang test and the stdio checks. Switching
                   # defaults rewrites build-info and the JAR, invalidating every test's classpath and
                   # rerunning the entire suite. Tests select Tree-sitter explicitly where needed.
+                  # Every 30 s while Gradle runs, the runner's memory, swap and free disk and its largest processes: the
+                  # runner was shut down mid-build twice ("received a shutdown signal") with nothing in the log to say
+                  # what ran out.
+                  resources() {
+                      while sleep "${1:-30}"; do
+                          memory=$(free -m | awk '/^Mem/ {printf "memory %d MB used, %d MB available", $3, $7} /^Swap/ {printf ", swap %d MB used", $3}')
+                          disk=$(df -m --output=avail / | tail -1 | tr -d ' ')
+                          largest=$(ps -eo rss=,args= --sort=-rss | head -4 | awk '{
+                              name = $2; sub(/.*\//, "", name)
+                              if (match($0, /(GradleDaemon|GradleWorkerMain|KotlinCompileDaemon|PluginVerifierMain|lsp-server[^ ]*\.jar|Gradle Test Executor [0-9]+)/)) name = substr($0, RSTART, RLENGTH)
+                              printf "%s%s %d MB", (NR > 1 ? ", " : ""), name, $1 / 1024
+                          }')
+                          echo "[resources] $memory; disk $disk MB free; largest: $largest"
+                      done
+                  }
+                  resources &
+                  RESOURCES=$!
+                  trap 'kill "$RESOURCES" 2>/dev/null' EXIT
                   # The LSP server's own tests run in lsp-tests: lang's check would run them here too.
                   ./gradlew $GRADLE_OPTIONS $LANG_OPTS -Plsp.adapter=compiler $LANG_TASKS -x :lang:lsp-server:test
 

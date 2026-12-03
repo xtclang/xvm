@@ -668,6 +668,9 @@ val verifyPlugin =
             .ignoreEmptyDirectories()
         val home = pluginVerifierHome
         jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-Dplugin.verifier.home.dir=${home.get().asFile.absolutePath}") })
+        // it holds two IDEs at once: not beside the stdio and VS Code tests, which start servers and Electron, the other
+        // heaviest tasks of CI's lang job, whose runner was shut down mid-build twice with all three side by side
+        mustRunAfter(":lsp-server:compilerStdioTest", ":vscode-extension:testVscodeExtension")
     }
 val verifyPluginInternalApis =
     tasks.register<VerifyPluginInternalApis>("verifyPluginInternalApis") {
