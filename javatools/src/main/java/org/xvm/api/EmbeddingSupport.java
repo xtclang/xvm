@@ -1126,8 +1126,7 @@ public class EmbeddingSupport {
      *                    task-specific directory under "./.runner" that is deleted when the
      *                    returned Control is closed
      * @param injections  (optional) additional "String" and "String[]" injections
-     * @param errs        a means for the container to report uncaught exceptions and
-     *                    other errors
+     * @param errs        a means for the container to report uncaught exceptions and other errors
      *
      * @return a Control object for the running module
      */
@@ -1162,8 +1161,8 @@ public class EmbeddingSupport {
      * @param customInjector  (optional) "module:class" name of a custom injector implementation to
      *                        use to provide injectable resources; when used, the "rootDir" value is
      *                        ignored
-     * @param errs            a means for the container to report uncaught exceptions and
-     *                        other errors
+     * @param errs            a means for the container to report uncaught exceptions
+     *                        and other errors
      *
      * @return a Control object for the running module, or null if it could not be started, in
      *         which case the reason is reported to "errs"
@@ -1251,8 +1250,8 @@ public class EmbeddingSupport {
         }
         requireNonNull(entry, "entry");
         requireNonNull(consoleIn, "consoleIn");
-        verifyConfigured();
         requireNonNull(errs, "errs");
+        verifyConfigured();
 
         ModuleRepository repository = new LinkedRepository(input, cfgRepo);
         ModuleStructure module = version == null
