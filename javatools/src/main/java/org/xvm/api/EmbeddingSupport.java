@@ -885,14 +885,6 @@ public class EmbeddingSupport {
                     facts.constructors(), facts.initializers());
         }
 
-        /**
-         * @return the file structure this compilation built, which exists whether or not the
-         *         compilation went on to succeed
-         */
-        FileStructure getFileStructure() {
-            return file;
-        }
-
         @Override
         public boolean isAbortDesired() {
             // Cancellation must also stop between phases; stopping only an individual compiler
