@@ -6,7 +6,6 @@ import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
-import org.xvm.asm.ConstantPool;
 import org.xvm.asm.ErrorListener;
 import org.xvm.asm.FileStructure;
 
@@ -128,18 +127,5 @@ public class EmbeddingApiCompatibilityTest {
             case InvocationBinding.Argument(var start, var end, var index, var isNamed,
                     var writtenLabel) -> writtenLabel.name();
         });
-    }
-
-    @Test
-    @SuppressWarnings("deprecation")
-    public void oldPoolNameDelegatesToExplicitRuntimeInitialization() {
-        var pool = new FileStructure("Compatibility").getConstantPool();
-        var support = new EmbeddingSupport() {
-            @Override
-            public ConstantPool ensureRuntimePool() {
-                return pool;
-            }
-        };
-        assertSame(pool, support.getConstantPool());
     }
 }

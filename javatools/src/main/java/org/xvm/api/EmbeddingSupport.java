@@ -360,34 +360,6 @@ public class EmbeddingSupport {
         return configured ? cfgInjector : null;
     }
 
-    /**
-     * Obtain the constant pool of the runtime, starting one if it is not running yet.
-     *
-     * <p>This is not the pool a compilation used - that belongs to the {@link Compilation} it
-     * produced. Asking for this one boots an interpreter: a connector builds a NativeContainer,
-     * which loads a native template for every core module, so it needs the whole library and not
-     * just the part the compiler bootstraps against. The old name said "get" and read like an
-     * accessor.
-     *
-     * @return the runtime's constant pool
-     */
-    public ConstantPool ensureRuntimePool() {
-        verifyConfigured();
-        return ensureConnector().getConstantPool();
-    }
-
-    /**
-     * Obtain the runtime's constant pool, starting the runtime if necessary.
-     *
-     * @return the runtime's constant pool
-     * @deprecated use {@link #ensureRuntimePool()} to make runtime initialization explicit;
-     *             use {@link Compilation#pool()} for a compilation's pool
-     */
-    @Deprecated
-    public ConstantPool getConstantPool() {
-        return ensureRuntimePool();
-    }
-
     // ----- compiler support ----------------------------------------------------------------------
 
     /**

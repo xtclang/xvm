@@ -193,8 +193,8 @@ The runtime copies too:
 
 - `NativeContainer` loads ecstasy, the turtle and the native module from its repository, then
   copies and merges them into one `FileStructure` (`runtime/NativeContainer.java:110-139`).
-- `ensureRuntimePool()` returns that copy's pool (`EmbeddingSupport.java:368-371`,
-  `runtime/NativeContainer.java:705-707`). It is neither a compile pool nor a source pool.
+- The connector's `getConstantPool()` returns that copy's pool
+  (`runtime/NativeContainer.java:705-707`). It is neither a compile pool nor a source pool.
 - Each run serializes the module it is given, reads it back, and merges it with the runtime's
   system copies and fresh copies of crypto, net and web (`javatools/src/main/java/org/xvm/api/InterpreterControl.java:157-175`,
   `runtime/NativeContainer.java:760-773`).
@@ -375,11 +375,11 @@ queries go through the same single worker ("Library queries share compiler seria
 **In the language server: it does not happen.** "Programs never execute in the language server
 process" (`lang/lsp-server/src/main/kotlin/org/xvm/lsp/run/RunWorkerProcess.kt:31-32`). Runs and
 debug sessions go to worker JVMs (`lang/lsp-server/src/main/kotlin/org/xvm/lsp/run/RunWorker.kt:44`,
-`:143`). The server process never calls `runMethod`, `ensureConnector` or `ensureRuntimePool`; the
+`:143`). The server process never calls `runMethod` or `ensureConnector`; the
 only calls are in `RunWorker.kt`:
 
 ```bash
-grep -rn "runMethod\|ensureConnector\|ensureRuntimePool" lang/lsp-server/src/main/kotlin
+grep -rn "runMethod\|ensureConnector" lang/lsp-server/src/main/kotlin
 ```
 
 So the compile worker being busy while a session runs involves two JVMs.

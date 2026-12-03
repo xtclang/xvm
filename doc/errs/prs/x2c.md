@@ -11,6 +11,9 @@ arrives.
 
 Start reading at "One editor request through the compiler".
 
+Changed in review: the pools section says that a host reads a compilation's pool through
+Compilation.pool(), since the embedding API no longer offers the runtime's (X2b).
+
 Prerequisites: X1b, whose README section it moves; it describes X1a and X2b.
 
 From #693's commits 5, 10, 12 and 15 (their text in javatools' README and LSP-COMPILER.md).

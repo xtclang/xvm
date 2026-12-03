@@ -860,10 +860,11 @@ knows what was *written*, not what it *resolved to*, so names are as they appear
 qualified. That is enough for `documentSymbol` and for finding what the cursor is inside. It is
 not enough for completion or go-to-definition, which need to know what a name refers to.
 
-`ensureRuntimePool()` is not that pool. It boots an interpreter - a connector builds a
-NativeContainer, which loads a native template for every core module - so it needs the whole
-library, not just the part the compiler bootstraps against. It was called `getConstantPool()`,
-which read like an accessor.
+The runtime's pool is not that pool, and the embedding API no longer offers it. Master's
+`getConstantPool()` read like an accessor but booted an interpreter - a connector builds a
+NativeContainer, which loads a native template for every core module - so it needed the whole
+library, not just the part the compiler bootstraps against. Nothing used it or its renamed
+`ensureRuntimePool()`, and #838's review removed both.
 
 ### Embedding API changes for editor hosts
 
@@ -874,7 +875,7 @@ which read like an accessor.
 | Explicit, non-null listeners | Reporting reaches the supplied host listener through parsing, resolution, validation, TypeInfo construction and repository failures. Diagnostic sites, collectors, branch/merge, budgets and cancellation have explicit contracts. |
 | Diagnostic identity and TypeInfo replay | Distinct source/position/message combinations survive deduplication; a later reporting consumer can receive diagnostics from cached TypeInfo. |
 | Failure and cancellation handling | Already-canceled work does not parse. Expected aborts do not invent internal errors; an unexpected failure remains reportable after a source error. |
-| Pool and bootstrap ownership | `Compilation.pool()` is the compilation pool. `ensureRuntimePool()` explicitly initializes a runtime; deprecated `getConstantPool()` delegates to it. XDK auto-configuration includes `lib` and `javatools`. |
+| Pool and bootstrap ownership | `Compilation.pool()` is the compilation pool; the runtime's pool is not part of the API (`getConstantPool()` removed in #838's review). XDK auto-configuration includes `lib` and `javatools`. |
 | `footprint()` / `footprint(compilation)` | Observe repository, heap and compilation-pool counts without starting an interpreter. Hosts must serialize compilations sharing the configured repository. |
 | Passive AST source bindings | Resolved names, selected methods, declaration tokens, formals and capture origins connect compiler identities to source. The [AST inventory](#ast-changes-for-embedding-and-lsp-ownership-and-placement) records their ownership and placement. |
 | `Compilation.sourceTrees()` / `ModuleInfo.getParsedSources()` | Preserve per-file syntax after a loading/parsing error without presenting it as an assembled or semantically valid module. Structural queries can retain current outlines and ranges. |

@@ -202,8 +202,8 @@ This is the compiler document's subject. The points that involve the runtime are
 
 - Booting a runtime clobbers the calling thread's working pool. `loadNativeTemplates` calls
   `setCurrentPool(pool)` and later `setCurrentPool(null)` instead of opening a `withPool` scope
-  (`runtime/NativeContainer.java:150`, `:221`; `asm/ConstantPool.java:3462-3484`). A host that calls
-  `ensureRuntimePool()` inside a compile's pool scope then has no working pool until that scope
+  (`runtime/NativeContainer.java:150`, `:221`; `asm/ConstantPool.java:3462-3484`). A host that boots the
+  runtime (`ensureConnector()`) inside a compile's pool scope then has no working pool until that scope
   closes.
 - The runtime does not share the compiler's structures. Merging a module clones it
   (`asm/FileStructure.java:229`), a run copies the application module through its bytes

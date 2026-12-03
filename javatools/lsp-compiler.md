@@ -835,10 +835,9 @@ attempt's listener, while ordinary snapshot extraction avoids resuming validatio
 operations have different cost and reporting contracts.
 
 `EmbeddingSupport.footprint(compilation)` inspects the supplied attempt's pool without starting an
-interpreter. `ensureRuntimePool()` explicitly initializes runtime state when needed; the deprecated
-`getConstantPool()` retains that runtime-initializing behavior. Neither should be confused with
-the pool belonging to an unsuccessful compilation. The footprint's heap count is JVM-wide used
-heap, not a measurement of memory owned exclusively by that compilation.
+interpreter. A host reads a compilation's pool, successful or not, through `Compilation.pool()`;
+the runtime's own pool is not part of the embedding API. The footprint's heap count is JVM-wide
+used heap, not a measurement of memory owned exclusively by that compilation.
 
 The supporting [TransientThreadLocal](../javatools_utils/src/main/java/org/xvm/util/TransientThreadLocal.java)
 correction treats null as absence instead of storing a null-valued entry that still retains its
