@@ -306,12 +306,12 @@ public abstract class AstNode
 
             if (oVal != null) {
                 if (oVal instanceof AstNode node) {
-                    var nodeNew = node.copyTree();
+                    AstNode nodeNew = node.copyTree();
 
                     that.adopt(nodeNew);
                     oVal = nodeNew;
                 } else if (oVal instanceof List<?> list) {
-                    var listNew = list.stream()
+                    ArrayList<AstNode> listNew = list.stream()
                             .map(AstNode.class::cast)
                             .map(AstNode::copyTree)
                             .collect(Collectors.toCollection(ArrayList::new));
@@ -336,15 +336,15 @@ public abstract class AstNode
      * Preserve the root metadata of a constructor-based tree copy. The caller is responsible for
      * copying and adopting children; this method does not transfer validation or emission state.
      *
-     * @param copy  the newly constructed node
+     * @param that  the newly constructed node
      * @param <T>   the concrete node type
      *
      * @return  the supplied copy with this node's parent and compilation stage
      */
-    protected final <T extends AstNode> T copyTreeMetadataTo(T copy) {
-        copy.setParent(getParent());
-        copy.setStage(getStage());
-        return copy;
+    protected final <T extends AstNode> T copyTreeMetadataTo(T that) {
+        that.setParent(getParent());
+        that.setStage(getStage());
+        return that;
     }
 
     /**
@@ -737,7 +737,6 @@ public abstract class AstNode
      *                    {@link Severity#ERROR}, or {@link Severity#FATAL}
      * @param sCode       the error code that identifies the error message
      * @param aoParam     the parameters for the error message; may be null
-     *
      */
     public void log(ErrorListener errs, Severity severity, String sCode, Object... aoParam) {
         Source source = getSource();

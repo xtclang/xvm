@@ -1724,5 +1724,4 @@ public class FileStructure
      * The AssemblerContext that is associated with this FileStructure.
      */
     private transient AssemblerContext m_ctx;
-
 }
