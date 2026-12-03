@@ -552,22 +552,27 @@ public abstract class Component
     }
 
     /**
-     * Replace an annotation that this component or any of its siblings holds with another one.
+     * Replace an annotation that this component or any of its siblings holds with another one, and
+     * rebuild the TypeInfos built from the class before now, which hold the replaced one too.
      *
      * <p>The compiler puts an annotation into the structures before it resolves the annotation's
      * parameters. An annotation whose hash is already cached cannot take its resolved parameters
      * in place, so the compiler puts the resolved annotation in its place (see
      * {@link Annotation#resolveParams}).
      *
+     * @param pool     the pool whose TypeInfos to invalidate
      * @param annoOld  the annotation to replace, matched by identity
      * @param annoNew  the annotation to put in its place
      */
-    public void replaceAnnotation(Annotation annoOld, Annotation annoNew) {
+    public void replaceAnnotation(ConstantPool pool, Annotation annoOld, Annotation annoNew) {
         verifyMutable();
 
         for (Iterator<Component> iter = siblings(); iter.hasNext(); ) {
             iter.next().replaceHeldAnnotation(annoOld, annoNew);
         }
+
+        ClassStructure clz = this instanceof ClassStructure clzThis ? clzThis : getContainingClass();
+        pool.invalidateTypeInfos(clz.getIdentityConstant());
     }
 
     /**
