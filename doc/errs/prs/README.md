@@ -11,17 +11,17 @@ X2a, #811's diff, dropped out when #811 merged, and X4c leaves a finished runtim
 |---|---|---|---|---|---|
 | 1 | `3ec01ed7c3` | X1a: the error-listener contract and repository read failures | 116 | Gene, Cam | [x1a.md](x1a.md) |
 | 2 | `ad70ebca30` | X1b: the error-listener contract in javatools' README | 1 | Gene, Cam | [x1b.md](x1b.md) |
-| 3 | `2449823139` | X2b: compilation outcomes, snapshots, cancellation and the compiler's semantic facts | 60 | Gene, Cam | [x2b.md](x2b.md) |
-| 4 | `a555f2d071` | X2c: the compiler's support for the language server, LSP-COMPILER.md | 2 | Gene, Cam | [x2c.md](x2c.md) |
-| 5 | `84afd7246d` | X3: analysis of incomplete source, grouped source bindings and the AST cleanup | 109 | Gene, Cam | [x3.md](x3.md) |
-| 6 | `6d2b07ecca` | X4a: running and testing from the editors: xtc, xunit and the Gradle plugin | 25 | Gene, Cam | [x4a.md](x4a.md) |
-| 7 | `1840a6f0f6` | X4b: Future callbacks and service shutdowns (#812) | 6 | Gene, Cam | [x4b.md](x4b.md) |
-| 8 | `c0862db7a7` | X4c: the runtime debugger and its agent, and runs for a host | 48 | Gene, Cam | [x4c.md](x4c.md) |
-| 9 | `619561e86f` | X5a: CI's test tiers for lang | 1 | light review | [x5a.md](x5a.md) |
-| 10 | `46332f4edc` | X5b: the build checks in build-logic: the Plugin Verifier gate and installPlugin | 15 | light review | [x5b.md](x5b.md) |
-| 11 | `81424fdeaf` | X5c: catalog versions, test hang detection and build defaults | 13 | light review | [x5c.md](x5c.md) |
-| 12 | `787d2366fa` | X5d: the documentation's lowercase names, AGENTS.md and the guides | 9 | light review | [x5d.md](x5d.md) |
-| 13 | `f40e989871` | Lang: everything of #693 in lang/ | 1,110 | me | [lang.md](lang.md) |
+| 3 | `aa3ed06a60` | X2b: compilation outcomes, snapshots, cancellation and the compiler's semantic facts | 60 | Gene, Cam | [x2b.md](x2b.md) |
+| 4 | `77de7902c8` | X2c: the compiler's support for the language server, LSP-COMPILER.md | 2 | Gene, Cam | [x2c.md](x2c.md) |
+| 5 | `fe3e11bce3` | X3: analysis of incomplete source, grouped source bindings and the AST cleanup | 109 | Gene, Cam | [x3.md](x3.md) |
+| 6 | `94e29e4347` | X4a: running and testing from the editors: xtc, xunit and the Gradle plugin | 25 | Gene, Cam | [x4a.md](x4a.md) |
+| 7 | `3c538c8322` | X4b: Future callbacks and service shutdowns (#812) | 6 | Gene, Cam | [x4b.md](x4b.md) |
+| 8 | `df799b2dbb` | X4c: the runtime debugger and its agent, and runs for a host | 48 | Gene, Cam | [x4c.md](x4c.md) |
+| 9 | `415f7db44e` | X5a: CI's test tiers for lang | 1 | light review | [x5a.md](x5a.md) |
+| 10 | `fcc669e56e` | X5b: the build checks in build-logic: the Plugin Verifier gate and installPlugin | 15 | light review | [x5b.md](x5b.md) |
+| 11 | `bb2bf44121` | X5c: catalog versions, test hang detection and build defaults | 13 | light review | [x5c.md](x5c.md) |
+| 12 | `6cffdb4aa0` | X5d: the documentation's lowercase names, AGENTS.md and the guides | 9 | light review | [x5d.md](x5d.md) |
+| 13 | `9d577333d2` | Lang: everything of #693 in lang/ | 1,110 | me | [lang.md](lang.md) |
 
 ## How to review
 
