@@ -2069,8 +2069,9 @@ existing attempt-owned `InvocationBinding.Collector`, before argument validation
 expressions. `Compilation.constructorBindings` publishes immutable identity snapshots for surviving
 validated nodes. This hook belongs at constructor selection, where the compiler knows both the
 source arguments and the selected constructor. It adds no AST field, accessor or clone rule;
-discarded trial nodes do not survive collector publication. Existing Compilation constructors are
-retained; record deconstruction patterns must add the constructor-binding component. Detached
+discarded trial nodes do not survive collector publication. Compilation has only its canonical
+constructor (#838's review removed the others); record deconstruction patterns must add the
+constructor-binding component. Detached
 Kotlin parameter-slot facts join public declarations, override slots and named
 callers across source modules. Escaped method values and binary contracts still refuse edits.
 Primary-constructor property parameters and lambda parameters remain outside this checkpoint.

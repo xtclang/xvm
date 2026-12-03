@@ -33,7 +33,9 @@ the tests are briefer, with shared fixtures: XdkModules for the XDK's modules an
 parsed trees. Footprint's string leaves out the heap, which the language server's compile line
 already logs before and after the compile; the record keeps it for the host. EmbeddingSupport's
 getConstantPool(), which read like an accessor but started a runtime, is gone, and so is
-ensureRuntimePool(), the name it had taken: nothing used either.
+ensureRuntimePool(), the name it had taken: nothing used either. Compilation keeps only its
+canonical constructor, whose parameters' docs are aligned: the others kept older shapes of the
+record, which is new in this commit.
 
 Prerequisites: X1a, whose listener contract it builds on in the files X1a changes.
 

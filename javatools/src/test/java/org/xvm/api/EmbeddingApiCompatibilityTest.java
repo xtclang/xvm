@@ -42,20 +42,9 @@ public class EmbeddingApiCompatibilityTest {
     }
 
     @Test
-    public void originalCompilationConstructorsRemainAvailable() {
+    public void aCompilationOfAFileAloneHasNoBindingsAndTheFilesPool() {
         var file = new FileStructure("Compatibility");
         var named = EmbeddingSupport.Compilation.forFile(file);
-        // Positional nulls intentionally exercise the old source and binary constructor signatures.
-        var original = new EmbeddingSupport.Compilation(null, file, null);
-        var structural = new EmbeddingSupport.Compilation(null, file, null, List.of());
-        var selectedCalls = new EmbeddingSupport.Compilation(null, file, null, List.of(), Map.of());
-        var functionCalls = new EmbeddingSupport.Compilation(null, file, null, List.of(), Map.of(), Map.of());
-        var constructorCalls = new EmbeddingSupport.Compilation(null, file, null, List.of(), Map.of(), Map.of(), Map.of());
-        assertEquals(named, constructorCalls);
-        assertEquals(named, original);
-        assertEquals(named, structural);
-        assertEquals(named, selectedCalls);
-        assertEquals(named, functionCalls);
         assertSame(file.getConstantPool(), named.pool());
         assertEquals(0, switch (named) {
             case EmbeddingSupport.Compilation(var module, var structure, var ast,

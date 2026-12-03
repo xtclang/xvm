@@ -69,7 +69,8 @@ public class BindingIdentitySnapshotTest {
         List.<UnaryOperator<Map<NewExpression, InvocationBinding>>>of(
                 constructors -> new InvocationBinding.Facts(Map.of(), Map.of(), constructors, Map.of()).constructors(),
                 constructors -> new EmbeddingSupport.Compilation(host.file().getModule(), host.file(),
-                        host.tree(), List.of(host.tree()), Map.of(), Map.of(), constructors).constructorBindings())
+                        host.tree(), List.of(host.tree()), Map.of(), Map.of(), constructors, Map.of())
+                        .constructorBindings())
                 .forEach(copy -> verifySnapshot(copy, EqualConstruction::new, binding));
     }
 
@@ -153,7 +154,8 @@ public class BindingIdentitySnapshotTest {
 
         EmbeddingSupport.Compilation compilation(Map<InvocationExpression, InvocationBinding> methods,
                 Map<InvocationExpression, InvocationBinding.FunctionCall> functions) {
-            return new EmbeddingSupport.Compilation(file.getModule(), file, tree, List.of(tree), methods, functions);
+            return new EmbeddingSupport.Compilation(file.getModule(), file, tree, List.of(tree), methods, functions,
+                    Map.of(), Map.of());
         }
 
         EmbeddingSupport.PartialAnalysis partial(Map<InvocationExpression, InvocationBinding> methods,

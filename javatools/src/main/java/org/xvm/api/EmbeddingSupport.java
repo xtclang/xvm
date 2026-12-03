@@ -411,20 +411,25 @@ public class EmbeddingSupport {
      * each root's Source; child parent pointers may not yet be installed. Binding maps are
      * immutable identity snapshots: keys and values compare by reference, not structural equality.
      *
-     * @param module       the compiled module, or null if the compilation did not get that far
-     * @param file         the file structure that was built, or null if it did not get that far
-     * @param ast          the assembled source tree, or null if loading/parsing failed; linked
-     *                     member trees retain their original Sources and positions
-     * @param sourceTrees  available per-source syntax, including recovered trees on parse failure;
-     *                     these are structural facts, not a promise of semantic validity
-     * @param callBindings  immutable call facts keyed by surviving invocation identity; compiler
-     *                     objects remain worker-owned and must be copied before concurrent use
-     * @param functionBindings  validated function signatures with no selected runtime method;
-     *                          ownership is the same as for callBindings
-     * @param constructorBindings validated constructor and argument provenance; the same ownership
-     *                            rules apply, with no additional state on the construction AST
-     * @param initializerBindings successful constant-initializer facts anchored to surviving source
-     *                            properties; no speculative clone nodes or contexts are retained
+     * @param module               the compiled module, or null if the compilation did not get
+     *                             that far
+     * @param file                 the file structure that was built, or null if it did not get
+     *                             that far
+     * @param ast                  the assembled source tree, or null if loading/parsing failed;
+     *                             linked member trees retain their original Sources and positions
+     * @param sourceTrees          available per-source syntax, including recovered trees on parse
+     *                             failure; these are structural facts, not a promise of semantic
+     *                             validity
+     * @param callBindings         immutable call facts keyed by surviving invocation identity;
+     *                             compiler objects remain worker-owned and must be copied before
+     *                             concurrent use
+     * @param functionBindings     validated function signatures with no selected runtime method;
+     *                             ownership is the same as for callBindings
+     * @param constructorBindings  validated constructor and argument provenance; the same ownership
+     *                             rules apply, with no additional state on the construction AST
+     * @param initializerBindings  successful constant-initializer facts anchored to surviving
+     *                             source properties; no speculative clone nodes or contexts are
+     *                             retained
      */
     public record Compilation(ModuleStructure module, FileStructure file, StatementBlock ast,
                               List<StatementBlock> sourceTrees,
@@ -441,77 +446,6 @@ public class EmbeddingSupport {
         }
 
         /**
-         * Retain hosts that supply constructor bindings without folded initializer facts.
-         *
-         * @param module               the compiled module, or null when compilation did not succeed
-         * @param file                 the file structure produced by the attempt, or null if none was built
-         * @param ast                  the assembled source root, or null if loading or parsing failed
-         * @param sourceTrees          the available per-source syntax trees, including recovered trees
-         * @param callBindings         validated method-call facts keyed by invocation identity
-         * @param functionBindings     validated function-call facts keyed by invocation identity
-         * @param constructorBindings  validated constructor-call facts keyed by construction identity
-         */
-        public Compilation(ModuleStructure module, FileStructure file, StatementBlock ast,
-                           List<StatementBlock> sourceTrees, Map<InvocationExpression, InvocationBinding> callBindings,
-                           Map<InvocationExpression, InvocationBinding.FunctionCall> functionBindings,
-                           Map<NewExpression, InvocationBinding> constructorBindings) {
-            this(module, file, ast, sourceTrees, callBindings, functionBindings, constructorBindings, Map.of());
-        }
-
-        /**
-         * Retain hosts that supply method and function bindings.
-         *
-         * @param module            the compiled module, or null when compilation did not succeed
-         * @param file              the file structure produced by the attempt, or null if none was built
-         * @param ast               the assembled source root, or null if loading or parsing failed
-         * @param sourceTrees       the available per-source syntax trees, including recovered trees
-         * @param callBindings      validated method-call facts keyed by invocation identity
-         * @param functionBindings  validated function-call facts keyed by invocation identity
-         */
-        public Compilation(ModuleStructure module, FileStructure file, StatementBlock ast,
-                           List<StatementBlock> sourceTrees, Map<InvocationExpression, InvocationBinding> callBindings,
-                           Map<InvocationExpression, InvocationBinding.FunctionCall> functionBindings) {
-            this(module, file, ast, sourceTrees, callBindings, functionBindings, Map.of());
-        }
-
-        /**
-         * Retain hosts that supply only statically selected method calls.
-         *
-         * @param module        the compiled module, or null when compilation did not succeed
-         * @param file          the file structure produced by the attempt, or null if none was built
-         * @param ast           the assembled source root, or null if loading or parsing failed
-         * @param sourceTrees   the available per-source syntax trees, including recovered trees
-         * @param callBindings  validated method-call facts keyed by invocation identity
-         */
-        public Compilation(ModuleStructure module, FileStructure file, StatementBlock ast,
-                           List<StatementBlock> sourceTrees, Map<InvocationExpression, InvocationBinding> callBindings) {
-            this(module, file, ast, sourceTrees, callBindings, Map.of());
-        }
-
-        /**
-         * Retain the construction API for hosts supplying structural source trees.
-         *
-         * @param module       the compiled module, or null when compilation did not succeed
-         * @param file         the file structure produced by the attempt, or null if none was built
-         * @param ast          the assembled source root, or null if loading or parsing failed
-         * @param sourceTrees  the available per-source syntax trees, including recovered trees
-         */
-        public Compilation(ModuleStructure module, FileStructure file, StatementBlock ast, List<StatementBlock> sourceTrees) {
-            this(module, file, ast, sourceTrees, Map.of());
-        }
-
-        /**
-         * Retain the original construction API for hosts supplying one assembled tree.
-         *
-         * @param module  the compiled module, or null when compilation did not succeed
-         * @param file    the file structure produced by the attempt, or null if none was built
-         * @param ast     the assembled source root, or null if loading or parsing failed
-         */
-        public Compilation(ModuleStructure module, FileStructure file, StatementBlock ast) {
-            this(module, file, ast, ast == null ? List.of() : List.of(ast));
-        }
-
-        /**
          * Represent file structures without a successful module or retained source tree.
          *
          * @param file  the file structure produced so far
@@ -519,7 +453,8 @@ public class EmbeddingSupport {
          * @return a partial compilation
          */
         public static Compilation forFile(FileStructure file) {
-            return new Compilation(null, requireNonNull(file, "file"), null);
+            return new Compilation(null, requireNonNull(file, "file"), null, List.of(),
+                    Map.of(), Map.of(), Map.of(), Map.of());
         }
 
         /**
