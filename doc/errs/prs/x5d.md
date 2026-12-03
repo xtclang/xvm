@@ -12,7 +12,8 @@ documents follow the build and the names the earlier commits use.
 Start reading at AGENTS.md.
 
 Changed in review: lsp-compiler.md names the merged test classes, ErrorListenerCancelTest and
-AstTreeCopyTest, where it named the classes they replace.
+AstTreeCopyTest, where it named the classes they replace. EmbeddingSupport's two analyzeIncomplete
+Javadocs, which point to the document's detailed boundaries, name it lsp-compiler.md.
 
 Prerequisites: X5c and the commits before it, which it describes; the renamed documents are X2c's
 and doc/documentation.md, which master has.
