@@ -56,6 +56,8 @@
 
     /**
      * An underlying `WebSocket` that, if present, this `WebSocket` delegates operations to.
+     *
+     * The underlying socket is retained after disconnect so that statistics remain available.
      */
     protected WebSocket!? underlying.set(WebSocket!? socket) {
         if (socket == Null) {
@@ -144,6 +146,28 @@
     void send(Message msg) = underlying?.send(msg) : assert;
 
     /**
+     * Obtain the connection's byte and message statistics. Statistics remain available after
+     * disconnecting; before connecting, all values are zero.
+     *
+     * Text payloads are measured in UTF-8 bytes. WebSocket framing and transport overhead are
+     * excluded. Pending sends have been submitted to the transport and have neither completed nor
+     * failed; service requests awaiting execution are excluded.
+     *
+     * @return bytesSendPending     the payload bytes in pending sends
+     * @return messagesSendPending  the number of pending sends
+     * @return bytesSent            the total payload bytes in successfully completed sends
+     * @return messagesSent         the total number of successfully completed message sends
+     * @return bytesReceived        the total payload bytes in complete received messages
+     * @return messagesReceived     the total number of complete received messages
+     */
+    (Int bytesSendPending, Int messagesSendPending,
+     Int bytesSent, Int messagesSent,
+     Int bytesReceived, Int messagesReceived) stats() {
+        return underlying?.stats();
+        return 0, 0, 0, 0, 0, 0;
+    }
+
+    /**
      * Instruct the `WebSocket` to disconnect.
      *
      * @param code    (optional) the close status code sent to the peer
@@ -151,12 +175,8 @@
      */
     void disconnect(UInt16 code = NormalClosure, String reason = "") {
         if (open) {
-            try {
-                underlying?.disconnect(code, reason);
-                onDisconnect(code, reason);
-            } finally {
-                underlying = Null;
-            }
+            underlying?.disconnect(code, reason);
+            onDisconnect(code, reason);
         }
     }
 

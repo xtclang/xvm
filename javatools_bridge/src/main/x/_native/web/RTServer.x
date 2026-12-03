@@ -268,6 +268,8 @@ service RTServer
     void connectWebSocket(Object context, WebSocket socket)                                          = TODO("Native");
     void sendWebSocket(Object context, String|Byte[] message)                                        = TODO("Native");
     Boolean isWebSocketOpen(Object context)                                                          = TODO("Native");
+    (Int bytesSendPending, Int messagesSendPending, Int bytesSent, Int messagesSent,
+     Int bytesReceived, Int messagesReceived) getWebSocketStats(Object context)                      = TODO("Native");
     void closeWebSocket(Object context, UInt16 code, String reason)                                  = TODO("Native");
     private void closeImpl()                                                                         = TODO("Native");
 

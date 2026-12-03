@@ -54,7 +54,13 @@ module WebSocketHello {
 
         void broadcast(String message) {
             for (RoomMember member : members) {
-                member.send^(message);
+                Int bytesPending = member.stats();
+                if (bytesPending >= 1Ki) {
+                    member.disconnect^(WebSocket.PolicyViolation,
+                            "You've been disconnected due to slow response");
+                } else {
+                    member.send^(message);
+                }
             }
         }
     }

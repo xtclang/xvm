@@ -32,6 +32,11 @@ service RTWebSocket<Message extends String|Byte[]>(RTServer server, Object conte
     Boolean open.get() = !closed && server.isWebSocketOpen(context);
 
     @Override
+    (Int bytesSendPending, Int messagesSendPending,
+     Int bytesSent,        Int messagesSent,
+     Int bytesReceived,    Int messagesReceived) stats() = server.getWebSocketStats(context);
+
+    @Override
     void send(Message message) = server.sendWebSocket(context, message);
 
     @Override

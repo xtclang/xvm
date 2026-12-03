@@ -92,6 +92,7 @@ import org.xvm.runtime.template.collections.xArray.Mutability;
 import org.xvm.runtime.template.collections.xByteArray;
 import org.xvm.runtime.template.collections.xTuple;
 
+import org.xvm.runtime.template.numbers.xInt64;
 import org.xvm.runtime.template.numbers.xUInt16;
 
 import org.xvm.runtime.template.text.xString;
@@ -138,6 +139,7 @@ public class xRTServer
         markNativeMethod("sendWebSocket",           null, VOID);
         markNativeMethod("isWebSocketOpen",         null, BOOLEAN);
         markNativeMethod("closeWebSocket",          null, VOID);
+        markNativeMethod("getWebSocketStats",       null, null);
 
         markNativeMethod("getReceivedAtAddress",   null, null);
         markNativeMethod("getReceivedFromAddress", null, null);
@@ -264,6 +266,16 @@ public class xRTServer
     public int invokeNativeNN(Frame frame, MethodStructure method, ObjectHandle hTarget,
                               ObjectHandle[] ahArg, int[] aiReturn) {
         switch (method.getName()) {
+        case "getWebSocketStats":
+            WebSocketConnection connection = ((WebSocketHandle) ahArg[0]).f_connection;
+            return frame.assignValues(aiReturn,
+                    xInt64.makeHandle(connection.getBytesSendPending()),
+                    xInt64.makeHandle(connection.getMessagesSendPending()),
+                    xInt64.makeHandle(connection.getBytesSent()),
+                    xInt64.makeHandle(connection.getMessagesSent()),
+                    xInt64.makeHandle(connection.getBytesReceived()),
+                    xInt64.makeHandle(connection.getMessagesReceived()));
+
         case "getReceivedAtAddress":
             return invokeGetReceivedAtAddress(frame, (HttpContextHandle) ahArg[0], aiReturn);
 

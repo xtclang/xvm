@@ -35,7 +35,10 @@
       log.append(line);
       log.scrollTop = log.scrollHeight;
     };
-    socket.onclose = () => { status.textContent = 'Disconnected'; button.disabled = true; };
+    socket.onclose = event => {
+      status.textContent = event.reason || 'Disconnected';
+      button.disabled = true;
+    };
     socket.onerror = () => { status.textContent = 'Connection failed'; button.disabled = true; };
     document.querySelector('form').onsubmit = event => {
       event.preventDefault();
