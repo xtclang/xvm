@@ -4,7 +4,6 @@ import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.startup.ProjectActivity
 import com.intellij.openapi.util.Disposer
-import com.redhat.devtools.lsp4ij.LanguageServiceAccessor
 import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
 
@@ -19,10 +18,7 @@ class ServerControlStartup : ProjectActivity {
                     { listOf(Path.of(requireNotNull(project.basePath)).toRealPath().toString()) },
                 ) {
                     check(!project.isDisposed) { "Project is closing" }
-                    val servers =
-                        LanguageServiceAccessor.getInstance(project).startedServers.filter {
-                            it.serverDefinition.id == CompilerSettings.SERVER_ID
-                        }
+                    val servers = XtcConnections.of(project).servers()
                     check(servers.isNotEmpty()) { "Open an Ecstasy file in this project before restarting its server" }
                     servers.forEach { it.restart() }
                     CompletableFuture.allOf(*servers.map { it.initializedServer }.toTypedArray())

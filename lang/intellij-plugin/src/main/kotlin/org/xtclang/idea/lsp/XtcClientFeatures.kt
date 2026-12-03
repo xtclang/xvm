@@ -2,6 +2,8 @@ package org.xtclang.idea.lsp
 
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiFile
+import com.redhat.devtools.lsp4ij.LanguageServerWrapper
+import com.redhat.devtools.lsp4ij.ServerStatus
 import com.redhat.devtools.lsp4ij.client.features.LSPClientFeatures
 import com.redhat.devtools.lsp4ij.client.features.LSPDiagnosticFeature
 import com.redhat.devtools.lsp4ij.client.features.LSPInlayHintFeature
@@ -36,7 +38,7 @@ class XtcClientFeatures : LSPClientFeatures() {
      */
     fun currentDiagnosticItems(path: String): Int? {
         val results = diagnosticResults.get() ?: return null
-        val uri = results.reported().firstOrNull { serverWrapper.getOpenedDocument(URI(it))?.file?.path == path } ?: return null
+        val uri = results.reported().firstOrNull { connection.getOpenedDocument(URI(it))?.file?.path == path } ?: return null
         return results.currentItems(uri)
     }
 
@@ -51,8 +53,29 @@ class XtcClientFeatures : LSPClientFeatures() {
                     project.getServiceIfCreated(DebugSessions::class.java)?.active == true
             )
 
+    /**
+     * This connection, whose open documents and their synchronization the rename proof, Optimize Imports and the
+     * diagnostics reports read.
+     */
+    internal val connection: LanguageServerWrapper
+        // TODO LSP4IJ: UP101 — a connection's opened documents and their synchronizers have no public API; this is the
+        //  plugin's one LSP4IJ internal (LSPClientFeatures.getServerWrapper), see verifier-lsp4ij-apis.txt
+        get() = serverWrapper
+
+    /** The registry this connection reports its status to, from its first status change; disposal needs no project. */
+    private val connections = AtomicReference<XtcConnections?>()
+
+    override fun handleServerStatusChanged(status: ServerStatus) {
+        super.handleServerStatusChanged(status)
+        if (!project.isDisposed) {
+            XtcConnections.of(project).also(connections::set).update(this, status)
+        }
+    }
+
     override fun dispose() {
         diagnosticResults.set(null)
+        // features that LSP4IJ disposes before their connection starts have no server, so no project to ask
+        connections.getAndSet(null)?.remove(this)
         super.dispose()
     }
 
@@ -108,8 +131,8 @@ class XtcClientFeatures : LSPClientFeatures() {
             }
 
             private fun snapshot(uri: String): DiagnosticResultMessages.Snapshot? {
-                if (project.isDisposed || serverWrapper.isDisposed) return null
-                val opened = serverWrapper.getOpenedDocument(URI(uri)) ?: return null
+                if (project.isDisposed || connection.isDisposed) return null
+                val opened = connection.getOpenedDocument(URI(uri)) ?: return null
                 val document = opened.synchronizer?.document ?: return null
                 // File rename waits for didOpen while holding the IDE write lock.
                 // Transport hooks must use the document's lock-free immutable text;

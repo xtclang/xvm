@@ -14,7 +14,6 @@ import com.intellij.openapi.progress.ProgressIndicator
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.progress.Task
 import com.intellij.openapi.project.Project
-import com.redhat.devtools.lsp4ij.LanguageServiceAccessor
 import org.eclipse.lsp4j.DidChangeConfigurationParams
 import java.net.URI
 import java.nio.file.Files
@@ -288,10 +287,9 @@ object CompilerBuildModel {
         if (project.isDisposed) return
         // The evaluated inputs changed, but persisted user settings did not. LSP4IJ suppresses
         // no-op settings updates, so notify the existing connection directly.
-        LanguageServiceAccessor
-            .getInstance(project)
-            .startedServers
-            .filter { it.serverDefinition.id == CompilerSettings.SERVER_ID }
+        XtcConnections
+            .of(project)
+            .servers()
             .forEach { wrapper ->
                 wrapper.initializedServer.thenAccept { server ->
                     if (!project.isDisposed) {

@@ -11,7 +11,6 @@ import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.dsl.builder.Align
 import com.intellij.ui.dsl.builder.MAX_LINE_LENGTH_WORD_WRAP
 import com.intellij.ui.dsl.builder.panel
-import com.redhat.devtools.lsp4ij.LanguageServiceAccessor
 import org.xvm.lsp.protocol.XtcServerProtocol
 import java.util.concurrent.atomic.AtomicLong
 import javax.swing.JComboBox
@@ -120,9 +119,7 @@ open class LanguageServiceConfigurable(
         report.text = prefix + "Open an Ecstasy source file to start its language service."
         val owner = project ?: return
         val wrapper =
-            LanguageServiceAccessor.getInstance(owner).startedServers.firstOrNull {
-                it.serverDefinition.id == CompilerSettings.SERVER_ID
-            } ?: return
+            XtcConnections.of(owner).servers().firstOrNull() ?: return
         val connection = wrapper.languageServer
         wrapper.initializedServer
             .thenCompose { (it as XtcServerProtocol).languageServiceStatus() }
@@ -131,7 +128,7 @@ open class LanguageServiceConfigurable(
                     if (!owner.isDisposed && reportRevision.get() == revision &&
                         LanguageServiceSettings.effective(owner) == savedPreferences &&
                         ServerRuntimeSettings.getInstance().state == savedRuntime &&
-                        wrapper in LanguageServiceAccessor.getInstance(owner).startedServers &&
+                        wrapper in XtcConnections.of(owner).servers() &&
                         wrapper.languageServer === connection
                     ) {
                         report.text =

@@ -34,8 +34,8 @@ class XtcRenameHandler : RenameHandler {
         val file = CommonDataKeys.PSI_FILE.getData(dataContext) ?: return false
         return file.virtualFile?.extension == "x" &&
             CommonDataKeys.EDITOR.getData(dataContext) != null &&
-            LanguageServiceAccessor.getInstance(file.project).hasAny(file) { wrapper ->
-                wrapper.serverDefinition.id == SERVER_ID &&
+            XtcConnections.of(file.project).servers().any { wrapper ->
+                wrapper.canOperate(file.virtualFile) &&
                     wrapper.clientFeatures.renameFeature.isEnabled(file) &&
                     supportsRename(wrapper.serverCapabilitiesSync?.renameProvider)
             }
@@ -59,7 +59,7 @@ class XtcRenameHandler : RenameHandler {
                             it.isEnabled(file.virtualFile) &&
                             it.renameFeature.isEnabled(file)
                     },
-                    { supportsRename(it.serverWrapper.serverCapabilitiesSync?.renameProvider) },
+                    { supportsRename((it as XtcClientFeatures).connection.serverCapabilitiesSync?.renameProvider) },
                 ).thenCompose { servers ->
                     val server =
                         servers.singleOrNull()
@@ -127,7 +127,7 @@ class XtcRenameHandler : RenameHandler {
                 },
             )
         }
-        val wrapper = server.serverWrapper
+        val wrapper = server.connection
         val opened =
             wrapper.getOpenedDocument(wrapper.toUri(file.virtualFile))
                 ?: return CompletableFuture.completedFuture(null)
@@ -193,7 +193,7 @@ class XtcRenameHandler : RenameHandler {
             }
             val future =
                 XtcRenameEdit.request(
-                    prepared.server.serverWrapper,
+                    prepared.server.connection,
                     file.virtualFile,
                     offset,
                     name.enteredName.trim(),

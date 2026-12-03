@@ -10,8 +10,6 @@ import com.intellij.openapi.progress.Task
 import com.intellij.openapi.progress.util.ProgressIndicatorUtils
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.LocalFileSystem
-import com.redhat.devtools.lsp4ij.LanguageServiceAccessor
-import com.redhat.devtools.lsp4ij.ServerStatus
 import org.xtclang.idea.XtcProjectAction
 import org.xvm.lsp.protocol.HeapReportParams
 import org.xvm.lsp.protocol.XtcServerProtocol
@@ -28,9 +26,7 @@ open class HeapReportAction : XtcProjectAction() {
     override fun actionPerformed(event: AnActionEvent) {
         val project = event.project ?: return
         val wrapper =
-            LanguageServiceAccessor.getInstance(project).startedServers.firstOrNull {
-                it.serverDefinition.id == CompilerSettings.SERVER_ID && it.serverStatus == ServerStatus.started
-            }
+            XtcConnections.of(project).servers().firstOrNull()
         if (wrapper == null) {
             notify(
                 project,

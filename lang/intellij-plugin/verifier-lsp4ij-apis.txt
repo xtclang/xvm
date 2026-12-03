@@ -4,16 +4,21 @@
 # Parameter names are omitted because they depend on available debug information.
 # Missing classes/methods and other binary incompatibilities still fail verifyPlugin.
 #
-# LanguageServiceAccessor / server wrappers: identify our live connection without starting
-# unrelated servers; preserve lifecycle ownership for custom requests and refactorings.
-# Public LanguageServerManager start/stop APIs cannot replace these connection hooks.
-# Remove entries when upstream exposes equivalent public APIs and the adapter migrates.
+# LSPClientFeatures.getServerWrapper: our own client features' connection, whose opened documents
+# and their synchronizers (didOpen, pending changes) the rename proof, Optimize Imports, embedded
+# runs and the diagnostics reports read; LSP4IJ has no public API for them (UP101). The plugin
+# finds its started servers through its own registry (XtcConnections), fed by the public
+# handleServerStatusChanged.
+#
+# LanguageServiceAccessor.getLanguageServers(PsiFile, ...): Format, Rename and Optimize Imports
+# take a file's server the way LSP4IJ's own features do, which connects the file's document,
+# a closed tab's unsaved one too, before the request. The public
+# LanguageServerManager.getLanguageServer(id, file) does not connect it and takes a read action,
+# which a format that a save runs under the write lock never gets (playbook X139).
+# Remove the entries when upstream exposes these publicly and the plugin migrates.
 lsp4ij=0.30.2
 
+Internal method com.redhat.devtools.lsp4ij.client.features.LSPClientFeatures.getServerWrapper() : com.redhat.devtools.lsp4ij.LanguageServerWrapper
 Internal class com.redhat.devtools.lsp4ij.LanguageServiceAccessor
-Internal method com.redhat.devtools.lsp4ij.LanguageServerItem.getServerWrapper() : com.redhat.devtools.lsp4ij.LanguageServerWrapper
 Internal method com.redhat.devtools.lsp4ij.LanguageServiceAccessor.getInstance(com.intellij.openapi.project.Project) : com.redhat.devtools.lsp4ij.LanguageServiceAccessor
 Internal method com.redhat.devtools.lsp4ij.LanguageServiceAccessor.getLanguageServers(com.intellij.psi.PsiFile, java.util.function.Predicate, java.util.function.Predicate) : java.util.concurrent.CompletableFuture
-Internal method com.redhat.devtools.lsp4ij.LanguageServiceAccessor.getStartedServers() : java.util.Set
-Internal method com.redhat.devtools.lsp4ij.LanguageServiceAccessor.hasAny(com.intellij.psi.PsiFile, java.util.function.Predicate) : boolean
-Internal method com.redhat.devtools.lsp4ij.client.features.LSPClientFeatures.getServerWrapper() : com.redhat.devtools.lsp4ij.LanguageServerWrapper

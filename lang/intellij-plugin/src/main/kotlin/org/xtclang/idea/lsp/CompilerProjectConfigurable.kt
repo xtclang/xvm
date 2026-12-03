@@ -22,7 +22,6 @@ import com.intellij.ui.dsl.builder.panel
 import com.intellij.ui.table.JBTable
 import com.intellij.util.ui.JBUI
 import com.intellij.util.xmlb.XmlSerializerUtil
-import com.redhat.devtools.lsp4ij.LanguageServiceAccessor
 import com.redhat.devtools.lsp4ij.settings.LanguageServerSettings.LanguageServerDefinitionSettings
 import com.redhat.devtools.lsp4ij.settings.ProjectLanguageServerSettings
 import org.xvm.lsp.protocol.ConsumerDiscovery
@@ -386,11 +385,8 @@ class CompilerProjectConfigurable
             val revision = reportRevision.incrementAndGet()
             val settings = CompilerSettings.content(project)
             val serviceSettings = LanguageServiceSettings.effective(project)
-            val accessor = LanguageServiceAccessor.getInstance(project)
-            val connections =
-                accessor.startedServers
-                    .filter { it.serverDefinition.id == CompilerSettings.SERVER_ID }
-                    .associateWith { it.languageServer }
+            val started = XtcConnections.of(project)
+            val connections = started.servers().associateWith { it.languageServer }
             val description =
                 runCatching {
                     CompilerBuildModel.describe(project)
@@ -406,7 +402,7 @@ class CompilerProjectConfigurable
                         CompilerSettings.content(project) == settings &&
                         LanguageServiceSettings.effective(project) == serviceSettings &&
                         connections.all { (wrapper, server) ->
-                            wrapper in accessor.startedServers && wrapper.languageServer === server
+                            wrapper in started.servers() && wrapper.languageServer === server
                         }
                     ) {
                         showReport(
@@ -523,10 +519,10 @@ class CompilerProjectConfigurable
 
 /** Read asynchronous module data; the UI checks request ownership when publishing it. */
 private fun effectiveModules(project: Project): CompletableFuture<List<SourceModuleConfiguration>> {
-    val accessor = LanguageServiceAccessor.getInstance(project)
     val requests =
-        accessor.startedServers
-            .filter { it.serverDefinition.id == CompilerSettings.SERVER_ID }
+        XtcConnections
+            .of(project)
+            .servers()
             .map { wrapper ->
                 wrapper.initializedServer.thenCompose { server ->
                     (server as? XtcServerProtocol)?.compilerSourceModules()
@@ -544,10 +540,9 @@ private fun discoveredConsumers(
     roots: List<String>,
 ): CompletableFuture<ConsumerDiscovery> {
     val requests =
-        LanguageServiceAccessor
-            .getInstance(project)
-            .startedServers
-            .filter { it.serverDefinition.id == CompilerSettings.SERVER_ID }
+        XtcConnections
+            .of(project)
+            .servers()
             .map { wrapper ->
                 wrapper.initializedServer.thenCompose { server ->
                     (server as? XtcServerProtocol)?.discoverConsumers(DiscoverConsumersParams(roots))
