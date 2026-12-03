@@ -69,17 +69,24 @@ public record InvocationBinding(MethodConstant method, SignatureConstant signatu
 
     }
 
-    /** Preserve node identity, reject null entries and detach from the collector. */
+    /**
+     * Preserve node identity, reject null entries and detach from the collector.
+     */
     private static <K, V> Map<K, V> identitySnapshot(Map<K, V> source) {
         var copy = new IdentityHashMap<K, V>();
         source.forEach((key, value) -> copy.put(requireNonNull(key), requireNonNull(value)));
         return Collections.unmodifiableMap(copy);
     }
 
-    /** A written label copied before argument rewriting, without retaining its mutable token. */
+    /**
+     * A written label copied before argument rewriting, without retaining its mutable token.
+     */
     public record Label(String name, long startPosition, long endPosition) {}
 
-    /** A written argument's source range and visible parameter index; a positional argument has no label. */
+    /**
+     * A written argument's source range and visible parameter index; a positional argument has
+     * no label.
+     */
     public record Argument(long startPosition, long endPosition, int parameterIndex, boolean named,
                            Label label) {}
 
@@ -130,7 +137,9 @@ public record InvocationBinding(MethodConstant method, SignatureConstant signatu
      * context survives with the returned tree. The result is detached from the collector.
      */
     public static final class Collector {
-        /** Ordinary compiler clients need not collect tooling facts. This instance never writes. */
+        /**
+         * Ordinary compiler clients need not collect tooling facts. This instance never writes.
+         */
         public static final Collector NONE = new Collector(false);
 
         private final boolean enabled;
@@ -140,7 +149,9 @@ public record InvocationBinding(MethodConstant method, SignatureConstant signatu
         private final Map<NewExpression, InvocationBinding> constructors = new IdentityHashMap<>();
         private final Map<PropertyDeclarationStatement, InitializerBinding> initializers = new IdentityHashMap<>();
 
-        /** Create an enabled call-fact collector for one compilation attempt. */
+        /**
+         * Create an enabled call-fact collector for one compilation attempt.
+         */
         public Collector() {
             this(true);
         }
@@ -149,7 +160,9 @@ public record InvocationBinding(MethodConstant method, SignatureConstant signatu
             this.enabled = enabled;
         }
 
-        /** @return whether this attempt requests call facts */
+        /**
+         * @return whether this attempt requests call facts
+         */
         public boolean isEnabled() {
             return enabled;
         }
@@ -286,7 +299,9 @@ public record InvocationBinding(MethodConstant method, SignatureConstant signatu
             return new Facts(result, survivingFunctions, survivingConstructors, survivingInitializers);
         }
 
-        /** Copy the key's entry, if there is one, from the scratch map to the surviving facts. */
+        /**
+         * Copy the key's entry, if there is one, from the scratch map to the surviving facts.
+         */
         private static <K, V> void retain(Map<K, V> from, Map<K, V> to, K key) {
             V value = from.get(key);
             if (value != null) {

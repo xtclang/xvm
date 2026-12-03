@@ -6633,7 +6633,9 @@ public class Parser {
      */
     public final class Attempt
             implements AutoCloseable, ErrorListener {
-        /** Save the token position and install a diagnostic branch until this attempt is closed. */
+        /**
+         * Save the token position and install a diagnostic branch until this attempt is closed.
+         */
         public Attempt() {
             // read the destination before moving it: the branch buffers into whatever this parser
             // was reporting to when the attempt began

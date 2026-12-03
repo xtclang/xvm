@@ -326,7 +326,9 @@ public record CursorBinding(List<Variable> variables, TypeConstant thisType, boo
         }
     }
 
-    /** A compiler-resolved type name; type preserves parameterized qualifier substitution. */
+    /**
+     * A compiler-resolved type name; type preserves parameterized qualifier substitution.
+     */
     public record NamedType(String name, IdentityConstant identity, TypeConstant type) {
         /**
          * Capture a type name using its declaration's own type without qualifier substitution.
@@ -389,13 +391,19 @@ public record CursorBinding(List<Variable> variables, TypeConstant thisType, boo
         }
     }
 
-    /** A visible variable and its narrowed type; unreadable variables still shadow outer names. */
+    /**
+     * A visible variable and its narrowed type; unreadable variables still shadow outer names.
+     */
     public record Variable(String name, Register register, TypeConstant type, boolean readable) {}
 
-    /** A property read, resolved in the cursor's context, and its validated value type. */
+    /**
+     * A property read, resolved in the cursor's context, and its validated value type.
+     */
     public record Property(String name, PropertyConstant identity, TypeConstant type) {}
 
-    /** Attempt-owned scratch space; no context or collector is stored on a syntax node. */
+    /**
+     * Attempt-owned scratch space; no context or collector is stored on a syntax node.
+     */
     public static final class Collector {
         public static final Collector NONE = new Collector(false);
 
@@ -403,7 +411,9 @@ public record CursorBinding(List<Variable> variables, TypeConstant thisType, boo
 
         private final Map<IncompleteStatement, CursorBinding> bindings = new IdentityHashMap<>();
 
-        /** Create an enabled cursor-fact collector for one compilation attempt. */
+        /**
+         * Create an enabled cursor-fact collector for one compilation attempt.
+         */
         public Collector() {
             this(true);
         }

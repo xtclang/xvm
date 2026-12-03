@@ -830,7 +830,9 @@ public class NameResolver
      */
     private Constant m_constantFirst;
 
-    /** Resolved prefixes in source order, retained even if a later segment cannot resolve. */
+    /**
+     * Resolved prefixes in source order, retained even if a later segment cannot resolve.
+     */
     private final List<Constant> m_resolvedNames = new ArrayList<>();
 
     /**

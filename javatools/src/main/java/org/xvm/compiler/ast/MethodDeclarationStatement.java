@@ -132,7 +132,9 @@ public class MethodDeclarationStatement
 
     // ----- accessors -----------------------------------------------------------------------------
 
-    /** @return the written documentation text, or null when no documentation comment is present */
+    /**
+     * @return the written documentation text, or null when no documentation comment is present
+     */
     public String getDocumentation() {
         return TypeCompositionStatement.extractDocumentation(doc);
     }

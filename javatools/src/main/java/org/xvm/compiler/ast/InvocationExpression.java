@@ -627,11 +627,16 @@ public class InvocationExpression
 
     @Override
     protected Expression validateMulti(Context ctx, TypeConstant[] atypeRequired, ErrorListener errs) {
+        // the call facts a host asked for (bindings.isEnabled()): keep the arguments as written,
+        // since validation puts them in parameter order and inserts conversions, and record which
+        // method or function this call selects once validation is done; begin() drops what an
+        // earlier validation of this call recorded
         InvocationBinding.Collector bindings = ctx.getInvocationBindings();
         List<Expression> writtenArgs = bindings.isEnabled() ? List.copyOf(args) : List.of();
         Optional<InvocationBinding> sourceBinding = Optional.empty();
         Optional<InvocationBinding.FunctionCall> functionBinding = Optional.empty();
         bindings.begin(this);
+
         // the reason for tracking success (fValid) is that we want to get as many things
         // validated as possible, but if some expressions didn't validate, we can't predictably find
         // the desired method or function (e.g. without a left expression providing validated type

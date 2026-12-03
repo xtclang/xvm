@@ -1417,10 +1417,9 @@ public class LambdaExpression
             return f_bindings;
         }
 
+        private final TypeConstant[]           f_atypeParams;
+        private final String[]                 f_asParams;
         private final LambdaBindings.Collector f_bindings = new LambdaBindings.Collector();
-
-        private final TypeConstant[] f_atypeParams;
-        private final String[]       f_asParams;
     }
 
     /**
