@@ -4,7 +4,6 @@ import com.intellij.notification.Notification
 import com.intellij.notification.NotificationType
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.project.Project
-import com.redhat.devtools.lsp4ij.LanguageServiceAccessor
 import org.xtclang.idea.XtcProjectAction
 
 /** Restarts the project's Ecstasy language server with its adapter and the saved runtime settings. */
@@ -37,11 +36,7 @@ class RestartLanguageServerAction : XtcProjectAction() {
  */
 internal fun restartEcstasyServers(project: Project): Boolean {
     ServerRuntimeSettings.getInstance().launchArguments()
-    val servers =
-        LanguageServiceAccessor
-            .getInstance(project)
-            .startedServers
-            .filter { it.serverDefinition.id == CompilerSettings.SERVER_ID }
+    val servers = XtcConnections.of(project).servers()
     servers.forEach { it.restart() }
     return servers.isNotEmpty()
 }

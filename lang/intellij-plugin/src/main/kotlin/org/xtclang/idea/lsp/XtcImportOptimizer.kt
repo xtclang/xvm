@@ -59,7 +59,7 @@ class XtcImportOptimizer : SuspendableImportOptimizer {
                         { it.codeActionFeature.isCodeActionSupported(file) },
                     ).await()
                     .singleOrNull() ?: return Report(NO_SERVER)
-            val wrapper = server.serverWrapper
+            val wrapper = server.connection
             val synchronizer = wrapper.getOpenedDocument(wrapper.toUri(source))?.synchronizer ?: return Report(NO_SERVER)
             synchronizer.didOpenFuture.thenCompose { synchronizer.flushPendingChanges() }.await()
             val uri = wrapper.toUriString(source)

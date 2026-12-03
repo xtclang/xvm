@@ -15,10 +15,9 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Key
 import com.intellij.openapi.vfs.VirtualFile
 import com.redhat.devtools.lsp4ij.LSPIJUtils
-import com.redhat.devtools.lsp4ij.LanguageServiceAccessor
 import org.eclipse.lsp4j.TextDocumentIdentifier
 import org.xtclang.idea.XtcFileType
-import org.xtclang.idea.lsp.CompilerSettings
+import org.xtclang.idea.lsp.XtcConnections
 import org.xvm.lsp.protocol.RunLens
 import org.xvm.lsp.protocol.XtcServerProtocol
 import java.util.concurrent.CompletableFuture
@@ -72,10 +71,9 @@ internal object RunGutterIcons {
         uri: String,
     ): CompletableFuture<List<RunLens>> {
         val requests =
-            LanguageServiceAccessor
-                .getInstance(project)
-                .startedServers
-                .filter { it.serverDefinition.id == CompilerSettings.SERVER_ID }
+            XtcConnections
+                .of(project)
+                .servers()
                 .map { wrapper ->
                     wrapper.initializedServer.thenCompose { server ->
                         (server as? XtcServerProtocol)?.runLenses(TextDocumentIdentifier(uri))

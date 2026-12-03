@@ -7,8 +7,6 @@ import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.fileChooser.FileChooserFactory
 import com.intellij.openapi.fileChooser.FileSaverDescriptor
 import com.intellij.openapi.project.Project
-import com.redhat.devtools.lsp4ij.LanguageServiceAccessor
-import com.redhat.devtools.lsp4ij.ServerStatus
 import org.xtclang.idea.XtcProjectAction
 import org.xvm.lsp.protocol.XtcServerProtocol
 import java.nio.file.Files
@@ -57,9 +55,7 @@ class ExportServerLogsAction : XtcProjectAction() {
             destination: Path,
         ): CompletableFuture<Void> {
             val wrapper =
-                LanguageServiceAccessor.getInstance(project).startedServers.firstOrNull {
-                    it.serverDefinition.id == CompilerSettings.SERVER_ID && it.serverStatus == ServerStatus.started
-                }
+                XtcConnections.of(project).servers().firstOrNull()
                     ?: return CompletableFuture.runAsync { project.getService(ServerSupportLogs::class.java).export(destination) }
             return wrapper.initializedServer.thenCompose { (it as XtcServerProtocol).exportLogs() }.thenAcceptAsync { bundle ->
                 Files.write(destination, Base64.getDecoder().decode(requireNotNull(bundle["base64"])))

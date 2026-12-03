@@ -9,7 +9,6 @@ import com.intellij.openapi.progress.util.ProgressIndicatorUtils
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.VirtualFile
 import com.redhat.devtools.lsp4ij.LanguageServerWrapper
-import com.redhat.devtools.lsp4ij.LanguageServiceAccessor
 import org.eclipse.lsp4j.jsonrpc.ResponseErrorException
 import org.eclipse.lsp4j.jsonrpc.messages.ResponseErrorCode
 import java.util.concurrent.CancellationException
@@ -30,12 +29,11 @@ internal object XtcFileOperations {
         }
 
     fun server(project: Project): LanguageServerWrapper? =
-        LanguageServiceAccessor.getInstance(project).startedServers.singleOrNull {
-            it.serverDefinition.id == CompilerSettings.SERVER_ID &&
-                it.serverCapabilitiesSync
-                    ?.workspace
-                    ?.fileOperations
-                    ?.willRename != null
+        XtcConnections.of(project).servers().singleOrNull {
+            it.serverCapabilitiesSync
+                ?.workspace
+                ?.fileOperations
+                ?.willRename != null
         }
 
     fun submit(

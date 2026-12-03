@@ -42,8 +42,7 @@ import com.intellij.xdebugger.XDebugProcess
 import com.intellij.xdebugger.XDebuggerManager
 import com.intellij.xdebugger.XDebuggerManagerListener
 import com.redhat.devtools.lsp4ij.LSPIJUtils
-import com.redhat.devtools.lsp4ij.LanguageServiceAccessor
-import org.xtclang.idea.lsp.CompilerSettings
+import org.xtclang.idea.lsp.XtcConnections
 import org.xvm.lsp.protocol.ModuleTests
 import org.xvm.lsp.protocol.RunParams
 import org.xvm.lsp.protocol.ServerTest
@@ -271,10 +270,9 @@ internal object XtcTestCatalog {
     /** Asks the language server for the tests again; the answer is also kept for [location]. */
     fun refresh(project: Project): CompletableFuture<List<ModuleTests>> {
         val requests =
-            LanguageServiceAccessor
-                .getInstance(project)
-                .startedServers
-                .filter { it.serverDefinition.id == CompilerSettings.SERVER_ID }
+            XtcConnections
+                .of(project)
+                .servers()
                 .map { wrapper ->
                     wrapper.initializedServer.thenCompose { server ->
                         (server as? XtcServerProtocol)?.tests() ?: CompletableFuture.completedFuture(emptyList())

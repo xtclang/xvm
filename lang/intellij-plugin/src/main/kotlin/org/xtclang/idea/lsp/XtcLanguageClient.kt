@@ -7,7 +7,6 @@ import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.project.Project
 import com.intellij.psi.codeStyle.CodeStyleSettingsListener
 import com.intellij.util.concurrency.SequentialTaskExecutor
-import com.redhat.devtools.lsp4ij.LanguageServiceAccessor
 import com.redhat.devtools.lsp4ij.ServerStatus
 import com.redhat.devtools.lsp4ij.client.LanguageClientImpl
 import com.redhat.devtools.lsp4ij.settings.LanguageServerSettingsListener
@@ -66,11 +65,7 @@ class XtcLanguageClient(
                             val next = LanguageServiceSettings.validated(project)
                             val before = preferences.getAndSet(next)
                             if (next.requiresRestart(before)) {
-                                LanguageServiceAccessor
-                                    .getInstance(project)
-                                    .startedServers
-                                    .filter { it.serverDefinition.id == CompilerSettings.SERVER_ID }
-                                    .forEach { it.restart() }
+                                XtcConnections.of(project).servers().forEach { it.restart() }
                             } else {
                                 if (before.inlayHints != next.inlayHints) refreshInlayHints()
                                 if (before.referenceCodeLens != next.referenceCodeLens) refreshCodeLenses()
