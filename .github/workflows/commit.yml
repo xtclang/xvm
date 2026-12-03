@@ -203,6 +203,7 @@ jobs:
         needs: changes
         if: github.event_name != 'pull_request' || needs.changes.outputs.docs-only != 'true'
         runs-on: ubuntu-latest
+        timeout-minutes: 10
         outputs:
             effective: ${{ steps.publish-flags.outputs.effective }}
             reason: ${{ steps.publish-flags.outputs.reason }}
@@ -951,6 +952,8 @@ jobs:
                 needs.lang-plan.outputs.effective == 'true'
             )
         runs-on: ubuntu-latest
+        # a lost runner or a hung step fails the job at its limit, not GitHub's six hours (normal: about 15 to 25 minutes)
+        timeout-minutes: 40
         steps:
             - name: Fetch Sources
               uses: actions/checkout@v7
@@ -1279,6 +1282,8 @@ jobs:
                 needs.lang-plan.outputs.effective == 'true'
             )
         runs-on: ubuntu-latest
+        # as the lang job's (normal: about 15 minutes)
+        timeout-minutes: 40
         strategy:
             fail-fast: false
             matrix:
@@ -1350,6 +1355,7 @@ jobs:
             needs.lang.result == 'success' &&
             (needs.lsp-tests.result == 'success' || needs.lsp-tests.result == 'skipped')
         runs-on: ubuntu-latest
+        timeout-minutes: 10
         steps:
             - name: Fetch the results script
               uses: actions/checkout@v7
