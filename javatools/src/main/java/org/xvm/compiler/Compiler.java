@@ -1,7 +1,5 @@
 package org.xvm.compiler;
 
-import static java.util.Objects.requireNonNull;
-
 import org.jetbrains.annotations.NotNull;
 
 import org.xvm.asm.ConstantPool;
@@ -14,6 +12,8 @@ import org.xvm.asm.constants.ModuleConstant;
 import org.xvm.compiler.ast.StageMgr;
 import org.xvm.compiler.ast.TypeCompositionStatement;
 import org.xvm.compiler.ast.bindings.BindingCollectors;
+
+import static java.util.Objects.requireNonNull;
 
 /**
  * A module compiler for Ecstasy code.

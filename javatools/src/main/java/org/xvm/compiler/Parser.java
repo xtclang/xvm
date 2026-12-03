@@ -1,7 +1,5 @@
 package org.xvm.compiler;
 
-import static java.util.Objects.requireNonNull;
-
 import java.io.File;
 import java.io.IOException;
 import java.io.Serial;
@@ -40,6 +38,8 @@ import org.xvm.tool.ResourceDir;
 import org.xvm.util.Handy;
 import org.xvm.util.ListMap;
 import org.xvm.util.Severity;
+
+import static java.util.Objects.requireNonNull;
 
 import static org.xvm.asm.ErrorListener.in;
 

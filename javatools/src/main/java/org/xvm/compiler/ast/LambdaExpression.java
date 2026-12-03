@@ -316,7 +316,6 @@ public class LambdaExpression
     @Override
     public TypeConstant getImplicitType(Context ctx) {
         ErrorListener probe = silent(PROBE);
-
         if (!ensurePrepared(probe)) {
             return null;
         }

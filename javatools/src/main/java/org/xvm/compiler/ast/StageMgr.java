@@ -1,14 +1,12 @@
 package org.xvm.compiler.ast;
 
-import org.jetbrains.annotations.NotNull;
-
-import static java.util.Objects.requireNonNull;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
 import java.util.function.Predicate;
+
+import org.jetbrains.annotations.NotNull;
 
 import org.xvm.asm.Component;
 import org.xvm.asm.ErrorListener;
@@ -25,6 +23,8 @@ import org.xvm.compiler.ast.bindings.CursorBinding;
 import org.xvm.compiler.ast.bindings.InvocationBinding;
 
 import org.xvm.util.Severity;
+
+import static java.util.Objects.requireNonNull;
 
 /**
  * A Stage Manager is used to shepherd the AST nodes through their various stages.
