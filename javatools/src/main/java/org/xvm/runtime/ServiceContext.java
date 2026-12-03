@@ -940,7 +940,8 @@ public class ServiceContext {
                 setFibers.remove(fiber);
             }
 
-            // fibers that have been terminated earlier and still have pending requests may not be in the queue
+            // fibers that have been terminated earlier and still have pending requests may not be
+            // in the queue
             setFibers.removeIf(fiber -> fiber.getStatus() == FiberStatus.Terminating);
 
             assert setFibers.isEmpty();
