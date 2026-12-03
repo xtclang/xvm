@@ -6,7 +6,7 @@ import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.fileChooser.FileChooser
 import com.intellij.openapi.fileChooser.FileChooserDescriptorFactory
-import com.intellij.openapi.fileEditor.FileEditorManager
+import com.intellij.openapi.fileEditor.OpenFileDescriptor
 import com.intellij.openapi.options.Configurable
 import com.intellij.openapi.options.ConfigurationException
 import com.intellij.openapi.project.Project
@@ -312,7 +312,7 @@ class CompilerProjectConfigurable
                 } ?: entries.firstOrNull()
             entry?.get("buildFile")?.asString?.let { uri ->
                 LocalFileSystem.getInstance().refreshAndFindFileByNioFile(Path.of(URI(uri)))?.let {
-                    FileEditorManager.getInstance(project).openFile(it, true)
+                    OpenFileDescriptor(project, it).navigate(true)
                 }
             }
         }
