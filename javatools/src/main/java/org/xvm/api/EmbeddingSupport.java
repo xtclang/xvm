@@ -378,6 +378,32 @@ public class EmbeddingSupport {
     }
 
     /**
+     * Compile a module that is in a file or directory, against the configured core repository.
+     *
+     * @param file    the location of the module source code on disk, either the module source file
+     *                or the directory containing a single .x file and nested contents thereof
+     * @param input   (optional) the module repository to read any required modules from
+     * @param output  (optional) the module repository to write any compiled modules to
+     * @param errs    the ErrorListener to log any compiler messages to
+     *
+     * @return true if the compilation succeeded and the result was placed into the output
+     *
+     * @see ModuleCompiler#compile(File, ModuleRepository, ModuleRepository, ErrorListener)
+     */
+    public boolean compile(File file, ModuleRepository input, ModuleRepository output, @NotNull ErrorListener errs) {
+        verifyConfigured();
+        requireNonNull(errs, "errs");
+        ModuleStructure module;
+        try {
+            module = compileModule(new ModuleInfo(file, false), input, errs).module();
+        } catch (IllegalArgumentException e) {
+            errs.error(ERR_INTERNAL, NOWHERE, e, "Unable to locate module " + file);
+            return false;
+        }
+        return ModuleCompiler.storeCompiled(module, output, errs);
+    }
+
+    /**
      * The outcome of compiling a source or module source tree.
      *
      * <p>A failed compilation used to answer with nothing but null, which threw away everything the
@@ -882,32 +908,6 @@ public class EmbeddingSupport {
             errs.error(ERR_INTERNAL, NOWHERE, e, "Compilation failed");
         }
         return new CompilerAttempt(compiler, false);
-    }
-
-    /**
-     * Compile a module that is in a file or directory, against the configured core repository.
-     *
-     * @param file    the location of the module source code on disk, either the module source file
-     *                or the directory containing a single .x file and nested contents thereof
-     * @param input   (optional) the module repository to read any required modules from
-     * @param output  (optional) the module repository to write any compiled modules to
-     * @param errs    the ErrorListener to log any compiler messages to
-     *
-     * @return true if the compilation succeeded and the result was placed into the output
-     *
-     * @see ModuleCompiler#compile(File, ModuleRepository, ModuleRepository, ErrorListener)
-     */
-    public boolean compile(File file, ModuleRepository input, ModuleRepository output, @NotNull ErrorListener errs) {
-        verifyConfigured();
-        requireNonNull(errs, "errs");
-        ModuleStructure module;
-        try {
-            module = compileModule(new ModuleInfo(file, false), input, errs).module();
-        } catch (IllegalArgumentException e) {
-            errs.error(ERR_INTERNAL, NOWHERE, e, "Unable to locate module " + file);
-            return false;
-        }
-        return ModuleCompiler.storeCompiled(module, output, errs);
     }
 
     /**
