@@ -578,10 +578,12 @@ val compilerStdioTest =
         systemProperty("junit.jupiter.execution.parallel.enabled", "true")
         systemProperty("junit.jupiter.execution.parallel.mode.default", "same_thread")
         systemProperty("junit.jupiter.execution.parallel.config.strategy", "fixed")
-        systemProperty(
-            "junit.jupiter.execution.parallel.config.fixed.parallelism",
-            providers.gradleProperty("lspStdioThreads").orElse("2").get(),
-        )
+        val threads = providers.gradleProperty("lspStdioThreads").orElse("2").get()
+        systemProperty("junit.jupiter.execution.parallel.config.fixed.parallelism", threads)
+        // and no more: by default the pool adds a thread for each test that waits on a future, as these wait for their
+        // server's answers, which then starts another test, and so another server; CI's runner had 24 at once, and a
+        // laptop 54, with 12 GB between them
+        systemProperty("junit.jupiter.execution.parallel.config.fixed.max-pool-size", threads)
         testLogging { events("failed") }
     }
 reportTimings(compilerStdioTest)
