@@ -9,8 +9,9 @@ of lang checks, each only when the change touches what it reads:
 
 Files fall into six groups (a file belongs to the first group that matches it):
   intellij  the IntelliJ plugin, and the file it syncs from javatools
-  vscode    the VS Code extension, and the files it bundles from the repository root
-  docs      documentation: markdown anywhere and the doc/ tree, apart from what the VSIX bundles
+  vscode    the VS Code extension, and the logo its icons are made from
+  docs      documentation: markdown anywhere and the rest of the doc/ tree, the README and license
+            that the VSIX bundles included, which change no build output that a check tests
   build     everything else the lang build reads: the rest of lang/, the build-logic it includes,
             the Gradle wrapper and the root build configuration
   corpus    the XDK sources the core checks parse as test data
@@ -36,10 +37,8 @@ import sys
 import tomllib
 
 GROUPS = (
-    # Documentation the VS Code extension packages: vsce validates the README.
+    # The logo in the doc tree that the VS Code extension's icons are generated from.
     ("vscode", (
-        "lang/vscode-extension/README.md",
-        "LICENSE.md",
         "doc/logo/x.jpg",
     )),
     ("docs", (
@@ -52,8 +51,6 @@ GROUPS = (
     )),
     ("vscode", (
         "lang/vscode-extension/**",
-        "LICENSE.md",
-        "doc/logo/x.jpg",
     )),
     ("build", (
         "lang/**",

@@ -209,8 +209,8 @@ The lang composite build (`lang/`) is gated separately from the rest of the XDK 
 
 | Group | Files | Needs |
 |-------|-------|-------|
-| `vscode` | `lang/vscode-extension/README.md`, `LICENSE.md` and `doc/logo/x.jpg` (bundled into the VSIX; vsce validates the README) | VS Code extension |
-| `docs` | any other `*.md`, and the `doc/` tree | nothing |
+| `vscode` | `doc/logo/x.jpg` (the VS Code extension's icons are generated from it) | VS Code extension |
+| `docs` | any `*.md`, the VSIX's `README.md` and `LICENSE.md` included, and the rest of the `doc/` tree | nothing |
 | `intellij` | `lang/intellij-plugin/**`, `XtcProjectCreator.java` (synced into the plugin) | IntelliJ plugin |
 | `vscode` | `lang/vscode-extension/**` | VS Code extension |
 | `build` | the rest of `lang/**`, `build-logic/settings-plugins/**`, `build-logic/common-plugins/**`, the Gradle wrapper, root `settings.gradle.kts`, `build.gradle.kts`, `gradle.properties`, `version.properties`, `gradle/gradle-daemon-jvm.properties` | all three |
