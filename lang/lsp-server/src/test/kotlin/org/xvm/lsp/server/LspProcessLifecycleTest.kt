@@ -16,6 +16,8 @@ import org.eclipse.lsp4j.launch.LSPLauncher
 import org.eclipse.lsp4j.services.LanguageClient
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.io.TempDir
+import org.junit.jupiter.api.parallel.Execution
+import org.junit.jupiter.api.parallel.ExecutionMode
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.MethodSource
@@ -28,6 +30,8 @@ import java.util.concurrent.LinkedBlockingQueue
 
 /** Runs the production launcher in child JVMs; fallback cleanup must not hide a failure to exit. */
 @Tag("compiler-stdio")
+// each case runs its own server process in its own directory, so they run side by side (compilerStdioTest)
+@Execution(ExecutionMode.CONCURRENT)
 class LspProcessLifecycleTest {
     @TempDir lateinit var directory: Path
 
@@ -60,6 +64,7 @@ class LspProcessLifecycleTest {
                     .command()
                     .orElseThrow(),
                 "--enable-native-access=ALL-UNNAMED",
+                "-Xmx${requireNotNull(System.getProperty("xtc.lsp.serverHeap")) { "Run compilerStdioTest" }}",
                 "-Duser.home=$directory",
                 "-Dxtc.lsp.adapter=$backend",
                 "-jar",

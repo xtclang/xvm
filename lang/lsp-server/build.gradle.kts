@@ -197,7 +197,7 @@ dependencies {
     // Testing
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
-    testRuntimeOnly(libs.junit.platform.launcher)
+    testImplementation(libs.junit.platform.launcher)
     testImplementation(libs.assertj)
     testImplementation(libs.mockito)
     testImplementation(libs.awaitility)
@@ -319,6 +319,29 @@ tasks.withType<Test>().configureEach {
 
 tasks.test {
     serverTestSettings()
+    // -PlspTestPart=k/n runs the k-th of n parts of these tests, which CI runs side by side (the test sources' TestParts)
+    providers.gradleProperty("lspTestPart").orNull?.let { part ->
+        val (k, n) = part.split('/').map(String::toInt)
+        require(k in 1..n) { "-PlspTestPart=$part is not k/n with 1 <= k <= n" }
+        systemProperty("xtc.lsp.testPart", part)
+    }
+}
+reportTimings(tasks.test)
+
+/** Log where [test]'s time went after each run of it, passed or failed (TestTimingReportTask). */
+fun reportTimings(test: TaskProvider<Test>) {
+    val report =
+        tasks.register<TestTimingReportTask>("${test.name}Timings") {
+            group = "verification"
+            description = "Log the timing and category breakdown of ${test.name}"
+            mustRunAfter(test)
+            val xml = layout.buildDirectory.dir("test-results/${test.name}")
+            results.from(xml.map { it.asFileTree.matching { include("*.xml") } })
+            packageRoot.set("org.xvm.lsp")
+            title.set("LSP ${test.name}")
+            markdownFile.set(layout.buildDirectory.file("reports/test-timings/${test.name}.md"))
+        }
+    test.configure { finalizedBy(report) }
 }
 
 /** A task that runs some of the suite's classes, by their names under org.xvm.lsp, with the suite's settings. */
@@ -326,17 +349,18 @@ fun focusedTest(
     name: String,
     description: String,
     vararg classes: String,
-) = tasks.register<Test>(name) {
-    group = "verification"
-    this.description = description
-    testClassesDirs =
-        sourceSets.test
-            .get()
-            .output.classesDirs
-    classpath = sourceSets.test.get().runtimeClasspath
-    serverTestSettings()
-    filter { classes.forEach { includeTestsMatching("org.xvm.lsp.$it") } }
-}
+) = tasks
+    .register<Test>(name) {
+        group = "verification"
+        this.description = description
+        testClassesDirs =
+            sourceSets.test
+                .get()
+                .output.classesDirs
+        classpath = sourceSets.test.get().runtimeClasspath
+        serverTestSettings()
+        filter { classes.forEach { includeTestsMatching("org.xvm.lsp.$it") } }
+    }.also(::reportTimings)
 
 // The checks that the docs run on their own: lang/doc/manual-test-plan.md's compiler output checks, dependency and
 // source graph host checks, and configured graph queries (its section I), and javatools/lsp-compiler.md's
@@ -540,8 +564,29 @@ val compilerStdioTest =
         inputs.file(serverJar).withPropertyName("serverJar").withPathSensitivity(PathSensitivity.NONE)
         dependsOn(fatJar)
         systemProperty("xtc.lsp.jar", serverJar.get().asFile.absolutePath)
+        // XdkStdioTest's servers start from an AOT cache of the classes one training server loaded
+        systemProperty("xtc.lsp.aotCache", temporaryDir.resolve("lsp-server.aot").absolutePath)
+        // Its tests run up to three servers at once (two threads, a test with two), each with a maximum heap of 1 GB,
+        // which compiles an XDK library as a whole (XdkLibrarySources.LIBRARY_HEAP_BYTES); the JVM's own, a quarter of
+        // the machine's memory, let them take most of CI's runner between them. Nor do they run beside the VS Code
+        // tests, whose editor and server take as much again: the two at once left CI's runner short of memory.
+        systemProperty("xtc.lsp.serverHeap", "1g")
+        mustRunAfter(":vscode-extension:testVscodeExtension")
+        // Its classes run one at a time, as JUnit's default; one that opts in with @Execution(CONCURRENT), as
+        // XdkStdioTest does, whose tests each start their own server process in their own directory, runs that many of
+        // its tests side by side: 2, or -PlspStdioThreads. Gradle's forks would not help: they split by class.
+        systemProperty("junit.jupiter.execution.parallel.enabled", "true")
+        systemProperty("junit.jupiter.execution.parallel.mode.default", "same_thread")
+        systemProperty("junit.jupiter.execution.parallel.config.strategy", "fixed")
+        val threads = providers.gradleProperty("lspStdioThreads").orElse("2").get()
+        systemProperty("junit.jupiter.execution.parallel.config.fixed.parallelism", threads)
+        // and no more: by default the pool adds a thread for each test that waits on a future, as these wait for their
+        // server's answers, which then starts another test, and so another server; CI's runner had 24 at once, and a
+        // laptop 54, with 12 GB between them
+        systemProperty("junit.jupiter.execution.parallel.config.fixed.max-pool-size", threads)
         testLogging { events("failed") }
     }
+reportTimings(compilerStdioTest)
 
 tasks.check {
     if (lspAdapter in listOf("compiler", "xtc", "full")) {

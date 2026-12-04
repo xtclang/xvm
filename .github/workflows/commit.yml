@@ -96,13 +96,13 @@ env:
     # workload, and runs each parameterized test's first case only. Pushes run every test and case, and
     # a dispatch with lsp-heavy-tests runs them before merge.
     ORG_GRADLE_PROJECT_lspTests: ${{ (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (github.event.inputs.lsp-heavy-tests == true || github.event.inputs.lsp-heavy-tests == 'true'))) && 'all' || 'default' }}
-    ORG_GRADLE_PROJECT_lspTestForks: 2
+    # Three server-test JVMs, of 1 GB heap each, on the runner's four cores; the lang step adds a fourth Gradle
+    # worker so the packaged server's stdio tests run beside them.
+    ORG_GRADLE_PROJECT_lspTestForks: 3
 
-    # Lang build inclusion - overrides gradle.properties default (true) to exclude lang
-    # from push/PR CI builds. Only included via workflow_dispatch with include-lang=true.
-    # Tree-sitter validation steps have their own path-based gating.
-    ORG_GRADLE_PROJECT_includeBuildLang: ${{ github.event_name == 'workflow_dispatch' && (github.event.inputs.include-lang == true || github.event.inputs.include-lang == 'true') }}
-    ORG_GRADLE_PROJECT_includeBuildAttachLang: ${{ github.event_name == 'workflow_dispatch' && (github.event.inputs.include-lang == true || github.event.inputs.include-lang == 'true') }}
+    # The lang build: gradle.properties leaves it out, and only the lang job includes and attaches it, with
+    # -PincludeBuildLang=true -PincludeBuildAttachLang=true on its own Gradle invocation, so build-and-test's
+    # check never runs lang's tests. A dispatch's include-lang runs every lang check, through lang-plan.
 
     skip_manual_tests: ${{ github.event.inputs.skip-tests == true || github.event.inputs.skip-tests == 'true' }}
     # TODO: Temporarily keep CI manual tests sequential until the runtime INSTANCE/template startup
@@ -196,33 +196,26 @@ jobs:
                   esac
                   python3 .github/scripts/ci-changes.py "$BASE" HEAD | tee -a "$GITHUB_OUTPUT"
 
-    build-and-test:
+    # Which lang checks this run needs, and whether it publishes the editor plugins: the lang job runs them
+    # beside build-and-test, and both read the flags from here.
+    lang-plan:
+        name: Plan lang checks
         needs: changes
         if: github.event_name != 'pull_request' || needs.changes.outputs.docs-only != 'true'
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
         outputs:
-            lang-changed: ${{ needs.changes.outputs.lang }}
-            effective-publish-intellij: ${{ steps.publish-flags.outputs.effective }}
-            effective-publish-vscode: ${{ steps.publish-flags.outputs.effective-vscode }}
-        strategy:
-            matrix:
-                os: ${{ github.event.inputs.platforms == 'ubuntu-latest' && fromJSON('["ubuntu-latest"]') || github.event.inputs.platforms == 'windows-latest' && fromJSON('["windows-latest"]') || github.event.inputs.platforms == 'all' && fromJSON('["ubuntu-latest", "windows-latest"]') || fromJSON('["ubuntu-latest"]') }}
-
-        runs-on: ${{ matrix.os }}
-
+            effective: ${{ steps.publish-flags.outputs.effective }}
+            reason: ${{ steps.publish-flags.outputs.reason }}
+            effective-vscode: ${{ steps.publish-flags.outputs.effective-vscode }}
+            vscode-reason: ${{ steps.publish-flags.outputs.vscode-reason }}
+            verify-intellij: ${{ steps.publish-flags.outputs.verify-intellij }}
+            verify-intellij-reason: ${{ steps.publish-flags.outputs.verify-intellij-reason }}
+            validate-core: ${{ steps.publish-flags.outputs.validate-core }}
+            validate-vscode: ${{ steps.publish-flags.outputs.validate-vscode }}
+            validate-lang: ${{ steps.publish-flags.outputs.validate-lang }}
+            validate-lang-reason: ${{ steps.publish-flags.outputs.validate-lang-reason }}
         steps:
-            - name: Fetch Sources
-              uses: actions/checkout@v7
-              with:
-                  fetch-depth: 0  # Full history for git version details (palantir git-version in javatools)
-                  show-progress: true
-                  persist-credentials: false
-
-            # Cache markers (see the marker steps below) need a file to save.
-            - name: Prepare lang check markers
-              if: github.event_name == 'pull_request' && needs.changes.outputs.lang == 'true'
-              shell: bash
-              run: echo "$GITHUB_SHA" > "$RUNNER_TEMP/lang-ci-marker"
-
             # A pull request re-ran every lang check on each push while its diff touched lang, even
             # when the push (a rebase, a commit elsewhere) left a check's inputs as an earlier run of
             # the pull request had checked them. A check that passes saves a marker under its
@@ -365,7 +358,7 @@ jobs:
                   echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
                   echo "🌳 lang changed: ${{ needs.changes.outputs.lang }} (${{ needs.changes.outputs.reason }})"
                   echo "  📋 fingerprints: core ${{ needs.changes.outputs.core-fingerprint }}, IntelliJ plugin ${{ needs.changes.outputs.intellij-fingerprint }}, VS Code extension ${{ needs.changes.outputs.vscode-fingerprint }}"
-                  echo "  📋 event: $EVENT_NAME on $REF; runner: ${{ matrix.os }} (lang checks only run on ubuntu-latest)"
+                  echo "  📋 event: $EVENT_NAME on $REF; lang checks run in the lang job, on ubuntu-latest"
                   echo "  📋 overrides: IntelliJ plugin ${INTELLIJ_OVERRIDE:-<none>}, VS Code extension ${VSCODE_OVERRIDE:-<none>}"
                   show "$VALIDATE_CORE" "Lang core checks (tree-sitter, XDK corpus, LSP adapter and DSL tests)" "$CORE_REASON"
                   show "$VERIFY_INTELLIJ" "IntelliJ plugin checks (lang build, Plugin Verifier)" "$VERIFY_REASON"
@@ -374,6 +367,28 @@ jobs:
                   show "$EFFECTIVE_VSCODE" "VS Code extension publication" "$VSCODE_PUBLISH_REASON"
                   echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
                   echo ""
+
+
+    build-and-test:
+        needs: [changes, lang-plan]
+        if: github.event_name != 'pull_request' || needs.changes.outputs.docs-only != 'true'
+        outputs:
+            lang-changed: ${{ needs.changes.outputs.lang }}
+            effective-publish-intellij: ${{ needs.lang-plan.outputs.effective }}
+            effective-publish-vscode: ${{ needs.lang-plan.outputs.effective-vscode }}
+        strategy:
+            matrix:
+                os: ${{ github.event.inputs.platforms == 'ubuntu-latest' && fromJSON('["ubuntu-latest"]') || github.event.inputs.platforms == 'windows-latest' && fromJSON('["windows-latest"]') || github.event.inputs.platforms == 'all' && fromJSON('["ubuntu-latest", "windows-latest"]') || fromJSON('["ubuntu-latest"]') }}
+
+        runs-on: ${{ matrix.os }}
+
+        steps:
+            - name: Fetch Sources
+              uses: actions/checkout@v7
+              with:
+                  fetch-depth: 0  # Full history for git version details (palantir git-version in javatools)
+                  show-progress: true
+                  persist-credentials: false
 
             - name: 🚀 Publishing Configuration
               shell: bash
@@ -421,10 +436,10 @@ jobs:
                       INTELLIJ_REQUESTED=true
                   fi
 
-                  INTELLIJ_EFFECTIVE="${{ steps.publish-flags.outputs.effective }}"
+                  INTELLIJ_EFFECTIVE="${{ needs.lang-plan.outputs.effective }}"
                   INTELLIJ_SKIP_REASON=""
                   if [ "$INTELLIJ_REQUESTED" = "true" ] && [ "$INTELLIJ_EFFECTIVE" != "true" ]; then
-                      INTELLIJ_SKIP_REASON="${{ steps.publish-flags.outputs.reason }}"
+                      INTELLIJ_SKIP_REASON="${{ needs.lang-plan.outputs.reason }}"
                   fi
 
                   VSCODE_REQUESTED=false
@@ -434,10 +449,10 @@ jobs:
                       VSCODE_REQUESTED=true
                   fi
 
-                  VSCODE_EFFECTIVE="${{ steps.publish-flags.outputs.effective-vscode }}"
+                  VSCODE_EFFECTIVE="${{ needs.lang-plan.outputs.effective-vscode }}"
                   VSCODE_SKIP_REASON=""
                   if [ "$VSCODE_REQUESTED" = "true" ] && [ "$VSCODE_EFFECTIVE" != "true" ]; then
-                      VSCODE_SKIP_REASON="${{ steps.publish-flags.outputs.vscode-reason }}"
+                      VSCODE_SKIP_REASON="${{ needs.lang-plan.outputs.vscode-reason }}"
                   fi
 
                   if [ "$WILL_PUBLISH" = "true" ]; then
@@ -520,23 +535,6 @@ jobs:
                   echo "*** XDK Version            : ${{ steps.versions.outputs.xdk-version }}"
                   echo "*** Java Version           : ${{ steps.versions.outputs.java-version }}"
 
-            - name: Compute IntelliJ plugin publish version
-              if: |
-                  success() &&
-                  matrix.os == 'ubuntu-latest' &&
-                  steps.publish-flags.outputs.effective == 'true'
-              id: intellij-version
-              shell: bash
-              run: |
-                  SUFFIX=$(date -u +%Y%m%d%H%M%S)
-                  BASE_VERSION="${{ steps.versions.outputs.xdk-version }}"
-                  PUBLISH_VERSION="${BASE_VERSION}.${SUFFIX}"
-                  RELEASE_CHANNEL=$(grep "^xdk.intellij.release.channel=" version.properties | cut -d'=' -f2 | tr -d '\n\r ')
-                  echo "suffix=$SUFFIX" >> $GITHUB_OUTPUT
-                  echo "publish-version=$PUBLISH_VERSION" >> $GITHUB_OUTPUT
-                  echo "release-channel=$RELEASE_CHANNEL" >> $GITHUB_OUTPUT
-                  echo "🔖 IntelliJ Marketplace publish version: $PUBLISH_VERSION"
-
             # NOTE: We deliberately do NOT cache lang/.intellijPlatform/ides via
             # actions/cache. ~1 GB per IDE distribution would eat a meaningful chunk
             # of the 10 GB per-repo cache budget that's far more valuable for PR
@@ -549,8 +547,6 @@ jobs:
               shell: bash
               env:
                   GRADLE_OPTS: ${{ steps.versions.outputs.gradle-jvm-opts }}
-                  ENABLE_INTELLIJ_RELEASE_BUILD: ${{ matrix.os == 'ubuntu-latest' && steps.publish-flags.outputs.effective == 'true' }}
-                  ENABLE_INTELLIJ_VERIFY: ${{ matrix.os == 'ubuntu-latest' && steps.publish-flags.outputs.verify-intellij == 'true' }}
                   ENABLE_SNAPSHOT_BUNDLE_BUILD: ${{ matrix.os == 'ubuntu-latest' && ((github.ref == 'refs/heads/master' && github.event_name == 'push') || (github.event_name == 'workflow_dispatch' && (github.event.inputs.publish-snapshots == true || github.event.inputs.publish-snapshots == 'true'))) }}
                   ORG_GRADLE_PROJECT_githubUsername: ${{ github.actor }}
                   ORG_GRADLE_PROJECT_githubPassword: ${{ secrets.GITHUB_TOKEN }}
@@ -599,32 +595,8 @@ jobs:
                     BUILD_PROPS="$BUILD_PROPS -Porg.xtclang.publish.snapshotBundleRepo=$SNAPSHOT_REPO_DIR"
                 fi
 
-                # IntelliJ plugin handling. There is exactly one place in CI that
-                # runs :lang:intellij-plugin:verifyPlugin: this main Gradle invocation.
-                # verifyPlugin depends on buildPlugin (which depends on patchPluginXml),
-                # so re-running verifyPlugin in a separate Gradle invocation rewrites
-                # lang/intellij-plugin/build/distributions/intellij-plugin-*.zip with
-                # whatever properties that second invocation sees -- which is exactly
-                # how a prior CI shape (a standalone "Verify IntelliJ plugin
-                # compatibility" step that did not pass -PenablePublish) silently
-                # clobbered the timestamped Marketplace ZIP with the bare base
-                # version. Keeping verification colocated with the build means the
-                # staged distribution and the verified distribution are always the
-                # same artifact, by construction.
-                if [ "${ENABLE_INTELLIJ_RELEASE_BUILD}" = "true" ]; then
-                    echo "🔌 Building release-grade IntelliJ plugin and running verifyPlugin in main CI build"
-                    echo "   Reason: ${{ steps.publish-flags.outputs.reason }}"
-                    BUILD_TASKS="$BUILD_TASKS :lang:intellij-plugin:buildSearchableOptions :lang:intellij-plugin:buildPlugin :lang:intellij-plugin:verifyPlugin"
-                    BUILD_PROPS="$BUILD_PROPS -PincludeBuildLang=true -PincludeBuildAttachLang=true -PenablePublish=true -Pjetbrains.publish.suffix=${{ steps.intellij-version.outputs.suffix }} -Plsp.buildSearchableOptions=true"
-                elif [ "${ENABLE_INTELLIJ_VERIFY}" = "true" ]; then
-                    echo "🔌 Running IntelliJ plugin verifier in main CI build (no Marketplace publication for this run)"
-                    echo "   Reason: ${{ steps.publish-flags.outputs.verify-intellij-reason }}"
-                    BUILD_TASKS="$BUILD_TASKS :lang:intellij-plugin:verifyPlugin"
-                    BUILD_PROPS="$BUILD_PROPS -PincludeBuildLang=true -PincludeBuildAttachLang=true"
-                elif [ "${{ matrix.os }}" = "ubuntu-latest" ]; then
-                    echo "⏭️ Not building or verifying IntelliJ plugin"
-                    echo "   Reason: ${{ steps.publish-flags.outputs.verify-intellij-reason }}"
-                fi
+                # The IntelliJ plugin is built and verified in the lang job, which attaches the lang build;
+                # this build never does, so its check runs none of lang's tests.
 
                 ./gradlew $GRADLE_OPTIONS $BUILD_JVM_ARGS $BUILD_PROPS $BUILD_TASKS
 
@@ -664,239 +636,6 @@ jobs:
             - name: Test the XDK launcher scripts
               shell: bash
               run: .github/scripts/test-launchers.sh xdk/build/distributions/xdk-*.zip
-
-            # The main build ran the IntelliJ plugin checks (the lang composite attached, the Plugin
-            # Verifier) and passed; later runs of this pull request on the same inputs skip them.
-            - name: Record IntelliJ plugin checks pass
-              if: |
-                  success() &&
-                  github.event_name == 'pull_request' &&
-                  steps.publish-flags.outputs.verify-intellij == 'true'
-              uses: actions/cache/save@v6
-              with:
-                  path: ${{ runner.temp }}/lang-ci-marker
-                  key: lang-intellij-passed-${{ needs.changes.outputs.intellij-fingerprint }}
-
-            - name: Skip lang validation
-              if: |
-                  success() &&
-                  matrix.os == 'ubuntu-latest' &&
-                  steps.publish-flags.outputs.validate-lang != 'true'
-              run: |
-                  echo "⏭️ Skipping lang validation"
-                  echo "Reason: ${{ steps.publish-flags.outputs.validate-lang-reason }}"
-
-            - name: Validate lang (tree-sitter grammar, LSP adapters, VS Code extension)
-              if: |
-                  success() &&
-                  matrix.os == 'ubuntu-latest' &&
-                  steps.publish-flags.outputs.validate-lang == 'true'
-              shell: bash
-              env:
-                  GRADLE_OPTS: ${{ steps.versions.outputs.gradle-jvm-opts }}
-                  VALIDATE_CORE: ${{ steps.publish-flags.outputs.validate-core }}
-                  VALIDATE_VSCODE: ${{ steps.publish-flags.outputs.validate-vscode }}
-                  VSCODE_MARKETPLACE_PUBLISH: ${{ vars.VSCODE_MARKETPLACE_PUBLISH }}
-              run: |
-                  GRADLE_OPTIONS="${{ steps.versions.outputs.gradle-options }}"
-                  # Enable the lang composite build only for these lang/LSP-targeted invocations.
-                  # The job-level env keeps lang excluded for the rest of the build to avoid
-                  # paying the IntelliJ-plugin resolution cost on every CI run.
-                  LANG_OPTS="-PincludeBuildLang=true -PincludeBuildAttachLang=true"
-
-                  # One Gradle invocation for the core and VS Code extension checks that run: each
-                  # separate invocation paid its own configuration pass for the lang composite.
-                  # Gradle stops at the first failing task and names it in the output.
-                  # - core: tree-sitter grammar compiles (tree-sitter generate), parser handles the
-                  #   XDK corpus, native libraries build for all platforms (cached by content
-                  #   hash); both LSP adapters against one compiler-default artifact; DSL tests, which also
-                  #   read the XDK corpus
-                  # - VS Code extension: headless integration tests, then bundle and package the VSIX, and,
-                  #   only when the repository variable VSCODE_MARKETPLACE_PUBLISH is true, the
-                  #   Marketplace pre-release VSIX, whose patch is this workflow's run number
-                  LANG_TASKS=""
-                  if [ "$VALIDATE_CORE" = "true" ]; then
-                      LANG_TASKS="$LANG_TASKS :lang:tree-sitter:validateTreeSitterGrammar :lang:tree-sitter:testTreeSitterParse"
-                      LANG_TASKS="$LANG_TASKS :lang:tree-sitter:buildAllNativeLibrariesOnDemand :lang:lsp-server:test :lang:dsl:test"
-                  fi
-                  if [ "$VALIDATE_VSCODE" = "true" ]; then
-                      # @vscode/test-electron launches a real Electron build inside
-                      # the Linux runner. Without a virtual framebuffer it has no
-                      # display to draw on, so we install xvfb if it is not already
-                      # present. ubuntu-latest images ship with it sometimes but
-                      # not always; the `command -v` guard is cheap either way.
-                      # scripts/run-vscode-tests.cjs auto-detects Linux + no DISPLAY
-                      # + xvfb-run on PATH and wraps the test runner accordingly.
-                      if ! command -v xvfb-run >/dev/null 2>&1; then
-                          echo "📋 Installing xvfb for headless Electron..."
-                          sudo apt-get update -qq
-                          sudo apt-get install -y -qq xvfb
-                      fi
-                      LANG_TASKS="$LANG_TASKS :lang:vscode-extension:testVscodeExtension :lang:vscode-extension:packageExtension"
-                      if [ "$VSCODE_MARKETPLACE_PUBLISH" = "true" ]; then
-                          LANG_TASKS="$LANG_TASKS :lang:vscode-extension:packageMarketplaceExtension -Pvscode.marketplace.build=${{ github.run_number }}"
-                      fi
-                  fi
-
-                  echo ""
-                  echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-                  echo "🌳 LANG VALIDATION: core $VALIDATE_CORE, VS Code extension $VALIDATE_VSCODE"
-                  echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-                  # Keep the same packaged default as the main build and stdio checks. Switching
-                  # defaults rewrites build-info and the JAR, invalidating every test's classpath and
-                  # rerunning the entire suite. Tests select Tree-sitter explicitly where needed.
-                  ./gradlew $GRADLE_OPTIONS $LANG_OPTS -Plsp.adapter=compiler $LANG_TASKS
-
-                  echo ""
-                  if [ "$VALIDATE_CORE" = "true" ]; then
-                      echo "✅ Grammar: VALID"
-                      echo "✅ Corpus parsing: PASSED"
-                      echo "✅ Native libraries: BUILT"
-                      echo "✅ Compiler and Tree-sitter adapter tests: PASSED"
-                      echo "✅ DSL tests: PASSED"
-                  fi
-                  if [ "$VALIDATE_VSCODE" = "true" ]; then
-                      echo "✅ VS Code extension tests: PASSED"
-                      echo "✅ VS Code extension packaged: $(ls lang/vscode-extension/build/distributions/*.vsix)"
-                      if [ "$VSCODE_MARKETPLACE_PUBLISH" = "true" ]; then
-                          echo "✅ VS Code Marketplace pre-release packaged: $(ls lang/vscode-extension/build/marketplace/*.vsix)"
-                      fi
-                  fi
-                  echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-                  echo "🎉 ALL LANG VALIDATION COMPLETE"
-                  echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-
-            - name: Verify the packaged compiler LSP over stdio
-              if: |
-                  success() && matrix.os == 'ubuntu-latest' &&
-                  steps.publish-flags.outputs.validate-core == 'true'
-              shell: bash
-              env:
-                  GRADLE_OPTS: ${{ steps.versions.outputs.gradle-jvm-opts }}
-              run: |
-                  ./gradlew ${{ steps.versions.outputs.gradle-options }} \
-                    -PincludeBuildLang=true -PincludeBuildAttachLang=true -Plsp.adapter=compiler \
-                    :lang:lsp-server:compilerStdioTest
-
-            - name: Require compiler-consumer test results
-              if: |
-                  success() && matrix.os == 'ubuntu-latest' &&
-                  steps.publish-flags.outputs.validate-core == 'true'
-              shell: bash
-              run: |
-                  python3 - <<'PYTEST'
-                  from pathlib import Path
-                  from xml.etree import ElementTree
-                  results = Path("lang/lsp-server/build/test-results/test")
-                  suites = [
-                      "adapter.CompilerConsumerTest",
-                      "adapter.XdkAdapterTest",
-                      "adapter.XdkNavigationTest",
-                      "adapter.XdkDiagnosticTest",
-                      "adapter.XdkAdapterLifecycleTest",
-                      "adapter.SemanticModelTest",
-                      "adapter.CompilerProjectTest",
-                      "adapter.TypeInfoDiagnosticsTest",
-                      "adapter.TypeInfoFinalCompositionTest",
-                      "adapter.EmbeddingDiagnosticsTest",
-                      "adapter.XdkModuleSessionTest",
-                      "adapter.XdkRecoveryTest",
-                      "adapter.XdkPartialAnalysisTest",
-                      "adapter.CompilerCallSiteTest",
-                      "server.XdkModuleServerTest",
-                      "server.XdkLanguageServerTest",
-                      "server.AdapterBackendTest",
-                  ]
-                  import os, re
-                  # the default tier runs only a parameterized test's first case and skips the others, which
-                  # JUnit names [2] and on (the report keeps no reason); any other skip is a test that did not
-                  # run, which these suites must not have
-                  later = re.compile(r"\[(\d+)\]")
-                  tiered = os.environ.get("ORG_GRADLE_PROJECT_lspTests", "default") != "all"
-                  def counts(path):
-                      result = ElementTree.parse(path).getroot()
-                      found = {key: int(result.attrib[key]) for key in ("tests", "failures", "errors")}
-                      skipped = [case.get("name") for case in result.iter("testcase") if case.find("skipped") is not None]
-                      cases = [name for name in skipped if tiered and (m := later.match(name)) and int(m.group(1)) > 1]
-                      found["skipped"] = len(skipped) - len(cases)
-                      found["later cases"] = len(cases)
-                      return found
-                  for suite in suites:
-                      found = counts(results / f"TEST-org.xvm.lsp.{suite}.xml")
-                      assert found["tests"] > 0 and all(found[key] == 0 for key in ("failures", "errors", "skipped")), (suite, found)
-                      print(suite, found)
-                  found = counts("lang/lsp-server/build/test-results/compilerStdioTest/TEST-org.xvm.lsp.server.XdkStdioTest.xml")
-                  assert found["tests"] > 0 and all(found[key] == 0 for key in ("failures", "errors", "skipped")), ("server.XdkStdioTest", found)
-                  print("server.XdkStdioTest", found)
-                  PYTEST
-
-            - name: Upload LSP test results and timings
-              if: always() && matrix.os == 'ubuntu-latest'
-              uses: actions/upload-artifact@v7
-              with:
-                  name: lsp-test-results-${{ env.ARTIFACT_SHA }}
-                  path: lang/lsp-server/build/test-results/**/*.xml
-                  if-no-files-found: ignore
-                  retention-days: 7
-
-            # The checks that lang validation ran passed; later runs of this pull request on the
-            # same inputs skip them.
-            - name: Record lang core checks pass
-              if: |
-                  success() &&
-                  github.event_name == 'pull_request' &&
-                  steps.publish-flags.outputs.validate-core == 'true'
-              uses: actions/cache/save@v6
-              with:
-                  path: ${{ runner.temp }}/lang-ci-marker
-                  key: lang-core-passed-${{ needs.changes.outputs.core-fingerprint }}
-
-            - name: Record VS Code extension checks pass
-              if: |
-                  success() &&
-                  github.event_name == 'pull_request' &&
-                  steps.publish-flags.outputs.validate-vscode == 'true'
-              uses: actions/cache/save@v6
-              with:
-                  path: ${{ runner.temp }}/lang-ci-marker
-                  key: lang-vscode-passed-${{ needs.changes.outputs.vscode-fingerprint }}
-
-            - name: Upload VS Code extension
-              if: |
-                  success() &&
-                  matrix.os == 'ubuntu-latest' &&
-                  steps.publish-flags.outputs.validate-vscode == 'true'
-              uses: actions/upload-artifact@v7
-              with:
-                  name: vscode-extension-${{ env.ARTIFACT_SHA }}
-                  path: lang/vscode-extension/build/distributions/*.vsix
-                  if-no-files-found: error
-                  retention-days: 14
-
-            - name: Upload VS Code Marketplace pre-release
-              if: |
-                  success() &&
-                  matrix.os == 'ubuntu-latest' &&
-                  steps.publish-flags.outputs.validate-vscode == 'true' &&
-                  vars.VSCODE_MARKETPLACE_PUBLISH == 'true'
-              uses: actions/upload-artifact@v7
-              with:
-                  name: vscode-marketplace-${{ env.ARTIFACT_SHA }}
-                  path: lang/vscode-extension/build/marketplace/*.vsix
-                  if-no-files-found: error
-                  retention-days: 14
-
-            - name: Upload Plugin Verifier reports
-              if: |
-                  always() &&
-                  matrix.os == 'ubuntu-latest' &&
-                  steps.publish-flags.outputs.verify-intellij == 'true'
-              uses: actions/upload-artifact@v7
-              with:
-                  name: plugin-verifier-reports-${{ env.ARTIFACT_SHA }}
-                  path: lang/intellij-plugin/build/reports/pluginVerifier/
-                  if-no-files-found: ignore
-                  retention-days: 14
 
             # TODO:
             # name: XTC App Template Integration Test
@@ -1047,70 +786,6 @@ jobs:
                       ci-artifacts/metadata/snapshot-publish-artifacts.json
                   retention-days: 10
 
-            - name: Stage release-grade IntelliJ plugin artifact
-              if: |
-                  success() &&
-                  matrix.os == 'ubuntu-latest' &&
-                  steps.publish-flags.outputs.effective == 'true'
-              shell: bash
-              env:
-                  GRADLE_OPTS: ${{ steps.versions.outputs.gradle-jvm-opts }}
-              run: |
-                  PUBLISH_SUFFIX="${{ steps.intellij-version.outputs.suffix }}"
-                  PUBLISH_VERSION="${{ steps.intellij-version.outputs.publish-version }}"
-                  RELEASE_CHANNEL="${{ steps.intellij-version.outputs.release-channel }}"
-                  STAGING_DIR="$PWD/ci-artifacts/intellij-plugin-dist"
-                  VERIFIER_DIR="$PWD/lang/intellij-plugin/build/reports/pluginVerifier"
-
-                  rm -rf "$STAGING_DIR"
-                  mkdir -p "$STAGING_DIR"
-
-                  echo "📦 Staging release-grade IntelliJ plugin artifact from outputs built in the main CI build..."
-
-                  DIST_DIR="$PWD/lang/intellij-plugin/build/distributions"
-                  ZIP_FILE=$(find "$DIST_DIR" -maxdepth 1 -name "*.zip" | head -1)
-                  if [ -z "$ZIP_FILE" ]; then
-                      echo "❌ ERROR: No IntelliJ plugin ZIP found after build"
-                      ls -la "$DIST_DIR"
-                      exit 1
-                  fi
-
-                  shasum -a 256 "$ZIP_FILE" > "$DIST_DIR/SHA256SUMS.txt"
-                  cp "$ZIP_FILE" "$STAGING_DIR/"
-                  cp "$DIST_DIR/SHA256SUMS.txt" "$STAGING_DIR/"
-
-                  if [ -d "$VERIFIER_DIR" ]; then
-                      cp -R "$VERIFIER_DIR" "$STAGING_DIR/pluginVerifier"
-                  fi
-
-                  cat > "$STAGING_DIR/intellij-plugin-metadata.json" <<EOF
-                  {
-                    "commit": "${{ env.ARTIFACT_SHA }}",
-                    "branch": "${{ github.ref_name }}",
-                    "runId": "${{ github.run_id }}",
-                    "baseVersion": "${{ steps.versions.outputs.xdk-version }}",
-                    "publishVersion": "$PUBLISH_VERSION",
-                    "publishSuffix": "$PUBLISH_SUFFIX",
-                    "releaseChannel": "$RELEASE_CHANNEL",
-                    "xmlId": "org.xtclang.idea",
-                    "zipName": "$(basename "$ZIP_FILE")"
-                  }
-                  EOF
-
-                  echo "✅ IntelliJ plugin artifact staged at: $STAGING_DIR"
-                  find "$STAGING_DIR" -maxdepth 3 -type f | sed -n '1,80p'
-
-            - name: Upload IntelliJ plugin artifact
-              if: |
-                  success() &&
-                  matrix.os == 'ubuntu-latest' &&
-                  steps.publish-flags.outputs.effective == 'true'
-              uses: actions/upload-artifact@v7
-              with:
-                  name: intellij-plugin-dist-${{ env.ARTIFACT_SHA }}
-                  path: ci-artifacts/intellij-plugin-dist
-                  retention-days: 10
-
             - name: List manual test logs
               if: always() && matrix.os == 'ubuntu-latest' && env.skip_manual_tests != 'true'
               shell: bash
@@ -1201,21 +876,21 @@ jobs:
                       MANUAL_TEST_REASON="disabled for this run"
                   fi
                   if [ "${{ matrix.os }}" = "ubuntu-latest" ]; then
-                      if [ "${{ steps.publish-flags.outputs.validate-lang }}" = "true" ]; then
-                          LANG_VALIDATION_STATUS="✅ Ran"
-                          LANG_VALIDATION_REASON="${{ steps.publish-flags.outputs.validate-lang-reason }}"
+                      if [ "${{ needs.lang-plan.outputs.validate-lang }}" = "true" ]; then
+                          LANG_VALIDATION_STATUS="✅ In the lang job"
+                          LANG_VALIDATION_REASON="${{ needs.lang-plan.outputs.validate-lang-reason }}"
                       else
                           LANG_VALIDATION_STATUS="⏭️ Skipped"
-                          LANG_VALIDATION_REASON="${{ steps.publish-flags.outputs.validate-lang-reason }}"
+                          LANG_VALIDATION_REASON="${{ needs.lang-plan.outputs.validate-lang-reason }}"
                       fi
                   fi
                   if [ "${{ matrix.os }}" = "ubuntu-latest" ]; then
-                      if [ "${{ steps.publish-flags.outputs.effective }}" = "true" ]; then
+                      if [ "${{ needs.lang-plan.outputs.effective }}" = "true" ]; then
                           INTELLIJ_ARTIFACT_STATUS="✅ Built"
-                          INTELLIJ_ARTIFACT_REASON="${{ steps.publish-flags.outputs.reason }}"
+                          INTELLIJ_ARTIFACT_REASON="${{ needs.lang-plan.outputs.reason }}"
                       else
                           INTELLIJ_ARTIFACT_STATUS="⏭️ Skipped"
-                          INTELLIJ_ARTIFACT_REASON="${{ steps.publish-flags.outputs.reason }}"
+                          INTELLIJ_ARTIFACT_REASON="${{ needs.lang-plan.outputs.reason }}"
                       fi
                   fi
 
@@ -1240,7 +915,7 @@ jobs:
                   echo "- $MANUAL_TEST_STATUS Manual tests ($MANUAL_TEST_REASON)" >> $GITHUB_STEP_SUMMARY
                   echo "- $LANG_VALIDATION_STATUS Lang/tree-sitter validation ($LANG_VALIDATION_REASON)" >> $GITHUB_STEP_SUMMARY
                   if [ "$INTELLIJ_ARTIFACT_STATUS" = "✅ Built" ]; then
-                      echo "- ✅ IntelliJ publish version: \`${{ steps.intellij-version.outputs.publish-version }}\` on channel \`${{ steps.intellij-version.outputs.release-channel }}\`" >> $GITHUB_STEP_SUMMARY
+                      echo "- ✅ IntelliJ plugin built and verified in the lang job, whose summary has its publish version" >> $GITHUB_STEP_SUMMARY
                   fi
                   echo "" >> $GITHUB_STEP_SUMMARY
                   echo "**Publication Gating:**" >> $GITHUB_STEP_SUMMARY
@@ -1254,28 +929,533 @@ jobs:
                   else
                       echo "- ⏭️ Manual XDK snapshot publication not requested" >> $GITHUB_STEP_SUMMARY
                   fi
-                  if [ "${{ steps.publish-flags.outputs.effective }}" = "true" ]; then
-                      echo "- ✅ IntelliJ snapshot publication enabled (${{ steps.publish-flags.outputs.reason }})" >> $GITHUB_STEP_SUMMARY
+                  if [ "${{ needs.lang-plan.outputs.effective }}" = "true" ]; then
+                      echo "- ✅ IntelliJ snapshot publication enabled (${{ needs.lang-plan.outputs.reason }})" >> $GITHUB_STEP_SUMMARY
                   else
-                      echo "- ⏭️ IntelliJ snapshot publication disabled (${{ steps.publish-flags.outputs.reason }})" >> $GITHUB_STEP_SUMMARY
+                      echo "- ⏭️ IntelliJ snapshot publication disabled (${{ needs.lang-plan.outputs.reason }})" >> $GITHUB_STEP_SUMMARY
                   fi
 
     # Aggregate gating job for branch protection.
     # Fails unless both build-and-test and integration-test succeed, so a single
     # required check covers the full PR-blocking surface.
+    # The lang checks, beside build-and-test rather than after it: the core (tree-sitter, both LSP adapters, the
+    # packaged server over stdio, the DSL), the VS Code extension and the IntelliJ plugin, as lang-plan says,
+    # with the lang build attached only here.
+    lang:
+        name: Lang checks (tree-sitter, LSP, VS Code, IntelliJ)
+        needs: [changes, lang-plan]
+        if: |
+            github.event.inputs.platforms != 'windows-latest' &&
+            (
+                needs.lang-plan.outputs.validate-lang == 'true' ||
+                needs.lang-plan.outputs.verify-intellij == 'true' ||
+                needs.lang-plan.outputs.effective == 'true'
+            )
+        runs-on: ubuntu-latest
+        # a lost runner or a hung step fails the job at its limit, not GitHub's six hours (normal: about 15 to 25 minutes)
+        timeout-minutes: 40
+        steps:
+            - name: Fetch Sources
+              uses: actions/checkout@v7
+              with:
+                  fetch-depth: 0  # Full history for git version details (palantir git-version in javatools)
+                  show-progress: true
+                  persist-credentials: false
+
+            - name: Setup XVM Project
+              id: versions
+              uses: ./.github/actions/setup-xvm-project
+              with:
+                  setup-build: true
+                  # Only master writes the Gradle cache that PR runs restore from. Caches saved from
+                  # a PR ref are visible only to later runs of that same PR, and saving one cost
+                  # about 75 s of "Post Setup" per run.
+                  cache-read-only: ${{ github.ref != 'refs/heads/master' }}
+                  enable-debug: false
+
+            - name: Compute IntelliJ plugin publish version
+              if: |
+                  success() &&
+                  needs.lang-plan.outputs.effective == 'true'
+              id: intellij-version
+              shell: bash
+              run: |
+                  SUFFIX=$(date -u +%Y%m%d%H%M%S)
+                  BASE_VERSION="${{ steps.versions.outputs.xdk-version }}"
+                  PUBLISH_VERSION="${BASE_VERSION}.${SUFFIX}"
+                  RELEASE_CHANNEL=$(grep "^xdk.intellij.release.channel=" version.properties | cut -d'=' -f2 | tr -d '\n\r ')
+                  echo "suffix=$SUFFIX" >> $GITHUB_OUTPUT
+                  echo "publish-version=$PUBLISH_VERSION" >> $GITHUB_OUTPUT
+                  echo "release-channel=$RELEASE_CHANNEL" >> $GITHUB_OUTPUT
+                  echo "🔖 IntelliJ Marketplace publish version: $PUBLISH_VERSION"
+
+            - name: Build and check lang (tree-sitter, LSP adapters, VS Code extension, IntelliJ plugin)
+              shell: bash
+              env:
+                  GRADLE_OPTS: ${{ steps.versions.outputs.gradle-jvm-opts }}
+                  VALIDATE_CORE: ${{ needs.lang-plan.outputs.validate-core }}
+                  VALIDATE_VSCODE: ${{ needs.lang-plan.outputs.validate-vscode }}
+                  INTELLIJ_RELEASE: ${{ needs.lang-plan.outputs.effective }}
+                  INTELLIJ_VERIFY: ${{ needs.lang-plan.outputs.verify-intellij }}
+                  VSCODE_MARKETPLACE_PUBLISH: ${{ vars.VSCODE_MARKETPLACE_PUBLISH }}
+              run: |
+                  GRADLE_OPTIONS="${{ steps.versions.outputs.gradle-options }}"
+                  # This job alone includes and attaches the lang build.
+                  LANG_OPTS="-PincludeBuildLang=true -PincludeBuildAttachLang=true"
+
+                  # One Gradle invocation for the core and VS Code extension checks that run: each
+                  # separate invocation paid its own configuration pass for the lang composite.
+                  # Gradle stops at the first failing task and names it in the output.
+                  # - core: tree-sitter grammar compiles (tree-sitter generate), parser handles the
+                  #   XDK corpus, native libraries build for all platforms (cached by content
+                  #   hash); the packaged compiler LSP over stdio; DSL tests, which also read the
+                  #   XDK corpus. Both LSP adapters' own tests run in lsp-tests.
+                  # - VS Code extension: headless integration tests, then bundle and package the VSIX, and,
+                  #   only when the repository variable VSCODE_MARKETPLACE_PUBLISH is true, the
+                  #   Marketplace pre-release VSIX, whose patch is this workflow's run number
+                  LANG_TASKS=""
+                  if [ "$VALIDATE_CORE" = "true" ]; then
+                      LANG_TASKS="$LANG_TASKS :lang:tree-sitter:validateTreeSitterGrammar :lang:tree-sitter:testTreeSitterParse"
+                      LANG_TASKS="$LANG_TASKS :lang:tree-sitter:buildAllNativeLibrariesOnDemand :lang:dsl:test"
+                      LANG_TASKS="$LANG_TASKS :lang:lsp-server:compilerStdioTest"
+                  fi
+                  if [ "$VALIDATE_VSCODE" = "true" ]; then
+                      # @vscode/test-electron launches a real Electron build inside
+                      # the Linux runner. Without a virtual framebuffer it has no
+                      # display to draw on, so we install xvfb if it is not already
+                      # present. ubuntu-latest images ship with it sometimes but
+                      # not always; the `command -v` guard is cheap either way.
+                      # scripts/run-vscode-tests.cjs auto-detects Linux + no DISPLAY
+                      # + xvfb-run on PATH and wraps the test runner accordingly.
+                      if ! command -v xvfb-run >/dev/null 2>&1; then
+                          echo "📋 Installing xvfb for headless Electron..."
+                          sudo apt-get update -qq
+                          sudo apt-get install -y -qq xvfb
+                      fi
+                      LANG_TASKS="$LANG_TASKS :lang:vscode-extension:testVscodeExtension :lang:vscode-extension:packageExtension"
+                      if [ "$VSCODE_MARKETPLACE_PUBLISH" = "true" ]; then
+                          LANG_TASKS="$LANG_TASKS :lang:vscode-extension:packageMarketplaceExtension -Pvscode.marketplace.build=${{ github.run_number }}"
+                      fi
+                  fi
+
+                  # The IntelliJ plugin's checks, in this same invocation: lang's own check, which the main build
+                  # ran while it attached lang, and the Plugin Verifier. A release build of the plugin builds and
+                  # verifies it here too: verifyPlugin depends on buildPlugin (and patchPluginXml), so running it in
+                  # another invocation would rebuild intellij-plugin-*.zip with that invocation's properties, as a
+                  # standalone verification once did, replacing the timestamped Marketplace ZIP with the bare base
+                  # version. Built and verified together, the staged distribution is the verified one.
+                  if [ "$INTELLIJ_RELEASE" = "true" ]; then
+                      echo "🔌 Building the release-grade IntelliJ plugin and running verifyPlugin"
+                      echo "   Reason: ${{ needs.lang-plan.outputs.reason }}"
+                      LANG_TASKS="$LANG_TASKS :lang:check :lang:intellij-plugin:buildSearchableOptions :lang:intellij-plugin:buildPlugin :lang:intellij-plugin:verifyPlugin"
+                      LANG_OPTS="$LANG_OPTS -PenablePublish=true -Pjetbrains.publish.suffix=${{ steps.intellij-version.outputs.suffix }} -Plsp.buildSearchableOptions=true"
+                  elif [ "$INTELLIJ_VERIFY" = "true" ]; then
+                      echo "🔌 Checking lang and running the IntelliJ Plugin Verifier (no Marketplace publication)"
+                      echo "   Reason: ${{ needs.lang-plan.outputs.verify-intellij-reason }}"
+                      LANG_TASKS="$LANG_TASKS :lang:check :lang:intellij-plugin:verifyPlugin"
+                  else
+                      echo "⏭️ Not building or verifying the IntelliJ plugin"
+                      echo "   Reason: ${{ needs.lang-plan.outputs.verify-intellij-reason }}"
+                  fi
+                  echo ""
+                  echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+                  echo "🌳 LANG CHECKS: core $VALIDATE_CORE, VS Code extension $VALIDATE_VSCODE, IntelliJ verify $INTELLIJ_VERIFY, release $INTELLIJ_RELEASE"
+                  echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+                  # Keep the same packaged default for every lang test and the stdio checks. Switching
+                  # defaults rewrites build-info and the JAR, invalidating every test's classpath and
+                  # rerunning the entire suite. Tests select Tree-sitter explicitly where needed.
+                  # Every 30 s while Gradle runs, the runner's memory, swap and free disk, and the memory of its processes
+                  # by kind, every kind of 100 MB or more: the runner was shut down mid-build twice ("received a shutdown
+                  # signal") with nothing in the log to say what ran out.
+                  resources() {
+                      while sleep "${1:-30}"; do
+                          memory=$(free -m | awk '/^Mem/ {printf "memory %d MB used, %d MB available", $3, $7} /^Swap/ {printf ", swap %d MB used", $3}')
+                          disk=$(df -m --output=avail / | tail -1 | tr -d ' ')
+                          kinds=$(ps -eo rss=,args= | awk '{
+                              kind = $2; sub(/.*\//, "", kind)
+                              if (match($0, /(GradleDaemon|GradleWorkerMain|KotlinCompileDaemon|PluginVerifierMain|lsp-server[^ \/]*\.jar|Gradle Test Executor)/)) kind = substr($0, RSTART, RLENGTH)
+                              rss[kind] += $1; count[kind]++
+                          } END {
+                              for (kind in rss) if (rss[kind] >= 102400) printf "%d %s%s %d MB\n", rss[kind], kind, (count[kind] > 1 ? " x" count[kind] : ""), rss[kind] / 1024
+                          }' | sort -rn | cut -d' ' -f2- | paste -sd, - | sed 's/,/, /g')
+                          echo "[resources] $memory; disk $disk MB free; by kind: $kinds"
+                      done
+                  }
+                  resources &
+                  RESOURCES=$!
+                  trap 'kill "$RESOURCES" 2>/dev/null' EXIT
+                  # The LSP server's own tests run in lsp-tests: lang's check would run them here too.
+                  ./gradlew $GRADLE_OPTIONS $LANG_OPTS -Plsp.adapter=compiler $LANG_TASKS -x :lang:lsp-server:test
+
+                  echo ""
+                  if [ "$VALIDATE_CORE" = "true" ]; then
+                      echo "✅ Grammar: VALID"
+                      echo "✅ Corpus parsing: PASSED"
+                      echo "✅ Native libraries: BUILT"
+                      echo "✅ Packaged compiler LSP over stdio: PASSED"
+                      echo "✅ DSL tests: PASSED"
+                  fi
+                  if [ "$VALIDATE_VSCODE" = "true" ]; then
+                      echo "✅ VS Code extension tests: PASSED"
+                      echo "✅ VS Code extension packaged: $(ls lang/vscode-extension/build/distributions/*.vsix)"
+                      if [ "$VSCODE_MARKETPLACE_PUBLISH" = "true" ]; then
+                          echo "✅ VS Code Marketplace pre-release packaged: $(ls lang/vscode-extension/build/marketplace/*.vsix)"
+                      fi
+                  fi
+                  echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+                  echo "🎉 ALL LANG CHECKS COMPLETE"
+                  echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+
+            - name: Summarize LSP test timings
+              if: |
+                  always() &&
+                  needs.lang-plan.outputs.validate-core == 'true'
+              shell: bash
+              run: |
+                  for report in lang/lsp-server/build/reports/test-timings/*.md; do
+                      [ -f "$report" ] && cat "$report" >> "$GITHUB_STEP_SUMMARY"
+                  done
+                  true
+
+            - name: Require the stdio test results
+              if: |
+                  success() &&
+                  needs.lang-plan.outputs.validate-core == 'true'
+              shell: bash
+              run: python3 .github/scripts/lsp-test-results.py stdio lang/lsp-server/build/test-results/compilerStdioTest
+
+            - name: Upload the stdio test results and timings
+              if: always()
+              uses: actions/upload-artifact@v7
+              with:
+                  name: lsp-stdio-test-results-${{ env.ARTIFACT_SHA }}
+                  path: lang/lsp-server/build/test-results/**/*.xml
+                  if-no-files-found: ignore
+                  retention-days: 7
+
+            - name: Upload VS Code extension
+              if: |
+                  success() &&
+                  needs.lang-plan.outputs.validate-vscode == 'true'
+              uses: actions/upload-artifact@v7
+              with:
+                  name: vscode-extension-${{ env.ARTIFACT_SHA }}
+                  path: lang/vscode-extension/build/distributions/*.vsix
+                  if-no-files-found: error
+                  retention-days: 14
+
+            - name: Upload VS Code Marketplace pre-release
+              if: |
+                  success() &&
+                  needs.lang-plan.outputs.validate-vscode == 'true' &&
+                  vars.VSCODE_MARKETPLACE_PUBLISH == 'true'
+              uses: actions/upload-artifact@v7
+              with:
+                  name: vscode-marketplace-${{ env.ARTIFACT_SHA }}
+                  path: lang/vscode-extension/build/marketplace/*.vsix
+                  if-no-files-found: error
+                  retention-days: 14
+
+            - name: Upload Plugin Verifier reports
+              if: |
+                  always() &&
+                  needs.lang-plan.outputs.verify-intellij == 'true'
+              uses: actions/upload-artifact@v7
+              with:
+                  name: plugin-verifier-reports-${{ env.ARTIFACT_SHA }}
+                  path: lang/intellij-plugin/build/reports/pluginVerifier/
+                  if-no-files-found: ignore
+                  retention-days: 14
+
+            - name: Stage release-grade IntelliJ plugin artifact
+              if: |
+                  success() &&
+                  needs.lang-plan.outputs.effective == 'true'
+              shell: bash
+              env:
+                  GRADLE_OPTS: ${{ steps.versions.outputs.gradle-jvm-opts }}
+              run: |
+                  PUBLISH_SUFFIX="${{ steps.intellij-version.outputs.suffix }}"
+                  PUBLISH_VERSION="${{ steps.intellij-version.outputs.publish-version }}"
+                  RELEASE_CHANNEL="${{ steps.intellij-version.outputs.release-channel }}"
+                  STAGING_DIR="$PWD/ci-artifacts/intellij-plugin-dist"
+                  VERIFIER_DIR="$PWD/lang/intellij-plugin/build/reports/pluginVerifier"
+
+                  rm -rf "$STAGING_DIR"
+                  mkdir -p "$STAGING_DIR"
+
+                  echo "📦 Staging release-grade IntelliJ plugin artifact from outputs built in the main CI build..."
+
+                  DIST_DIR="$PWD/lang/intellij-plugin/build/distributions"
+                  ZIP_FILE=$(find "$DIST_DIR" -maxdepth 1 -name "*.zip" | head -1)
+                  if [ -z "$ZIP_FILE" ]; then
+                      echo "❌ ERROR: No IntelliJ plugin ZIP found after build"
+                      ls -la "$DIST_DIR"
+                      exit 1
+                  fi
+
+                  shasum -a 256 "$ZIP_FILE" > "$DIST_DIR/SHA256SUMS.txt"
+                  cp "$ZIP_FILE" "$STAGING_DIR/"
+                  cp "$DIST_DIR/SHA256SUMS.txt" "$STAGING_DIR/"
+
+                  if [ -d "$VERIFIER_DIR" ]; then
+                      cp -R "$VERIFIER_DIR" "$STAGING_DIR/pluginVerifier"
+                  fi
+
+                  cat > "$STAGING_DIR/intellij-plugin-metadata.json" <<EOF
+                  {
+                    "commit": "${{ env.ARTIFACT_SHA }}",
+                    "branch": "${{ github.ref_name }}",
+                    "runId": "${{ github.run_id }}",
+                    "baseVersion": "${{ steps.versions.outputs.xdk-version }}",
+                    "publishVersion": "$PUBLISH_VERSION",
+                    "publishSuffix": "$PUBLISH_SUFFIX",
+                    "releaseChannel": "$RELEASE_CHANNEL",
+                    "xmlId": "org.xtclang.idea",
+                    "zipName": "$(basename "$ZIP_FILE")"
+                  }
+                  EOF
+
+                  echo "✅ IntelliJ plugin artifact staged at: $STAGING_DIR"
+                  find "$STAGING_DIR" -maxdepth 3 -type f | sed -n '1,80p'
+
+            - name: Upload IntelliJ plugin artifact
+              if: |
+                  success() &&
+                  needs.lang-plan.outputs.effective == 'true'
+              uses: actions/upload-artifact@v7
+              with:
+                  name: intellij-plugin-dist-${{ env.ARTIFACT_SHA }}
+                  path: ci-artifacts/intellij-plugin-dist
+                  retention-days: 10
+
+
+            - name: Summarize the IntelliJ plugin release build
+              if: |
+                  success() &&
+                  needs.lang-plan.outputs.effective == 'true'
+              shell: bash
+              run: |
+                  echo "- ✅ IntelliJ publish version: \`${{ steps.intellij-version.outputs.publish-version }}\` on channel \`${{ steps.intellij-version.outputs.release-channel }}\`" >> "$GITHUB_STEP_SUMMARY"
+            - name: Collect CI diagnostics
+              if: failure()
+              shell: bash
+              run: |
+                  set -euo pipefail
+
+                  DIAG_DIR="$PWD/ci-artifacts/diagnostics"
+                  rm -rf "$DIAG_DIR"
+                  mkdir -p "$DIAG_DIR"
+
+                  copy_if_exists() {
+                      local src="$1"
+                      local dest="$2"
+                      if [ -e "$src" ]; then
+                          mkdir -p "$(dirname "$dest")"
+                          cp -R "$src" "$dest"
+                      fi
+                  }
+
+                  echo "📦 Collecting failure diagnostics..."
+
+                  copy_if_exists "$PWD/manualTests/build/logs" "$DIAG_DIR/manualTests/build/logs"
+                  copy_if_exists "$PWD/build/reports" "$DIAG_DIR/root/build/reports"
+                  copy_if_exists "$PWD/build/test-results" "$DIAG_DIR/root/build/test-results"
+                  copy_if_exists "$PWD/xdk/build/reports" "$DIAG_DIR/xdk/build/reports"
+                  copy_if_exists "$PWD/xdk/build/test-results" "$DIAG_DIR/xdk/build/test-results"
+                  copy_if_exists "$PWD/javatools/build/reports" "$DIAG_DIR/javatools/build/reports"
+                  copy_if_exists "$PWD/javatools/build/test-results" "$DIAG_DIR/javatools/build/test-results"
+                  copy_if_exists "$PWD/javatools_utils/build/reports" "$DIAG_DIR/javatools_utils/build/reports"
+                  copy_if_exists "$PWD/javatools_utils/build/test-results" "$DIAG_DIR/javatools_utils/build/test-results"
+                  copy_if_exists "$PWD/plugin/build/reports" "$DIAG_DIR/plugin/build/reports"
+                  copy_if_exists "$PWD/plugin/build/test-results" "$DIAG_DIR/plugin/build/test-results"
+                  copy_if_exists "$PWD/lang/lsp-server/build/reports" "$DIAG_DIR/lang/lsp-server/build/reports"
+                  copy_if_exists "$PWD/lang/lsp-server/build/test-results" "$DIAG_DIR/lang/lsp-server/build/test-results"
+                  copy_if_exists "$PWD/lang/intellij-plugin/build/reports" "$DIAG_DIR/lang/intellij-plugin/build/reports"
+                  copy_if_exists "$PWD/lang/intellij-plugin/build/test-results" "$DIAG_DIR/lang/intellij-plugin/build/test-results"
+
+                  find "$DIAG_DIR" -maxdepth 5 -type f | sed -n '1,200p'
+
+            - name: Upload CI diagnostics
+              if: failure()
+              uses: actions/upload-artifact@v7
+              with:
+                  name: ci-diagnostics-lang-${{ env.ARTIFACT_SHA }}
+                  path: ci-artifacts/diagnostics
+                  if-no-files-found: ignore
+                  retention-days: 7
+
+
+    # The LSP server's own tests, both adapters', in two parts side by side beside the lang job, in which they took 13.5
+    # of 22.6 minutes. A test method's part follows from a hash of its name (lsp-server's -PlspTestPart, its test
+    # sources' TestParts), so with thousands of methods the parts take about as long each, whichever tests come and go.
+    # Each part builds the XDK and the server itself.
+    lsp-tests:
+        name: LSP server tests (part ${{ matrix.part }} of 2)
+        needs: [changes, lang-plan]
+        # as the lang job ran them: for the core checks, and through lang's check for the IntelliJ plugin's
+        if: |
+            github.event.inputs.platforms != 'windows-latest' &&
+            (
+                needs.lang-plan.outputs.validate-core == 'true' ||
+                needs.lang-plan.outputs.verify-intellij == 'true' ||
+                needs.lang-plan.outputs.effective == 'true'
+            )
+        runs-on: ubuntu-latest
+        # as the lang job's (normal: about 15 minutes)
+        timeout-minutes: 40
+        strategy:
+            fail-fast: false
+            matrix:
+                part: [1, 2]
+        steps:
+            - name: Fetch Sources
+              uses: actions/checkout@v7
+              with:
+                  fetch-depth: 0  # Full history for git version details (palantir git-version in javatools)
+                  show-progress: true
+                  persist-credentials: false
+
+            - name: Setup XVM Project
+              id: versions
+              uses: ./.github/actions/setup-xvm-project
+              with:
+                  setup-build: true
+                  # Only master writes the Gradle cache that PR runs restore from. Caches saved from
+                  # a PR ref are visible only to later runs of that same PR, and saving one cost
+                  # about 75 s of "Post Setup" per run.
+                  cache-read-only: ${{ github.ref != 'refs/heads/master' }}
+                  enable-debug: false
+
+            - name: Run part ${{ matrix.part }} of the LSP server's tests
+              shell: bash
+              env:
+                  GRADLE_OPTS: ${{ steps.versions.outputs.gradle-jvm-opts }}
+              run: |
+                  GRADLE_OPTIONS="${{ steps.versions.outputs.gradle-options }}"
+                  # the lang build, and the same packaged default as the lang job's
+                  ./gradlew $GRADLE_OPTIONS -PincludeBuildLang=true -PincludeBuildAttachLang=true -Plsp.adapter=compiler \
+                      -PlspTestPart=${{ matrix.part }}/2 :lang:lsp-server:test
+
+            - name: Summarize LSP test timings
+              if: always()
+              shell: bash
+              run: |
+                  for report in lang/lsp-server/build/reports/test-timings/*.md; do
+                      [ -f "$report" ] && cat "$report" >> "$GITHUB_STEP_SUMMARY"
+                  done
+                  true
+
+            - name: Upload LSP test results and timings
+              if: always()
+              uses: actions/upload-artifact@v7
+              with:
+                  name: lsp-test-results-part-${{ matrix.part }}-${{ env.ARTIFACT_SHA }}
+                  path: lang/lsp-server/build/test-results/test/*.xml
+                  if-no-files-found: ignore
+                  retention-days: 7
+
+            - name: Upload LSP test reports and server logs
+              if: failure()
+              uses: actions/upload-artifact@v7
+              with:
+                  name: lsp-test-reports-part-${{ matrix.part }}-${{ env.ARTIFACT_SHA }}
+                  path: lang/lsp-server/build/reports
+                  if-no-files-found: ignore
+                  retention-days: 7
+
+    # After the lang job and both parts of the LSP server's tests: the suites that drive the compiler ran, across the
+    # parts, and the checks that passed are recorded, so that later runs of a pull request on the same inputs skip them
+    # (lang-plan looks the markers up).
+    lang-complete:
+        name: Lang checks complete
+        needs: [changes, lang-plan, lang, lsp-tests]
+        if: |
+            !cancelled() &&
+            needs.lang.result == 'success' &&
+            (needs.lsp-tests.result == 'success' || needs.lsp-tests.result == 'skipped')
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        steps:
+            - name: Fetch the results script
+              uses: actions/checkout@v7
+              with:
+                  sparse-checkout: .github/scripts
+                  persist-credentials: false
+
+            - name: Download the LSP test results
+              if: needs.lsp-tests.result == 'success'
+              uses: actions/download-artifact@v8
+              with:
+                  pattern: lsp-test-results-part-*-${{ env.ARTIFACT_SHA }}
+                  path: lsp-test-results
+
+            - name: Require the compiler consumers' test results
+              if: needs.lsp-tests.result == 'success'
+              shell: bash
+              run: python3 .github/scripts/lsp-test-results.py consumers lsp-test-results/*
+
+            # The pass markers (the Record steps below) need a file to save.
+            - name: Prepare lang check markers
+              if: github.event_name == 'pull_request' && needs.changes.outputs.lang == 'true'
+              shell: bash
+              run: echo "$GITHUB_SHA" > "$RUNNER_TEMP/lang-ci-marker"
+
+            # The IntelliJ plugin checks (lang's check, with the LSP server's tests in lsp-tests, and the
+            # Plugin Verifier) passed; later runs of this pull request on the same inputs skip them.
+            - name: Record IntelliJ plugin checks pass
+              if: |
+                  success() &&
+                  github.event_name == 'pull_request' &&
+                  needs.lang-plan.outputs.verify-intellij == 'true'
+              uses: actions/cache/save@v6
+              with:
+                  path: ${{ runner.temp }}/lang-ci-marker
+                  key: lang-intellij-passed-${{ needs.changes.outputs.intellij-fingerprint }}
+
+            # The core checks (the lang job's and lsp-tests') passed; later runs of this pull request on
+            # the same inputs skip them.
+            - name: Record lang core checks pass
+              if: |
+                  success() &&
+                  github.event_name == 'pull_request' &&
+                  needs.lang-plan.outputs.validate-core == 'true'
+              uses: actions/cache/save@v6
+              with:
+                  path: ${{ runner.temp }}/lang-ci-marker
+                  key: lang-core-passed-${{ needs.changes.outputs.core-fingerprint }}
+
+            - name: Record VS Code extension checks pass
+              if: |
+                  success() &&
+                  github.event_name == 'pull_request' &&
+                  needs.lang-plan.outputs.validate-vscode == 'true'
+              uses: actions/cache/save@v6
+              with:
+                  path: ${{ runner.temp }}/lang-ci-marker
+                  key: lang-vscode-passed-${{ needs.changes.outputs.vscode-fingerprint }}
+
     build-complete:
         name: All builds complete
-        needs: [changes, build-and-test, integration-test]
+        needs: [changes, lang-plan, build-and-test, lang, lsp-tests, lang-complete, integration-test]
         runs-on: ubuntu-latest
         if: always()
         steps:
             - name: Check build status
               run: |
                   CHANGES_RESULT="${{ needs.changes.result }}"
+                  PLAN_RESULT="${{ needs.lang-plan.result }}"
                   BUILD_RESULT="${{ needs.build-and-test.result }}"
+                  LANG_RESULT="${{ needs.lang.result }}"
+                  LSP_TESTS_RESULT="${{ needs.lsp-tests.result }}"
+                  LANG_COMPLETE_RESULT="${{ needs.lang-complete.result }}"
                   INTEGRATION_RESULT="${{ needs.integration-test.result }}"
                   echo "changes           : $CHANGES_RESULT (docs-only: ${{ needs.changes.outputs.docs-only }})"
+                  echo "lang-plan         : $PLAN_RESULT"
                   echo "build-and-test    : $BUILD_RESULT"
+                  echo "lang              : $LANG_RESULT"
+                  echo "lsp-tests         : $LSP_TESTS_RESULT"
+                  echo "lang-complete     : $LANG_COMPLETE_RESULT"
                   echo "integration-test  : $INTEGRATION_RESULT"
                   if [ "$CHANGES_RESULT" != "success" ]; then
                     echo "❌ classifying the changes failed or was cancelled"
@@ -1286,8 +1466,25 @@ jobs:
                     echo "✅ Documentation-only change: no build or tests needed"
                     exit 0
                   fi
+                  if [ "$PLAN_RESULT" != "success" ]; then
+                    echo "❌ planning the lang checks failed or was cancelled"
+                    exit 1
+                  fi
                   if [ "$BUILD_RESULT" != "success" ]; then
                     echo "❌ build-and-test failed or was cancelled"
+                    exit 1
+                  fi
+                  # skipped when the change needs no lang check, or a Windows-only run has none
+                  if [ "$LANG_RESULT" != "success" ] && [ "$LANG_RESULT" != "skipped" ]; then
+                    echo "❌ the lang checks failed or were cancelled"
+                    exit 1
+                  fi
+                  if [ "$LSP_TESTS_RESULT" != "success" ] && [ "$LSP_TESTS_RESULT" != "skipped" ]; then
+                    echo "❌ the LSP server's tests failed or were cancelled"
+                    exit 1
+                  fi
+                  if [ "$LANG_COMPLETE_RESULT" != "success" ] && [ "$LANG_COMPLETE_RESULT" != "skipped" ]; then
+                    echo "❌ checking the LSP server's test results or recording the passed lang checks failed"
                     exit 1
                   fi
                   if [ "$INTEGRATION_RESULT" = "skipped" ] && [ "${{ github.event.inputs.platforms }}" = "windows-latest" ]; then
@@ -1418,10 +1615,16 @@ jobs:
     # Dependabot merges are skipped to avoid permission issues
     trigger-publishing:
         name: Trigger snapshot publishing workflows
-        needs: [build-and-test, integration-test]
+        needs: [build-and-test, lang, lsp-tests, lang-complete, integration-test]
         runs-on: ubuntu-latest
+        # the lang jobs are skipped when the change needs no lang check, which must not stop the snapshots
         if: |
-            success() &&
+            !cancelled() &&
+            needs.build-and-test.result == 'success' &&
+            needs.integration-test.result == 'success' &&
+            (needs.lang.result == 'success' || needs.lang.result == 'skipped') &&
+            (needs.lsp-tests.result == 'success' || needs.lsp-tests.result == 'skipped') &&
+            (needs.lang-complete.result == 'success' || needs.lang-complete.result == 'skipped') &&
             github.actor != 'dependabot[bot]' &&
             (
                 (github.ref == 'refs/heads/master' && github.event_name == 'push')

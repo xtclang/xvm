@@ -84,10 +84,14 @@ import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
+import org.junit.jupiter.api.parallel.Execution
+import org.junit.jupiter.api.parallel.ExecutionMode
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import org.xvm.testing.awaited
 import org.xvm.testing.what
+import java.nio.file.FileSystem
+import java.nio.file.FileSystems
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.Properties
@@ -98,14 +102,14 @@ import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit.SECONDS
-import java.util.jar.JarEntry
 import java.util.jar.JarFile
-import java.util.jar.JarOutputStream
 
 /**
  * Process tests consume the actual fat JAR, including its manifest, resources and logging setup.
  */
 @Tag("compiler-stdio")
+// each test runs its own server process in its own directory, so they run side by side (compilerStdioTest)
+@Execution(ExecutionMode.CONCURRENT)
 class XdkStdioTest {
     @TempDir lateinit var directory: Path
 
@@ -1607,26 +1611,13 @@ class XdkStdioTest {
 
     @Test
     fun `an invalid packaged backend setting fails startup explicitly`() {
-        val invalid = directory.resolve("invalid-setting.jar")
-        JarFile(packagedJar().toFile()).use { original ->
-            JarOutputStream(Files.newOutputStream(invalid)).use { output ->
-                for (entry in original.entries()) {
-                    output.putNextEntry(JarEntry(entry.name))
-                    original.getInputStream(entry).use { input ->
-                        if (entry.name == "lsp-version.properties") {
-                            Properties().apply {
-                                load(input)
-                                setProperty("lsp.adapter", "compielr")
-                                store(output, null)
-                            }
-                        } else {
-                            input.copyTo(output)
-                        }
-                    }
-                    output.closeEntry()
-                }
+        val invalid =
+            packagedJarCopy(directory.resolve("invalid-setting.jar")) { jar ->
+                val file = jar.getPath("lsp-version.properties")
+                val properties = Properties().apply { Files.newInputStream(file).use(::load) }
+                properties.setProperty("lsp.adapter", "compielr")
+                Files.newOutputStream(file).use { properties.store(it, null) }
             }
-        }
         Session(invalid, directory).use { it.expectExit(1) }
         assertThat(Files.readString(directory.resolve("stderr.log")))
             .contains("Unknown lsp.adapter 'compielr'; expected treesitter, compiler or mock")
@@ -1634,18 +1625,12 @@ class XdkStdioTest {
 
     @Test
     fun `a missing bundled bootstrap reports an analysis failure`() {
-        val damaged = directory.resolve("damaged.jar")
-        JarFile(packagedJar().toFile()).use { original ->
-            assertThat(original.getJarEntry(BOOTSTRAP)).isNotNull()
-            JarOutputStream(Files.newOutputStream(damaged)).use { output ->
-                for (entry in original.entries()) {
-                    if (entry.name == BOOTSTRAP) continue
-                    output.putNextEntry(JarEntry(entry.name))
-                    original.getInputStream(entry).use { it.copyTo(output) }
-                    output.closeEntry()
-                }
+        val damaged =
+            packagedJarCopy(directory.resolve("damaged.jar")) { jar ->
+                val bootstrap = jar.getPath(BOOTSTRAP)
+                assertThat(bootstrap).exists()
+                Files.delete(bootstrap)
             }
-        }
         Session(damaged, directory).use { session ->
             session.initialize()
             session.open(VALID)
@@ -1664,6 +1649,20 @@ class XdkStdioTest {
             session.server.exit()
             session.expectExit(1)
         }
+    }
+
+    /**
+     * A copy of the packaged jar at [target], changed by [change] through a ZIP file system: copying the jar's bytes and
+     * rewriting it there keeps every other entry's compressed bytes, where rewriting each entry recompresses the jar's
+     * 17,000 entries, which took the longest of these tests.
+     */
+    private fun packagedJarCopy(
+        target: Path,
+        change: (FileSystem) -> Unit,
+    ): Path {
+        Files.copy(packagedJar(), target)
+        FileSystems.newFileSystem(target).use(change)
+        return target
     }
 
     private fun packagedJar(): Path {
@@ -1716,6 +1715,7 @@ class XdkStdioTest {
         jar: Path,
         directory: Path,
         invalidXdkHome: Boolean = false,
+        jvmOptions: List<String> = aotCacheOptions(jar),
     ) : AutoCloseable {
         // Keep child traces after JUnit deletes its temporary workspace, without mixing sessions.
         val traceDirectory =
@@ -1734,9 +1734,11 @@ class XdkStdioTest {
                     .command()
                     .orElseThrow(),
                 "-ea",
+                heapOption(),
                 "-Duser.home=$directory",
                 "-Dxtc.trace.directory=$traceDirectory",
                 "-Dxtc.trace.level=INFO",
+                *jvmOptions.toTypedArray(),
                 "-jar",
                 jar.toString(),
             ).apply {
@@ -2001,5 +2003,49 @@ class XdkStdioTest {
             "module Stdio { String run() { String label = \"ok\"; return label; } }"
         const val BROKEN = "module Stdio { Int run() { return missing; } }"
         const val BOOTSTRAP = "org/xvm/lsp/xdk/mack.xtc"
+
+        // stdout carries the protocol: the JVM's own warnings, such as a cache it cannot use, go to stderr
+        val JVM_WARNINGS_TO_STDERR = listOf("-Xlog:disable", "-Xlog:all=warning:stderr")
+
+        /** Each server's maximum heap, which compilerStdioTest sets, not the JVM's own: a quarter of the machine's memory. */
+        fun heapOption(): String =
+            "-Xmx" + requireNotNull(System.getProperty("xtc.lsp.serverHeap")) { "Run the compilerStdioTest Gradle task" }
+
+        /**
+         * An AOT cache of the packaged server: the classes that one training session loaded, linked and profiled,
+         * which every other session's JVM maps instead of loading them again, and so starts faster; each test starts
+         * its own server. Only the training JVM writes it, when it exits. Null when the task names no cache, as when a
+         * test runs from the IDE, or when the training JVM wrote none.
+         */
+        val aotCache: Path? by lazy {
+            System.getProperty("xtc.lsp.aotCache")?.let { train(Path.of(it)) }
+        }
+
+        /** The options that start a session of the packaged [jar] from [aotCache]; none for a changed copy. */
+        fun aotCacheOptions(jar: Path): List<String> {
+            val cache = aotCache ?: return emptyList()
+            return if (jar == Path.of(System.getProperty("xtc.lsp.jar"))) {
+                listOf("-XX:AOTCache=$cache") + JVM_WARNINGS_TO_STDERR
+            } else {
+                emptyList()
+            }
+        }
+
+        private fun train(cache: Path): Path? {
+            Files.deleteIfExists(cache)
+            val directory = Files.createTempDirectory(Files.createDirectories(cache.parent), "training")
+            try {
+                val options = listOf("-XX:AOTCacheOutput=$cache") + JVM_WARNINGS_TO_STDERR
+                Session(Path.of(System.getProperty("xtc.lsp.jar")), directory, jvmOptions = options).use { session ->
+                    session.initialize()
+                    session.open(BROKEN)
+                    session.diagnosticsAt(1)
+                    session.shutdownAndExit()
+                }
+            } finally {
+                directory.toFile().deleteRecursively()
+            }
+            return cache.takeIf { Files.isRegularFile(it) }
+        }
     }
 }

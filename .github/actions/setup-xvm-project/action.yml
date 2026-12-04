@@ -230,7 +230,9 @@ runs:
               actual=$(sed -n 's|^distributionSha256Sum=||p' "$props")
               expected=""
               if [[ -n "$version" ]]; then
-                  expected=$(curl -fsSL --retry 3 "https://services.gradle.org/distributions/gradle-${version}-bin.zip.sha256" || true)
+                  # --retry alone gives up on a reset connection (curl's error 35), which failed a job's setup
+                  expected=$(curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 \
+                      "https://services.gradle.org/distributions/gradle-${version}-bin.zip.sha256" || true)
               fi
               if [[ -z "$expected" || "$actual" != "$expected" ]]; then
                   echo "::error file=${props}::distributionSha256Sum must be the published checksum of Gradle ${version:-(unknown)}: ${expected:-(not available)}, not ${actual:-(missing)}"
