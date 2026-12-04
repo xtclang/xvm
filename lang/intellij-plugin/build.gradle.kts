@@ -702,6 +702,8 @@ val buildSearchableOptions =
         // IntelliJ headless tasks use custom classloading that triggers harmless CDS/class-sharing
         // warnings from the JVM. Suppress them consistently so normal builds stay readable.
         jvmArgs("-Xlog:cds=off")
+        // a headless IDE: like the Plugin Verifier, not beside the stdio and VS Code tests, for CI's runner's memory
+        mustRunAfter(":lsp-server:compilerStdioTest", ":vscode-extension:testVscodeExtension")
     }
 
 // =============================================================================

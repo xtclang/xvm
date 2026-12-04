@@ -1734,6 +1734,7 @@ class XdkStdioTest {
                     .command()
                     .orElseThrow(),
                 "-ea",
+                heapOption(),
                 "-Duser.home=$directory",
                 "-Dxtc.trace.directory=$traceDirectory",
                 "-Dxtc.trace.level=INFO",
@@ -2005,6 +2006,10 @@ class XdkStdioTest {
 
         // stdout carries the protocol: the JVM's own warnings, such as a cache it cannot use, go to stderr
         val JVM_WARNINGS_TO_STDERR = listOf("-Xlog:disable", "-Xlog:all=warning:stderr")
+
+        /** Each server's maximum heap, which compilerStdioTest sets, not the JVM's own: a quarter of the machine's memory. */
+        fun heapOption(): String =
+            "-Xmx" + requireNotNull(System.getProperty("xtc.lsp.serverHeap")) { "Run the compilerStdioTest Gradle task" }
 
         /**
          * An AOT cache of the packaged server: the classes that one training session loaded, linked and profiled,

@@ -64,6 +64,7 @@ class LspProcessLifecycleTest {
                     .command()
                     .orElseThrow(),
                 "--enable-native-access=ALL-UNNAMED",
+                "-Xmx${requireNotNull(System.getProperty("xtc.lsp.serverHeap")) { "Run compilerStdioTest" }}",
                 "-Duser.home=$directory",
                 "-Dxtc.lsp.adapter=$backend",
                 "-jar",

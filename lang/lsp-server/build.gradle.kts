@@ -566,6 +566,12 @@ val compilerStdioTest =
         systemProperty("xtc.lsp.jar", serverJar.get().asFile.absolutePath)
         // XdkStdioTest's servers start from an AOT cache of the classes one training server loaded
         systemProperty("xtc.lsp.aotCache", temporaryDir.resolve("lsp-server.aot").absolutePath)
+        // Its tests run up to three servers at once (two threads, a test with two), each with a maximum heap of 1 GB,
+        // which compiles an XDK library as a whole (XdkLibrarySources.LIBRARY_HEAP_BYTES); the JVM's own, a quarter of
+        // the machine's memory, let them take most of CI's runner between them. Nor do they run beside the VS Code
+        // tests, whose editor and server take as much again: the two at once left CI's runner short of memory.
+        systemProperty("xtc.lsp.serverHeap", "1g")
+        mustRunAfter(":vscode-extension:testVscodeExtension")
         // Its classes run one at a time, as JUnit's default; one that opts in with @Execution(CONCURRENT), as
         // XdkStdioTest does, whose tests each start their own server process in their own directory, runs that many of
         // its tests side by side: 2, or -PlspStdioThreads. Gradle's forks would not help: they split by class.
