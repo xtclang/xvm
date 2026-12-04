@@ -382,21 +382,12 @@ public class ServiceContext {
      * A terminated service keeps the lock, so that nothing runs it again. But a service without a
      * handle looks terminated as soon as its shutdown is requested, and a request that came after
      * drainWork() last looked has not been performed: the service then drains once more, which
-     * performs it. A service that ended without one, as by its own shutdown, has nothing to perform
-     * for a request that comes after this; see {@link #requestShutdown()}.
+     * performs it.
      */
     void drained() {
         if (!isTerminated()) {
             releaseSchedulingLock();
-            return;
-        }
-
-        boolean fPending;
-        synchronized (this) {
-            fPending = m_fShutdownRequested && !m_futureShutdown.isDone();
-            m_fEnded = !fPending;
-        }
-        if (fPending) {
+        } else if (m_fShutdownRequested && !m_futureShutdown.isDone()) {
             f_container.schedule(this);
         } else {
             f_container.terminate(this);
@@ -990,13 +981,7 @@ public class ServiceContext {
         if (future == null) {
             m_futureShutdown     = future = new CompletableFuture<>();
             m_fShutdownRequested = true;
-            if (m_fEnded) {
-                // a service that has ended keeps its scheduling lock, so nothing would perform the
-                // shutdown; there is nothing left to shut down
-                future.complete(null);
-            } else {
-                ensureScheduled(true);
-            }
+            ensureScheduled(true);
         }
         return future;
     }
@@ -1643,12 +1628,7 @@ public class ServiceContext {
         return request.f_future;
     }
 
-    /**
-     * Report an exception that nothing caught to this service's handler of unhandled exceptions:
-     * the one the program registered ({@code registerUnhandledExceptionNotification}), or else one
-     * that logs it.
-     */
-    public void callUnhandledExceptionHandler(ExceptionHandle hException) {
+    protected void callUnhandledExceptionHandler(ExceptionHandle hException) {
         FunctionHandle hFunction = m_hExceptionHandler;
         if (hFunction == null) {
             hFunction = new NativeFunctionHandle((frame, ahArg, iReturn) -> {
@@ -2236,11 +2216,6 @@ public class ServiceContext {
      * True once this service has been asked to shut down.
      */
     private volatile boolean m_fShutdownRequested;
-
-    /**
-     * True once this service has ended and keeps its scheduling lock for good; guarded by this.
-     */
-    private boolean m_fEnded;
 
     /**
      * The unhandled exception notification.

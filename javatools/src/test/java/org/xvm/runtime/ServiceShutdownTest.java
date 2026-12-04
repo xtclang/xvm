@@ -13,7 +13,12 @@ import org.xvm.api.Connector;
 import org.xvm.api.EmbeddingSupport;
 import org.xvm.api.XdkModules;
 
+import org.xvm.asm.ConstantPool;
+import org.xvm.asm.Op;
+
 import org.xvm.runtime.ServiceContext.CallLaterRequest;
+
+import org.xvm.runtime.template.xService;
 
 import org.xvm.testing.Await;
 
@@ -22,10 +27,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * A service's shutdown, which its container's kill waits for, completes however it goes: when it
- * is requested after the service's worker last looked for one, when the service has ended already,
- * and when a step of it fails, which the runtime then reports as its own failure. The test holds a
- * service's scheduling lock where a worker would, so the order of the steps is the test's, not the
- * machine's.
+ * is requested after the service's worker last looked for one, when the service has shut itself
+ * down already, and when a step of it fails, which the runtime then reports as its own failure. The
+ * test holds a service's scheduling lock where a worker would, so the order of the steps is the
+ * test's, not the machine's.
  */
 public class ServiceShutdownTest {
     private static Connector       connector;
@@ -64,15 +69,23 @@ public class ServiceShutdownTest {
     }
 
     @Test
-    public void aShutdownRequestedOfAServiceThatHasEndedCompletesAtOnce() {
-        ServiceContext service = container.createServiceContext("Ended");
+    public void aShutdownRequestedOfAServiceThatShutItselfDownIsThatShutdown() throws Exception {
+        ServiceContext service = container.createServiceContext("ShutItself");
+        try (var ignored = ConstantPool.withPool(container.getConstantPool())) {
+            xService.INSTANCE.createServiceHandle(service, xService.INSTANCE.getCanonicalClass(),
+                    xService.INSTANCE.getCanonicalType());
+        }
+        // its worker runs a fiber that shuts the service down, as ServiceControl's shutdown() does;
+        // then the fiber ends, and the worker finds nothing more to do
         assertTrue(service.tryAcquireSchedulingLock());
-        // a service that ran and then shut itself down has no handle; its worker finds it ended
-        service.m_iFrameCounter = 1;
-        service.drained();
+        Fiber fiber = service.createFiber(new CallLaterRequest(null, null, new ObjectHandle[0], 0));
+        service.shutdown(new Frame(fiber, 0, new Op[0], new ObjectHandle[0], Op.A_IGNORE, null));
+        service.terminateFiber(fiber, 0);
+        service.execute(true);
         assertFalse(container.getServices().contains(service));
 
-        assertTrue(service.requestShutdown().isDone(), "nothing is left to shut down");
+        // a request from a container's kill that listed the service before it shut itself down
+        Await.get(service.requestShutdown(), "the shutdown of a service that shut itself down");
     }
 
     @Test
