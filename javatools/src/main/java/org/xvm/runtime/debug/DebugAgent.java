@@ -241,7 +241,7 @@ public class DebugAgent implements DebuggerProvider {
                 server = listening;
                 System.err.println("Listening for the debugger at " + options.address().getHostAddress() + ":" +
                         listening.getLocalPort());
-                daemon(() -> {
+                startDaemon(() -> {
                     while (!closed) {
                         Socket accepted;
                         try {
@@ -254,7 +254,7 @@ public class DebugAgent implements DebuggerProvider {
                 });
             } else {
                 var connected = new Socket(options.address(), options.port());
-                daemon(() -> serve(connected));
+                startDaemon(() -> serve(connected));
             }
             if (options.suspend()) {
                 try {
@@ -447,7 +447,7 @@ public class DebugAgent implements DebuggerProvider {
             }
         }
 
-        private void daemon(Runnable task) {
+        private void startDaemon(Runnable task) {
             thread = Thread.ofPlatform().name("xtc-debug-agent").daemon(true).start(task);
         }
     }
