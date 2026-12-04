@@ -3,6 +3,7 @@ import libweb.WebSocket;
 /**
  * The native `WebSocket` implementation.
  */
+@Concurrent
 service RTWebSocket<Message extends String|Byte[]>(RTServer server, Object context,
         String? protocol, Int maxMessageSize, WebSocket<Message> endpoint)
         extends WebSocket<Message> {
