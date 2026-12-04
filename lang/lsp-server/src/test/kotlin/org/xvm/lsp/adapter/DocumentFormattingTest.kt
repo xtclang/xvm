@@ -9,6 +9,7 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
+import org.xvm.lsp.TreeSitter
 import org.xvm.lsp.adapter.treesitter.TreeSitterAdapter
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.measureTimedValue
@@ -21,6 +22,7 @@ import kotlin.time.measureTimedValue
  *
  * All tests are skipped (not failed) when the tree-sitter native library is unavailable.
  */
+@TreeSitter
 @DisplayName("DocumentFormatting")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class DocumentFormattingTest {

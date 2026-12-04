@@ -800,9 +800,15 @@ The tests come in three tiers, by their JUnit tags:
 
 | Tier | Annotation | Tests | In the default run |
 |---|---|---|---|
-| default | none | everything else: the compiler and Tree-sitter regressions, protocol and server tests, and a 36-cycle retention test covering every expression/header variant | yes |
+| default | none | everything else: the compiler regressions, protocol and server tests, and a 36-cycle retention test covering every expression/header variant | yes |
 | `slow` | `@Slow` | tests that start real processes: execution workers, `xtc` commands, a program under the debugger | no |
 | `heavy` | `@Heavy` | long repetition workloads: the extended 120-cycle retention workload and the repeated builds, runs and debug sessions on one worker | no |
+
+The Tree-sitter adapter's own tests, tagged `tree-sitter` (`@TreeSitter`, which marks
+`TreeSitterTestBase`'s subclasses too), run in no tier unless `-PlspTreeSitterTests=true`: the
+compiler adapter is the default, and Tree-sitter a selectable syntax-only one. The property also
+runs `compilerStdioTest`'s Tree-sitter server cases. Its grammar and native libraries are built
+either way, as the server bundles them.
 
 The default run also runs only the first case of each parameterized test: `ParameterizedCases`, a
 JUnit extension that `junit-platform.properties` registers, disables the other cases, which the
@@ -817,7 +823,9 @@ case. The focused tasks, such as `graphQueryTest`, follow it too. A test that st
 `-Plsp.retentionCycles=N` controls the extended retention workload's length.
 
 PR CI runs the default tier and the packaged-server stdio tests (`compilerStdioTest`, tagged
-`compiler-stdio`, which only that task runs). Master pushes run every tier.
+`compiler-stdio`, which only that task runs). Master pushes run every tier. Neither runs the
+Tree-sitter tests or parses the XDK corpus with the Tree-sitter grammar: dispatch **Verify
+Commit** with **include-lang** and **tree-sitter-tests** for those.
 For a fresh run, add `--rerun-tasks --no-build-cache` and inspect the JUnit XML under
 `build/test-results/test` and `build/test-results/compilerStdioTest`.
 

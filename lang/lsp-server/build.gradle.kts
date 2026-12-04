@@ -404,6 +404,18 @@ focusedTest(
     "adapter.CompilerPartialFactsTest",
 )
 
+/**
+ * Whether the Tree-sitter adapter's own tests run: its tests tagged tree-sitter (the test sources' TreeSitter) and
+ * compilerStdioTest's Tree-sitter server cases. The compiler adapter is the default, and Tree-sitter a selectable
+ * syntax-only one, so they run only with -PlspTreeSitterTests=true, as CI's dispatch with tree-sitter-tests sets.
+ */
+fun treeSitterTests(): Boolean =
+    providers
+        .gradleProperty("lspTreeSitterTests")
+        .map(String::toBoolean)
+        .orElse(false)
+        .get()
+
 /** What every run of the server's own tests shares, the whole suite's or a part's. */
 fun Test.serverTestSettings() {
     // Separate JVMs isolate compiler globals while each worker reuses its bundled XDK repository.
@@ -449,6 +461,9 @@ fun Test.serverTestSettings() {
             "default" -> excludeTags("slow", "heavy")
             "all" -> {}
             else -> includeTags(tests)
+        }
+        if (!treeSitterTests()) {
+            excludeTags("tree-sitter")
         }
     }
     testLogging {
@@ -571,6 +586,7 @@ val compilerStdioTest =
         // the machine's memory, let them take most of CI's runner between them. Nor do they run beside the VS Code
         // tests, whose editor and server take as much again: the two at once left CI's runner short of memory.
         systemProperty("xtc.lsp.serverHeap", "1g")
+        systemProperty("xtc.lsp.treeSitterTests", treeSitterTests())
         mustRunAfter(":vscode-extension:testVscodeExtension")
         // Its classes run one at a time, as JUnit's default; one that opts in with @Execution(CONCURRENT), as
         // XdkStdioTest does, whose tests each start their own server process in their own directory, runs that many of

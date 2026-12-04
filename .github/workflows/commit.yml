@@ -82,6 +82,11 @@ on:
                 type: boolean
                 required: false
                 default: false
+            tree-sitter-tests:
+                description: 'Run the Tree-sitter adapter''s own tests and the XDK corpus parse too (also enable include-lang)'
+                type: boolean
+                required: false
+                default: false
             include-lang:
                 description: 'Include lang projects in build and run tree-sitter validation'
                 type: boolean
@@ -96,6 +101,10 @@ env:
     # workload, and runs each parameterized test's first case only. Pushes run every test and case, and
     # a dispatch with lsp-heavy-tests runs them before merge.
     ORG_GRADLE_PROJECT_lspTests: ${{ (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (github.event.inputs.lsp-heavy-tests == true || github.event.inputs.lsp-heavy-tests == 'true'))) && 'all' || 'default' }}
+    # The Tree-sitter adapter is a selectable syntax-only one beside the default compiler adapter, so its own tests (the
+    # server's tests tagged tree-sitter and its stdio lifecycle cases) and the XDK corpus parse run only in a dispatch
+    # with tree-sitter-tests. Its grammar and native libraries are still built, as the server bundles them.
+    ORG_GRADLE_PROJECT_lspTreeSitterTests: ${{ github.event_name == 'workflow_dispatch' && (github.event.inputs.tree-sitter-tests == true || github.event.inputs.tree-sitter-tests == 'true') }}
     # Three server-test JVMs, of 1 GB heap each, on the runner's four cores; the lang step adds a fourth Gradle
     # worker so the packaged server's stdio tests run beside them.
     ORG_GRADLE_PROJECT_lspTestForks: 3
@@ -1006,16 +1015,19 @@ jobs:
                   # One Gradle invocation for the core and VS Code extension checks that run: each
                   # separate invocation paid its own configuration pass for the lang composite.
                   # Gradle stops at the first failing task and names it in the output.
-                  # - core: tree-sitter grammar compiles (tree-sitter generate), parser handles the
-                  #   XDK corpus, native libraries build for all platforms (cached by content
-                  #   hash); the packaged compiler LSP over stdio; DSL tests, which also read the
-                  #   XDK corpus. Both LSP adapters' own tests run in lsp-tests.
+                  # - core: native libraries build for all platforms (cached by content hash, from
+                  #   the grammar that tree-sitter generate compiles); the packaged compiler LSP over
+                  #   stdio; DSL tests, which also read the XDK corpus. The LSP server's tests run in
+                  #   lsp-tests. A dispatch with tree-sitter-tests also validates the grammar and
+                  #   parses the XDK corpus with it.
                   # - VS Code extension: headless integration tests, then bundle and package the VSIX, and,
                   #   only when the repository variable VSCODE_MARKETPLACE_PUBLISH is true, the
                   #   Marketplace pre-release VSIX, whose patch is this workflow's run number
                   LANG_TASKS=""
                   if [ "$VALIDATE_CORE" = "true" ]; then
-                      LANG_TASKS="$LANG_TASKS :lang:tree-sitter:validateTreeSitterGrammar :lang:tree-sitter:testTreeSitterParse"
+                      if [ "$ORG_GRADLE_PROJECT_lspTreeSitterTests" = "true" ]; then
+                          LANG_TASKS="$LANG_TASKS :lang:tree-sitter:validateTreeSitterGrammar :lang:tree-sitter:testTreeSitterParse"
+                      fi
                       LANG_TASKS="$LANG_TASKS :lang:tree-sitter:buildAllNativeLibrariesOnDemand :lang:dsl:test"
                       LANG_TASKS="$LANG_TASKS :lang:lsp-server:compilerStdioTest"
                   fi

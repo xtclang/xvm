@@ -415,6 +415,7 @@ Gradle property with dots as underscores, the JVM system property, and the compo
 | `sourceDateEpoch`, else `SOURCE_DATE_EPOCH` | the build's time | The jar's `lsp.build.time`, for reproducible builds (`providers`). | `lang/lsp-server/build.gradle.kts:80` |
 | `lspTests` | `default` | Which tests run: `default` leaves out the `slow` and `heavy` tags and runs only the first case of each parameterized test; `all` runs everything; any other value is a JUnit tag expression, with every case (`providers`). | `lang/lsp-server/build.gradle.kts:352` |
 | `lspTestForks` | half the processors, 1 to 8 | Test JVMs in parallel (`providers`). | `lang/lsp-server/build.gradle.kts:337` |
+| `lspTreeSitterTests` | `false` | `true` runs the Tree-sitter adapter's own tests too: the tests tagged `tree-sitter` and `compilerStdioTest`'s Tree-sitter server cases (`providers`). | `lang/lsp-server/build.gradle.kts:412` |
 | `lsp.retentionCycles` | `120` | Cycles of the retention test (`providers`). | `lang/lsp-server/build.gradle.kts:358` |
 | `lsp.soakRounds` | `5` | Rounds of the execution soak test (`providers`). | `lang/lsp-server/build.gradle.kts:362` |
 
@@ -458,6 +459,7 @@ The test tasks set these JVM properties for the test code.
 | Property | Set from | Read at |
 |----------|----------|---------|
 | `xtc.lsp.parameterizedCases` | `-PlspTests`: `first` for `default`, else `all` (`lang/lsp-server/build.gradle.kts:355`) | `lspTest/ParameterizedCases.kt:40` |
+| `xtc.lsp.treeSitterTests` | `-PlspTreeSitterTests`, for `compilerStdioTest` (`lang/lsp-server/build.gradle.kts:589`); unset, as in an IDE run, the Tree-sitter cases run | `lspTest/server/LspProcessLifecycleTest.kt:155` |
 | `xtc.lsp.retentionCycles` | `-Plsp.retentionCycles` (`:356`) | `lspTest/adapter/XdkRetentionTest.kt:226` |
 | `xtc.lsp.soakRounds` | `-Plsp.soakRounds` (`:360`) | `lspTest/run/EmbeddedExecutionTest.kt:2661` |
 | `xtc.composite.root` | The directory with `version.properties` above lsp-server (`:397`) | `lspTest/server/LspIntegrationTest.kt:146` |
