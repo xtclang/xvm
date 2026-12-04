@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.api.io.TempDir
+import org.xvm.lsp.TreeSitter
 import org.xvm.lsp.model.SymbolInfo.SymbolKind
 import org.xvm.lsp.treesitter.XtcParser
 import org.xvm.testing.awaited
@@ -24,6 +25,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Requires the tree-sitter native library. Tests are skipped (not failed) when the native library
  * is unavailable.
  */
+@TreeSitter
 @DisplayName("WorkspaceIndexer")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class WorkspaceIndexerTest {

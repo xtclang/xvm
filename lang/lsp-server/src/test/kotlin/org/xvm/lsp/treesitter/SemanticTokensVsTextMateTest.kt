@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
+import org.xvm.lsp.TreeSitter
 
 /**
  * Demonstrates the concrete benefits of LSP semantic tokens over TextMate/tree-sitter pattern-based
@@ -47,6 +48,7 @@ import org.slf4j.LoggerFactory
  * These patterns can match some contexts, but they fail when the same identifier text appears in
  * multiple roles, or when modifiers and precise type distinctions matter.
  */
+@TreeSitter
 @DisplayName("Semantic Tokens vs TextMate -- Benefit Demonstration")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class SemanticTokensVsTextMateTest {

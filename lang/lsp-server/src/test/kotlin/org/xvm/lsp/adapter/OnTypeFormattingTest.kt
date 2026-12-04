@@ -9,6 +9,7 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
+import org.xvm.lsp.TreeSitter
 import org.xvm.lsp.adapter.treesitter.TreeSitterAdapter
 import org.xvm.lsp.treesitter.XtcParser
 import java.util.concurrent.atomic.AtomicInteger
@@ -22,6 +23,7 @@ import java.util.concurrent.atomic.AtomicInteger
  *
  * All tests are skipped (not failed) when the tree-sitter native library is unavailable.
  */
+@TreeSitter
 @DisplayName("OnTypeFormatting")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class OnTypeFormattingTest {

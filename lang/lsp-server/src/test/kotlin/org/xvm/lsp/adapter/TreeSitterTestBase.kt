@@ -7,6 +7,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.TestInstance
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
+import org.xvm.lsp.TreeSitter
 import org.xvm.lsp.adapter.treesitter.TreeSitterAdapter
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -19,6 +20,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * All tests are skipped (not failed) when the tree-sitter native library is unavailable, making
  * this safe to run in any environment.
  */
+@TreeSitter
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 abstract class TreeSitterTestBase {
     protected val logger: Logger = LoggerFactory.getLogger(javaClass)

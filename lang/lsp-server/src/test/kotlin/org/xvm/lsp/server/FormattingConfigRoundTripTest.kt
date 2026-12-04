@@ -24,6 +24,7 @@ import org.mockito.ArgumentCaptor
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
+import org.xvm.lsp.TreeSitter
 import org.xvm.lsp.adapter.FormattingConfig
 import org.xvm.lsp.adapter.treesitter.TreeSitterAdapter
 import java.util.concurrent.CompletableFuture
@@ -44,6 +45,7 @@ import java.util.concurrent.CompletableFuture
  * verifies that `textDocument/onTypeFormatting` produces indentation matching the client-provided
  * config rather than the XTC defaults.
  */
+@TreeSitter
 @DisplayName("FormattingConfigRoundTrip")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class FormattingConfigRoundTripTest {

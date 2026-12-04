@@ -151,9 +151,12 @@ class LspProcessLifecycleTest {
     }
 
     companion object {
+        /** The Tree-sitter backend's cases, which compilerStdioTest leaves out unless -PlspTreeSitterTests=true. */
+        private val TREE_SITTER_CASES = System.getProperty("xtc.lsp.treeSitterTests") != "false"
+
         @JvmStatic
         fun terminations(): List<Arguments> =
-            listOf("treesitter", "compiler", "mock").flatMap { backend ->
+            listOfNotNull("treesitter".takeIf { TREE_SITTER_CASES }, "compiler", "mock").flatMap { backend ->
                 Termination.entries.map { Arguments.of(backend, it) }
             }
     }
