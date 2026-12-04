@@ -359,26 +359,13 @@ public class ServiceContext {
      */
     public void execute(boolean fAllowInlineExecution) {
         if (fAllowInlineExecution && drainWork()) {
-            drained();
+            if (isTerminated()) {
+                f_container.terminate(this);
+            } else {
+                releaseSchedulingLock();
+            }
         } else {
             f_container.schedule(this);
-        }
-    }
-
-    /**
-     * Called by the holder of the scheduling lock once {@link #drainWork()} has nothing more to do.
-     * A terminated service keeps the lock, so that nothing runs it again. But a service without a
-     * handle looks terminated as soon as its shutdown is requested, and a request that came after
-     * drainWork() last looked has not been performed: the service then drains once more, which
-     * performs it.
-     */
-    void drained() {
-        if (!isTerminated()) {
-            releaseSchedulingLock();
-        } else if (m_fShutdownRequested && !m_futureShutdown.isDone()) {
-            f_container.schedule(this);
-        } else {
-            f_container.terminate(this);
         }
     }
 
@@ -847,6 +834,12 @@ public class ServiceContext {
 
         if (!fiber.hasPendingRequests()) {
             f_setFibers.remove(fiber);
+        }
+
+        if (m_hService == null) {
+            // a construction that ended without a handle, such as one that timed out, shuts the
+            // service down as shutdown() does
+            requestShutdown();
         }
     }
 
