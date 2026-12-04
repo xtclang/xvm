@@ -33,6 +33,7 @@ import org.xvm.runtime.template.text.xString.StringHandle;
 
 import org.xvm.runtime.template.xBoolean;
 import org.xvm.runtime.template.xConst;
+import org.xvm.runtime.template.xException;
 import org.xvm.runtime.template.xNullable;
 
 /**
@@ -172,7 +173,12 @@ public class xRegEx
             long         nStart  = hStart instanceof JavaLong hInt
                                                 ? hInt.getValue()
                                                 : 0L;
-            if (matcher.find((int) nStart)) {
+            int cChars = hText.length();
+            if (nStart < 0 || nStart > cChars) {
+                return frame.raiseException(xException.outOfBounds(frame, nStart, cChars));
+            }
+
+            if (matcher.find(hText.toUtf16Offset((int) nStart))) {
                 MatchResult result = matcher.toMatchResult();
                 return Utils.assignConditionalResult(
                     frame,
@@ -213,12 +219,15 @@ public class xRegEx
 
         ObjectHandle[] ah = new ObjectHandle[match.groupCount() + 1];
         for (int i = 0; i <= match.groupCount(); i++) {
-            int nStart = match.start(i);
-            if (nStart >= 0) {
+            int ofStart = match.start(i);
+            if (ofStart >= 0) {
+                int nStart = hText.toCodePointIndex(ofStart);
+                int nEnd   = hText.toCodePointIndex(match.end(i));
+
                 GenericHandle hRange = new GenericHandle(clzRange);
                 hRange.setField(frame, "lowerBound",     xInt64.makeHandle(nStart));
                 hRange.setField(frame, "lowerExclusive", xBoolean.FALSE);
-                hRange.setField(frame, "upperBound",     xInt64.makeHandle(match.end(i)));
+                hRange.setField(frame, "upperBound",     xInt64.makeHandle(nEnd));
                 hRange.setField(frame, "upperExclusive", xBoolean.TRUE);
                 hRange.setField(frame, "descending",     xBoolean.FALSE);
                 hRange.makeImmutable();

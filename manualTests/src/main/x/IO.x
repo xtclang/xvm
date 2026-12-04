@@ -43,6 +43,7 @@ module TestIO {
         testInputStream();
         testPacked();
         testJavaUTF();
+        testUtf8();
         testUTF8Reader();
         testJSONLex();
         testJSONParse();
@@ -152,6 +153,13 @@ module TestIO {
 
         JavaDataInput in = new @JavaDataInput ByteArrayInputStream([0x00, 0x03, 0x43, 0x61, 0x6D]);
         console.print($"string={in.readString()}");
+    }
+
+    void testUtf8() {
+        for (String text : ["👍", "A¢€👍🚀Z", "👩🏽‍💻"]) {
+            Byte[] bytes = text.utf8();
+            assert bytes.unpackUtf8() == text;
+        }
     }
 
     void testUTF8Reader() {

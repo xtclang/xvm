@@ -1,4 +1,7 @@
 module TestLiterals {
+    import ecstasy.text.Match;
+    import ecstasy.text.RegEx;
+
     @Inject Console console;
 
     void run() {
@@ -20,6 +23,7 @@ module TestLiterals {
         testInterval();
         testLiteralText();
         testEscapes();
+        testSupplementaryStrings();
     }
 
     void testFactors() {
@@ -460,5 +464,30 @@ module TestLiterals {
         assert new Char(0x85).quoted() == "'\\" + "u0085'";
         assert new Char(0x2028).quoted() == "'\\" + "u2028'";
         assert $"a{new Char(0x2029)}b".quoted() == "\"a\\" + "u2029b\"";
+    }
+
+    void testSupplementaryStrings() {
+        Char   thumb   = new Char(0x1F44D);
+        String literal = "👍";
+        Byte[] encoded = #F09F918D;
+
+        assert literal.size == 1 && literal[0] == thumb;
+        assert new Char(literal) == thumb;
+        assert thumb.toString() == literal;
+        assert encoded.unpackUtf8() == literal;
+        assert literal.utf8() == encoded;
+
+        String mixed = $"a{thumb}b{thumb}";
+        assert mixed.size == 4 && mixed[2] == 'b';
+        assert mixed[1..2] == "👍b";
+        assert Int offset := mixed.indexOf(thumb, 2);
+        assert offset == 3;
+        assert Int suffix := mixed.indexOf("b👍", 2);
+        assert suffix == 2;
+
+        RegEx pattern = new RegEx(literal);
+        assert Match match := pattern.find(mixed, 2);
+        assert (String found, Range<Int> range) := match.group();
+        assert found == literal && range.first == 3 && range.last == 4;
     }
 }

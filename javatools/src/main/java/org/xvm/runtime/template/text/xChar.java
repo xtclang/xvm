@@ -89,12 +89,12 @@ public class xChar
         }
 
         if (hArg instanceof StringHandle hText) {
-            char[] ach = hText.getValue();
-            if (ach.length != 1) {
-                return frame.raiseException("illegal argument: String has length=" + ach.length);
+            int cChars = hText.length();
+            if (cChars != 1) {
+                return frame.raiseException("illegal argument: String has length=" + cChars);
             }
 
-            return constructHandle(frame, ach[0], iReturn);
+            return constructHandle(frame, hText.codePointAt(0), iReturn);
         }
 
         byte[] ab = xByteArray.getBytes((ArrayHandle) hArg);

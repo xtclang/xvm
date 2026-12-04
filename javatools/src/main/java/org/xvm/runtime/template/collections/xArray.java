@@ -948,8 +948,8 @@ public class xArray
     /**
      * @return a Char array handle
      */
-    public static ArrayHandle makeCharArrayHandle(char[] achValue, Mutability mutability) {
-        DelegateHandle hDelegate = xRTCharDelegate.INSTANCE.makeHandle(achValue, mutability);
+    public static ArrayHandle makeCharArrayHandle(int[] anValue, Mutability mutability) {
+        DelegateHandle hDelegate = xRTCharDelegate.INSTANCE.makeHandle(anValue, mutability);
         return new ArrayHandle(CHAR_ARRAY_CLZ, hDelegate, mutability);
     }
 

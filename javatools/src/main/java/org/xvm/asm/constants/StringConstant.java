@@ -11,6 +11,7 @@ import org.xvm.compiler.Token;
 
 import org.xvm.util.Hash;
 
+import static org.xvm.util.Handy.compareCodePoints;
 import static org.xvm.util.Handy.quotedString;
 import static org.xvm.util.Handy.readUtf8String;
 import static org.xvm.util.Handy.writeUtf8String;
@@ -110,17 +111,15 @@ public class StringConstant
         case "!=String":
             return getConstantPool().valOf(!this.m_sVal.equals(((StringConstant) that).m_sVal));
         case "<String":
-            return getConstantPool().valOf(this.m_sVal.compareTo(((StringConstant) that).m_sVal) < 0);
+            return getConstantPool().valOf(compareCodePoints(m_sVal, ((StringConstant) that).m_sVal) < 0);
         case "<=String":
-            return getConstantPool().valOf(this.m_sVal.compareTo(((StringConstant) that).m_sVal) <= 0);
+            return getConstantPool().valOf(compareCodePoints(m_sVal, ((StringConstant) that).m_sVal) <= 0);
         case ">String":
-            return getConstantPool().valOf(this.m_sVal.compareTo(((StringConstant) that).m_sVal) > 0);
+            return getConstantPool().valOf(compareCodePoints(m_sVal, ((StringConstant) that).m_sVal) > 0);
         case ">=String":
-            return getConstantPool().valOf(this.m_sVal.compareTo(((StringConstant) that).m_sVal) >= 0);
-
+            return getConstantPool().valOf(compareCodePoints(m_sVal, ((StringConstant) that).m_sVal) >= 0);
         case "<=>String":
-            return getConstantPool().valOrd(this.m_sVal.compareTo(((StringConstant) that).m_sVal));
-
+            return getConstantPool().valOrd(compareCodePoints(m_sVal, ((StringConstant) that).m_sVal));
         case "..String":
             return getConstantPool().ensureRangeConstant(this, that);
 
