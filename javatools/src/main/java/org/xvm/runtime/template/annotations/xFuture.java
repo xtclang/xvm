@@ -16,12 +16,14 @@ import org.xvm.runtime.Container;
 import org.xvm.runtime.Frame;
 import org.xvm.runtime.ObjectHandle;
 import org.xvm.runtime.ObjectHandle.ExceptionHandle;
+import org.xvm.runtime.ServiceContext;
 import org.xvm.runtime.TypeComposition;
 import org.xvm.runtime.Utils;
 
 import org.xvm.runtime.template.xBoolean;
 import org.xvm.runtime.template.xEnum;
 import org.xvm.runtime.template.xEnum.EnumHandle;
+import org.xvm.runtime.template.xException;
 import org.xvm.runtime.template.xNullable;
 import org.xvm.runtime.template.xService.ServiceHandle;
 
@@ -242,11 +244,8 @@ public class xFuture
 
             cfThis.whenComplete((hR, ex) -> {
                 if (ex == null) {
-                    CompletableFuture<ObjectHandle> cfThen =
-                            frame.f_context.postRequest(frame, hRun, Utils.OBJECTS_NONE, 0);
-
-                    cfThen.whenComplete((hVoid, exThen) ->
-                            hThen.complete(hR, Utils.translate(exThen)));
+                    postCallback(frame, hRun, Utils.OBJECTS_NONE, 0)
+                            .whenComplete((hVoid, exThen) -> hThen.complete(hR, Utils.translate(exThen)));
                 } else {
                     hThen.complete(null, Utils.translate(ex));
                 }
@@ -291,11 +290,8 @@ public class xFuture
 
             cfThis.whenComplete((hR, ex) -> {
                 if (ex == null) {
-                    CompletableFuture<ObjectHandle> cfPass =
-                            frame.f_context.postRequest(frame, hConsume, new ObjectHandle[] {hR}, 0);
-
-                    cfPass.whenComplete((hVoid, exPass) ->
-                            hPass.complete(hR, Utils.translate(exPass)));
+                    postCallback(frame, hConsume, new ObjectHandle[] {hR}, 0)
+                            .whenComplete((hVoid, exPass) -> hPass.complete(hR, Utils.translate(exPass)));
                 } else {
                     hPass.complete(null, Utils.translate(ex));
                 }
@@ -344,11 +340,8 @@ public class xFuture
 
             cfThis.whenComplete((hR, ex) -> {
                 if (ex == null) {
-                    CompletableFuture<ObjectHandle> cfTrans =
-                            frame.f_context.postRequest(frame, hConvert, new ObjectHandle[] {hR}, 1);
-
-                    cfTrans.whenComplete((hNew, exTrans) ->
-                            hTrans.complete(hNew, Utils.translate(exTrans)));
+                    postCallback(frame, hConvert, new ObjectHandle[] {hR}, 1)
+                            .whenComplete((hNew, exTrans) -> hTrans.complete(hNew, Utils.translate(exTrans)));
                 } else {
                     hTrans.complete(null, Utils.translate(ex));
                 }
@@ -400,11 +393,8 @@ public class xFuture
                     hHandle.complete(hR, null);
                 } else {
                     ExceptionHandle hEx = Utils.translate(ex);
-                    CompletableFuture<ObjectHandle> cfTrans =
-                            frame.f_context.postRequest(frame, hConvert, new ObjectHandle[] {hEx}, 1);
-
-                    cfTrans.whenComplete((hNew, exTrans) ->
-                            hHandle.complete(hNew, Utils.translate(exTrans)));
+                    postCallback(frame, hConvert, new ObjectHandle[] {hEx}, 1)
+                            .whenComplete((hNew, exTrans) -> hHandle.complete(hNew, Utils.translate(exTrans)));
                 }
             });
             return frame.assignValue(iReturn, hHandle);
@@ -444,11 +434,8 @@ public class xFuture
             FutureHandle hTrans = makeHandle(clzTrans, new CompletableFuture<>());
 
             cfThis.whenComplete((hR, ex) -> {
-                CompletableFuture<ObjectHandle> cfTrans =
-                        frame.f_context.postRequest(frame, hConvert, combineResult(hR, ex), 1);
-
-                cfTrans.whenComplete((hNew, exTrans) ->
-                        hTrans.complete(hNew, Utils.translate(exTrans)));
+                postCallback(frame, hConvert, combineResult(hR, ex), 1)
+                        .whenComplete((hNew, exTrans) -> hTrans.complete(hNew, Utils.translate(exTrans)));
             });
             return frame.assignValue(iReturn, hTrans);
         }
@@ -509,11 +496,8 @@ public class xFuture
                         assert false;
                     }
 
-                    CompletableFuture<ObjectHandle> cfAnd =
-                            frame.f_context.postRequest(frame, hCombine, ahArg, 1);
-
-                    cfAnd.whenComplete((hNew, exTrans) ->
-                            hAnd.complete(hNew, Utils.translate(exTrans)));
+                    postCallback(frame, hCombine, ahArg, 1)
+                            .whenComplete((hNew, exTrans) -> hAnd.complete(hNew, Utils.translate(exTrans)));
                 } else {
                     hAnd.complete(null, Utils.translate(ex));
                 }
@@ -572,8 +556,7 @@ public class xFuture
             FutureHandle hWhen = makeHandle(hThis.getComposition(), new CompletableFuture<>());
 
             cfThis.whenComplete((hR, ex) -> {
-                CompletableFuture<ObjectHandle> cfWhen =
-                        frame.f_context.postRequest(frame, hNotify, combineResult(hR, ex), 0);
+                CompletableFuture<ObjectHandle> cfWhen = postCallback(frame, hNotify, combineResult(hR, ex), 0);
 
                 cfWhen.whenComplete((hVoid, exWhen) -> {
                     if (exWhen == null && ex == null) {
@@ -585,6 +568,21 @@ public class xFuture
             });
             return frame.assignValue(iReturn, hWhen);
         }
+    }
+
+    /**
+     * Post a call of a function that the frame's service registered to run once a future
+     * completes.
+     *
+     * @return the future of the call
+     */
+    private static CompletableFuture<ObjectHandle> postCallback(Frame frame, FunctionHandle hFunction,
+                                                                ObjectHandle[] ahArg, int cReturns) {
+        ServiceContext                  context = frame.f_context;
+        CompletableFuture<ObjectHandle> cfCall  = context.postRequest(frame, hFunction, ahArg, cReturns);
+        return cfCall == null
+                ? CompletableFuture.failedFuture(xException.serviceTerminated(null, context.f_sName).getException())
+                : cfCall;
     }
 
     /**

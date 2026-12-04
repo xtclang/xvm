@@ -329,8 +329,7 @@ public class ServiceContext {
             if (frame != null) {
                 terminateFiber(frame.f_fiber, 0);
             }
-            System.err.println("Unexpected service execution failure: " + f_sName);
-            e.printStackTrace(System.err);
+            Runtime.reportFailure("Unexpected service execution failure: " + f_sName, e);
             return !f_queueSuspended.isReady();
         } finally {
             tloCtx[0] = ctxPrior;
@@ -836,6 +835,12 @@ public class ServiceContext {
         if (!fiber.hasPendingRequests()) {
             f_setFibers.remove(fiber);
         }
+
+        if (m_hService == null) {
+            // a construction that ended without a handle, such as one that timed out, shuts the
+            // service down as shutdown() does
+            requestShutdown();
+        }
     }
 
     /**
@@ -846,6 +851,10 @@ public class ServiceContext {
             // TODO: fire every registered ShuttingDownNotification
 
             // TODO: reject requests that race with the final request-queue drain
+
+            // a request that comes later, such as the container's, gets this shutdown, which
+            // drainWork() completes once this fiber is done
+            requestShutdown();
             m_hService = null;
 
             FiberQueue qFiber = f_queueSuspended;
