@@ -1,27 +1,26 @@
 # #693 as one pull request, reviewed commit by commit
 
 #693 goes to master as #838, one pull request whose commits are the review units: the compiler and
-runtime side as twelve commits (X1a-X5d), which Gene and Cam review, and lang/ as one commit,
-which I review. The branch is `lagergren/lsp-pr-series`, on master `22f28c95b2`. It started from
-#693's head, `21b94e9f2f`; the review's changes are folded into the commits that own their files.
-X2a, #811's diff, dropped out when #811 merged, and X4c leaves a finished runtime's alarms to
-#833's timer of its own, which merged too.
+runtime side as eleven commits (X1a-X5d), which Gene and Cam review, and lang/ as one commit, which
+I review. The branch is `lagergren/lsp-pr-series`, on master `c369d15793`. It started from #693's
+head, `21b94e9f2f`; the review's changes are folded into the commits that own their files. X2a,
+#811's diff, dropped out when #811 merged, and X4b, #812's, when #812 merged; X4c leaves a finished
+runtime's alarms to #833's timer of its own, which merged too.
 
 | # | Commit | Unit | Files | Reviewers | Description |
 |---|---|---|---|---|---|
-| 1 | `289c1f9bbb` | X1a: the error-listener contract and repository read failures | 116 | Gene, Cam | [x1a.md](x1a.md) |
-| 2 | `40ddcf7550` | X1b: the error-listener contract in javatools' README | 1 | Gene, Cam | [x1b.md](x1b.md) |
-| 3 | `5050bbdcfe` | X2b: compilation outcomes, snapshots, cancellation and the compiler's semantic facts | 60 | Gene, Cam | [x2b.md](x2b.md) |
-| 4 | `8e858eadbb` | X2c: the compiler's support for the language server, LSP-COMPILER.md | 2 | Gene, Cam | [x2c.md](x2c.md) |
-| 5 | `72142ebdd3` | X3: analysis of incomplete source, grouped source bindings and the AST cleanup | 109 | Gene, Cam | [x3.md](x3.md) |
-| 6 | `bbfa57a2dc` | X4a: running and testing from the editors: xtc, xunit and the Gradle plugin | 25 | Gene, Cam | [x4a.md](x4a.md) |
-| 7 | `ff702f21d5` | X4b: Future callbacks and service shutdowns (#812) | 6 | Gene, Cam | [x4b.md](x4b.md) |
-| 8 | `6f5846ed47` | X4c: the runtime debugger and its agent, and runs for a host | 48 | Gene, Cam | [x4c.md](x4c.md) |
-| 9 | `85554b8328` | X5a: CI's test tiers for lang | 1 | light review | [x5a.md](x5a.md) |
-| 10 | `a6647883ef` | X5b: the build checks in build-logic: the Plugin Verifier gate and installPlugin | 15 | light review | [x5b.md](x5b.md) |
-| 11 | `3fc9cfb371` | X5c: catalog versions, test hang detection and build defaults | 13 | light review | [x5c.md](x5c.md) |
-| 12 | `63abe2118a` | X5d: the documentation's lowercase names, AGENTS.md and the guides | 9 | light review | [x5d.md](x5d.md) |
-| 13 | `b2e1f64208` | Lang: everything of #693 in lang/ | 1,110 | me | [lang.md](lang.md) |
+| 1 | `17a38bf841` | X1a: the error-listener contract and repository read failures | 116 | Gene, Cam | [x1a.md](x1a.md) |
+| 2 | `5921134971` | X1b: the error-listener contract in javatools' README | 1 | Gene, Cam | [x1b.md](x1b.md) |
+| 3 | `9d21714c09` | X2b: compilation outcomes, snapshots, cancellation and the compiler's semantic facts | 59 | Gene, Cam | [x2b.md](x2b.md) |
+| 4 | `f9af0ccf07` | X2c: the compiler's support for the language server, LSP-COMPILER.md | 2 | Gene, Cam | [x2c.md](x2c.md) |
+| 5 | `3b939012ad` | X3: analysis of incomplete source, grouped source bindings and the AST cleanup | 109 | Gene, Cam | [x3.md](x3.md) |
+| 6 | `a7ccebcbd0` | X4a: running and testing from the editors: xtc, xunit and the Gradle plugin | 25 | Gene, Cam | [x4a.md](x4a.md) |
+| 7 | `dd962cbe88` | X4c: the runtime debugger and its agent, and runs for a host | 48 | Gene, Cam | [x4c.md](x4c.md) |
+| 8 | `17978d8fd9` | X5a: CI's test tiers for lang | 1 | light review | [x5a.md](x5a.md) |
+| 9 | `2b9d2921fa` | X5b: the build checks in build-logic: the Plugin Verifier gate and installPlugin | 15 | light review | [x5b.md](x5b.md) |
+| 10 | `c0d3ec8b0d` | X5c: catalog versions, test hang detection and build defaults | 13 | light review | [x5c.md](x5c.md) |
+| 11 | `c6f57abd59` | X5d: the documentation's lowercase names, AGENTS.md and the guides | 10 | light review | [x5d.md](x5d.md) |
+| 12 | `602b76de36` | Lang: everything of #693 in lang/ | 1,110 | me | [lang.md](lang.md) |
 
 ## How to review
 
@@ -32,19 +31,16 @@ commit adds and why, where to start reading, what to skip (tests, mechanical cal
 documentation), and what it needs of the earlier commits.
 
 The commits divide the X side by file: each file's change is in one commit, so no commit holds half
-of another's change to a file, and no history had to be reordered. The one exception is #812 (X4b):
-it is #812's own diff with the review's changes to it, placed before the debugger, whose hunks in
-four of #812's files follow in X4c. Commits 1-12 change only files outside lang/, commit 13 only
-files in it.
+of another's change to a file, and no history had to be reordered. Commits 1-11 change only files
+outside lang/, commit 12 only files in it.
 
 ## What each commit needs
 
-X1a is the first commit. X5b also compiles on master without the others and passes its tests
-there. X1b and X2c are text about X1a, X2b and X3. X2b needs X1a, X3 needs X2b, X4a needs X3 and the
-commits before it (ModuleInfoTest's moved tests and the plugin tests' waits), X4b needs #811's
-fixtures, on master, and X2b's XdkModules, and X4c needs X4b and the commits before it, whose files
-it changes. X5a runs lang's tasks, which commit 13 adds; X5c's edits of tests need X1a-X4c, and X5d
-describes the build as X5c leaves it.
+X1a is the first commit. X5b also compiles on master without the others and passes its tests there.
+X1b and X2c are text about X1a, X2b and X3. X2b needs X1a, X3 needs X2b, X4a needs X3 and the
+commits before it (ModuleInfoTest's moved tests and the plugin tests' waits), and X4c needs X4a and
+the commits before it, whose files it changes. X5a runs lang's tasks, which commit 12 adds; X5c's
+edits of tests need X1a-X4c, and X5d describes the build as X5c leaves it.
 
 ## Changes in review
 
@@ -53,8 +49,8 @@ only the heap analyzer's two Java files. Each commit's description says what cha
 "Changed in review": among them the BindingCollectors record and the dropped compatibility
 constructors (X2b, X3), the parameterized parser and listener tests (X1a, X3), the watchdog's own
 commands and the tests that wait on work, never on the clock (X2a, now #811, X4a, X4c), xFuture's
-callThen() (X4b) and the debugger's typed stop requests (X4c). Every commit compiles, passes
-spotlessCheck and passes the tests it adds or changes.
+callThen() (X4b, now #812) and the debugger's typed stop requests (X4c). Every commit compiles,
+passes spotlessCheck and passes the tests it adds or changes.
 
 ## Parts of the plan in one commit
 
@@ -90,15 +86,11 @@ into Lang A instead pulls in 33 of Lang B's 37 main-code files. The VS Code side
 
 ## Already merged separately
 
-From #693's history, already on master: #804, #808, #810, #811, #813, #820, #823, #826, #827,
+From #693's history, already on master: #804, #808, #810, #811, #812, #813, #820, #823, #826, #827,
 #830, #836 and #802. #811 was X2a: its three commits (the third, spare keys for nested lookups, is
 one #693 lacked) and the review's changes, squashed into `7463c7af1e`; the rebase onto it dropped
 X2a. #833 merged too: it gives each runtime a timer of its own, which shutdownXVM() cancels, so X4c
-no longer cancels a finished runtime's alarms itself. Open separately:
-
-- #812 is X4b: #812 as it stands, its two commits and the review's changes (xFuture's callThen(),
-  a dropped callback reported through Runtime.reportFailure, and ServiceShutdownTest's shared
-  XdkModules fixture), which #812 has as a third commit with its own copy of XdkModules. When #812
-  merges, a rebase drops X4b, and X2b's identical XdkModules then adds nothing. #693's version of it differs outside lang/ in
-  one line of ServiceShutdownTest, which shuts the runtime down through X4c's connector and comes
-  with X4c.
+no longer cancels a finished runtime's alarms itself. #812 was X4b: its commits and the three rounds
+of Gene's review, squashed into `c369d15793`; the rebase onto it dropped X4b, and X2b no longer adds
+XdkModules, which #812 brought to master as the same file. X4c keeps its own change of one line of
+ServiceShutdownTest, which shuts the runtime down through X4c's connector.

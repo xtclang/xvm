@@ -29,12 +29,12 @@ Changed in review: InvocationBinding's Facts and Argument keep only their canoni
 since nothing on master or in lang/ calls the others; ModuleInfo parses each source through a
 SourceParser; DeclarationDigests and this commit's compiler code use the review's shared helpers,
 switches and loops; ErrorListenerCancellationTest's two tests move into ErrorListenerCancelTest; and
-the tests are briefer, with shared fixtures: XdkModules for the XDK's modules and AstFixtures for
-parsed trees. Footprint's string leaves out the heap, which the language server's compile line
-already logs before and after the compile; the record keeps it for the host. EmbeddingSupport's
-getConstantPool(), which read like an accessor but started a runtime, is gone, and so is
-ensureRuntimePool(), the name it had taken: nothing used either. Compilation keeps only its
-canonical constructor, whose parameters' docs are aligned: the others kept older shapes of the
+the tests are briefer, with shared fixtures: XdkModules for the XDK's modules, which #812 brought to
+master, and AstFixtures for parsed trees. Footprint's string leaves out the heap, which the language
+server's compile line already logs before and after the compile; the record keeps it for the host.
+EmbeddingSupport's getConstantPool(), which read like an accessor but started a runtime, is gone,
+and so is ensureRuntimePool(), the name it had taken: nothing used either. Compilation keeps only
+its canonical constructor, whose parameters' docs are aligned: the others kept older shapes of the
 record, which is new in this commit. compile(String) compiles through compileModule(), and
 compile(Source), which only it called, is gone; compileModule()'s doc says why a document needs its
 name. Its comments wrap at 100 columns and its code at 120, with no line starting with +, and its

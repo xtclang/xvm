@@ -10,8 +10,9 @@ publish the body:
     gh pr edit 838 --repo xtclang/xvm --body-file doc/errs/prs/pr-body.md
 
 A row is matched to its commit by the label its subject starts with ("X1a:", "Lang:"); a row without
-a matching commit, or a commit without a row, is an error, so the table and the branch can't drift
-apart unnoticed.
+a matching commit, or a labeled commit without a row, is an error, so the table and the branch can't
+drift apart unnoticed. The review's later changes, in commits of their own on top of the labeled
+ones, have no label and no row.
 """
 
 import argparse
@@ -25,6 +26,7 @@ BODY = pathlib.Path(__file__).with_name("pr-body.md")
 HEADER = "| # | Commit | What it holds |"
 ROW = re.compile(r"^\| (?P<num>\d+) \| (?P<commit>[^|]+?) \| (?P<what>[^|]+?) \| (?P<files>[^|]+?) \| (?P<lines>[^|]+?) \| (?P<review>[^|]+?) \|$")
 LABEL = re.compile(r"\[?(?P<label>[A-Za-z0-9]+)\]?")
+LABELED = re.compile(r"(?P<label>X\d+[a-z]?|Lang): ")
 
 
 def git(*args):
@@ -35,7 +37,10 @@ def commits(base, branch):
     found = {}
     for line in git("log", "--reverse", "--format=%H %s", f"{base}..{branch}").splitlines():
         sha, subject = line.split(" ", 1)
-        label = subject.split(":", 1)[0]
+        labeled = LABELED.match(subject)
+        if not labeled:
+            continue
+        label = labeled["label"]
         if label in found:
             sys.exit(f"two commits are labeled {label}")
         found[label] = sha

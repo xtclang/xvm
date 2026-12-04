@@ -20,7 +20,7 @@ Skip or skim: the native templates' changes, and the tests, above all SessionDeb
 Two parts of the plan in one commit: the debug agent changes SessionDebugger and
 SessionDebuggerTest with the debugger, and the debugger's test uses the agent's protocol. The
 debugger also changes four of #812's files: its hunks in ServiceContext, Container, Runtime and
-EmbeddingSupportTest are here, #812's in X4b.
+EmbeddingSupportTest are here, and #812's own are on master.
 
 Changed in review: SessionDebugger reads frames through the accessors that the commit adds to Frame
 and ServiceContext, as xFuture now does too; a stop request is a sealed StopRequest and a hit
@@ -40,15 +40,20 @@ shutdown cancels the runtime's timer, and SessionDebuggerTest counts the runner'
 runtime's own timer, which it swaps through reflection for its run, in place of the static
 xLocalClock.TIMER that #833 removed.
 
-Prerequisites: X4b and the commits before it, whose files it changes (EmbeddingSupport above all,
-and #812's runtime files).
+Changed by the rebase onto #812, which merged with the three rounds of Gene's review: X4b, which
+held #812's diff, is gone, and this commit's hunks in #812's files apply to them as the review left
+them. Two of its xFuture hunks went with the code they changed, which the review removed: the report
+of a callback's exception as its service's unhandled exception, and reportDropped().
+
+Prerequisites: the commits before it, whose files it changes (EmbeddingSupport above all), and
+#812, on master, whose runtime files it changes too.
 
 From #693's commits 20, 30, 34, 39, 46-53, 55, 57, 59-63, 75, 78-80, 91, 101, 103, 105, 114, 129,
 141, 142, 166, 169, 174, 178 (Runner's part), 194 (its edits of the debugger's test, which wait
-through #811's fixtures), 198 (ServiceShutdownTest's shutdown through the connector), 215,
-318, 383, 430, 438, 608, 680 and 681 (their files outside lang/, less #812's diff in X4b).
+through #811's fixtures), 198 (ServiceShutdownTest's shutdown through the connector), 215, 318, 383,
+430, 438, 608, 680 and 681 (their files outside lang/, less #812's diff, which is on master).
 
 Validation: javatools' main and test sources compile with no warnings, and spotlessCheck passes; the
 9 test classes this commit adds or changes, SessionDebuggerTest, EmbeddingSupportTest,
 ServiceShutdownTest and DebugAgentTest among them, read from their JUnit XML: 113 tests, 0 failures,
-0 skipped, before the rebase onto #833 and again after it.
+0 skipped, before the rebase onto #833, after it, and again after the rebase onto #812.
