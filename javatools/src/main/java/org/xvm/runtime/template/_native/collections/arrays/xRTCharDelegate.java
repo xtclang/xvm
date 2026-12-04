@@ -265,7 +265,7 @@ public class xRTCharDelegate
         CharArrayHandle hDelegate = (CharArrayHandle) hTarget;
         int             cSize     = (int) hDelegate.m_cSize;
         int[]           anValue   = hDelegate.m_anValue;
-        int nIndex = (int) lIndex;
+        int             nIndex    = (int) lIndex;
 
         if (nIndex < cSize - 1) {
             System.arraycopy(anValue, nIndex + 1, anValue, nIndex, cSize - nIndex - 1);
@@ -392,7 +392,7 @@ public class xRTCharDelegate
             int[] anThis = m_anValue;
             int   cThis  = (int) m_cSize;
             int[] anThat = ((CharArrayHandle) that).m_anValue;
-            int cThat = (int) ((CharArrayHandle) that).m_cSize;
+            int   cThat  = (int) ((CharArrayHandle) that).m_cSize;
 
             if (cThis != cThat) {
                 return cThis - cThat;
