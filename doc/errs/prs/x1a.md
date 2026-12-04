@@ -16,9 +16,9 @@ TypeConstant's cascade, and ValidationScope with its users (Statement, ForStatem
 ForEachStatement, WhileStatement, TryStatement, NameResolver). For the read failures:
 ModuleRepository, FileRepository and ModuleCompiler.
 
-Skip or skim: 35 compiler.ast files are mechanical call-site changes, where a null or BLACKHOLE
+Skip or skim: 34 compiler.ast files are mechanical call-site changes, where a null or BLACKHOLE
 listener becomes silent(PROBE) or the caller's listener is passed on: AnnotationExpression,
-AnonInnerClass, ArrayAccessExpression, AsExpression, AssignmentStatement, CaseManager,
+ArrayAccessExpression, AsExpression, AssignmentStatement, CaseManager,
 CmpChainExpression, CmpExpression, Context, ElseExpression, ElvisExpression, InvocationExpression,
 LambdaExpression, ListExpression, MapExpression, MethodDeclarationStatement, NameExpression,
 NamedTypeExpression, NewExpression, NonBindingExpression, NotNullExpression,
@@ -40,14 +40,17 @@ runs each silence as an invocation of its own; CompilerDiagnosticsTest drops a t
 LspRoundTripTest already makes; the listener, reporting, parser and round-trip tests are briefer;
 the parser's Attempt is final and its scopes go unnamed; new local collections are declared with
 var; and this commit no longer touches FileRepository, where its only change was a misalignment of
-three lines that X3 put back. A listener is checked only at the trust boundaries, where code outside
-the compiler and runtime hands one in, and each such parameter is @NotNull: the embedding API's
-public entry points, the compiler's front doors (Lexer, Parser, Compiler, StageMgr), the tools and
-their commands, ModuleInfo.getSourceTree and the listener API's own wrappers. The checks inside
-(SimpleCollector, Reporting's scopes, AnonInnerClass, ValidationScope) are gone, and so is the tool
-Compiler's one-argument constructor, which passed a null listener and so always threw. Its comments
-wrap at 100 columns and its code at 120, with no line starting with +, and its comments say what the
-code does rather than how it changed.
+three lines that X3 put back, or AnonInnerClass, where the boundary rule had left only the deletion
+of master's assert. misc.x's testImplicitlyAbstract takes its values through opaque(), so its type
+checks are decided at run time, as the test means, and the compiler no longer reports them as
+COMPILER-137 ("it always matches"). A listener is checked only at the trust boundaries, where code
+outside the compiler and runtime hands one in, and each such parameter is @NotNull: the embedding
+API's public entry points, the compiler's front doors (Lexer, Parser, Compiler, StageMgr), the tools
+and their commands, ModuleInfo.getSourceTree and the listener API's own wrappers. The checks inside
+(SimpleCollector, Reporting's scopes, ValidationScope) are gone, and so is the tool Compiler's
+one-argument constructor, which passed a null listener and so always threw. Its comments wrap at 100
+columns and its code at 120, with no line starting with +, and its comments say what the code does
+rather than how it changed.
 
 Prerequisites: none; it applies to master.
 

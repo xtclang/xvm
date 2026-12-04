@@ -14,6 +14,13 @@ Start reading at AGENTS.md.
 Changed in review: lsp-compiler.md names the merged test classes, ErrorListenerCancelTest and
 AstTreeCopyTest, where it named the classes they replace. EmbeddingSupport's two analyzeIncomplete
 Javadocs, which point to the document's detailed boundaries, name it lsp-compiler.md.
+lsp-compiler.md describes the reviewed code: PartialAnalysis has no three- to six-argument
+constructors, and the binding classes are new, so no caller migrates their imports. It adds the
+TypeInfo diagnostics publication window (#847), the state master's clone() shares (#848) and
+footprint() between compiles. It says once why BLACKHOLE went, and states the breaking change for
+Java callers once in the compatibility list and once in the migration guide, without a release
+number. The file appendix is gone: it covered 141 of the 231 javatools files the series changes,
+described null checks the boundary rule removed, and would go stale with every change.
 
 Prerequisites: X5c and the commits before it, which it describes; the renamed documents are X2c's
 and doc/documentation.md, which master has.

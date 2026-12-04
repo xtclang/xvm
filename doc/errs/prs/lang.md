@@ -25,7 +25,11 @@ Changed after the review: the IntelliJ Code Style page shows only the indentatio
 formatter honors (errs' fix of 2026-12-01, which #693 never had). The plugin builds against LSP4IJ
 0.30.2, and the bridges of the fixes it brings are gone: LateHoverDocumentation (UP82),
 OpenedTextRepair (UP83), XtcClientFeatures' refresh of a connected document's marks (UP86) and the
-plugin's own call hierarchy (UP88), with five plus three reviewed internal APIs; the server leaves a
+plugin's own call hierarchy (UP88), and the plugin uses four LSP4IJ internal APIs instead of seven
+(10 usages instead of 64): XtcConnections, a project service, holds the started Ecstasy servers as
+XtcClientFeatures reports them, so finding a running server never starts one; Format, Rename and
+Optimize Imports keep LSP4IJ's per-file acquisition, and the opened documents' text still needs the
+server wrapper (UP101, redhat-developer/lsp4ij#2462); the server leaves a
 commanded code action's edit for resolve again (UP85); and the playbook drops its waits and filters
 of UP80, UP81, UP89 and UP98, and checks that IntelliJ enables Pause Program (UP30, X308).
 IntelliJ's X350 checks native Go to Definition in a library view again
@@ -34,6 +38,18 @@ again (X116, X118, #2031). The plugin's own file rename and move (UP03) stay as 
 refactorings: the server proves them with xtc/renameFilesProposal, whose answer carries the module
 graph's change, which LSP4IJ's standard willRenameFiles can't carry, and they stop a rename the
 server refuses, which LSP4IJ's own path renames all the same (redhat-developer/lsp4ij#2436).
+
+The plugin uses no deprecated IntelliJ API: it compiles with Kotlin's
+JvmDefaultMode.NO_COMPATIBILITY, so it gets no compatibility bridges for the platform's default
+methods, and opens files through OpenFileDescriptor, as 2026.3 deprecates
+FileEditorManager.openFile(file, focus). CI runs the server's tests in two parts (TestParts, a
+post-discovery filter that splits by a SHA-256 of each test method), each test task finalized by
+X5b's TestTimingReportTask; compilerStdioTest runs two tests at a time, each server with a 1 GB
+heap, and the first session trains a JDK AOT cache the later ones map. The Tree-sitter adapter's own
+tests are tagged tree-sitter and run only with -PlspTreeSitterTests=true (CI's tree-sitter-tests
+dispatch), since the compiler adapter is the default. The manual test plan says that the playbooks
+automate every catalog scenario (X1-X366, CFG1-CFG3, 7a.8/7a.9), leads its acceptance reports with
+the container playbook tasks, and counts as the catalog does.
 
 Prerequisites: X1a-X5d.
 
@@ -56,3 +72,12 @@ implemented, X350 full again, no IDE failure (run-6380434546173122457); the full
 code, Navigation, and Settings and the server sections. An earlier full IntelliJ catalog, run beside
 a second container, failed on an IDE freeze in X77 while the server stalled under that load (UP99,
 redhat-developer/lsp4ij#2434); X77 alone passes.
+
+After those: verifyPlugin against IU-262.10968.63 and IU-263.7307.200, both compatible, with 10
+internal usages of 4 APIs and 0 deprecated ones; the plugin's unit tests, 276, 0 failures, 0
+skipped; playbook X139 (Save All formats a closed dirty tab) in the container; compilerStdioTest,
+82 tests, 0 failures, at most three servers at once; the two test parts of five packages run
+disjoint sets whose union is the unsplit run; by default the tree-sitter tagged classes don't run
+and LspProcessLifecycleTest has 10 cases, with -PlspTreeSitterTests=true all run and it has 15;
+the manual test plan's case rows and xtc fixtures still match the catalog, which VS Code's playbook
+checks.
