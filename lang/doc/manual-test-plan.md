@@ -1,19 +1,35 @@
 # Ecstasy Language Server - Manual Test Plan
 
 This playbook describes the compiler-backed language server and its IntelliJ and VS Code integrations.
-The shared catalog contains **350 scenarios**: X1–X350 (X252, X253 and X273–X275 are retired), CFG1–CFG3 and 7a.8/7a.9.
+The shared catalog contains **366 scenarios**: X1–X366 (X252, X253 and X273–X275 are retired), CFG1–CFG3 and 7a.8/7a.9.
 The compiler adapter is enabled by default; Tree-sitter remains a selectable syntax-only adapter.
 Scenario definitions, source fixtures and native assertions are retained below.
 
+**Every scenario of the catalog is automated**: X1–X366, CFG1–CFG3 and 7a.8/7a.9. The IntelliJ and
+VS Code playbooks perform each case's actions in a real editor and check its results, so
+harness-based testing needs none of their manual steps: `./gradlew containerPlaybook` runs both
+editors' playbooks in a Linux container (see [Acceptance reports](#acceptance-reports)). The manual
+steps are for exploring a feature by hand or reproducing a finding. What a harness can't observe
+stays a manual check, named in the case's `manual` notes in the
+[shared catalog](../test-fixtures/compiler-playbook/scenarios.json): rendered appearance such as
+popup and hierarchy layout and theme colors, a physical key press (the harness invokes the action
+its shortcut is bound to), native operating-system dialogs, and a long interactive memory soak. In
+IntelliJ, 9 cases are covered in part and 2 not at all; [Shared editor
+scenarios](#shared-editor-scenarios) lists them. The checks beyond the catalog that remain manual,
+such as other platforms, IME input and Community-only startup, are in the
+[coverage audit](#existing-feature-coverage-audit-2026-09-30).
+
 ## Try the complete implementation
 
-Use this guide from the same checkout as the plugin you build. For the complete reference in
-[#693](https://github.com/xtclang/xvm/pull/693), check out
-`errs/full-testable-lsp-20261009`. All commands below run from the repository root.
+Use this guide from the same checkout as the plugin you build. All commands below run from the
+repository root.
 Use JDK 25 or newer to start Gradle. The build prepares the bundled server/compiler and editor
 dependencies; the first run may download the IDE, Node and native parser tools.
-IntelliJ's native harness needs a graphical desktop. VS Code also needs a display, or `xvfb-run`
-on headless Linux (see the [extension testing notes](../vscode-extension/README.md#testing)).
+On a desktop, IntelliJ's native harness needs a graphical display. VS Code also needs a display,
+or `xvfb-run` on headless Linux (see the
+[extension testing notes](../vscode-extension/README.md#testing)).
+The `containerPlaybook` tasks need neither: they run both editors on a virtual display in a Linux
+container, with Docker or Podman.
 
 Choose either automated acceptance or manual exploration. The automated harness owns its isolated
 editor window and closes it afterward; launch a separate development session for manual work.
@@ -64,7 +80,19 @@ Useful starting points:
 
 ## Acceptance reports
 
-Run the complete native playbooks sequentially from the repository root:
+Run both editors' complete playbooks in a Linux container, on a virtual display, from the
+repository root; `./gradlew tasks --group playbook` lists the tasks. They need Docker, or Podman
+with `-Porg.xtclang.docker.command=podman`, and the IntelliJ playbook needs 14 GB of the container
+engine's memory. The first run builds the container's image.
+
+```bash
+./gradlew containerPlaybook                                    # both editors, IntelliJ first
+./gradlew containerPlaybookIntellij                            # one editor
+./gradlew containerPlaybookVsCode -PplaybookCases=X307,X324    # one editor's selected cases
+```
+
+See [the playbook in a Linux container](../intellij-plugin/testing.md#the-playbook-in-a-linux-container).
+On a desktop, run the native playbooks sequentially instead:
 
 ```bash
 ./gradlew :lang:intellij-plugin:testCompilerPlaybook \
@@ -78,13 +106,10 @@ Run the complete native playbooks sequentially from the repository root:
 These commands force fresh execution, including prerequisite host tests where scheduled. VS Code's
 unfiltered task also runs the LSP unit and packaged-stdio suites. IntelliJ's task includes feature,
 startup, focus, settings and project-lifecycle checks; the large-file probe remains opt-in.
-The catalog currently has 350 scenarios; a partial-coverage result is not a full pass.
+The catalog currently has 366 scenarios; a partial-coverage result is not a full pass.
 
-On a desktop the playbook's editor takes the focus, and keystrokes typed elsewhere reach it. To keep
-both editors off the desktop, run the same playbooks in a Linux container on Xvfb with
-`./gradlew containerPlaybook`, or one editor's selected cases with `containerPlaybookIntellij` or
-`containerPlaybookVsCode` and `-PplaybookCases=X307,X324`; see
-[the playbook in a Linux container](../intellij-plugin/testing.md#the-playbook-in-a-linux-container).
+On a desktop the playbook's editor takes the focus, and keystrokes typed elsewhere reach it; the
+container keeps both editors off the desktop.
 
 For a short feature selection, use exact IDs (this example checks structure, diagnostics, hover
 and typed completion):
@@ -1384,9 +1409,10 @@ Run the compiler playbook from the repository root:
 
 This builds the extension and its bundled compiler, runs the server and packaged-JAR regression
 suites, then launches a real VS Code extension host. It reads the fixtures below directly, creates
-a separate workspace/profile, and runs one case for every X1–X331 row plus the configuration and
-compiler-diagnostic checks. Missing case IDs, a wrong backend, failures and skipped editor cases
-fail the run. The editor cases run on every invocation; Gradle may reuse unchanged host-test results.
+a separate workspace/profile, and runs one case for every X row plus the configuration (CFG1–CFG3)
+and compiler-diagnostic (7a.8, 7a.9) checks. Missing case IDs, a wrong backend, failures and
+skipped editor cases fail the run. The editor cases run on every invocation; Gradle may reuse
+unchanged host-test results.
 The test window's status bar shows completed/selected cases, remaining cases and the current case,
 including failure and skip counts. Focused selections use their own total rather than the full
 catalog. The ordinary `testVscodeExtension` smoke suite shares this display, labeled **Ecstasy
@@ -1478,8 +1504,9 @@ The 7a.9 driver creates its own `Broken.x` empty-module baseline from shared dat
 inserting the invalid declarations, then checks native Problems rows and diagnostic clearing.
 
 Results are under `lang/intellij-plugin/build/reports/compiler-playbook/run-*/results.json`.
-`ide-paths.txt` identifies the separate IDE profile/log directory. A graphical desktop is
-required. See the [IntelliJ test and configuration instructions](../intellij-plugin/README.md#compiler-playbook-in-intellij).
+`ide-paths.txt` identifies the separate IDE profile/log directory. It needs a graphical desktop,
+or the container (`./gradlew containerPlaybookIntellij`). See the
+[IntelliJ test and configuration instructions](../intellij-plugin/README.md#compiler-playbook-in-intellij).
 
 During an automated run, leave its isolated editor window to the harness. The driver selects tabs,
 invokes active-editor commands and closes buffers; concurrent manual navigation can change those
@@ -1533,23 +1560,24 @@ case to execute. Native runs remain occasional checkpoints.
 ### Shared editor scenarios
 
 Both drivers read [the shared scenario data](../test-fixtures/compiler-playbook/scenarios.json)
-for all 350 scenarios: X1–X350 (X252, X253 and X273–X275 retired), CFG1–CFG3 and 7a.8–7a.9. The catalog owns titles, source-module
+for all 366 scenarios: X1–X366 (X252, X253 and X273–X275 retired), CFG1–CFG3 and 7a.8–7a.9. The catalog owns titles, source-module
 configuration, fixture selectors, edits, cursor/definition anchors, variants, expectations and
 manual-check notes. Base programs remain the canonical fixtures below; bounded replacement
 programs also live in the shared scenario values. A `§` marks an offset;
 `${0}` templates substitute literal values without evaluating code.
 
 Cases may carry `tags` defined by the catalog's `tagDefinitions`, and both run reports copy them.
-`slow` marks the cases whose median took at least 10 seconds in either editor across the recorded
-passing runs up to 2026-10-08; most cases take one to four seconds. The 16 slow cases are X27,
-X50, X65, X67, X97, X108, X122, X142, X143, X144, X145, X146, X148, X265, X277 and CFG1. Full and
-focused runs still include them. X303, added on 2026-10-21, is tagged `slow` too, since it runs a real Gradle
-build. A future fast profile could exclude them for quick checks, with
-full runs kept as checkpoints.
+`slow` marks the cases that take at least 10 seconds in either editor; most cases take one to four
+seconds. The 19 slow cases are X27, X50, X65, X67, X97, X108, X122, X142, X143, X144, X145, X146,
+X148, X265, X277, X303, X337, X366 and CFG1. Full and focused runs still include them. A future fast
+profile could exclude them for quick checks, with full runs kept as checkpoints.
 
 Native TypeScript and Kotlin code still performs editor actions and assertions. VS Code executes
-all 350 cases. IntelliJ has coverage entries for the same catalog, including the explicitly
-documented partial cases, plus separate startup and lifecycle checks.
+all 366 cases: its run fails if a case has no implementation. IntelliJ has a coverage entry for
+each, plus separate startup and lifecycle checks: 355 cases are covered fully, X286, X287, X288,
+X303, X314, X339, X340, X354 and X355 in part, each with its limitation in the catalog, and two not
+at all: X302, whose IntelliJ move driver works only on a configured graph (XdkFileOperationsTest
+covers the server's side), and X335, which tests a VS Code setting that IntelliJ doesn't have.
 Current selected native pass receipts are recorded above; implementation is not validation. A missing driver implementation
 must be called `not-implemented`, not an unsupported IDE feature. `not-run` means an implemented
 case was unselected or prevented from running, such as after an earlier failure. Partial coverage never appears
@@ -3577,7 +3605,7 @@ Selected acceptance passes in VS Code `run-8dtGVL` and IntelliJ `run-33434998256
 X45/X59/X63/X143/X251, with zero scenario failures; IntelliJ also passes startup. The catalog now has
 256 cases. This does not claim a full-catalog rerun.
 
-### Portable symbol identities
+### Retired moniker cases (X252, X253)
 
 X252 and X253 checked `textDocument/moniker` through each installed language client. Neither editor uses monikers:
 LSP4IJ never sends the request (UP51), and VS Code has no moniker view. The server's provider was removed on
