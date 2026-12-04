@@ -1702,6 +1702,15 @@ public class ClassStructure
         m_aAnnoClass = null;
     }
 
+    @Override
+    protected void replaceHeldAnnotation(Annotation annoOld, Annotation annoNew) {
+        super.replaceHeldAnnotation(annoOld, annoNew);
+
+        // clear the cache
+        m_aAnnoMixin = null;
+        m_aAnnoClass = null;
+    }
+
     // ----- type comparison support ---------------------------------------------------------------
 
     /**

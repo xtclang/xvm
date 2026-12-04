@@ -143,6 +143,17 @@ public class Parameter
     }
 
     /**
+     * Replace an annotation of this parameter with another one.
+     *
+     * @param annoOld  the annotation to replace, matched by identity
+     * @param annoNew  the annotation to put in its place
+     */
+    public void replaceAnnotation(Annotation annoOld, Annotation annoNew) {
+        verifyMutable();
+        m_aAnnotations = Annotation.replace(m_aAnnotations, annoOld, annoNew);
+    }
+
+    /**
      * Check if all annotations are resolved; extract those that apply to the Parameter itself.
      *
      * @return true if the annotations have been resolved; false if this method has to be called

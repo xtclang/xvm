@@ -260,6 +260,16 @@ public class MethodStructure
         m_aAnnotations = annotations;
     }
 
+    @Override
+    protected void replaceHeldAnnotation(Annotation annoOld, Annotation annoNew) {
+        super.replaceHeldAnnotation(annoOld, annoNew);
+
+        m_aAnnotations = Annotation.replace(m_aAnnotations, annoOld, annoNew);
+        for (Parameter param : m_aParams) {
+            param.replaceAnnotation(annoOld, annoNew);
+        }
+    }
+
     /**
      * Find an annotation with the specified annotation class.
      *
