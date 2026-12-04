@@ -559,13 +559,6 @@ public class xFuture
                 CompletableFuture<ObjectHandle> cfWhen = postCallback(frame, hNotify, combineResult(hR, ex), 0);
 
                 cfWhen.whenComplete((hVoid, exWhen) -> {
-                    if (exWhen != null && !frame.f_context.isTerminated()) {
-                        // the notification threw; the future that whenComplete returns, which
-                        // gets that exception, is usually dropped, so it is reported as the
-                        // service's unhandled exception, as one of a "callLater" function is (a
-                        // terminated service ran nothing, and its dropped call is not reported)
-                        frame.f_context.callUnhandledExceptionHandler(Utils.translate(exWhen));
-                    }
                     if (exWhen == null && ex == null) {
                         hWhen.complete(hR, null);
                     } else {
@@ -579,8 +572,7 @@ public class xFuture
 
     /**
      * Post a call of a function that the frame's service registered to run once a future
-     * completes. A service that has terminated runs none of its requests any more, so the call
-     * then fails at once, as they do, instead of leaving the future that waits for it incomplete.
+     * completes.
      *
      * @return the future of the call
      */
