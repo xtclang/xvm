@@ -1,6 +1,5 @@
 package org.xvm.runtime;
 
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.LinkedBlockingQueue;
 
 import java.util.function.Consumer;
@@ -26,9 +25,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * A service's shutdown, which its container's kill waits for, completes however it goes: when it
- * is requested after the service's worker last looked for one, when the service has shut itself
- * down already, and when a step of it fails, which the runtime then reports as its own failure. The
+ * A service's shutdown, which its container's kill waits for, completes however it goes: when the
+ * service's construction ended without a handle, when the service has shut itself down already,
+ * and when a step of it fails, which the runtime then reports as its own failure. The
  * test holds a service's scheduling lock where a worker would, so the order of the steps is the
  * test's, not the machine's.
  */
@@ -55,17 +54,20 @@ public class ServiceShutdownTest {
     }
 
     @Test
-    public void aShutdownRequestedAfterTheWorkerLastLookedIsPerformed() throws Exception {
-        // a service with no handle yet, as one being made when its container is killed
-        ServiceContext service = container.createServiceContext("Requested");
-        // its worker holds the scheduling lock and has drained it, before the request comes
+    public void aShutdownRequestedOfAServiceWhoseConstructionEndedWithoutAHandleIsPerformed()
+            throws Exception {
+        ServiceContext service = container.createServiceContext("Unconstructed");
+        // its worker runs the constructor's frame, whose fiber ends before the service has a
+        // handle, as when the construction times out; then the worker finds nothing more to do
         assertTrue(service.tryAcquireSchedulingLock());
-        CompletableFuture<Void> shutdown = service.requestShutdown();
-        assertFalse(shutdown.isDone(), "the request waits for the worker that holds the service");
-
-        service.drained();
-        Await.get(shutdown, "the shutdown of a service whose worker had drained it");
+        Fiber fiber = service.createFiber(new CallLaterRequest(null, null, new ObjectHandle[0], 0));
+        Frame frame = new Frame(fiber, 0, new Op[0], new ObjectHandle[0], Op.A_IGNORE, null);
+        service.terminateFiber(frame.f_fiber, 0);
+        service.execute(true);
         assertFalse(container.getServices().contains(service));
+
+        // a request from a container's kill that listed the service before its worker removed it
+        Await.get(service.requestShutdown(), "the shutdown of a service never constructed");
     }
 
     @Test
