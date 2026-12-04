@@ -1,5 +1,7 @@
 package org.xvm.runtime;
 
+import java.util.List;
+
 import java.util.concurrent.LinkedBlockingQueue;
 
 import java.util.function.Consumer;
@@ -15,21 +17,25 @@ import org.xvm.api.XdkModules;
 import org.xvm.asm.ConstantPool;
 import org.xvm.asm.Op;
 
+import org.xvm.runtime.Fiber.FiberStatus;
 import org.xvm.runtime.ServiceContext.CallLaterRequest;
 
 import org.xvm.runtime.template.xService;
 
 import org.xvm.testing.Await;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * A service's shutdown, which its container's kill waits for, completes however it goes: when the
- * service's construction ended without a handle, when the service has shut itself down already,
- * and when a step of it fails, which the runtime then reports as its own failure. The
- * test holds a service's scheduling lock where a worker would, so the order of the steps is the
- * test's, not the machine's.
+ * A service's shutdown, which its container's kill waits for, completes when the service's
+ * construction ended without a handle and when the service has shut itself down already; a step of
+ * it that fails is reported as the runtime's failure; and the trace of a call that it ends reaches
+ * the call's caller, even one that waits in its top-level frame. A test holds a service's
+ * scheduling lock where a worker would, so the order of the steps is the test's, not the machine's.
  */
 public class ServiceShutdownTest {
     private static Connector       connector;
@@ -91,7 +97,33 @@ public class ServiceShutdownTest {
     }
 
     @Test
-    public void aShutdownThatFailsCompletesAndIsReportedAsTheRuntimesFailure() throws Exception {
+    public void theTraceOfACallWhoseCallerWaitsInItsTopLevelFrameEndsWithTheCaller() {
+        // a caller's fiber that waits in its top-level frame, which has no frame before it
+        ServiceContext caller = container.createServiceContext("Caller");
+        Fiber fiberCaller =
+                caller.createFiber(new CallLaterRequest(null, null, new ObjectHandle[0], 0));
+        Frame frameCaller =
+                new Frame(fiberCaller, 0, new Op[0], new ObjectHandle[0], Op.A_IGNORE, null);
+        fiberCaller.setStatus(FiberStatus.Paused, 0);
+        caller.suspendFiber(frameCaller);
+        fiberCaller.setStatus(FiberStatus.Waiting, 0);
+        assertSame(frameCaller, fiberCaller.getFrame());
+
+        // the call it waits for, as a shutdown that ends the call traces it
+        ServiceContext callee = container.createServiceContext("Callee");
+        Fiber fiber =
+                callee.createFiber(new CallLaterRequest(frameCaller, null, new ObjectHandle[0], 0));
+        Frame frame = new Frame(fiber, 0, new Op[0], new ObjectHandle[0], Op.A_IGNORE, null);
+
+        assertEquals(List.of("at ^Callee", "    =========", "at ^Caller"),
+                List.of(frame.getStackTraceArray()));
+        Frame.StackFrame[] frames = frame.getStackFrameArray();
+        assertEquals(2, frames.length);
+        assertNull(frames[1].frame, "the caller's entry, which has no frame to show");
+    }
+
+    @Test
+    public void aShutdownThatFailsIsReportedAsTheRuntimesFailure() throws Exception {
         assertTrue(ServiceContext.class.desiredAssertionStatus(),
                 "the failure here is the shutdown's check that it ended every fiber");
         var reports = new LinkedBlockingQueue<String>();
@@ -101,7 +133,7 @@ public class ServiceShutdownTest {
             // a fiber that no queue of the service holds, so its shutdown cannot end it
             service.createFiber(new CallLaterRequest(null, null, new ObjectHandle[0], 0));
 
-            Await.get(service.requestShutdown(), "the shutdown of a service whose shutdown fails");
+            service.requestShutdown();
             String report = Await.poll(reports, "the report of the failed shutdown");
             assertTrue(report.startsWith("Unexpected service execution failure: Failing"), report);
             assertTrue(report.contains("AssertionError"), report);

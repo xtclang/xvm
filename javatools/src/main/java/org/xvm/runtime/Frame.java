@@ -2127,7 +2127,7 @@ public class Frame
                 if (frame != null) {
                     if (fiberCaller.isWaiting()) {
                         frame = frame.f_framePrev;
-                        iPC   = frame.m_iPC;
+                        iPC   = frame == null ? 0 : frame.m_iPC;
                     } else {
                         frame = frame.findCallerFrame(fiber.f_iCallerId);
                     }
@@ -2178,7 +2178,7 @@ public class Frame
                 if (frame != null) {
                     if (fiberCaller.isWaiting()) {
                         frame = frame.f_framePrev;
-                        iPC   = frame.m_iPC;
+                        iPC   = frame == null ? 0 : frame.m_iPC;
                     } else {
                         frame = frame.findCallerFrame(fiber.f_iCallerId);
                     }

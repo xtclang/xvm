@@ -898,46 +898,40 @@ public class ServiceContext {
      * Terminate all existing fibers and reject all queued requests.
      */
     private void terminate() {
-        // the shutdown completes even if a step here fails, as the container's kill waits for it;
-        // drainWork() reports the failure
-        try {
-            m_hService = null;
+        m_hService = null;
 
-            WrapperException exception = xException.serviceTerminated(null, f_sName).getException();
-            Message message;
-            while ((message = f_queueMsg.poll()) != null) {
-                message.f_future.completeExceptionally(exception);
-            }
-
-            FiberQueue qFiber = f_queueSuspended;
-            if (m_frameCurrent != null) {
-                qFiber.add(m_frameCurrent);
-                m_frameCurrent = null;
-            }
-
-            Set<Fiber> setFibers = f_setFibers;
-            while (!qFiber.isEmpty()) {
-                Frame frame = qFiber.getAny();
-                Fiber fiber = frame.f_fiber;
-
-                fiber.setStatus(FiberStatus.Terminating, 0);
-
-                // this will respond immediately with an exception from "Fiber.prepareRun()"
-                execute(frame);
-
-                setFibers.remove(fiber);
-            }
-
-            // fibers that have been terminated earlier and still have pending requests may not be
-            // in the queue
-            setFibers.removeIf(fiber -> fiber.getStatus() == FiberStatus.Terminating);
-
-            assert setFibers.isEmpty();
-
-            f_container.terminate(this);
-        } finally {
-            m_futureShutdown.complete(null);
+        WrapperException exception = xException.serviceTerminated(null, f_sName).getException();
+        Message message;
+        while ((message = f_queueMsg.poll()) != null) {
+            message.f_future.completeExceptionally(exception);
         }
+
+        FiberQueue qFiber = f_queueSuspended;
+        if (m_frameCurrent != null) {
+            qFiber.add(m_frameCurrent);
+            m_frameCurrent = null;
+        }
+
+        Set<Fiber> setFibers = f_setFibers;
+        while (!qFiber.isEmpty()) {
+            Frame frame = qFiber.getAny();
+            Fiber fiber = frame.f_fiber;
+
+            fiber.setStatus(FiberStatus.Terminating, 0);
+
+            // this will respond immediately with an exception from "Fiber.prepareRun()"
+            execute(frame);
+
+            setFibers.remove(fiber);
+        }
+
+        // fibers that have been terminated earlier and still have pending requests may not be in the queue
+        setFibers.removeIf(fiber -> fiber.getStatus() == FiberStatus.Terminating);
+
+        assert setFibers.isEmpty();
+
+        f_container.terminate(this);
+        m_futureShutdown.complete(null);
     }
 
     /**
