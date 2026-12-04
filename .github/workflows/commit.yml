@@ -160,8 +160,9 @@ concurrency:
 jobs:
     # What CI this change needs. .github/scripts/ci-changes.py holds the one definition of what
     # each piece of CI reads and derives every answer from it:
-    #   - docs-only: the change touches only documentation (markdown anywhere, the doc/ tree, apart
-    #     from what the VSIX bundles). A pull request like that skips build-and-test; the required
+    #   - docs-only: the change touches only documentation (markdown anywhere, the VSIX's README and
+    #     license included, and the doc/ tree but for the logo that the VS Code extension's icons are
+    #     made from). A pull request like that skips build-and-test; the required
     #     "All builds complete" check still reports. Master pushes and manual runs always build.
     #   - which lang checks the change needs, and a fingerprint of each check's inputs:
     #       - core (tree-sitter grammar, XDK corpus, native libraries; LSP adapter and DSL tests)
