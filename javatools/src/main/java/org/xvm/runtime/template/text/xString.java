@@ -1,7 +1,5 @@
 package org.xvm.runtime.template.text;
 
-import java.util.Arrays;
-
 import org.xvm.asm.ClassStructure;
 import org.xvm.asm.Constant;
 import org.xvm.asm.ConstantPool;
@@ -35,6 +33,7 @@ import org.xvm.runtime.template._native.collections.arrays.xRTCharDelegate.CharA
 import org.xvm.runtime.template._native.collections.arrays.xRTDelegate.DelegateHandle;
 import org.xvm.runtime.template._native.collections.arrays.xRTSlicingDelegate.SliceHandle;
 
+import static org.xvm.util.Handy.compareCodePoints;
 import static org.xvm.util.Handy.quotedString;
 
 /**
@@ -60,10 +59,10 @@ public class xString
                 pool.ensureEcstasyClassConstant("Appender"), null,
                 pool.typeChar());
 
-        EMPTY_STRING     = new StringHandle(getCanonicalClass(), new char[0]);
-        EMPTY_ARRAY      = makeHandle(new char[] {'[', ']'});
-        ZERO             = makeHandle(new char[] {'0'});
-        ONE              = makeHandle(new char[] {'1'});
+        EMPTY_STRING     = new StringHandle(getCanonicalClass(), "", 0);
+        EMPTY_ARRAY      = makeHandle("[]");
+        ZERO             = makeHandle("0");
+        ONE              = makeHandle("1");
         METHOD_APPEND_TO = getStructure().findMethod("appendTo", 1, typeArg);
 
         markNativeProperty("size");
@@ -90,7 +89,7 @@ public class xString
     @Override
     public int createConstHandle(Frame frame, Constant constant) {
         if (constant instanceof StringConstant hString) {
-            return frame.pushStack(makeHandle(hString.getValue().toCharArray()));
+            return frame.pushStack(makeHandle(hString.getValue()));
         }
 
         return super.createConstHandle(frame, constant);
@@ -134,11 +133,11 @@ public class xString
 
         switch (sPropName) {
         case "size":
-            return frame.assignValue(iReturn, xInt64.makeHandle(hThis.m_achValue.length));
+            return frame.assignValue(iReturn, xInt64.makeHandle(hThis.length()));
 
         case "chars":
             return frame.assignValue(iReturn,
-                    xArray.makeCharArrayHandle(hThis.m_achValue, Mutability.Constant));
+                    xArray.makeCharArrayHandle(hThis.getCodePoints(), Mutability.Constant));
         }
 
         return super.invokeNativeGet(frame, sPropName, hTarget, iReturn);
@@ -155,22 +154,17 @@ public class xString
                 ObjectHandle hValue = ahArg[0];
                 ObjectHandle hStart = ahArg[1];
 
-                int ofStart = hStart == ObjectHandle.DEFAULT
-                        ? 0
-                        : (int) ((JavaLong) hStart).getValue();
-
-                int ofResult;
-                if (hValue instanceof JavaLong hChar) {
-                    // (Boolean, Int) indexOf(Char value, Int startAt)
-                    char chValue = (char) hChar.getValue();
-
-                    ofResult = indexOf(hThis.m_achValue, chValue, ofStart);
-                } else {
-                    // (Boolean, Int) indexOf(String value, Int startAt)
-                    String sValue = ((StringHandle) hValue).getStringValue();
-
-                    ofResult = hThis.getStringValue().indexOf(sValue, ofStart);
+                long ofStart = hStart == ObjectHandle.DEFAULT ? 0 : ((JavaLong) hStart).getValue();
+                if (ofStart > hThis.length()) {
+                    return frame.assignValue(aiReturn[0], xBoolean.FALSE);
                 }
+
+                String sThis    = hThis.getStringValue();
+                int    ofUtf16  = hThis.toUtf16Offset((int) Math.max(ofStart, 0));
+                int    ofResult = hValue instanceof JavaLong hChar
+                        ? sThis.indexOf((int) hChar.getValue(), ofUtf16)
+                        : sThis.indexOf(((StringHandle) hValue).getStringValue(), ofUtf16);
+                ofResult = hThis.toCodePointIndex(ofResult);
                 return ofResult < 0
                         ? frame.assignValue(aiReturn[0], xBoolean.FALSE)
                         : frame.assignValues(aiReturn, xBoolean.TRUE, xInt64.makeHandle(ofResult));
@@ -185,12 +179,13 @@ public class xString
 
     @Override
     public int extractArrayValue(Frame frame, ObjectHandle hTarget, long lIndex, int iReturn) {
-        char[] ach = ((StringHandle) hTarget).getValue();
-        int    nIx = IndexSupport.checkedIndex(lIndex, ach.length);
+        StringHandle hThis  = (StringHandle) hTarget;
+        int          cChars = hThis.length();
+        int          nIndex = IndexSupport.checkedIndex(lIndex, cChars);
 
-        return nIx < 0
-                ? frame.raiseException(xException.outOfBounds(frame, lIndex, ach.length))
-                : frame.assignValue(iReturn, xChar.makeHandle(ach[nIx]));
+        return nIndex < 0
+                ? frame.raiseException(xException.outOfBounds(frame, lIndex, cChars))
+                : frame.assignValue(iReturn, xChar.makeHandle(hThis.codePointAt(nIndex)));
     }
 
     @Override
@@ -205,7 +200,7 @@ public class xString
 
     @Override
     public long size(ObjectHandle hTarget) {
-        return ((StringHandle) hTarget).getValue().length;
+        return ((StringHandle) hTarget).length();
     }
 
     // ----- comparison support --------------------------------------------------------------------
@@ -223,7 +218,7 @@ public class xString
         StringHandle h2 = (StringHandle) hValue2;
 
         return frame.assignValue(iReturn,
-                xOrdered.makeHandle(Arrays.compare(h1.m_achValue, h2.m_achValue)));
+                xOrdered.makeHandle(h1.compareTo(h2)));
     }
 
     @Override
@@ -231,7 +226,7 @@ public class xString
         StringHandle h1 = (StringHandle) hValue1;
         StringHandle h2 = (StringHandle) hValue2;
 
-        return Arrays.equals(h1.m_achValue, h2.m_achValue);
+        return h1.equals(h2);
     }
 
     @Override
@@ -244,7 +239,7 @@ public class xString
     /**
      * Extract an array of chars from the Array<Char> handle.
      */
-    private static char[] getChars(ArrayHandle hArray) {
+    private static int[] getChars(ArrayHandle hArray) {
         DelegateHandle hDelegate = hArray.m_hDelegate;
         if (hDelegate instanceof SliceHandle hSlice) {
             CharArrayHandle hChars = (CharArrayHandle) hSlice.f_hSource;
@@ -259,12 +254,8 @@ public class xString
     }
 
     private static StringHandle concat(StringHandle h1, StringHandle h2) {
-        char[] ach1 = h1.m_achValue;
-        char[] ach2 = h2.m_achValue;
-
-        int c1 = ach1.length;
-        int c2 = ach2.length;
-
+        int c1 = h1.length();
+        int c2 = h2.length();
         if (c1 == 0) {
             return h2;
         }
@@ -272,31 +263,8 @@ public class xString
             return h1;
         }
 
-        char[] ach = new char[c1 + c2];
-        System.arraycopy(ach1, 0, ach, 0, c1);
-        System.arraycopy(ach2, 0, ach, c1, c2);
-        return makeHandle(ach);
-    }
-
-    private static int indexOf(char[] achSource, char chTarget, int ofStart) {
-        int cchSource = achSource.length;
-
-        if (ofStart < 0) {
-            ofStart = 0;
-        } else if (ofStart >= cchSource) {
-            return -1;
-        }
-
-        if (chTarget < Character.MIN_SUPPLEMENTARY_CODE_POINT) {
-            for (int of = ofStart; of < cchSource; of++) {
-                if (achSource[of] == chTarget) {
-                    return of;
-                }
-            }
-        } else {
-            // TODO: see String.java indexOfSupplementary()
-        }
-        return -1;
+        return new StringHandle(INSTANCE.getCanonicalClass(),
+                h1.f_sValue + h2.f_sValue, c1 + c2);
     }
 
     /**
@@ -321,39 +289,68 @@ public class xString
 
     public static class StringHandle
             extends ObjectHandle {
-        private final     char[]   m_achValue;
-        private transient JavaLong m_hash;   // cached hash value
-        private transient String   m_sValue; // cached String value
+        private final String f_sValue;
+        private final int    f_cChars;
 
-        protected StringHandle(TypeComposition clazz, char[] achValue) {
+        private transient volatile int[] m_anCodePoints; // for Char[] and supplementary indexing
+        private transient JavaLong m_hash;               // cached hash value
+
+        protected StringHandle(TypeComposition clazz, String sValue, int cChars) {
             super(clazz);
 
-            m_achValue = achValue;
+            f_sValue = sValue;
+            f_cChars = cChars;
         }
 
+        /**
+         * @return the UTF-16 code units for a Java API
+         */
         public char[] getValue() {
-            return m_achValue;
+            return f_sValue.toCharArray();
         }
 
         public String getStringValue() {
-            String sValue = m_sValue;
-            return sValue == null
-                    ? (m_sValue = new String(m_achValue))
-                    : sValue;
+            return f_sValue;
+        }
+
+        int length() {
+            return f_cChars;
+        }
+
+        /**
+         * @return true if the UTF-16 representation uses surrogate pairs
+         */
+        private boolean hasSurrogates() {
+            return f_cChars != f_sValue.length();
+        }
+
+        int codePointAt(int index) {
+            return hasSurrogates() ? getCodePoints()[index] : f_sValue.charAt(index);
+        }
+
+        private int[] getCodePoints() {
+            int[] an = m_anCodePoints;
+            return an == null ? (m_anCodePoints = f_sValue.codePoints().toArray()) : an;
+        }
+
+        int toUtf16Offset(int index) {
+            return hasSurrogates() ? f_sValue.offsetByCodePoints(0, index) : index;
+        }
+
+        int toCodePointIndex(int offset) {
+            return offset >= 0 && hasSurrogates() ? f_sValue.codePointCount(0, offset) : offset;
         }
 
         public int calcHashCode() {
-            char[] ach  = m_achValue;
-            int    cch  = ach.length;
-            int    hash = 982_451_653;
-            if (cch <= 0x40) {
-                for (char ch : ach) {
-                    hash = hash * 31 + ch;
+            int hash = 982_451_653;
+            if (f_cChars <= 0x40) {
+                for (int i = 0; i < f_cChars; ++i) {
+                    hash = hash * 31 + codePointAt(i);
                 }
             } else {
                 // just sample ~60 characters from across the entire length of the string
-                for (int of = 0, cchStep = (cch >>> 6) + 1; of < cch; of += cchStep) {
-                    hash = hash * 31 + ach[of];
+                for (int of = 0, cchStep = (f_cChars >>> 6) + 1; of < f_cChars; of += cchStep) {
+                    hash = hash * 31 + codePointAt(of);
                 }
             }
             return hash;
@@ -373,17 +370,17 @@ public class xString
 
         @Override
         public boolean equals(Object obj) {
-            if (obj instanceof StringHandle that) {
-                return Arrays.equals(this.m_achValue, that.m_achValue);
-            }
-            return false;
+            return obj instanceof StringHandle that && this.f_sValue.equals(that.f_sValue);
         }
 
         @Override
         public int compareTo(ObjectHandle that) {
-            return that instanceof StringHandle hThat
-                    ? getStringValue().compareTo(hThat.getStringValue())
-                    : -1;
+            if (that instanceof StringHandle hThat) {
+                return hasSurrogates() || hThat.hasSurrogates()
+                        ? compareCodePoints(f_sValue, hThat.f_sValue)
+                        : f_sValue.compareTo(hThat.f_sValue);
+            }
+            return -1;
         }
 
         @Override
@@ -392,22 +389,33 @@ public class xString
         }
 
         /**
-         * Display safe support: return the String value without caching m_sValue.
+         * Display safe support: return the quoted String value.
          */
         public String peekString() {
-            String sValue = m_sValue;
-            return quotedString(sValue == null ? new String(m_achValue) : sValue);
+            return quotedString(f_sValue);
         }
     }
 
     public static StringHandle makeHandle(String sValue) {
-        return makeHandle(sValue.toCharArray());
+        return sValue.isEmpty()
+                ? EMPTY_STRING
+                : new StringHandle(INSTANCE.getCanonicalClass(), sValue,
+                        sValue.codePointCount(0, sValue.length()));
     }
 
     public static StringHandle makeHandle(char[] achValue) {
-        return achValue.length == 0
-            ? EMPTY_STRING
-            : new StringHandle(INSTANCE.getCanonicalClass(), achValue);
+        return makeHandle(new String(achValue));
+    }
+
+    private static StringHandle makeHandle(int[] anValue) {
+        if (anValue.length == 0) {
+            return EMPTY_STRING;
+        }
+
+        StringHandle hString = new StringHandle(INSTANCE.getCanonicalClass(),
+                new String(anValue, 0, anValue.length), anValue.length);
+        hString.m_anCodePoints = anValue;
+        return hString;
     }
 
     // ----- Composition and handle caching --------------------------------------------------------

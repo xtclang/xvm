@@ -710,6 +710,20 @@ public final class Handy {
     }
 
     /**
+     * Compare strings by Unicode code point, in the order used by Ecstasy String.
+     */
+    public static int compareCodePoints(String s1, String s2) {
+        int cch1 = s1.length();
+        int cch2 = s2.length();
+        for (int i = 0, cch = Math.min(cch1, cch2); i < cch; ++i) {
+            if (s1.charAt(i) != s2.charAt(i)) {
+                return s1.codePointAt(i) - s2.codePointAt(i);
+            }
+        }
+        return cch1 - cch2;
+    }
+
+    /**
      * Append the specified String to the StringBuilder, escaping if and as necessary.
      *
      * @param sb  the StringBuilder to append to

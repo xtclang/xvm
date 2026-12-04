@@ -53,13 +53,13 @@ public class xRTCharDelegate
     @Override
     public DelegateHandle createDelegate(Container container, TypeConstant typeElement, int cCapacity,
                                          ObjectHandle[] ahContent, Mutability mutability) {
-        char[] ach   = new char[cCapacity];
-        int    cSize = ahContent.length;
+        int[] an    = new int[cCapacity];
+        int   cSize = ahContent.length;
 
         for (int i = 0; i < cSize; i++) {
-            ach[i] = (char) ((JavaLong) ahContent[i]).getValue();
+            an[i] = (int) ((JavaLong) ahContent[i]).getValue();
         }
-        return new CharArrayHandle(getCanonicalClass(), ach, cSize, mutability);
+        return new CharArrayHandle(getCanonicalClass(), an, cSize, mutability);
     }
 
     // ----- RTDelegate API ------------------------------------------------------------------------
@@ -73,9 +73,10 @@ public class xRTCharDelegate
         }
 
         // we post increment to get the old value and check the range
-        char chValue = hDelegate.m_achValue[(int) lIndex]++;
-        if (chValue == Character.MAX_VALUE) {
-            --hDelegate.m_achValue[(int) lIndex];
+        int chValue = hDelegate.m_anValue[(int) lIndex]++;
+        if (chValue == Character.MAX_CODE_POINT ||
+                chValue == Character.MIN_SURROGATE - 1) {
+            --hDelegate.m_anValue[(int) lIndex];
             return overflow(frame);
         }
         return frame.assignValue(iReturn, xChar.makeHandle(chValue + 1));
@@ -90,9 +91,10 @@ public class xRTCharDelegate
         }
 
         // we post decrement to get the old value and check the range
-        char chValue = hDelegate.m_achValue[(int) lIndex]--;
-        if (chValue == Character.MIN_VALUE) {
-            ++hDelegate.m_achValue[(int) lIndex];
+        int chValue = hDelegate.m_anValue[(int) lIndex]--;
+        if (chValue == Character.MIN_CODE_POINT ||
+                chValue == Character.MAX_SURROGATE + 1) {
+            ++hDelegate.m_anValue[(int) lIndex];
             return overflow(frame);
         }
         return frame.assignValue(iReturn, xChar.makeHandle(chValue - 1));
@@ -106,9 +108,10 @@ public class xRTCharDelegate
             return Op.R_EXCEPTION;
         }
 
-        char chValue = hDelegate.m_achValue[(int) lIndex]++;
-        if (chValue == Character.MAX_VALUE) {
-            --hDelegate.m_achValue[(int) lIndex];
+        int chValue = hDelegate.m_anValue[(int) lIndex]++;
+        if (chValue == Character.MAX_CODE_POINT ||
+                chValue == Character.MIN_SURROGATE - 1) {
+            --hDelegate.m_anValue[(int) lIndex];
             return overflow(frame);
         }
         return frame.assignValue(iReturn, xChar.makeHandle(chValue));
@@ -122,9 +125,10 @@ public class xRTCharDelegate
             return Op.R_EXCEPTION;
         }
 
-        char chValue = hDelegate.m_achValue[(int) lIndex]--;
-        if (chValue == Character.MIN_VALUE) {
-            ++hDelegate.m_achValue[(int) lIndex];
+        int chValue = hDelegate.m_anValue[(int) lIndex]--;
+        if (chValue == Character.MIN_CODE_POINT ||
+                chValue == Character.MAX_SURROGATE + 1) {
+            ++hDelegate.m_anValue[(int) lIndex];
             return overflow(frame);
         }
         return frame.assignValue(iReturn, xChar.makeHandle(chValue));
@@ -134,7 +138,7 @@ public class xRTCharDelegate
     public DelegateHandle fill(DelegateHandle hTarget, int cSize, ObjectHandle hValue) {
         CharArrayHandle hDelegate = (CharArrayHandle) hTarget;
 
-        Arrays.fill(hDelegate.m_achValue, 0, cSize, (char) ((JavaLong) hValue).getValue());
+        Arrays.fill(hDelegate.m_anValue, 0, cSize, (int) ((JavaLong) hValue).getValue());
         hDelegate.m_cSize = cSize;
         return hDelegate;
     }
@@ -143,15 +147,15 @@ public class xRTCharDelegate
     public int getPropertyCapacity(Frame frame, ObjectHandle hTarget, int iReturn) {
         CharArrayHandle hDelegate = (CharArrayHandle) hTarget;
 
-        return frame.assignValue(iReturn, xInt64.makeHandle(hDelegate.m_achValue.length));
+        return frame.assignValue(iReturn, xInt64.makeHandle(hDelegate.m_anValue.length));
     }
 
     @Override
     public int setPropertyCapacity(Frame frame, ObjectHandle hTarget, long nCapacity) {
         CharArrayHandle hDelegate = (CharArrayHandle) hTarget;
 
-        char[] achOld = hDelegate.m_achValue;
-        int    nSize  = (int) hDelegate.m_cSize;
+        int[] anOld = hDelegate.m_anValue;
+        int   nSize = (int) hDelegate.m_cSize;
 
         if (nCapacity < nSize) {
             return frame.raiseException(
@@ -159,11 +163,11 @@ public class xRTCharDelegate
         }
 
         // for now, no trimming
-        int nCapacityOld = achOld.length;
+        int nCapacityOld = anOld.length;
         if (nCapacity > nCapacityOld) {
-            char[] achNew = new char[(int) nCapacity];
-            System.arraycopy(achOld, 0, achNew, 0, achOld.length);
-            hDelegate.m_achValue = achNew;
+            int[] anNew = new int[(int) nCapacity];
+            System.arraycopy(anOld, 0, anNew, 0, anOld.length);
+            hDelegate.m_anValue = anNew;
         }
         return Op.R_NEXT;
     }
@@ -175,7 +179,7 @@ public class xRTCharDelegate
         CharArrayHandle h2 = (CharArrayHandle) hValue2;
 
         return frame.assignValue(iReturn,
-                xBoolean.makeHandle(Arrays.equals(h1.m_achValue, h2.m_achValue)));
+                xBoolean.makeHandle(Arrays.equals(h1.m_anValue, h2.m_anValue)));
     }
 
     @Override
@@ -190,7 +194,7 @@ public class xRTCharDelegate
 
         return h1.getMutability() == h2.getMutability()
             && h1.m_cSize == h2.m_cSize
-            && Arrays.equals(h1.m_achValue, h2.m_achValue);
+            && Arrays.equals(h1.m_anValue, h2.m_anValue);
     }
 
     @Override
@@ -198,20 +202,20 @@ public class xRTCharDelegate
                                             long ofStart, long cSize, boolean fReverse) {
         CharArrayHandle hDelegate = (CharArrayHandle) hTarget;
 
-        char[] achValue = Arrays.copyOfRange(
-                hDelegate.m_achValue, (int) ofStart, (int) (ofStart + cSize));
+        int[] anValue = Arrays.copyOfRange(
+                hDelegate.m_anValue, (int) ofStart, (int) (ofStart + cSize));
         if (fReverse) {
-            achValue = reverse(achValue, (int) cSize);
+            anValue = reverse(anValue, (int) cSize);
         }
 
-        return new CharArrayHandle(hDelegate.getComposition(), achValue, (int) cSize, mutability);
+        return new CharArrayHandle(hDelegate.getComposition(), anValue, (int) cSize, mutability);
     }
 
     @Override
     protected int extractArrayValueImpl(Frame frame, DelegateHandle hTarget, long lIndex, int iReturn) {
         CharArrayHandle hDelegate = (CharArrayHandle) hTarget;
 
-        return frame.assignValue(iReturn, xChar.makeHandle(hDelegate.m_achValue[(int) lIndex]));
+        return frame.assignValue(iReturn, xChar.makeHandle(hDelegate.m_anValue[(int) lIndex]));
     }
 
     @Override
@@ -219,19 +223,19 @@ public class xRTCharDelegate
                                        ObjectHandle hValue) {
         CharArrayHandle hDelegate = (CharArrayHandle) hTarget;
 
-        int    cSize    = (int) hDelegate.m_cSize;
-        char[] achValue = hDelegate.m_achValue;
-        int    nIndex   = (int) lIndex;
+        int   cSize   = (int) hDelegate.m_cSize;
+        int[] anValue = hDelegate.m_anValue;
+        int   nIndex  = (int) lIndex;
 
         if (nIndex >= cSize) {
-            if (nIndex >= achValue.length) {
-                achValue = hDelegate.m_achValue = grow(achValue, nIndex + 1);
+            if (nIndex >= anValue.length) {
+                anValue = hDelegate.m_anValue = grow(anValue, nIndex + 1);
             }
 
             hDelegate.m_cSize = nIndex + 1;
         }
 
-        achValue[nIndex] = (char) ((JavaLong) hValue).getValue();
+        anValue[nIndex] = (int) ((JavaLong) hValue).getValue();
         return Op.R_NEXT;
     }
 
@@ -239,20 +243,20 @@ public class xRTCharDelegate
     protected void insertElementImpl(DelegateHandle hTarget, ObjectHandle hElement, long lIndex) {
         CharArrayHandle hDelegate = (CharArrayHandle) hTarget;
         int             cSize     = (int) hDelegate.m_cSize;
-        char[]          achValue  = hDelegate.m_achValue;
+        int[]           anValue   = hDelegate.m_anValue;
 
-        if (cSize == achValue.length) {
-            achValue = hDelegate.m_achValue = grow(hDelegate.m_achValue, cSize + 1);
+        if (cSize == anValue.length) {
+            anValue = hDelegate.m_anValue = grow(hDelegate.m_anValue, cSize + 1);
         }
         hDelegate.m_cSize++;
 
         if (lIndex == cSize) {
-            achValue[cSize] = (char) ((JavaLong) hElement).getValue();
+            anValue[cSize] = (int) ((JavaLong) hElement).getValue();
         } else {
             // insert
             int nIndex = (int) lIndex;
-            System.arraycopy(achValue, nIndex, achValue, nIndex + 1, cSize - nIndex);
-            achValue[nIndex] = (char) ((JavaLong) hElement).getValue();
+            System.arraycopy(anValue, nIndex, anValue, nIndex + 1, cSize - nIndex);
+            anValue[nIndex] = (int) ((JavaLong) hElement).getValue();
         }
     }
 
@@ -260,25 +264,25 @@ public class xRTCharDelegate
     protected void deleteElementImpl(DelegateHandle hTarget, long lIndex) {
         CharArrayHandle hDelegate = (CharArrayHandle) hTarget;
         int             cSize     = (int) hDelegate.m_cSize;
-        char[]          achValue  = hDelegate.m_achValue;
-        int             nIndex    = (int) lIndex;
+        int[]           anValue   = hDelegate.m_anValue;
+        int nIndex = (int) lIndex;
 
         if (nIndex < cSize - 1) {
-            System.arraycopy(achValue, nIndex + 1, achValue, nIndex, cSize - nIndex - 1);
+            System.arraycopy(anValue, nIndex + 1, anValue, nIndex, cSize - nIndex - 1);
         }
-        achValue[(int) --hDelegate.m_cSize] = 0;
+        anValue[(int) --hDelegate.m_cSize] = 0;
     }
 
     @Override
     protected void deleteRangeImpl(DelegateHandle hTarget, long lIndex, long cDelete) {
         CharArrayHandle hDelegate = (CharArrayHandle) hTarget;
         int             cSize     = (int) hDelegate.m_cSize;
-        char[]          achValue  = hDelegate.m_achValue;
+        int[]           anValue   = hDelegate.m_anValue;
         int             nIndex    = (int) lIndex;
         int             nDelete   = (int) cDelete;
 
         if (nIndex < cSize - nDelete) {
-            System.arraycopy(achValue, nIndex + nDelete, achValue, nIndex, cSize - nIndex - nDelete);
+            System.arraycopy(anValue, nIndex + nDelete, anValue, nIndex, cSize - nIndex - nDelete);
         }
         hDelegate.m_cSize -= cDelete;
     }
@@ -287,10 +291,10 @@ public class xRTCharDelegate
     public int invokeIndexOf(Frame frame, DelegateHandle hTarget, DelegateHandle hThat,
                              int ofStart, int[] aiReturn) {
         // direct port of List.x implementation
-        char[] achThis = ((CharArrayHandle) hTarget).m_achValue;
-        char[] achThat = ((CharArrayHandle) hThat)  .m_achValue;
-        int    cchThis = achThis.length;
-        int    cchThat = achThat.length;
+        int[] anThis  = ((CharArrayHandle) hTarget).m_anValue;
+        int[] anThat  = ((CharArrayHandle) hThat)  .m_anValue;
+        int   cchThis = anThis.length;
+        int   cchThat = anThat.length;
 
         ofStart = Math.max(ofStart, 0);
 
@@ -303,12 +307,12 @@ public class xRTCharDelegate
             return frame.assignValue(aiReturn[0], xBoolean.FALSE);
         }
 
-        char chFirstMatch = achThat[0];
+        int chFirstMatch = anThat[0];
         Next:
         for (int of = ofStart, stopAt = cchThis - cchThat; of <= stopAt; ++of) {
-            if (achThis[of] == chFirstMatch) {
+            if (anThis[of] == chFirstMatch) {
                 for (int i = 1; i < cchThat; ++i) {
-                    if (achThis[of + i] != achThat[i]) {
+                    if (anThis[of + i] != anThat[i]) {
                         continue Next;
                     }
                 }
@@ -320,44 +324,44 @@ public class xRTCharDelegate
 
     // ----- helper methods ------------------------------------------------------------------------
 
-    public static char[] getChars(CharArrayHandle hChars, int ofStart, int cChars, boolean fReverse) {
-        char[] ach = hChars.m_achValue;
+    public static int[] getChars(CharArrayHandle hChars, int ofStart, int cChars, boolean fReverse) {
+        int[] an = hChars.m_anValue;
 
         if (hChars.getMutability() == Mutability.Constant &&
-                ofStart == 0 && cChars == ach.length && !fReverse) {
-            return ach;
+                ofStart == 0 && cChars == an.length && !fReverse) {
+            return an;
         }
 
-        ach = Arrays.copyOfRange(ach, ofStart, ofStart + cChars);
-        return fReverse ? reverse(ach, cChars) : ach;
+        an = Arrays.copyOfRange(an, ofStart, ofStart + cChars);
+        return fReverse ? reverse(an, cChars) : an;
     }
 
-    private static char[] reverse(char[] achValue, int cSize) {
-        char[] achValueR = new char[cSize];
+    private static int[] reverse(int[] anValue, int cSize) {
+        int[] anValueR = new int[cSize];
         for (int i = 0; i < cSize; i++) {
-            achValueR[i] = achValue[cSize - 1 - i];
+            anValueR[i] = anValue[cSize - 1 - i];
         }
-        return achValueR;
+        return anValueR;
     }
 
-    private char[] grow(char[] achValue, int cSize) {
-        int cCapacity = calculateCapacity(achValue.length, cSize);
+    private int[] grow(int[] anValue, int cSize) {
+        int cCapacity = calculateCapacity(anValue.length, cSize);
 
-        char[] achNew = new char[cCapacity];
-        System.arraycopy(achValue, 0, achNew, 0, achValue.length);
-        return achNew;
+        int[] anNew = new int[cCapacity];
+        System.arraycopy(anValue, 0, anNew, 0, anValue.length);
+        return anNew;
     }
 
     public static class CharArrayHandle
             extends DelegateHandle {
-        protected char[] m_achValue;
+        protected int[] m_anValue;
 
-        protected CharArrayHandle(TypeComposition clazz, char[] achValue,
+        protected CharArrayHandle(TypeComposition clazz, int[] anValue,
                                   int cSize, Mutability mutability) {
             super(clazz, mutability);
 
-            m_achValue = achValue;
-            m_cSize    = cSize;
+            m_anValue = anValue;
+            m_cSize   = cSize;
         }
 
         @Override
@@ -369,12 +373,12 @@ public class xRTCharDelegate
         }
 
         protected void purgeUnusedSpace() {
-            char[] ach = m_achValue;
-            int    c   = (int) m_cSize;
-            if (ach.length != c) {
-                char[] achNew = new char[c];
-                System.arraycopy(ach, 0, achNew, 0, c);
-                m_achValue = achNew;
+            int[] an = m_anValue;
+            int   c  = (int) m_cSize;
+            if (an.length != c) {
+                int[] anNew = new int[c];
+                System.arraycopy(an, 0, anNew, 0, c);
+                m_anValue = anNew;
             }
         }
 
@@ -385,17 +389,17 @@ public class xRTCharDelegate
 
         @Override
         public int compareTo(ObjectHandle that) {
-            char[] achThis = m_achValue;
-            int    cThis   = (int) m_cSize;
-            char[] achThat = ((CharArrayHandle) that).m_achValue;
-            int    cThat   = (int) ((CharArrayHandle) that).m_cSize;
+            int[] anThis = m_anValue;
+            int   cThis  = (int) m_cSize;
+            int[] anThat = ((CharArrayHandle) that).m_anValue;
+            int cThat = (int) ((CharArrayHandle) that).m_cSize;
 
             if (cThis != cThat) {
                 return cThis - cThat;
             }
 
             for (int i = 0; i < cThis; i++) {
-                int iDiff = achThis[i] - achThat[i];
+                int iDiff = anThis[i] - anThat[i];
                 if (iDiff != 0) {
                     return iDiff;
                 }
@@ -405,23 +409,23 @@ public class xRTCharDelegate
 
         @Override
         public int hashCode() {
-            return Arrays.hashCode(m_achValue);
+            return Arrays.hashCode(m_anValue);
         }
 
         @Override
         public boolean equals(Object obj) {
             return obj instanceof CharArrayHandle
-                && Arrays.equals(m_achValue, ((CharArrayHandle) obj).m_achValue);
+                && Arrays.equals(m_anValue, ((CharArrayHandle) obj).m_anValue);
         }
 
         @Override
         public String toString() {
             // for debugging only
-            return String.copyValueOf(m_achValue, 0, (int) m_cSize);
+            return new String(m_anValue, 0, (int) m_cSize);
         }
     }
 
-    public CharArrayHandle makeHandle(char[] ach, Mutability mutability) {
-        return new CharArrayHandle(getCanonicalClass(), ach, ach.length, mutability);
+    public CharArrayHandle makeHandle(int[] an, Mutability mutability) {
+        return new CharArrayHandle(getCanonicalClass(), an, an.length, mutability);
     }
 }
