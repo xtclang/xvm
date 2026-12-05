@@ -77,6 +77,19 @@ the UP ids, and one gives the date of the tour runs it cites.
 HprofHeap.Malformed has a serialVersionUID, so lsp-server's Java compiles with javac's
 -Xlint:all under its -Werror.
 
+Both editors' tours at a person's pace (2026-12-05) found two failures. An import completion in the
+card game's PlayerTest, after the game module was edited, proved each of its eight candidates by
+compiling the whole project from nothing: 72 module compiles in 19 s, during which IntelliJ's dumb
+mode hid the completion list, so its answer came to none. Its proofs now start from the revision's
+compile, which code actions and renames share, and compile only the module they edit: 17 compiles
+in 2.4 s, and XdkIncrementalBaseTest checks that no other module compiles more than once. The VS
+Code tour's inline completion check raced the suggestion list, whose late answer made the inline
+request send its selected item, which ghost text only extends; the check keeps the list closed.
+Both sections then passed at the same pace. And no settings page shows xtc, so the Settings
+dialog's search found none by it: XtcSettingsSearchWords adds xtc to every page and lsp to the
+language server's, and PluginManifestTest keeps them in step with plugin.xml. A release build's
+buildSearchableOptions, which master runs for the first time with these pages, indexes all of them.
+
 Prerequisites: X1a-X5d.
 
 The series' tree is #693's head with the review's changes, the preview script's, the Code Style
