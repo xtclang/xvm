@@ -36,43 +36,30 @@ The [configuration reference](../doc/configuration.md) lists the plugin's settin
 
 ## Installation
 
-### From JetBrains Marketplace (Recommended)
+### From the JetBrains Marketplace
 
-1. Open IntelliJ IDEA
-2. Go to **Settings/Preferences → Plugins → Marketplace**
-3. Search for "Ecstasy Language Support"
-4. Click **Install**
-5. Restart IntelliJ IDEA
+The plugin, **Ecstasy Language Support**, is published to the Marketplace's **alpha channel** only, which
+the Marketplace's search and plugin page leave out. To install it and get its updates:
 
-### From Disk (Development/Alpha Builds)
+1. Open **Settings → Plugins → ⚙ → Manage Plugin Repositories…** in IntelliJ IDEA 2026.2 or later.
+2. Add `https://plugins.jetbrains.com/plugins/alpha/list` and close the dialog.
+3. Search the **Marketplace** tab for **Ecstasy Language Support**, install it and restart the IDE.
 
-1. Download the plugin ZIP from [Releases](https://github.com/xtclang/xvm/releases)
-2. Open IntelliJ IDEA
-3. Go to **Settings/Preferences → Plugins**
-4. Click the gear icon → **Install Plugin from Disk...**
-5. Select the downloaded ZIP file
-6. Restart IntelliJ IDEA
+The plugin's [web page](https://plugins.jetbrains.com/plugin/31202-xtc-language-support) may say it is not
+compatible with your IDE: that page shows the stable channel, which has no build. The Plugin Verifier
+checks the alpha builds against the IDEs the plugin supports.
 
-### Building from Source
+### From a ZIP
 
-> **Note:** All `./gradlew :lang:*` commands require `-PincludeBuildLang=true -PincludeBuildAttachLang=true` when run from the project root.
+The plugin's ZIP comes from the [releases](https://github.com/xtclang/xvm/releases), or from a build of
+this repository:
 
 ```bash
-# From the repository root
-./gradlew :lang:intellij-plugin:buildPlugin
+./gradlew :lang:intellij-plugin:buildPlugin -PincludeBuildLang=true -PincludeBuildAttachLang=true
 ```
 
-The plugin ZIP will be created at:
-```
-lang/intellij-plugin/build/distributions/intellij-plugin-<version>.zip
-```
-
-Then install manually:
-1. Open IntelliJ IDEA
-2. **Settings/Preferences → Plugins**
-3. Click the gear icon (⚙️) → **Install Plugin from Disk...**
-4. Navigate to and select the ZIP file
-5. Restart IntelliJ IDEA
+which writes `lang/intellij-plugin/build/distributions/intellij-plugin-<version>.zip`. Install it with
+**Settings → Plugins → ⚙ → Install Plugin from Disk...**, then restart IntelliJ IDEA.
 
 ## Prerequisites
 
@@ -80,7 +67,7 @@ Then install manually:
 - The free feature set is sufficient; no Ultimate subscription is required
 - An XDK with `xtc` on the `PATH`, for the *xtc command line* run mode only; the New Project wizard
   and embedded builds, runs and tests use what the plugin bundles
-- Gradle plugin for IntelliJ (bundled with most editions)
+- IntelliJ's Gradle plugin, which IntelliJ IDEA bundles, for building and running in Gradle mode
 
 ## Usage
 
@@ -223,6 +210,15 @@ alike: it finds the module by its name in the project directory or, as `xtc init
 is one. Breakpoints are on
 the files as that build compiled them.
 
+### Choosing the build mode
+
+Press **Ctrl+Alt+X, then B** (**Control+Option+X, then B** on macOS), or use **Tools → Select Ecstasy
+Build Mode**, to choose whether Build, Rebuild and Run use the embedded compiler, Gradle, or Gradle only
+when the project has a Gradle build; it is the same choice as **Build and run using** in **Settings →
+Languages & Frameworks → Ecstasy → Build and Run**. The next build or run uses it: nothing restarts, syncs or
+reindexes. Build in Gradle mode goes through IntelliJ's Gradle integration, so the project's Gradle build
+must be linked. VS Code has the same shortcut for **Ecstasy: Select Build Mode**.
+
 ### Running and debugging tests
 
 The language server lists each source module's xunit tests from its latest analysis, and the
@@ -277,71 +273,66 @@ as in a launched session, and stopping the session detaches, so the program runs
 debugger's breakpoints. The program's XDK must have this plugin's javatools, whose debugger agent the
 program runs; its console stays its own, and one debugger at a time attaches to it.
 
-## Development
+### Switching the language adapter
 
-### Building the Plugin
+Use **Tools → Switch Ecstasy Language Adapter**, Find Action, or **Ctrl+Alt+X, then A**
+(**Control+Option+X, then A** on macOS) to select **Ecstasy Compiler**, **Tree-sitter** or
+**Bundled default**. The same choice is available in the **Ecstasy → Language Service** settings.
+Compiler provides semantic analysis; Tree-sitter provides syntax-based features without compiler
+type checking. Switching restarts the server and reopens unsaved buffers. Both adapters ship in
+the plugin, so switching does not require rebuilding or changing LSP4IJ.
 
-```bash
-# From the repository root
+The default setting honors the server build's choice, normally Compiler. Development builds can
+change that default. See [LSP Server README](../lsp-server/README.md) for details.
 
-# Build distributable ZIP (for manual installation or sharing)
-./gradlew :lang:intellij-plugin:buildPlugin
-# Output: lang/intellij-plugin/build/distributions/intellij-plugin-<version>.zip
+### Restarting the server
 
-# Run in a sandbox IDE for quick testing during development
-./gradlew :lang:intellij-plugin:runIde
+Press **Ctrl+Alt+X, then R** (**Control+Option+X, then R** on macOS), or use **Tools → Restart Ecstasy
+Language Server**, to restart the project's language server with its adapter and the saved **Ecstasy
+Server Runtime and Logs** settings. Settings that do not validate leave the running server alone, and a
+notification says why. To restart with the other adapter, use **Ctrl+Alt+X, then A**. VS Code has the same
+shortcut for **Ecstasy: Restart Language Server**.
 
-# Run plugin verification (checks compatibility with target IDE versions)
-./gradlew :lang:intellij-plugin:verifyPlugin
-```
-
-### Build Artifacts
-
-`verifyPlugin` also runs `verifyPluginInternalApis`. Binary incompatibilities, invalid plugins
-and missing dependencies fail verification. Internal API usages are checked against
-[`verifier-lsp4ij-apis.txt`](verifier-lsp4ij-apis.txt), which records the exact LSP4IJ 0.30.2
-signatures the plugin uses for live connections and their documents. These remain
-unsupported upstream APIs; the list documents a compatibility risk, not a
-public-API guarantee. Other internal APIs, changed signatures and LSP4IJ version changes fail the
-check. Complete verifier reports are retained under `build/reports/pluginVerifier` and uploaded
-by CI. Revisit the exceptions when upgrading LSP4IJ, and remove them as public replacements are
-adopted. Publishing requires both checks.
-
-| Task | Output | Use Case |
-|------|--------|----------|
-| `buildPlugin` | `build/distributions/*.zip` | Install in any IntelliJ instance |
-| `runIde` | Launches sandbox IDE | Quick testing during development |
-| `verifyPlugin` | Verification report | Check IDE compatibility |
-
-### Compiler playbook in IntelliJ
+To restart from a terminal, use the bundled `bin/xtc-lsp` script (Python 3 required), or run it
+from this repository:
 
 ```bash
-./gradlew :lang:intellij-plugin:testCompilerPlaybook \
-    -PincludeBuildLang=true -PincludeBuildAttachLang=true
+python3 lang/scripts/xtc-lsp list
+python3 lang/scripts/xtc-lsp restart --project ~/src/platform --ide intellij
 ```
 
-This opt-in task launches the packaged plugin with released LSP4IJ in an isolated IntelliJ profile.
-Ultimate features and automatic trials are disabled. The 366-case catalog is shared with VS Code;
-see the [manual playbook](../doc/manual-test-plan.md) and [testing reference](testing.md).
+The project must already be open in the plugin, with an Ecstasy file opened at least once.
+The CLI asks IntelliJ to restart its server and resynchronize unsaved buffers; it does not save files
+or send process signals. Omit `--ide` when only one editor has that exact project root open. If multiple
+windows match, use `--session` with an ID from `list`. A failed startup is reported to the CLI; the
+editor control endpoint remains available for another attempt. A timeout does not automatically retry.
 
-The task also runs startup editing, focus recovery, settings persistence and project-lifecycle tests.
-Select a method with `--tests '*CompilerPlaybookTest.compilerPlaybook'`, or select feature cases with
-`-PintellijPlaybookCases=X145,X146,X147,X259`. Omit the case property for the full catalog.
-The large-file probe is separately enabled with `-PintellijLargeFileProbe=true`.
+Discovery records live in `~/.xtc/editor-control`. The endpoint binds only to IPv4 loopback and requires
+a per-session token. Unix records are owner-only; Windows records inherit the user-profile directory's
+permissions. Records are removed on project close; stale records left by an IDE crash are ignored.
+For remote IDE sessions, run the CLI on the machine hosting the IDE backend.
 
-The status bar displays the current case and completed/remaining counts. The harness may restore
-desktop focus; avoid typing into its fixtures, or run it in the playbook's Linux container
-(`./gradlew containerPlaybookIntellij`, see the
-[testing reference](testing.md#the-playbook-in-a-linux-container)). Failed operations stop that run, and timed-out
-mutations are not replayed. Unexpected IDE errors fail acceptance. IntelliJ covers 355 cases fully,
-9 in part (X286, X287, X288, X303, X314, X339, X340, X354 and X355) and 2 not at all (X302 and X335);
-the [acceptance reports](../doc/manual-test-plan.md#acceptance-reports) say why.
+### Quick server log access
 
-Results, live `progress.jsonl`, screenshots and server traces are written under
-`build/reports/compiler-playbook/run-*`. Inspect `results.json` and `ideFailures`, plus JUnit XML
-under `build/test-results/testCompilerPlaybook/`. `ide-paths.txt` identifies the disposable IDE logs.
-Tests use the signed native IDE distribution and JBR from the Starter cache; test-only probes are
-absent from the shipped plugin. Report cleanup retains five completed payloads by default.
+Press **Ctrl+Alt+X, then L** (**Control+Option+X, then L** on macOS) to show/hide the server log.
+The view retains its history while hidden. Change the shortcut in the editor's native keymap.
+See the [manual playbook](../doc/manual-test-plan.md#server-log-shortcut-acceptance) for acceptance
+steps and the distinction between server logs and protocol tracing.
+
+### Language service settings
+
+Language-service preferences are under **Settings → Languages & Frameworks → Ecstasy → Language
+Service**; **Ecstasy → Language Service Defaults** supplies application defaults. Project overrides
+share LSP4IJ storage and preserve compiler graph/Undo ownership. Changing the language adapter,
+Full/Incremental text transport or the save formatting owner restarts the service and restores
+unsaved buffers. Inlay changes and Code Style settings apply live. The read-only effective view
+includes PID, runtime, capabilities, bundled read-only XDK libraries and compiler queue names/count.
+The editor formats on save through native **Actions on Save → Reformat code**, or the server does,
+through LSP4IJ's `willSaveWaitUntil`, while Actions on Save doesn't reformat Ecstasy files. Compiler
+mode wraps expressions/lists at safe token boundaries using the Code Style right margin, and with
+**Comments: Wrap at right margin** refills doc and block comment paragraphs; literal splitting is not supported.
+The Language Service page distinguishes saved machine runtime settings from the running server;
+stale replies cannot replace a newer report.
 
 ### Compiler source-module configuration
 
@@ -377,152 +368,97 @@ modules); they apply with **Apply**. Rename covers only modules in the graph.
 `XtcLanguageClient` delegates section lookup and configuration notifications to LSP4IJ; only
 `xtc.formatting` reads Ecstasy Code Style settings.
 
-### Release-Grade Build And Publish
+### Ordered libraries and attached sources
 
-Use these commands from the repository root when preparing an installable alpha ZIP or publishing to JetBrains Marketplace:
+**Settings → Languages & Frameworks → Ecstasy → Compiler → Libraries and sources** edits ordered
+external binary paths and per-module source-directory attachments. Use **Inherit binary libraries from Gradle** to keep
+build-model ownership, or clear the list to remove external libraries. The bundled XDK is always
+present and read-only. Apply persists the draft; Reset/Cancel discards pending changes. **Reload
+applied libraries** rereads saved paths without a restart. The source-module tab also offers
+**Order resource directories…** with native path selection and automatic-resource inheritance.
 
-```bash
-./gradlew \
-  -PincludeBuildLang=true \
-  -PincludeBuildAttachLang=true \
-  -Plsp.buildSearchableOptions=true \
-  :lang:intellij-plugin:buildPlugin \
-  :lang:intellij-plugin:verifyPlugin
-```
+Attachments supply navigation-only snapshots; they do not add compiler source modules. IntelliJ
+opens protected fallback files until LSP4IJ supports our virtual library editor. Use matching
+sources; available debug text is checked but is not a complete binary/source equivalence proof.
+Project settings survive server restart; invalid replacements retain accepted compiler inputs.
 
-To inspect what searchable-options generation actually produced:
+The **Ecstasy → Compiler** page separates **Source modules**, **Libraries and sources** and
+**Build import**. Import buttons stay with their help; the detailed paths/report are expandable.
+Switching pages preserves unapplied edits.
 
-```bash
-./gradlew \
-  -PincludeBuildLang=true \
-  -PincludeBuildAttachLang=true \
-  :lang:intellij-plugin:summarizeSearchableOptions
-```
+### Machine-local JVM tuning and log support
 
-```bash
-./gradlew \
-  -PincludeBuildLang=true \
-  -PincludeBuildAttachLang=true \
-  -PenablePublish=true \
-  -Plsp.buildSearchableOptions=true \
-  :lang:intellij-plugin:publishPlugin
-```
+Open **Settings → Languages & Frameworks → Ecstasy → Server Runtime and Logs**. Enter one supported JVM option per line
+(e.g. `-Xmx2G`). Apply saves locally, outside project files and Settings Sync; the explicit Restart
+button restarts running Ecstasy servers in this IDE using the saved settings.
 
-For snapshot Marketplace publishes, the build derives a unique timestamped publish version automatically so JetBrains Marketplace accepts repeated alpha uploads.
+Retention defaults: 7 days, 10 MB/file, 50 MB archived per stream and five stopped-server sessions.
+Logs live under `~/.xtc/logs/lsp/server-<PID>-<start-time>/`; active files are additional to archive
+caps, active processes are protected and stopped sessions are pruned on the next server start.
+Legacy shared logs and the IDE's own protocol console are outside this policy.
 
-### Expected `buildSearchableOptions` Noise
+**Tools → Export Ecstasy Server Logs** saves a ZIP of recent log tails and current status from
+the connected server (at most eight 512 KiB tails, 4 MiB log input). It may contain local paths and
+logged diagnostics; it does not collect source files. When stopped, export uses only this project’s
+last recorded launch, including up to 64 KiB of launcher output. Its manifest identifies offline
+mode and truncation and lists included files; another project’s logs are never substituted.
 
-When `-Plsp.buildSearchableOptions=true` is enabled, Gradle launches a headless IntelliJ instance to traverse settings pages and generate searchable options metadata. That IDE process currently emits a lot of warnings that look alarming but are not plugin verification failures.
+### Compiler documentation and reference counts
 
-The most common expected warnings are:
+The compiler adapter offers **Generate documentation comment** on written declaration headers.
+It preserves indentation and line endings, derives method parameter/return entries from the
+compiler signature, and leaves existing comments intact. The edit participates in normal Undo/Redo.
 
-- `InstanceNotOverridableException` from internal IntelliJ services
-- `Daemon rejected discovery request` against the local `.intellijPlatform/ides` directory
-- `Job was cancelled` stack traces from background Marketplace/UI requests during panel disposal
-- bundled JetBrains theme warnings such as `Theme Islands Darcula ... deprecated`
-- headless environment warnings such as `JCEF is manually disabled`
+Reference CodeLens shows source type, method and property usage counts across the complete configured
+source graph, including unopened consumers. Counts exclude declarations and are omitted while the
+graph cannot be resolved. Clicking a count opens the editor's native references view. External
+consumers outside the configured graph are not counted. Run lenses remain independent.
 
-What matters is the Gradle task outcome:
+Use **Ecstasy → Language Service → Show Ecstasy reference counts** to toggle counts live. The
+project can inherit the application preference. IntelliJ Code Vision settings still control rendering.
 
-- `BUILD SUCCESSFUL` means searchable options generation completed
-- Plugin compatibility is determined by `:lang:intellij-plugin:verifyPlugin`, not by those headless IDE warnings
-- JetBrains Marketplace upload success/failure is determined by the `publishPlugin` task response, not by searchable-options log noise
+### Moving files
 
-### Installing the Built Plugin
+The native file-tree Move action requests compiler proof before moving selected source files
+or module containers; a batch Move supports project Undo and Redo.
 
-After running `buildPlugin`, you can install the ZIP in an IntelliJ IDEA 2026.2+ instance:
+## Development
 
-1. Locate the ZIP: `lang/intellij-plugin/build/distributions/intellij-plugin-<version>.zip`
-2. Open IntelliJ IDEA → **Settings/Preferences → Plugins**
-3. Click ⚙️ → **Install Plugin from Disk...**
-4. Select the ZIP file
-5. Restart IntelliJ IDEA
-
-This is useful for:
-- Testing in your main IDE (not a sandbox)
-- Sharing with team members before publishing
-- Testing on different IDE versions
-- Verifying the plugin works outside the development environment
-
-### Testing During Development
-
-When running `runIde`, a sandboxed IntelliJ IDEA instance opens with the plugin installed. Here's how to test each
-feature:
-
-#### Testing Syntax Highlighting
-
-1. Create or open a project containing `.x` files
-2. Open a `.x` file - you should see:
-   - Ecstasy file icon (X logo) in the file tree
-   - Syntax highlighting (keywords, strings, comments colored)
-   - The file's type is **Ecstasy**
-3. If syntax highlighting doesn't work, check:
-   - **Help → Show Log in Finder** and look for TextMate bundle errors
-   - Ensure the `textmate/` directory exists in the plugin's lib folder
-
-#### Testing the Project Creation Wizard
-
-1. **File → New → Project...**
-2. In the left panel, select **Ecstasy**
-3. Configure:
-   - **Project name**: Enter a name (e.g., "MyXtcApp")
-   - **Project type**: Choose Application, Library, or Service
-   - **Multi-module**: Check for multi-module project structure
-4. Click **Create**
-5. Verify:
-   - A Gradle project is created with Ecstasy structure
-   - The `build.gradle.kts` contains Ecstasy Gradle plugin configuration
-   - Sample `.x` files are generated
-
-#### Testing Run Configurations
-
-1. Open a project with Ecstasy modules
-2. **Run → Edit Configurations...**
-3. Click **+** → **Ecstasy Application**
-4. Configure:
-   - **Module name**: The Ecstasy module containing your app
-   - **Module arguments**: Any arguments for your app
-   - **Run with**: *Project default*, or a specific mode
-5. Click **Apply**, then **Run**
-6. Verify:
-   - The run configuration appears in the toolbar
-   - In Gradle mode, running invokes Gradle's `runXtc` task
-   - In embedded mode, the console shows the build, the program's output and its exit code, and
-     **Stop** ends a running program
-   - Output appears in the Run tool window
-7. With **Build and run using** set to *Embedded compiler*, **Build → Build Project** reports each
-   module and any diagnostics in the **Build** tool window
-
-#### Testing LSP Features (Language Server)
-
-Use **Tools → Switch Ecstasy Language Adapter**, Find Action, or **Ctrl+Alt+X, then A**
-(**Control+Option+X, then A** on macOS) to select **Ecstasy Compiler**, **Tree-sitter** or
-**Bundled default**. The same choice is available in the **Ecstasy → Language Service** settings.
-Compiler provides semantic analysis; Tree-sitter provides syntax-based features without compiler
-type checking. Switching restarts the server and reopens unsaved buffers. Both adapters ship in
-the plugin, so switching does not require rebuilding or changing LSP4IJ.
-
-To restart from a terminal, use the bundled `bin/xtc-lsp` script (Python 3 required), or run it
-from this repository:
+### Building the Plugin
 
 ```bash
-python3 lang/scripts/xtc-lsp list
-python3 lang/scripts/xtc-lsp restart --project ~/src/platform --ide intellij
+# From the repository root
+
+# Build distributable ZIP (for manual installation or sharing)
+./gradlew :lang:intellij-plugin:buildPlugin
+# Output: lang/intellij-plugin/build/distributions/intellij-plugin-<version>.zip
+
+# Run in a sandbox IDE for quick testing during development
+./gradlew :lang:intellij-plugin:runIde
+
+# Run plugin verification (checks compatibility with target IDE versions)
+./gradlew :lang:intellij-plugin:verifyPlugin
 ```
 
-The project must already be open in the plugin, with an Ecstasy file opened at least once.
-The CLI asks IntelliJ to restart its server and resynchronize unsaved buffers; it does not save files
-or send process signals. Omit `--ide` when only one editor has that exact project root open. If multiple
-windows match, use `--session` with an ID from `list`. A failed startup is reported to the CLI; the
-editor control endpoint remains available for another attempt. A timeout does not automatically retry.
+| Task | Output | Use Case |
+|------|--------|----------|
+| `buildPlugin` | `build/distributions/*.zip` | Install in any IntelliJ instance |
+| `runIde` | Launches sandbox IDE | Quick testing during development |
+| `verifyPlugin` | Verification report | Check IDE compatibility |
 
-Discovery records live in `~/.xtc/editor-control`. The endpoint binds only to IPv4 loopback and requires
-a per-session token. Unix records are owner-only; Windows records inherit the user-profile directory's
-permissions. Records are removed on project close; stale records left by an IDE crash are ignored.
-For remote IDE sessions, run the CLI on the machine hosting the IDE backend.
+`verifyPlugin` also runs `verifyPluginInternalApis`. Binary incompatibilities, invalid plugins
+and missing dependencies fail verification. Internal API usages are checked against
+[`verifier-lsp4ij-apis.txt`](verifier-lsp4ij-apis.txt), which records the exact LSP4IJ 0.30.2
+signatures the plugin uses for live connections and their documents. These remain
+unsupported upstream APIs; the list documents a compatibility risk, not a
+public-API guarantee. Other internal APIs, changed signatures and LSP4IJ version changes fail the
+check. Complete verifier reports are retained under `build/reports/pluginVerifier` and uploaded
+by CI. Publishing requires both checks.
 
-The default setting honors the server build's choice, normally Compiler. Development builds can
-change that default. See [LSP Server README](../lsp-server/README.md) for details.
+### Running the plugin in a development IDE
+
+`runIde` runs a sandboxed IntelliJ IDEA with the plugin installed, with the bundled default adapter
+or another one:
 
 ```bash
 # Run with the default compiler adapter and bundled XDK
@@ -532,16 +468,7 @@ change that default. See [LSP Server README](../lsp-server/README.md) for detail
 ./gradlew :lang:intellij-plugin:runIde -Plsp.adapter=mock
 ```
 
-1. Open a `.x` file in an Ecstasy project
-2. Test hover: Move cursor over a symbol
-3. Test completion: Type and trigger completion (Ctrl+Space)
-4. Test go-to-definition: Ctrl+Click on a symbol
-5. If LSP isn't working:
-   - Check **Help → Show Log in Finder** for LSP messages
-   - Look for `initialize: Ecstasy Language Server` in the server log
-     (`~/.xtc/logs/lsp/server-*/server.log`), or the **Ecstasy Language Server Started** notification
-
-#### Sandbox Console Output
+### Sandbox Console Output
 
 When you run `./gradlew :lang:intellij-plugin:runIde`, the task logs detailed environment
 information before launching the IDE. This is useful for debugging version mismatches,
@@ -583,7 +510,7 @@ to the Gradle console in real time:
 All versions are pinned in `gradle/libs.versions.toml`. Changing a version there
 automatically triggers a re-download or rebuild on the next `runIde`.
 
-#### IDE Cache Layers
+### IDE Cache Layers
 
 The IntelliJ Platform Gradle Plugin manages three separate cache layers:
 
@@ -596,7 +523,7 @@ The IntelliJ Platform Gradle Plugin manages three separate cache layers:
 The sandbox contains IDE config, plugin JARs, indices, and logs. It is rebuilt
 from the cached download by `prepareSandbox` whenever it is missing.
 
-#### Viewing Plugin Logs
+### Viewing Plugin Logs
 
 **LSP server logs** are automatically tailed to the Gradle console (see above).
 These appear with a `[lsp-server]` prefix whenever the LSP server is active.
@@ -616,7 +543,7 @@ tail -f lang/.intellijPlatform/sandbox/intellij-plugin/IU-2026.2.3/log_runIde/id
 tail -f ~/.xtc/logs/lsp/server-*/server.log
 ```
 
-#### Clearing Sandbox State
+### Clearing Sandbox State
 
 ```bash
 # Nuke sandbox only (keeps IDE download - fast recovery)
@@ -629,250 +556,105 @@ rm -rf lang/.intellijPlatform/localPlatformArtifacts
 
 After nuking, running `runIde` again downloads (if needed) and rebuilds a fresh sandbox.
 
----
+### Tests
 
-## Publishing to JetBrains Marketplace (Step-by-Step)
+The plugin's unit and light tests, the compiler playbook, which runs the shared catalog of editor
+scenarios in a real IDE, and the Plugin Verifier are in the [testing reference](testing.md); the
+[manual test plan](../doc/manual-test-plan.md) lists the scenarios.
 
-### Step 1: Create a JetBrains Account
+### Release-Grade Build And Publish
 
-1. Go to [JetBrains Marketplace](https://plugins.jetbrains.com/)
-2. Click **Sign In** → Create an account or sign in with existing JetBrains account
-3. Verify your email address
-
-### Step 2: Create a Plugin Upload Token
-
-1. Once signed in, click your profile icon → **My Tokens**
-   - Direct link: https://plugins.jetbrains.com/author/me/tokens
-2. Click **Generate Token**
-3. Give it a name (e.g., "Ecstasy Plugin Upload")
-4. Select scope: **Plugin Upload**
-5. Click **Generate**
-6. **Copy the token immediately** - you won't see it again!
-
-### Step 3: Set Up Your Environment
+Use these commands from the repository root when preparing an installable alpha ZIP or publishing to JetBrains Marketplace:
 
 ```bash
-# Set the token as an environment variable
-export JETBRAINS_TOKEN="perm:your-token-here"
-
-# Optional: Add to your shell profile for persistence
-echo 'export JETBRAINS_TOKEN="perm:your-token-here"' >> ~/.zshrc
+./gradlew \
+  -PincludeBuildLang=true \
+  -PincludeBuildAttachLang=true \
+  -Plsp.buildSearchableOptions=true \
+  :lang:intellij-plugin:buildPlugin \
+  :lang:intellij-plugin:verifyPlugin
 ```
 
-### Step 4: Build the Plugin
+To inspect what searchable-options generation actually produced:
 
 ```bash
-cd init/intellij-plugin
-gradle buildPlugin
+./gradlew \
+  -PincludeBuildLang=true \
+  -PincludeBuildAttachLang=true \
+  :lang:intellij-plugin:summarizeSearchableOptions
 ```
-
-This creates: `build/distributions/intellij-plugin-<version>.zip`
-
-### Step 5: Publish (First Time - Manual Upload)
-
-For the **first release**, you must upload manually:
-
-1. Go to https://plugins.jetbrains.com/plugin/add
-2. Fill in the form:
-   - **Plugin name**: Ecstasy Language Support
-   - **Category**: Languages
-   - **License**: Apache 2.0
-   - **Plugin ZIP**: Upload `build/distributions/intellij-plugin-<version>.zip`
-3. Click **Upload**
-4. Wait for JetBrains to review (usually 1-2 business days for first submission)
-
-### Step 6: Subsequent Releases (Automated)
-
-After the first approval, you can publish updates via Gradle:
 
 ```bash
-# Publishing is disabled by default - must explicitly enable
-gradle publishPlugin -PenablePublish=true
+./gradlew \
+  -PincludeBuildLang=true \
+  -PincludeBuildAttachLang=true \
+  -PenablePublish=true \
+  -Plsp.buildSearchableOptions=true \
+  :lang:intellij-plugin:publishPlugin
 ```
 
-### Release Channels
+For snapshot Marketplace publishes, the build derives a unique timestamped publish version automatically so JetBrains Marketplace accepts repeated alpha uploads.
 
-The plugin automatically publishes to channels based on version string:
+### Expected `buildSearchableOptions` Noise
 
-| Version Pattern | Channel | Users See |
-|-----------------|---------|-----------|
-| `0.4.4-SNAPSHOT` | alpha | Early adopters only |
-| `0.4.4-alpha` | alpha | Early adopters only |
-| `0.4.4-beta` | beta | Beta testers |
-| `0.4.4` | default | All users |
+When `-Plsp.buildSearchableOptions=true` is enabled, Gradle launches a headless IntelliJ instance to traverse settings pages and generate searchable options metadata. That IDE process emits a lot of warnings that look alarming but are not plugin verification failures.
 
-To change the channel, edit `version.properties`:
-```properties
-xdk.intellij.release.channel=alpha
-```
+The most common expected warnings are:
 
-### Step 7: Install the Alpha Plugin
+- `InstanceNotOverridableException` from internal IntelliJ services
+- `Daemon rejected discovery request` against the local `.intellijPlatform/ides` directory
+- `Job was cancelled` stack traces from background Marketplace/UI requests during panel disposal
+- bundled JetBrains theme warnings such as `Theme Islands Darcula ... deprecated`
+- headless environment warnings such as `JCEF is manually disabled`
 
-Users can install alpha versions:
+What matters is the Gradle task outcome:
 
-1. Open IntelliJ IDEA
-2. **Settings → Plugins → ⚙️ → Manage Plugin Repositories**
-3. Add: `https://plugins.jetbrains.com/plugins/alpha/list`
-4. Search for "Ecstasy Language Support"
-5. Install
+- `BUILD SUCCESSFUL` means searchable options generation completed
+- Plugin compatibility is determined by `:lang:intellij-plugin:verifyPlugin`, not by those headless IDE warnings
+- JetBrains Marketplace upload success/failure is determined by the `publishPlugin` task response, not by searchable-options log noise
 
-Or install from disk:
-1. **Settings → Plugins → ⚙️ → Install Plugin from Disk...**
-2. Select the `.zip` file from `build/distributions/`
+### Publishing
 
----
+CI publishes the plugin to the JetBrains Marketplace when a push to `master` changes its inputs, or on a
+manual dispatch, as the [workflow guide](../../.github/github-workflows.md#plugin-publishing) describes.
+A publish by hand runs `publishPlugin` with `-PenablePublish=true` and a Marketplace token in
+`JETBRAINS_TOKEN`; a snapshot gets a unique timestamped version. The plugin goes to the Marketplace
+channel that `xdk.intellij.release.channel` names, `alpha` by default, which
+[the Marketplace section](#from-the-jetbrains-marketplace) says how to install from. Signing takes `JETBRAINS_CERTIFICATE_CHAIN`, `JETBRAINS_PRIVATE_KEY` and
+`JETBRAINS_PRIVATE_KEY_PASSWORD`.
 
-## Optional: Plugin Signing
+### Upstream compatibility bridges
 
-For production releases, JetBrains recommends signing plugins:
+Labels use Ecstasy; implementation names retain Xtc. Upstream compatibility bridges carry searchable
+`// TODO LSP4IJ:` comments with their removal conditions and their affected behavior in the
+[client compatibility limits](../doc/manual-test-plan.md#client-compatibility-limits).
 
-### Generate a Certificate
-
-```bash
-# Generate a private key
-openssl genpkey -algorithm RSA -out private.pem -pkeyopt rsa_keygen_bits:4096
-
-# Generate a certificate signing request
-openssl req -new -key private.pem -out request.csr
-
-# Self-sign (or get signed by JetBrains)
-openssl x509 -req -days 365 -in request.csr -signkey private.pem -out certificate.crt
-
-# Base64 encode for environment variables
-base64 -i certificate.crt -o certificate.b64
-base64 -i private.pem -o private.b64
-```
-
-### Set Signing Environment Variables
-
-```bash
-export JETBRAINS_CERTIFICATE_CHAIN=$(cat certificate.b64)
-export JETBRAINS_PRIVATE_KEY=$(cat private.b64)
-export JETBRAINS_PRIVATE_KEY_PASSWORD=""  # If key is unencrypted
-```
-
-### Sign and Publish
-
-```bash
-gradle signPlugin
-gradle publishPlugin -PenablePublish=true
-```
-
----
-
-## CI/CD Publishing (GitHub Actions)
-
-Add to `.github/workflows/publish-plugin.yml`:
-
-```yaml
-name: Publish IntelliJ Plugin
-
-on:
-  push:
-    tags:
-      - 'v*'
-
-jobs:
-  publish:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Set up JDK 25
-        uses: actions/setup-java@v4
-        with:
-          java-version: '25'
-          distribution: 'temurin'
-
-      - name: Build Plugin
-        working-directory: init/intellij-plugin
-        run: ./gradlew buildPlugin
-
-      - name: Publish Plugin
-        working-directory: init/intellij-plugin
-        env:
-          JETBRAINS_TOKEN: ${{ secrets.JETBRAINS_TOKEN }}
-        run: ./gradlew publishPlugin -PenablePublish=true
-```
-
-Add `JETBRAINS_TOKEN` to GitHub repository secrets.
-
-## Project Structure
-
-```
-intellij-plugin/
-├── build.gradle.kts              # Plugin build configuration
-├── src/main/
-│   ├── kotlin/org/xtclang/idea/
-│   │   ├── PluginPaths.kt               # Plugin directory/JAR path resolution
-│   │   ├── XtcIconProvider.kt            # Icon provider for .x files
-│   │   ├── XtcIntelliJLanguage.kt        # IntelliJ Language singleton (for Code Style, etc.)
-│   │   ├── XtcTextMateBundleProvider.kt  # TextMate grammar integration
-│   │   ├── dap/
-│   │   │   ├── XtcDebugAdapterFactory.kt # Debug of Ecstasy Application and Attach configurations through LSP4IJ's DAP client
-│   │   │   ├── LanguageServerDebugProcessHandler.kt # Carries a debug session over the language server connection
-│   │   │   ├── DebugSessions.kt          # Routes the server's session messages to their sessions
-│   │   │   ├── DebugTasks.kt             # Runs a Gradle-mode or command-line Debug's task (xtc/debugTask)
-│   │   │   └── DapFrames.kt              # DAP's Content-Length framing for LSP4IJ's client
-│   │   ├── lsp/
-│   │   │   ├── XtcLanguageClient.kt            # Custom LSP client (forwards Code Style → server)
-│   │   │   └── XtcLspServerSupportProvider.kt  # LSP server factory + connection provider
-│   │   ├── project/
-│   │   │   ├── XtcNewProjectWizard.kt    # New Project wizard entry
-│   │   │   └── XtcNewProjectWizardStep.kt # Wizard step implementation
-│   │   ├── run/
-│   │   │   ├── EmbeddedExecution.kt           # Embedded build/run server access, run routing, reports
-│   │   │   ├── EmbeddedRunProcessHandler.kt   # An embedded run as a process (console, Stop, Rerun)
-│   │   │   ├── RunGutterIcons.kt              # Gutter Run icons on the Run lens lines
-│   │   │   ├── TestGutterIcons.kt             # Gutter Run and Debug icons on xunit tests and their containers
-│   │   │   ├── TestRuns.kt                    # Test runs in IntelliJ's test console, embedded, Gradle or xtc test
-│   │   │   ├── XtcTestEventsConverter.kt      # Reads xunit's JSON events into the test console
-│   │   │   ├── XtcAttachConfiguration.kt      # Ecstasy Attach configuration, for a program run with --debug
-│   │   │   ├── XtcBuildConfigurable.kt        # Languages & Frameworks | Ecstasy | Build and Run page
-│   │   │   ├── XtcBuildSettings.kt            # Project build mode (automatic, embedded, Gradle)
-│   │   │   ├── XtcProjectTaskRunner.kt        # Embedded Build/Rebuild Project
-│   │   │   ├── XtcRunConfiguration.kt         # Run configuration
-│   │   │   ├── XtcRunConfigurationProducer.kt # Auto-detect runnable files
-│   │   │   ├── XtcRunConfigurationType.kt     # Run config type registration
-│   │   │   └── XtcRunModuleAction.kt          # The Run lens's xtc.runModule command
-│   │   └── style/
-│   │       ├── XtcCodeStyleSettings.kt              # Ecstasy-specific code style options
-│   │       └── XtcLanguageCodeStyleSettingsProvider.kt # Code Style settings page
-│   └── resources/
-│       ├── META-INF/plugin.xml   # Plugin manifest
-│       └── icons/xtc.svg         # Plugin icon
-└── README.md
-```
-
-## Architecture: How LSP Communication Works
+### How the plugin talks to the language server
 
 ```
 ┌──────────────────────────────────────────────────────────────────┐
 │                    IntelliJ IDEA (JBR 25)                        │
-│  ┌──────────────────┐    ┌────────────────────┐                  │
-│  │ Ecstasy Plugin   │    │ LSP4IJ Plugin      │                  │
-│  │ (this plugin)    │───▶│ (Red Hat)          │                  │
-│  │                  │    │                    │                  │
-│  │ - Project wizard │    │ - XtcLanguageClient│                  │
-│  │ - Run configs    │    │ - Protocol handler │                  │
-│  │ - TextMate       │    │ - JSON-RPC         │                  │
-│  │ - Code Style     │    │ - stderr capture   │                  │
-│  └──────────────────┘    └─────────┬──────────┘                  │
-│                                    │ stdio (JSON-RPC)            │
-└────────────────────────────────────┼─────────────────────────────┘
-                                     │
-                          ┌──────────▼──────────┐
-                          │ Ecstasy LSP Server  │
-                          │ (separate process)  │
-                          │ JBR 25              │
-                          │                     │
-                          │ java -jar           │
-                          │  xtc-lsp-server.jar │
-                          │                     │
-                          │ plugins/            │
-                          │  intellij-plugin/   │
-                          │   bin/ (off classpath)│
-                          └─────────────────────┘
+│  ┌──────────────────────┐    ┌────────────────────┐              │
+│  │ Ecstasy plugin       │    │ LSP4IJ plugin      │              │
+│  │ (this plugin)        │───▶│ (Red Hat)          │              │
+│  │                      │    │                    │              │
+│  │ - Project wizard     │    │ - LSP client       │              │
+│  │ - Run configurations │    │ - DAP client       │              │
+│  │ - TextMate grammar   │    │ - JSON-RPC         │              │
+│  │ - XtcLanguageClient  │    │ - stderr capture   │              │
+│  └──────────────────────┘    └─────────┬──────────┘              │
+│                                        │ stdio (JSON-RPC)        │
+└────────────────────────────────────────┼─────────────────────────┘
+                                         │
+                              ┌──────────▼──────────┐
+                              │ Ecstasy language    │
+                              │ server, a process   │
+                              │ of its own: JBR 25, │
+                              │ java -jar           │
+                              │  bin/xtc-lsp-server │
+                              │  .jar, off the      │
+                              │  plugin's classpath │
+                              └─────────────────────┘
 ```
 
 **Key points:**
@@ -883,19 +665,28 @@ intellij-plugin/
 - Communication is via stdio (stdin/stdout) using JSON-RPC; logging goes to stderr
 - `XtcLanguageClient` bridges IntelliJ Code Style settings to the LSP server via `workspace/configuration`
 - LSP4IJ captures stderr and shows it in the Language Servers panel
+- Debug sessions use LSP4IJ's DAP client; `LanguageServerDebugProcessHandler` carries their messages over
+  the language server's connection
 - The `runIde` task also tails `~/.xtc/logs/lsp/server-*/server.log` to the Gradle console
+
+### Source packages
+
+| Package (`org.xtclang.idea`) | What it holds |
+|------------------------------|---------------|
+| (top level) | The file type, icons, TextMate grammar, lexer, commenter and live-template context |
+| `editor` | Brace matching and Enter handling |
+| `lsp` | The language server: its connection, client, settings pages, runtime, logs and commands |
+| `dap` | Debugging through LSP4IJ's DAP client, over the language server's connection |
+| `run` | Run, test and attach configurations, embedded builds and runs, gutter icons, the build mode |
+| `project` | The New Project wizard |
+| `style` | Code Style settings |
 
 ## Troubleshooting
 
 ### "xtc: command not found"
 
-The plugin requires the `xtc` CLI to be in your PATH. Either:
-- Install the XDK and add it to PATH
-- Set the `XDK_HOME` environment variable
-
-### Project wizard not appearing
-
-Ensure you have the Gradle plugin enabled in IntelliJ (bundled by default).
+Only the *xtc command line* run mode runs the `xtc` on the `PATH`; install an XDK whose javatools
+match the plugin's and put its `bin` on the `PATH`, or choose another **Run with** mode.
 
 ### Build errors after project creation
 
@@ -906,103 +697,3 @@ Ensure you have the Gradle plugin enabled in IntelliJ (bundled by default).
 ## License
 
 Apache License 2.0 - See [LICENSE](../../LICENSE.md) for details.
-
-The native file-tree Move action requests compiler proof before moving selected source files
-or module containers; a batch Move supports project Undo and Redo. Labels
-use Ecstasy; implementation names retain Xtc. Upstream compatibility bridges carry searchable
-`// TODO LSP4IJ:` comments with their removal conditions and their affected behavior in the
-[client compatibility limits](../doc/manual-test-plan.md#client-compatibility-limits).
-
-Lazy action selection uses a registered client command to resolve and apply the edit in a
-version-checked undo command.
-
-The server formats multiple ranges and negotiates save hooks.
-It defaults to full synchronization and no save-time edits; custom LSP hosts can set
-`initializationOptions.xtcDocumentSync` with independent `incremental` and `formatOnSave` booleans.
-No additional compiler process or compilation is needed for save formatting.
-
-### Choosing the build mode
-
-Press **Ctrl+Alt+X, then B** (**Control+Option+X, then B** on macOS), or use **Tools → Select Ecstasy
-Build Mode**, to choose whether Build, Rebuild and Run use the embedded compiler, Gradle, or Gradle only
-when the project has a Gradle build; it is the same choice as **Build and run using** in **Settings →
-Languages & Frameworks → Ecstasy → Build and Run**. The next build or run uses it: nothing restarts, syncs or
-reindexes. Build in Gradle mode goes through IntelliJ's Gradle integration, so the project's Gradle build
-must be linked. VS Code has the same shortcut for **Ecstasy: Select Build Mode**.
-
-### Restarting the server
-
-Press **Ctrl+Alt+X, then R** (**Control+Option+X, then R** on macOS), or use **Tools → Restart Ecstasy
-Language Server**, to restart the project's language server with its adapter and the saved **Ecstasy
-Server Runtime and Logs** settings. Settings that do not validate leave the running server alone, and a
-notification says why. To restart with the other adapter, use **Ctrl+Alt+X, then A**. VS Code has the same
-shortcut for **Ecstasy: Restart Language Server**.
-
-### Quick server log access
-
-Press **Ctrl+Alt+X, then L** (**Control+Option+X, then L** on macOS) to show/hide the server log.
-The view retains its history while hidden. Change the shortcut in the editor's native keymap.
-See the [manual playbook](../doc/manual-test-plan.md#server-log-shortcut-acceptance) for acceptance
-steps and the distinction between server logs and protocol tracing.
-
-Language-service preferences are under **Settings → Languages & Frameworks → Ecstasy → Language
-Service**; **Ecstasy → Language Service Defaults** supplies application defaults. Project overrides
-share LSP4IJ storage and preserve compiler graph/Undo ownership. Changing the language adapter,
-Full/Incremental text transport or the save formatting owner restarts the service and restores
-unsaved buffers. Inlay changes and Code Style settings apply live. The read-only effective view
-includes PID, runtime, capabilities, bundled read-only XDK libraries and compiler queue names/count.
-The editor formats on save through native **Actions on Save → Reformat code**, or the server does,
-through LSP4IJ's `willSaveWaitUntil`, while Actions on Save doesn't reformat Ecstasy files. Compiler
-mode wraps expressions/lists at safe token boundaries using the Code Style right margin, and with
-**Comments: Wrap at right margin** refills doc and block comment paragraphs; literal splitting is not supported.
-
-### Ordered libraries and attached sources
-
-**Settings → Languages & Frameworks → Ecstasy → Compiler → Libraries and sources** edits ordered
-external binary paths and per-module source-directory attachments. Use **Inherit binary libraries from Gradle** to keep
-build-model ownership, or clear the list to remove external libraries. The bundled XDK is always
-present and read-only. Apply persists the draft; Reset/Cancel discards pending changes. **Reload
-applied libraries** rereads saved paths without a restart. The source-module tab also offers
-**Order resource directories…** with native path selection and automatic-resource inheritance.
-
-Attachments supply navigation-only snapshots; they do not add compiler source modules. IntelliJ
-opens protected fallback files until LSP4IJ supports our virtual library editor. Use matching
-sources; available debug text is checked but is not a complete binary/source equivalence proof.
-Project settings survive server restart; invalid replacements retain accepted compiler inputs.
-
-### Machine-local JVM tuning and log support
-
-Open **Settings → Languages & Frameworks → Ecstasy → Server Runtime and Logs**. Enter one supported JVM option per line
-(e.g. `-Xmx2G`). Apply saves locally, outside project files and Settings Sync; the explicit Restart
-button restarts running Ecstasy servers in this IDE using the saved settings.
-
-Retention defaults: 7 days, 10 MB/file, 50 MB archived per stream and five stopped-server sessions.
-Logs live under `~/.xtc/logs/lsp/server-<PID>-<start-time>/`; active files are additional to archive
-caps, active processes are protected and stopped sessions are pruned on the next server start.
-Legacy shared logs and the IDE's own protocol console are outside this policy.
-
-**Tools → Export Ecstasy Server Logs** saves a ZIP of recent log tails and current status from
-the connected server (at most eight 512 KiB tails, 4 MiB log input). It may contain local paths and
-logged diagnostics; it does not collect source files. When stopped, export uses only this project’s
-last recorded launch, including up to 64 KiB of launcher output. Its manifest identifies offline
-mode and truncation and lists included files; another project’s logs are never substituted.
-
-The **Ecstasy → Compiler** page separates **Source modules**, **Libraries and sources** and
-**Build import**. Import buttons stay with their help; the detailed paths/report are expandable.
-Switching pages preserves unapplied edits.
-The Language Service page distinguishes saved machine runtime settings from the running server;
-stale replies cannot replace a newer report.
-
-### Compiler documentation and reference counts
-
-The compiler adapter offers **Generate documentation comment** on written declaration headers.
-It preserves indentation and line endings, derives method parameter/return entries from the
-compiler signature, and leaves existing comments intact. The edit participates in normal Undo/Redo.
-
-Reference CodeLens shows source type, method and property usage counts across the complete configured
-source graph, including unopened consumers. Counts exclude declarations and are omitted while the
-graph cannot be resolved. Clicking a count opens the editor's native references view. External
-consumers outside the configured graph are not counted. Run lenses remain independent.
-
-Use **Ecstasy → Language Service → Show Ecstasy reference counts** to toggle counts live. The
-project can inherit the application preference. IntelliJ Code Vision settings still control rendering.

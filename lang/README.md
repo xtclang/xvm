@@ -9,22 +9,10 @@ debug a program run outside the editor; see
 selectable syntax-only adapter. See the [manual playbook](doc/manual-test-plan.md) for feature
 boundaries, test fixtures, native harness commands and client compatibility limits.
 
-Language tooling for the Ecstasy programming language, including LSP server, IDE plugins,
-and editor support.
-
 ## Status: Alpha
 
-> **Note:** This code is currently in **alpha status** and is **unsupported**. It is under 
-> active development with the goal of reaching beta quality. You are welcome to evaluate 
-> and test it, but please be aware that:
->
-> - APIs and functionality may change without notice
-> - Some features may be incomplete or unstable
-> - Bug reports and feedback are appreciated but support is limited
->
-> We are actively working to improve stability and move toward a supported beta release.
-
-> **Note:** The root `gradle.properties` leaves both lang build flags off, so `./gradlew :lang:*` commands from the project root need `-PincludeBuildLang=true -PincludeBuildAttachLang=true`. See [Composite build semantics](../AGENTS.md#composite-build-semantics) in the project AGENTS.md for details.
+The tooling is alpha: it is unsupported, and its features and settings may change. Bug reports
+and feedback are welcome.
 
 ## Enabling the Lang Build
 
@@ -59,8 +47,8 @@ includeBuildLang=true
 includeBuildAttachLang=true
 ```
 
-> **Note:** Do not commit `true/true` to the repository while lang is still in alpha.
-> The CI workflow automatically enables lang for builds.
+Commits leave both off; CI turns them on in the jobs that check lang, as
+[composite build semantics](../AGENTS.md#composite-build-semantics) in AGENTS.md describes.
 
 ## Testing the Tree-sitter Parser
 
@@ -127,20 +115,15 @@ used. Formatting and ktlint's non-formatting rules (such as naming) are both che
 
 ## Native Library Build (Tree-sitter)
 
-The LSP server uses tree-sitter for fast, incremental parsing. This requires a native shared library
-compiled from the generated grammar. We use **Zig** for cross-compilation, enabling builds for all
-platforms from any development machine.
-
-### Quick Commands
+The Tree-sitter adapter parses with a native library compiled from the generated grammar. Zig
+cross-compiles it for every platform from any machine, and the server jar packages the libraries,
+so building the server builds them.
 
 ```bash
-# Build native library for current platform (auto-downloads Zig)
-./gradlew :lang:tree-sitter:ensureNativeLibraryUpToDate
+# Build the native libraries for every platform, cached in ~/.gradle/caches (downloads Zig)
+./gradlew :lang:tree-sitter:buildAllNativeLibrariesOnDemand
 
-# Build for ALL platforms
-./gradlew :lang:tree-sitter:buildAllNativeLibraries
-
-# Run IDE with tree-sitter adapter
+# Run the IDE with the Tree-sitter adapter
 ./gradlew :lang:intellij-plugin:runIde -Plsp.adapter=treesitter
 ```
 
@@ -159,88 +142,8 @@ see **[tree-sitter/README.md → Native Library Build](./tree-sitter/README.md#n
 
 ## IntelliJ Plugin
 
-### Installing from JetBrains Marketplace (alpha channel)
-
-The plugin is published only to the JetBrains Marketplace **alpha channel**
-right now — there is no stable-channel build yet. The default marketplace
-search and the public plugin page filter to the stable channel only, so
-you cannot find or install the plugin through the normal "Install from
-Marketplace" flow. To install or auto-update from the alpha channel you
-need to add it as a **custom plugin repository** in IntelliJ:
-
-1. Open IntelliJ IDEA (2026.2 or later)
-2. **Settings → Plugins → ⚙ (gear icon) → Manage Plugin Repositories…**
-3. Click **+** and add:
-
-   ```
-   https://plugins.jetbrains.com/plugins/alpha/list
-   ```
-4. Click **OK** to close the dialog
-5. Back on the Plugins screen, switch to the **Marketplace** tab and search
-   for **Ecstasy Language Support** — the alpha builds will now appear
-6. Click **Install**, then restart the IDE when prompted
-
-After this is configured once, IntelliJ will automatically pick up new
-alpha-channel updates and prompt you to update through the normal Plugins
-UI. The "Not compatible with the version of your running IDE" warning that
-appears on the public marketplace web page (https://plugins.jetbrains.com/plugin/31202-xtc-language-support)
-is a **stable-channel-filter quirk** and does not reflect actual compatibility —
-the alpha builds are verified by JetBrains' Plugin Verifier against current
-2026.2.x releases. The in-IDE install flow above bypasses that warning.
-
-If you prefer not to add a custom repo, the same builds can be installed
-manually from a downloaded ZIP — see [Installing the ZIP Manually](#installing-the-zip-manually)
-below.
-
-### Running the Plugin in a Sandbox IDE
-
-To test the plugin during development, run a sandboxed IntelliJ IDEA instance with the plugin loaded:
-
-```bash
-./gradlew :lang:intellij-plugin:runIde
-```
-
-This launches a separate IntelliJ IDEA with:
-- The Ecstasy plugin installed
-- A fresh sandbox environment (settings, caches, etc.)
-- Isolated from your main IDE installation
-
-The sandbox IDE data is stored in `lang/.intellijPlatform/sandbox/intellij-plugin/`.
-
-### Building a Distributable Plugin ZIP
-
-To create a plugin ZIP that can be installed in any IntelliJ IDEA 2026.2+ instance:
-
-```bash
-./gradlew :lang:intellij-plugin:buildPlugin
-```
-
-The ZIP is created at:
-```
-lang/intellij-plugin/build/distributions/intellij-plugin-<version>.zip
-```
-
-### Installing the ZIP Manually
-
-1. Open IntelliJ IDEA
-2. **Settings/Preferences → Plugins**
-3. Click the gear icon (⚙️) → **Install Plugin from Disk...**
-4. Select the ZIP file
-5. Restart IntelliJ IDEA
-
-### Other Useful Tasks
-
-| Task | Description |
-|------|-------------|
-| `./gradlew :lang:intellij-plugin:runIde` | Run plugin in sandbox IDE |
-| `./gradlew :lang:intellij-plugin:buildPlugin` | Build distributable ZIP |
-| `./gradlew :lang:intellij-plugin:verifyPlugin` | Check IDE compatibility |
-| `./gradlew :lang:intellij-plugin:clean` | Clear sandbox and build artifacts |
-
-### Publishing to JetBrains Marketplace
-
-For detailed publication instructions (creating tokens, signing, CI/CD setup), see:
-**[intellij-plugin/README.md → Publishing to JetBrains Marketplace](./intellij-plugin/README.md#publishing-to-jetbrains-marketplace-step-by-step)**
+The [plugin's README](./intellij-plugin/README.md) says how to install it, from the JetBrains Marketplace's
+alpha channel or from a ZIP, how to build and run it in a development IDE, and how it is published.
 
 ## Generating Editor Support
 
@@ -311,63 +214,17 @@ project/workspace limits. No external XDK installation is required.
   installation, settings and publication.
 - [Tree-sitter](./tree-sitter/README.md): grammar and native library builds.
 
-## Dependency Versions & Compatibility
+## Why the server runs in a process of its own
 
-The lang tooling uses several interdependent libraries. This section documents version constraints and compatibility.
+The editors start the language server as a Java process of its own; IntelliJ starts it with its own
+JBR through LSP4IJ's `JavaProcessCommandBuilder`. That keeps the server's lsp4j apart from the one in
+LSP4IJ, keeps a crash or a full heap in the server out of the editor, and gives the Tree-sitter
+adapter's jtreesitter the Java 23 or later that its FFM bindings need. The versions of lsp4j, LSP4IJ,
+jtreesitter, the Tree-sitter CLI and the IntelliJ Platform are in `gradle/libs.versions.toml`.
 
-### LSP Stack
+## Naming
 
-| Library | Version | Purpose | Notes |
-|---------|---------|---------|-------|
-| **lsp4j** | 1.0.0 | LSP and DAP protocol types & JSON-RPC | Eclipse's Java LSP implementation, with its debug modules |
-| **lsp4ij** | 0.30.2 | IntelliJ LSP and DAP client plugin | Red Hat's plugin, uses lsp4j internally |
-
-**How they work together:**
-- **lsp4j** provides the LSP protocol implementation (types, JSON-RPC, message handling)
-- **lsp4ij** is an IntelliJ plugin that provides LSP client support for any language
-- Our IntelliJ plugin launches the LSP server out-of-process
-- lsp4ij connects to it over stdio via `ProcessStreamConnectionProvider`
-
-### Tree-sitter Stack
-
-| Library | Version | Purpose | Notes |
-|---------|---------|---------|-------|
-| **jtreesitter** | 0.27.0 | Java bindings for tree-sitter | JVM FFI to native tree-sitter |
-| **tree-sitter-cli** | 0.26.13 | Parser generator CLI | Also the version of the runtime library (`libtree-sitter`) that the build compiles and jtreesitter loads |
-
-**Version Constraint (Java 25):**
-```
-jtreesitter 0.27 requires Java 23+ (FFM API)
-IntelliJ 2026.2 ships with JBR 25, which supports FFM natively
-The LSP server runs OUT-OF-PROCESS using IntelliJ's JBR for classloader isolation
-```
-
-The LSP server runs as a separate out-of-process Java 25 process using IntelliJ's own
-JBR 25 runtime (via LSP4IJ's `JavaProcessCommandBuilder`). Out-of-process execution
-provides classloader isolation (avoids lsp4j version conflicts with LSP4IJ) and
-crash/memory isolation.
-
-### IntelliJ Platform
-
-| Library | Version | Purpose |
-|---------|---------|---------|
-| **intellij-ide** | 2026.2.3 | Target IDE version; the plugin's since-build is 262 |
-| **intellij-jdk** | 25 | Plugin JDK requirement |
-| **intellij-platform-gradle-plugin** | 2.20.1 | Build plugin for IntelliJ plugins |
-
-### Compatibility Matrix
-
-| Component | Requires | Provides |
-|-----------|----------|----------|
-| IntelliJ 2026.2 | JBR 25 | Plugin runtime |
-| lsp4ij 0.30.2 | IntelliJ 2024.2+ | LSP and DAP client |
-| lsp4j 1.0.0 | Java 11+ | LSP and DAP protocol |
-| jtreesitter 0.27.0 | Java 23+ | Native parsing (runs in out-of-process LSP server) |
-| tree-sitter-cli 0.26.13 | - | Parser generation, and the runtime library's version |
-
-All versions are defined in `/gradle/libs.versions.toml`.
-
-## TODOs
-
-- [x] **Language naming consistency**: The formal language name is "Ecstasy"; user-facing elements use it, while technical identifiers keep "xtc" where consistency is important (e.g., `source.xtc` scope name, `xtc.tmLanguage.json` file names).
-  VS Code's display name, command titles/categories, settings groups and debugger label say Ecstasy, as do IntelliJ's language, wizard and run-configuration names.
+The language is Ecstasy, and what users read says so: VS Code's display name, command titles and
+categories, settings groups and debugger label, and IntelliJ's language, wizard and run configuration
+names. Identifiers keep `xtc` where other tools depend on it, such as the TextMate scope `source.xtc`
+and the `xtc.tmLanguage.json` file names.

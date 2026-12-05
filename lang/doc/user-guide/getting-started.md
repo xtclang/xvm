@@ -20,7 +20,7 @@
 
 1. Download the plugin ZIP from the
    [IntelliJ plugin snapshot release](https://github.com/xtclang/xvm/releases/tag/intellij-plugin-snapshots),
-   or build it from this repository (see [Building from source](../../intellij-plugin/README.md#building-from-source)).
+   or build it from this repository (see [Building from source](../../intellij-plugin/README.md#from-a-zip)).
 2. In IntelliJ, open **Settings | Plugins**, click the gear icon and choose **Install Plugin from
    Disk...**, then select the ZIP.
 3. Restart IntelliJ when it asks. If it reports that LSP4IJ is missing, install **LSP4IJ** from the

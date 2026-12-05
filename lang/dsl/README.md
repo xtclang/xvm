@@ -7,8 +7,6 @@ Define the language model once, and generate each editor's support files from it
 Instead of writing syntax highlighting and language configuration by hand for each editor, the language structure
 is defined once in `XtcLanguage.kt`, and the editor-specific files are generated from it.
 
----
-
 ## Ground Truth: XtcLanguage.kt
 
 `XtcLanguage.kt` is the single source of truth for the Ecstasy language.
@@ -26,14 +24,11 @@ All generators read from this model. To modify the language:
 2. Run `./gradlew :lang:dsl:generateEditorSupport`
 3. The generated files are written to `lang/dsl/build/generated/`
 
----
-
 ## The Three-Layer Architecture
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
 │                        XtcLanguage.kt                           │
-│  "I am the Ecstasy language definition"                         │
 │                                                                 │
 │  val xtcLanguage = language("Ecstasy", ...) {                   │
 │      keywords(KeywordCategory.CONTROL, "if", "else", ...)       │
@@ -47,7 +42,6 @@ All generators read from this model. To modify the language:
                               ▼
 ┌─────────────────────────────────────────────────────────────────┐
 │                      LanguageModel.kt                           │
-│  "I am the data model and DSL builders"                         │
 │                                                                 │
 │  - data class LanguageModel(keywords, operators, concepts, ...) │
 │  - data class OperatorDefinition(symbol, precedence, assoc)     │
@@ -59,7 +53,6 @@ All generators read from this model. To modify the language:
                               ▼
 ┌─────────────────────────────────────────────────────────────────┐
 │                         Generators                              │
-│  "We read the model and generate editor files"                  │
 │                                                                 │
 │  VimGenerator(model).generate()         → xtc.vim               │
 │  EmacsGenerator(model).generate()       → xtc-mode.el           │
@@ -109,8 +102,6 @@ val operators = model.operators.filter { it.precedence == 12 }
 VimGenerator(xtcLanguage).generate()  // → "syn keyword xtcControl if else for while"
 ```
 
----
-
 ## Files in This Directory
 
 | File                                   | Purpose                                                      |
@@ -140,8 +131,6 @@ files to `lang/generated-examples/`:
 | `xtc-mode.el`                 | Emacs Lisp          | Emacs                         |
 | `xtc.sublime-syntax`          | Sublime Syntax      | Sublime Text                  |
 | `language-configuration.json` | VS Code Config      | VS Code, Cursor               |
-
----
 
 ## The Language Model (XtcLanguage.kt)
 
@@ -183,8 +172,6 @@ val xtcLanguage = language(
     }
 }
 ```
-
----
 
 ## Usage
 

@@ -64,30 +64,19 @@ The external scanner (`scanner.c`) is generated from Kotlin using a DSL-based co
 
 ### DSL-Based Generator
 
-`ScannerCGeneratorDsl.kt` uses a Kotlin DSL (`CCodeDsl.kt`) to generate C code with:
-
-- **Automatic indentation** - No manual spacing in templates
-- **Reusable patterns** - `emitToken()`, `handleEscape()`, `debugBlock {}`
-- **Type-safe construction** - Kotlin compiler catches structural errors
-- **Composable builders** - Small functions build complex C code
-
-Example:
+`ScannerCGeneratorDsl.kt` writes the C code through a Kotlin DSL, `CCodeDsl.kt`, which indents it and
+offers the scanner's recurring steps as calls, such as `emitToken()`, `handleEscape()` and `debugBlock {}`.
+This part of it ends a template's embedded expression at its `}`:
 
 ```kotlin
-private fun generateExprEndHandling() = cCode {
-    ifBlock("in_expr && peek(lexer) == '}'") {
-        advance()
-        emitToken("TEMPLATE_EXPR_END")
+ifBlock("peek(lexer) == '$exprEnd'") {
+    advance()
+    ifBlock("state->ml_interp_depth > 0") {
+        line("state->ml_interp_depth--;")
     }
+    emitToken("TEMPLATE_EXPR_END")
 }
 ```
-
-Benefits of the DSL approach:
-
-1. **No string escaping issues** - C quotes and backslashes handled by helpers
-2. **Consistent formatting** - DSL enforces structure
-3. **Easier refactoring** - Extract common patterns into reusable functions
-4. **Better IDE support** - Kotlin tooling understands the structure
 
 ## Architecture
 
@@ -161,21 +150,8 @@ Downloads are verified against `native-tool-checksums.properties` before extract
 reusing the configuration cache. When changing tool versions in `gradle/libs.versions.toml`, update
 the corresponding checksum pins from their recorded upstream sources in the same change.
 
-### Why Zig for Cross-Compilation?
-
-Traditional C/C++ cross-compilation requires platform-specific toolchains:
-- macOS → Xcode Command Line Tools
-- Linux → GCC/Clang with appropriate sysroot
-- Windows → MSVC or MinGW
-- Cross-platform → Docker containers, CI matrix builds, or complex SDK installations
-
-**Zig solves this** by bundling a complete C/C++ toolchain with cross-compilation support for all major platforms:
-- Single ~45MB download works everywhere
-- No SDK, sysroot, or platform-specific setup required
-- Deterministic builds across host platforms
-- Drop-in replacement for `cc`/`clang`/`gcc`
-
-This means a developer on macOS can build Windows and Linux binaries locally, without Docker or CI.
+Zig bundles a C toolchain that compiles for every target, so any machine builds all five platforms'
+libraries without platform SDKs, sysroots or containers.
 
 ### Native Library Outputs
 
@@ -311,8 +287,7 @@ The adapter is configured at build time in `lsp-server/build.gradle.kts` and wri
 
 ## Feature Matrix & Limitations
 
-For a comprehensive guide to what Tree-sitter can and cannot provide for LSP features,
-including exact code locations for each feature, see:
+What Tree-sitter can and cannot provide for LSP features is in:
 
 **[doc/functionality.md](./doc/functionality.md)**
 

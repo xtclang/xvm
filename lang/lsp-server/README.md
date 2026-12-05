@@ -9,14 +9,8 @@ native test commands and client compatibility limits.
 
 ## Overview
 
-This project provides the LSP server that powers IDE features like:
-- Syntax error highlighting
-- Hover information
-- Code completion
-- Go to definition
-- Find references
-- Document outline
-- And many more (see feature matrix below)
+This project is the Ecstasy language server: diagnostics, hover, completion, navigation, references,
+outline, refactorings and the other features of the [feature matrix](#supported-lsp-features).
 
 The server is used by both the [IntelliJ plugin](../intellij-plugin) and
 [VS Code extension](../vscode-extension).
@@ -33,28 +27,24 @@ The LSP server uses a pluggable adapter pattern to support different parsing bac
 
 ```
 ┌───────────────────────────────────────────────────────────────┐
-│                      LSP Client (IDE)                         │
-└───────────────────────────┬───────────────────────────────────┘
-                            │ JSON-RPC over stdio
-┌───────────────────────────▼───────────────────────────────────┐
-│                    XtcLanguageServer                          │
-│                 (takes Adapter via constructor)               │
-└───────────────────────────┬───────────────────────────────────┘
-                            │
-              ┌─────────────┴─────────────┐
-              │          Adapter          │
-              └─────────────┬─────────────┘
-                            │
-              ┌───────────────────┼───────────────────┐
-              │                   │                   │
-┌───────┴───────┐   ┌───────┴───────┐   ┌───────┴───────┐
-│ MockAdapter   │   │ TreeSitter-   │   │ XdkAdapter    │
-│               │   │ Adapter       │   │               │
-│               │   │               │   │               │
-│ - Regex-based │   │ - Tree-sitter │   │ - Compiler    │
-│ - For testing │   │ - Syntax AST  │   │ - Diagnostics │
-│               │   │               │   │ - Default     │
-└───────────────┘   └───────────────┘   └───────────────┘
+│                      LSP client (IDE)                         │
+└───────────────────────────────┬───────────────────────────────┘
+                                │ JSON-RPC over stdio
+┌───────────────────────────────▼───────────────────────────────┐
+│                      XtcLanguageServer                        │
+│                (takes an Adapter in its constructor)          │
+└───────────────────────────────┬───────────────────────────────┘
+                                │
+                         ┌──────┴──────┐
+                         │   Adapter   │
+                         └──────┬──────┘
+              ┌─────────────────┼─────────────────┐
+              │                 │                 │
+      ┌───────┴───────┐ ┌───────┴───────┐ ┌───────┴───────┐
+      │ MockAdapter   │ │ TreeSitter-   │ │ XdkAdapter    │
+      │ - Regex-based │ │ Adapter       │ │ - Compiler    │
+      │ - For testing │ │ - Syntax tree │ │ - Default     │
+      └───────────────┘ └───────────────┘ └───────────────┘
 ```
 
 ## Adapter Selection
@@ -822,44 +812,8 @@ See [tree-sitter/README.md](../tree-sitter/README.md) for details.
 
 The [configuration reference](../doc/configuration.md) lists every setting, property, environment variable and path of the lang tooling, with the code that reads each.
 
-Properties are resolved via `xdkProperties` (the `ProjectXdkProperties` extension),
-which checks sources in this order (first match wins):
-
-1. Environment variable (key converted to `UPPER_SNAKE_CASE`)
-2. Gradle property (`-P` flag or `gradle.properties`)
-3. JVM system property (`-D` flag)
-4. `XdkPropertiesService` (composite root's `gradle.properties`, `xdk.properties`, `version.properties`)
-
-This ensures properties set in the root `gradle.properties` are visible to the `lang/`
-included build, which has no `gradle.properties` of its own.
-
-### Gradle Properties (`-P` flags or `gradle.properties`)
-
-| Property | Default | Description |
-|----------|---------|-------------|
-| `log` | `INFO` | Log level for the Ecstasy language and debug servers. Valid: `TRACE`, `DEBUG`, `INFO`, `WARN`, `ERROR` |
-| `lsp.adapter` | `compiler` | Parsing backend. Valid: `treesitter`, `mock`, `compiler` |
-| `lsp.semanticTokens` | `true` | Enable semantic token highlighting for the selected adapter |
-| `includeBuildLang` | `false` (`gradle.properties`) | Include `lang` as a composite build (IDE visibility, task addressability) |
-| `includeBuildAttachLang` | `false` (`gradle.properties`) | Wire lang lifecycle tasks to root build (requires `includeBuildLang=true`) |
-| `lsp.buildSearchableOptions` | `false` | Build IntelliJ searchable options index |
-
-### Environment Variables
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `XTC_LOG_LEVEL` | `INFO` | Log level override. Same valid values as `-Plog`. Useful for CI or shell profiles. |
-
-### Precedence for Log Level
-
-The log level is resolved via `xdkProperties` in this order (first match wins):
-
-1. `LOG=<level>` environment variable
-2. `-Plog=<level>` Gradle property
-3. `-Dlog=<level>` JVM system property
-4. `log=<level>` in root `gradle.properties`
-5. `XTC_LOG_LEVEL=<level>` environment variable (backward-compatible fallback)
-6. Default: `INFO`
+It also says how `xdkProperties` resolves a property, from the environment, the Gradle properties,
+the JVM's system properties and the root's property files.
 
 ### Examples
 
@@ -1124,7 +1078,6 @@ in slow operation reports:
 - [Tree-sitter Feature Matrix](../tree-sitter/doc/functionality.md) - What Tree-sitter can/cannot do
 - [Compiler architecture](../../javatools/lsp-compiler.md) - Embedding, diagnostics and source-analysis contracts
 - [Manual playbook](../doc/manual-test-plan.md) - Feature examples, native tests and client limitations
-
 
 The server uses UTF-16 positions and adapts hover, outline, symbol
 kinds and push diagnostic metadata to client capabilities. Long compiler queries support negotiated
