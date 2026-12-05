@@ -25,8 +25,8 @@ Commits 1–11 change only files outside `lang/`; commit 12 holds all of `lang/`
 | 9 | [`a0e5d763a7`](https://github.com/xtclang/xvm/pull/838/commits/a0e5d763a77b5fc327643e67a6253c3e9eb30267) | The build checks in build-logic: the Plugin Verifier gate, `installPlugin` and test timing reports | 16 | +1,677 −37 | light review |
 | 10 | [`f5695f3167`](https://github.com/xtclang/xvm/pull/838/commits/f5695f31670fdd66e7a3925dad03b15b3e751ccc) | Catalog versions, test hang detection and build defaults | 13 | +183 −95 | light review |
 | 11 | [`e992ee2370`](https://github.com/xtclang/xvm/pull/838/commits/e992ee237002cccd5ea7e5ecffe14480653a40fa) | The documentation's lowercase names, AGENTS.md and the guides | 10 | +110 −372 | light review |
-| 12 | [`0963dcb7ea`](https://github.com/xtclang/xvm/pull/838/commits/0963dcb7ea708fe6bff3f9e96fe1073833939bc9) | Everything in `lang/`: the language server, both editors, embedded runs and tests, debugging and the test infrastructure | 1,132 | +212,190 −18,087 | me |
-| 13 | [`4e1490f830`](https://github.com/xtclang/xvm/pull/838/commits/4e1490f83004ca8d0110e9aa6268348f1f648e5d) | The language called Ecstasy wherever text names it, XTC kept for identifiers, search and speech | 101 | +228 −228 | me |
+| 12 | [`5e2021f849`](https://github.com/xtclang/xvm/pull/838/commits/5e2021f84902e30cf27c543506787cd13a816905) | Everything in `lang/`: the language server, both editors, embedded runs and tests, debugging and the test infrastructure | 1,133 | +212,271 −19,302 | me |
+| 13 | [`4d8f0e0f4b`](https://github.com/xtclang/xvm/pull/838/commits/4d8f0e0f4b761aade751c9cd5d042406e8496467) | The language called Ecstasy wherever text names it, XTC kept for identifiers, search and speech | 95 | +206 −206 | me |
 
 # Documentation
 
