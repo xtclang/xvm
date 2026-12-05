@@ -179,7 +179,7 @@ xdk.version=0.4.4-SNAPSHOT
 
    **publish-snapshot.yml**:
    ```
-   ├─ Validate version contains -SNAPSHOT ✓
+   ├─ Validate version contains -SNAPSHOT
    ├─ Download artifact from CI run
    ├─ Publish Maven snapshots to GitHub Packages + Maven Central Snapshots
    ├─ Clean up old Maven packages (keep 50)
@@ -234,13 +234,13 @@ Each plugin publishes from its own inputs (a `build` change counts for both):
 
 | # | Event | Plugin inputs changed | Workflow inputs | Plugin checks | Plugin published (GitHub release) |
 |---|-------|-----------------------|-----------------|---------------|-----------------------------------|
-| 1 | `push` to `master` | ✓ | — | ✅ yes | ✅ yes (auto on merge) |
-| 2 | `push` to `master` | ✗ | — | ⏭️ no | ⏭️ no |
-| 3 | `pull_request` | ✓ | n/a | ✅ yes (unless already passed) | ⏭️ no |
-| 4 | `workflow_dispatch` | ✓ | `publish-<plugin>=true` | ✅ yes | ✅ yes |
-| 5 | `workflow_dispatch` | ✗ | `publish-<plugin>=true` | ✅ yes | ⏭️ no (reason logged) |
-| 6 | `workflow_dispatch` | ✓ or ✗ | `force-publish-<plugin>=true` | ✅ yes | ✅ yes (override) |
-| 7 | `workflow_dispatch` | ✓ or ✗ | `include-lang=true` | ✅ yes | ⏭️ no |
+| 1 | `push` to `master` | yes | — | yes | yes (auto on merge) |
+| 2 | `push` to `master` | no | — | no | no |
+| 3 | `pull_request` | yes | n/a | yes (unless already passed) | no |
+| 4 | `workflow_dispatch` | yes | `publish-<plugin>=true` | yes | yes |
+| 5 | `workflow_dispatch` | no | `publish-<plugin>=true` | yes | no (reason logged) |
+| 6 | `workflow_dispatch` | either | `force-publish-<plugin>=true` | yes | yes (override) |
+| 7 | `workflow_dispatch` | either | `include-lang=true` | yes | no |
 
 `<plugin>` is `intellij-plugin` or `vscode-extension`. A plugin's publish inputs also run the lang core checks, so nothing publishes without its checks.
 
@@ -250,8 +250,8 @@ These two booleans look similar but mean different things; they are not redundan
 
 | Input | Effect | Respects the changed-inputs gate? | When to use |
 |-------|--------|-----------------------------------|-------------|
-| `publish-intellij-plugin=true`, `publish-vscode-extension=true` | "Publish the plugin **if** there's something new to publish." Treats this manual run the same way a master push does: publishes only when the plugin's inputs changed. | ✅ Yes — no-op when they are untouched. | Testing the publication pipeline from a branch with plugin changes. |
-| `force-publish-intellij-plugin=true`, `force-publish-vscode-extension=true` | "Publish the plugin no matter what." Skips the changed-inputs check entirely. | ❌ No — always publishes. | Emergency re-publish without a code change (corrupted artifact, broken release, manual version bump, etc.). An escape hatch, not the default knob. |
+| `publish-intellij-plugin=true`, `publish-vscode-extension=true` | "Publish the plugin **if** there's something new to publish." Treats this manual run the same way a master push does: publishes only when the plugin's inputs changed. | Yes — no-op when they are untouched. | Testing the publication pipeline from a branch with plugin changes. |
+| `force-publish-intellij-plugin=true`, `force-publish-vscode-extension=true` | "Publish the plugin no matter what." Skips the changed-inputs check entirely. | No — always publishes. | Emergency re-publish without a code change (corrupted artifact, broken release, manual version bump, etc.). An escape hatch, not the default knob. |
 
 In short: `publish-…` mirrors the natural master-push policy and is **safe to leave on** — it self-suppresses when there's nothing to publish. `force-publish-…` is the **override** that ignores all gating and should be used sparingly.
 
@@ -512,15 +512,15 @@ brew reinstall xdk-latest               # Alternative: always gets latest
 
 | Artifact Type | Prepare Phase | Promote Phase |
 |---------------|---------------|---------------|
-| **GitHub Packages** (Maven) | ✅ Published immediately | No action (already live) |
-| **Maven Central** | ⏸️ Staged in `orgxtclang-XXXX` | ✅ Close & release to production |
-| **GitHub Release** (zip) | 📝 Uploaded as DRAFT | ✅ Publish draft → public |
-| **Gradle Plugin Portal** | 🔍 Credentials validated | ✅ Published immediately |
+| **GitHub Packages** (Maven) | Published immediately | No action (already live) |
+| **Maven Central** | Staged in `orgxtclang-XXXX` | Close & release to production |
+| **GitHub Release** (zip) | Uploaded as DRAFT | Publish draft → public |
+| **Gradle Plugin Portal** | Credentials validated | Published immediately |
 
-**⚠️ Note**: GitHub Packages artifacts are **immediately public** when prepare-release runs, before PR approval. Most users consume from Maven Central, which remains staged until promotion.
+**Note**: GitHub Packages artifacts are **immediately public** when prepare-release runs, before PR approval. Most users consume from Maven Central, which remains staged until promotion.
 
 **For complete release workflow documentation, see:**
-**[📖 github-release-process.md](github-release-process.md)**
+**[github-release-process.md](github-release-process.md)**
 
 **Quick Summary**:
 
@@ -548,11 +548,11 @@ brew reinstall xdk-latest               # Alternative: always gets latest
    - GitHub Packages: No action (already published in prepare)
 
 **Key Features**:
-- ✅ Automatic version bumps (no manual editing)
-- ✅ Staging before production (reversible)
-- ✅ PR-based approval gate
-- ✅ Single merge = complete release
-- ✅ Selective publishing via PR labels
+- Automatic version bumps (no manual editing)
+- Staging before production (reversible)
+- PR-based approval gate
+- Single merge = complete release
+- Selective publishing via PR labels
 
 **See [github-release-process.md](github-release-process.md) for**:
 - Complete step-by-step instructions
@@ -721,12 +721,12 @@ This command will:
 
 | Trigger Type | Branch | publish-snapshots | Publishing Runs? |
 |--------------|--------|-----------------|------------------|
-| Push (automatic) | master | N/A | ✅ YES (automatic on master, if not release tag) |
-| Push (automatic) | feature-branch | N/A | ❌ NO (branch not master) |
-| Manual dispatch | master | false | ❌ NO (flag not set) |
-| Manual dispatch | master | true | ✅ YES (flag enabled) |
-| Manual dispatch | feature-branch | false | ❌ NO (flag not set) |
-| Manual dispatch | feature-branch | true | ✅ YES (flag enabled) |
+| Push (automatic) | master | N/A | yes (automatic on master, if not release tag) |
+| Push (automatic) | feature-branch | N/A | no (branch not master) |
+| Manual dispatch | master | false | no (flag not set) |
+| Manual dispatch | master | true | yes (flag enabled) |
+| Manual dispatch | feature-branch | false | no (flag not set) |
+| Manual dispatch | feature-branch | true | yes (flag enabled) |
 
 ### Step-by-Step Testing Guide
 
@@ -763,23 +763,22 @@ gh run watch
 
 When you manually trigger Verify Commit from a non-master branch:
 
-**✅ Maven Snapshots**: Published to GitHub Packages
+**Maven Snapshots**: Published to GitHub Packages
 - Requires version contains `-SNAPSHOT`
 - Safe for testing (snapshots are ephemeral)
 
-**✅ GitHub Release**: Updates `xdk-snapshots` prerelease
+**GitHub Release**: Updates `xdk-snapshots` prerelease
 - Overwrites previous snapshot
 - Safe for testing
 
-**✅ Docker Images**: Published to GHCR
+**Docker Images**: Published to GHCR
 - Tagged with branch name (e.g., `ghcr.io/xtclang/xvm:feature-update-publishing`)
 - Tagged with commit SHA
 - Safe for testing (branch-specific tags)
 
-**✅ Homebrew Formula**: Updates `homebrew-xvm` tap
-- ⚠️  **Creates real commit in tap repo**
-- ⚠️  **Affects users running `brew upgrade`**
-- Consider if you need to test this
+**Homebrew Formula**: Updates `homebrew-xvm` tap
+- **Creates a real commit in the tap repository**
+- **Affects users running `brew upgrade`**
 
 ### Optional: Build Without Publishing
 
@@ -1156,20 +1155,3 @@ jobs:
           exit 1
       fi
 ```
-
----
-
-## Summary
-
-The XVM CI/CD pipeline provides:
-
-✅ **Automatic snapshot publishing** on every master push
-✅ **Manual release workflow** with staging and approval gates
-✅ **Multi-platform Docker images** (amd64, arm64)
-✅ **Homebrew tap** automatically updated with latest snapshots
-✅ **Maven artifacts** published to GitHub Packages and Central
-✅ **Version gating** prevents publishing wrong version types
-✅ **Artifact tracking** with full commit hashes
-✅ **Clear separation** between internal artifacts and external releases
-
-All workflows support manual triggering for testing and emergency releases.

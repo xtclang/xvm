@@ -14,7 +14,7 @@ debugging, versioning, and publishing.
 ```kotlin
 // In your build.gradle.kts
 plugins {
-    id("org.xtclang.xtc") version "0.4.4-SNAPSHOT"
+    id("org.xtclang.xtc-plugin") version "0.4.4-SNAPSHOT"
 }
 ```
 
@@ -32,19 +32,21 @@ repositories {
     }
     // For local development builds
     mavenLocal()
-    // Maven Central (coming soon - will eliminate need for GitHub credentials)
+    // Releases
     mavenCentral()
 }
 ```
 
-**Future Repository Access:** We plan to publish Maven artifacts to Maven Central (Sonatype OSSRH), which will eliminate the need for GitHub user/token configuration. This will make XDK artifacts available through standard Maven Central without authentication.
+Releases are on Maven Central; snapshots are on Maven Central's snapshot repository,
+`https://central.sonatype.com/repository/maven-snapshots`, and on GitHub Packages, which needs the
+credentials above.
 
 **Gradle Plugin Portal:** The Ecstasy Gradle plugin is published to the [Gradle Plugin Portal](https://plugins.gradle.org/), and we're moving toward continuous publication of plugin updates. This means you can use the plugin without any special repository configuration:
 
 ```kotlin
 // No special repositories needed - fetched from Gradle Plugin Portal
 plugins {
-    id("org.xtclang.xtc") version "0.4.4-SNAPSHOT"
+    id("org.xtclang.xtc-plugin") version "0.4.4-SNAPSHOT"
 }
 ```
 
@@ -78,7 +80,6 @@ The project provides two main distribution variants:
     - **Contents**: Platform-specific native binary launchers (`xec`, `xcc`)
     - **Ready to use**: Just add `bin/` to your PATH - no configuration needed
 
-
 #### Archive Tasks (creates distributable archives):
 
 1. **`./gradlew xdk:distZip`** / **`./gradlew xdk:distTar`** - **Recommended** default archives with cross-platform script launchers
@@ -90,7 +91,6 @@ The project provides two main distribution variants:
     - **Output**: `xdk-{version}-native-{os}_{arch}.zip` / `xdk-{version}-native-{os}_{arch}.tar.gz`
     - **Contents**: Platform-specific native launchers (`xec`, `xcc`)
     - **Ready to use**: Extract and add `bin/` to PATH
-
 
 #### Distribution Differences
 
@@ -279,12 +279,12 @@ To see the list of available tasks for the XDK build, use:
 
 ```bash
 ./gradlew clean
-./gradlew publishTask --no-parallel
+./gradlew publish --no-parallel
 ```
 
 Remember to run `clean` and the `publish` task separately due to our composite build architecture.
 
-The group and version of the current XDK build and the XTC Plugin are currently defined in
+The group and version of the current XDK build and the Ecstasy Gradle plugin are defined in
 the properties file "version.properties". Here, we define the version of the current XDK
 and XTC Plugin, as well as their group. The default behavior is to only define the XDK, since
 at this point, the Plugin, while decoupled, tracks and maps to the XDK version pretty much 1-1.
@@ -296,13 +296,9 @@ dependencies to the XDK project. If you need to add a new plugin, library, or bu
 its details in this version catalog, and nowhere else. The XDK build logic, will dynamically plug in
 in values for the XDK and XTC Plugin artifacts that will be used only as references outside this file.
 
-*TODO*: In the future we will also support tagging and publishing releases on GitHub, using JReleaser or a
-similar framework.
-
 Typically, the project version of anything that is unreleased should be "x.y.z-SNAPSHOT", and the first
-action after tagging and uploading a release of the XDK, is usually changing the release version in
-"VERSION" in the xvm repository root, and (if the plugin is versioned separately, optionally in "plugin/VERSION")
-both by incrementing the micro version, and by adding a SNAPSHOT suffix. You  will likely find yourself
+action after a release of the XDK is to change the version in "version.properties" to the next micro
+version with a SNAPSHOT suffix. You  will likely find yourself
 working in branches that use SNAPSHOT versions until they have made it into a release train. The CI/CD
 pipeline can very likely handle this automatically.
 
@@ -326,52 +322,13 @@ For more information about the XTC DSL, please see the README.md file in the "pl
 
 ## Releasing and Publishing
 
-This is mostly relevant to the XDK development team with release management privileges. A version
-of the workflow for adding XTC releases is described [here](https://www.baeldung.com/maven-snapshot-release-repository).
+Releases go through two workflows: `prepare-release.yml` builds and stages the artifacts, and
+`promote-release.yml` publishes them to Maven Central, GitHub Releases and the Gradle Plugin Portal.
+[The release process](../.github/github-release-process.md) describes them. Snapshots are published on
+every push to master.
 
-We plan to move to an automatic release model in the very near future, utilizing JRelease
-(and JPackage to generate our binary launchers). As an XTC/XDK developer, you do not have
-to understand all the details of the release model. The somewhat incomplete and rather
-manual release mode is current described here for completeness. It will soon be replaced
-with something familiar.
-
-### XDK Platform Releases
-
-1) Take the current version of master and create a release branch.
-2) Set the VERSION in the release branch project root to reflect the version of the release.
-   Typically an ongoing development branch will be a "-SNAPSHOT" suffixed release, but not
-   an official XTC release, which just has a group:name:version number
-3) Build, tag and add the release using the GitHub release plugin.
-
-### XDK Platform Publishing
-
-We have verified credentials for artifacts with the group "org.xtclang" at the best known
-community portals, and will start publishing there, as soon as we have an industrial
-strength release model completed.
-
-The current semi-manual process looks like this:
-
-1) ./gradlew publish to build the artifacts and verify they work. This will publish the artifacts
-   to a local repositories and the XTC GitHub org repository.
-2) To publish the plugin to Gradle Plugin Portal: ./gradlew :plugin:publishPlugins (publish the plugin to gradlePortal)
-3) To publish the XDK distro to Maven Central: (... TODO ... )
-
-You can already refer to the XDK and the Ecstasy Gradle plugin as external artifacts for your favorite
-Ecstasy project, either by manually setting up a link to the XTC Org GitHub Maven Repository like this:
-
-```
-repositories {
-   maven {
-     url = https://maven.pkg.github.com/xtclang/xvm
-     credentials {
-        username = <your github user name>
-        token = <a personal access token with read:package privileges on GitHub Maven Packages>
-   }
-}
-```
-
-or by simply publishing the XDK and XDK Plugin to your mavenLocal repository, and adding
-that to the configuration of your XTC project, if it's not there already:
+To use a build of your own in an Ecstasy project, publish it to your local Maven repository with
+`./gradlew publishLocal`, and add that repository to the project:
 
 ```
 repositories {
