@@ -17,8 +17,8 @@
 #              that it isn't mistaken for the Marketplace's builds; its plugin id stays the same
 #   --keep N   how many previews the release keeps (default 10); older ones are deleted
 #   --dry-run  build and check the preview, but upload nothing
-# Or, inside any clone of xtclang/xvm, whatever it has checked out, with the script as #838 has it:
-#   git fetch -q origin lagergren/lsp-pr-series && bash <(git show FETCH_HEAD:lang/scripts/publish-preview-plugins.sh)
+# Or, inside any clone of xtclang/xvm, whatever it has checked out, with the script as errs has it (#838 doesn't):
+#   git fetch -q origin lagergren/errs && bash <(git show FETCH_HEAD:lang/scripts/publish-preview-plugins.sh)
 #
 # It builds in a worktree of its own, $XTC_PREVIEW_WORKTREE (default ~/.cache/xtc-preview/xvm-prN),
 # checked out at the pull request's head, so the checkout it runs from is not touched. The build is
