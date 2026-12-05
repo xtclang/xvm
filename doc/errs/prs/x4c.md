@@ -50,7 +50,9 @@ Changed after the review: FullyBoundHandle.chain() tells a no-op by its class, N
 comparing it with the static NO_OP. Each runtime makes its own NO_OP, so a construction that took its
 no-op finalizer before another runtime made one would have chained the earlier no-op as a finalizer
 and called its null delegate. RuntimeRetentionTest chains the first runtime's no-op after the next
-runtime starts: before the change it was kept as the next handle.
+runtime starts: before the change it was kept as the next handle. DebugConsole.prefs, and the fields of
+its VarDisplay and Watch that only their constructors set, are final: lines of master's, which javac
+shows need no other change.
 
 Prerequisites: the commits before it, whose files it changes (EmbeddingSupport above all), and
 #812, on master, whose runtime files it changes too.

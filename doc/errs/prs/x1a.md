@@ -52,6 +52,9 @@ one-argument constructor, which passed a null listener and so always threw. Its 
 columns and its code at 120, with no line starting with +, and its comments say what the code does
 rather than how it changed.
 
+Changed after the review: MethodStructure.BlackHole.f_wrappee, a line of master's whose f_ prefix
+says final, is declared final, which javac shows needs no other change.
+
 Prerequisites: none; it applies to master.
 
 From #693's commits 1-4, 9, 11, 19, 41, 384, 386, 464 and 465 (their files outside lang/, except
