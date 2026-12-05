@@ -565,7 +565,7 @@ intellijPlatform {
 
     pluginConfiguration {
         id = "org.xtclang.idea"
-        // The language is officially "Ecstasy"; "XTC" is the file extension
+        // The language is officially "Ecstasy"; "Ecstasy" is the file extension
         // and informal/legacy short-form. Both names appear in the published
         // name and description so JetBrains Marketplace search returns the
         // plugin for either query.
@@ -927,7 +927,7 @@ val configureDisabledPlugins =
         }
     }
 
-// Enable INFO-level logging for the XTC plugin in the sandbox IDE.
+// Enable INFO-level logging for the Ecstasy plugin in the sandbox IDE.
 // IntelliJ defaults to WARN, which hides useful JRE resolution and LSP lifecycle messages.
 val configureSandboxLogging =
     tasks.register("configureSandboxLogging") {

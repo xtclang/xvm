@@ -181,7 +181,7 @@ class XdkTeachingWorkspaceTest {
             .isEmpty()
     }
 
-    /** Mirror the native workspace inputs, reading the shared catalog instead of copying XTC. */
+    /** Mirror the native workspace inputs, reading the shared catalog instead of copying Ecstasy. */
     private fun teachingSources(): Map<String, String> {
         val lang = Path.of(System.getProperty("xtc.composite.root")).resolve("lang")
         val catalog =

@@ -113,7 +113,7 @@ When something doesn't work as you expect, look at the language server first.
 | No errors, completion or navigation | Check the server's state and log. Make sure the adapter is the compiler (<kbd>Ctrl+Alt+X</kbd>, then <kbd>A</kbd>). |
 | VS Code: wrong Java, or none | Set `xtc.java.home` to a Java 25 or later installation. |
 | A Gradle build's settings don't apply to a run | The project builds embedded, which takes only some run settings from Gradle; see [Gradle settings in embedded runs](building-and-running.md#gradle-settings-in-embedded-runs). Refresh the model, move task-only settings to `xtcRun`, or choose Gradle with <kbd>Ctrl+Alt+X</kbd>, then <kbd>B</kbd>. |
-| Gradle mode can't find `runXtc` or `testXtc` | The project's Gradle build needs the XTC Gradle plugin; IntelliJ also needs the Gradle build linked. |
+| Gradle mode can't find `runXtc` or `testXtc` | The project's Gradle build needs the Ecstasy Gradle plugin; IntelliJ also needs the Gradle build linked. |
 | A breakpoint is unverified | The line changed since the program was built, or has no code; debug again. |
 | **Ecstasy: Create New Project** fails | Install an XDK and put its `xtc` on your `PATH`. |
 | The server runs short of memory on a large project | Choose the **Adaptive** memory policy, which grows the heap as the work needs and gives memory back, or a larger maximum heap with the Default policy, in the runtime settings above, and restart it. |

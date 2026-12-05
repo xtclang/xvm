@@ -10,7 +10,7 @@ import org.xtclang.idea.XtcIconProvider
 import javax.swing.Icon
 
 /**
- * Project generator for the New Project wizard in IntelliJ IDEA. Creates XTC projects by invoking
+ * Project generator for the New Project wizard in IntelliJ IDEA. Creates Ecstasy projects by invoking
  * the `xtc init` CLI command.
  */
 class XtcNewProjectWizard : GeneratorNewProjectWizard {

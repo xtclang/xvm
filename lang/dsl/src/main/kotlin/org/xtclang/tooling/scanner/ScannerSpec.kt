@@ -35,7 +35,7 @@ enum class TokenType {
     TEMPLATE_EXPR_END, // } - end of embedded expression (both types)
 
     // Statement block tokens for {{...}} patterns in templates
-    // These handle blocks with arbitrary XTC code including nested braces
+    // These handle blocks with arbitrary Ecstasy code including nested braces
     MULTILINE_STMT_BLOCK, // {{...}} in multiline template - entire block content
     SINGLELINE_STMT_BLOCK, // {{...}} in single-line template - entire block content
 

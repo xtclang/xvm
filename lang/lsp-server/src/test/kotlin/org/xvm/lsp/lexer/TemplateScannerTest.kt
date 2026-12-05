@@ -134,7 +134,7 @@ class TemplateScannerTest {
         @Test
         @DisplayName("should handle escaped brace")
         fun escapedBrace() {
-            // Note: Only \{ is a valid escape in XTC templates (not \})
+            // Note: Only \{ is a valid escape in Ecstasy templates (not \})
             val source = """${'$'}"Use \{braces}""""
             val tokens = scanner.tokenize(source)
 

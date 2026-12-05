@@ -30,7 +30,7 @@ import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
 
 /**
- * A rename response bound to the client documents that produced it. The XTC rename applies its proposal itself,
+ * A rename response bound to the client documents that produced it. The Ecstasy rename applies its proposal itself,
  * outside LSP4IJ's own checks, so it keeps the request's immutable snapshot until application and checks it under
  * the same write action as all of the returned edits, with the server's proof of the text of each document that the
  * edit changes, [proved] ([ProvedTexts]). No second version counter or long-lived document listener is needed.
@@ -382,7 +382,7 @@ class XtcRenameEdit
                 }
 
             /**
-             * Flush [snapshot], then ask its server for a proposal: the XTC server through [xtc], which
+             * Flush [snapshot], then ask its server for a proposal: the Ecstasy server through [xtc], which
              * also reports source-graph changes, and any other server through [fallback]. [finish] turns
              * the proposal into an edit against the source graph captured before the request. Cancelling
              * the returned future cancels the server request.

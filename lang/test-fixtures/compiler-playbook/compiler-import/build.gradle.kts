@@ -2,7 +2,7 @@ import java.util.Properties
 import java.util.concurrent.TimeUnit
 
 /**
- * A real Gradle producer with deterministic publication/exit gates. The XTC plugin's evaluated
+ * A real Gradle producer with deterministic publication/exit gates. The Ecstasy plugin's evaluated
  * model is tested by TestKit; this fixture isolates the two IDEs' import and cancellation lifecycle.
  */
 abstract class ExportPlaybookModel : DefaultTask() {

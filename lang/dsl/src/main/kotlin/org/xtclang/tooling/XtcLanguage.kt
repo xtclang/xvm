@@ -165,14 +165,14 @@ import org.xtclang.tooling.model.language
  */
 
 /**
- * Complete XTC (Ecstasy) Language Model Definition
+ * Complete Ecstasy Language Model Definition
  *
  * This model is derived from analysis of the XVM repository:
  * - javatools/src/main/java/org/xvm/compiler/Token.java (Token IDs and keywords)
  * - javatools/src/main/java/org/xvm/compiler/Lexer.java (Lexical analysis)
  * - javatools/src/main/java/org/xvm/compiler/Parser.java (Recursive descent parser)
  * - javatools/src/main/java/org/xvm/compiler/ast/ (all AST node classes)
- * - lib_ecstasy/src/main/x/ (XTC source files)
+ * - lib_ecstasy/src/main/x/ (Ecstasy source files)
  *
  * This serves as a single source of truth for generating:
  * - TextMate grammars for VS Code
@@ -1388,7 +1388,7 @@ val xtcLanguage =
         }
 
         // From CmpChainExpression.java - chained comparisons (a < b < c)
-        // XTC allows comparison chaining: 0 <= x < 10 means (0 <= x) && (x < 10)
+        // Ecstasy allows comparison chaining: 0 <= x < 10 means (0 <= x) && (x < 10)
         concept("ComparisonChainExpression") {
             extends("Expression")
             children("operands", "Expression")
@@ -1679,7 +1679,7 @@ val xtcLanguage =
         // Each has a specific format and is used for numeric/temporal literals.
 
         // ----- Literal Token Types -----
-        // Note: These represent the *typed* literals in XTC, e.g., 123i8, 3.14f32
+        // Note: These represent the *typed* literals in Ecstasy, e.g., 123i8, 3.14f32
 
         // Integer literal types (suffixed: 123i8, 456i16, etc.)
         token("LIT_INT8", "[0-9][0-9_]*[iI]8", "constant.numeric.integer.int8.xtc")

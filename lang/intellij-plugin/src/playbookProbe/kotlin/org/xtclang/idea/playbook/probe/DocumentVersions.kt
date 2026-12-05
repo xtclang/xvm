@@ -6,7 +6,7 @@ import com.redhat.devtools.lsp4ij.LanguageServiceAccessor
 import java.net.URI
 import java.nio.file.Path
 
-/** Loaded only in the disposable test IDE; never included in the distributed XTC plugin. */
+/** Loaded only in the disposable test IDE; never included in the distributed Ecstasy plugin. */
 object DocumentVersions {
     private const val SERVER = "xtcLanguageServer"
 

@@ -17,7 +17,7 @@ import kotlin.time.measureTimedValue
 /**
  * Unit tests for AST-aware document formatting (`textDocument/formatting`) in [TreeSitterAdapter].
  *
- * Each test provides an XTC source with incorrect indentation and asserts the formatter produces
+ * Each test provides an Ecstasy source with incorrect indentation and asserts the formatter produces
  * the correctly indented version.
  *
  * All tests are skipped (not failed) when the tree-sitter native library is unavailable.

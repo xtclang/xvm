@@ -263,7 +263,7 @@ For detailed build tasks, distribution options, environment configuration, debug
 
 ### XTC Plugin and Build System Testing
 
-For examples of using the [Ecstasy Gradle plugin](plugin/README.md) and testing XTC applications, see the [**manualTests**](manualTests/build.gradle.kts) inline documentation. This project demonstrates:
+For examples of using the [Ecstasy Gradle plugin](plugin/README.md) and testing Ecstasy applications, see the [**manualTests**](manualTests/build.gradle.kts) inline documentation. This project demonstrates:
 
 - Ecstasy Gradle plugin configuration and usage
 - Build lifecycle best practices and caching
@@ -271,7 +271,7 @@ For examples of using the [Ecstasy Gradle plugin](plugin/README.md) and testing 
 - Custom task creation and testing scenarios
 - Debugging and troubleshooting XTC builds
 
-The manualTests project serves as both integration tests and documentation for the XTC build system.
+The manualTests project serves as both integration tests and documentation for the Ecstasy build system.
 
 ### Git Workflow
 

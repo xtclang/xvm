@@ -112,7 +112,7 @@ internal object XdkLibraries {
     /**
      * The revision of the javatools jar that the server bundles, its compiler and runtime, as its build recorded it: over
      * the jar's files, with its build information taken without the commit and branch it was built at, which change with
-     * every commit, as the XTC plugin's export gives a Gradle build's XDK's.
+     * every commit, as the Ecstasy plugin's export gives a Gradle build's XDK's.
      */
     internal val javatools: String? by lazy {
         resource("modules.properties").use { Properties().apply { load(it) } }.getProperty("javatools")?.takeIf { it.isNotBlank() }

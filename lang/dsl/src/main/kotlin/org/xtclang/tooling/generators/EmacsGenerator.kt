@@ -35,7 +35,7 @@ class EmacsGenerator(
             appendLine()
             appendLine(";;; Commentary:")
             appendLine(
-                ";; This major mode provides syntax highlighting for ${model.name} (XTC) source files.",
+                ";; This major mode provides syntax highlighting for ${model.name} (Ecstasy) source files.",
             )
             appendLine(";; It is automatically generated from the Ecstasy language model.")
             appendLine()

@@ -1,6 +1,6 @@
 package org.xvm.lsp.model
 
-/** Immutable symbol information extracted from compiled XTC. */
+/** Immutable symbol information extracted from compiled Ecstasy. */
 data class SymbolInfo(
     val name: String,
     val qualifiedName: String,

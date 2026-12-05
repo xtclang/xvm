@@ -7,7 +7,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 
 /**
- * Shared utility for resolving files bundled with the XTC plugin.
+ * Shared utility for resolving files bundled with the Ecstasy plugin.
  *
  * Server JARs, such as the LSP server, are placed in the plugin's `bin/` directory -- NOT `lib/`. If placed in
  * `lib/`, IntelliJ loads their bundled lsp4j classes which conflict with LSP4IJ's lsp4j. The `bin/`

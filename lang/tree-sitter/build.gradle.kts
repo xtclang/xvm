@@ -589,7 +589,7 @@ val validateTreeSitterGrammar =
 // =============================================================================
 
 /**
- * Test parsing XTC files from the XDK libraries using tree-sitter CLI.
+ * Test parsing Ecstasy files from the XDK libraries using tree-sitter CLI.
  * Uses the .x sources in lib_* and manualTests as a comprehensive test corpus.
  *
  * Supports filtering via -PtestFiles=pattern to test specific files.
@@ -684,7 +684,7 @@ abstract class TreeSitterParseTestTask
             // Apply skip list (paths relative to compositeRoot, with `#` comments).
             // The skip list is split across two companion files so the real
             // grammar debt (parked.txt) isn't drowned out by files that are
-            // permanently excluded from the XTC compile (intentional.txt):
+            // permanently excluded from the Ecstasy compile (intentional.txt):
             //   - treeSitterParseSkipList.intentional.txt
             //   - treeSitterParseSkipList.parked.txt
             val skipFiles = skipListFiles.files.filter { it.isFile }
@@ -965,14 +965,14 @@ fun libExtForPlatform(platform: String): String =
         else -> "so"
     }
 
-// Register cross-compile tasks for XTC grammar library
+// Register cross-compile tasks for Ecstasy grammar library
 crossCompileTargets.forEach { (platform, zigTarget) ->
     val ext = libExtForPlatform(platform)
     val taskName = "buildNativeLibrary_${platform.replace("-", "_")}"
 
     tasks.register<ZigCrossCompileTask>(taskName) {
         group = "tree-sitter"
-        description = "Cross-compile XTC grammar library for $platform using Zig"
+        description = "Cross-compile Ecstasy grammar library for $platform using Zig"
         dependsOn(extractZig, validateTreeSitterGrammar)
         enabled = zigPlatformSupported
 

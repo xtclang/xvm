@@ -36,7 +36,7 @@
         </encoder>
     </appender>
 
-    <!-- XTC DAP server logs - INFO level by default -->
+    <!-- Ecstasy DAP server logs - INFO level by default -->
     <!-- Override via: -Plog=DEBUG, -Dxtc.logLevel=DEBUG, or XTC_LOG_LEVEL=DEBUG -->
     <!-- Valid levels: TRACE, DEBUG, INFO, WARN, ERROR -->
     <variable name="LOG_LEVEL" value="${xtc.logLevel:-${XTC_LOG_LEVEL:-INFO}}"/>

@@ -10,7 +10,7 @@ import org.xvm.lsp.model.SymbolInfo.SymbolKind
 import java.io.Closeable
 
 /**
- * Query engine for extracting information from XTC syntax trees.
+ * Query engine for extracting information from Ecstasy syntax trees.
  *
  * Uses Tree-sitter queries to find declarations, references, and other language constructs in
  * parsed source code.

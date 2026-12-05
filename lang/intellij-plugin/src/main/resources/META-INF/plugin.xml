@@ -219,7 +219,7 @@
         <codeInsight.parameterInfo language="Ecstasy"
                                    implementationClass="com.redhat.devtools.lsp4ij.features.signatureHelp.LSPParameterInfoHandler"/>
 
-        <!-- Code Style settings for XTC (Settings > Editor > Code Style > Ecstasy) -->
+        <!-- Code Style settings for Ecstasy (Settings > Editor > Code Style > Ecstasy) -->
         <formattingService id="XtcFormattingService"
                            order="before LSPFormattingOnlyService, before LSPFormattingAndRangeBothService"
                            implementation="org.xtclang.idea.lsp.XtcFormattingService"/>

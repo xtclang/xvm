@@ -9,7 +9,7 @@ import java.io.File
 import java.nio.file.Path
 import java.util.concurrent.CopyOnWriteArrayList
 
-/** Loaded only in the disposable test IDE; never included in the distributed XTC plugin. */
+/** Loaded only in the disposable test IDE; never included in the distributed Ecstasy plugin. */
 object BrowserRequests {
     private val opened = CopyOnWriteArrayList<String>()
     private var previous: BrowserLauncher? = null

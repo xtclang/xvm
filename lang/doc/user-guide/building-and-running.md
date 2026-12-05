@@ -42,7 +42,7 @@ Mode**, and in VS Code's picker and the tooltip of its status bar item. That is 
 - **The project builds with another XDK.** Its Gradle build compiles and runs it with another XDK
   than the bundled one, as its `xdkDistribution` or `xdk` dependency selects it: another version, or
   another build of the same snapshot version. The language server tells XDKs apart by their module
-  files and compiler, which the XTC plugin reads from the XDK's distribution when the Gradle model
+  files and compiler, which the Ecstasy Gradle plugin reads from the XDK's distribution when the Gradle model
   is imported, not by their version or commit. An XDK that a project of the build tree makes, as a
   composite build's included XDK, which the import does not build, counts as another XDK, as does
   one that the import could not resolve or download; the next import tries again. The reason names
@@ -51,7 +51,7 @@ Mode**, and in VS Code's picker and the tooltip of its status bar item. That is 
   (c459577e98, master)*, or, for another build of the same snapshot, *another build of XDK
   0.4.4-SNAPSHOT (9ef548a066, my-feature) than the bundled one (c459577e98, master)*. A folder
   whose modules only depend on such a module says that it depends on it. Refresh the model after
-  the build changes its XDK. Without an imported model, or with one from an older XTC plugin, the
+  the build changes its XDK. Without an imported model, or with one from an older Ecstasy Gradle plugin, the
   server does not know the build's XDK, and embedded builds and runs use the bundled one.
 - **The project's own modules replace bundled XDK libraries**, as in the XVM repository, whose
   `lib_*` modules replace them all. That is the reason given for a folder that has both causes. The
@@ -126,7 +126,7 @@ the program; IntelliJ's **Rerun** runs it again.
 ### Embedded and Gradle runs
 
 In embedded mode, each run gets a fresh program, in an execution worker beside the language server.
-Up to four programs run at once. In Gradle mode, the same Run runs the XTC Gradle plugin's `runXtc`
+Up to four programs run at once. In Gradle mode, the same Run runs the Ecstasy Gradle plugin's `runXtc`
 task; IntelliJ's Gradle window also lists the plugin's tasks.
 
 ## Gradle settings in embedded runs

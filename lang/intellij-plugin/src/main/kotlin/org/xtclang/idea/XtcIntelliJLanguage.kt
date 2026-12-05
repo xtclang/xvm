@@ -3,7 +3,7 @@ package org.xtclang.idea
 import com.intellij.lang.Language
 
 /**
- * IntelliJ [Language] registration for XTC (Ecstasy).
+ * IntelliJ [Language] registration for Ecstasy.
  *
  * This is a minimal Language singleton that enables IntelliJ platform features requiring a Language
  * instance, such as Code Style settings. plugin.xml explicitly registers TextMate's syntax and
