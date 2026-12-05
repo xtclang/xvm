@@ -792,17 +792,25 @@ async function editingCode(tour: Tour): Promise<void> {
         }
     });
     await tour.verify('Inline completion', 'textDocument/inlineCompletion', async () => {
-        await open(player, 'console.print($"{name} draws {card}");', 'console.print($"{name} draws {card}");'.length);
-        await tour.ui.focusEditor();
-        await tour.ui.press('Enter');
-        await typeCode(tour, 'hand.addCard(ca');
-        await command('hideSuggestWidget');
-        await command('editor.action.inlineSuggest.trigger');
-        await tour.until('Ghost text completes the name', async () => (await tour.ui.text('css:.editor-group-container.active .ghost-text-decoration')).length > 0,
-            () => tour.ui.text('css:.editor-group-container.active .ghost-text-decoration'));
-        await command('editor.action.inlineSuggest.commit');
-        await tour.until('The completion is taken', async () => (await text(player)).includes('hand.addCard(card)'), () => active().document.lineAt(caretLine() - 1).text);
-        await tour.restore();
+        // no suggestion list: one that typing opens can show after the check hides it, as its answer may come later, and
+        // the inline request then sends its selected item, card, which ghost text only extends
+        await setting('editor.quickSuggestions', false);
+        await setting('editor.suggestOnTriggerCharacters', false);
+        try {
+            await open(player, 'console.print($"{name} draws {card}");', 'console.print($"{name} draws {card}");'.length);
+            await tour.ui.focusEditor();
+            await tour.ui.press('Enter');
+            await typeCode(tour, 'hand.addCard(ca');
+            await command('editor.action.inlineSuggest.trigger');
+            await tour.until('Ghost text completes the name', async () => (await tour.ui.text('css:.editor-group-container.active .ghost-text-decoration')).length > 0,
+                () => tour.ui.text('css:.editor-group-container.active .ghost-text-decoration'));
+            await command('editor.action.inlineSuggest.commit');
+            await tour.until('The completion is taken', async () => (await text(player)).includes('hand.addCard(card)'), () => active().document.lineAt(caretLine() - 1).text);
+        } finally {
+            await setting('editor.quickSuggestions', undefined);
+            await setting('editor.suggestOnTriggerCharacters', undefined);
+            await tour.restore();
+        }
     });
     await tour.verify('Formatting settings', 'xtc.formatting.indentSize', async () => {
         await setting('xtc.formatting.indentSize', 2);
