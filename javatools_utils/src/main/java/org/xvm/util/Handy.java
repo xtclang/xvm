@@ -699,14 +699,20 @@ public final class Handy {
     }
 
     /**
-     * Render a character as it would appear as a constant in source code.
+     * Render a Unicode code point as a character literal in source code.
      *
-     * @param ch  the character to quote
+     * @param ch  the code point to quote
      *
      * @return a string showing the specified character, escaped if necessary
      */
-    public static String quotedChar(char ch) {
-        return appendChar(new StringBuilder(9).append('\''), ch).append('\'').toString();
+    public static String quotedChar(int ch) {
+        StringBuilder sb = new StringBuilder(12).append('\'');
+        if (ch <= Character.MAX_VALUE) {
+            appendChar(sb, (char) ch);
+        } else {
+            appendIntAsHex(sb.append("\\U"), ch, 8);
+        }
+        return sb.append('\'').toString();
     }
 
     /**

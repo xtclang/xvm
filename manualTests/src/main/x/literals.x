@@ -468,9 +468,12 @@ module TestLiterals {
 
     void testSupplementaryStrings() {
         Char   thumb   = new Char(0x1F44D);
-        String literal = "👍";
+        String literal = "\u{1F44D}";
         Byte[] encoded = #F09F918D;
 
+        assert literal == "👍";
+        assert literal == "\U0001F44D";
+        assert thumb == '\u{1F44D}';
         assert literal.size == 1 && literal[0] == thumb;
         assert new Char(literal) == thumb;
         assert thumb.toString() == literal;
