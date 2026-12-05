@@ -44,6 +44,12 @@ Changed after the review: master's ErrorListener.ErrorInfo fields and FileStruct
 final. The constructors that left them at their default value now assign it, so every value is as
 before, and ErrorInfo is immutable.
 
+javac's -Xlint:all warnings that a change removes without changing behavior are gone from this
+commit's files: FileStructure's and TypeConstant's resources that only close are unnamed (try (var
+_ = ...)), FileStructure's two VersionTrees take the diamond, Launcher.LauncherException has a
+serialVersionUID, and FileStructure, MethodInfo and PropertyInfo, which nothing subclasses, are
+final, so their constructors' this no longer escapes to a subclass.
+
 Prerequisites: X1a, whose listener contract it builds on in the files X1a changes.
 
 From #693's commits 5, 6, 10, 12, 115, 151, 160, 384 (two of its tests), 440, 442, 443, 459 and

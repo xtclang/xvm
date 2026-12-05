@@ -74,6 +74,9 @@ their all-caps names.
 Four comments no longer name documents that only errs has: three name issue #741, which tracks
 the UP ids, and one gives the date of the tour runs it cites.
 
+HprofHeap.Malformed has a serialVersionUID, so lsp-server's Java compiles with javac's
+-Xlint:all under its -Werror.
+
 Prerequisites: X1a-X5d.
 
 The series' tree is #693's head with the review's changes, the preview script's, the Code Style

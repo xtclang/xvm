@@ -57,6 +57,9 @@ says final, is declared final, which javac shows needs no other change. So is ma
 ClassStructure.SimpleTypeResolver.m_listActual: its constructor sets it once on each path, to the
 caller's list or, for a list shorter than the class's type parameters, to the copy it then fills.
 
+MethodStructure and TraceExpression, which nothing subclasses, are final, so their constructors'
+this no longer escapes to a subclass, which javac's -Xlint:all reported.
+
 Prerequisites: none; it applies to master.
 
 From #693's commits 1-4, 9, 11, 19, 41, 384, 386, 464 and 465 (their files outside lang/, except

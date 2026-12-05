@@ -56,6 +56,11 @@ shows need no other change. So are VarDisplay's isArray and size, now set on bot
 constructor, and Frame.VarInfo's m_resolver and m_nTargetId, which the constructor without a resolver
 now sets to their default value.
 
+javac's -Xlint:all warnings that a change removes without changing behavior are gone from this
+commit's files: Container's, ServiceContext's and ServiceShutdownTest's resources that only close
+are unnamed (try (var _ = ...)), and xRTMethod.MethodHandle, which nothing subclasses, is final,
+so its constructor's this no longer escapes to a subclass.
+
 Prerequisites: the commits before it, whose files it changes (EmbeddingSupport above all), and
 #812, on master, whose runtime files it changes too.
 
