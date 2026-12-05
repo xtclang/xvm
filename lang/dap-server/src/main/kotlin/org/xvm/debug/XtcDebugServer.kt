@@ -316,7 +316,7 @@ class XtcDebugServer(
         const val BUILD_FAILED = "Build failed; nothing was run."
 
         /**
-         * How long code typed in the console may run on the stopped fiber (decided 2026-10-23): longer than any
+         * How long code typed in the console may run on the stopped fiber: longer than any
          * expression needs, short enough that a loop does not leave the console waiting.
          */
         val CONSOLE_LIMIT = 2.seconds

@@ -166,11 +166,11 @@ class XtcParser
                     logger.error(
                         "loadXtcLanguage: failed to load Ecstasy tree-sitter grammar. " +
                             "The native library is not available. " +
-                            "Run './gradlew :lang:tree-sitter:ensureNativeLibraryUpToDate' to compile it.",
+                            "Rebuild the language server, whose jar packages it: './gradlew :lang:lsp-server:fatJar'.",
                     )
                     throw IllegalStateException(
-                        "Ecstasy tree-sitter grammar not available at $resourcePath. Build it with: " +
-                            "./gradlew :lang:tree-sitter:ensureNativeLibraryUpToDate",
+                        "Ecstasy tree-sitter grammar not available at $resourcePath. Rebuild the language " +
+                            "server, whose jar packages it: ./gradlew :lang:lsp-server:fatJar",
                         e,
                     )
                 }

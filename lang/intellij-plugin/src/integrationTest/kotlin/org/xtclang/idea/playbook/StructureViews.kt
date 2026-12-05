@@ -53,8 +53,8 @@ fun Driver.structure(
     if (!visible) invokeAction("ActivateStructureToolWindow", component = editor.component)
     // the window and its tree, looked for as the wait polls, not found with the driver's waitAndGetStructureTree: that
     //  gives the tree ten seconds to show and its first expansion five, without a retry, and X1's first expansion after
-    //  the server's start outlasted those five on a loaded machine (a TimeoutException in JTreeTextFixture.expandAll,
-    //  three times on 2026-11-26); waited for as the tour's waits do, which say so every minute and end once nothing that
+    //  the server's start outlasted those five on a loaded machine (a TimeoutException in JTreeTextFixture.expandAll);
+    //  waited for as the tour's waits do, which say so every minute and end once nothing that
     //  could make the Structure view show them is in progress
     var structure: JTreeUiComponent? = null
     var rows = emptyList<String>()

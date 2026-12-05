@@ -357,7 +357,7 @@ export function debugSessionCases(): void {
         // VS Code shows a stop once it has selected a frame of the stopped thread, after the [since] it had selected
         //  before, and the stack it asked for then is where the stop is. A step before that steps the thread it had
         //  selected, or the session's first, which the adapter refuses as not stopped, and the stack VS Code asks
-        //  for the stop before may come after the step's: both failed X306 on 2026-11-22
+        //  for the stop before may come after the step's: both failed X306
         const shown = (stop: DapMessage, since: number, depth: number, message: string) => eventually(
             async () => selected.slice(since).some(frame => frame.threadId === stop.body?.threadId) ? debug.stackAfter(stop) : [],
             frames => frames.length >= depth, message);

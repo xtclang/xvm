@@ -1195,7 +1195,7 @@ class TreeSitterAdapter : AbstractAdapter() {
     /**
      * Scope-aware same-file rename. Resolves the declaration the cursor's identifier refers to,
      * then renames only the occurrences that resolve to that same declaration -- so renaming a
-     * local variable no longer sweeps up every same-named variable and property in the file
+     * local variable leaves the file's other variables and properties of that name alone
      * (issue #459). Falls back to whole-file text matching only when the name cannot be resolved to
      * any in-scope declaration (e.g. an unresolved member access). A compiler adapter would rename
      * across the workspace and update import paths.

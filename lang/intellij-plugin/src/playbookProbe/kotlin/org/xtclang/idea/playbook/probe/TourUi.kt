@@ -475,7 +475,7 @@ object TourUi {
                 )
             // the file's own analysis, not the daemon's: with a debug session paused, the Debug window's expression field
             // restarts the daemon every 300 ms, which then never stands idle; and only while the daemon runs or has a
-            // pass to run: in run 16, Player.x stood unfinished for an hour with no pass running or pending
+            // pass to run: in one run, Player.x stood unfinished for an hour with no pass running or pending
             val daemon = DaemonCodeAnalyzer.getInstance(project) as DaemonCodeAnalyzerImpl
             IdeWork(
                 live,
@@ -2395,7 +2395,7 @@ object TourUi {
             is JTextComponent -> anyEdt { owner.text = text }
 
             is EditorComponentImpl -> {
-                // with its popup not open, tour run 12813917966189450822's Go to symbol check set the text of the
+                // with its popup not open, one tour run's Go to symbol check set the text of the
                 //  editor that had the focus, CardCollection.x's, to the name it searched for
                 check(owner.editor.editorKind != EditorKind.MAIN_EDITOR) {
                     "The focused editor is ${owner.editor.virtualFile?.name}'s, not a text field"

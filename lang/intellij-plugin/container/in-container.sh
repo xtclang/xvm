@@ -32,8 +32,8 @@ cd /work/xvm
 # the VS Code builds which the VS Code extension's tests download, kept in a volume between runs
 export XTC_VSCODE_TEST_CACHE=/gradle/vscode-test
 
-# a slot's Gradle volume would keep the caches and wrapper of every Gradle version a run ever used: 20 GB of one that
-# no checkout used any more filled the Podman machine's disk on 2026-11-26; keep only the checkout's wrapper version's
+# a slot's Gradle volume would keep the caches and wrapper of every Gradle version a run ever used, enough to fill the
+# Podman machine's disk with versions that no checkout uses any more; keep only the checkout's wrapper version's
 wrapper_version="$(sed -n 's/^distributionUrl=.*gradle-\([0-9][0-9.]*\)-\(bin\|all\)\.zip$/\1/p' gradle/wrapper/gradle-wrapper.properties)"
 if [ -n "$wrapper_version" ]; then
     for stale in /gradle/caches/[0-9]*.[0-9]* /gradle/wrapper/dists/gradle-[0-9]*; do

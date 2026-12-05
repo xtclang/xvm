@@ -106,7 +106,7 @@ class XdkCodeActionPatternTest {
             val full = counted { adapter.getCodeActionsAsync(uri, caret(lines, "GameConstants", 4), emptyList(), intentions) }
             println("module compiles: the intention list before Optimize Imports $first, after it $full")
             // the edited revision's compile, PlayerTest alone, on which no module depends, as it starts from the compile of
-            // the revision before, then the proof that each of the five imports is used, PlayerTest alone again: tour run 7
+            // the revision before, then the proof that each of the five imports is used, PlayerTest alone again: a tour run
             // waited 13.9 s on the EDT for 43, every proof and the revision's compile compiling 7 or 8 modules
             assertThat(full).isEqualTo(1 + IMPORTS)
         }
@@ -135,7 +135,7 @@ class XdkCodeActionPatternTest {
             println("unused import: intention list $listed, quick fixes $fixes")
             assertThat(listed.first).contains("Remove unused import 'Deck'")
             // PlayerTest for the revision, as it starts from the revision before, then for the cleanup's proofs: the
-            // removal of each of its seven imports, and Organize imports; tour run 8b, with no compile to start from,
+            // removal of each of its seven imports, and Organize imports; a tour run, with no compile to start from,
             // took 16 and 4,989 ms, and IntelliJ's Alt+Enter waited for it
             assertThat(listed.second).isEqualTo(1 + 7 + 1)
             // the removal is no quick fix, so LSP4IJ's request for the diagnostic under the caret never has it
@@ -158,7 +158,7 @@ class XdkCodeActionPatternTest {
             // Hand is in cardGame, on which every module depends, but the edit is in a body, after every declaration but
             // the private heading: the revision's compile and the removal's proof each compile cardGame alone, which
             // keeps its API but where heading is, which no module that compiled can name, and keep the compiles of the
-            // rest; tour run 8b's compiled every module for each, 16 in 4,481 ms
+            // rest; that tour run compiled every module for each, 16 in 4,481 ms
             assertThat(listed.second).isEqualTo(1 + 1)
             assertThat(fixes).isEqualTo(emptyList<String>() to 0)
         }
@@ -206,7 +206,7 @@ class XdkCodeActionPatternTest {
         return titles to compiles.get() - start
     }
 
-    /** PlayerTest.x of [root] after Optimize Imports, as tour run 7 left it, analyzed as its didChange has it. */
+    /** PlayerTest.x of [root] after Optimize Imports, as a tour run left it, analyzed as its didChange has it. */
     private fun organized(
         adapter: XdkAdapter,
         root: File,

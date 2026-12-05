@@ -1783,7 +1783,7 @@ class CompilerPlaybook(
         // as the workspace scenarios already did, before opening this case's caller.
         // Earlier cases' fixtures left open, broken as many are, keep the server busy: LSP4IJ
         // pulls the diagnostics of every open file, and with 25 of them open it pulled 19 times
-        // as often and a code action took up to 9.7 s (2026-11-27). Closing them keeps this
+        // as often and a code action took up to 9.7 s. Closing them keeps this
         // case's answers quick.
         closeAllEditors()
         // Match VS Code's per-case discovery workspace so unrelated teaching fixtures cannot

@@ -1102,7 +1102,7 @@ internal fun within(
             return false
         }
         // something in progress that does not move all through the idle window, the same text and no new trace event of
-        //  the steps' work, as run 16's "analyzing Player.x" with no pass running stood for its hour: a hang, too; but
+        //  the steps' work, as one run's "analyzing Player.x" with no pass running stood for its hour: a hang, too; but
         //  not while the IDE runs a task, process or debug session of its own, which moves where the wait cannot always
         //  see it, as a Gradle build that prints nothing while its daemon starts or a task compiles
         val now = "${activity.text}; ${Quiescence.progress()}"
@@ -1333,7 +1333,7 @@ internal fun TourProbe.intentions(
             moveCaret(-1)
             within(timeout) { analyzed(path) && "code actions" !in activity() }
         }
-        // Alt+Enter in the focused editor, as a user presses it there: run 16 searched for the list three times and
+        // Alt+Enter in the focused editor, as a user presses it there: one run searched for the list three times and
         //  showed it none of them, with the tour's unrecorded input, which gives the editor no focus of its own
         focusedEditor()
         action("ShowIntentionActions")

@@ -304,7 +304,7 @@ public final class SessionDebugger implements Debugger {
     public static final String TO_STRING = "toString()";
 
     /**
-     * How long the code that computes a lazy variable's value may run (decided 2026-10-23).
+     * How long the code that computes a lazy variable's value may run.
      */
     public static final Duration ON_DEMAND = Duration.ofSeconds(1);
 

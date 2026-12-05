@@ -206,10 +206,9 @@ class TypeInfoDiagnosticsTest {
     /**
      * A warning raised while a TypeInfo is assembled reaches the caller.
      *
-     * This one is worth its own test because master loses it. Compiling this source there reports
-     * nothing at all - the compiler parks the file on a silence for the duration of a compilation,
-     * and the warning goes into it - so the annotation is silently ignored and the author is never
-     * told. See the appendix of docs/errs.md.
+     * This one is worth its own test because a compile could lose it: with the file parked on a
+     * silence for the duration of the compilation, the warning would go into it, and the annotation
+     * would be ignored without a word to its author.
      */
     @Test
     fun `a duplicated property annotation is reported, which master swallows`() {

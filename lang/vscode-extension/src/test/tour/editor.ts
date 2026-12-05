@@ -71,8 +71,8 @@ export async function open(file: string, text?: string, delta = 0, occurrence = 
             return (tab instanceof vscode.TabInputText && path.basename(tab.uri.fsPath) === name) || await ui.activeTab() === name;
         };
         await ui.quickOpen(name);
-        // again until it takes, as a user would open it again: a Quick Open that opened nothing, as one did in the
-        // recording of 2026-11-26 (run-RAgfZn), leaves no tab of the file once its box has closed, at two looks in a row
+        // again until it takes, as a user would open it again: a Quick Open that opened nothing, as one did in a
+        // recording, leaves no tab of the file once its box has closed, at two looks in a row
         let unopened = 0;
         await ui.waiter(`Quick Open opens ${name}`, async () => {
             if (opened()) return true;

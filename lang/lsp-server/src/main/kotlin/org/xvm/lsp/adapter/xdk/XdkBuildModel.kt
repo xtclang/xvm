@@ -72,7 +72,7 @@ internal class XdkBuildModel private constructor(
         /**
          * This XDK against the bundled one, of [bundledVersion] and [bundledBuild], as a module builds with it, each with
          * what is known of where it was built ([Build.noted]), as in
-         * `XDK 0.5.0 (abc1234567, master), not the bundled XDK 0.4.4 (9ef548a066, lagergren/errs)` or
+         * `XDK 0.5.0 (abc1234567, master), not the bundled XDK 0.4.4 (9ef548a066, my-branch)` or
          * `another build of XDK 0.4.4-SNAPSHOT (abc1234567) than the bundled one`.
          */
         internal fun described(
@@ -105,7 +105,7 @@ internal class XdkBuildModel private constructor(
         val branch: String? = null,
     ) {
         /**
-         * What is known of it, as a message names an XDK with it: ` (9ef548a066, lagergren/errs)`, with the first ten
+         * What is known of it, as a message names an XDK with it: ` (9ef548a066, my-branch)`, with the first ten
          * digits of the commit; ` (9ef548a066)` with a commit alone; nothing where nothing is known. A commit that is not
          * a hash, as the `unknown` of a build outside git, is not known.
          */

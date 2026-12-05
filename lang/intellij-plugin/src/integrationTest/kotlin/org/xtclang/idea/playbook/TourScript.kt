@@ -237,8 +237,8 @@
  *   a refused rename's message                      step A rename it refuses: the plugin's hint, as the server answers no edit
  *   a line breakpoint as lines are typed above it   step Breakpoints while you edit, the program stopping on the line it moved to
  *
- * Parity with the VS Code tour, by the coverage table of its script (lang/vscode-extension/src/test/tour/script.ts on
- * lagergren/vscode-tour, b6025441ec): the shared servers' features that one tour checks and the other does not.
+ * Parity with the VS Code tour, by the coverage table of its script (lang/vscode-extension/src/test/tour/script.ts):
+ * the shared servers' features that one tour checks and the other does not.
  *   VS Code's only: the debug adapter's hit counts and logpoints, function and data breakpoints, exception filter
  *     conditions, pause, restartFrame, modules and loadedSources, hexadecimal values, lazy variables and pages,
  *     invalidated, the console's completions, inlineValue and linkedEditingRange, which LSP4IJ 0.30.1 brings and
@@ -354,7 +354,7 @@ private fun Tour.start() {
         check = { expect("cardGame" in toolWindowText("Project")) { "The Project window: ${toolWindowText("Project").take(300)}" } },
     )
     verify("a probe's call that a modal dialog holds fails at once, with the dialog's title, and the dialog closes") {
-        // the harness checks itself: run 12 hung for 25 minutes behind a dialog that a non-modal call waited on
+        // the harness checks itself: one run hung for 25 minutes behind a dialog that a non-modal call waited on
         showModalMessage("Harness Check", "A dialog that waits for an answer")
         expect(within(HANG) { dialogShowing() }) { "The dialog did not show" }
         // the driver wraps the probe's failure, so its message is in a cause, not in the failure the tour gets
@@ -689,7 +689,7 @@ private fun Tour.navigation() {
         until = { "reshuffle" in popupText() },
         check = { popupText().let { expect("reshuffle" in it) { "The symbols: ${it.take(300)}" } } },
         settle = 3.seconds,
-        // the key reaches the popup through the window system, later: in tour run 12813917966189450822 the check's Go
+        // the key reaches the popup through the window system, later: in one tour run the check's Go
         //  to symbol came first, while this popup still showed, and opened none
         after = {
             key("ESCAPE")
@@ -781,7 +781,7 @@ private fun Tour.writing() {
         expect(within(HANG) { "popCard" in lookupItems().lines() }) { "The items: ${lookupItems()}" }
         expect(selectLookup("popCard")) { "No popCard among ${lookupItems()}" }
         action("QuickJavaDoc")
-        // how the list stands as Ctrl+Q has gone, for a failure's message: run 16's had closed an idle window later
+        // how the list stands as Ctrl+Q has gone, for a failure's message: one run's had closed an idle window later
         val pressed = lookupState()
         expect(within(HANG) { "Take the top card off the pile" in popupText() }) {
             "The documentation: ${popupText().take(300)}; as Ctrl+Q went, $pressed; now ${lookupState()}; the daemon for " +
@@ -1092,11 +1092,10 @@ private fun Tour.diagnostics() {
         within(HANG) { "always matches" in diagnostics(source("Player.x")) }
         at("card.is(Card)", delta = 7)
         // Ctrl+F1 shows the highlight that holds the caret, once the editor's analysis of this text has ended, in the
-        //  focused editor: run 16 pressed it with the warning in the file's highlights, and its popup never showed
+        //  focused editor: one run pressed it with the warning in the file's highlights, and its popup never showed
         within(HANG) { analyzed(source("Player.x")) && "always matches" in highlightsAtCaret() }
         // and once the edit's code lenses are in place: they come with a compile of the whole project; in each run whose
         //  popup never showed they came 1.6 to 3.4 s after the press, in most others 0.4 to 0.6 s
-        //  (the tour's runs of 2026-11-25)
         lensesInPlace(source("Player.x"), before = lenses)
         focusedEditor()
         action("ShowErrorDescription")
@@ -1784,7 +1783,7 @@ private fun Tour.building() {
         "The Run icon in the gutter of a module with a run() method runs it; it makes the module's run configuration.",
         feature = "xtc/runLenses",
         focus = "gutter",
-        // the Run lens above the module's line too, which moves the line down as it comes: run 20's click on the icon,
+        // the Run lens above the module's line too, which moves the line down as it comes: one run's click on the icon,
         //  aimed before the lens came, hit the lens's row instead
         until = { "Run cardGame@$run" in gutterIcons() && lenses().lines().any { "Run cardGame" in it } },
         check = { expect("Run cardGame@$run" in gutterIcons()) { "The gutter's icons: ${gutterIcons()}" } },
@@ -2641,13 +2640,13 @@ private fun Tour.testing() {
         expand("Gradle", "Tasks")
         expand("Gradle", "verification")
         expect(within(HANG) { selectRow("Gradle", "testXtc") }) { "No testXtc in ${toolWindowText("Gradle").take(400)}" }
-        // the earlier runs go first, so that only this run's own end can satisfy the wait: run 14 read the console a
+        // the earlier runs go first, so that only this run's own end can satisfy the wait: one run read the console a
         //  second into the run, as the earlier Gradle run's content had ended and settled
         clearToolWindow("Run")
         windowAction("Gradle", "ExternalSystem.RunTask")
         val modules = TEST_MODULES
         // IntelliJ ends a Gradle run's console, whether its build succeeds or fails: a build's with "Execution finished",
-        //  and a test run's, as run 14b's was, with "Process finished with exit code"
+        //  and a test run's, as one run's was, with "Process finished with exit code"
         expect(
             within(HANG) { toolWindowText("Run").let { "Execution finished 'testXtc'" in it || "Process finished with exit code" in it } },
         ) {
@@ -2685,18 +2684,18 @@ private fun Tour.testing() {
     verify("Run 'All Ecstasy Tests' on the test sources runs every test module's tests, embedded, into one run") {
         watchTests()
         started = runId()
-        // the run configurations before the context's, for a failure's message: run 14b's context made "All Ecstasy
+        // the run configurations before the context's, for a failure's message: one run's context made "All Ecstasy
         //  Tests (1)" beside an "All Ecstasy Tests" that the tour makes nowhere
         val earlier = runConfigurations()
         val offered = runFromFolder(test("DeckTest.x").substringBeforeLast('/'), "All Ecstasy Tests")
         expect(offered.lines().any { it.startsWith("All Ecstasy Tests") }) { "The test sources' context offers: $offered" }
-        // the run manager makes a new configuration's name unique, as run 14b's "All Ecstasy Tests (1)" was, when one
+        // the run manager makes a new configuration's name unique, as one run's "All Ecstasy Tests (1)" was, when one
         //  of the name is there and the producer does not take it as this context's
         expect("All Ecstasy Tests" in offered.lines()) {
             "Run All is offered as $offered; the run configurations before: $earlier; after: ${runConfigurations()}"
         }
         expect(within(HANG) { runId() != started && runEnded() }) { "Run All did not end: ${toolWindowText("Run").takeLast(400)}" }
-        // the run's tree shows its modules once it has their nodes: run 14b read only "Test Results, 64 tests passed"
+        // the run's tree shows its modules once it has their nodes: one run read only "Test Results, 64 tests passed"
         //  as the run ended
         expect(
             within(HANG) { toolWindowText("Run").let { tree -> TEST_MODULES.all { it in tree } } } &&
@@ -2950,7 +2949,7 @@ private fun Tour.settings() {
     verify("Tools | Toggle Ecstasy Language Server Log, clicked, shows the server's log") {
         open(source("Eights.x"), 0)
         // a click on Tools in the menu bar, which the tour's IDE shows as a bar of its own; the menus it leaves open
-        //  close as it ends, which failed the Settings checks after it in run 16
+        //  close as it ends, which once failed the Settings checks after it
         try {
             openMenu("Tools")
             // what shows once Tools is clicked, for a failure's message

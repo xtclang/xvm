@@ -241,7 +241,7 @@ class XdkStdioTest {
                     ),
                     // TODO LSP4IJ: UP15 — underlying LSP4J 1.0.0 labels valid JSON with bad parameter
                     // types ParseError. Switch to InvalidParams after its decoder is repaired;
-                    // retain reader-recovery checks. See docs/errs-upstream-issues.md (UP15).
+                    // retain reader-recovery checks.
                     ResponseErrorCode.ParseError,
                 ),
             ).forEach { (method, params, code) ->
