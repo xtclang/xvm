@@ -5,7 +5,7 @@ It provides diagnostics, semantic highlighting, navigation, completion and compi
 refactorings, including analysis of incomplete source. Both editors can also build, run, debug and
 test modules with that compiler (embedded mode), beside Gradle and, in IntelliJ, `xtc` itself, and
 debug a program run outside the editor; see
-[embedded build and run](lsp-server/README.md#embedded-build-and-run). Tree-sitter remains a
+[embedded build and run](lsp-server/README.md#embedded-build-and-run). Tree-sitter is a
 selectable syntax-only adapter. See the [manual playbook](doc/manual-test-plan.md) for feature
 boundaries, test fixtures, native harness commands and client compatibility limits.
 
@@ -24,12 +24,12 @@ and editor support.
 >
 > We are actively working to improve stability and move toward a supported beta release.
 
-> **Note:** The root `gradle.properties` turns on both lang build flags, so `./gradlew :lang:*` commands work from the project root as they are. Where the flags are off, as in CI's push and pull request builds, pass `-PincludeBuildLang=true -PincludeBuildAttachLang=true`. See [Composite build semantics](../AGENTS.md#composite-build-semantics) in the project AGENTS.md for details.
+> **Note:** The root `gradle.properties` leaves both lang build flags off, so `./gradlew :lang:*` commands from the project root need `-PincludeBuildLang=true -PincludeBuildAttachLang=true`. See [Composite build semantics](../AGENTS.md#composite-build-semantics) in the project AGENTS.md for details.
 
 ## Enabling the Lang Build
 
-The root `gradle.properties` turns the lang build on, since the language server compiles through javatools and a
-compiler change can break it. CI's push and pull request builds turn `includeBuildLang` off. Two properties control it:
+The root `gradle.properties` leaves the lang build out, since lang resolves the IntelliJ Platform, the VS Code
+tooling and their dependencies, which an ordinary XDK build shouldn't pay for. Two properties control it:
 
 | Property | Purpose |
 |----------|---------|
@@ -107,7 +107,7 @@ The test outputs parse timing sorted by slowest files, helping identify grammar 
 ## Kotlin Formatting
 
 Spotless runs ktlint over Kotlin sources, tests, IntelliJ integration tests
-and the `lang` Gradle scripts, using the same formatter versions as master. Versions are pinned in
+and the `lang` Gradle scripts. Versions are pinned in
 the shared version catalog. The local `.editorconfig` permits concise single-expression `when`
 entries alongside entries that need blocks. Generated build outputs are excluded. From the repository root:
 
@@ -205,7 +205,7 @@ This launches a separate IntelliJ IDEA with:
 - A fresh sandbox environment (settings, caches, etc.)
 - Isolated from your main IDE installation
 
-The sandbox IDE data is stored in `lang/intellij-plugin/build/idea-sandbox/`.
+The sandbox IDE data is stored in `lang/.intellijPlatform/sandbox/intellij-plugin/`.
 
 ### Building a Distributable Plugin ZIP
 
@@ -295,8 +295,8 @@ Generated files:
 ./gradlew :lang:lsp-server:fatJar -Plsp.adapter=compiler
 ```
 
-Compiler mode is the default. Its bounded semantic features and dependency host API are described in the
-[LSP server README](./lsp-server/README.md), including supported requests and remaining
+Compiler mode is the default. Its semantic features and dependency host API are described in the
+[LSP server README](./lsp-server/README.md), including supported requests and
 project/workspace limits. No external XDK installation is required.
 
 ## Feature and Architecture Guides
@@ -320,7 +320,7 @@ The lang tooling uses several interdependent libraries. This section documents v
 | Library | Version | Purpose | Notes |
 |---------|---------|---------|-------|
 | **lsp4j** | 1.0.0 | LSP and DAP protocol types & JSON-RPC | Eclipse's Java LSP implementation, with its debug modules |
-| **lsp4ij** | 0.21.0 | IntelliJ LSP and DAP client plugin | Red Hat's plugin, uses lsp4j internally |
+| **lsp4ij** | 0.30.2 | IntelliJ LSP and DAP client plugin | Red Hat's plugin, uses lsp4j internally |
 
 **How they work together:**
 - **lsp4j** provides the LSP protocol implementation (types, JSON-RPC, message handling)
@@ -332,14 +332,14 @@ The lang tooling uses several interdependent libraries. This section documents v
 
 | Library | Version | Purpose | Notes |
 |---------|---------|---------|-------|
-| **jtreesitter** | 0.26.1 | Java bindings for tree-sitter | JVM FFI to native tree-sitter |
-| **tree-sitter-cli** | 0.26.13 | Parser generator CLI | Must match jtreesitter major.minor |
+| **jtreesitter** | 0.27.0 | Java bindings for tree-sitter | JVM FFI to native tree-sitter |
+| **tree-sitter-cli** | 0.26.13 | Parser generator CLI | Also the version of the runtime library (`libtree-sitter`) that the build compiles and jtreesitter loads |
 
 **Version Constraint (Java 25):**
 ```
-⚠️  jtreesitter 0.26.x requires Java 23+ (FFM API)
-✅  IntelliJ 2026.2 ships with JBR 25, which supports FFM natively
-✅  The LSP server runs OUT-OF-PROCESS using IntelliJ's JBR for classloader isolation
+jtreesitter 0.27 requires Java 23+ (FFM API)
+IntelliJ 2026.2 ships with JBR 25, which supports FFM natively
+The LSP server runs OUT-OF-PROCESS using IntelliJ's JBR for classloader isolation
 ```
 
 The LSP server runs as a separate out-of-process Java 25 process using IntelliJ's own
@@ -353,26 +353,21 @@ crash/memory isolation.
 |---------|---------|---------|
 | **intellij-ide** | 2026.2.3 | Target IDE version; the plugin's since-build is 262 |
 | **intellij-jdk** | 25 | Plugin JDK requirement |
-| **intellij-platform-gradle-plugin** | 2.19.0 | Build plugin for IntelliJ plugins |
+| **intellij-platform-gradle-plugin** | 2.20.1 | Build plugin for IntelliJ plugins |
 
 ### Compatibility Matrix
 
 | Component | Requires | Provides |
 |-----------|----------|----------|
 | IntelliJ 2026.2 | JBR 25 | Plugin runtime |
-| lsp4ij 0.21.0 | IntelliJ 2024.2+ | LSP and DAP client |
+| lsp4ij 0.30.2 | IntelliJ 2024.2+ | LSP and DAP client |
 | lsp4j 1.0.0 | Java 11+ | LSP and DAP protocol |
-| jtreesitter 0.26.1 | Java 23+ | Native parsing (runs in out-of-process LSP server) |
-| tree-sitter-cli 0.26.13 | - | Parser generation |
+| jtreesitter 0.27.0 | Java 23+ | Native parsing (runs in out-of-process LSP server) |
+| tree-sitter-cli 0.26.13 | - | Parser generation, and the runtime library's version |
 
 All versions are defined in `/gradle/libs.versions.toml`.
 
-## Documentation
-
-- [Historical design notes](./doc/plans/README.md) - Background proposals; use the feature guides above for current behavior
-- [LSP Implementation Survey](./doc/lsp-implementations-survey.md) - Survey of how other languages implement language server support
-
 ## TODOs
 
-- [x] **Language naming consistency**: The formal language name is "Ecstasy", but the codebase currently uses "xtc" for technical identifiers (scope names, language IDs, file names). A future PR should audit and unify the naming to use "Ecstasy" where appropriate for user-facing elements while keeping "xtc" for technical identifiers where consistency is important (e.g., `source.xtc` scope name, `xtc.tmLanguage.json` file names).
-  Done (2026-10-16): VS Code's display name, command titles/categories, settings groups and debugger label say Ecstasy, as do IntelliJ's language, wizard and run-configuration names; `xtc` remains in identifiers.
+- [x] **Language naming consistency**: The formal language name is "Ecstasy"; user-facing elements use it, while technical identifiers keep "xtc" where consistency is important (e.g., `source.xtc` scope name, `xtc.tmLanguage.json` file names).
+  VS Code's display name, command titles/categories, settings groups and debugger label say Ecstasy, as do IntelliJ's language, wizard and run-configuration names.

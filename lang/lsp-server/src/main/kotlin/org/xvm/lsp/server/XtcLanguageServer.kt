@@ -991,8 +991,7 @@ class XtcLanguageServer internal constructor(
 
     /**
      * Log client feature declarations, independently of the selected adapter. Provider availability
-     * is defined by [AdapterCapability] and [buildServerCapabilities]; detailed implementation
-     * limits live in lang/doc/plans/plan-ide-integration.md.
+     * is defined by [AdapterCapability] and [buildServerCapabilities].
      */
     private fun logClientCapabilities(params: InitializeParams) {
         val td = params.capabilities?.textDocument

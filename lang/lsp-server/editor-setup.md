@@ -32,7 +32,7 @@ For example: `lang/lsp-server/build/libs/lsp-server-0.4.4-SNAPSHOT-all.jar`
 
 ### Using the mock adapter
 
-To build with the mock adapter, which needs no native library:
+To build with the mock adapter instead of the default compiler adapter:
 
 ```bash
 ./gradlew :lang:lsp-server:fatJar -Plsp.adapter=mock
@@ -455,9 +455,8 @@ You should see entries like:
 
 ```
 XtcLanguageServerLauncherKt - Ecstasy Language Server v0.4.4-SNAPSHOT
-XtcLanguageServerLauncherKt - backend: Tree-sitter
-XtcLanguageServer - textDocument/didOpen: .../Boolean.x (2050 bytes)
-TreeSitterAdapter - parsed in 2.3ms, 0 errors, 31 symbols (query: 1.2ms)
+XtcLanguageServerLauncherKt - backend: Ecstasy Compiler
+XtcTextDocumentService - textDocument/didOpen: file:///.../Boolean.x version=0
 ```
 
 ---
@@ -480,10 +479,13 @@ tail -f ~/.xtc/logs/lsp/server-*/server.log
 
 ### "UnsatisfiedLinkError" or tree-sitter failures
 
-This means the tree-sitter native library could not be loaded. Either:
+This means the tree-sitter native library could not be loaded, for a server that uses the
+Tree-sitter adapter (`-Plsp.adapter=treesitter` or `-Dxtc.lsp.adapter=treesitter`). The server then
+falls back to the mock adapter and logs why. Either:
 
 - Make sure you're running Java 25+ (`java -version`)
-- Or rebuild with the mock adapter: `./gradlew :lang:lsp-server:fatJar -Plsp.adapter=mock`
+- Or build the native library: `./gradlew :lang:tree-sitter:buildAllNativeLibrariesOnDemand`
+- Or use the default compiler adapter, which needs no native library
 
 ### Server starts but editor shows no features
 

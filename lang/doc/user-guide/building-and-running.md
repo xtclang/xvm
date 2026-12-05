@@ -41,20 +41,15 @@ Mode**, and in VS Code's picker and the tooltip of its status bar item. That is 
 
 - **The project builds with another XDK.** Its Gradle build compiles and runs it with another XDK
   than the bundled one, as its `xdkDistribution` or `xdk` dependency selects it: another version, or
-  another build of the same snapshot version. When the Gradle model is imported, the XTC plugin
-  reads the XDK's distribution, from a repository or a file dependency, and records the SHA-256 of
-  each of its module files and a revision of its `javatools.jar`, which leaves out the commit and
-  branch it was built at. The language server compares those with what it bundles, since every
-  build of a snapshot has the same version, while two builds of the same sources at other commits
-  hold the same modules and compiler. An XDK that a project of the build tree makes, as a composite
-  build's included XDK, which the import does not build, counts as another XDK, as does one that the
-  import could not resolve or download; the next import tries again, also with Gradle's
-  configuration cache on. The reason names both XDKs, each with the first ten digits of the commit
-  and the branch it was built at, where its build says them, as in *builds with XDK 0.5.0
-  (9ef548a066, master), not the bundled XDK 0.4.4 (c459577e98, master)*, or, for another build of
-  the same snapshot, *another build of XDK 0.4.4-SNAPSHOT (9ef548a066, lagergren/errs) than the
-  bundled one (c459577e98, master)*: the commit says which build it is, and the branch where to
-  find that commit. Neither decides whether it is another XDK, which only the files do. A folder
+  another build of the same snapshot version. The language server tells XDKs apart by their module
+  files and compiler, which the XTC plugin reads from the XDK's distribution when the Gradle model
+  is imported, not by their version or commit. An XDK that a project of the build tree makes, as a
+  composite build's included XDK, which the import does not build, counts as another XDK, as does
+  one that the import could not resolve or download; the next import tries again. The reason names
+  both XDKs, each with the first ten digits of the commit and the branch it was built at, where its
+  build says them, as in *builds with XDK 0.5.0 (9ef548a066, master), not the bundled XDK 0.4.4
+  (c459577e98, master)*, or, for another build of the same snapshot, *another build of XDK
+  0.4.4-SNAPSHOT (9ef548a066, my-feature) than the bundled one (c459577e98, master)*. A folder
   whose modules only depend on such a module says that it depends on it. Refresh the model after
   the build changes its XDK. Without an imported model, or with one from an older XTC plugin, the
   server does not know the build's XDK, and embedded builds and runs use the bundled one.

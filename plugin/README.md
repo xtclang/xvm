@@ -1,6 +1,6 @@
 # Ecstasy Gradle Plugin
 
-A comprehensive Gradle plugin that teaches Gradle the Ecstasy programming language, enabling seamless compilation, testing, and execution of XTC projects.
+A Gradle plugin that teaches Gradle the Ecstasy programming language: it compiles, tests, and runs XTC projects.
 This documents describes how it works, and goes into some technical detail, but also serves as a usage guide. There are several XTC project examples
 on GitHub that will show you the basics of setting up and XTC build and execution environment with the build DSL. If you are just looking for the
 simplest possible XTC "HelloWorld" setup, take a look at the examples repository.
@@ -779,7 +779,7 @@ The report includes:
 
 #### 3. Java Flight Recorder (JFR) - Production-Grade Profiling
 
-JFR is built into the JVM and provides low-overhead (typically <1%) method-level profiling with rich data about:
+JFR is built into the JVM and provides low-overhead (typically <1%) method-level profiling with data about:
 - CPU usage by method
 - Memory allocations
 - Thread activity
@@ -905,7 +905,7 @@ grep "Pause" gc.log | awk '{sum+=$NF; count++} END {print "Average GC pause:", s
 |------|--------------|--------------|---------------|
 | Build Scan | None | Task-level | Quick overview, team sharing |
 | `--profile` | None | Task-level | Local analysis, CI reports |
-| JFR | Minimal | Method-level | Production profiling, comprehensive analysis |
+| JFR | Minimal | Method-level | Production profiling, detailed analysis |
 | Async-profiler | Download | Method-level | Performance optimization, flame graphs |
 | GC Logging | Minimal | GC events | Memory/GC tuning |
 

@@ -16,13 +16,12 @@ playbook, tour and container property and environment variable, with the code th
 - [4. Can runIde Run Headlessly?](#4-can-runide-run-headlessly)
 - [5. Log Harvesting](#5-log-harvesting)
 - [6. What to Test in the Ecstasy Plugin](#6-what-to-test-in-the-ecstasy-plugin)
-- [7. Build Configuration Changes Required](#7-build-configuration-changes-required)
-- [8. CI Pipeline Considerations](#8-ci-pipeline-considerations)
-- [9. Development Run Configurations](#9-development-run-configurations)
-- [10. Debugging](#10-debugging)
-- [11. Plugin Verifier](#11-plugin-verifier)
-- [12. Testing with Third-Party Plugin Dependencies](#12-testing-with-third-party-plugin-dependencies)
-- [13. Gradle Task Reference](#13-gradle-task-reference)
+- [7. CI Pipeline Considerations](#7-ci-pipeline-considerations)
+- [8. Development Run Configurations](#8-development-run-configurations)
+- [9. Debugging](#9-debugging)
+- [10. Plugin Verifier](#10-plugin-verifier)
+- [11. Testing with Third-Party Plugin Dependencies](#11-testing-with-third-party-plugin-dependencies)
+- [12. Gradle Task Reference](#12-gradle-task-reference)
 
 ---
 
@@ -32,7 +31,7 @@ Headless unit and manifest tests live under `src/test/kotlin`; the native Starte
 lives under `src/integrationTest/kotlin`. They cover project configuration/import ownership,
 watchers, source graphs, lifecycle, edit guards, startup, diagnostics and packaged resources.
 
-The native suite uses the shared **342-scenario catalog**. It launches a disposable IntelliJ
+The native suite uses the shared **366-scenario catalog**. It launches a disposable IntelliJ
 profile with Ultimate disabled and released LSP4IJ. Startup editing, focus recovery, settings
 persistence and project lifecycle are separate tests in the same task. The large-file diagnostic
 is opt-in. See the [manual playbook](../doc/manual-test-plan.md) for fixtures and
@@ -46,14 +45,14 @@ is opt-in. See the [manual playbook](../doc/manual-test-plan.md) for fixtures an
 ```
 
 Use `--tests '*CompilerPlaybookTest.compilerPlaybook'` to select only feature tests, and
-`-PintellijPlaybookCases=X145,X146,X147,X259` for a bounded selection. Omit the case property for
+`-PintellijPlaybookCases=X145,X146,X147,X259` to select cases. Omit the case property for
 the full implemented catalog. Run native editors sequentially: the driver can restore desktop
 focus, and fixture modifications during a test fail explicitly. Completed mutations are not replayed.
 
 JUnit XML is under `build/test-results/`; per-case results, IDE errors, traces and screenshots are
-under `build/reports/compiler-playbook/run-*`. Read the actual case statuses and `ideFailures`;
-a green task summary is insufficient. Partial and unselected cases do not count as full native
-acceptance. Test history from older builds does not substitute for running the current artifact.
+under `build/reports/compiler-playbook/run-*`. Each case's status and the IDE errors
+(`ideFailures`) are in `results.json`, not in the task's summary. Partial and unselected cases do
+not count as full native acceptance.
 
 The compiler is the default adapter. Native tests reuse the cached signed IntelliJ distribution
 and JBR, with isolated configuration, plugins and indices. Report cleanup retains the payloads of
@@ -177,7 +176,7 @@ class XtcPluginRegistrationTest : BasePlatformTestCase() {
 - No display required — fully headless
 - Real IntelliJ internals, not mocks
 - First test in a class pays ~2–5s for application bootstrap, subsequent tests are fast
-- Requires `testFramework(TestFrameworkType.Platform)` dependency (see section 7)
+- Requires the `testFramework(TestFrameworkType.Platform)` dependency, which `build.gradle.kts` declares
 
 ---
 
@@ -303,9 +302,8 @@ directories to `build/reports/compiler-playbook`, as a native run does, where th
 prunes them. A run that tests first does what `containerPlaybookBuild` does when the XDK in its
 slot's volumes was built from other sources than the checkout's, and says so in its log
 (`xdk: rebuilding, as ...`, or `xdk: not rebuilt, ...`). The container is
-aarch64 Linux on an Apple machine, with its own fonts and timing; every case IntelliJ implements
-has passed there (2026-10-29). Pin an LSP4IJ nightly's version: the latest may not compile against
-the plugin.
+aarch64 Linux on an Apple machine, with its own fonts and timing. Pin an LSP4IJ nightly's version:
+the latest may not compile against the plugin.
 
 ### When to Use
 
@@ -331,8 +329,8 @@ a display. You could pass `-Djava.awt.headless=true` via JVM args, but most IDE
 subsystems (editors, tool windows, dialogs) throw `HeadlessException` when they try
 to render.
 
-The one headless IDE task that already exists is `buildSearchableOptions` (line 398 of
-`build.gradle.kts`), which launches a constrained headless IDE to index settings pages.
+The one headless IDE task that already exists is `buildSearchableOptions` (enabled by
+`lsp.buildSearchableOptions` in `build.gradle.kts`), which launches a constrained headless IDE to index settings pages.
 This proves that *some* IDE functionality works headlessly, but it's limited to settings
 indexing. It's disabled by default (`-Plsp.buildSearchableOptions=true` to enable) because
 it adds ~30–60s to the build.
@@ -345,22 +343,22 @@ it adds ~30–60s to the build.
 
 ### IDE Sandbox Logs
 
-The IntelliJ sandbox persists on disk at:
+The IntelliJ sandbox of `runIde` persists on disk at:
 
 ```
-lang/intellij-plugin/build/idea-sandbox/
-├── config/           # IDE settings, disabled_plugins.txt, log-categories.xml
-├── plugins/          # Built plugin + dependencies
-├── system/           # IDE caches, indices
-└── log/
+lang/.intellijPlatform/sandbox/intellij-plugin/IU-<version>/
+├── config_runIde/    # IDE settings, disabled_plugins.txt, options/log-categories.xml
+├── plugins_runIde/   # Built plugin + dependencies
+├── system_runIde/    # IDE caches, indices
+└── log_runIde/
     └── idea.log      # Main IDE log file
 ```
 
-The `runIde` task logs the path at startup (line 611–613 of `build.gradle.kts`):
+The `runIde` task logs the path at startup (its `runIdeInfo` task):
 
 ```
-[runIde]   IDE log:   .../build/idea-sandbox/log/idea.log
-[runIde]              tail -f .../build/idea-sandbox/log/idea.log
+[runIde]   IDE log:   .../lang/.intellijPlatform/sandbox/intellij-plugin/IU-2026.2.3/log_runIde/idea.log
+[runIde]              tail -f .../lang/.intellijPlatform/sandbox/intellij-plugin/IU-2026.2.3/log_runIde/idea.log
 ```
 
 Logs **persist after the IDE exits** — you can always read them post-hoc.
@@ -377,11 +375,11 @@ This is independent of the IDE sandbox and persists across IDE sessions.
 
 ### Test Sandbox Logs
 
-When using the Platform Test Framework, tests get their own sandbox at:
+When using the Platform Test Framework, tests get their own sandbox directories, with a `-test` suffix:
 
 ```
-lang/intellij-plugin/build/idea-sandbox-test/
-└── log/
+lang/.intellijPlatform/sandbox/intellij-plugin/IU-<version>/
+└── log-test/
     └── idea.log      # Test harness log
 ```
 
@@ -391,11 +389,11 @@ After any Gradle test or IDE run, archive these paths as CI artifacts:
 
 | Artifact | Path | When |
 |---|---|---|
-| IDE log | `build/idea-sandbox/log/idea.log` | After `runIde` or `testIdeUi` |
+| IDE log | `lang/.intellijPlatform/sandbox/intellij-plugin/IU-<version>/log_runIde/idea.log` | After `runIde` |
 | LSP server log | `~/.xtc/logs/lsp/server-*/server.log` | After any LSP session |
 | Test results (XML) | `build/test-results/test/` | After `test` |
 | Test report (HTML) | `build/reports/tests/test/` | After `test` |
-| Test sandbox log | `build/idea-sandbox-test/log/idea.log` | After platform tests |
+| Test sandbox log | `lang/.intellijPlatform/sandbox/intellij-plugin/IU-<version>/log-test/idea.log` | After platform tests |
 
 ### Live Monitoring During `runIde`
 
@@ -403,13 +401,13 @@ To watch logs while the IDE is running:
 
 ```bash
 # IDE log
-tail -f lang/intellij-plugin/build/idea-sandbox/log/idea.log
+tail -f lang/.intellijPlatform/sandbox/intellij-plugin/IU-*/log_runIde/idea.log
 
 # LSP server log
 tail -f ~/.xtc/logs/lsp/server-*/server.log
 
 # Both, interleaved
-tail -f lang/intellij-plugin/build/idea-sandbox/log/idea.log ~/.xtc/logs/lsp/server-*/server.log
+tail -f lang/.intellijPlatform/sandbox/intellij-plugin/IU-*/log_runIde/idea.log ~/.xtc/logs/lsp/server-*/server.log
 ```
 
 ---
@@ -455,94 +453,7 @@ The plugin registers these extension points in `plugin.xml`:
 
 ---
 
-## 7. Build Configuration Changes Required
-
-### For Platform Test Framework (Tier 1 + 2)
-
-Add the test framework dependency in `build.gradle.kts`:
-
-```kotlin
-dependencies {
-    intellijPlatform {
-        // ... existing dependencies ...
-        testFramework(TestFrameworkType.Platform)
-    }
-}
-```
-
-Create test data directory:
-
-```
-lang/intellij-plugin/src/test/testData/
-├── simple.x          # Minimal valid XTC file
-├── module.x          # Module declaration
-└── ...
-```
-
-No changes needed to the `test` task — the IntelliJ Platform Gradle Plugin already
-configures it with the correct JVM args and sandbox.
-
-### For Starter+Driver (Tier 3)
-
-Add a separate source set and `testIdeUi` configuration:
-
-```kotlin
-sourceSets {
-    create("uiTest") {
-        kotlin.srcDir("src/uiTest/kotlin")
-        resources.srcDir("src/uiTest/resources")
-        compileClasspath += sourceSets["main"].output
-        runtimeClasspath += sourceSets["main"].output
-    }
-}
-
-dependencies {
-    intellijPlatform {
-        testFramework(TestFrameworkType.Starter)
-    }
-    "uiTestImplementation"(platform(libs.junit.bom))
-    "uiTestImplementation"(libs.junit.jupiter)
-}
-
-intellijPlatformTesting {
-    testIdeUi {
-        register("uiTest") {
-            task {
-                testClassesDirs = sourceSets["uiTest"].output.classesDirs
-                classpath = sourceSets["uiTest"].runtimeClasspath
-                useJUnitPlatform()
-            }
-        }
-    }
-}
-```
-
-### For Multi-Version Testing
-
-Test against multiple IntelliJ versions with `testIde`:
-
-```kotlin
-intellijPlatformTesting {
-    testIde {
-        register("testAgainst2024_3") {
-            version = "2024.3"
-            task {
-                useJUnitPlatform()
-            }
-        }
-        register("testAgainst2025_1") {
-            version = "2025.1"
-            task {
-                useJUnitPlatform()
-            }
-        }
-    }
-}
-```
-
----
-
-## 8. CI Pipeline Considerations
+## 7. CI Pipeline Considerations
 
 ### Standard Test Run (Headless)
 
@@ -556,7 +467,7 @@ intellijPlatformTesting {
 mkdir -p artifacts
 cp -r lang/intellij-plugin/build/test-results/ artifacts/
 cp -r lang/intellij-plugin/build/reports/tests/ artifacts/
-cp lang/intellij-plugin/build/idea-sandbox/log/idea.log artifacts/ 2>/dev/null || true
+cp lang/.intellijPlatform/sandbox/intellij-plugin/IU-*/log-test/idea.log artifacts/ 2>/dev/null || true
 ```
 
 ### E2E Test Run (Linux CI with Xvfb)
@@ -579,7 +490,7 @@ test-intellij-plugin:
     - uses: actions/checkout@v4
     - uses: actions/setup-java@v4
       with:
-        java-version: '21'
+        java-version: '25'
         distribution: 'corretto'
     - name: Run tests
       run: ./gradlew :lang:intellij-plugin:test
@@ -591,7 +502,7 @@ test-intellij-plugin:
         path: |
           lang/intellij-plugin/build/test-results/
           lang/intellij-plugin/build/reports/tests/
-          lang/intellij-plugin/build/idea-sandbox/log/idea.log
+          lang/.intellijPlatform/sandbox/intellij-plugin/IU-*/log-test/idea.log
 ```
 
 ### Performance Characteristics
@@ -608,7 +519,7 @@ powerful enough to test real plugin integration, no display infrastructure requi
 
 ---
 
-## 9. Development Run Configurations
+## 8. Development Run Configurations
 
 ### Why There's No "Run Plugin in IDE" Button
 
@@ -618,7 +529,7 @@ configuration. This project doesn't get one because:
 1. It's a **composite Gradle build** — the plugin module (`lang/intellij-plugin`) is
    nested inside the `xtc-lang` included build, and IntelliJ doesn't auto-generate
    run configurations for tasks in included builds
-2. `.idea/` is gitignored (root `.gitignore` line 74), so any manually created run
+2. `.idea/` is gitignored (root `.gitignore`), so any manually created run
    configurations in `.idea/runConfigurations/` aren't shared across clones
 
 ### Shared Run Configurations (`.run/` Directory)
@@ -642,13 +553,13 @@ Shift+F10) to launch the development IDE with the plugin installed.
 ### Task Paths
 
 The `lang:runIntellijPlugin` task is an aggregation task defined in `lang/build.gradle.kts`
-(line 132) that depends on `:intellij-plugin:runIde`. This is the same task executed by
+that depends on `:intellij-plugin:runIde`. This is the same task executed by
 `./gradlew lang:runIntellijPlugin` on the command line. The run configuration uses this
 path because IntelliJ resolves tasks relative to the root composite build.
 
 ---
 
-## 10. Debugging
+## 9. Debugging
 
 ### Debugging the Plugin (In-IDE)
 
@@ -718,7 +629,7 @@ breakpoints in both test code and plugin code.
 
 ---
 
-## 11. Plugin Verifier
+## 10. Plugin Verifier
 
 `verifyPlugin` runs the IntelliJ Plugin Verifier on the built plugin zip. It checks binary
 compatibility: APIs that an IDE removed or changed, classes it lacks, and dependencies it can't
@@ -755,7 +666,7 @@ one directory per IDE, where `dependencies.txt` shows the LSP4IJ that was verifi
 
 ---
 
-## 12. Testing with Third-Party Plugin Dependencies
+## 11. Testing with Third-Party Plugin Dependencies
 
 The Ecstasy plugin depends on three bundled/third-party plugins:
 
@@ -809,11 +720,9 @@ newer one invalidates the configuration cache. Such a version can't be published
 `verifyPluginInternalApis` accepts only the version that its policy names. `lsp4ijPlugin` takes
 neither property.
 
-The release build retains the Ecstasy compatibility bridges for the catalog's LSP4IJ.
-An experiment against a locally repaired dependency does not justify removing them from the
-published plugin. Validate each bridge independently, then repeat native acceptance with the
-released dependency. Standalone formatting Undo/Redo and reconnection of closed dirty buffers
-are separate requirements. See the [client limits](../doc/manual-test-plan.md#client-compatibility-limits).
+The release build keeps the Ecstasy compatibility bridges for the catalog's LSP4IJ; a run against
+a locally repaired LSP4IJ does not remove them from the published plugin. See the
+[client limits](../doc/manual-test-plan.md#client-compatibility-limits).
 
 Readiness polling accepts a successful observation once, using a monotonic deadline. Pinned
 Driver `waitFor` rechecks success and can falsely report a timeout during connection replacement. `UiWaitsTest` covers this race, actual expiry, pending reads, cancellation and null values;
@@ -823,7 +732,7 @@ The wrapper only retries observations; edit/refactoring actions remain outside p
 
 Multi-target navigation chooses the visible Show Usages table through its locally registered
 Enter callback, once. Driver's `popup.keyboard` sends a global key rather than addressing the
-popup, which left X36's visible chooser unsubmitted in a full run. The helper checks row/action
+popup, which can leave a visible chooser unsubmitted. The helper checks row/action
 validity, then native acceptance still requires closure and exact file/caret destinations.
 `NavigationChooserTest` covers the binding/selection guards without opening an IDE. This is a
 harness input correction, not a production LSP4IJ workaround or a replacement protocol request.
@@ -878,7 +787,7 @@ test variant, or the test can set up the fixture path manually.
 
 ---
 
-## 13. Gradle Task Reference
+## 12. Gradle Task Reference
 
 All testing and development tasks for the IntelliJ plugin, runnable from the project root:
 
@@ -935,27 +844,25 @@ IDE tab limit and restores it afterward. The untouched consumer must still show 
 then Int hints. X259 covers hint settings and connection retirement during restart. Hints stay enabled.
 
 The refresh and move selection is X103/X118/X130/X146/X161/X162/X163/X169/
-X173/X174/X175/X176/X216/X217/X218/X259. Keep the full-suite IDE-error gate;
-do not suppress upstream alerts. `PreflightedRenamesTest` also tests the production launcher
+X173/X174/X175/X176/X216/X217/X218/X259. The full suite fails on any IDE error, upstream
+alerts included. `PreflightedRenamesTest` also tests the production launcher
 with an unset optional class loader.
 
-Compiler workspace synchronization now has shared X263–X265 cases for nested composite input
-aggregation, automatic Gradle refresh/export watching, and project/folder closure during import.
+X263–X265 cover compiler workspace synchronization: nested composite input aggregation,
+automatic Gradle refresh/export watching, and project/folder closure during import.
 Both clients preserve explicit settings and the last accepted inputs after failed refresh.
 Late daemon publication after
 cancellation is guarded by import identity; the configuration cache is reused across identities.
 Automatic exports require an initial imported report; VS Code uses public Gradle task events in
 trusted local workspaces.
 
-Ordered library settings add X266–X268. The driver operates the installed Compiler settings
+X266–X268 cover the ordered library settings. The driver operates the installed Compiler settings
 components, checks cancel/reset/apply and ordering, opens the compiler-selected read-only source
 snapshot, restarts the server, and checks invalid-input retention and library removal/restoration.
 The shared `prepareLibraryPlaybook` task produces two versions of a binary and matching sources;
 neither editor bundles test binaries in source control. Use
-`-PintellijPlaybookCases=X266,X267,X268` for this selection. The new URI round-trip regression
+`-PintellijPlaybookCases=X266,X267,X268` for this selection. A URI round-trip regression test
 keeps case-sensitive module names in the virtual URI path because hosts normalize URI authorities.
-See the [acceptance reports](../doc/manual-test-plan.md#acceptance-reports)
-for native results; a successful fallback-file check does not close LSP4IJ's virtual-library-editor gap.
 
 ### Machine-local JVM tuning and log support
 
@@ -972,22 +879,19 @@ Legacy shared logs and the IDE's own protocol console are outside this policy.
 the connected server (at most eight 512 KiB tails, 4 MiB log input). It may contain local paths and
 logged diagnostics; it does not collect source files. When stopped, export uses only this project’s
 last recorded launch, including up to 64 KiB of launcher output. Its manifest identifies offline
-mode and truncation and lists included files; another project’s logs are never substituted. Shared
+mode and truncation and lists included files; another project’s logs are never substituted.
 X269–X272 cover settings, restart, live/offline export and recovery from an intentional failed JVM
 launch. Full editor exit/reopen has a separate two-process persistence test. Native OS save-dialog
-layout and rollover stress remain manual checks. See the [acceptance report format](../doc/manual-test-plan.md#acceptance-reports) for
-how these checks are recorded.
+layout and rollover stress remain manual checks.
 
-The UI completion gate includes `--tests '*CompilerPlaybookTest.settingsPersistence'` on
-`testCompilerPlaybook`, with the usual compiler adapter and both lang inclusion flags. It starts
+`--tests '*CompilerPlaybookTest.settingsPersistence'` on `testCompilerPlaybook`, with the usual
+compiler adapter and both lang inclusion flags, runs the settings persistence test. It starts
 and completely exits two IDE processes using one disposable project/profile. See the
 [settings acceptance steps](../doc/manual-test-plan.md#settings-persistence-and-layout-acceptance-ui1ui7)
 for exact commands and layout checks.
 
 X276 checks compiler-resolved annotations, aliases, shadowing and bundled ownership, including
 installed decorator markup. X277 checks lexical string/escape/keyword styles against controls,
-absence of broad semantic overlays and exact damage/repair recovery. It explicitly requires
+absence of broad semantic overlays and exact damage/repair recovery. It requires
 TextMate token types, rejecting a plain-text lexical fallback. Select either by its stable
-X ID. Normal runs retain the current color scheme. Selected X41/X154/X276/X277 and the final X277
-regression run pass with zero IDE failures; see the
-[acceptance reports](../doc/manual-test-plan.md#acceptance-reports).
+X ID. Normal runs retain the current color scheme.

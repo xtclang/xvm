@@ -7,9 +7,9 @@ compiler, IR, runtime, etc.
 This project uses the library produced by the "javatools_utils" project,
 and the `implicit.x` resource file from the "ecstasy" project.
 
-The compiler also supports the compiler-backed language server. Start with
-[Compiler support for the language server](lsp-compiler.md) for a complete walkthrough of the
-compiler changes, their rationale, the LSP consumers and the regression tests. The
+The compiler also supports the compiler-backed language server.
+[Compiler support for the language server](lsp-compiler.md) describes that support, its
+rationale, the LSP consumers and the regression tests. The
 [architecture overview](#compiler-architecture-for-language-tooling) below provides a shorter introduction.
 
 (Note: The test portion of this project may have dependencies
@@ -41,7 +41,7 @@ belong to the current document revision. Running the command-line compiler and p
 cannot supply those answers. Successful compilation also discards or rewrites some of the source
 information that navigation needs; an unfinished buffer may never reach emission at all.
 
-The [compiler guide](lsp-compiler.md) explains the design rationale and changes to `javatools`
+The [compiler guide](lsp-compiler.md) explains the design and the parts of `javatools`
 that make this possible. The compiler remains independent of LSP, IntelliJ and VS Code.
 It exposes compilation results and source facts; the adapter in `lang/lsp-server` converts those
 facts into immutable editor models, applies document-version checks and implements the protocol.
@@ -53,7 +53,7 @@ facts into immutable editor models, applies document-version checks and implemen
 | Selected semantic facts | Navigate exact overloads and argument slots without reproducing compiler resolution in the editor. Preserve references lost to constant folding. | `InvocationBinding`, `InitializerBinding` and `EmbeddingSupport.Compilation`. |
 | Declaration and incomplete-source analysis | Answer bounded scope, type and argument queries while the buffer is unfinished, without presenting invalid source as executable code. | `EmbeddingSupport.analyzeDeclarations`, `analyzeIncomplete`, `CursorBinding` and `compiler.ast.partial`. |
 | Source-tree copying | Probe proposed syntax on an independently parented tree without changing the source tree being inspected. | `AstNode.copyTree` and its covariant specializations. |
-| Tolerant repositories and explicit dependency validation | Preserve best-effort repository lookup while letting the adapter validate the specific dependency bytes it accepts. | `DirRepository`, `FileRepository`, `LinkedRepository` and the adapter's `XdkDependency`; no new repository reporting API. |
+| Tolerant repositories and explicit dependency validation | Preserve best-effort repository lookup while letting the adapter validate the specific dependency bytes it accepts. | `DirRepository`, `FileRepository`, `LinkedRepository` and the adapter's `XdkDependency`. |
 | Scoped compiler state and cache reporting | Release operation-owned listeners and temporary state, and replay cached diagnostics to the current attempt. | `Reporting`, `TransientThreadLocal` and `TypeInfo` diagnostic replay. |
 | Running a built module for an IDE | Run a named entry method with exact arguments in a reusable runtime, without the runner's HTTP host, so editors can offer Run without Gradle. | `EmbeddingSupport.runMethod`, `InterpreterControl` and `lib_runner` tasks; the language server's [embedded build and run](../lang/lsp-server/README.md#embedded-build-and-run). |
 
@@ -103,7 +103,7 @@ normal validation or emission contract.
 
 ### Copy source trees and preserve ordinary compiler behavior
 
-The old pervasive `clone()` calls obscure an important distinction: `Object.clone()` starts with
+The name `clone()` obscures an important distinction: `Object.clone()` starts with
 a shallow field copy, while AST overrides selectively copy children and repair ownership. The
 name alone does not tell a caller which bindings, transient state or parents remain shared, and
 adding a field can silently change what a clone retains. A clone of a validated node is therefore
@@ -113,27 +113,24 @@ queries, which need to know exactly what a trial may mutate without affecting th
 `copyTree()` names the source-tree copy contract and gives expression/statement callers covariant
 return types. Its contract covers child ownership, source metadata and the existing stage-aware
 copy behavior; it is not a general deep copy of an entire compiler or constant pool. Specialized
-incomplete nodes copy and adopt their children explicitly. The existing `clone()` entry point
-continues to use the same copying machinery so the two APIs cannot drift independently.
+incomplete nodes copy and adopt their children explicitly. The `clone()` entry point uses the
+same copying machinery, so the two APIs cannot drift independently.
 
 The compiler's callable typing and fitting corrections serve both ordinary compilation and
 cursor probes. Boolean operand corrections preserve evaluation and side effects even when the
 result is constant. These are compiler correctness rules, not alternate semantics enabled by an
-LSP flag. The separate removal of the abandoned binary AST does not remove the source AST used
-by tooling. The serialized format contains no BAST metadata slot; older `.xtc` files must be
-recompiled with the current compiler.
+LSP flag.
 
 Repository lookup remains tolerant: an unreadable candidate can be skipped while another file
 or repository supplies the module. An unrelated failed candidate does not establish why an import
 is missing. The LSP validates its explicitly configured dependency bytes before accepting immutable
 snapshots; it does not infer dependency errors from repository scans. The
 [diagnostic guide](lsp-compiler.md#diagnostics-cancellation-and-reporting-scopes) explains the
-intentional Java API migrations, retained CLI behavior and regression evidence;
-it does not claim universal source or binary compatibility for old Java embedding code.
+Java embedding API's incompatible changes and how callers migrate.
 
 ## Compiler diagnostics and error listeners
 
-The detailed design and migration guide now lives in
+The detailed design and migration guide is in
 [Compiler support for the language server](lsp-compiler.md#diagnostics-cancellation-and-reporting-scopes).
 It explains [why probes and final propagated listeners replace implicit suppression](lsp-compiler.md#why-explicit-probes-and-a-final-propagated-listener),
 diagnostic ownership, scoped reporting, cancellation, compatibility and regression evidence.

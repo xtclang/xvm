@@ -2,11 +2,11 @@
 
 The compiler-backed language server uses the Ecstasy compiler to answer questions about source
 code: which declaration a name refers to, which overload a call selects, what types are visible
-at a cursor, and whether an edit preserves those relationships. This document explains the
-changes to `javatools` that make those answers available, why each change is needed, and where
-the language server consumes it.
+at a cursor, and whether an edit preserves those relationships. This document explains the parts
+of `javatools` that make those answers available, why each is needed, and where the language
+server consumes it.
 
-The central change is to make compilation an operation that a host can own and inspect. A host
+The central idea is that compilation is an operation that a host can own and inspect. A host
 supplies a consistent source snapshot, dependencies, a diagnostic destination and a cancellation
 policy. The compiler returns the structures and facts that the operation actually established.
 An unsuccessful compilation can expose useful syntax and partial progress without claiming that
@@ -323,7 +323,7 @@ listener swapping.
 
 ### Why this is a prerequisite for the compiler-backed LSP
 
-**Reliable diagnostic ownership and abort propagation are required for the compiler-backed LSP.**
+Reliable diagnostic ownership and abort propagation are required for the compiler-backed LSP.
 The adapter must associate reports with the requested compilation, reject unusable semantic
 results, and stop obsolete work at compiler checkpoints. It cannot reconstruct diagnostics that
 the compiler discarded or obtain errors from work that an unintended one-error budget prevented.
@@ -377,8 +377,8 @@ listener also reaches launcher construction and dispatch, the compiler, lexer/pa
 [StageMgr](src/main/java/org/xvm/compiler/ast/StageMgr.java), anonymous-class construction and
 [Component.SimpleCollector](src/main/java/org/xvm/asm/Component.java).
 [ResolutionCollector](src/main/java/org/xvm/asm/ComponentResolver.java) implementations must
-return their selected destination. AST reporting and validation helpers no longer silently
-accept a missing listener.
+return their selected destination. AST reporting and validation helpers reject a missing
+listener.
 
 Use a fresh collector for an independent attempt. An `ErrorList` is mutable; even `clear()` keeps
 its previously seen diagnostic UIDs. A new operation should not inherit that deduplication history.
@@ -408,8 +408,8 @@ errors while remaining within its budget, and a host may request a stop without 
 error. Callers use the first query at stop checkpoints and the second when deciding whether a
 result is usable. `hasError(code)` checks whether a particular diagnostic was recorded.
 
-`RuntimeErrorListener` now prints diagnostics and records an abort request for ERROR/FATAL
-instead of deliberately throwing from `log`. Its abort flag remains set for that instance's
+`RuntimeErrorListener` prints diagnostics and records an abort request for ERROR/FATAL
+instead of throwing from `log`. Its abort flag remains set for that instance's
 lifetime; the shared `RUNTIME` sink is not a fresh per-attempt collector. A reporting callback
 can still throw its own exception, which forwarding helpers propagate. The redesign removes the
 fallback sink's severity-driven exception policy, not Java exception handling in general.
@@ -518,7 +518,7 @@ keep compatibility overloads that differ only by the return type of `log`.
 |---|---|
 | `if (errors.log(...))` | Report first, then query `errors.isAbortDesired()` and perform the same return/throw at that checkpoint. Update custom implementations to `void log(ErrorInfo)`. |
 | `BLACKHOLE` or `BlackholeErrorListener` | Choose a named standalone silence or derive one from the current owner when its abort policy must survive. |
-| Null at a compilation/launcher boundary | Pass the operation's listener or explicit `silent(DISCARD)`. Missing listeners now fail at the boundary. |
+| Null at a compilation/launcher boundary | Pass the operation's listener or explicit `silent(DISCARD)`. Missing listeners fail at the boundary. |
 | A `ResolutionCollector` relying on the default sink | Implement `getErrorListener()` and retain the intended destination. |
 | `testFitAsType(..., errors)` | Remove the listener argument; the operation owns its probe policy. |
 | Depending on `RUNTIME.log` to throw on severity | Check `isAbortDesired()` and explicitly choose the operation's failure handling. |
@@ -547,24 +547,23 @@ currently validating statement. No shared mutable holder is added to cloned AST 
 
 The unit regressions cover nested reporting, failed host/resolver callbacks, token rollback,
 abort propagation and exceptional statement exits without requiring installed modules. Compile
-and run the existing `manualTests/src/main/x/loop.x` and `exceptions.x` exercises with the built
+and run the `manualTests/src/main/x/loop.x` and `exceptions.x` exercises with the built
 XDK to check lazy label variables and try/finally behavior through code generation and execution.
 The separate Gradle compiler-consumer test supplies its compiled modules through dependencies.
 
 ### Replay diagnostics from cached type information
 
-Structures no longer discover the current listener through a mutable listener attached to a file
+Structures do not discover the current listener through a mutable listener attached to a file
 or constant pool. Explicit inspection supplies it, for example through
 `TypeConstant.ensureTypeInfo(errors)` and `XvmStructure.log(errors, ...)`.
 
 [TypeConstant.java](src/main/java/org/xvm/asm/constants/TypeConstant.java) retains diagnostics from
-a successful TypeInfo build and replays them on later explicit lookups. This fixes the case where
+a successful TypeInfo build and replays them on later explicit lookups. This covers the case where
 a silent probe populated a cache before the selected source use: the real consumer must still
 receive the warning. An `ErrorList` deduplicates repeated reports; a raw callback can observe each
 replay. Invalidation replaces the cached facts and their retained reports. The diagnostics are
 recorded just after the TypeInfo is published, not with it: a thread that reads the TypeInfo in
-that window replays the previous list. [#847](https://github.com/xtclang/xvm/issues/847) tracks
-stamping them into the TypeInfo itself.
+that window replays the previous list.
 
 The no-argument TypeInfo lookup remains an explicitly silent metadata query. Diagnostic-sensitive
 code must choose the listener-taking operation. Some inspections build TypeInfo and can report new
@@ -623,7 +622,6 @@ import aliases and qualified-name components. Relevant changes are in:
 The adapter can consequently distinguish two same-spelled names in different scopes, a reference
 to an import alias from a reference to its target, and a written declaration from a generated one.
 These identities support navigation, references, rename and theme-based semantic highlighting.
-They do not define colors in the compiler or introduce a public graphics/color library.
 
 ### Capture selected calls before rewrites obscure them
 
@@ -808,17 +806,15 @@ and its completion/signature-help code.
 
 ### Give a source-tree copy a precise contract
 
-[AstNode.copyTree](src/main/java/org/xvm/compiler/ast/AstNode.java) names the operation that the
-older `clone()` API left implicit. It preserves the concrete node type, source positions and
+[AstNode.copyTree](src/main/java/org/xvm/compiler/ast/AstNode.java) names the operation that
+`clone()` leaves implicit. It preserves the concrete node type, source positions and
 compilation stage, recursively copies registered syntax children, and parents copied children
 to their copied owners. Copying does not reparent the original tree. The copy's root initially
 retains its original parent until the caller adopts it elsewhere.
 
 This is **not a fresh parse or a deep copy of the compiler**. The default implementation still
 starts with shallow cloning and reflectively copies registered child fields. Non-child bindings
-and transient fields can remain shared unless an override handles them;
-[#848](https://github.com/xtclang/xvm/issues/848) tracks the shared state master's `clone()`
-already has. A validated clone must not be treated as an independent unvalidated program.
+and transient fields can remain shared unless an override handles them. A validated clone must not be treated as an independent unvalidated program.
 
 `Expression`, `Statement`, `TypeExpression` and specialized nodes use covariant `copyTree` return
 types, so callers do not need to cast a copied expression back from `AstNode`. Constructor-based
@@ -882,8 +878,7 @@ count is JVM-wide used heap, not a measurement of memory owned exclusively by th
 The supporting [TransientThreadLocal](../javatools_utils/src/main/java/org/xvm/util/TransientThreadLocal.java)
 correction treats null as absence instead of storing a null-valued entry that still retains its
 key in the per-thread map. Setting or computing null removes the entry. This matters for repeated
-compiler use, including deferred TypeInfo state, but is a utility lifecycle fix rather than an
-editor feature or a new claim of compiler thread safety.
+compiler use, including deferred TypeInfo state; it makes no claim of compiler thread safety.
 
 ### Preserve tolerant repositories and validate explicit dependency inputs
 
@@ -892,7 +887,7 @@ editor feature or a new claim of compiler thread safety.
 an unreadable candidate is unavailable, and another candidate or repository may still satisfy
 the request. A damaged unrelated file does not prove why a requested module is absent.
 
-**This does not add a repository error callback or progress API.** For explicit dependency inputs,
+Repositories have no error callback or progress API. For explicit dependency inputs,
 the LSP validates owned bytes through `FileStructure` before accepting them into
 [XdkDependency](../lang/lsp-server/src/main/kotlin/org/xvm/lsp/adapter/xdk/XdkDependency.kt). It can then
 retain immutable bytes and reopen compiler-owned structures for an attempt. This keeps useful
@@ -913,8 +908,7 @@ at an entry point:
 | Partial-syntax hooks in expressions and declarations. | The parser and enclosing node must retain the unfinished site in its real context while preventing normal emission of the unfinished operation. |
 | Tool/runtime embedding call sites. | `Launcher`, tool drivers, `InterpreterControl`, `EvalCompiler`, `xRTCompiler` and `xRTType` must use the revised reporting/API contracts too. They do not gain an LSP dependency. |
 
-Compiler correctness fixes discovered while exercising the new consumers apply to ordinary
-compilation as well:
+Two compiler correctness rules apply to ordinary compilation and tooling probes alike:
 
 - Bound callable references must retain their callable type, including generic method references.
   Function fitting must not return a usable type after an argument-count or argument-type failure
@@ -936,7 +930,7 @@ semantics enabled by an editor flag.
   requested; recovered syntax does not authorize emission of an invalid program.
 - **The Java embedding API is intentionally not source or binary compatible.** Listener
   signatures changed, `BLACKHOLE` and `SafeLookAhead` are removed, listeners are required and the
-  fallback runtime listener no longer throws. Existing Java consumers must migrate and recompile;
+  fallback runtime listener does not throw. Existing Java consumers must migrate and recompile;
   see the [migration guide](#6-migrate-java-callers-and-implementations).
 - **Partial facts have narrower guarantees than complete results.** An available syntax tree,
   resolved declaration graph, fitted candidate and emitted module answer different questions.
@@ -965,7 +959,7 @@ collection wrappers do not extend those values' lifetime or permit concurrent AS
 
 ## Tests and reproduction
 
-The useful evidence is at three levels: contracts tested directly in `javatools`, Java embedding
+The tests work at three levels: contracts tested directly in `javatools`, Java embedding
 consumers exercised with compiled XDK modules, and packaged-server/editor acceptance tests. A
 passing parser unit test alone does not demonstrate that the distributed LSP preserves a fact
 through its transport and editor integration.
@@ -982,25 +976,23 @@ through its transport and editor integration.
 
 ### Listener regression tests
 
-The strongest evidence is the pair of
-[host regression tests](src/test/java/org/xvm/asm/ErrorListenerHostRegressionTest.java).
-Their source uses API shapes available on both sides of the reporting change: before it, both
-compile and fail for the reason they describe, and now both pass:
+The two [host regression tests](src/test/java/org/xvm/asm/ErrorListenerHostRegressionTest.java)
+reproduce the failures described [above](#why-the-old-reporting-model-had-to-change). Their source
+compiles against the listener API on both sides of the reporting change:
 
-* `hostBranchLetsLexerReportBothErrors` sends two bad string escapes through the real lexer.
-  Previously it threw after the first error because the default branch had a one-error budget.
-  It now completes the scan and publishes both reports when the branch is merged.
-* `parentAbortReachesTheLexerThroughAnExistingBranch` aborts the parent after creating its branch.
-  Previously the lexer continued because the branch considered only its local state. It now
-  honors the parent at its reporting checkpoint.
+* `hostBranchLetsLexerReportBothErrors` sends two bad string escapes through the real lexer and
+  checks that it completes the scan and publishes both reports when the branch is merged, where a
+  default branch with a one-error budget threw after the first error.
+* `parentAbortReachesTheLexerThroughAnExistingBranch` aborts the parent after creating its branch
+  and checks that the lexer honors the parent at its reporting checkpoint, where a branch that
+  considered only its local state let the lexer continue.
 
-[ErrorListenerMigrationTest](src/test/java/org/xvm/asm/ErrorListenerMigrationTest.java) also proves
+[ErrorListenerMigrationTest](src/test/java/org/xvm/asm/ErrorListenerMigrationTest.java) also checks
 that derived silence preserves a host stop request without publishing an error. Its parser/lexer
 budget tests and source-reanchoring test guard existing behavior. The branch, site, silence and
 abort suites cover collection, forwarding, replay and suppression.
 [ErrorListenerBoundaryTest](src/test/java/org/xvm/api/ErrorListenerBoundaryTest.java) checks required
-listeners and destination retention; these assertions enforce the chosen API contract rather than
-claiming that every API change reproduces an old bug.
+listeners and destination retention.
 
 Run the focused tests, `errorListenerTest`, from the repository root:
 

@@ -19,7 +19,7 @@ echo 'module HelloWorld { void run() { @Inject Console console; console.print("H
 
 # Compile and run it
 xtc build HelloWorld.x  // NOTE: Legacy shortcut "xcc" is the same as "xtc build"
-xtc run HelloWorld      // NOTE: Legacy shortcut "xec" is the same as "xtc build"
+xtc run HelloWorld      // NOTE: Legacy shortcut "xec" is the same as "xtc run"
 ```
 
 ### Option 2: Docker - Works everywhere
@@ -52,7 +52,7 @@ export PATH=$PWD/xdk/build/install/xdk/bin:$PATH
 
 ## Documentation Navigation
 
-This repository contains comprehensive documentation organized hierarchically:
+The repository's documentation is organized as follows:
 
 ### Core Documentation
 - **[Main README](README.md)** (this file) - Platform overview, quickstart, and XDK installation
@@ -173,13 +173,13 @@ This ensures:
 - Cached permanently by build systems - no automatic updates
 - Suitable for production applications
 
-**Next Release Timeline**: We will publish the next non-snapshot version of the XDK as soon as all build infrastructure updates are complete. This will mark the transition from active development snapshots to stable, production-ready releases with proper semantic versioning.
+**Next Release Timeline**: We will publish the next non-snapshot version of the XDK as soon as all build infrastructure updates are complete. This will mark the transition from active development snapshots to stable releases with semantic versioning.
 
 #### GitHub Workflows and Automation
 
-Our project uses comprehensive GitHub workflows for continuous integration, dependency management, and automated releases.
+The project uses GitHub workflows for continuous integration, dependency management, and automated releases.
 
-**For complete documentation of our CI/CD pipeline, GitHub Actions, custom actions, manual workflow controls, Dependabot configuration, and all automation details, see:**
+The CI/CD pipeline, GitHub Actions, custom actions, manual workflow controls, Dependabot configuration and other automation are documented in:
 
 **[.github/github-workflows.md - XVM GitHub Workflows and Actions](.github/github-workflows.md)**
 
@@ -191,7 +191,7 @@ This includes:
 - **Future Improvements**: Planned enhancements and simplifications
 
 **Quick CI Overview**:
-1. **Build & Test**: Multi-platform builds (Ubuntu + Windows) with comprehensive testing
+1. **Build & Test**: Multi-platform builds and tests (Ubuntu + Windows)
 2. **Snapshot Release**: Automated GitHub releases with XDK distribution packages
 3. **Homebrew Integration**: Automatic updates to [xtclang/homebrew-xvm](https://github.com/xtclang/homebrew-xvm) tap
 4. **Docker Images**: Multi-architecture container builds published to `ghcr.io/xtclang/xvm`
@@ -263,7 +263,7 @@ For detailed build tasks, distribution options, environment configuration, debug
 
 ### XTC Plugin and Build System Testing
 
-For comprehensive examples of using the [Ecstasy Gradle plugin](plugin/README.md) and testing XTC applications, see the [**manualTests**](manualTests/build.gradle.kts) inline documentation. This project demonstrates:
+For examples of using the [Ecstasy Gradle plugin](plugin/README.md) and testing XTC applications, see the [**manualTests**](manualTests/build.gradle.kts) inline documentation. This project demonstrates:
 
 - Ecstasy Gradle plugin configuration and usage
 - Build lifecycle best practices and caching
@@ -271,7 +271,7 @@ For comprehensive examples of using the [Ecstasy Gradle plugin](plugin/README.md
 - Custom task creation and testing scenarios
 - Debugging and troubleshooting XTC builds
 
-The manualTests project serves as both integration tests and comprehensive documentation for the XTC build system.
+The manualTests project serves as both integration tests and documentation for the XTC build system.
 
 ### Git Workflow
 

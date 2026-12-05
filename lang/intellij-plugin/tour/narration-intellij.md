@@ -536,9 +536,9 @@ and the server send each other, here a request for documentation.
 
 ## With LSP4IJ 0.30.1
 
-The plugin talks to its servers through LSP4IJ, Red Hat's client for language servers and debug adapters. Version 0.30.1
-of LSP4IJ brings more of the Ecstasy server's features to the IDE, in the debugger and in the editor. The tour doesn't
-show them step by step, so this card lists them.
+The plugin talks to its servers through LSP4IJ, Red Hat's client for language servers and debug adapters. Versions
+0.30.1 and 0.30.2 of LSP4IJ bring more of the Ecstasy server's features to the IDE, in the debugger and in the editor.
+The tour doesn't show them step by step, so this card lists them.
 
 ### With LSP4IJ 0.30.1
 

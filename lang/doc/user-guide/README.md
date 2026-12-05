@@ -41,8 +41,6 @@ project and walks through your first five minutes.
 
 Every page of the guide with its sections, and the areas of the lookup pages:
 
-<!-- Made from the pages' headings and areas: keep it in step when one changes. -->
-
 - [Getting started](getting-started.md)
   - [Requirements](getting-started.md#requirements)
   - [Install the IntelliJ plugin](getting-started.md#install-the-intellij-plugin)

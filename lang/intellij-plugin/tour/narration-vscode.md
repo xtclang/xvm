@@ -578,5 +578,5 @@ code, then build it, run it, debug it and test it, all through one language serv
 
 ### That's the tour
 
-To try it yourself, install the XTC extension from the Marketplace, and open an Ecstasy project, or make a new one with
+To try it yourself, install the XTC extension, and open an Ecstasy project, or make a new one with
 Create New Project. Select Build Mode chooses embedded or Gradle, and Open Language Service Settings has the rest.

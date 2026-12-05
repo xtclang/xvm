@@ -2,10 +2,10 @@
 
 New to the extension? The [user guide](../doc/user-guide/README.md) walks through it with screenshots, beside the IntelliJ plugin.
 
-The bundled language server uses the compiler adapter by default. Tree-sitter remains a selectable
+The bundled language server uses the compiler adapter by default. Tree-sitter is a selectable
 syntax-only alternative. Compiler features include diagnostics, navigation, references, completion,
-theme-based semantic highlighting and guarded refactorings over configured source and library inputs.
-See the [manual playbook](../doc/manual-test-plan.md) for exact feature boundaries and native tests.
+theme-based semantic highlighting and compiler-checked refactorings over configured source and library inputs.
+See the [manual playbook](../doc/manual-test-plan.md) for examples and feature limits.
 
 Official Visual Studio Code extension for the **[Ecstasy programming language](https://xtclang.org)** (file extension `.x`, runtime XVM, compiler `xtc`).
 
@@ -16,7 +16,7 @@ Ecstasy is a modular, object-oriented language designed for secure, multi-tenant
 ## Features
 
 - **Syntax highlighting** for `.x` files via a TextMate grammar generated from the shared language DSL
-- **Semantic tokens** — compiler-resolved types (including imported types), enum members, functions, methods, parameters and properties refine the theme's colors. Resolved annotation uses are decorators; bundled ownership adds `defaultLibrary`. Declaration, readonly, static, abstract, write and documentation modifiers supply optional emphasis. Fine string/escape/keyword/literal scopes remain with the editor grammar. Try the [semantic-color demo](../doc/manual-test-plan.md#compiler-semantic-color-prototype); classification coverage differs between adapters.
+- **Semantic tokens** — compiler-resolved types (including imported types), enum members, functions, methods, parameters and properties refine the theme's colors. Resolved annotation uses are decorators; bundled ownership adds `defaultLibrary`. Declaration, readonly, static, abstract, write and documentation modifiers supply optional emphasis. Fine string/escape/keyword/literal scopes remain with the editor grammar. Try the [semantic-color demo](../doc/manual-test-plan.md#compiler-semantic-colors); classification coverage differs between adapters.
 - **Language Server Protocol (LSP)** — hover, completions, go-to-definition, find references, document outline, inlay hints, and diagnostics
 - **Build and run** — build and run modules with the language server's embedded compiler, or with Gradle, per folder ([details](#building-and-running)); Run lens, editor Run button, `Cmd+F9`/`Ctrl+F9` build and Run shortcuts
 - **Debugging** — breakpoints, stepping, variables, watches and Debug Console evaluation in embedded and Gradle runs, and in a program run outside the editor, through a debug session in the language server ([details](#debugging))
@@ -51,20 +51,15 @@ when the setting is unset. Rename covers only modules in the graph, so add any o
 }
 ```
 
-Compiler mode is the shipped default and supports these
-settings and the [compiler playbook](../doc/manual-test-plan.md). Binary libraries and attached
+These settings apply to the compiler adapter, the default. Binary libraries and attached
 sources use the separate [Libraries and Sources controls](#ordered-libraries-and-attached-sources).
 
-Compiler acceptance also covers concrete delegation, `super` navigation, typed function-call
-signatures, completion inside compound/conditional expressions or before later arguments, and
-Ref/Var annotation accessor implementations, and signature help while typing function-valued and
-ordinary constructor calls (playbook X68–X74). Function signatures have unnamed parameter types;
-constructor candidates retain declared names, defaults and explicit generic substitutions.
-X75–X76 cover missing enclosing delimiters; X77–X82 accept compiler-fitted argument values in
-empty positional/named slots and direct final bare-name prefixes, verifying exact token replacement,
-overload alternatives, implicit property/constant values, static receiver rules and clearing diagnostics.
-Problems-view checks locate duplicate-annotation warnings at the redeclared property and verify
-clearing after unsaved edits. Runtime function targets and interface-valued delegates remain unknown.
+The compiler adapter also navigates concrete delegation, `super` and Ref/Var annotation accessor
+implementations, completes inside compound and conditional expressions, before later arguments and
+in empty positional or named argument slots, and gives signature help while typing function-valued
+and constructor calls. Function signatures have unnamed parameter types; constructor candidates keep
+their declared names, defaults and explicit generic substitutions. Runtime function targets and
+interface-valued delegates are not resolved.
 
 ## Requirements
 
@@ -167,9 +162,11 @@ active folder; in a folder with a Gradle build, the status bar shows the mode (*
 
 Embedded is the default also in a folder with a Gradle build. It builds with the language server's
 compiler and bundled XDK, so of the Gradle build's own settings only `xtcRun`'s method, arguments
-and JVM options and `xtcTest`'s JVM options apply, once the Gradle model is imported, and not its XDK
-version; embedded builds and runs in such a folder say so in their terminal, and a run's terminal
-says which of Gradle's settings it took.
+and JVM options and `xtcTest`'s JVM options apply, once the Gradle model is imported; embedded
+builds and runs in such a folder say so in their terminal, and a run's terminal says which of
+Gradle's settings it took. A folder whose Gradle build has another XDK than the bundled one, or whose
+modules replace bundled libraries, builds and runs with Gradle whatever the mode; the picker and the
+status bar say why.
 Choose **Gradle** with **Ecstasy: Select Build Mode** or the status bar, or set `xtc.build.mode` to
 `gradle`, to use Gradle. The folder's Gradle **Test** and **Clean** tasks stay
 available in embedded mode, since it has no counterpart for them.
@@ -400,7 +397,7 @@ Type a prefix in any `.x` file to insert a snippet:
 
 ## Extension Settings
 
-The [configuration reference](../doc/configuration.md) lists all 19 settings, what each becomes for the language server, and the code that reads it.
+The [configuration reference](../doc/configuration.md) lists every setting, what each becomes for the language server, and the code that reads it.
 
 All settings live under the `xtc` namespace (`Cmd+,` / `Ctrl+,`):
 
@@ -521,7 +518,7 @@ vscode-extension/
 
 | Task | Command | What it does |
 |------|---------|--------------|
-| **Compiler playbook** | `./gradlew :lang:vscode-extension:testCompilerPlaybook -PincludeBuildLang=true -PincludeBuildAttachLang=true -Plsp.adapter=compiler` | Runs all 366 shared cases (X1–X366 except the retired X252, X253 and X273–X275, CFG1–CFG3 and 7a.8–7a.9) in an isolated VS Code workspace/profile, plus server and packaged-JAR tests. Writes per-case reports under `build/reports/compiler-playbook/`. |
+| **Compiler playbook** | `./gradlew :lang:vscode-extension:testCompilerPlaybook -PincludeBuildLang=true -PincludeBuildAttachLang=true -Plsp.adapter=compiler` | Runs all 366 shared cases (X1–X366 except the retired X252, X253 and X273–X275, CFG1–CFG3 and 7a.8–7a.9) in an isolated VS Code workspace/profile; `-PplaybookHostChecks=true` adds the server and packaged-JAR tests. Writes per-case reports under `build/reports/compiler-playbook/`. |
 | **Headless integration test** | `./gradlew :lang:vscode-extension:testVscodeExtension -PincludeBuildLang=true -PincludeBuildAttachLang=true` | Spawns a real VS Code instance via `@vscode/test-electron`, loads the extension from the build tree, opens `src/test/fixtures/hello.x`, and asserts the document's `languageId === "xtc"`. The primary regression guard for the file-association pipeline. |
 | **Interactive smoke test** | `./gradlew :lang:vscode-extension:runCode -PincludeBuildLang=true -PincludeBuildAttachLang=true` | Launches VS Code in Extension Development Host mode with `src/test/fixtures/` open. Use this to verify highlighting, hover, completion, etc. by eye. |
 | **Compile only** | `./gradlew :lang:vscode-extension:npmCompile -PincludeBuildLang=true -PincludeBuildAttachLang=true` | Runs `tsc -p ./`; fastest feedback when editing TypeScript. |
@@ -543,32 +540,25 @@ playbook runs use the selected total. Both runners use isolated workspaces and p
 logs remain under `build/reports/extension-tests/run-*/`.
 The compiler runner also shows its current read-only wait with elapsed time and a deadline.
 Timeouts and failed fixture cleanup stop that IDE run; remaining selected cases stay not run.
-Expected refusal tests identify the actual refusal rather than accepting any failure. Resume
-remaining IDs in a fresh isolated window after diagnosis; completed edits are never replayed.
+Expected refusal tests identify the actual refusal rather than accepting any failure. Completed
+edits are never replayed.
 
 The compiler playbook uses the same launcher and display requirements. It reads fixtures from the
-[XdkAdapter playbook](../doc/manual-test-plan.md#automated-vs-code-run), fails if compiler mode is
-missing, and records remaining visual/manual checks explicitly. `latest-run.txt` points to its
+[manual test plan](../doc/manual-test-plan.md#scenarios) and fails if compiler mode is
+missing. `latest-run.txt` points to its
 latest `results.txt`/`results.json` and retained scratch workspace. After assembling the compiler
-extension, `npm run test:playbook` runs only its editor checks; the Gradle command also supplies
-host/protocol regression evidence. The existing default-backend smoke suite remains separate.
-For a bounded correction, append `-PcompilerPlaybookCases=X95` to the Gradle playbook command,
-or use a comma-separated group such as `X94,X95`. Focused runs build the extension but skip the
-host/protocol test dependencies. After assembly, `npm run test:playbook -- --cases=X95` does the
-same editor selection. Unknown/empty/duplicate IDs fail before launch. Reports identify focused
-coverage and mark excluded cases `not-selected`; they cannot be mistaken for a full playbook pass.
+extension, `npm run test:playbook` runs only its editor checks.
+To run selected cases, append `-PcompilerPlaybookCases=X95` to the Gradle playbook command,
+or use a comma-separated group such as `X94,X95`. After assembly, `npm run test:playbook -- --cases=X95` does the
+same editor selection. Unknown/empty/duplicate IDs fail before launch. Reports of a focused run
+mark excluded cases `not-selected`.
 
-All 350 cases read their titles, edits, anchors, variants, expectations and manual-check notes from
+All 366 cases read their titles, edits, anchors, variants, expectations and manual-check notes from
 [shared data](../test-fixtures/compiler-playbook/scenarios.json), also consumed by IntelliJ.
 A type-only JSON import checks those values during compilation; the data is not bundled into the
 production extension. The catalog is a declared compilation/test input. Reports include its
-SHA-256 and complete ID list. The [shared scenario notes](../doc/manual-test-plan.md#shared-editor-scenarios)
-explain native assertions and remaining IntelliJ coverage gaps.
-
-X4 checks the declaration provider; X103 moves a member file and its companion directory, then verifies the real Undo
-command restores both source and resources. A fixture watcher may cancel an unapplied rename
-query; only that query is retried, with the edit applied once. See the
-[acceptance reports](../doc/manual-test-plan.md#acceptance-reports).
+SHA-256 and complete ID list. The [acceptance reports](../doc/manual-test-plan.md#acceptance-reports)
+say which cases IntelliJ covers in part.
 
 **Tests are not auto-attached to `:check`.** The test downloads ~210 MB on first run and requires either a display or `xvfb`; both make it a poor fit for unconditional CI runs. Wire it into your CI pipeline explicitly when you want it.
 
@@ -596,7 +586,7 @@ python3 lang/scripts/xtc-lsp list
 python3 lang/scripts/xtc-lsp restart --project ~/src/platform --ide vscode
 ```
 
-The updated extension must be active in that workspace. The CLI preserves unsaved buffers and uses
+The extension must be active in that workspace. The CLI preserves unsaved buffers and uses
 the existing client restart lifecycle. `--project` matches an exact workspace-folder root; in a
 multi-root window, any root selects that window's shared server. Omit `--ide` when the match is unique,
 or select `--session` using an ID from `list` when several windows have the same project open.
@@ -646,26 +636,20 @@ this is separate from incremental compilation. `xtc.languageService.saveFormatti
 `editor` (default) or `server`; native `editor.formatOnSave` takes precedence for each document.
 Connection changes restart the service without saving buffers. Formatting and inlay settings apply
 live. **Ecstasy: Show Effective Language Service Configuration** shows configured values/origins,
-the running PID/adapter, negotiated features and compiler queue. Legacy formatting tab width and
-maximum line width are deprecated because they do not affect the implemented formatter.
-
-X142 verifies constant-initializer navigation and rename/Undo. X143 compares partial
-workspace-symbol batches with the ordinary response. These checks complement the protocol
-and lifecycle cases; see the [manual playbook](../doc/manual-test-plan.md).
+the running PID/adapter, negotiated features and compiler queue. The legacy `xtc.formatting.tabSize`
+is deprecated, since it does not affect the formatter.
 
 For the visible progress-cancellation check, select X145 with `-PcompilerPlaybookCancelUi=true`.
 The test clicks the actual Cancel button through the isolated Electron renderer using
-`playwright-core`; it does not move the desktop pointer or download a browser. Shared X259 checks
-rendered consumer inlays across settings changes and restart. After building, run
+`playwright-core`; it does not move the desktop pointer or download a browser. After building, run
 `node scripts/run-vscode-tests.cjs --project-lifecycle --shared-process` from this directory to
 check two windows in one Electron process, independent compiler ownership and real hot-exit
 restoration. Omit `--shared-process` for separate application instances. See the
 [manual playbook](../doc/manual-test-plan.md#native-project-lifetime-checks) for the full checks.
 
-Compiler workspace synchronization now has shared X263–X265 cases for nested composite input
-aggregation, automatic Gradle refresh/export watching, and project/folder closure during import.
-Both clients preserve explicit settings and the last accepted inputs after failed refresh.
-Late daemon publication after
+Compiler workspace synchronization aggregates nested composite builds' inputs, watches for Gradle
+refreshes and exports, and handles a project or folder closed during an import. Explicit settings and
+the last accepted inputs survive a failed refresh. A late daemon publication after
 cancellation is guarded by import identity; the configuration cache is reused across identities.
 Automatic exports require an initial imported report; VS Code uses public Gradle task events in
 trusted local workspaces.
@@ -686,8 +670,7 @@ text is checked, but declarations without it cannot establish complete binary/so
 Edits to attachment files take effect on the next successful apply/reload.
 
 **Ecstasy: Configure Compiler Paths** also provides ordered resource-directory editing with
-native path selection. Shared X266–X268 cover library settings, attached-source navigation,
-restart persistence, invalid replacements and resource order.
+native path selection.
 
 ### Machine-local JVM tuning and log support
 
@@ -707,11 +690,7 @@ Legacy shared logs and the IDE's own protocol console are outside this policy.
 the connected server (at most eight 512 KiB tails, 4 MiB log input). It may contain local paths and
 logged diagnostics; it does not collect source files. When stopped, export uses only this project’s
 last recorded launch, including up to 64 KiB of launcher output. Its manifest identifies offline
-mode and truncation and lists included files; another project’s logs are never substituted. Shared
-X269–X272 cover settings, restart, live/offline export and recovery from an intentional failed JVM
-launch. Full editor exit/reopen has a separate two-process persistence test. Native OS save-dialog
-layout and rollover stress remain manual checks. See the [acceptance report format](../doc/manual-test-plan.md#acceptance-reports) for
-how these checks are recorded.
+mode and truncation and lists included files; another project’s logs are never substituted.
 
 ### Test artifact retention
 
@@ -726,18 +705,18 @@ removes Git worktrees. Direct npm runs record completion too; the next Gradle ru
 or run `:lang:vscode-extension:pruneCompilerPlaybookReports` explicitly with both lang flags.
 The IDE download cache remains shared across runs and is not deleted by retention.
 
-The UI completion gate also runs `node scripts/run-vscode-tests.cjs --settings-persistence`
-after building the extension. Two complete editor launches share one disposable profile/workspace
-and verify persisted settings and user/workspace precedence. The native Settings UI groups
+After building the extension, `node scripts/run-vscode-tests.cjs --settings-persistence` runs two
+complete editor launches that share one disposable profile/workspace, and verifies persisted
+settings and user/workspace precedence. The native Settings UI groups
 Compiler, Language Service, Formatting, and Runtime and Logs. The effective status command
 reports saved origins, ignored scope overrides and connection changes awaiting restart.
-Untrusted and virtual workspaces are explicitly unsupported; remote hosts remain unvalidated.
+Untrusted and virtual workspaces are not supported; remote hosts are untested.
 
 The playbook keeps its startup theme. For explicit theme comparisons, the Node/npm launcher accepts
 `--playbook --cases=X277 --theme="Default Light Modern"` and the optional `--lexical-baseline`.
 It writes settings before opening VS Code and exports rendered lexical styles for comparison;
 there are no live theme/highlighting toggles. See the
-[highlighting checks](../doc/manual-test-plan.md#theme-based-highlighting-follow-up-x276x277).
+[highlighting checks](../doc/manual-test-plan.md#highlighting-documentation-comments-and-reference-lenses-x276x279).
 
 ### Compiler documentation and reference counts
 

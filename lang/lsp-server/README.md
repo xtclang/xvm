@@ -1,11 +1,11 @@
 # Ecstasy LSP Server
 
-Compiler mode provides diagnostics and semantic editor features across configured source and binary
-dependencies. It is the default shipped adapter. Tree-sitter remains an explicit syntax-only
-alternative. The [manual playbook](../doc/manual-test-plan.md) describes supported operations,
-deliberate refusals, native test commands and client compatibility limits.
-
 Language Server Protocol (LSP) implementation for the Ecstasy programming language.
+
+The default adapter, the compiler, provides diagnostics and semantic editor features across
+configured source and binary dependencies. Tree-sitter is a selectable syntax-only adapter. The
+[manual playbook](../doc/manual-test-plan.md) describes supported operations, deliberate refusals,
+native test commands and client compatibility limits.
 
 ## Overview
 
@@ -22,7 +22,7 @@ The server is used by both the [IntelliJ plugin](../intellij-plugin) and
 [VS Code extension](../vscode-extension).
 
 The [backend comparison](#backend-comparison) and [supported features](#supported-lsp-features)
-describe the adapter boundaries. For the architectural changes required in the compiler, start with
+describe the adapter boundaries. For the compiler's side, start with
 [the javatools guide](../../javatools/README.md#compiler-architecture-for-language-tooling).
 
 > **Note:** All `./gradlew :lang:*` commands below assume `-PincludeBuildLang=true -PincludeBuildAttachLang=true` are passed when running from the project root. See [Composite build semantics](../../AGENTS.md#composite-build-semantics) in the project AGENTS.md for details.
@@ -75,8 +75,8 @@ uses one adapter for its lifetime; switching requires a new process to negotiate
 | Adapter | Value | Description |
 |---------|-------|-------------|
 | **Mock** | `mock` | Regex-based parsing. No native dependencies. Good for testing. Also the fallback when Tree-sitter's native library cannot load, which the server then tells the user in a warning; it advertises only the features it implements, so selection ranges, signature help, semantic tokens, workspace symbols, code lenses, on-type formatting and linked editing disappear rather than answer empty. |
-| **Tree-sitter** | `treesitter` | AST-based parsing using tree-sitter. Requires native library. |
-| **XDK** (default) | `compiler` | Compiler diagnostics, semantic navigation and hierarchy across source graphs and binary dependencies. The full matching XDK library set is bundled. |
+| **Tree-sitter** | `treesitter` | Syntax-only, AST-based parsing using tree-sitter. Requires native library. |
+| **Compiler** (default) | `compiler` | Compiler diagnostics, semantic navigation and hierarchy across source graphs and binary dependencies. The full matching XDK library set is bundled. |
 
 ### Build Commands
 
@@ -87,8 +87,8 @@ uses one adapter for its lifetime; switching requires a new process to negotiate
 # Build with Mock adapter (no native dependencies)
 ./gradlew :lang:lsp-server:fatJar -Plsp.adapter=mock
 
-# Build with the XTC compiler and bundled XDK modules
-./gradlew :lang:lsp-server:fatJar -Plsp.adapter=compiler
+# Build with the Tree-sitter adapter as the default
+./gradlew :lang:lsp-server:fatJar -Plsp.adapter=treesitter
 
 # Run IntelliJ with specific adapter
 ./gradlew :lang:intellij-plugin:runIde -Plsp.adapter=compiler
@@ -108,9 +108,9 @@ The server logs the active backend at startup:
 
 ```
 ========================================
-Ecstasy Language Server v1.0.0
-Backend: TreeSitter
-Built: 2026-02-04T15:30:00Z
+Ecstasy Language Server v0.4.4-SNAPSHOT
+backend: Ecstasy Compiler
+log file: /home/user/.xtc/logs/lsp/server-<pid>-<start>/server.log
 ========================================
 ```
 
@@ -118,14 +118,10 @@ In IntelliJ: **View -> Tool Windows -> Language Servers** (LSP4IJ) to see server
 
 ### Backend Comparison
 
-Compiler mode has implementations for all 27 capabilities in this project's adapter interface,
-plus push/pull diagnostics and document/workspace synchronization. Several implementations remain
-bounded; the interface does not cover every LSP feature. Notebooks and broader refactorings remain
-incomplete. The fixture-only color constructor prototype was removed on
-2026-10-21; a public Ecstasy color-library contract remains deferred. See the
-[feature boundaries below](#supported-lsp-features) and
-[acceptance reports](../doc/manual-test-plan.md#acceptance-reports).
-Capability coverage, semantic completeness and native test coverage are tracked separately.
+Compiler mode implements all 27 capabilities of this project's adapter interface, plus push/pull
+diagnostics and document/workspace synchronization. Several implementations are bounded, and the
+interface does not cover every LSP feature. Notebooks and broader refactorings are incomplete.
+See the [feature boundaries below](#supported-lsp-features).
 Compiler code actions include expression/local extraction, private helper extraction for contiguous
 call statements and nested expressions, adjacent single-evaluation local inline, wider constant-local
 inline, selected private zero-argument method/constant-property inline and safe deletion of unused
@@ -148,7 +144,7 @@ Type spelling reuses resolved module imports and the compiler's implicit Ecstasy
 this does not restrict the module path to the core library. Recursive typedef identities support
 diagnostics and rename; member generation refuses aliases whose destination spelling/import route
 is not proven, without suppressing unrelated actions. Both source and binary dependency types
-have extraction regression coverage. Shared X221–X242 exercise these operations in both editor drivers.
+have extraction regression coverage.
 Explicit declaration lookup returns local/import-alias declarations or the inherited written
 contracts of an overriding method/property, including multiple source targets. Definition and
 implementation retain their separate meanings. Indexed library sources remain read-only.
@@ -167,17 +163,17 @@ implementation retain their separate meanings. Indexed library sources remain re
 | Inline completion | No | No | Compiler names/argument values; automatic ambiguity suppression and explicit alternatives |
 | Rename | Basic | Implemented with syntax limits | Proven source families, parameter slots, aliases and cross-module/resource moves; graph proofs and versioned edits |
 | Code actions / formatting | Basic | Implemented with syntax limits | Proven import/member/local fixes and bounded refactorings; lexer indentation, continuations and token-boundary wrapping with literal-preservation checks |
-| Documentation actions | None | None | Compiler-derived declaration comment skeletons; parameter/return entries, preserved formatting and versioned edits |
+| Documentation actions | None | Syntax-derived declaration comment skeletons | Compiler-derived declaration comment skeletons; parameter/return entries, preserved formatting and versioned edits |
 | Folding / selection | Basic / none | Syntax AST | Compiler AST; strictly nested selection spans and exact closing-brace fold columns |
 | Signature help | None | Same-file | Selected calls and compiler-fitted incomplete-call candidates |
-| Document links | Imports | Workspace index | HTTP(S) URLs in comments/literals plus resolved module/type/alias/wildcard import sources |
+| Document links | Imports | HTTP(S) URLs in comments/literals | HTTP(S) URLs in comments/literals plus resolved module/type/alias/wildcard import sources |
 | Workspace symbols | None | Workspace index | Discovered/configured source graph, including unopened modules; detached per-module index reused from editor/diagnostic compilation |
 | Semantic tokens | None | Syntax-based | Resolved names, annotations and bundled-library ownership; declaration/read-only/static/abstract/write and documentation modifiers. Editor lexical scopes retain string/keyword/literal detail |
 | Type-definition / implementations | None | None | Source type identities and nominal type/method implementation chains |
 | Call hierarchy | None | None | Static selected calls across the complete discovered/configured source graph |
 | Inlay hints | None | None | Inferred local/destructured types, lambda parameters/returns and selected positional parameter names |
 | Type hierarchy | None | None | Declared extends/implements across the source graph, with generic parents |
-| Code lenses / linked editing | Basic | Implemented | Module Run and source-reference counts with native navigation / identity-based local/lambda ranges and lexical import aliases |
+| Code lenses / linked editing | None | Module Run / implemented | Module Run and source-reference counts with native navigation / identity-based local/lambda ranges and lexical import aliases |
 | Native library | Not needed | Required | Not needed |
 
 The compiler backend bundles the same complete library set as the XDK distribution through a shared
@@ -218,14 +214,9 @@ Unresolved public type imports are offered only when the proposed import repairs
 without changing known bindings. Automatic discovery can add source edges; explicit graphs must
 already declare them. Binary contracts, annotation/delegation dispatch and unresolved graphs remain
 outside rename scope.
-Retention regressions exercise multiple module roots under a 512 MiB server heap and verify that
-compiler objects are released after analysis. Native startup, focus-recovery and project lifecycle
-tests cover restart, replacement and close/reopen. Both editor harnesses display completed and
-remaining cases; negotiated LSP work-done progress is tested separately.
 
 The standalone server closes resources and exits when its stdio client disconnects, including
-without a shutdown/exit handshake. Lifecycle regressions cover Tree-sitter, compiler and mock;
-see the [server process lifecycle checks](../doc/manual-test-plan.md#server-process-lifecycle-acceptance).
+without a shutdown/exit handshake.
 
 The compiler backend needs no external XDK installation or `XDK_HOME`. It compiles a module root
 and its member tree together, including unsaved member files and packages. Non-file URIs remain
@@ -233,8 +224,8 @@ single-source inputs. Source roots use the normal file/same-name-directory modul
 
 ## Supported LSP Features
 
-The [manual playbook](../doc/manual-test-plan.md) supplies examples and acceptance checks for these
-features. At a high level, the explicit Tree-sitter backend provides:
+The [manual playbook](../doc/manual-test-plan.md) has examples of these features. The Tree-sitter
+backend provides:
 
 - document symbols, same-file navigation, workspace-symbol search, and best-effort cross-file navigation
 - context-aware completion
@@ -243,11 +234,9 @@ features. At a high level, the explicit Tree-sitter backend provides:
 - document/range formatting and on-type formatting
 - selection ranges, linked editing, folding ranges, document links, and signature help
 
-The opt-in XDK adapter publishes versioned diagnostics and supports hover, definition, references,
-highlights, outline, folding, selection, type-definition, implementation lookup and type hierarchy. Definitions and references span the
-current module, including closed member files. Workspace-symbol search covers active module
-sessions. Immutable Kotlin snapshots supply semantic queries; structural queries use per-source
-ASTs. Member edits invalidate all sibling views, and filesystem notifications refresh disk inputs.
+The default compiler adapter publishes versioned diagnostics and implements every feature in the
+[backend comparison](#backend-comparison). Immutable Kotlin snapshots supply semantic queries;
+structural queries use per-source ASTs. Member edits invalidate all sibling views, and filesystem notifications refresh disk inputs.
 Closing an overlay restores the disk version while another document keeps the module session open.
 
 Quick fixes name the diagnostics they resolve (`CodeAction.diagnostics`): those of the request that
@@ -284,11 +273,11 @@ argument slots, including direct final bare-name prefixes, offer compatible read
 and implicit properties/constants, fitted by the compiler with inference, conversions and
 receiver-specific types. Suggestions combine applicable overloads without selecting one; edits
 insert at empty slots or replace the original prefix token.
-Qualified property prefixes, grouped values and slots before later written arguments now use
+Qualified property prefixes, grouped values and slots before later written arguments use
 compiler argument-type fitting, preserving the written labels, groups and later arguments.
 Compound operand expressions retain ordinary scope/member completion without argument-type filtering. Literal values are not synthesized.
 Property reads follow compiler narrowing rules; ordinary properties do not gain local-variable flow
-narrowing. Enclosing-instance and imported-constant enumeration remain follow-ups.
+narrowing. Completion does not enumerate enclosing instances or imported constants.
 Signature help uses exact selected signatures
 for completed calls. Incomplete qualified/implicit/static calls expose compiler-fitted candidates,
 generic expected types and named parameter mappings, including a pending `name=|` and an existing
@@ -317,9 +306,7 @@ their real source-owned compiler context. Member/return and parameter type prefi
 enclosing compiler scope, including flat qualified names, without registering incomplete declarations.
 Explicit cursor queries also recover missing operands inside compound call arguments and validate
 the complete proposed expression. Declaration/parameter names, missing map entries and
-unterminated literal contents remain outside this recovery. The
-[manual completion checks](../doc/manual-test-plan.md#xdkadapter-playbook) exercise the supported
-syntax and callable boundaries.
+unterminated literal contents remain outside this recovery.
 
 Declaration-header recovery retains malformed method names and source extents for outline and
 folding. Compiler folds keep the heading line and a real closing brace visible; precise end columns
@@ -335,20 +322,17 @@ checks generic constraints. Registered class/method formals, empty generic slots
 parameterized qualifiers also work; aliases retain their substituted type. Mid-token queries
 replace the entire final identifier, including a generic base before written type arguments.
 Empty type operands, qualifier-middle edits, trailing dots, generic-method/multi-return declarations,
-constraints and module/package composition headers now have bounded recovery. Unregistered header
+constraints and module/package composition headers have bounded recovery. Unregistered header
 formals retain their written constraints for bound-labeled completion and hover, including
 sibling constraints and virtual child types reached through those bounds. Unresolved/cyclic bounds
-hide outer names without producing candidates. They do not register fabricated components; see
-[shared X91–X98 and X106–X108](../doc/manual-test-plan.md#xdkadapter-playbook) and the
-[acceptance reports](../doc/manual-test-plan.md#acceptance-reports).
+hide outer names without producing candidates. They do not register fabricated components.
 
-Class/interface headers now retain their written name and body for structure when a bounded header
+Class/interface headers retain their written name and body for structure when a bounded header
 fails. Explicit queries complete visible types in `extends`, `implements`, `delegates`, ordinary
 `incorporates` and `into`, including qualified/generic leaf names. Empty composition slots also
 work. The retained type has no compiler component or inheritance facts; its body never registers
 against the enclosing type. Suggestions prove visibility, while normal compilation checks legal
-inheritance and constraints. Shared X95 exercises both editor consumers; X96 adds eight
-generic/formal and whole-token acceptance variants.
+inheritance and constraints.
 
 Static call hierarchy groups selected source call sites by method/lambda, including unopened source
 modules. It does not expand virtual dispatch, function values, constructors or binary-only sources.
@@ -359,7 +343,7 @@ parameter names, omitting named arguments and synthetic defaults. These queries 
 and expire with the module snapshot.
 Both editor plugins enable compiler hints by default; native editor inlay settings also control
 their display. Tree-sitter does not advertise inferred-type hints because it has no compiler type
-model. Its negative capability test is active; compiler hint coverage is separate (X42/X259).
+model.
 
 Rename covers locals, lambda and method/constructor parameter slots, source method/property
 families, primary-header properties, types, static members and aliases. Configured graphs also
@@ -368,8 +352,7 @@ ownership changes. Every proposal recompiles the affected graph and compares bin
 binary contracts and unsupported runtime/generated routes remain read-only or refused.
 Versioned edits, current source/resource snapshots and complete graph proof are
 mandatory. An explicit graph declares the proof boundary; omitted consumers remain unknown.
-Completed function-valued calls expose signature types without invented runtime targets or parameter
-names. Explicit cursor analysis also retains binary/conditional expressions and following call
+Explicit cursor analysis also retains binary/conditional expressions and following call
 arguments, while incomplete values still cannot emit code. Structure-only diagnostics map to source
 declaration tokens where available; binary-only structures keep the document fallback.
 Compiler-only editor features use the Java lexer for bounded formatting and HTTP(S) links,
@@ -393,9 +376,7 @@ A hover or cross-module navigation that waits for a compilation therefore never 
 meanwhile is still rejected with `ContentModified`. The Tree-sitter and mock adapters keep queries
 and document updates serialized.
 `Compilation.sourceTrees()` supplies structural
-views even when parsing errors prevent an assembled `parsed()` tree. See the
-[acceptance reports](../doc/manual-test-plan.md#acceptance-reports) for verification and
-remaining limits.
+views even when parsing errors prevent an assembled `parsed()` tree.
 
 ### Editor source-module configuration
 
@@ -426,8 +407,7 @@ can supply custom source sets and processed resource roots. IntelliJ exposes the
 paths in **Languages & Frameworks > Ecstasy > Compiler**, and VS Code uses the workspace schema.
 Resource contents and root changes invalidate the owning module and its consumers, including
 closed-file diagnostic pulls. Resource watchers cover external roots when the client supports
-dynamic registration. The [manual playbook](../doc/manual-test-plan.md#xdkadapter-playbook)
-covers model import, generated directories and paths/origins controls.
+dynamic registration.
 
 Other LSP clients can send the same `{ "sourceModules": [...] }` object in
 `initializationOptions.xtcCompiler`, answer `workspace/configuration` for `xtc.compiler`, or send
@@ -441,7 +421,7 @@ the graph or another found module already uses as `conflicts`. It installs nothi
 modules it wants to `sourceModules`, which stays the only manifest. Both editors offer this as
 **Add consumers from folders**.
 This configures source graphs only; binary artifacts/source indices still use the host API below.
-The explicit Tree-sitter backend ignores compiler settings.
+The Tree-sitter backend ignores compiler settings.
 
 ### Dependency artifacts supplied by a host
 
@@ -457,9 +437,7 @@ the exact artifact/source-index revision; they are not permanent identities acro
 This is the Kotlin host API. Editor clients also configure ordered libraries and attached sources
 through their Compiler settings. There is no persistent workspace reference database. Bundled XDK sources use the matching `xtc-sources` Gradle
 variant and existing compiler source/debug metadata. Library files open as read-only source views;
-they do not become editable compiler sessions. Missing or ambiguous metadata supplies no target. See the
-[acceptance reports](../doc/manual-test-plan.md#acceptance-reports)
-for ownership, cancellation and replacement guarantees.
+they do not become editable compiler sessions. Missing or ambiguous metadata supplies no target.
 
 ### Automatic recompilation of configured source modules
 
@@ -498,7 +476,7 @@ document close also refresh discovery.
 A file event for a module whose analysis is still running is judged against the sources that analysis
 reads: one that has not read them yet already includes the change, so the watcher reporting a file or
 folder the editor has just created does not cancel the first compile or the requests waiting for it.
-It runs no Gradle build on edits and adds no Java/AST API. See the
+It runs no Gradle build on edits. See the
 [two-module host playbook](../doc/manual-test-plan.md#automatic-source-recompilation-host-checks).
 
 ### Document synchronization
@@ -749,14 +727,13 @@ is limited to the current class body's declarations. It cannot resolve:
 - Method overloads or return type narrowing
 - Conditional mixins or generic type parameters
 
-### Further compiler-backed completion work
+### Compiler-backed completion
 
-Compiler completion now enumerates accessible members with receiver-substituted types, visible
+Compiler completion enumerates accessible members with receiver-substituted types, visible
 locals/parameters with shadowing and narrowing, and static/imported names in supported cursor
 contexts. Incomplete-call signatures use compiler argument fitting and generic inference, without
-claiming an overload has been selected. Remaining work includes broader malformed expressions and
-callable forms, smart import suggestions and relevance ranking. The canonical matrix records the
-precise supported contexts and exclusions.
+claiming an overload has been selected. It does not cover broader malformed expressions and
+callable forms, and has no smart import suggestions or relevance ranking.
 
 ## Key Components
 
@@ -765,8 +742,8 @@ precise supported contexts and exclusions.
 | `XtcLanguageServer` | LSP protocol handler, wires all LSP methods to adapter |
 | `Adapter` | Interface defining core LSP operations |
 | `AbstractAdapter` | Base class with shared logging, hover formatting, utilities |
-| `XtcFormattingConfig` | Formatting configuration with defaults and config file resolution |
-| `XtcLanguageConstants` | Shared keywords, built-in types, symbol mappings |
+| `FormattingConfig` | Formatting configuration with defaults and config file resolution |
+| `LanguageConstants` | Shared keywords, built-in types, symbol mappings |
 | `MockAdapter` | Regex-based implementation for testing |
 | `TreeSitterAdapter` | Tree-sitter based syntax intelligence |
 | `XdkAdapter` | Serialized compiler worker, bundled XDK, diagnostics and document lifecycle |
@@ -793,9 +770,10 @@ precise supported contexts and exclusions.
 ./gradlew :lang:lsp-server:fatJar -PincludeBuildLang=true -PincludeBuildAttachLang=true
 ```
 
-Tests use two separate JVM workers, each reusing its own bundled XDK repository. Test methods
-remain sequential within each JVM because some tests change compiler globals. Use
-`-PlspTestForks=1` to run with one worker on memory-constrained machines.
+Tests run in separate JVM workers, half the machine's cores by default and at most eight, each
+reusing its own bundled XDK repository. Test methods remain sequential within each JVM because some
+tests change compiler globals. Use `-PlspTestForks=1` to run with one worker on memory-constrained
+machines.
 
 The tests come in three tiers, by their JUnit tags:
 
@@ -813,8 +791,7 @@ either way, as the server bundles them.
 
 The default run also runs only the first case of each parameterized test: `ParameterizedCases`, a
 JUnit extension that `junit-platform.properties` registers, disables the other cases, which the
-reports count as skipped (747 of them). On an 8-core machine, the default run takes about 200 s;
-the same tests with every case about 240 s, and the slow and heavy tiers about 90 s and 130 s more.
+reports count as skipped.
 
 `-PlspTests` chooses them: `default` (or none) runs the default tier, `all` runs every test and
 every case, and any other value is a JUnit tag expression for the tests to run, with every case,
@@ -832,9 +809,6 @@ For a fresh run, add `--rerun-tasks --no-build-cache` and inspect the JUnit XML 
 
 To run every tier before merging, dispatch **Verify Commit** on the branch with both
 **include-lang** and **lsp-heavy-tests** enabled.
-CI keeps one compiler-default server artifact throughout the job; tests select the Tree-sitter
-backend explicitly, avoiding a second full suite run caused by rebuilding the JAR with a different
-default adapter.
 
 ## Tree-sitter Native Library
 
@@ -845,8 +819,6 @@ on-demand using Zig cross-compilation for all 5 platforms and cached in
 See [tree-sitter/README.md](../tree-sitter/README.md) for details.
 
 ## Configuration Reference
-
-All configurable properties for the LSP server and IntelliJ plugin, in one place.
 
 The [configuration reference](../doc/configuration.md) lists every setting, property, environment variable and path of the lang tooling, with the code that reads each.
 
@@ -868,8 +840,8 @@ included build, which has no `gradle.properties` of its own.
 | `log` | `INFO` | Log level for the Ecstasy language and debug servers. Valid: `TRACE`, `DEBUG`, `INFO`, `WARN`, `ERROR` |
 | `lsp.adapter` | `compiler` | Parsing backend. Valid: `treesitter`, `mock`, `compiler` |
 | `lsp.semanticTokens` | `true` | Enable semantic token highlighting for the selected adapter |
-| `includeBuildLang` | `true` (`gradle.properties`; CI's push and pull request builds set it `false`) | Include `lang` as a composite build (IDE visibility, task addressability) |
-| `includeBuildAttachLang` | `true` (`gradle.properties`) | Wire lang lifecycle tasks to root build (requires `includeBuildLang=true`) |
+| `includeBuildLang` | `false` (`gradle.properties`) | Include `lang` as a composite build (IDE visibility, task addressability) |
+| `includeBuildAttachLang` | `false` (`gradle.properties`) | Wire lang lifecycle tasks to root build (requires `includeBuildLang=true`) |
 | `lsp.buildSearchableOptions` | `false` | Build IntelliJ searchable options index |
 
 ### Environment Variables
@@ -892,7 +864,7 @@ The log level is resolved via `xdkProperties` in this order (first match wins):
 ### Examples
 
 ```bash
-# Run IntelliJ sandbox with DEBUG logging and tree-sitter
+# Run IntelliJ sandbox with DEBUG logging
 ./gradlew :lang:intellij-plugin:runIde -Plog=DEBUG
 
 # Run LSP server tests with TRACE logging
@@ -922,6 +894,7 @@ Log messages use SLF4J with a short class name (`%logger{0}`) to identify their 
 |-------------|--------|
 | `XtcLanguageServer` | LSP protocol handler |
 | `XtcLanguageServerLauncherKt` | Server startup |
+| `XdkAdapter` | Compiler adapter |
 | `TreeSitterAdapter` | Syntax-level intelligence |
 | `MockAdapter` | Regex-based adapter |
 | `XtcParser` | Tree-sitter native parser |
@@ -932,7 +905,7 @@ Log messages use SLF4J with a short class name (`%logger{0}`) to identify their 
 ### Compiler queue and API timing
 
 Execution tracing is enabled at INFO in ordinary runs and tests. Each process writes JSON lines to
-`~/.xtc/logs/lsp/server-<pid>-<process-start>/lsp-trace-<pid>-<process-start>.jsonl`, as well as the existing stderr/server log.
+`~/.xtc/logs/lsp/server-<pid>-<process-start>/lsp-trace-<pid>-<process-start>.jsonl`, besides stderr and the server log.
 Use `XTC_LSP_TRACE_DIR` or `-Dxtc.trace.directory` to select a directory; use
 `XTC_LSP_TRACE_LEVEL=OFF` or `-Dxtc.trace.level=OFF` to disable it. System properties take precedence.
 Files roll at 10 MB by default with seven days/50 MB of archives retained per stream.
@@ -972,7 +945,7 @@ was ready at `elapsedMs` less `writeMs`; a request with no `end` has not been an
 work for a request (`lsp-query`, the request's child) writes `start` and `end` too, the end with its
 `outcome` and the time each phase was reached, in milliseconds from the query's start:
 `analysisReadyMs`, `startedMs`, `backendCompleteMs` and `convertedMs`, each absent when the query
-ended before it. At DEBUG (`xtc.trace.level`), as the IntelliJ playbook's runs have it, each phase
+ended before it. At DEBUG (`xtc.trace.level`), each phase
 is also an event when it is reached (`analysis-ready`, `started`, `backend-complete`, `converted`),
 so that a query that never ends shows how far it came, and a query's `end` also says what it
 answered: for a diagnostic pull, the report's kind, result ID and items by severity and code, and
@@ -1032,7 +1005,7 @@ The LSP server provides three levels of formatting support:
 |------------|---------|--------------|
 | **Document Formatting** | Reformat action (`Ctrl+Alt+L`) | Adapter-specific indentation/layout plus configured whitespace cleanup |
 | **Range Formatting** | Format selection | The same rules, confined to the selected lines |
-| **On-Type Formatting** | Typing `Enter`, `}`, `;` | Auto-indentation using the adapter's syntax model; compiler mode uses its Java lexer |
+| **On-Type Formatting** | Typing `Enter`, `}`, `)`, `;` | Auto-indentation using the adapter's syntax model; compiler mode uses its Java lexer |
 
 Compiler mode uses the Java lexer for nesting/operator continuation indentation, wrapping at
 expression/list token boundaries using `maxLineWidth`, and standalone block-comment margins.
@@ -1040,13 +1013,12 @@ Code and literal token spellings are verified after formatting. Literal/template
 relative comment layout are preserved, and literals are not split. With `wrapComments` (off by default), a doc or
 block comment's paragraphs that run past `maxLineWidth` are refilled (`XdkCommentReflow`).
 Range formatting is confined to selected lines. On-type formatting adjusts indentation without
-wrapping lines. A lexical error refuses formatting. Shared X249/X250 cover exact output and history.
+wrapping lines. A lexical error refuses formatting.
 
 ### On-Type Formatting (Auto-Indent)
 
 In Tree-sitter mode, typing a trigger character uses the Tree-sitter AST context to
-determine the correct indentation and sends back edits to fix it. This is strictly
-better than regex-based TextMate indentation rules because it understands:
+determine the correct indentation and sends back edits to fix it. It takes into account:
 
 - Nesting depth (counts matched braces across the entire file, not just the current line)
 - Continuation lines (`extends`, `implements`, `incorporates`, `delegates` get double indent)
@@ -1059,39 +1031,29 @@ better than regex-based TextMate indentation rules because it understands:
 |-----------|----------|
 | `\n` (Enter) | Indent the new line based on what the previous line ends with: `{` adds one indent level, `case ...:` adds one level, continuation keywords use double indent, `}` maintains brace indent |
 | `}` | Outdent the closing brace to match the line where the corresponding `{` lives |
+| `)` | Outdent the closing parenthesis to match the line where the corresponding `(` lives |
 | `;` | Reserved for future use (currently no-op) |
 
 ### Formatting Configuration
 
-The Ecstasy language server follows the industry-standard approach used by rust-analyzer (rustfmt),
-clangd (clang-format), Metals (Scalafmt), Biome, and Prettier: a **project-level config
-file** is the single source of truth, with editor settings as fallback.
+A checked-in `.editorconfig` file is the project-level source of truth, with editor settings as
+fallback.
 
 **Resolution order** (highest priority first):
 
-1. `xtc-format.toml` in the project tree *(not yet implemented)*
-2. IntelliJ Code Style settings for XTC (Settings > Editor > Code Style > Ecstasy) — forwarded via `workspace/configuration`
+1. The file's `.editorconfig` files, read at each formatting request, from its directory up to one
+   with `root = true`; an editor can turn this off (`xtc.formatting` `editorConfig`)
+2. Editor settings forwarded via `workspace/configuration`: IntelliJ Code Style settings
+   (Settings > Editor > Code Style > Ecstasy) or VS Code's `xtc.formatting`
 3. LSP `FormattingOptions` from the editor (`tabSize`, `insertSpaces`)
-4. XTC defaults (4-space indent, 8-space continuation, no tabs)
+4. Ecstasy defaults (4-space indent, 8-space continuation, no tabs)
 
-This means formatting works out of the box with sensible defaults matching the XTC standard
-library conventions. Teams that want to customize formatting will be able to check in an
-`xtc-format.toml` file that is respected by all editors and CI.
+The LSP specification only provides `tabSize` and `insertSpaces` in `FormattingOptions`;
+the continuation indent, max line width and the other settings come from `.editorconfig` or the
+editor's settings. The [configuration reference](../doc/configuration.md) lists the `.editorconfig`
+properties the server reads.
 
-**Why this approach?**
-
-The LSP specification only provides `tabSize` and `insertSpaces` in `FormattingOptions`.
-Language-specific settings (continuation indent, brace style, max line width) cannot be
-expressed through the LSP protocol alone. Every mature language ecosystem that needed
-configurable formatting has converged on the same solution: an external config file that
-the language server reads directly, independent of the editor.
-
-This ensures:
-- Consistent formatting across IntelliJ, VS Code, Neovim, and CLI
-- No editor-specific configuration to keep in sync
-- CI formatting checks match what developers see in their editors
-
-**Current defaults:**
+**Defaults:**
 
 | Setting | Value | Convention |
 |---------|-------|------------|
@@ -1104,10 +1066,7 @@ This ensures:
 The IntelliJ plugin provides a Code Style settings page (Settings > Editor > Code Style > Ecstasy)
 where users can configure indent size, continuation indent, tab usage, and right margin. These
 settings are forwarded to the LSP server via `workspace/configuration` at startup and whenever
-the configuration changes. The server uses them as a fallback when no `xtc-format.toml` is present.
-
-See the [formatting design reference](../doc/plans/formatting-plan.md#configuration-architecture)
-for the `xtc-format.toml` schema and configuration precedence.
+the configuration changes. The server uses them where no `.editorconfig` file sets a value.
 
 ## Known Issues: IntelliJ Platform and LSP4IJ
 
@@ -1136,7 +1095,7 @@ but behaviors we must work around.
 
 | Log | Location | Contents |
 |-----|----------|----------|
-| LSP server log | `~/.xtc/logs/lsp/server-*/server.log` | All `XtcLanguageServer`, `TreeSitterAdapter`, `XtcParser`, `XtcQueryEngine` messages |
+| LSP server log | `~/.xtc/logs/lsp/server-*/server.log` | All server messages, such as `XtcLanguageServer`'s and the adapter's (`XdkAdapter`, `TreeSitterAdapter`) |
 | IntelliJ `idea.log` | Sandbox `log/idea.log` (path shown at `runIde` startup) | Platform errors, plugin loading, EDT violations |
 | LSP Console (IDE) | **View -> Tool Windows -> Language Servers -> Logs** | JSON-RPC traces, server stderr |
 | Gradle console | Terminal running `runIde` | Build output + tailed LSP log (real-time) |
@@ -1172,13 +1131,12 @@ kinds and push diagnostic metadata to client capabilities. Long compiler queries
 work-done progress and request-owned cancellation. Refresh requests are coalesced for negotiated
 diagnostics, semantic tokens, inlays, lenses and folding. `$/setTrace` accepts `off`, `messages` and
 `verbose`; server `$/logTrace` messages include timing and correlation metadata without source
-buffers. Client-supplied partial-result tokens now stream bounded batches for references, workspace
+buffers. Client-supplied partial-result tokens stream bounded batches for references, workspace
 symbols/diagnostics, outlines, navigation and hierarchy relations. Ordinary requests retain full
-responses. Initial Tree-sitter scanning reports its actual future lifetime and progress.
+responses. Tree-sitter's initial workspace scan reports progress until it finishes.
 
-The compiler adapter copies successful constant-initializer facts before temporary-method disposal, preserving
-navigation and rename provenance without retaining clone ASTs. Shared X142/X143 exercise initializer
-semantics and partial symbols. X140/X141 exercise UTF-16 positions and runtime trace settings.
+The compiler adapter copies successful constant-initializer facts before the initializer's temporary
+method is discarded, preserving navigation and rename.
 Completion kinds and code-action forms/preferred metadata follow negotiation; legacy action clients
 use one-use, revision-checked commands only if they support `workspace.applyEdit`.
 
@@ -1195,8 +1153,7 @@ External host source indexes remain host-owned file locations: they supply decla
 not verified source text, and are not silently promoted to virtual library snapshots.
 
 The server has no `textDocument/moniker` provider. Neither editor uses monikers: LSP4IJ never sends the request,
-and VS Code has no moniker view. The provider and its artifact identities were removed on 2026-11-22, with
-the shared cases X252 and X253, whose IDs are retired.
+and VS Code has no moniker view.
 
 ## Compiler inline completion
 
@@ -1205,10 +1162,7 @@ Suggestions reuse copied semantic facts and replace only a prefix ending at the 
 requests offer one unambiguous name/value; explicit requests can offer alternatives. Selected
 popup items constrain both range and extension. Imports requiring additional edits, snippets with
 placeholders, mid-token edits and read-only libraries are excluded. Cancellation and newer
-versions retire pending suggestions. No new embedding/AST API or generative service is involved.
+versions retire pending suggestions. No generative service is involved.
 
-Both editor clients have native providers. IntelliJ's direct invocation currently sends Automatic
-and omits popup selection; shared X255–X258 distinguish native from protocol coverage.
-
-See the [acceptance report format](../doc/manual-test-plan.md#acceptance-reports) for how native
-and protocol coverage are recorded.
+Both editor clients have native providers. IntelliJ's direct invocation sends Automatic and omits
+popup selection.

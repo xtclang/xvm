@@ -1,17 +1,16 @@
 # Tree-sitter LSP Functionality
 
-This document now focuses on the **tree-sitter-specific** capabilities and limitations.
-It is no longer the canonical full adapter matrix; that information lives in:
-
-- [`../../doc/plans/plan-ide-integration.md`](../../doc/plans/plan-ide-integration.md)
-- [`../../doc/plans/existing-tree-sitter-functionality-missing.md`](../../doc/plans/existing-tree-sitter-functionality-missing.md)
+This document describes the Tree-sitter adapter's capabilities and limitations. The
+[manual test plan's appendix](../../doc/manual-test-plan.md#appendix-features-by-adapter) compares it
+with the compiler and mock adapters.
 
 ## What tree-sitter provides well
 
-Tree-sitter is responsible for the syntax/structure layer used by the explicitly selected Tree-sitter LSP adapter:
+Tree-sitter is the syntax and structure layer of the Tree-sitter LSP adapter, which is selected explicitly; the
+compiler adapter is the default:
 
 - fast incremental parsing
-- robust parsing of incomplete/invalid code
+- error-tolerant parsing of incomplete or invalid code
 - document symbols / outline
 - same-file navigation and references by syntax/name
 - selection ranges and folding ranges
@@ -20,41 +19,24 @@ Tree-sitter is responsible for the syntax/structure layer used by the explicitly
 - semantic-token classification from AST context
 - on-type formatting and document/range formatting
 
-In this repo, the concrete implementation is the default `TreeSitterAdapter` in
-[`lang/lsp-server`](../../lsp-server/).
+The implementation is `TreeSitterAdapter` in [`lang/lsp-server`](../../lsp-server/).
 
-## What tree-sitter still cannot do alone
+## What tree-sitter cannot do alone
 
-Tree-sitter does not provide semantic compilation. Without a compiler-backed adapter it cannot:
+Tree-sitter does not compile. Without the compiler adapter it cannot:
 
 - resolve exact receiver types across files
 - compute truly semantic member completions
 - resolve declarations/implementations with full type awareness
 - produce semantic diagnostics
-- provide compiler-grade refactorings and quick fixes
+- provide compiler-checked refactorings and quick fixes
 
-So the tree-sitter adapter remains a high-quality **syntax/structure** engine, not a full
-semantic engine.
-
-## Current branch-specific reality
-
-Compared to the older version of this document, the current branch now includes:
+## Other features
 
 - context-aware completions
-- workspace-index-backed auto-imports and import links
-- read/write document highlight distinction
-- semantic tokens enabled by default
-- richer logging around completion, code actions, definition, semantic tokens, and formatting
+- auto-imports from the workspace index; document links only for URLs in comments and strings,
+  not for imports
+- read and write kinds in document highlights
+- semantic tokens, on by default
 - IntelliJ-side Enter repair to complement LSP on-type formatting where the editor does not
   reliably send the first Enter-after-`{` through LSP
-
-## Canonical references
-
-Use these documents instead of duplicating status here:
-
-- [`../../doc/plans/plan-tree-sitter.md`](../../doc/plans/plan-tree-sitter.md)
-  - implementation history and architecture
-- [`../../doc/plans/plan-ide-integration.md`](../../doc/plans/plan-ide-integration.md)
-  - current cross-adapter feature matrix
-- [`../../doc/plans/existing-tree-sitter-functionality-missing.md`](../../doc/plans/existing-tree-sitter-functionality-missing.md)
-  - current tree-sitter implemented vs remaining gaps

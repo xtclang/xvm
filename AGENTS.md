@@ -42,8 +42,8 @@ Non-`clean` combinations are fine: `./gradlew build installDist`, `./gradlew tes
   `manualTests`; all of them are attached to the root lifecycle.
 - `lang` is optional: included by `includeBuildLang` (visibility) and attached to the root lifecycle by
   `includeBuildAttachLang`. `gradle.properties` leaves both off (on `lagergren/errs` it turns both on; #693 and master
-  keep them off), and so do CI's push and pull request builds; a manual run of `commit.yml` turns them on with its
-  `include-lang` input.
+  keep them off). CI turns them on only in the jobs that check lang, which run when a change touches lang's inputs; a
+  manual run of `commit.yml` with its `include-lang` input runs every lang check.
 - `manualTests` is a fake third-party consumer build that verifies published/composite plugin+XDK behavior.
 - Running any `:lang:*` task from root needs BOTH flags on (either one alone fails with "project ':lang' not
   found"), so pass them:

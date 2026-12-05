@@ -279,7 +279,7 @@ until you fix them. IntelliJ also draws such files red in the Project view.
 
 Navigation reaches into the XDK as well: going to `HashMap`'s declaration opens the `ecstasy`
 module's source, read-only. In VS Code its names are links too, as the language server compiles the library's
-sources when the first one opens; IntelliJ doesn't follow them yet, as LSP4IJ 0.30.1 doesn't navigate from a
+sources when the first one opens; IntelliJ doesn't follow them yet, as LSP4IJ doesn't navigate from a
 read-only library source.
 
 <table><tr><td width="50%">

@@ -1,89 +1,34 @@
 # Ecstasy Language Server - Manual Test Plan
 
-This playbook describes the compiler-backed language server and its IntelliJ and VS Code integrations.
-The shared catalog contains **366 scenarios**: X1–X366 (X252, X253 and X273–X275 are retired), CFG1–CFG3 and 7a.8/7a.9.
-The compiler adapter is enabled by default; Tree-sitter remains a selectable syntax-only adapter.
-Scenario definitions, source fixtures and native assertions are retained below.
+This plan lists the scenarios that test the compiler-backed language server and its IntelliJ and
+VS Code integrations, in the order to run them, and says how to run each one by hand. The
+[shared catalog](../test-fixtures/compiler-playbook/scenarios.json) has 366 scenarios: X1–X366
+(X252, X253 and X273–X275 are retired), CFG1–CFG3 and 7a.8/7a.9. A case there holds its sources,
+its values and its `manual` notes; its row here says what to do and what to expect.
 
-**Every scenario of the catalog is automated**: X1–X366, CFG1–CFG3 and 7a.8/7a.9. The IntelliJ and
-VS Code playbooks perform each case's actions in a real editor and check its results, so
-harness-based testing needs none of their manual steps: `./gradlew containerPlaybook` runs both
-editors' playbooks in a Linux container (see [Acceptance reports](#acceptance-reports)). The manual
-steps are for exploring a feature by hand or reproducing a finding. What a harness can't observe
-stays a manual check, named in the case's `manual` notes in the
-[shared catalog](../test-fixtures/compiler-playbook/scenarios.json): rendered appearance such as
-popup and hierarchy layout and theme colors, a physical key press (the harness invokes the action
-its shortcut is bound to), native operating-system dialogs, and a long interactive memory soak. In
-IntelliJ, 9 cases are covered in part and 2 not at all; [Shared editor
-scenarios](#shared-editor-scenarios) lists them. The checks beyond the catalog that remain manual,
-such as other platforms, IME input and Community-only startup, are in the
-[coverage audit](#existing-feature-coverage-audit-2026-09-30).
+The IntelliJ and VS Code playbooks run every scenario of the catalog in a real editor and check its
+results. They read this file: its `xtc` fixture programs, and its X rows, which stay in the
+catalog's order. What a playbook can't observe is checked by hand, as a case's `manual` notes say:
+rendered appearance such as popup and hierarchy layout and theme colors, a physical key press (a
+playbook invokes the action that the key is bound to), native operating-system dialogs, and a long
+interactive memory soak.
 
-## Try the complete implementation
+1. [Run the playbooks](#run-the-playbooks)
+2. [Prepare a manual session](#prepare-a-manual-session)
+3. [Scenarios](#scenarios): X1–X366, with CFG1–CFG3 after X52 and 7a.8/7a.9 at the end
+4. [Editor features by area](#editor-features-by-area): checks 1–20 on one small module
+5. [VS Code extension playbook](#vs-code-extension-playbook)
+6. [Server lifecycle, startup and settings](#server-lifecycle-startup-and-settings)
+7. [Client compatibility limits](#client-compatibility-limits) and [Troubleshooting](#troubleshooting)
+8. [Appendix: features by adapter](#appendix-features-by-adapter)
 
-Use this guide from the same checkout as the plugin you build. All commands below run from the
-repository root.
-Use JDK 25 or newer to start Gradle. The build prepares the bundled server/compiler and editor
-dependencies; the first run may download the IDE, Node and native parser tools.
-On a desktop, IntelliJ's native harness needs a graphical display. VS Code also needs a display,
-or `xvfb-run` on headless Linux (see the
-[extension testing notes](../vscode-extension/README.md#testing)).
-The `containerPlaybook` tasks need neither: they run both editors on a virtual display in a Linux
-container, with Docker or Podman.
+## Run the playbooks
 
-Choose either automated acceptance or manual exploration. The automated harness owns its isolated
-editor window and closes it afterward; launch a separate development session for manual work.
-
-### Manually verify the demo programs
-
-Launch one editor:
-
-```bash
-# IntelliJ sandbox with the plugin and compiler server
-./gradlew :lang:intellij-plugin:runIde \
-    -PincludeBuildLang=true -PincludeBuildAttachLang=true -Plsp.adapter=compiler
-
-# Or VS Code Extension Development Host
-./gradlew :lang:vscode-extension:runCode \
-    -PincludeBuildLang=true -PincludeBuildAttachLang=true -Plsp.adapter=compiler
-```
-
-1. Open a fresh scratch folder/project in the launched editor. Confirm the compiler backend using
-   [Launch and confirm the backend](#launch-and-confirm-the-backend). No separate XDK installation
-   is required; matching libraries are bundled.
-2. Pick a feature in the [XdkAdapter playbook](#xdkadapter-playbook). Copy its fenced Ecstasy demo
-   into the exact filenames and directory layout specified there. For cases that refer to shared
-   variants, open [scenarios.json](../test-fixtures/compiler-playbook/scenarios.json), find the
-   case ID, and use its `values` sources and `manual` notes. Preserve the stated source-module
-   configuration for multi-module cases. JSON strings must be decoded when copied into `.x` files.
-3. Perform the row's action and compare the visible result and source edits with its expected
-   result. `|` in a row and `§` in a shared anchor mark cursor positions; do not insert them into
-   the program. Undo temporary edits before trying another row. Deliberately incomplete programs
-   can have diagnostics while completion and signature help remain available.
-4. To compare adapters, invoke **Tools → Switch Ecstasy Language Adapter** in IntelliJ or
-   **Ecstasy: Switch Language Adapter** in VS Code. The server restarts and restores open buffers.
-   Compiler-specific semantic expectations apply to Compiler mode; switch back before continuing.
-5. For a finding, record the commit, editor/version, adapter, case ID, exact source and actions,
-   expected/actual result, and server/editor logs. Use the coverage and compatibility notes below
-   to distinguish a known client limitation from a regression.
-
-Useful starting points:
-
-| Feature | Demo and cases |
-| --- | --- |
-| Diagnostics, hover, definitions, references, outline and folding | [Navigation.x, X1–X5](#a-diagnostics-navigation-and-structure) |
-| Typed completion and overload/signature help | [Editing.x, X6–X20](#b-typed-and-scope-aware-completion) |
-| Multiple source files and type hierarchy | [Project.x and Project/Child.x](#d-module-files-overlays-and-type-hierarchy) |
-| Implementations, call hierarchy, highlighting and inlays | [Lookups.x and Consumers.x](#f-type-definition-and-implementation-lookup) |
-| Rename, dependencies and checked edits | [Compiler-validated rename](#h-compiler-validated-rename), then later scenario tables |
-| Themes, CodeLens, settings, imports and refactoring variants | Find the feature name or X-number in this document and the [shared catalog](../test-fixtures/compiler-playbook/scenarios.json) |
-
-## Acceptance reports
-
-Run both editors' complete playbooks in a Linux container, on a virtual display, from the
-repository root; `./gradlew tasks --group playbook` lists the tasks. They need Docker, or Podman
-with `-Porg.xtclang.docker.command=podman`, and the IntelliJ playbook needs 14 GB of the container
-engine's memory. The first run builds the container's image.
+Run both editors' playbooks in a Linux container, on a virtual display, from the repository root;
+`./gradlew tasks --group playbook` lists the tasks. They need Docker, or Podman with
+`-Porg.xtclang.docker.command=podman`, and the IntelliJ playbook needs 14 GB of the container
+engine's memory. The first run builds the container's image. See
+[the playbook in a Linux container](../intellij-plugin/testing.md#the-playbook-in-a-linux-container).
 
 ```bash
 ./gradlew containerPlaybook                                    # both editors, IntelliJ first
@@ -91,8 +36,8 @@ engine's memory. The first run builds the container's image.
 ./gradlew containerPlaybookVsCode -PplaybookCases=X307,X324    # one editor's selected cases
 ```
 
-See [the playbook in a Linux container](../intellij-plugin/testing.md#the-playbook-in-a-linux-container).
-On a desktop, run the native playbooks sequentially instead:
+On a desktop, run the native playbooks one after the other. Each editor takes the focus, and keys
+typed elsewhere reach it; leave its window to the playbook until the run ends.
 
 ```bash
 ./gradlew :lang:intellij-plugin:testCompilerPlaybook \
@@ -103,16 +48,9 @@ On a desktop, run the native playbooks sequentially instead:
     --rerun-tasks --no-build-cache
 ```
 
-These commands force fresh execution, including prerequisite host tests where scheduled. VS Code's
-unfiltered task also runs the LSP unit and packaged-stdio suites. IntelliJ's task includes feature,
-startup, focus, settings and project-lifecycle checks; the large-file probe remains opt-in.
-The catalog currently has 366 scenarios; a partial-coverage result is not a full pass.
-
-On a desktop the playbook's editor takes the focus, and keystrokes typed elsewhere reach it; the
-container keeps both editors off the desktop.
-
-For a short feature selection, use exact IDs (this example checks structure, diagnostics, hover
-and typed completion):
+IntelliJ's task adds the startup, focus, settings and project-lifecycle sessions; with
+`-PplaybookHostChecks=true`, VS Code's first runs the server's unit and packaged-stdio suites. To
+run selected cases, give their IDs (here structure, diagnostics, hover and typed completion):
 
 ```bash
 ./gradlew :lang:intellij-plugin:testCompilerPlaybook \
@@ -124,1503 +62,134 @@ and typed completion):
     -PcompilerPlaybookCases=X1,X2,X3,X6
 ```
 
-The IntelliJ method filter limits this selection to the feature session; remove it for the other
-lifecycle sessions. VS Code's selected-case task does not schedule the host regression suites.
-Selected runs report excluded cases separately and cannot establish whole-catalog acceptance.
+The IntelliJ method filter runs only the feature session; without it the lifecycle sessions run
+too. A selected VS Code run never runs the server's suites. With the extension assembled, `npm run test:playbook -- --cases=X95` in
+`lang/vscode-extension` runs the same cases directly. Unknown, duplicate or empty IDs fail before
+the editor opens.
 
-Each editor writes per-case results under `lang/<editor>/build/reports/compiler-playbook/run-*/`
-(`intellij-plugin` or `vscode-extension` for `<editor>`). VS Code also writes `latest-run.txt`.
-IntelliJ also records IDE failures, screenshots and server traces; VS Code records extension errors
-and the isolated workspace. Judge acceptance from those reports, including their catalog hash,
-selected IDs, skipped/not-selected cases and errors. Historical selected runs do not establish
-acceptance of a later complete build. The development diary and extraction plans are not required
-to build or test this product.
+### Acceptance reports
 
-IntelliJ additionally tests startup editing, focus recovery, settings persistence and project
-lifecycle. Its large-file probe is opt-in. Run the editors sequentially because native actions
-use desktop focus. Their profiles are isolated from personal IDE settings. Timeouts and unexpected
-notifications are failures; do not replay a timed-out mutation to manufacture a pass.
+Each editor writes its results under `lang/<editor>/build/reports/compiler-playbook/run-*/`, with
+`intellij-plugin` or `vscode-extension` for `<editor>`. `results.json` has the catalog's file and
+SHA-256 hash, the selected IDs, and each case's status, duration and failure. VS Code also writes
+`latest-run.txt`, naming the latest run, a readable `results.txt`, its logs and the run's
+workspace; IntelliJ writes IDE failures, screenshots, server traces, and `ide-paths.txt`, naming
+its profile and log directories.
 
-## Client compatibility limits
+A selected run reports the cases it leaves out (VS Code `not-selected`, IntelliJ `not-run`) and
+can't accept the whole catalog. `not-run` is also a case that an earlier failure stopped: a timeout
+or a failed workspace cleanup ends the run, and the cases after it stay not run. IntelliJ covers 355
+cases fully, 9 in part (X286, X287, X288, X303, X314, X339, X340, X354 and X355, each with its
+limitation in the catalog) and 2 not at all: X302, whose IntelliJ move driver works only on a
+configured graph, and X335, which tests a VS Code setting that IntelliJ doesn't have. A partial case
+never counts as a full pass.
 
-- VS Code's native batch-move and overlapping-move Undo paths have recorded host failures
-  (X130 and X218). The cases remain assertions, not silently skipped successes.
-- Error notifications are intentional in the negative import/settings cases X261/X262,
-  X268–X270 and failed JVM launch X272. Their retention and recovery assertions must still pass.
+Cases may carry `tags` from the catalog's `tagDefinitions`, which the reports copy. `slow` marks
+the 19 cases that take 10 seconds or more in either editor: X27, X50, X65, X67, X97, X108, X122,
+X142, X143, X144, X145, X146, X148, X265, X277, X303, X337, X366 and CFG1. Most cases take one to
+four seconds.
 
-## Server process lifecycle acceptance
+### The server's own checks
 
-Run this with the shipped Tree-sitter backend as well as compiler mode. Start from a recorded
-process baseline so existing old servers and another IDE's workspace are not counted as leaks.
+Some checks need no editor. Each is a task of `lang/lsp-server`; run it with
+`-PincludeBuildLang=true -PincludeBuildAttachLang=true -Plsp.adapter=compiler`, and
+`--rerun --no-build-cache` to run it again:
 
-1. Open an Ecstasy project and several `.x` files. In IntelliJ's Language Servers panel, record
-   the XTC server PID. Check `ps -axo pid,ppid,command | grep '[x]tc-lsp-server.jar'` on macOS/Linux.
-2. Restart that server several times through the panel. Each previous PID must disappear;
-   the final active server must still provide completion and diagnostics.
-3. Close the project during a fresh server startup, then reopen it. Canceled startup must
-   not leave an extra server behind. Repeat once after the workspace finishes indexing.
-4. Quit the test IDE. Its recorded server PIDs must disappear within ten seconds. Reopening
-   the IDE must not be needed to reap them. Do not terminate another workspace's server.
-
-The native project-lifecycle tests exercise ownership and process exit. Check their reports
-separately from the feature catalog; old processes from another run are not evidence of a leak
-in the current run.
-
-## IntelliJ startup editing acceptance
-
-Run in a fresh compiler-mode project before waiting for the Language Servers panel to report ready.
-The unit tests cover notification permutations; these steps exercise the actual client/editor path.
-
-1. Open a valid `.x` module and immediately type a deliberate unknown name in a method body.
-   Problems must eventually show the diagnostic for the current buffer. Repair it while startup
-   is still progressing; stale initial text must not bring the diagnostic back.
-2. During a fresh startup, replace a long module containing several foldable methods with a short
-   valid module. Folds must use the shortened text, with no line/offset exception in `idea.log`.
-3. Close and reopen that file during startup, then edit it again. The final buffer must receive
-   current diagnostics and folds; a delayed close must not retire the reopened document.
-4. Repeat with a bulk replacement and with an unsaved edit made before the server initializes.
-   Record the server PID, final document version, diagnostic state and IDE-error log.
+- `compilerStdioTest`: the packaged server over stdio
+- `emissionTest`: the compiler's output, as an editor can't show it: atomic operations through
+  qualified, implicit, enclosing-instance and generic receivers, diagnostics of sources and
+  dependencies, and dense-switch bytecode
+- `dependencyHostTest`: the [dependency host API](#dependency-host-api-checks)
+- `sourceGraphHostTest`: [automatic source recompilation](#automatic-source-recompilation-host-checks)
+- `graphQueryTest`: [configured-graph references](#i-configured-graph-references-and-method-rename)
 
 ```bash
-./gradlew :lang:intellij-plugin:testCompilerPlaybook \
-    --tests '*CompilerPlaybookTest.startupEditing' \
+./gradlew :lang:lsp-server:emissionTest --rerun --no-build-cache \
     -PincludeBuildLang=true -PincludeBuildAttachLang=true -Plsp.adapter=compiler
 ```
 
-The report includes `startup-editing.json` (PID/version/text stamps and phase results) and
-`server-trace/` (one execution trace per child process). X103's forward/reverse file rename also
-passes after removing the transport read lock that caused a real EDT deadlock. This regression
-was unrelated to focus loss. X42/X97/X108 contain the shared inlay, completion and declaration-context variants.
+## Prepare a manual session
 
-## Current development batch: workspace queries and editing
+Run the commands from the repository root, with JDK 25 or newer to start Gradle. Every
+`./gradlew :lang:*` command needs `-PincludeBuildLang=true -PincludeBuildAttachLang=true`. The
+first run may download the IDE, Node and native parser tools.
 
-For the new workspace queries, add an unopened Consumer subclass overriding Library's method.
-From Library, check implementations and subtype hierarchy, then incoming calls from Consumer.
-Edit Consumer on disk and verify a previously opened hierarchy does not silently reuse stale edges.
-Rename an inline Library class, static function or static property and inspect the versioned edits
-in both modules. In a compiling file with an unused ordinary import and a used aliased import,
-request import cleanup: only a removal that preserves compilation/bindings should be offered.
-Sort adjacent imports and verify comments remain in place.
-
-For compiler editing features, format a file containing CRLF, string spaces and URL comments;
-only indentation/outer whitespace should change. Format a selected range, then type a closing
-brace and check its indentation. An unterminated string must yield no formatting edits. Ctrl-click
-an HTTP(S) URL in a comment/string. Check the module Run lens uses the normal client run action.
-Linked editing on a local should include that declaration's uses while ignoring an equal-spelled
-local in another method. Semantic highlighting should preserve lexical comments/literals/keywords
-as well as resolved names; inlays retain their existing compiler-derived scope.
-
-## Current development batch: discovery and complete XDK
-
-Also compile `module UsesXml { package xml import xml.xtclang.org; void accept(xml.Document doc) {} }`
-without external XDK paths. XML must resolve from the production bundle, while rename on `Document`
-remains unavailable because it is a binary library declaration. The full XDK, including XML/JSONDB
-and the other distribution libraries, is now shared by production and compiler tests.
-
-## Acceptance checklist for the 2026-09-30 batch
-
-Run in a disposable compiler-mode workspace using the build/run instructions below. Keep user
-projects out of destructive move/rename tests. For each editor record commit, catalog hash, selected
-IDs, pass/fail/not-run, IDE errors, language-server errors and logs. A timeout is a maximum wait
-for a response/state transition, not a prescribed pause. Do not silently retry a completed edit
-or Undo against an already modified fixture.
-
-| Check | Exact exercise and required result | Existing automation / remaining evidence |
-| --- | --- | --- |
-| External resource creation | Run X124 with the editor continuously focused. Create missing `generated/assets` and the resource from an external terminal; delete/recreate it, then switch to a missing replacement root. Problems must update without opening those folders or invoking Refresh. | Strengthened X124 passes in both drivers without manual refresh. |
-| External source changes | Put `Library.x` outside the workspace, configure Library and a local Consumer explicitly, open only Consumer, then change Library's return type on disk from Int to String and back. Problems must appear/clear and Definition must still find Library. Repeat after deleting/recreating the external source directory. | X134 passes in both drivers for unopened external source edit, delete and recreation. Directory deletion/recreation remains an additional manual check. |
-| Watch ownership and idle work | Configure two modules sharing an external root. Remove one, verify the other still updates; replace the last reference, then edit the retired root. Close/reopen the project and restart the server. Verify no obsolete diagnostic publication, duplicate subscription, growing server-process count or repeated idle compiler jobs. | Lease/coalescing/disposal unit tests; manual lifecycle/idle observation still required. A scheduled VFS refresh is not itself a compilation. |
-| Batch container move | Run X130: select both module containers, move them into `destination`, keep members/resources closed, verify the consumer, then Undo once and Redo once. All paths and bytes must match the shared fixture in each state. | X130 passes in both drivers; IntelliJ drives native Move with project Undo/Redo and VS Code drives Explorer batch Cut/Paste with its Undo/Redo. Explorer drag/drop is a separate manual check. |
-| Single-file and package moves | Run X128's file/package Rename and X118's explicit-graph module rename. Also move one source to an existing sibling directory through native Move; verify references, resources and one Undo/Redo. | X118/X128/X161–X163 shared; type qualification, closed consumers, companion resources and persisted graph paths. |
-| Collision and invalid destinations | Repeat Move with an existing file, existing directory, missing destination parent, target inside its own source, overlapping parent/child selection and duplicate target names. Cancel the dialog. Each rejected/canceled operation must leave every source, setting and path unchanged. | `FileMoveTargetsTest` covers filesystem validation; dialog/error presentation and cancellation still need manual checks. |
-| Source changes during proof | Start a move/rename on a larger fixture, edit an affected open buffer or create a destination collision while proof is pending, or cancel the operation. A stale result must not overwrite the new text/path. The next fresh operation must work. | Existing snapshot/epoch regressions and X57/X118; move-specific concurrent timing is not claimed by X130. Use tracing or deterministic backend barriers when the race cannot be reproduced manually. |
-| Deliberately refused operations | Try moving and renaming a module root simultaneously and a type move into another module; also try a read-only bundled-library declaration. Verify the reason, unchanged files/settings and responsive IDE. | Existing refusal tests/X101 and manual checks. Normal LSP null responses cannot veto arbitrary host file moves; compiler preflight claims apply to registered native actions. |
-| Lazy action listing and application | Run X105, X122 and X127. Opening/canceling intentions or resolving an action must not edit the document. Selecting the import/cleanup action must clear the intended diagnostic; one Undo and Redo must restore exact text and Problems. | Shared cases pass in both installed clients, including IntelliJ lazy-action application and Undo/Redo. |
-| Other lazy resolvers | Run X131, then inspect the native Run lens, comment URL, inferred type/parameter inlays and workspace symbol navigation. Initial/deferred properties must agree, positions and command arguments survive, and source edits invalidate old handles. | X131 is protocol acceptance. Existing feature UI scenarios cover presentation; it is not evidence that a tooltip/popup was displayed for every resolved property. |
-| Resolver lifetime | Resolve handles after a dependency/configuration change, close/reopen or server restart; send a foreign/evicted handle through a protocol test. Require a stale/invalid response, no stale edit and no leaked graph retained by handles. Eager clients must still receive complete payloads. | Resolve-store/service regressions; X127/X131 cover source-edit expiration only. Inspect test coverage before counting the other transitions complete. |
-| Normal save and formatting | Run X132, save a dirty file and verify disk/Problems; exercise whole-file, selection and on-type formatting with editor preferences both enabled and disabled. Saving must not unexpectedly reformat or block behind compilation. | X132 checks overlapping/disjoint range responses and negotiated default save hooks; existing formatting scenarios cover normal UI. Native save-on-large-compilation remains a manual responsiveness check. |
-| Incremental text transport | Run `DocumentSynchronizationTest`: sequential/mixed full-and-range changes, UTF-16 surrogate pairs, CRLF/bare CR, old versions, invalid batch atomicity and Full-mode refusal; `OutOfSyncDocumentTest`: an unappliable batch reports `DOCUMENT-OUT-OF-SYNC`, warns once and refuses queries until a full-text change or reopen. The packaged stdio test also negotiates incremental transport. Change the plugin's Full/Incremental preference with an unsaved file. | Backend/packaged tests and shared X137 cover the wiring. Full remains default. This is not incremental compiler support. |
-| Opt-in save edits and range failures | Test `xtcDocumentSync.formatOnSave` independently from incremental transport; verify no extra compilation, unchanged server buffer until client didChange, malformed/reversed/out-of-document ranges and duplicate/conflicting formatting edits. Cancel/stale requests must not apply edits. | Backend tests plus X132's default mode. Opt-in native save UI, conflict/stale/cancel coverage and real transport coverage must have their own receipts; do not infer them from a default no-op. |
-| Terminology and compatibility | Inspect server panels, status bar, commands, Move/Rename dialogs, startup/error messages, templates and playbook progress. Labels should say Ecstasy; `.x`, `.xtc`, `xtc.*`, environment names and class/file prefixes remain technical identifiers. | Packaging/manifest checks plus visual inspection. Search production workarounds for `// TODO LSP4IJ:`; removal conditions must name the behavior to revalidate. |
-| Configuration UI follow-up | Verify Apply/Cancel/Reset, user/project inheritance, multi-root scope, invalid-value retention, restart-required settings, live refresh and absence of duplicate format-on-save. | X136–X139 cover the implemented local settings subset. Physical dialog navigation, multi-root and fresh-IDE persistence remain manual checks in the settings acceptance section below. |
-
-Focused automated gate after compilation/unit checks: CFG2, X57, X101, X105, X118,
-X122–X134 in each host, plus the existing native lens/link/inlay/workspace-navigation checks
-when their display path changed. Run both newly added and modified tests. A full catalog checkpoint
-and longer idle/restart/memory runs remain part of responsiveness and lifecycle acceptance; selected cases alone
-cannot establish full playbook completion.
-
-Backend command for the save/sync/range checks (no editor window):
+### Launch an editor
 
 ```bash
-./gradlew :lang:lsp-server:test --tests '*DocumentSynchronizationTest' \
-  -Plsp.adapter=compiler -PincludeBuildLang=true -PincludeBuildAttachLang=true \
-  --rerun-tasks --no-build-cache
+# IntelliJ sandbox with the plugin and the compiler server
+./gradlew :lang:intellij-plugin:runIde \
+    -PincludeBuildLang=true -PincludeBuildAttachLang=true -Plsp.adapter=compiler
+
+# Or a VS Code Extension Development Host
+./gradlew :lang:vscode-extension:runCode \
+    -PincludeBuildLang=true -PincludeBuildAttachLang=true -Plsp.adapter=compiler
 ```
 
-Configuration examples belong in a custom client's initialization payload, **not** in an editor's
-settings file until UI5 wires a setting to them:
+The compiler adapter is the default; `-Plsp.adapter=compiler` makes it explicit where local
+properties choose another. `-Plsp.adapter=treesitter` builds the syntax-only Tree-sitter adapter
+and `-Plsp.adapter=mock` the mock one; the [appendix](#appendix-features-by-adapter) says what each
+does. To install the VS Code extension instead, see its [setup](#setup).
 
-```json
-{"initializationOptions":{"xtcDocumentSync":{"incremental":true,"formatOnSave":false}}}
-```
+Open a scratch folder (VS Code) or project (IntelliJ) in the launched editor; a playbook's own
+window is a separate one. The XDK's libraries are bundled with the server, so no `XDK_HOME`, XDK
+installation or compiler of your own is needed. The first compilation in a session takes about a
+second (class loading, reading the XDK, a JIT still warming up) and later ones about 60 ms.
 
-Full transport and no server save edits are the defaults. Native editor format-on-save may already
-invoke normal formatting; enabling a second save-formatting path must not apply formatting twice.
+### Confirm the backend
 
-## Feature Implementation Status
-
-The [server capability matrix](../lsp-server/README.md) describes compiler and fallback behavior.
-The scenarios below give concrete inputs, expected edits, refusal boundaries and native coverage.
-The compiler adapter consumes compilation results, semantic facts and incomplete-source queries;
-its editor features require all of those foundations. Native client limitations remain explicit
-in the [compatibility list](#client-compatibility-limits) and per-case reports.
-
-## Pre-Test Setup
-
-### 1. Build with Specific Adapter
-
-> **Note:** All `./gradlew :lang:*` commands require `-PincludeBuildLang=true -PincludeBuildAttachLang=true` when run from the project root.
-
-```bash
-# Build with the explicit tree-sitter syntax-only adapter
-./gradlew :lang:lsp-server:build -Plsp.adapter=treesitter
-
-# Build the default XdkAdapter - compiler diagnostics and semantic IDE features
-./gradlew :lang:lsp-server:build -Plsp.adapter=compiler
-
-# Or with mock adapter (no native dependencies)
-./gradlew :lang:lsp-server:build -Plsp.adapter=mock
-```
-
-**The compiler adapter uses the full matching XDK library set bundled with the server.** Gradle builds
-them through the composite module dependencies and packages them as resources. No external XDK or
-`XDK_HOME` setting is required for compiler analysis. A Kotlin host API can now supply additional
-dependency artifacts/source indices and explicit source roots/edges for automatic recompilation.
-Workspace folders automatically supply discovered source roots/import edges. VS Code exposes an
-explicit override through `xtc.compiler.sourceModules` (`null` restores discovery, `[]` disables it).
-The ordinary fixtures below need only bundled libraries; the source-project checks also exercise
-the explicit settings shown in the XdkAdapter playbook.
-
-It is also the slow one, deliberately: the first compilation in a session takes about a second
-(class loading, reading the XDK, a JIT still warming up) and then settles to about 60ms. If the
-first file you open seems to hang for a moment, that is what it is.
-
-### 2. Launch in Your Editor
-
-**IntelliJ:**
-```bash
-./gradlew :lang:runIntellijPlugin
-```
-
-**VS Code:**
-```bash
-# Build and install the extension
-cd lang/vscode-extension
-npm install && npm run compile
-npx vsce package          # creates xtc-language-*.vsix
-code --install-extension xtc-language-*.vsix
-
-# Ensure the LSP server fat JAR exists
-ls lang/lsp-server/build/libs/xtc-lsp-server-*-all.jar
-
-# Open a folder with .x files
-code /path/to/xtc-project
-```
-
-The extension starts the LSP server automatically when a `.x` file is opened.
-Requires Java 25+: the `xtc.java.home` setting, or a JDK the extension finds itself (`JAVA_HOME`, `PATH`, SDKMAN and
-the like), or one it downloads.
-
-### 3. Verify Which Adapter is Active
-
-The server runs out of process and writes its own log to `~/.xtc/logs/lsp/server-*/server.log`, for both
-editors. It announces itself on startup:
+The server runs out of process and writes its log to `~/.xtc/logs/lsp/server-*/server.log` for
+both editors; **Ctrl+Alt+X, then L** (macOS: **Control+Option+X, then L**) shows it. It announces
+itself on startup:
 
 ```
 ========================================
 Ecstasy Language Server v<version>
-backend: Tree-sitter
+backend: Ecstasy Compiler
 log file: /Users/you/.xtc/logs/lsp/server-<PID>-<start-time>/server.log
 ========================================
 ```
 
-The `backend:` line is the answer:
-- `backend: Tree-sitter` - tree-sitter is active
-- `backend: Ecstasy Compiler` - the real compiler is active
-- `backend: Mock` - mock adapter is active
-- `backend: Mock` **together with** `tree-sitter was requested but failed to initialize` -
-  tree-sitter was asked for and fell back. The two lines together are the fallback; the `backend:`
-  line alone does not say whether it was chosen or settled for
+The `backend:` line names the adapter: `Ecstasy Compiler`, `Tree-sitter` or `Mock`. `Mock` together
+with `tree-sitter was requested but failed to initialize` means that Tree-sitter was asked for and
+the server fell back to Mock. A client can also ask with `xtc/healthCheck`, whose `adapter` is
+`XDK`, `TreeSitter` or `Mock`. Read the log even when the colors look right: the editor's TextMate
+colors and snippets work with any adapter.
 
-Clients can also ask over JSON-RPC (`xtc/healthCheck`), which answers with `adapter` set to
-`TreeSitter`, `XDK` or `Mock`.
-
-**IntelliJ:**
-1. Help → Show Log in Finder/Explorer for the IDE-side log, or read the server log directly
-2. Find the banner above
-3. For Tree-sitter, also verify: `"semantic tokens ENABLED (23 types, 10 modifiers)"` in the log
-4. For IntelliJ plugin runs from this repo using Tree-sitter, also verify the startup command line in the IDE log:
-   - `Ecstasy LSP command configured`
-   - `-Dxtc.lsp.semanticTokens=true`
-   This confirms you are exercising the branch's semantic-token path rather than a stale fallback.
-
-**VS Code:**
-1. Open Output panel (Ctrl+Shift+U / Cmd+Shift+U)
-2. Select "Ecstasy Language Server" from the dropdown
-3. Find the same banner
-
-**With the compiler adapter**, every compilation also logs what it cost and what the compiler is
-holding on to, which is the quickest way to tell it is really running:
+With the compiler, every compilation logs its time and heap:
 
 ```
 XdkAdapter - compile: scope=file:///X.x in 0.1 s, heap 280 MB -> 281 MB [modules=24, constants=207196, invalidations=10]
 ```
 
-Compilations are serialized, because the compiler was not written for two at once; the execution
-trace shows what waits in the queue and for how long (7a.5).
-
-### 4. Create Test File
-
-Create a file named `TestModule.x` with this content:
-
-```xtc
-module TestModule {
-    class Person {
-        String name;
-        Int age;
-
-        String getName() {
-            return name;
-        }
-
-        void setAge(Int newAge) {
-            age = newAge;
-        }
-    }
-
-    interface Greeter {
-        void greet();
-    }
-
-    service UserService {
-        Person createUser(String name) {
-            return new Person();
-        }
-    }
-
-    // Test: ERROR markers are detected as diagnostics
-    // ERROR: This is a test error message
-}
-```
-
----
-
-## Test Cases by Feature
-
-> **"Both adapters" means mock and tree-sitter**, which is how this document was written when
-> there were two. The compiler adapter now answers diagnostics (§7), the outline (§6), hover
-> (§2), go-to-definition (§4), find-references (§5), document highlights (§8), selection ranges
-> (§9) and folding (§10), plus type hierarchy. Definition queries span the discovered/configured source graph;
-> references also span discovered/configured source graphs, including unopened consumers. Workspace-symbol
-> search compiles unopened modules on demand.
->
-> Compiler completion and signature help are available for the supported cursor contexts, along
-> with type-definition, type/method implementation lookup, static call hierarchy, resolved-name
-> semantic tokens, read/write highlights, bounded inlay hints and validated local/private-parameter
-> rename, plus graph-backed type, static-member, ordinary method/property-family and alias rename
-> (versioned-edit clients; see section I). Bounded formatting, proven import cleanup, module run
-> lenses, HTTP(S) links and local linked editing are advertised with the limits listed above. Definition/type-definition
-> and inherited implementation bodies can also resolve into explicitly host-indexed dependencies;
-> the bundled XDK supplies matching read-only source targets automatically, while additional
-> host dependency artifacts require explicit configuration. Compiler mode stays Java-only.
->
-> Use the [XdkAdapter playbook](#xdkadapter-playbook) for a complete compiler run, including fixtures
-> that compile and precise expectations for compiler-only features. §7a adds diagnostic stress checks.
-
-### Compiler module sessions and hierarchy
-
-With the compiler backend, create `Project.x` containing `module Project { class Base {} }` and
-`Project/Child.x` containing `class Child extends Base {}`.
-
-| Check | Action | Expected |
-|---|---|---|
-| Member diagnostics | Open Child.x; change Base to Missing in its extends clause | A compiler diagnostic points into Child.x, with no generic internal error on Project.x. |
-| Sibling invalidation | Restore Child.x; rename Base in the open Project.x buffer | Child.x is reanalyzed and its diagnostic updates even without an edit there. |
-| Unsaved member | Open a new `Project/pkg/Added.x` buffer containing `class Added extends Base {}` | It joins the module without being saved; no temporary source files appear on disk. |
-| Cross-file navigation | Navigate from Base in Child.x; find references on the Base declaration | Definition points into Project.x; references include Child.x. Highlights remain document-local. |
-| Hierarchy | Prepare hierarchy on Base and expand its subtypes; inspect Child's supertype | Child and Base point to their own files. A generic parent retains its type arguments. |
-| Close overlay | Introduce an error in Child.x, then discard and close its buffer while Project.x stays open | The disk version replaces the overlay; obsolete diagnostics clear. |
-| Membership | Create an invalid member on disk, then delete it | File notifications refresh the module and clear the deleted file's diagnostics. |
-| Broken syntax | Remove a member's closing brace, then restore it | Current outlines/folding remain available, including sibling files. Semantic navigation clears until correction. |
-| Incomplete statement | Type `console.` inside a method and remove the closing braces | The method/module outline and enclosing selection ranges survive; compiler diagnostics remain, and no semantic definition is invented for the broken expression. |
-
-These checks exercise module source files, not workspace dependency builds or conditional-mixin
-hierarchy. Dependency source navigation needs an explicit host-supplied artifact/source index;
-the [host API checks](#dependency-host-api-checks) below cover that boundary. The XdkAdapter playbook
-also covers method-implementation lookup.
-
-### 1. Syntax Highlighting (TextMate)
-
-**Provider:** TextMate grammar (NOT tree-sitter or LSP)
-**Status:** ✅ Done
-**Works with:** Both adapters (independent of LSP)
-
-| # | Test | Steps | Expected Result |
-|---|------|-------|-----------------|
-| 1.1 | Keywords | Look at `module`, `class`, `interface`, `service`, `return` | Different color from identifiers |
-| 1.2 | Types | Look at `String`, `Int`, `Person` | Type color |
-| 1.3 | Strings | Add `"hello"` literal | String color |
-| 1.4 | Comments | Add `// comment` and `/* block */` | Comment color |
-| 1.5 | Numbers | Add `42`, `3.14` | Number color |
-| 1.6 | Editor color scheme sanity | Open a `.x` file in IntelliJ | Editor background matches the active theme (not a solid white fallback) |
-| 1.7 | TextMate + semantic token layering | Open a `.x` file with types, methods, and annotations | Base TextMate colors remain sane; semantic tokens refine symbols instead of washing out the theme |
-
-**Note:** Tree-sitter supplies syntax-based semantic tokens. The default compiler adapter additionally
-classifies resolved usage sites as properties, locals or parameters and supplies semantic modifiers;
-see X41 in the compiler playbook. TextMate remains the lexical coloring layer.
-
----
-
-### 2. Hover Information
-
-**LSP Method:** `textDocument/hover`
-**Status:** ✅ Done
-**Works with:** Both adapters
-
-**How to trigger:**
-- *IntelliJ:* Hover mouse over a symbol (or Ctrl+Q for Quick Documentation)
-- *VS Code:* Hover mouse over a symbol
-
-| # | Test | Steps | Expected Result |
-|---|------|-------|-----------------|
-| 2.1 | Class hover | Hover over `Person` in declaration | Shows `class Person` |
-| 2.2 | Method hover | Hover over `getName` | Shows `method getName` |
-| 2.3 | Property hover | Hover over `name` property | Shows `property name` |
-| 2.4 | Interface hover | Hover over `Greeter` | Shows `interface Greeter` |
-| 2.5 | Service hover | Hover over `UserService` | Shows `service UserService` |
-
----
-
-### 3. Code Completion
-
-**LSP Method:** `textDocument/completion`
-**Status:** ⚠️ Partial (Mock not context-aware; tree-sitter scope-aware in BODY context)
-**Works with:** All three (the compiler adds the type, which no grammar can)
-
-**How to trigger:**
-- *IntelliJ:* Ctrl+Space (Basic Completion), or type and wait for auto-popup
-- *VS Code:* Ctrl+Space, or type and wait for auto-popup
-
-| # | Test | Steps | Mock | Tree-sitter |
-|---|------|-------|:----:|:-----------:|
-| 3.1 | Keyword completion | Type `cla` + Ctrl+Space | ✅ | ✅ |
-| 3.2 | Type completion | Type `Str` + Ctrl+Space | ✅ | ✅ |
-| 3.3 | Document symbols | Type `Per` + Ctrl+Space | ✅ | ✅ |
-| 3.4 | Built-in types | Type `Int` + Ctrl+Space | ✅ | ✅ |
-| 3.5 | After dot (member) | Type `person.` + Ctrl+Space | ❌ | ✅ |
-| 3.6 | Context filtering | Inside method vs class level | ❌ | ⚠️ |
-| 3.7 | Module-level `@Inject` in body | Module: `@Inject Console console;`. Inside `void run() { co<Ctrl+Space> }` | ❌ | ✅ |
-| 3.8 | Function-local variable | Inside method: `String greeting = "hi"; gr<Ctrl+Space>` | ❌ | ✅ |
-| 3.9 | Method parameter | Inside `Int square(Int amount) { am<Ctrl+Space> }` | ❌ | ✅ |
-| 3.10 | Class member from method body | Inside class with `Int total;` and a method, type `to<Ctrl+Space>` in the method body | ❌ | ✅ |
-| 3.11 | Scope ordering | Type `<Ctrl+Space>` inside a method that mixes local var, parameters, class members, module-level decls | ❌ | ✅ locals/params first, then class members, module-level decls, built-in types, keywords |
-
----
-
-### 4. Go to Definition
-
-**LSP Method:** `textDocument/definition`
-**Status:** ✅ Done (scope-aware same-file + cross-file via workspace index)
-**Works with:** All three (compiler: resolved identities across the current module, including closed member files)
-
-**How to trigger:**
-- *IntelliJ:* Ctrl+Click on a symbol, or Ctrl+B, or F12
-- *VS Code:* Ctrl+Click on a symbol, or F12
-
-| # | Test | Steps | Expected Result |
-|---|------|-------|-----------------|
-| 4.1 | Class reference | Ctrl+Click `Person` in return type | Jumps to `class Person` |
-| 4.2 | Method reference | Ctrl+Click `getName` call | Jumps to method |
-| 4.3 | Property reference | Ctrl+Click `name` in `return name;` | Jumps to property |
-| 4.4 | Cross-file type | Ctrl+Click on a type defined in another file | Jumps to definition in other file |
-| 4.5 | Method parameter | Ctrl+Click on a parameter usage inside its method body | Jumps to the parameter declaration in the signature, NOT to any same-named workspace symbol |
-| 4.6 | Function-local variable | Method declaring `String s = "hello";` and using `s` later. Ctrl+Click on `s` | Jumps to the local declaration, NOT to any same-named class field or workspace symbol |
-| 4.7 | Local shadowing class member | Class with `Boolean whitespace;`. Method declaring `function Boolean(Char) whitespace = ...;` and using `whitespace(test)`. Ctrl+Click on the `whitespace` call | Jumps to the local function-typed variable, NOT to the class field |
-| 4.8 | Inner block shadows outer | `void run() { Int x = 1; if (cond) { Int x = 2; x.toString(); } }`. Ctrl+Click on the inner `x` | Jumps to the inner-block declaration, NOT the outer one |
-| 4.9 | Forward reference not resolved | Method body where a usage of `name` precedes a local declaration of `name`. Ctrl+Click on the usage | Resolves to module-level / outer-scope / workspace `name`, NOT the forward-declared local |
-| 4.10 | Doc-commented target | Ctrl+Click on a class/method/property preceded by a `/** ... */` doc comment | Cursor lands on the declaration line (e.g. `class Foo {`), NOT on the `/**` opener |
-
-**Tree-sitter notes:**
-- Resolution order is: enclosing-scope locals/parameters → class/module members → same-file top-levels → cross-file workspace index.
-- Cross-file definition uses workspace index fallback only when scope-aware resolution finds nothing.
-- Import-path-based resolution is not yet implemented.
-
----
-
-### 5. Find References
-
-**LSP Method:** `textDocument/references`
-**Status:** ⚠️ Partial
-**Works with:** Tree-sitter, and the compiler (current module, by resolved identity). Mock limited
-
-**How to trigger:**
-- *IntelliJ:* Alt+F7 (Find Usages), or right-click → Find Usages, or Shift+F12
-- *VS Code:* Shift+F12, or right-click → Find All References
-
-| # | Test | Steps | Mock | Tree-sitter |
-|---|------|-------|:----:|:-----------:|
-| 5.1 | Find class usages | Right-click `Person` → Find Usages / Find All References | ⚠️ decl only | ✅ |
-| 5.2 | Find method usages | Right-click `getName` → Find Usages / Find All References | ⚠️ decl only | ✅ |
-| 5.3 | Find property usages | Right-click `name` → Find Usages / Find All References | ⚠️ decl only | ✅ |
-
-**Mock limitation:** Returns only the declaration, not actual usages.
-
----
-
-### 6. Document Structure / Outline
-
-**LSP Method:** `textDocument/documentSymbol`
-**Status:** ✅ Done
-**Works with:** All three adapters
-
-**How to trigger:**
-- *IntelliJ:* Alt+7 (Structure tool window), Ctrl+F12 (File Structure popup)
-- *VS Code:* Ctrl+Shift+O (Go to Symbol in File), or Outline panel in sidebar
-
-| # | Test | Steps | Expected Result |
-|---|------|-------|-----------------|
-| 6.1 | Structure view | IntelliJ: Alt+7; VS Code: Outline panel | Hierarchical outline |
-| 6.2 | File structure popup | IntelliJ: Ctrl+F12; VS Code: Ctrl+Shift+O | Popup with all symbols |
-| 6.3 | Breadcrumbs | Look at editor top (VS Code) or bottom (IntelliJ) | `TestModule > Person > getName` |
-| 6.4 | Outline on the compiler adapter | Same as 6.1, built with `-Plsp.adapter=compiler` | Same hierarchy. It comes from the parsed AST, not the compiled structures, so it appears for a file that does not compile |
-| 6.5 | Outline of a file with errors | Give a non-void method a bare `return;`, then Alt+7 / Outline | `COMPILER-41: Return is supposed to be non-void.`, and the outline still lists every declaration. A structure view that empties out on a typo is the bug this guards |
-
----
-
-### 7. Diagnostics / Error Detection
-
-**LSP Method:** `textDocument/publishDiagnostics`
-**Status:** ✅ Done (compiler adapter) / ⚠️ Partial (others)
-**Works with:** Different behavior per adapter
-
-**How to trigger:** Diagnostics appear automatically as you type (push-based).
-- *IntelliJ:* Red/yellow squiggly underlines; Alt+Enter for quick fixes; F2 to jump to next error
-- *VS Code:* Red/yellow squiggly underlines; Ctrl+Shift+M (Problems panel); F8 to jump to next error
-
-| # | Test | Steps | Mock | Tree-sitter | Compiler |
-|---|------|-------|:----:|:-----------:|:--------:|
-| 7.1 | Syntax error (missing brace) | Delete a `}` | ❌ | ✅ | ✅ with the compiler's own code |
-| 7.2 | Unmatched braces | Add `{` without `}` | ⚠️ | ✅ | ✅ |
-| 7.3 | ERROR comment marker | Add `// ERROR: message` | ✅ | N/A | N/A |
-| 7.4 | WARN comment marker | Add `// WARN: message` | ✅ | N/A | N/A |
-| 7.5 | Semantic error (undefined var) | `Int y = x + 1;` with no `x` in scope | ❌ | ❌ | ✅ `COMPILER-38: Name "x" is unresolvable.` |
-| 7.6 | Module-level property getter parses cleanly | At module scope (outside any class) write `Int val2.get() = 43;`. Same form inside a class body should also parse | N/A | ✅ no diagnostic | ✅ no diagnostic |
-| 7.7 | Package-level property getter parses cleanly | Inside `package util { Int answer.get() = 42; }` | N/A | ✅ no diagnostic | ✅ no diagnostic |
-| 7.8 | Type error | `String s = 1;` | ❌ | ❌ | ✅ `COMPILER-43: Type mismatch: "String" expected, "IntLiteral" found.` |
-| 7.9 | Wrong argument count | Call a one-argument method with two | ❌ | ❌ | ✅ `COMPILER-56: Could not find a matching method or function "f" ...` - the compiler reports no *matching* method rather than a count |
-| 7.10 | Codes are the compiler's | Any of 7.1-7.9 | - | - | The code shown is the one `xcc` prints for the same file: `PARSER-*`, `COMPILER-*`, `VERIFY-*` |
-
-**Notes:**
-- Mock: Detects `// ERROR:` and `// WARN:` comment markers (testing convenience)
-- Tree-sitter: Real syntax error detection via parsing (doesn't use comment markers by design)
-- Comment markers: N/A for tree-sitter and the compiler, because both report real problems
-- Compiler: the same diagnostics `xcc` would print, at the same spans. A row it disagrees with
-  `xcc` about is a bug worth reporting either way - the two are meant to be the same compiler
-
----
-
-### 7a. Compiler Adapter Specifics
-
-**Status:** ✅ Done
-**Works with:** Compiler adapter only (`-Plsp.adapter=compiler`)
-
-These are the behaviors that only exist because the adapter runs the real compiler. Nothing here
-is observable under mock or tree-sitter.
-
-**Prerequisite:** a server built with `-Plsp.adapter=compiler`; its module resources must be present.
-
-| # | Test | Steps | Expected Result |
-|---|------|-------|-----------------|
-| 7a.1 | No external XDK | Unset `XDK_HOME`, restart the server, open a complete module | Real compiler diagnostics; correcting the source clears them |
-| 7a.2 | Invalid external XDK | Set `XDK_HOME` to a nonexistent directory, restart and edit the file | The bundled libraries still supply compiler analysis |
-| 7a.3 | Cold start | Watch the log on the first `.x` file opened in a session | Compare the first and subsequent `EmbeddingSupport.compileModule` durations in the server trace, including queue wait separately. Workspace diagnostics may compile before the first editor request; a first editor compile is not necessarily cold |
-| 7a.4 | Steady state | Edit the same file ten times, watching `compiled in` | Settles to tens of milliseconds. A number that keeps climbing means something is accumulating - compare `footprint` across the run |
-| 7a.5 | Queue depth and contents | Type quickly across two or three open files | In the execution trace, inspect `queueSize` and FIFO `queuedJobs`, plus `debouncingJobs` and `runningJobs`. Job IDs, operation names and URIs show what is waiting and running; `waitMs` and `runMs` separate delay from execution. |
-| 7a.6 | Superseded edit | Type continuously for several seconds without pausing | Log shows `superseded before it started, skipped` or `superseded after ..., abandoned`. No diagnostics are published for text that has already been replaced - a squiggle under an identifier you have finished typing is the failure this prevents |
-| 7a.7 | Memory over a session | Leave the server up, edit for a while, watch the heap figures (`heap ... -> ...`) on each `compile:` line | Normal allocation/GC produces a sawtooth. Record sustained growth across repeated collections or after closing files; a single increasing sequence is not proof of retained compiler state. |
-| 7a.8 | A diagnostic no other adapter can find | See the duplicate-annotation file below | One `WARNING VERIFY-75`, the annotation is ignored |
-| 7a.9 | A file that has gone badly wrong | Paste a hundred lines of non-Ecstasy text into a `.x` file, or the playbook's 600 declarations of unresolvable types | Each error is reported once, and the report stops at the compiler's budget of 512 serious errors (`ErrorListener.DEFAULT_MAX_ERRORS`) rather than growing with the file; none is an internal compiler failure (EMB-5) |
-| 7a.10 | References follow meaning, not spelling | Two classes each with a property `x`; Shift+F12 on one | Only that class's `x`. A text search cannot do this, and neither can a grammar |
-
-Execution trace files are `~/.xtc/logs/lsp/server-<pid>-<process-start>/lsp-trace-<pid>-<process-start>.jsonl`; native IntelliJ runs
-save them in `run-*/server-trace/`. They include compiler queue counts and lists, javatools phase
-and API timings, process/thread IDs, and server request-to-reply latency. Use the
-[trace guide](../lsp-server/README.md#compiler-queue-and-api-timing) for field meanings and controls.
-The service-started notification uses the title **Ecstasy Language Server Started**, with separate
-**Version**, **Adapter** and **Process ID** lines in the normal themed body style. Its balloon fades
-after roughly eight seconds unless being interacted with; the notification and server log remain
-available afterward.
-| 7a.11 | Definition of a method call | F12 on `p.sum()` | Jumps to `sum`'s declaration. The name in a call resolves to nothing by itself - which method it is depends on the target and the arguments - so this is the compiler's answer, not a name match |
-| 7a.12 | Definition of something from the core library | F12 on `Int` or `Console` | Nothing happens. It resolves perfectly well and this document has nowhere to point at; jumping to another mention of `Int` in the same file would be worse than doing nothing |
-| 7a.13 | Hover shows a type | Hover over a variable in an expression | The declaration, and the type the compiler decided. On a document that does not compile the type may be absent - an expression only has one once it has been validated |
-| 7a.14 | Compiler completion and call hints | Run X6–X19 in the [XdkAdapter playbook](#xdkadapter-playbook) | Accessible members, visible scope and applicable call candidates come from compiler validation; completing the expression clears normal diagnostics. |
-
-**7a.8 - the duplicate annotation.** This is the case worth keeping, because it is invisible
-everywhere else. No grammar can find it: it needs the compiler to lay `Derived` over `Base` and
-notice the annotation was already there.
-
-```xtc
-module DupAnno {
-    class Base {
-        @Atomic Int x = 1;
-    }
-    class Derived extends Base {
-        @Atomic @Override Int x = 2;     // VERIFY-75: duplicates the base property's annotation
-    }
-}
-```
-
-Expected: `WARNING VERIFY-75`, naming the annotation, the property and the derived class, and
-saying the annotation on the derived property is ignored.
-
-> Exactly one warning, not two. The compiler reports this one twice internally - once when the
-> type is laid out, once when a later stage asks for the same type again - and the adapter
-> collects through an `ErrorList`, which is what filters the repeat. Two identical warnings in the
-> Problems panel means that filtering has been lost.
-
-> Compiling the same file with `xcc` on **master** prints nothing at all - the warning is
-> produced and then discarded before anyone sees it. This is a real bug in master, recorded in
-> [acceptance reports](#acceptance-reports); the adapter showing it is the fix working, not a false
-> positive.
-
----
-
-### 8. Document Highlight
-
-**LSP Method:** `textDocument/documentHighlight`
-**Status:** ✅ Done
-**Works with:** All three (the compiler matches resolved identity within the document)
-
-**How to trigger:**
-- *IntelliJ:* Click on any identifier — other occurrences highlight automatically
-- *VS Code:* Click on any identifier — other occurrences highlight automatically
-
-| # | Test | Steps | Expected Result |
-|---|------|-------|-----------------|
-| 8.1 | Class highlight | Click on `Person` | All `Person` occurrences highlighted |
-| 8.2 | Property highlight | Click on `name` | All `name` occurrences highlighted |
-| 8.3 | Method highlight | Click on `getName` | All `getName` occurrences highlighted |
-| 8.4 | No highlight on whitespace | Click on empty space | No highlights |
-| 8.5 | Write highlight | Click on `x` in `Int x = 42;` | Declaration site shows as **write** highlight (different color/style from reads) |
-| 8.6 | Read highlight | Click on `x` in `return x;` | Usage site shows as **read** highlight |
-| 8.7 | Assignment write | Click on `age` in `age = newAge;` | Assignment target shows as **write** highlight |
-
-Rows 8.5–8.7 describe Tree-sitter's read/write classification. The compiler also distinguishes reads
-and writes by resolved identity, but declarations receive TEXT highlights; an assignment or compound
-assignment target receives WRITE. Use X41 for the compiler-specific expectations.
-
----
-
-### 9. Selection Ranges (Smart Select)
-
-**LSP Method:** `textDocument/selectionRange`
-**Status:** ✅ Done
-**Works with:** Tree-sitter, and the compiler (it expands out through the parsed tree)
-
-**How to trigger:**
-- *IntelliJ:* Ctrl+W (Expand) / Ctrl+Shift+W (Shrink)
-- *VS Code:* Shift+Alt+Right (Expand) / Shift+Alt+Left (Shrink)
-
-| # | Test | Steps | Mock | Tree-sitter |
-|---|------|-------|:----:|:-----------:|
-| 9.1 | Expand from identifier | Place cursor on `name`, expand | ❌ | ✅ selects `name` → `String name` → class body → class → module |
-| 9.2 | Expand from method body | Place cursor inside `return name;`, expand | ❌ | ✅ selects statement → method body → method → class |
-| 9.3 | Shrink back | After expanding, shrink | ❌ | ✅ reverses the chain |
-
----
-
-### 10. Folding Ranges
-
-**LSP Method:** `textDocument/foldingRange`
-**Status:** ✅ Done
-**Works with:** All three (the compiler folds blocks and declarations that span more than a line)
-
-**How to trigger:**
-- *IntelliJ:* Click the fold/unfold arrows in the editor gutter (left margin); Ctrl+Shift+Minus (fold all) / Ctrl+Shift+Plus (unfold all)
-- *VS Code:* Click fold arrows in gutter; Ctrl+Shift+[ (fold) / Ctrl+Shift+] (unfold); Ctrl+K Ctrl+0 (fold all) / Ctrl+K Ctrl+J (unfold all)
-
-| # | Test | Steps | Expected Result |
-|---|------|-------|-----------------|
-| 10.1 | Class fold | Click fold arrow next to `class Person {` | Class body collapses |
-| 10.2 | Method fold | Click fold arrow next to `String getName() {` | Method body collapses |
-| 10.3 | Import fold | Add 3+ import statements, fold | Import block collapses |
-| 10.4 | Nested fold | Fold method inside class | Method folds independently |
-| 10.5 | Fold all | Ctrl+Shift+Minus / Ctrl+K Ctrl+0 | All regions collapse |
-| 10.6 | Consecutive line comments | Add 3+ consecutive `//` comments | Fold arrow appears; comments collapse as one region |
-| 10.7 | Non-adjacent comments | Add `//` comments separated by code | Each group folds independently |
-
----
-
-### 11. Rename Symbol
-
-**LSP Method:** `textDocument/prepareRename` + `textDocument/rename`
-**Status:** ✅ Done (same-file only on Tree-sitter and mock; compiler mode also renames across files and modules)
-**Works with:** Both adapters
-
-**How to trigger:**
-- *IntelliJ:* Shift+F6 on an identifier, or right-click → Refactor → Rename
-- *VS Code:* F2 on an identifier, or right-click → Rename Symbol
-
-| # | Test | Steps | Expected Result |
-|---|------|-------|-----------------|
-| 11.1 | Rename class | Place cursor on `Person`, press F2/Shift+F6, type `Employee` | All `Person` occurrences renamed |
-| 11.2 | Rename method | Place cursor on `getName`, rename to `fetchName` | All occurrences updated |
-| 11.3 | Rename property | Place cursor on `name`, rename to `fullName` | All occurrences updated |
-| 11.4 | Prepare rename | Press F2/Shift+F6 on `Person` | Identifier range highlighted, old name shown |
-| 11.5 | Cancel rename | Press Escape during rename | No changes applied |
-
----
-
-### 12. Code Actions
-
-**LSP Method:** `textDocument/codeAction`
-**Status:** ✅ Done (organize imports + remove unused imports)
-**Works with:** Both adapters
-
-**How to trigger:**
-- *IntelliJ:* Alt+Enter on an import line, or lightbulb icon in gutter; Code | Optimize Imports (Ctrl+Alt+O) runs "Organize imports"
-- *VS Code:* Ctrl+. (Quick Fix menu), or click lightbulb icon
-
-| # | Test | Steps | Expected Result |
-|---|------|-------|-----------------|
-| 12.1 | Organize imports (unsorted) | Add unsorted imports: `import b; import a;`, trigger code action | Imports sorted alphabetically |
-| 12.2 | No action (already sorted) | With sorted imports that the code all uses, open code actions | No "Organize Imports" offered |
-| 12.3 | No action (single import) | With 1 import, open code actions | No action offered |
-| 12.4 | Remove unused import | Add `import foo.Unused;` where `Unused` is never referenced, trigger code action | "Remove unused import 'Unused'" action offered |
-| 12.5 | Used import not flagged | Add `import foo.Bar;` and use `Bar` in code, trigger code action | No "Remove unused import" for `Bar` |
-| 12.6 | Organize removes unused imports (compiler adapter) | Add `import foo.Unused;` among unsorted imports, run "Organize imports" | The unused import, and its line, are gone and the rest are sorted, in one edit |
-| 12.7 | Optimize Imports (IntelliJ) | Add `import foo.Unused;`, press Ctrl+Alt+O, then Undo | As 12.6, with the "Imports optimized" hint; one Undo restores the imports. Clean imports show "No unused imports found" |
-
----
-
-### 13. Document Formatting
-
-**LSP Method:** `textDocument/formatting` + `textDocument/rangeFormatting`
-**Status:** Implemented with bounded formatting rules; not a complete style formatter.
-**Works with:** Tree-sitter and compiler adapters (Mock only cleans whitespace).
-
-Compiler mode uses the Java compiler lexer to indent blocks and delimiter/operator continuations,
-trim trailing whitespace and optionally insert the final newline. It wraps expressions/lists at safe
-token boundaries using the configured margin and shifts standalone block-comment margins together.
-Literal/template contents and relative comment layout are preserved. Failed lexing or changed
-code/literal tokens refuse the edit. With `xtc.formatting.wrapComments`, doc and block comment paragraphs
-past the margin are refilled. Operator-spacing normalization, declaration alignment, literal
-splitting and brace relocation are not implemented. Range and save-time requests use
-these rules; on-type formatting only indents and cleans whitespace. See X102/X107/X132/X249/X250.
-A file's `.editorconfig` settings, IntelliJ's formatter markers, comment reflow, line endings and trailing whitespace
-are X361–X365, in *Formatting from .editorconfig, formatter markers and comment reflow* below.
-
-**How to trigger (full document):**
-- *IntelliJ:* Ctrl+Alt+L (Reformat Code)
-- *VS Code:* Shift+Alt+F (Format Document)
-
-**How to trigger (selection only):**
-- *IntelliJ:* Select text, then Ctrl+Alt+L
-- *VS Code:* Select text, then Ctrl+K Ctrl+F (Format Selection)
-
-| # | Test | Steps | Expected Result |
-|---|------|-------|-----------------|
-| 13.1 | Remove trailing whitespace | Add spaces at end of a line, format | Trailing whitespace removed |
-| 13.2 | Insert final newline | Enable final-newline insertion in the editor, remove the final newline from the file, format | Final newline added |
-| 13.3 | Range format | Select 2-3 lines with trailing spaces, format selection | Only selected lines cleaned |
-| 13.4 | No-op on clean file | Format a correctly indented file with no trailing whitespace and the configured final newline | No changes |
-
----
-
-### 13a. On-Type Formatting (Auto-Indent)
-
-**LSP Method:** `textDocument/onTypeFormatting`
-**Status:** ✅ Done
-**Works with:** Tree-sitter and compiler adapters, with different formatting breadth.
-
-Tree-sitter mode uses AST context for auto-indentation. Compiler mode uses the Java lexer for
-current-line indentation/whitespace; it does not use Tree-sitter. Trigger characters are `Enter`,
-`}`, and `;`. The cases below describe intended editing behavior; bounded compiler formatting
-and native Enter handling in both editors are checked by shared case X290.
-
-**How it works:** Automatic — indentation is adjusted immediately when you type a trigger
-character. No manual action needed.
-
-| # | Test | Steps | Expected Result |
-|---|------|-------|-----------------|
-| 13a.1 | Indent after `{` in class | Type `class Foo {` then Enter | New line indented +4 from class keyword |
-| 13a.2 | Indent after `{` in method | Inside a class, type `void foo() {` then Enter | New line indented +4 from method |
-| 13a.3 | Indent after `{` in if | Inside a method, type `if (True) {` then Enter | New line indented +4 from if |
-| 13a.4 | Outdent `}` for class | Type `}` to close a class body | `}` aligns with the `class` keyword |
-| 13a.5 | Outdent `}` for method | Type `}` to close a method body | `}` aligns with the method declaration |
-| 13a.6 | Outdent `}` for if block | Type `}` to close an if block | `}` aligns with the `if` keyword |
-| 13a.7 | Maintain indent after statement | After `x = 1;` press Enter | New line at same indent level |
-| 13a.8 | Continuation + `{` | Type `implements Closeable {` then Enter | Body indent from declaration start (+4), not from continuation (+8) |
-| 13a.9 | Module body indent | Type `module myapp {` then Enter | New line indented +4 |
-| 13a.10 | No indent inside string | Press Enter inside a string literal | No indentation adjustment |
-| 13a.11 | Nested constructs (3+ levels) | Class > method > if > Enter after `{` | Correct cumulative indent (e.g. 12 for 3 levels) |
-| 13a.12 | After `}` line | Press Enter after a `}` line | New line at same indent as `}` |
-| 13a.12a | After `case` | Inside a `switch`, press Enter after `case 1:` | New line indented +4 from `case`; cases align with their `switch` |
-| 13a.12b | After a `//` comment | Press Enter after `    // a note` | New line at the comment's indent (VS Code also continues the `// `) |
-| 13a.13 | Large file performance | Open a `.x` file > 1000 lines, type normally | < 5ms per formatting request (check LSP log) |
-| 13a.14 | Doc comment continuation | Type `/**` then Enter | New line gets ` * ` prefix aligned with `/**` |
-| 13a.15 | Doc comment mid-line | Press Enter on a ` * existing text` line inside `/** */` | New line gets ` * ` prefix |
-| 13a.16 | Indented doc comment | Inside a class (indent 4), type `/**` then Enter | New line gets `     * ` (4 spaces + ` * `) |
-| 13a.17 | Block comment continuation | Type `/*` then Enter | New line gets ` * ` prefix |
-| 13a.18 | No continuation after `*/` | Press Enter after a `*/` line | Normal indentation (no ` * ` prefix) |
-| 13a.19 | IntelliJ auto-close brace skeleton | In IntelliJ, type `void bepa() {` and press Enter | Creates an indented blank body line and leaves the auto-inserted `}` aligned with `void`, not under the method name |
-| 13a.20 | Repeated Enter inside fresh method | After 13a.19, press Enter again on the blank body line | Next line stays at method-body indent instead of drifting to 8/12 spaces |
-
-**High-value log checks while running 13a tests:**
-- `textDocument/onTypeFormatting: ... ch='\n'`
-- `onTypeFormatting[enter]: ... reason=... desiredIndent=... currentIndent=...`
-- `textDocument/onTypeFormatting: 1 edits [...]`
-- For IntelliJ auto-close skeleton cases: `onTypeFormatting[enter]: auto-close skeleton ... bodyIndent=... closingIndent=...`
-
----
-
-### 13b. Code Style Settings (IntelliJ)
-
-**Provider:** IntelliJ plugin (`XtcLanguageCodeStyleSettingsProvider`)
-**Status:** ✅ Done
-**Works with:** IntelliJ only (VS Code uses `editor.tabSize` / `editor.insertSpaces`)
-
-Code Style settings for XTC appear under Settings > Editor > Code Style > Ecstasy.
-
-**How to access:**
-- *IntelliJ:* Settings/Preferences > Editor > Code Style > Ecstasy
-
-| # | Test | Steps | Expected Result |
-|---|------|-------|-----------------|
-| 13b.1 | Settings page exists | Open Settings > Editor > Code Style | "Ecstasy" appears in the language list |
-| 13b.2 | Default indent size | Open Code Style > Ecstasy > Tabs and Indents | Indent: 4, Continuation indent: 8, Tab size: 4, Use tab character: unchecked |
-| 13b.3 | Code preview | Look at the preview pane | XTC code sample with classes, methods, switch/case |
-| 13b.4 | Change indent size | Set indent to 2, look at preview | Preview re-indents with 2-space indent |
-| 13b.5 | Change continuation indent | Set continuation indent to 4 | Preview adjusts `implements` line indent |
-| 13b.6 | Tab character toggle | Check "Use tab character" | Preview switches from spaces to tabs |
-| 13b.7 | Right margin | Check the right margin value | Should default to 120 |
-| 13b.8 | Settings persist | Change indent to 3, close and reopen Settings | Indent still shows 3 |
-| 13b.9 | Reset to defaults | Click "Reset" or "Set from..." > "Ecstasy" | Values revert to 4/8/4/false |
-
----
-
-### 13c. Code Style → LSP Server Round-Trip (IntelliJ)
-
-**Provider:** `XtcLanguageClient` (workspace/configuration) + `XtcLanguageServer`
-**Status:** ✅ Done
-**Works with:** IntelliJ Code Style and VS Code `xtc.formatting.*` preferences; clients that omit workspace formatting configuration fall back to LSP `FormattingOptions`.
-
-IntelliJ Code Style settings are forwarded to the LSP server via `workspace/configuration`
-at startup. Changes are pushed via `workspace/didChangeConfiguration`. The server uses
-these settings for formatting. Project-level `xtc-format.toml` loading is not implemented.
-
-**How to verify the config flow:**
-1. Open an IntelliJ instance running the Ecstasy plugin
-2. Check the LSP server log for `workspace/configuration: parsed config` — this
-   confirms the server received the settings
-
-| # | Test | Steps | Expected Result |
-|---|------|-------|-----------------|
-| 13c.1 | Default config flows to server | Open a `.x` file, check LSP log | Log shows `workspace/configuration: parsed config` with `indentSize=4` |
-| 13c.2 | Custom indent flows to server | Set Code Style indent to 2, restart LSP server | Log shows `indentSize=2` |
-| 13c.3 | 2-space indent affects formatting | Set Code Style indent to 2, type `module Foo {` then Enter | New line indented by 2 spaces (not 4) |
-| 13c.4 | Nested indent with custom config | Set indent to 3, type class inside module, then method, press Enter after `{` | Indent at 9 (3 * 3 levels) |
-| 13c.5 | No TextMate interference | Open a `.x` file with custom indent | Syntax highlighting works normally (no white background, correct colors) |
-| 13c.6 | VS Code configuration | Set `xtc.formatting.indentSize: 2`, then format an unindented nonblank body line | Compiler formatter uses 2-space indentation. `editor.tabSize` alone does not override the workspace formatting configuration. |
-| 13c.7 | Auto-close brace honors custom indent | Set indent to 2, type `void foo() {` then Enter in IntelliJ | Blank body line indents to 4 spaces and the auto-inserted `}` aligns to 2 spaces |
-
-**How to restart the LSP server** (to pick up changed Code Style settings):
-- *IntelliJ:* Open the LSP4IJ Language Servers panel → right-click "Ecstasy Language Server" → Restart
-
-**Note:** The `workspace/didChangeConfiguration` notification is sent when IntelliJ detects
-a configuration change, which should propagate settings without a manual server restart.
-If settings don't update immediately, restart the server as a workaround.
-
----
-
-### 14. Signature Help
-
-**LSP Method:** `textDocument/signatureHelp`
-**Status:** ✅ Done (Tree-sitter same-file; compiler for its supported cursor contexts)
-**Works with:** Tree-sitter and compiler adapters (compiler cases: [selected signatures](#c-selected-signatures-and-incomplete-call-candidates))
-
-**How to trigger:**
-- *IntelliJ:* Type `(` after a method name, or press Ctrl+P inside argument list
-- *VS Code:* Type `(` after a method name, or press Ctrl+Shift+Space inside argument list
-
-| # | Test | Steps | Mock | Tree-sitter |
-|---|------|-------|:----:|:-----------:|
-| 14.1 | Show params on `(` | Type `createUser(` | ❌ | ✅ shows `String name` |
-| 14.2 | Active param on `,` | Type `method(arg1,` | ❌ | ✅ highlights second param |
-| 14.3 | No help outside call | Place cursor on a variable | ❌ | ✅ returns null (no popup) |
-
----
-
-### 15. Document Links
-
-**LSP Method:** `textDocument/documentLink`
-**Status:** ✅ Done (URLs in comments and string literals; compiler mode also links resolved import sources)
-**Works with:** Tree-sitter and compiler adapters
-
-**How to trigger:**
-- *IntelliJ:* URLs appear as clickable links inside comments and string literals (Ctrl+Click)
-- *VS Code:* URLs appear as clickable underlined text inside comments and string literals (Ctrl+Click)
-
-| # | Test | Steps | Expected Result |
-|---|------|-------|-----------------|
-| 15.1 | URL in line comment | Add `// see https://example.com for more` | URL is underlined; Ctrl+Click opens browser |
-| 15.2 | URL in block comment | Add `/* docs at https://docs.xtclang.org */` | URL is underlined and clickable |
-| 15.3 | URL in doc comment | Add `/** Reference: https://example.com */` above a class | URL is underlined and clickable |
-| 15.4 | URL in string literal | Add `String url = "https://api.example.com/v1";` | URL inside the string is clickable |
-| 15.5 | URL in template string | Add `String s = $"see https://x.test/{name}";` | URL is clickable; the interpolation continues to work |
-| 15.6 | Trailing punctuation trimmed | Add `// see https://example.com.` (period at end) | The link target is `https://example.com` without the trailing `.` |
-| 15.7 | URL in parens | Add `// (see https://example.com)` | Match excludes the closing `)`; target is the URL only |
-| 15.8 | Multiple URLs in one comment | Add `// links: https://a.test and https://b.test` | Both URLs are independently clickable |
-| 15.9 | No link on `import` | Add `import ecstasy.text.String;` | Import path is **not** underlined as a document link (Ctrl+Click on the type name still navigates via go-to-definition) |
-
-**Notes:**
-- Import-path document links were intentionally removed in PR #446. Cmd/Ctrl-click navigation on imports still works via `textDocument/definition` (it knows the difference between a package component and a type component, and degrades gracefully when nothing resolves).
-- The URL matcher trims sentence-final punctuation (`.,;:!?}`) but stops at whitespace, quotes, angle brackets, or `)` / `]` — so an in-prose URL like `(https://example.com)` keeps the URL clean.
-- The `documentLinkProvider` capability is still advertised, so the IntelliJ plugin doesn't need to renegotiate when additional non-URL providers are added (e.g. file-path links in resource strings, doc-comment cross-references) later.
-
----
-
-### 15a. Extra source roots (`xtcSourceRoots`)
-
-**LSP Method:** `initialize` — `initializationOptions.xtcSourceRoots`
-**Status:** ✅ Done (added in PR #446)
-**Works with:** Any client that sends initialization options
-
-Lets users index `.x` source roots that live outside the open workspace folders. Three input channels (in priority order, all merged then deduplicated):
-1. LSP `initializationOptions.xtcSourceRoots` — a JSON array of path strings.
-2. System property `xtc.sourceRoots` — path-separator-delimited (`:` on Unix, `;` on Windows).
-3. Environment variable `XTC_SOURCE_ROOTS` — same delimiter rules.
-
-Workspace folders take precedence; extra roots are merged in. Non-existent paths are dropped with a warning at LSP startup.
-
-| # | Test | Steps | Expected Result |
-|---|------|-------|-----------------|
-| 15a.1 | env var resolves cross-tree imports | Open a project that imports a module whose sources live in another checkout. Launch LSP with `XTC_SOURCE_ROOTS=/path/to/xtclang2/lib_json/src/main/x` set | Cmd-click on the imported type navigates into the external source tree |
-| 15a.2 | system property resolves cross-tree imports | Same as 15a.1 but pass `-Dxtc.sourceRoots=/path/to/lib_json/src/main/x` to the LSP JVM (via plugin advanced settings or VS Code launch config) | Same — imported type resolves |
-| 15a.3 | initializationOptions resolves cross-tree imports | Configure the IntelliJ plugin (or VS Code extension) to send `initializationOptions: { xtcSourceRoots: ["/path/to/lib_json/src/main/x"] }` | Same — imported type resolves |
-| 15a.4 | nonexistent path drops + warns | Set `XTC_SOURCE_ROOTS=/this/does/not/exist:/valid/path/lib_x/src/main/x` | LSP startup log warns about the missing path; the valid path still indexes |
-| 15a.5 | path-separator handling | On macOS/Linux: `XTC_SOURCE_ROOTS=/a/path:/another/path`. On Windows: `XTC_SOURCE_ROOTS=C:\a;C:\b` | Both paths are added to the indexer |
-| 15a.6 | dedup with workspace folders | Set the env var to a folder that's already in the workspace | Folder appears once in the index, not twice |
-
-**Notes:**
-- Without this feature, an `import json.xtclang.org;` from a project that doesn't have the `lib_json` source files in its workspace would fail to resolve via Cmd-click.
-- This does **not** index `.xtc` binaries. A module that exists only in compiled form is still invisible to navigation. Resolving that would require either an XTC binary reader plus a virtual decompiled view, or shipping `.x` sources alongside the install distribution. Out of scope.
-- The IntelliJ plugin doesn't yet expose `xtcSourceRoots` as a settings panel; for now the env var or system property is the practical path. Plugin-side work is a follow-up.
-
----
-
-## Adapter Comparison Summary
-
-> See the [backend comparison](../lsp-server/README.md#backend-comparison) for compiler and Tree-sitter feature boundaries.
-
----
-
-## Troubleshooting
-
-### IntelliJ Theme / Sandbox Looks Wrong
-
-If IntelliJ suddenly shows `.x` files with a white fallback background, washed-out colors,
-or obviously stale plugin behavior:
-
-```bash
-./gradlew --stop
-rm -rf lang/.intellijPlatform/sandbox
-rm -rf lang/.intellijPlatform/localPlatformArtifacts
-```
-
-Then rerun `:lang:intellij-plugin:runIde`.
-
-This should not be required for normal development, but it is a useful reset when plugin
-auto-reload or stale sandbox state has clearly contaminated the test run.
-
-### Tree-sitter Not Loading
-
-If you see `"fallback - tree-sitter native lib missing"` in logs:
-
-```bash
-# 1. Verify native library exists
-ls lang/tree-sitter/src/main/resources/native/darwin-arm64/  # macOS ARM
-ls lang/tree-sitter/src/main/resources/native/linux-x64/     # Linux
-
-# 2. Rebuild if missing
-./gradlew :lang:tree-sitter:buildAllNativeLibraries
-./gradlew :lang:tree-sitter:copyAllNativeLibrariesToResources
-
-# 3. Verify not stale
-./gradlew :lang:tree-sitter:ensureNativeLibraryUpToDate
-```
-
-### LSP Not Connecting
-
-1. Check LSP4IJ plugin is installed in IntelliJ
-2. Check `.x` files are associated with the Ecstasy language
-3. Look for errors in: Help → Show Log in Finder/Explorer
-4. Try: File → Invalidate Caches / Restart
-
-### No Syntax Highlighting
-
-**IntelliJ:**
-```bash
-# Verify TextMate bundle is present
-ls lang/intellij-plugin/build/idea-sandbox/*/plugins/intellij-plugin/lib/textmate/
-# Should contain: xtc.tmLanguage.json, package.json, language-configuration.json
-```
-
-**VS Code:**
-1. Check the extension is installed: Extensions panel → search "Ecstasy"
-2. Verify `.x` files are associated: look for "Ecstasy" in the status bar language indicator
-3. If missing: `code --install-extension lang/vscode-extension/build/distributions/xtc-language-*.vsix`
-
-### VS Code LSP Not Starting
-
-1. Open Output panel → select "Ecstasy Language Server"
-2. If no output channel exists, the extension failed to activate
-3. Check that `xtc.java.home`, or else `JAVA_HOME`, names a Java 25+ JDK
-4. Verify the fat JAR exists: `ls lang/lsp-server/build/libs/xtc-lsp-server-*-all.jar`
-5. Try Developer Tools: Help → Toggle Developer Tools → Console tab
-
----
-
----
-
-## Out-of-Process LSP Server Tests
-
-The LSP server runs as a separate Java process (requires Java 25+). These tests verify
-the process management and health monitoring.
-
-### Prerequisites
-
-- Java 25+ installed and available via `JAVA_HOME` or on PATH
-- XTC project with `.x` files
-
-### Test: Server Startup
-
-```bash
-./gradlew :lang:intellij-plugin:runIde
-```
-
-**Expected in console:**
-```
-[XTC-LSP] Ecstasy Language Server v0.4.4-SNAPSHOT
-[XTC-LSP] Backend: Tree-sitter
-[XTC-LSP] TreeSitterAdapter ready: native library loaded and verified
-[XTC-LSP] XtcParser health check PASSED: parsed test module successfully
-```
-
-**Expected in IDE:**
-- Notification title: **Ecstasy Language Server Started**. The body has separate `Version: …`,
-  `Adapter: treesitter` and `Process ID: …` lines (or `Adapter: compiler` for a compiler build).
-
-### Test: Health Check
-
-1. Open an `.x` file in the IDE
-2. Look for console output:
-   - `Native library: extracted libtree-sitter-xtc.dylib to ...`
-   - `Native library: successfully loaded XTC tree-sitter grammar (FFM API)`
-   - `XtcParser health check PASSED`
-
-### Test: Crash Recovery
-
-1. Find the LSP server process: `ps aux | grep xtc-lsp-server`
-2. Kill it: `kill -9 <pid>`
-3. Verify notification appears: "Ecstasy Language Server Crashed"
-4. Click "Restart Server"
-5. Verify server restarts (new notification)
-
-### Test: Version Display
-
-1. After LSP starts, check notification shows correct version
-2. Version should NOT be "?" - should show actual version like "v0.4.4-SNAPSHOT"
-
-### Test: Native Library Not Found
-
-1. Temporarily rename/remove native libraries from JAR
-2. Start IDE
-3. Verify error notification about native library
-4. Verify fallback to mock adapter (or fail-fast error)
-
-### Test: Java Version Too Low
-
-> **NOTE:** With IntelliJ 2026.1+ (JBR 25), this test is no longer relevant since the
-> IDE always ships with a Java 25+ runtime. The LSP server uses IntelliJ's JBR directly
-> via `JavaProcessCommandBuilder`.
-
----
-
-### 16. Comment Toggling (IntelliJ)
-
-**Provider:** IntelliJ plugin (`XtcCommenter`)
-**Status:** ✅ Done
-**Works with:** IntelliJ only (VS Code uses `language-configuration.json` for this)
-
-This is a client-side editing feature — the LSP server handles comment *formatting*
-(alignment, continuation on Enter), but toggling comment delimiters is purely an IDE action.
-
-| # | Test | Steps | Expected Result |
-|---|------|-------|-----------------|
-| 16.1 | Line comment | Place cursor on a line, press Ctrl+/ | `// ` inserted at start of line |
-| 16.2 | Uncomment | On a `//`-commented line, press Ctrl+/ | `// ` removed |
-| 16.3 | Multi-line comment | Select 3 lines, press Ctrl+/ | All 3 lines get `// ` prefix |
-| 16.4 | Multi-line uncomment | Select 3 commented lines, press Ctrl+/ | `// ` removed from all 3 |
-| 16.5 | Block comment | Select text, press Ctrl+Shift+/ | Selection wrapped in `/* */` |
-| 16.6 | Block uncomment | With cursor inside `/* */`, press Ctrl+Shift+/ | `/* */` removed |
-
----
-
-### 17. Live Templates (IntelliJ)
-
-**Provider:** IntelliJ plugin (`liveTemplates/Ecstasy.xml`)
-**Status:** ✅ Done
-**Works with:** IntelliJ only (VS Code uses `snippets/xtc.json` separately)
-
-Live templates are code snippets triggered by abbreviation + Tab. Press Ctrl+J to
-see all available templates. The same snippets are available in VS Code (type the
-prefix and select from the completion popup).
-
-**Available templates:**
-
-| Prefix | Expansion | Category |
-|--------|-----------|----------|
-| `mod` | `module name { }` | Declaration |
-| `cls` | `class MyClass { }` | Declaration |
-| `iface` | `interface MyInterface { }` | Declaration |
-| `svc` | `service MyService { }` | Declaration |
-| `mix` | `mixin MyMixin into Base { }` | Declaration |
-| `enu` | `enum MyEnum { Value1, Value2 }` | Declaration |
-| `con` | `const MyConst(params);` | Declaration |
-| `pkg` | `package json import json.xtclang.org;` | Declaration |
-| `meth` | `void myMethod() { }` | Method |
-| `run` | `void run() { @Inject Console console; }` | Method |
-| `runa` | `void run(String[] args=[]) { ... }` | Method |
-| `construct` | `construct(params) { }` | Method |
-| `prop` | `String name;` | Property |
-| `roprop` | `@RO Boolean empty.get() = size == 0;` | Property |
-| `lazy` | `private @Lazy String value.calc() { }` | Property |
-| `if` | `if (condition) { }` | Control flow |
-| `ife` | `if (condition) { } else { }` | Control flow |
-| `ifv` | `if (Value value := get(key)) { }` | Control flow |
-| `fori` | `for (Int i : 0 ..< count) { }` | Control flow |
-| `forr` | `for (Int x : 1..100) { }` | Control flow |
-| `fore` | `for (Element item : collection) { }` | Control flow |
-| `while` | `while (condition) { }` | Control flow |
-| `switch` | `switch (value) { case 0: }` | Control flow |
-| `try` | `try { } catch (Exception e) { }` | Control flow |
-| `using` | `using (resource) { }` | Control flow |
-| `assert` | `assert condition;` | Control flow |
-| `assertm` | `assert condition as "message";` | Control flow |
-| `sout` | `@Inject Console console; console.print();` | Common |
-| `print` | `console.print();` | Common |
-| `inject` | `@Inject Console console;` | Common |
-| `lambda` | `(params) -> expr` | Common |
-| `cond` | `conditional Value find() { }` | Common |
-| `doc` | `/** description */` | Comment |
-| `todo` | `// TODO` | Comment |
-| `webapp` | Full @WebApp module with web service | Skeleton |
-| `websvc` | `@WebService("/") service { @Get ... }` | Web |
-| `hello` | Complete Hello World module | Skeleton |
-
-| # | Test | Steps | Expected Result |
-|---|------|-------|-----------------|
-| 17.1 | Module template | Type `mod` + Tab | Expands to `module name { }` with cursor on name |
-| 17.2 | Class template | Type `cls` + Tab | Expands to `class MyClass { }` |
-| 17.3 | For loop (range) | Type `fori` + Tab | Expands to `for (Int i : 0 ..< count) { }` |
-| 17.4 | For loop (inclusive) | Type `forr` + Tab | Expands to `for (Int x : 1..100) { }` |
-| 17.5 | For-each | Type `fore` + Tab | Expands to `for (Element item : collection) { }` |
-| 17.6 | Console print | Type `sout` + Tab | Expands to `@Inject Console console;` + `console.print();` |
-| 17.7 | If conditional assign | Type `ifv` + Tab | Expands to `if (Value value := get(key)) { }` |
-| 17.8 | Hello World | Type `hello` + Tab | Expands to complete Hello World module |
-| 17.9 | WebApp skeleton | Type `webapp` + Tab | Expands to full @WebApp module with web service |
-| 17.10 | Template list | Press Ctrl+J in editor | Shows all XTC templates with descriptions |
-| 17.11 | Tab navigation | Type `meth` + Tab, fill return type, Tab, fill name | Cursor moves through variables in order |
-| 17.12 | Inject template | Type `inject` + Tab | Expands to `@Inject Type name;` |
-| 17.13 | Mixin template | Type `mix` + Tab | Expands to `mixin Name into Base { }` |
-| 17.14 | Conditional method | Type `cond` + Tab | Expands to `conditional Value find() { }` |
-
----
-
-### 18. Code Lens (Run Actions)
-
-**LSP Method:** `textDocument/codeLens`
-**Status:** ✅ Done
-**Works with:** Tree-sitter and compiler adapters (both IntelliJ and VS Code)
-
-Code lenses appear as inline annotations above module declarations. LSP4IJ (IntelliJ)
-and VS Code render them automatically from the LSP server response — no plugin code needed.
-
-| # | Test | Steps | Expected Result |
-|---|------|-------|-----------------|
-| 18.1 | Run lens on module | Open a `.x` file with `module myapp { void run() {} }` | "▶ Run myapp" appears above the module declaration |
-| 18.2 | No lens on class | Open a file with only `class Foo { }` (no module) | No code lens appears |
-| 18.3 | Lens position | Check the lens annotation position | Aligned with the `module` keyword line |
-| 18.4 | Multiple files | Open two `.x` runnable modules | Each shows its own module's Run lens |
-| 18.5 | No entry point (compiler adapter) | Open `module mylib { Int f() = 1; }` | No Run lens; a module needs exactly one `run` method with at most one required parameter |
-| 18.6 | Lens runs the module | Click the lens | The module builds and runs as in [18a](#18a-embedded-build-and-run) |
-| 18.7 | Gutter Run icon (IntelliJ) | Look at the gutter of the lens line, hover the icon, then click it | A Run icon with the tooltip "Run myapp" is on the `module` line, and clicking it runs the module as the lens does (automated in X280) |
-
----
-
-### 18a. Embedded build and run
-
-**Requests:** `xtc/build`, `xtc/run`, `xtc/runInput`, `xtc/stopRun`, `xtc/runLenses`,
-`xtc/tests`, `xtc/debugStart`, and to the client `xtc/debugTask`; notifications `xtc/runOutput`, `xtc/runExited`,
-`xtc/testEvent`, `xtc/debugMessage` (both ways), `xtc/debugEnd`
-**Status:** Implemented 2026-10-15 for the compiler adapter, in both editors
-**Mode:** VS Code `xtc.build.mode`, **Ecstasy: Select Build Mode** or the status bar's build mode (shown in a folder
-with a Gradle build); IntelliJ Settings › Languages & Frameworks › Ecstasy › Build and Run, or **Tools → Select Ecstasy Build
-Mode**. **Ctrl+Alt+X, then B** (macOS: **Control+Option+X, then B**) chooses it in either editor; after a choice in
-IntelliJ a notification says what Build and Run now use. The next build or run uses the mode, with no restart, Gradle
-sync or reindexing; Build in Gradle mode needs the Gradle project linked in IntelliJ.
-
-Embedded is the default mode, also in a folder with a Gradle build; there, embedded builds and runs print a line saying
-that, of the Gradle build's own settings, only `xtcRun`'s method, arguments and JVM options and `xtcTest`'s JVM options
-apply, once its Gradle model is imported (X351).
-Fixture: `Hello.x` containing
-
-```ecstasy
-module Hello {
-    void run(String[] args) {
-        @Inject Console console;
-        console.print($"Hello {args}");
-    }
-}
-```
-
-| # | Test | Steps | Expected Result |
-|---|------|-------|-----------------|
-| 18a.1 | Build | VS Code `Cmd`/`Ctrl+F9`; IntelliJ **Build → Build Project** | Output lists `✓ Hello -> …/build/xtc/embedded/lib/Hello.xtc`; IntelliJ shows it in the Build tool window |
-| 18a.2 | Build error | Break the source, save, build again | The diagnostic is listed as `file:line:column`; clicking it opens the source; the build fails |
-| 18a.3 | Unsaved edits | Edit without saving, then build | The build reflects the edit; the plugin saves nothing (VS Code saves per `task.saveBeforeRun`, IntelliJ before a run) |
-| 18a.4 | Run | Run lens, VS Code editor Run button or IntelliJ Run Context Configuration (`Ctrl+Shift+R` macOS / `Ctrl+Shift+F10`) | `Hello …` printed, then the exit code (VS Code: "Process finished with exit code 0") |
-| 18a.5 | Arguments | Configure arguments `a b,ü` (IntelliJ *Module arguments*; VS Code task `"args": ["a b", "ü"]`) | The program receives them unchanged, without shell parsing |
-| 18a.6 | Stop | Run `module Loop { void run() { for (Int count = 0; count >= 0; ++count) {} } }` (an empty `while (True)` is rejected as non-terminating), then Stop (IntelliJ) or close the terminal (VS Code) | The run ends and reports its exit; the next run works in the same worker |
-| 18a.7 | Rerun | IntelliJ **Rerun**, or VS Code **Tasks: Restart Running Task**, while a run is active | The old run stops and a new one starts in the same console (automated in X283) |
-| 18a.8 | Failed build skips the run | Run a module that does not compile | The diagnostics print and nothing runs |
-| 18a.9 | Gradle mode | Set the mode to Gradle in a Gradle project and Run/Build | `./gradlew runXtc` / `./gradlew build` run as before; the program's output shows in the task terminal or Run console (X303 automates this for a project made by `xtc init`, apart from reading VS Code's terminal, which X366 reads for its Gradle run) |
-| 18a.10 | F5 (VS Code) | Press `F5` in `Hello.x` | A debug session starts; its Debug Console shows the build, the program's output and exit code, and the session ends with the program (automated in X285). A breakpoint stops the program (X304). In Gradle mode, the Gradle run task runs in the terminal and the session debugs the program it starts: a breakpoint stops it, Continue runs it to its exit, and Stop ends the task and the program. IntelliJ's Debug of an Ecstasy Application configuration in Gradle mode does the same, with the task's output in the Debug console, and in command-line mode with `xtc run` (X338) |
-| 18a.11 | Migrated configuration (IntelliJ) | Open a project with a configuration saved with *Use Gradle* | It shows *Run with: Project default* (or *xtc command line* if the box was cleared) |
-| 18a.12 | Console input | Run a module whose `run` calls `console.readLine("Name? ")`; type a name while it still builds, or after the prompt, and press Enter; then end the input (VS Code `Ctrl+D` on an empty line, IntelliJ **Send EOF**) | The program reads the line; after the end of input `readLine` returns an empty line. Backspace edits the line in VS Code; `Ctrl+C` in VS Code stops the program (automated in X287) |
-| 18a.13 | Default in a Gradle project | Open a folder (VS Code) or project (IntelliJ) with a Gradle build and no build mode chosen; Build, then Run `Hello.x` | Both use the embedded compiler and print that, of the Gradle build's own settings, only the run settings that its imported model carries apply; in IntelliJ the line's settings path opens Settings › Languages & Frameworks › Ecstasy › Build and Run; VS Code still lists the folder's Gradle **Test** and **Clean** tasks |
-| 18a.14 | Switching modes (VS Code) | In that folder, click **Embedded build** in the status bar and choose **Gradle**; Build; then choose **Ecstasy compiler (embedded)** with **Ecstasy: Select Build Mode** and Build again | The status bar shows **Gradle build**, and Build runs `./gradlew build`; after switching back it shows **Embedded build** and builds with the embedded compiler. The choice is stored in the folder's `xtc.build.mode`. A folder without a Gradle build shows no build mode in the status bar. X288 automates the switch through the command and checks the status bar text; the quick pick and the click are manual |
-| 18a.15 | Fresh program state | Run a module twice whose static service counts the calls made to it in a run | Each run counts from the start; nothing carries over from the run before (automated in X292) |
-| 18a.16 | No callable entry method | Run a module without a `run` method, or one whose `run` requires two parameters, from a run configuration or task | The build succeeds, the run is refused with the reason and exit code 1, and no user code runs (automated in X293) |
-| 18a.17 | Arguments a run method does not take | Run a module whose `run` has no parameters with the argument `ignored` | A warning that the method does not take any parameters and the arguments are ignored, then the program's output; it exits with code 0 (automated in X294) |
-| 18a.18 | Debug (IntelliJ) | Set a breakpoint in `Hello.x` and Debug its Ecstasy Application configuration (Shift+F9; macOS Ctrl+D) | The program stops at the breakpoint, with its call stack in the Debug tool window, and Resume Program runs it to its exit (automated in X304) |
-| 18a.19 | Tests | Add a `@Test` method to a module; run and debug it from VS Code's Test Explorer or IntelliJ's gutter icon, with a breakpoint in it | The test is marked passed or failed, with a failure's message, and under Debug the breakpoint stops it (automated in X339; in Gradle mode, with `testXtc`, in X340) |
-| 18a.20 | A workspace that replaces bundled libraries | With the embedded build mode chosen, open a folder (VS Code) or project (IntelliJ) with a Gradle build and a module `json.xtclang.org`, or the XVM repository; Build, then open **Ecstasy: Select Build Mode** (Ctrl+Alt+X, then B) and choose the embedded compiler | One notice says that builds, runs and debug sessions use Gradle and names the replaced libraries; Build uses Gradle; VS Code's status bar shows **Gradle build**, its tooltip naming the libraries; choosing the embedded compiler says Gradle still applies while they are replaced. In the XVM repository, once the Gradle model is imported (IntelliJ: **Refresh Gradle model** on the Ecstasy Compiler page; VS Code: **Ecstasy: Refresh Gradle Compiler Model**), Run, Debug and tests of an XDK module run its own project's task, such as `:xdk:lib-json:testXtc`; before that, Gradle answers "Task 'testXtc' not found in root project 'xvm'" and the editor says once to import the build (VS Code: for tests) |
-
-A project whose Gradle build has another XDK than the bundled one builds and runs with Gradle, whatever the mode, once
-its Gradle model is imported, and the editors say which XDK: X366, in *A folder on another XDK* below.
-
-Known limits: up to four programs at a time per server, each in its own execution worker (a fifth run
-reports that four programs are already running); `readLine`'s `suppressEcho` is not honored, because the client echoes input; IntelliJ
-*Build Module* builds every Ecstasy module.
-
----
-
-### 19. Semantic Tokens
-
-**LSP Method:** `textDocument/semanticTokens/full`
-**Status:** Implemented; classification coverage depends on the adapter and theme
-**Works with:** Tree-sitter and compiler adapters (both IntelliJ and VS Code)
-
-Semantic tokens layer on top of TextMate highlighting. Tree-sitter classifies syntax; the
-compiler adapter additionally uses resolved identities. TextMate can recognize many declaration
-patterns, but cannot reliably resolve imports, shadowing or writes. The server logs
-`semantic tokens ENABLED` at startup to confirm they are active. Categories do not prescribe RGB
-colors, and a theme can give multiple categories the same appearance.
-
-**How to verify:**
-- *IntelliJ:* Installed plugins, Gradle `runIde` and the playbook enable semantic tokens by default.
-  To compare the TextMate baseline, use `XTC_LSP_SEMANTIC_TOKENS=false` in the IDE's environment
-  or `-Dxtc.lsp.semanticTokens=false` in its JVM options, then restart the IDE. For Gradle
-  `runIde`, use `-Pxtc.intellij.semanticTokens=false`. Check the server log before judging colors.
-- *VS Code:* Semantic highlighting defaults on for Ecstasy; use **Developer: Inspect Editor Tokens
-  and Scopes** to distinguish actual classifications from coincident theme colors.
-
-| # | Test | Steps | Expected Result |
-|---|------|-------|-----------------|
-| 19.1 | Types colored distinctly | Open file with `String name;` and `Int count;` | `String` and `Int` have type color (different from `name`/`count`) |
-| 19.2 | Methods vs properties | Open file with `void foo()` and `String name;` | `foo` has method color, `name` has property color |
-| 19.3 | Annotations as decorators | Add `@Override` | Compiler tokens use resolved annotation identities, including import aliases and qualified names. Same-named ordinary types keep their type category. X276 covers both editors. |
-| 19.4 | Deprecated strikethrough | Inspect a syntactic `@Deprecated` example with Tree-sitter | Tree-sitter recognizes the spelling; this is not evidence of an Ecstasy deprecation API. Compiler deprecation classification is not implemented. |
-| 19.5 | new Foo() as type | Write `new Person()` | `Person` colored as type, not method |
-| 19.6 | Method call coloring | Write `getName()` | `getName` colored as method call |
-| 19.7 | Static functions | Add `static void helper()` and a call to it | Compiler tokens classify both as `function.static`; instance methods and constructors remain `method`. Appearance is theme-dependent. |
-| 19.8 | Enum members | Write `enum Color { Red, Green, Blue }` | `Red`, `Green`, `Blue` colored as enum members |
-| 19.9 | Parameter highlighting | Write `void foo(Int count)` | `count` has parameter color |
-| 19.10 | Namespace coloring | `module myapp` declaration | `myapp` colored as namespace |
-| 19.11 | Server log confirmation | Check LSP server log at startup | Shows `semantic tokens ENABLED (23 types, 10 modifiers)` |
-| 19.12 | Documentation comments | Compare `/** Documentation */`, `/* Ordinary */` and a string containing `/**` | Compiler tokens add `documentation` only to documentation comments, including each line of a multiline comment. |
-| 19.13 | Bundled ownership | Compare imported/aliased XDK symbols, same-named local types and third-party binary types | Only symbols owned by bundled XDK modules carry `defaultLibrary`; source attachments do not change ownership. |
-| 19.14 | Lexical detail and recovery | Run X277 in separate dark/light/high-contrast startup configurations, then damage and repair its string, template and declaration | Semantic overlays preserve lexical escape/keyword/literal styling. Current-source tokens stay in bounds and repair restores the exact classifications. |
-
-#### Compiler semantic-color prototype
-
-This is the requested source-highlighting feature. It uses the IDE theme and requires no new
-Ecstasy library or application-color API.
-
-Open [`semantic-colors.code-workspace`](../test-fixtures/semantic-highlighting/semantic-colors.code-workspace)
-in VS Code with the compiler extension, then open `SemanticColors.x`. The workspace only adds
-optional font styling: **bold declarations**, underlined writes, italic static functions and italic
-documentation comments. Foreground colors remain entirely theme-owned. Disable
-`[xtc].editor.semanticHighlighting.enabled` temporarily to compare the TextMate baseline, then
-enable it again. The same `.x` fixture works in IntelliJ with semantic tokens enabled; the VS Code
-workspace styling is not an IntelliJ setting.
-
-Inspect lowercase `counter` as `class`, uppercase `Count` as `parameter`, `count` as `property`,
-`next` as `variable`, `Reader` and imported `List` as `interface`, `Mode` as `enum`, and both uses
-of `Quiet` as `enumMember`. `create` is `function.static` at its declaration and call; `read` is
-`method`. The `count += 1` target has `modification`; its reads do not.
-
-`XdkSemanticColorTest` compiles this fixture and checks classifications. Shared X41/X154 check
-functions, enum values, imported interfaces and writes in both editor drivers. Both cases pass in
-both editors; dark/light/high-contrast captures were visually inspected on October 7. See the
-[acceptance reports](#acceptance-reports).
-The backend suite also checks the real platform `CircularBuffer` fixture, including identical
-names used as parameters/properties/locals and incomplete-member edits followed by repair.
-
----
-
-## XdkAdapter Playbook
-
-Run this section with the **compiler** backend in either editor, now the repository build default.
-These checks cover the current compiler feature surface, including semantic
-answers that a syntax parser cannot supply. They do not require running the test program.
-
-### Automated VS Code run
-
-Run the compiler playbook from the repository root:
-
-```bash
-./gradlew :lang:vscode-extension:testCompilerPlaybook \
-    -PincludeBuildLang=true -PincludeBuildAttachLang=true -Plsp.adapter=compiler
-```
-
-This builds the extension and its bundled compiler, runs the server and packaged-JAR regression
-suites, then launches a real VS Code extension host. It reads the fixtures below directly, creates
-a separate workspace/profile, and runs one case for every X row plus the configuration (CFG1–CFG3)
-and compiler-diagnostic (7a.8, 7a.9) checks. Missing case IDs, a wrong backend, failures and
-skipped editor cases fail the run. The editor cases run on every invocation; Gradle may reuse
-unchanged host-test results.
-The test window's status bar shows completed/selected cases, remaining cases and the current case,
-including failure and skip counts. Focused selections use their own total rather than the full
-catalog. The ordinary `testVscodeExtension` smoke suite shares this display, labeled **Ecstasy
-tests**; the catalog is labeled **Ecstasy playbook**. Both appear at the left of the status bar.
-Long test names are abbreviated there and shown in full in the tooltip. Smoke runs also use fresh
-workspaces/profiles and retain logs under `build/reports/extension-tests/run-*/`.
-To force fresh host results as well, add `:lang:lsp-server:test --rerun` and
-`:lang:lsp-server:compilerStdioTest --rerun` to the command.
-
-Reports and failing source buffers remain under
-`lang/vscode-extension/build/reports/compiler-playbook/run-*/`. `latest-run.txt` identifies the
-latest directory; `results.txt` is readable and `results.json` includes the commit, dirty paths,
-VS Code version, case durations/failures and host-test XML evidence. VS Code's logs are under that
-run's `logs/`. The short temporary profile is removed after shutdown. Your normal editor profile
-and manually prepared scratch workspace are separate.
-
-These checks exercise editor providers, real document edits and filesystem watchers. Raw LSP
-requests additionally verify hierarchy snapshot identity, cancellation, versioned rename and
-named nonexistent-file overlays. After reverting/closing a tab, the runner uses the language client's
-synchronization provider to send `didClose` for any retained hidden text model; reopening sends `didOpen`.
-They do not drive every menu/key or inspect rendered pixels:
-popup/hierarchy layout, theme appearance, physical keyboard interaction and a prolonged interactive
-memory/GC soak remain manual. The report identifies those limits and maps 7a.1–7a.14 and the host-only
-API checks to their automated coverage. This command covers the **XdkAdapter** playbook, not the
-separate IntelliJ or Tree-sitter playbooks.
-
-After assembling with the same compiler flag, `npm run test:playbook` from `lang/vscode-extension`
-reruns just the editor suite. It reports existing host-test evidence without rebuilding/rerunning it.
-See the [extension testing notes](../vscode-extension/README.md#testing) for display/`xvfb` requirements.
-
-The host suite also includes `CompilerAtomicEmissionTest` and `CompilerEmissionAuditTest`: they
-execute serialized atomic operations through qualified, implicit, enclosing-instance and generic
-receivers, check source/dependency diagnostic delivery, and inspect dense-switch bytecode conversions.
-These are compiler-output checks that the editor UI cannot establish. To run them without launching
-VS Code, `emissionTest` runs the two:
-
-```bash
-./gradlew :lang:lsp-server:emissionTest --rerun-tasks --no-build-cache \
-    -PincludeBuildLang=true -PincludeBuildAttachLang=true -Plsp.adapter=compiler
-```
-
-### Automated IntelliJ run
-
-```bash
-./gradlew :lang:intellij-plugin:testCompilerPlaybook \
-    -PincludeBuildLang=true -PincludeBuildAttachLang=true -Plsp.adapter=compiler
-```
-
-The Starter/Driver suite launches the packaged plugin in IDEA 2026.2.3 with Ultimate features
-disabled. Native completion checks now keep sole candidates visible in the disposable test profile, verify exact
-candidate sets and accept the actual edit. The same checks cover constructor and argument-value
-completion. X1/X92 inspect native Structure/folding, X4 uses Find/Highlight Usages, and error/warning
-cases verify received compiler metadata, Problems rows, Next Problem navigation and clearing.
-X45/X46 check unopened dependencies, unchanged consumer text versions and unsaved library bytes.
-X91–X96 cover simple, qualified, parameterized/compound and class/interface composition headers,
-registered formals, empty generic arguments and whole-token replacement.
-X106–X108 cover function/sequence leaves, trailing dots, empty type operands and declaration
-headers. Discovery/refactoring cases use the same per-scenario workspace scope as VS Code.
-X103 additionally reverses its file rename with the member open and verifies diagnostics clear.
-The IntelliJ driver checks the restored member text in its editor, saves that document through
-the IDE, then checks the disk. Refactoring an open document does not imply it has already been
-autosaved; changing desktop focus must not decide whether this assertion passes.
-
-X20 now checks that the native popup retains the full candidate label without an invented active
-argument. X81/X82 inspect Property-kind metadata from the native completion request as well as
-candidates and edits. All 50 formerly missing cases now have test bodies. Protocol-only invariants
-are checked through the installed client, while visible actions still use the native UI.
-Nonexistent/deleted-file diagnostics are observed in its verbose trace because LSP4IJ drops these
-from its VFS diagnostic store. X57 reproduced LSP4IJ's stale-edit application and now passes
-through the guarded Ecstasy Rename handler. The new subset has 50/50 individual passing receipts;
-X29 now passes with current signature metadata. Problems-row clicking and visual layout remain manual.
-X31/X32 also pass in VS Code (`run-KfBbW1`). At empty invalid argument slots, VS Code may offer
-the extension's static snippets; X32 checks the compiler response separately and rejects any
-non-snippet editor proposals.
-X33–X35 and X99–X108 have passing native receipts across the checkpoint and
-focused X105 rerun. Execution details and the fixes found during validation are in the
-[acceptance reports](#acceptance-reports).
-The later full checkpoint `run-6034631232732848040` passes all 113 scenarios plus START, with
-zero IDE errors and zero JUnit failures/errors/skips. Gradle completes in 6 minutes 40 seconds.
-Corrections found during validation include X41's PSI read action, the session timeout, focus
-handling, and X30's document-readiness check after restart. The driver allows 30 minutes overall
-while retaining individual bounded waits. Separate startup acceptance also verifies disappearance
-of the untouched information balloon. See the
-[acceptance reports](#acceptance-reports).
-
-Parameter Info checks keep every overload's text assertion, but only enabled overload rows
-may bold the active argument. Inactive rows are dimmed according to `activeSignature`.
-The 7a.9 driver creates its own `Broken.x` empty-module baseline from shared data before
-inserting the invalid declarations, then checks native Problems rows and diagnostic clearing.
-
-Results are under `lang/intellij-plugin/build/reports/compiler-playbook/run-*/results.json`.
-`ide-paths.txt` identifies the separate IDE profile/log directory. It needs a graphical desktop,
-or the container (`./gradlew containerPlaybookIntellij`). See the
-[IntelliJ test and configuration instructions](../intellij-plugin/README.md#compiler-playbook-in-intellij).
-
-During an automated run, leave its isolated editor window to the harness. The driver selects tabs,
-invokes active-editor commands and closes buffers; concurrent manual navigation can change those
-targets or cancel requests even without typing. The title and status bar show completed/selected
-cases, remaining cases and the current case. When focus is lost during popup inspection, the
-harness activates the IDE without moving the pointer and reopens the inspection only if the
-document's modification stamp is unchanged. Accepted completion edits, quick fixes, renames and
-file moves are outside the replay path. Typing in the fixture during recovery fails the check.
-Automatic activation can redirect typing into the test IDE; use an isolated desktop for concurrent
-work. Ordinary file opening and caret movement request no focus. Other native controls may still
-use the mouse. Readiness polling is 100 ms; operation deadlines remain unchanged.
-The disposable profile disables autosave and automatic completion/sole-candidate insertion;
-personal settings and shipped plugin defaults are unchanged. Cleanup closes the IDE after a
-failed check; the recorded failures were not IDE crashes.
-System permission dialogs can still block native actions while Java reports the editor as focused.
-If a native dialog never appears, inspect the saved screenshot before changing request deadlines
-or replaying an action. A fresh selected workspace can retry an unapplied operation; do not replay
-an already accepted rename. The X159 October 2 first attempt recorded this macOS prompt condition.
-CFG2 deliberately submits a cyclic dependency graph and expects an error notification while the
-last valid graph remains usable. That notification is an expected negative test; until its scoped
-cleanup is implemented it may remain visible over later cases.
-
-While compiler feature coverage is growing, run the IntelliJ playbook at occasional checkpoints;
-it is not required for every compiler change. Keep shared scenarios and the native consumer code
-current, and state explicitly when a new IntelliJ case has not yet had a native run.
-
-### Focused VS Code reruns
-
-For a correction limited to one scenario, select exact case IDs. This builds the extension and
-runs only the selected editor cases; it does not schedule the LSP unit or packaged stdio suites.
-For example, rerun the class/interface header case:
-
-```bash
-./gradlew :lang:vscode-extension:testCompilerPlaybook \
-    -PincludeBuildLang=true -PincludeBuildAttachLang=true -Plsp.adapter=compiler \
-    -PcompilerPlaybookCases=X95
-```
-
-Use `-PcompilerPlaybookCases=X94,X95,X96` for the related type-completion group. Without that property the full
-playbook runs; `-PplaybookHostChecks=true` also runs the server's suites first as its host checks, which the report then
-cites. With an assembled extension, the direct equivalent from
-`lang/vscode-extension` is `npm run test:playbook -- --cases=X95`.
-Unknown, duplicate or empty IDs fail before VS Code opens. Reports state `focused`, list selected
-IDs and mark every excluded case `not-selected`; every selected case must pass. Existing host XML
-is supporting evidence with timestamps, not a claim that focused runs executed it. Use full runs
-for broad changes and checkpoints, and focused runs for bounded fixes after a full regression pass.
-IntelliJ has the equivalent `-PintellijPlaybookCases=X34,X99,X100,X101,X102,X103,X104,X105,X107,X108`.
-It always runs startup, reports unselected implementations as `not-run`, and requires every selected
-case to execute. Native runs remain occasional checkpoints.
-
-### Shared editor scenarios
-
-Both drivers read [the shared scenario data](../test-fixtures/compiler-playbook/scenarios.json)
-for all 366 scenarios: X1–X366 (X252, X253 and X273–X275 retired), CFG1–CFG3 and 7a.8–7a.9. The catalog owns titles, source-module
-configuration, fixture selectors, edits, cursor/definition anchors, variants, expectations and
-manual-check notes. Base programs remain the canonical fixtures below; bounded replacement
-programs also live in the shared scenario values. A `§` marks an offset;
-`${0}` templates substitute literal values without evaluating code.
-
-Cases may carry `tags` defined by the catalog's `tagDefinitions`, and both run reports copy them.
-`slow` marks the cases that take at least 10 seconds in either editor; most cases take one to four
-seconds. The 19 slow cases are X27, X50, X65, X67, X97, X108, X122, X142, X143, X144, X145, X146,
-X148, X265, X277, X303, X337, X366 and CFG1. Full and focused runs still include them. A future fast
-profile could exclude them for quick checks, with full runs kept as checkpoints.
-
-Native TypeScript and Kotlin code still performs editor actions and assertions. VS Code executes
-all 366 cases: its run fails if a case has no implementation. IntelliJ has a coverage entry for
-each, plus separate startup and lifecycle checks: 355 cases are covered fully, X286, X287, X288,
-X303, X314, X339, X340, X354 and X355 in part, each with its limitation in the catalog, and two not
-at all: X302, whose IntelliJ move driver works only on a configured graph (XdkFileOperationsTest
-covers the server's side), and X335, which tests a VS Code setting that IntelliJ doesn't have.
-Current selected native pass receipts are recorded above; implementation is not validation. A missing driver implementation
-must be called `not-implemented`, not an unsupported IDE feature. `not-run` means an implemented
-case was unselected or prevented from running, such as after an earlier failure. Partial coverage never appears
-as a full pass. A failed implemented check fails the Gradle task.
-These counts describe implemented assertions. Selected native execution receipts are recorded
-separately above; unselected cases remain `not-run`, and the complete native checkpoint is pending.
-
-Both reports include the shared file, SHA-256 and complete ID list. Both drivers compare catalog
-IDs with the manual table; VS Code also checks exact registration order, and IntelliJ checks that
-every case declared full/partial executes. To add a scenario, add its data and VS Code consumer,
-then implement its native IntelliJ actions or record the exact missing assertions in its coverage
-entry. Keep client-specific protocol and UI mechanics in the drivers.
-
-### Launch and confirm the backend
-
-From the repository root, choose one command. Compiler mode is the repository default;
-`-Plsp.adapter=compiler` makes the intended backend explicit if local properties override it.
-
-```bash
-# IntelliJ sandbox
-./gradlew :lang:runIntellijPlugin \
-    -PincludeBuildLang=true -PincludeBuildAttachLang=true -Plsp.adapter=compiler
-
-# Or VS Code Extension Development Host
-./gradlew :lang:vscode-extension:runCode \
-    -PincludeBuildLang=true -PincludeBuildAttachLang=true -Plsp.adapter=compiler
-```
-
-Open a scratch folder in that editor window. Confirm `backend: Ecstasy Compiler` in
-`~/.xtc/logs/lsp/server-*/server.log`; the health-check adapter name is `XDK`. The matching XDK libraries
-are bundled, so no `XDK_HOME`, extracted distribution or separate compiler installation is needed.
-Confirm the backend in the log even when colors look familiar: compiler semantic tokens cover
-resolved names, while the editor's TextMate colors and snippets also remain available.
-
-Use editor action search if a shortcut conflicts with your keymap. The VS Code actions are listed
-in the [keybindings reference](#keybindings-reference); IntelliJ provides Quick Documentation,
-Go to Declaration, Find Usages, Basic Completion and Parameter Info. For hierarchy, use the
-client's LSP type-hierarchy view (VS Code: **Show Type Hierarchy**). If the installed client does
-not expose an action, record that case as **not exercised**, not a server pass.
-
-Create the files below exactly as named. `|` in a test row marks the cursor; **do not type it**.
-Undo each temporary edit before the next row and wait for diagnostics to settle. A clean baseline
-is important: parse failures can suppress normal semantic answers throughout a module.
+Compilations run one at a time; the execution trace shows what waits and for how long (7a.5).
+
+### Run a scenario
+
+1. Save the fixture programs that a scenario section starts with, under the names and in the
+   layout it gives. For a case whose sources are in the catalog, find its ID in
+   [scenarios.json](../test-fixtures/compiler-playbook/scenarios.json) and copy its `values`,
+   decoding the JSON strings. Keep a multi-module case's source-module configuration.
+2. Do the row's action and compare what the editor shows, and the edits to the source, with its
+   expected result. `|` in a row and `§` in the catalog mark the cursor; don't type them. Undo each
+   temporary edit before the next row, and let diagnostics settle: a parse failure can hide the
+   semantic answers of a whole module. A deliberately incomplete program can have diagnostics while
+   completion and signature help still work.
+3. Use the editor's action search where a shortcut conflicts with your keymap; VS Code's shortcuts
+   are in the [keybindings reference](#keybindings-reference). If the editor doesn't offer an
+   action, record the case as not exercised, not as passed.
+4. To compare adapters, **Tools → Switch Ecstasy Language Adapter** (IntelliJ) or **Ecstasy: Switch
+   Language Adapter** (VS Code) restarts the server with another adapter and restores the open
+   buffers. Switch back to the compiler before going on.
+
+For a finding, record the commit, the editor and its version, the adapter, the case's ID, the exact
+source and actions, the expected and actual results, and the server's and editor's logs.
+[Client compatibility limits](#client-compatibility-limits) lists the editors' known failures.
+
+## Scenarios
+
+Run these with the compiler adapter, in either editor, in this order. A section starts with its
+fixtures; later sections reuse earlier ones where they say so.
 
 ### A. Diagnostics, navigation and structure
 
@@ -1654,10 +223,8 @@ module Navigation {
 | X4 | In `read`, use Go to Definition, Find References and occurrence highlighting on the bare `value` in `return value + this.value;`. Repeat on `this.value`. | The local and property lead to different declarations and separate reference sets despite identical spelling. Highlights stay within the document and distinguish reads from writes; X41 checks an assignment target. |
 | X5 | Run Go to Definition on `String`. Then remove the final closing brace and inspect Outline, folding and selection; restore it. | The matching bundled library opens read-only at the String declaration. Recoverable syntax retains surrounding structure with a parser diagnostic; stale semantic targets are not reused. A badly broken header may leave structural gaps or a cursor-only selection. |
 
-For the error-listener regression, also run **7a.8** with `DupAnno.x`: the duplicate inherited
-annotation produces exactly one `VERIFY-75` warning. Rows **7a.1–7a.7** cover bundled-library startup,
-timings, queued/superseded edits and memory. Timings depend on hardware and module size; record them
-rather than treating the illustrative numbers as pass thresholds.
+Also run [**7a.8**](#7a-compiler-adapter-specifics) with `DupAnno.x`: the duplicate inherited
+annotation produces exactly one `VERIFY-75` warning.
 
 **Problems view checks (X2 and 7a.8).** In VS Code, open **View → Problems** (Cmd+Shift+M on macOS,
 Ctrl+Shift+M elsewhere). Clear the text filter, enable both Errors and Warnings, and disable
@@ -1675,9 +242,8 @@ Ctrl+Shift+M elsewhere). Clear the text filter, enable both Errors and Warnings,
 4. Leave the warning in DupAnno.x and introduce an X2 error in Navigation.x. Both file groups and
    severities must remain visible; correcting one must not remove the other's diagnostic.
 
-The automated cases check diagnostic severity, code, source range, unsaved clearing and the
-editor's next-problem command. They open the Problems view; inspecting its rendered rows, severity
-icons, filters, counts and clicking a row remains a visual/manual check.
+The Problems view's rendered rows, severity icons, filters and counts, and clicking a row, are
+checked by hand.
 
 ### B. Typed and scope-aware completion
 
@@ -1716,10 +282,8 @@ the body of `run` for X6–X10 and X12; for X11 use `Box.inspect`. Undo after ea
 These rows deliberately contain unfinished names. For example, `.si` is the partially typed
 `.size` in X7/X8/X14. `COMPILER-36: Could not find name "si" within "String"` is expected at that
 point: `String` is the receiver's type, and `si` is not one of its members. (`COMPILER-38` is the
-related `Name "..." is unresolvable` diagnostic.) The completion probe
-offers `size` while normal compilation still reports the unfinished source. The test checks that
-the diagnostic clears after accepting the completion; it is not a failure merely to see it while
-the runner is typing.
+related `Name "..." is unresolvable` diagnostic.) Completion offers `size` while compilation
+still reports the unfinished source; the diagnostic clears once the completion is accepted.
 
 | # | Temporary body / action | Expected result |
 |---|-------------------------|-----------------|
@@ -1879,21 +443,6 @@ module Consumers {
 | X43 | Keep hierarchy items open, insert a blank line before `run`, then reopen hierarchy. Break the module with an unfinished declaration, correct it and close/reopen the file. | Fresh results use current ranges. Old hierarchy items do not resolve against the edited snapshot. A parse failure clears semantic answers; correction restores them. |
 | X44 | In the section D two-file fixture, add `static Int target(Int n) = n;` to Project and `Int callTarget() = target(1);` to Child, then close Child and show incoming calls on `target`. | `callTarget` and its call site point to the closed Child source. An unsaved member edit moves the result; stale positions are not reused. |
 
-The bounded rename checks below exercise recompilation plus binding comparison. Declaration
-navigation, links, linked editing, cross-module queries and dependency navigation have their own
-scenarios later in this playbook. Passing these initial fixtures does not establish coverage of
-those features. Compiler mode does not run a Tree-sitter fallback; consult the
-[backend comparison](../lsp-server/README.md#backend-comparison) for its feature boundaries.
-
-Record the commit, editor/version, confirmed backend, case ID, source/unsaved edits, expected and
-actual result, and relevant server-log lines for failures. Mark unsupported client actions and
-unrun rows explicitly. The packaged compiler regression suite complements the interactive pass:
-
-```bash
-./gradlew :lang:lsp-server:compilerStdioTest --rerun --no-build-cache \
-    -PincludeBuildLang=true -PincludeBuildAttachLang=true -Plsp.adapter=compiler
-```
-
 ### Dependency host API checks
 
 Binary artifact/source-index replacement has no editor setting or JSON-RPC endpoint. Source module
@@ -1903,8 +452,7 @@ export a successful `Compilation.toDependency()` and call
 `replaceDependencies(...)` and reschedule the returned scope keys themselves. Binary-only artifacts
 load with `XdkDependency.fromBinary(bytes)` and intentionally supply no source targets.
 
-Run the host regression checks, `dependencyHostTest`, to verify the integration boundary without
-pretending an ordinary editor launch configures it:
+Run `dependencyHostTest` to check this boundary, which an ordinary editor launch doesn't configure:
 
 ```bash
 ./gradlew :lang:lsp-server:dependencyHostTest --rerun --no-build-cache \
@@ -1989,7 +537,7 @@ cursor cancellation, snapshot timing and binary replacement, is `sourceGraphHost
     -PincludeBuildLang=true -PincludeBuildAttachLang=true -Plsp.adapter=compiler
 ```
 
-### Configuration update checks
+### Configuration update checks (CFG1–CFG3)
 
 After X45–X52, set `xtc.compiler.sourceModules` to `[]`: Consumer should report its unavailable
 Library dependency. Restore the list and expect diagnostics to clear without editing Consumer.
@@ -2030,10 +578,9 @@ accepted edits before continuing. These are bounded semantic edits, not general 
 
 #### Additional compiler-validated rename checks
 
-Shared cases **X109–X117** now carry these sources, expected edits and file destinations for
-both editor drivers. Each starts with other consumers closed and checks a single Undo against
-every original source and path. Selected native validation passed (receipts below). For manual
-exploration, use a scratch workspace with automatic source discovery. Save
+Cases **X109–X117** carry these sources, expected edits and file destinations in the catalog.
+Each starts with the other consumers closed and checks a single Undo against every original
+source and path. By hand, use a scratch workspace with automatic source discovery. Save
 `RenameLibrary.x` and `RenameConsumer.x`, then wait for clean diagnostics:
 
 ```xtc
@@ -2068,17 +615,17 @@ module RenameConsumer {
   All written contract names/uses change and the resulting module compiles. Binary contracts and
   method-value escapes remain refused.
 
-Explicit source settings now use the native Rename action through `xtc/rename`, advertised as
+Explicit source settings use the native Rename action through `xtc/rename`, advertised as
 `experimental.xtcRenameProposal = 1`. The response contains versioned edits plus the exact before
 and after source graphs. It does not install either graph. Both clients reject a mismatched graph
 or a stale settings snapshot before accepting the edit. Standard `textDocument/rename` continues
 to refuse graph changes for clients without this persistence integration.
 An explicit graph must contain every consumer you intend to update. An omitted source module
 is outside the proof and will not be renamed; its mere presence beside a configured root does
-not cause rejection. The new X119–X121 cases cover primary-constructor properties, lambda
+not cause rejection. X119–X121 cover primary-constructor properties, lambda
 parameters and escaped method values. Unsupported composition routes remain refused.
 Project `xtc/rename` responses also describe this input boundary in `scope`; absolute registered
-roots may be outside workspace folders. A scope receipt does not authorize applying stale edits.
+roots may be outside workspace folders.
 
 - **VS Code:** keep the explicit graph in workspace settings (`.vscode/settings.json`, or the
   `settings` object of a saved `.code-workspace`). Rename edits only `xtc.compiler.sourceModules`
@@ -2089,15 +636,14 @@ roots may be outside workspace folders. A scope receipt does not authorize apply
   Undo/Redo restore the graph along with the files. Global/folder-only configurations are refused.
   If Rename edits a file it also moves, disabling refactoring auto-save refuses the proposal
   before any edits: VS Code cannot reliably restore that unsaved resource history. Text-only
-  renames and moves of unedited companions remain available. The harness checks both refusal
-  and the enabled-policy transaction; it uses refactoring metadata like the native action.
+  renames and moves of unedited companions remain available.
 - **IntelliJ:** open **Settings > Languages & Frameworks > Ecstasy > Compiler**. Select automatic
   discovery, or disable it and add module names, root URIs/relative paths and comma-separated
   dependencies. **Apply** saves through LSP4IJ's project settings and refreshes the running server.
   The resource-root column accepts a JSON array such as `["assets/templates", "shared/resources"]`.
   Leave it blank for compiler layout deduction; `[]` explicitly disables resources. Relative paths
-  use the project root. **Refresh Gradle model** imports evaluated build-defined paths; automatic
-  Gradle-sync refresh remains a follow-up. In VS Code, use the same `resourceRoots` array within
+  use the project root. **Refresh Gradle model** imports evaluated build-defined paths. In VS Code,
+  use the same `resourceRoots` array within
   `xtc.compiler.sourceModules`. Change/delete/recreate a referenced resource on disk and check
   dependency diagnostics refresh; a resource file is not an extra XTC source root.
   Blank fields and duplicate roots are refused. **Reset** discards pending edits. The legacy LSP4IJ
@@ -2105,17 +651,11 @@ roots may be outside workspace folders. A scope receipt does not authorize apply
   Undo/Redo update that same effective store; a changed graph or changed settings owner refuses
   stale history. Project settings do not change other projects' global configuration.
 
-X118 checks persistence, root/edge replacement, Undo, Redo and second Undo in both drivers.
-The VS Code driver also changes the real settings document during reply conversion and expects
-a stale-settings refusal without source edits. Run with `-PcompilerPlaybookMultiRoot=true`
-to open a saved two-folder `.code-workspace`; X118 additionally attempts a source-graph override
-in the second folder and verifies VS Code rejects that unsupported scope, then exercises native Rename/Undo/Redo.
-These subchecks pass in multi-root `run-ZOoaXw` (X118/CFG1–CFG3) and single-folder
-`run-nFKwOD` (X118). Earlier X118 receipts do not cover them. Independent graph edits during
-Undo/Redo remain separate native stress coverage; the new race is during Rename conversion.
-All X109–X118 have passing selected receipts: IntelliJ `run-6245646041474423108`, VS Code
-`run-3CeLiB` (X109–X117) and `run-7Xbo86` (X118 plus CFG1–CFG3 after the save-cache correction).
-See the [acceptance reports](#acceptance-reports).
+X118 checks persistence, root and edge replacement, Undo, Redo and a second Undo. In VS Code, a
+change to the settings document while the rename's reply is converted must be refused as stale,
+with no source edits. With `-PcompilerPlaybookMultiRoot=true` the VS Code playbook opens a saved
+two-folder `.code-workspace`, where X118 also tries a source-graph override in the second folder:
+VS Code must reject that scope, and native Rename, Undo and Redo still work.
 
 ### I. Configured-graph references and method rename
 
@@ -2168,8 +708,8 @@ selected calls and dispatch chains before returning edits. Binary ancestors,
 mixin/delegating/capped chains and unknown bindings fail closed. Ordinary `super(...)` calls retain
 their selected source body through the attempt's call-binding collector. Function-valued calls
 expose validated signature types separately, without a selected method target. Instance-property
-families/accessors, constructors and public-parameter renames remain outside this proof. The current
-batch additionally proves inline-type and static-member renames over the same graph.
+families/accessors, constructors and public-parameter renames remain outside this proof.
+Inline-type and static-member renames are proven over the same graph.
 Preparing a method rename identifies a candidate; the final graph proof can still reject it.
 An explicit configuration limits the graph to its listed modules. Automatic discovery instead scans
 workspace folders; neither mode proves closure over external clients of an exported API. Keep every
@@ -2189,8 +729,7 @@ workload, `graphQueryTest` runs those test classes of the server:
 
 The retention test repeatedly replaces dependencies, rebuilds an explicit source graph, performs
 rename/cursor proofs and closes/reopens the consumer. It reports actual latency and checks release
-of compiler results, AST roots and pools after close and shutdown. This is a bounded automated
-workload; record interactive and prolonged editor tests separately.
+of compiler results, AST roots and pools after close and shutdown.
 
 ### J. Property and accessor implementations
 
@@ -2323,7 +862,7 @@ module Advanced {
 | X73 | In `applyPair`, replace the call with `fn()` and then `fn(1, )`; request signature help after `(` and after the comma. Try `fn(True, )`, then restore the original. | `Int fn(Int, String)` with the corresponding parameter highlighted, no invented names/defaults/runtime target. The incompatible Boolean argument produces no candidate. Normal diagnostics clear after restoring the complete call. |
 | X74 | In `buildPacket`, replace the construction with `new Packet<String>()`, then `new Packet<String>("a", )`, then `new Packet<String>(second = "b", first = )`; request help at each missing argument, then restore. | `new Packet(String first, String second)`; active parameter is respectively first, second, first. Written arguments fit a candidate, but an unfinished call does not select a constructor. Specialized constructions are exercised separately in X83–X85. |
 | X75 | In `edit`, replace `1 + word.size` with `(word.si`, `pair((word.si`, and `word[word.si` in turn, leaving the semicolon and method/module braces. Trigger completion after `si`, then restore. | `size` is offered despite missing `)`/`]`. The edit replaces only `si`; Problems continues showing the normal compiler errors until the source is repaired. No missing operand or value is invented. |
-| X76 | In `edit`, replace `1 + word.size` with `pair((pair(1, `, leaving the semicolon and braces. Request signature help after the comma, then restore. | The innermost `Int pair(Int first, Int second)` candidate highlights `second` despite the missing call/group delimiters. Problems clears after restoring the original source. Both drivers also reject overlapping semantic-token ranges before and during recovery, including anonymous construction type names. |
+| X76 | In `edit`, replace `1 + word.size` with `pair((pair(1, `, leaving the semicolon and braces. Request signature help after the comma, then restore. | The innermost `Int pair(Int first, Int second)` candidate highlights `second` despite the missing call/group delimiters. Problems clears after restoring the original source. Semantic-token ranges never overlap, before or during recovery, including anonymous construction type names. |
 | X77 | In `values`, remove `text` from each of the three calls in turn and invoke completion at the empty slot. Also try `take(first = 1, second = )` and `new Packet<String>(second = "b", first = )`. Accept `text`, then restore before the next edit. | The compiler offers compatible `text`, the bundled module properties `simpleName` and `qualifiedName`, and the empty-string literal `""`, with an insertion at the cursor. `number`, `flag` and `fn` are excluded; VS Code may also show its independent snippets. The completed source compiles and Problems clears. Ordinary methods, function values and explicitly parameterized constructors use compiler argument fitting. |
 | X78 | In `alternatives`, remove `text` from `choose(text)` and complete inside `choose()`. Request signature help before accepting `number`. Restore and repeat with `text`. | Both `number` and `text` are offered, along with compatible module properties `simpleName` and `qualifiedName` and literals `0` and `""`; `flag` is excluded. Signature help retains both overload candidates until a value is inserted. Either accepted completion compiles and clears Problems. |
 | X79 | In `values`, shorten `text` to `te` in each of the three calls and invoke completion at its end. Also try `take(first = 1, second = te)` and `new Packet<String>(second = "b", first = te)`. Accept `text`, restoring between edits. | Only compatible `text` is offered; same-prefix `Int textNumber` is excluded. The edit replaces exactly `te`, preserving the label, commas and closing delimiter. The completed source compiles and Problems clears. |
@@ -2338,14 +877,14 @@ module Advanced {
 | X88 | In `anonymousConstructions`, shorten `text` to `te` in `new Packet<String>("anonymous", text)`. Request signature help and completion, then accept `text`. | The inherited constructor has String parameters and active parameter `second`. Only `text` fits; acceptance clears Problems. The anonymous method still captures its enclosing `text`. |
 | X89 | Shorten `text` in `new CursorReader("a", text)` to `te`. Request help/completion, accept `text`, then repeat after deleting the constructor call's `)` before `{`. Restore the fixture. | The constructor declared inside the anonymous body supplies `new CursorReader(String first, String second)`, without a generated class suffix. Completion replaces only `te`. Missing-`)` diagnostics remain until the delimiter is restored. |
 | X90 | In `constructions`, replace `new String[2](text)` with `new String[te](text)`. Request completion and signature help inside the brackets, then accept `textNumber`. Repeat with `new String[te` before the semicolon, then restore `](text)` and the fixture. | Only the Int value `textNumber` fits the size prefix; the String value `text` is excluded. Help shows the fixed-size Array constructor with `Int size` active at index 0. Acceptance replaces only `te`. A missing bracket remains a diagnostic until repaired. IntelliJ verifies the full candidate set, visible size highlight and exact accepted edit; the disposable test profile disables sole-candidate auto-insertion. |
-| X91 | In `Editing.x`, temporarily use `module Editing { String StringValue = "x"; void damaged(Str value) {} Int later = 1; }`. Request completion just after `Str`, then accept `String`. Repeat with `void damaged(Int first, Str second) {}`, `Str property;`, and `Str damaged() = "x";` in the same module, then restore the fixture. | Compiler type candidates include `String`, exclude the value `StringValue`, and replace only the three prefix characters. No call signature is shown in the declaration header. Each repaired source clears diagnostics. Both native drivers use these same inputs and assertions. |
+| X91 | In `Editing.x`, temporarily use `module Editing { String StringValue = "x"; void damaged(Str value) {} Int later = 1; }`. Request completion just after `Str`, then accept `String`. Repeat with `void damaged(Int first, Str second) {}`, `Str property;`, and `Str damaged() = "x";` in the same module, then restore the fixture. | Compiler type candidates include `String`, exclude the value `StringValue`, and replace only the three prefix characters. No call signature is shown in the declaration header. Each repaired source clears diagnostics. |
 | X92 | In `Editing.x`, use a multiline `module Editing` with `void damaged(Int) {` on line 2, `Int hidden = 1;` on line 3, its closing brace on line 4, and `Int later = 1;` afterward. Repeat with the header `void damaged(Int value, Str)`. Repair either header to `void damaged(Int value)` and restore the fixture. | Diagnostics remain while the parameter header is incomplete. Outline includes `Editing`, `damaged` and `later`; `hidden` does not leak from the skipped body. The method folds through its actual closing brace. Repair clears diagnostics. IntelliJ verifies native diagnostics, Problems rows, Structure inclusions/exclusions and the exact fold at zero-based lines 1–3 for both variants. |
-| X93 | In the same temporary `Editing.x` module, complete `ecstasy.text.Str` as a parameter type, property type and return type (return `new StringBuffer()`). Accept `StringBuffer`. Then use the X93 source below (also in the shared catalog): `Owner` extends `Base` and declares public/private/protected nested types, a typedef and a value; `Alias` imports `Owner`. Complete `Owner.Ite` and `Alias.Ite`, accepting `ItemPublic` and `ItemAlias`. Restore the fixture. | The bundled XDK qualifier resolves; only `Str` or `Ite` is replaced. Owner/alias candidates include inherited `ItemBase`, public `ItemPublic` and typedef `ItemAlias`, and exclude `ItemPrivate`, `ItemProtected`, `ItemValue` and enclosing `StringValue`. No call signature appears. Every accepted edit compiles and clears diagnostics. Both native drivers use the shared variants and assertions. |
-| X94 | In temporary `Editing.x`, complete `Str` in `List<Str>`, `Map<Int, List<Str>>`, `Map<Str, Int>`, `List<(Int \| Str)>`, `Object + Str` and `Object - Str` parameter headers. Also try `List<Str>` property/return types and `List<ecstasy.text.Str>`. Use the shared X94 variants. Finally remove both `>` from the nested `Map` header, accept `String`, then restore `>>`. | Only the selected leaf token changes; generic arguments, compound operators and qualifiers stay intact. Values such as `StringValue` are excluded and no call signature appears. Complete accepted headers clear Problems. Missing `>` still reports an error after acceptance; adding the closers clears it. Type suggestions establish visibility, not generic-constraint compatibility. Both drivers consume the same nine variants. |
-| X95 | In temporary `Editing.x`, use the shared X95 replacement program. Complete the marked type in class `extends`, interface `extends`, `implements`, `delegates`, `incorporates` and mixin `into` headers. Also try `Owner.Nes`, `List<Str>` and the missing-`>` variant. Accept the selected entry, then restore the repaired declaration. | Completion replaces only the final token and offers visible types rather than values. Complete accepted headers clear Problems; accepting `String` with a missing `>` leaves an error until the closer is restored. No signature appears in a type slot. Both drivers consume the same nine variants; native IntelliJ assertions pass. |
-| X96 | In temporary `Editing.x`, use the shared X96 replacement program. Complete registered `Element` in a type prefix and empty generic slot, `String` before a later generic argument, and `Item`/`Alias` after `Owner<String>`. Put the cursor inside `String`, `StringBuffer` and `Item`, then accept the selected entry. | All eight variants preserve surrounding syntax and clear Problems after acceptance. Empty slots insert at the cursor; mid-token edits replace the whole identifier without duplicating its suffix. Parameterized aliases retain their substituted compiler type. No signature appears. Both editor drivers consume the same data; native IntelliJ assertions pass. |
+| X93 | In the same temporary `Editing.x` module, complete `ecstasy.text.Str` as a parameter type, property type and return type (return `new StringBuffer()`). Accept `StringBuffer`. Then use the X93 source below (also in the shared catalog): `Owner` extends `Base` and declares public/private/protected nested types, a typedef and a value; `Alias` imports `Owner`. Complete `Owner.Ite` and `Alias.Ite`, accepting `ItemPublic` and `ItemAlias`. Restore the fixture. | The bundled XDK qualifier resolves; only `Str` or `Ite` is replaced. Owner/alias candidates include inherited `ItemBase`, public `ItemPublic` and typedef `ItemAlias`, and exclude `ItemPrivate`, `ItemProtected`, `ItemValue` and enclosing `StringValue`. No call signature appears. Every accepted edit compiles and clears diagnostics. |
+| X94 | In temporary `Editing.x`, complete `Str` in `List<Str>`, `Map<Int, List<Str>>`, `Map<Str, Int>`, `List<(Int \| Str)>`, `Object + Str` and `Object - Str` parameter headers. Also try `List<Str>` property/return types and `List<ecstasy.text.Str>`. Use the shared X94 variants. Finally remove both `>` from the nested `Map` header, accept `String`, then restore `>>`. | Only the selected leaf token changes; generic arguments, compound operators and qualifiers stay intact. Values such as `StringValue` are excluded and no call signature appears. Complete accepted headers clear Problems. Missing `>` still reports an error after acceptance; adding the closers clears it. Type suggestions establish visibility, not generic-constraint compatibility. |
+| X95 | In temporary `Editing.x`, use the shared X95 replacement program. Complete the marked type in class `extends`, interface `extends`, `implements`, `delegates`, `incorporates` and mixin `into` headers. Also try `Owner.Nes`, `List<Str>` and the missing-`>` variant. Accept the selected entry, then restore the repaired declaration. | Completion replaces only the final token and offers visible types rather than values. Complete accepted headers clear Problems; accepting `String` with a missing `>` leaves an error until the closer is restored. No signature appears in a type slot. |
+| X96 | In temporary `Editing.x`, use the shared X96 replacement program. Complete registered `Element` in a type prefix and empty generic slot, `String` before a later generic argument, and `Item`/`Alias` after `Owner<String>`. Put the cursor inside `String`, `StringBuffer` and `Item`, then accept the selected entry. | All eight variants preserve surrounding syntax and clear Problems after acceptance. Empty slots insert at the cursor; mid-token edits replace the whole identifier without duplicating its suffix. Parameterized aliases retain their substituted compiler type. No signature appears. |
 | X97 | In temporary `Editing.x`, run the shared argument-context variants: later/named arguments, groups, qualified properties, function values, construction, operators and missing operands. Accept the specified variable or literal in each row. | Fitting rejects incompatible values, preserves surrounding syntax and exact edits, retains signature help and clears diagnostics after acceptance. Literal rows verify Value kind and sort metadata; method rows verify documentation and active parameters. The 30 shared variants include character, decimal, binary, array, map and tuple insertions; record the selected completion cases in the acceptance report. |
-| X98 | Complete `Li|st<String>` and `Li|<String>`, including a nested `Map` argument. | Only the base identifier is replaced; `<String>` and nested delimiters survive. The accepted source compiles. VS Code passes in `run-KoAP6K`; the IntelliJ consumer compiles and awaits its native checkpoint. |
+| X98 | Complete `Li|st<String>` and `Li|<String>`, including a nested `Map` argument. | Only the base identifier is replaced; `<String>` and nested delimiters survive. The accepted source compiles. |
 | X99 | In an isolated discovered workspace, create `LiveLibrary.x` with `module LiveLibrary { static Int value() = 1; }` and `LiveConsumer.x` with `module LiveConsumer {}`. Add `package lib import LiveLibrary; Int run() = lib.value();` to the consumer without saving. Change the library result to `String`, then discard it. | Definition reaches `value`; consumer Problems updates for the incompatible unsaved dependency and clears on discard. Neither buffer is saved by the server. |
 | X100 | Create a healthy module with `class Base {}` and `class Child extends Base {}`, plus an independent module. Break the neighbor with `Missing broken;`, then request Base's subtypes. | Child remains navigable. Exact references return no complete answer while the graph is broken. Repairing the neighbor restores full graph queries. |
 | X101 | Open `module LibrarySource { package xml import xml.xtclang.org; void accept(xml.Document document, String text) {} }`. Go to Definition on `Document` and `String`, and Type Definition on `text`. | Matching XDK source opens at the declaration token, read-only. Library symbols cannot be renamed; the VS Code formatting provider returns no edits. IntelliJ Reformat opens **Clear Read-Only Status**: cancel it, then verify the buffer/disk bytes and read-only status are unchanged. The native Rename action displays the server’s rejection. Missing/ambiguous source metadata gives no guessed target. |
@@ -2353,7 +892,7 @@ module Advanced {
 | X103 | Create `MoveType.x` using `Item` and `Item.Nested`, `MoveType/Item.x` declaring `Item`, and `MoveType/Item/Nested.x` declaring `Nested`. Rename `Item` to `Renamed`, then undo. | Source edits, `Item.x` → `Renamed.x` and the companion directory move apply together. Both directions compile and preserve the nested source. Existing destination files/directories block the move. Simple discovery-managed module roots can also be renamed; standard LSP rename still refuses configured-root changes; the bundled host proposal path handles them in X118. |
 | X104 | Import `ecstasy.text.StringBuffer as Buffer`; use `Buffer` in a type and construction. Rename the alias to `Builder`. | Three alias tokens change; `StringBuffer` and nested aliases remain unchanged. |
 | X105 | Use unresolved `Document` in a type header; apply the import quick fix for `xml.xtclang.org`. Then try unresolved `Widget` declared in a separate discovered source module. | Only imports whose complete graph compiles are offered; applying clears diagnostics. Source imports also add the discovered dependency edge. Explicit graphs do not silently gain dependencies. |
-| X106 | In Editing.x, complete `Str` inside `function Str(Int)`, `function void(Str)`, `function (Int, Str)(Int)` and `Function<<Str>, <Int>>` parameter types. Repeat with a missing function/sequence closer. | Only the written leaf token is replaced. Complete forms compile; missing delimiters remain diagnostics until repaired. No callable signature is invented for a declaration header. The same eight variants are implemented in both drivers. |
+| X106 | In Editing.x, complete `Str` inside `function Str(Int)`, `function void(Str)`, `function (Int, Str)(Int)` and `Function<<Str>, <Int>>` parameter types. Repeat with a missing function/sequence closer. | Only the written leaf token is replaced. Complete forms compile; missing delimiters remain diagnostics until repaired. No callable signature is invented for a declaration header. |
 | X107 | Complete a trailing `ecstasy.text.` type, edit `te` inside `ecstasy.text.StringBuffer`, and fill empty union/intersection/difference operands. | Insert only into an empty slot or replace only the selected qualifier token; preserve the remaining suffix and compile the accepted source. |
 | X108 | Complete type names in multiple-return lists, generic method/class headers, package compositions and written `Element`/`Other` formals, including `Chain<Element>` recursion. | Preserve exact ranges and restore compilation. Recursive constraints are explicitly labeled written syntax with no invented formal identity. The 17 shared variants include compound/nullable/immutable recursion and a cursor inside its own bound; record the selected completion cases in the acceptance report. |
 | X109 | In the shared `X109` fixture, public parameter rename updates a closed caller and preserves another overload. Keep every other fixture file closed before Rename. | Compare all files with the shared expected contents; preserve unrelated overloads/aliases; verify moved paths, then Undo once and verify every original path and source. As it renames, a notification says that modules outside the workspace that use `input` are not changed, and names this editor's **Add consumers from folders**; another, that 1 comment spells `input` and is not changed, at `Library.x:1`. |
@@ -2364,7 +903,7 @@ module Advanced {
 | X114 | In the shared `X114` fixture, mixin property rename updates declarations and access. Keep every other fixture file closed before Rename. | Compare all files with the shared expected contents; preserve unrelated overloads/aliases; verify moved paths, then Undo once and verify every original path and source. |
 | X115 | In the shared `X115` fixture, annotated property rename preserves its Lazy implementation. Keep every other fixture file closed before Rename. | Compare all files with the shared expected contents; preserve unrelated overloads/aliases; verify moved paths, then Undo once and verify every original path and source. |
 | X116 | In the shared `X116` fixture, qualified module rename preserves its domain and alias and moves its companion. Keep every other fixture file closed before Rename. | Compare all files with the shared expected contents; preserve unrelated overloads/aliases; verify moved paths, then Undo once and verify every original path and source. |
-| X117 | In the shared `X117` fixture, find references on `Box` in `App.x`, then rename implicit package `tools` to `helpers`. Keep the companion file closed. | References include the use in `App.x` and declaration in `App/tools/deep/Box.x`; synthetic implicit packages are not files and must not cause an internal error. Both drivers assert these installed-client references before native Rename/Undo. Compare every expected source/path after rename and restore every original with one Undo. |
+| X117 | In the shared `X117` fixture, find references on `Box` in `App.x`, then rename implicit package `tools` to `helpers`. Keep the companion file closed. | References include the use in `App.x` and declaration in `App/tools/deep/Box.x`; synthetic implicit packages are not files and must not cause an internal error. Compare every expected source/path after rename and restore every original with one Undo. |
 | X118 | Repeat X116 with explicit sourceModules settings containing Library.example.org and Consumer → Library.example.org. | Rename changes the root URI, module name and dependency edge in settings; Undo and Redo restore the matching graph, source contents and resource paths together. Save All in VS Code persists the settings document with the sources. IntelliJ uses the Ecstasy Compiler project settings page (Reset/Apply) and verifies the same project graph follows native history. |
 | X119 | Rename the primary constructor property input in Library.Box with Consumer closed. | Header, constructor label and property access change together; Other.input stays unchanged. Undo restores every source. |
 | X120 | Rename a lambda input captured by a nested lambda. | Declaration and nested capture change; sibling lambda input stays unchanged; no notification on modules outside the workspace. Undo restores the source. |
@@ -2372,18 +911,18 @@ module Advanced {
 | X122 | At Box in each shared Actions variant, apply Implement or Override, then Undo/Redo/Undo. Cover ordinary signatures, a missing implementation diagnosed at construction, a conditional multiple return with a parameterized type/default, a generic method, an existing named call through a descendant, atomic implementation of all required members, a bundled Iterator contract, a compound return and fresh literal-default repair. Finish with an already implemented contract. | Both editors discover the action, compare the complete generated source and compile it. Native history restores exact source; the construction diagnostic returns after Undo and clears after Redo. No duplicate implementation is offered. |
 
 | X123 | Replace Navigation.x with the shared broken source, observe Problems, pull diagnostics twice with the returned result ID, repair the source, and pull using the old ID. Restore the fixture. | Both editors display and clear the compiler error. The installed connection returns full, unchanged, then empty full reports with a new result ID. |
-| X124 | Configure a nonexistent nested external resource directory for Assets.x; test Reset/Apply, empty roots, create/delete/recreate data.txt, then replace the configured root with another missing directory and create it. Keep the editor focused; do not open or manually refresh the external directory. | Missing-resource diagnostics clear and return through automatic native watchers; settings preserve the selected roots. Old receipts with manual VFS refresh do not count for this version. |
+| X124 | Configure a nonexistent nested external resource directory for Assets.x; test Reset/Apply, empty roots, create/delete/recreate data.txt, then replace the configured root with another missing directory and create it. Keep the editor focused; do not open or manually refresh the external directory. | Missing-resource diagnostics clear and return through automatic native watchers; settings preserve the selected roots. |
 | X125 | Hover a generic echo call; request signature help before an existing positional/named argument; complete direct and chained `.tr()`; navigate the narrowed JsonObject variable's type. | Hover identifies echo, active parameters are 1/0, completion offers trim, and type definition opens bundled Map.x. |
 | X126 | Request full tokens, insert a leading newline, request a delta and a range when negotiated, then close/reopen and request using the old ID. | Applying edits reconstructs the full result; empty ranges are empty; retired IDs return full data. Unsupported client operations are refused explicitly. |
 | X127 | Select the unused-import action by its shared title (other actions may also be offered), resolve its edit when negotiated, edit the source, then try resolving the old handle. | Initial lazy actions omit edits; resolve returns versioned edits without changing the title; obsolete handles are refused. Eager-only clients retain complete actions. |
 | X128 | Rename Box.x to Crate.x and an implicit tools package folder to util using the IntelliJ project-tree Rename action (Shift+F6), or the VS Code file Rename action. | Compiler-proven declaration/reference edits and the move apply together; root and member diagnostics remain clear. IntelliJ invokes the registered handler and actual Rename dialog. Raw VFS moves occur too early for LSP4IJ's before-listener to obtain proof and are not equivalent coverage. |
-| X129 | Import an evaluated Gradle model with processed resources; refresh to empty roots and back; try a malformed report; enable an explicit empty-resource override and refresh again; reset to the build model. | Diagnostics follow the imported paths, malformed reports retain the last valid import, refresh preserves explicit settings, and resetting restores the model. Both drivers exercise the installed client configuration path. |
+| X129 | Import an evaluated Gradle model with processed resources; refresh to empty roots and back; try a malformed report; enable an explicit empty-resource override and refresh again; reset to the build model. | Diagnostics follow the imported paths, malformed reports retain the last valid import, refresh preserves explicit settings, and resetting restores the model. |
 
 | X130 | Select the two shared module containers, Move them into the destination directory, then Undo and Redo once. | Both modules, member files and embedded resources follow the move; the unchanged consumer still resolves its imports. IntelliJ uses the Community Move handler/dialog; VS Code uses Explorer Cut/Paste and native Undo/Redo once each. Its host repaint exception still fails the case even when the move assertions succeed. |
 
-| X131 | Request code lenses, document links, inlay hints and workspace symbols; resolve deferred properties when negotiated; edit the source and retry old handles. | Stable positions/labels, preserved command arguments, complete resolved payloads and explicit stale-handle refusal. Both drivers use their installed client connection; existing UI cases cover presentation/navigation. |
+| X131 | Request code lenses, document links, inlay hints and workspace symbols; resolve deferred properties when negotiated; edit the source and retry old handles. | Stable positions/labels, preserved command arguments, complete resolved payloads and explicit stale-handle refusal. |
 | X132 | Request formatting for overlapping and disjoint line ranges, then negotiated pre-save hooks with default options. | Formatting edits are sorted and deduplicated; default save hooks return no edits. Both clients retain the unchanged buffer. Incremental UTF-16/CRLF patches and opt-in save edits have backend regression coverage. |
-| X133 | Use two methods with same-spelled locals. Request linked editing on one local, on a type and on a parameter; introduce a source error, then repair it. | Exactly that local declaration/use pair is linked; unrelated bindings, nonlocal symbols and invalid-source results stay unlinked. Both drivers assert the installed protocol; native linked-typing presentation remains separate. |
+| X133 | Use two methods with same-spelled locals. Request linked editing on one local, on a type and on a parameter; introduce a source error, then repair it. | Exactly that local declaration/use pair is linked; unrelated bindings, nonlocal symbols and invalid-source results stay unlinked. |
 | X134 | Configure an unopened Library.x outside the workspace and a local consumer. Change its return type externally, restore it, delete it and recreate it. | Consumer Problems appears/clears from OS file events without opening Library or manually refreshing VFS in either host. |
 | X135 | Use the server-log actions to open/hide the docked log twice, then return to the source. | The log view opens and hides without modifying source. Physical shortcut dispatch, remapped shortcuts and alternate docking are manual checks. |
 | X136 | Open the language-service settings, change inlays, Reset/Cancel, then Apply; inspect effective configuration. | Live presentation changes preserve source and compiler graph ownership; report includes PID, adapter and queue names/count. IntelliJ drives the actual settings components; VS Code uses native configuration and the contributed report command. |
@@ -2394,18 +933,20 @@ module Advanced {
 | X141 | Switch runtime server trace between `messages` and `verbose`, then request hover. Restore the editor trace setting. | Both log the method and timing; only verbose adds correlation metadata. No source buffer or request payload appears in server trace notifications. |
 | X142 | Open configured `FoldedInitializer.x`; hover and navigate from `Int copy = value`, find references, rename `value` to `number`, then Undo. | The declaration, folded initializer and method body share one semantic identity; all three rename together, compile cleanly and restore on Undo. |
 | X143 | Configure `PartialSymbols.x` with 130 classes. Compare ordinary workspace symbols with a request carrying a partial-result token. | Ordered progress batches contain at most 64 symbols each; their combined names match the ordinary result exactly and the final response is empty. |
-| X144 | Apply a current versioned text edit through the installed client, Undo it, then send a two-document edit with one stale version. | Current edit and native Undo succeed. A stale target refuses the whole batch and preserves both current buffers. Drivers invoke the installed application handler; packaged tests separately exercise server-to-client transport. |
-| X145 | Replace ProgressWork with the shared workload and request references. Verify the progress source/activity text, cancel, then check hover; repeat and run `python3 lang/scripts/xtc-lsp restart --project <IDE-project-root> --ide intellij` (or `vscode`) while pending. | Cancellation terminates only the request; progress disappears. The CLI asks the owning editor to restart, preserves unsaved text, retires the pending reader and exits the old PID. Visible VS Code Cancel-control checks use 20,000 methods; automatic IntelliJ Cancel, the ordinary VS Code callback and restart use 5,000. A request finishing too early fails as unexercised. Historical model-cancellation receipts and current visible-control acceptance are distinguished in the progress and cancellation section below. |
-| X146 | Open RefreshConsumer with inferred `var value = lib.make()`. Change only RefreshLibrary from returning Int to String, then restore it. In IntelliJ, also keep at least 16 additional documents connected and issue a burst of lens/hint/token refreshes before the dependency changes. | Both clients receive provider refreshes and show the changed inferred-type hint. Consumer text/version stays unchanged. IntelliJ reads the native cached inlay result and must report no read-action overload; its driver restores the temporary tab limit. VS Code observes the registered provider's refresh events and result. |
+| X144 | Apply a current versioned text edit through the installed client, Undo it, then send a two-document edit with one stale version. | Current edit and native Undo succeed. A stale target refuses the whole batch and preserves both current buffers. |
+| X145 | Replace ProgressWork with the shared workload and request references. Verify the progress source/activity text, cancel, then check hover; repeat and run `python3 lang/scripts/xtc-lsp restart --project <IDE-project-root> --ide intellij` (or `vscode`) while pending. | Cancellation terminates only the request; progress disappears. The CLI asks the owning editor to restart, preserves unsaved text, retires the pending reader and exits the old PID. Visible VS Code Cancel-control checks use 20,000 methods; automatic IntelliJ Cancel, the ordinary VS Code callback and restart use 5,000. A request finishing too early fails as unexercised. |
+| X146 | Open RefreshConsumer with inferred `var value = lib.make()`. Change only RefreshLibrary from returning Int to String, then restore it. In IntelliJ, also keep at least 16 additional documents connected and issue a burst of lens/hint/token refreshes before the dependency changes. | Both clients receive provider refreshes and show the changed inferred-type hint. Consumer text/version stays unchanged. VS Code observes the registered provider's refresh events and result. |
 | X147 | Hold an older settings report while requesting a newer one, changing settings, restarting or closing the settings page. Complete the old reply last. | Older reports cannot overwrite current or disposed UI state. VS Code delays a real server reply; IntelliJ drives the real settings component with controlled asynchronous report data and an EDT completion barrier. Restart retires the old PID and preserves source. |
 | X148 | Open the shared Extract.x fixture, select exactly `42` in the return statement, and choose Extract literal to local variable. Undo, Redo, then Undo. Repeat with a string/character literal; try selecting a call or only part of a literal. | The action inserts `val extractedValue = 42;` immediately before the return, which uses that local. Existing identifiers force a fresh suffix. Exact text, indentation and diagnostics survive Undo/Redo. Unsupported selections offer no extraction. Selected X148 acceptance passes in both editors. |
-| X149 | Open the shared Naming.x variants. Complete `str` in the middle of `strange` to `string`; repeat in a parameter, then complete `st` with another `string` already present. Undo each acceptance. | The whole declaration token is replaced. The collision variant proposes `string1`. No reference or rename is claimed. Both drivers pass exact source, diagnostics and one Undo (see the per-case acceptance reports). |
+| X149 | Open the shared Naming.x variants. Complete `str` in the middle of `strange` to `string`; repeat in a parameter, then complete `st` with another `string` already present. Undo each acceptance. | The whole declaration token is replaced. The collision variant proposes `string1`. No reference or rename is claimed. |
 | X150 | Open the shared Templates.x variants. Complete `cl` with `class declaration`, then `if`, `for`, `do` and `try` with their block templates, and `interface` with its declaration template. Inspect the selected name/condition, press Tab to reach the body, and Undo. Also try `mo` in an empty file and completion inside a string, comment, member access and argument. | Templates appear only in the corresponding file/member/statement context. Placeholder navigation leaves exact indentation and source unchanged; Undo restores the prefix. IntelliJ may first restore the placeholder selection without changing text, then undo the insertion. Comments, strings and value/type positions receive no syntax templates. Clients without snippet support receive plain text without placeholder syntax. Both editor cases pass; syntax exclusions and minimal-client behavior have backend/protocol coverage. IntelliJ uses the documented LSP4IJ snippet-indentation constraint. |
-| X151 | Open the shared MissingNames.x variants. Invoke completion after the space following the property or parameter type, before the initializer or closing parenthesis. Accept `string1`, `string`, `list`, `stringArray`, `fn` and `value` across named, nullable, array, function and compound types, then Undo each insertion. Also try an empty name at EOF, an already written name, a comment and a bare local expression. | Completion inserts only the suggested name at the empty cursor range, preserving the written type, whitespace and remaining source. Collision checks include existing document identifiers. Accepted variants compile; one Undo restores the incomplete source. Existing names, comments and ambiguous expressions acquire no empty declaration-name slot. X151 passes in both editors; EOF, UTF-16/CRLF and refusal controls pass in parser/backend/protocol tests (see the per-case acceptance reports). |
+| X151 | Open the shared MissingNames.x variants. Invoke completion after the space following the property or parameter type, before the initializer or closing parenthesis. Accept `string1`, `string`, `list`, `stringArray`, `fn` and `value` across named, nullable, array, function and compound types, then Undo each insertion. Also try an empty name at EOF, an already written name, a comment and a bare local expression. | Completion inserts only the suggested name at the empty cursor range, preserving the written type, whitespace and remaining source. Collision checks include existing document identifiers. Accepted variants compile; one Undo restores the incomplete source. Existing names, comments and ambiguous expressions acquire no empty declaration-name slot. |
 
 | X152 | Open the shared SemanticValues.x variants. Complete `thi` to `this.Owner`, then `this.Ow` to `this.Owner` inside a nested class call. Complete an empty indexed callback argument with `0`. Undo each acceptance. | Only an enclosing instance that fits the actual call is offered. Qualified insertion replaces only the selected member. Indexed functions retain their function parameter type. Every accepted document compiles and Undo restores the exact incomplete source. Static-boundary and incompatible-type refusals have backend coverage. |
 
-For a project using the updated Gradle plugin, run `./gradlew exportXtcLspModel` in that project's
+#### The Gradle model
+
+For a project that uses the XTC Gradle plugin, run `./gradlew exportXtcLspModel` in that project's
 root to export `.gradle/xtc/lsp-model.json`. Run `./gradlew prepareXtcLspModel` to process resources
 and export the model together. These tasks do not compile application modules; declared source
 generators may run to establish source membership. In IntelliJ, open **Languages & Frameworks >
@@ -2413,11 +954,10 @@ Ecstasy Compiler**; in VS Code, invoke **Ecstasy: Configure Compiler Paths**. In
 main/test owner, source roots, processed resource roots and missing outputs. Use **Refresh Gradle
 model**, **Prepare generated resources**, **Open build file** and reset controls. An explicit
 source/resource override must survive refresh. Missing or malformed reports must not crash the
-server. X129 covers the model/settings lifecycle; X260–X262 invoke the real Gradle wrapper from
-these controls against a shared gated producer. TestKit covers the actual XTC producer tasks. Automatic IntelliJ Gradle
-sync and nested/composite build aggregation are still follow-ups.
+server. X129 covers the model and settings lifecycle; X260–X262 run the Gradle wrapper from these
+controls.
 
-**Build import cancellation and ownership (UI5/UI6):** both controls now keep the previous
+**Build import cancellation and ownership (UI5/UI6):** both controls keep the previous
 accepted model while Gradle runs. Use a project whose generated-input task is long enough to
 cancel; generated files themselves are not rolled back by canceling an import.
 
@@ -2437,13 +977,11 @@ cancel; generated files themselves are not rolled back by canceling an import.
    progress is canceled; an old callback must not replace another operation's model. Also try
    a missing wrapper and malformed/missing output, then repair and retry.
 
-Automated ownership regressions cover failed/canceled output and stale callbacks. X129 retains
-model/settings acceptance; X260–X262 add real Gradle tasks, visible Cancel and rejected-output/retry
-checks through both installed clients. Project/folder closure during import and a representative
-user project's generated-input task remain manual acceptance steps.
+Closing the project or folder during an import (step 5), and a real project's generated-input
+task, are checked only by hand.
 
-X122 exercises eleven library member-generation variants, comparing complete source and
-native Undo/Redo/Undo in both editors.
+X122 checks eleven library member-generation variants, comparing the complete source through
+Undo, Redo and Undo.
 Member generation uses `refactor.rewrite` so the class intention remains available without a
 diagnostic at the class name. Library contracts stay read-only while implementations are inserted
 in user sources. Unvalidated computed defaults and unsupported type/constant spellings still refuse
@@ -2476,800 +1014,63 @@ in empty final positional slots, pending named values and direct final bare-name
 compiler inference, conversions and receiver-specific types. Locals retain flow narrowing; ordinary
 property reads do not gain that narrowing. Lexically visible enclosing/imported property names
 are checked by ordinary read validation and argument fitting; arbitrary enclosing-instance enumeration and literal synthesis remain unsupported.
-X97 fits qualified/grouped values, compound operators and empty/prefix operand slots against the
-complete argument expression and later written arguments. Type-valued and receiver-rewritten
-function fallbacks preserve visible signature parameter mapping. Outside a call, missing operand
-slots provide lexical completion without an argument-fit claim. X83–X87 add specialized
-constructors and bounded declaration/literal recovery.
-X88–X89 add anonymous superclass forwarding and constructors declared inside retained bodies, including
-interface implementations and captured locals. Cursor analysis prepares declaration signatures but does
-not validate capture behavior or emit unfinished bodies. X91–X92 add simple unqualified member/return
-and method-parameter type prefixes, including empty parameter type slots in API tests. Incomplete
-names/signatures are never invented. X93 adds flat qualified type prefixes, imported qualifiers,
-visibility, inherited types and final-token edits. X94 adds written leaf names inside parameterized
-and compound headers, nullable/array wrappers (API tests), and bounded missing angle/group closers.
-X95 adds class/interface composition type slots, qualified/generic leaves and missing-angle repair.
-Candidates are visible types; the full generic constraints are checked by normal compilation.
-X96 adds registered formals, empty generic slots, parameterized qualifiers and whole-final-token edits.
-The focused X94–X96 run `run-MdzjLq` passes all three cases; 98 other cases are not selected.
-X98 adds generic base-name completion while preserving written type arguments.
-X106 adds function-parameter/return and sequence leaf types. X107/X108 add trailing dots, empty type
-operands, qualifier-middle edits, and generic/multiple-return headers. Unregistered header formals
-provide bound-labeled completion/hover after compiler constraint resolution, including sibling
-bounds and qualified children. Cyclic/unresolved bounds still shadow outer names without fabricated
-type identities; module/package compositions have bounded
-compiler recovery. X90 adds empty/final-prefix single-dimensional
-size slots, including a missing `]`; fitting uses the real Array constructor's Int parameter. The
-prefix query does not validate a following supplier. Types without an element default still require
-a supplier when compiled normally. Multidimensional construction and unfinished declaration names
-remain unsupported; no literal value or declaration token is invented.
 
-## VS Code Extension Playbook
-
-A self-contained QA runbook for verifying the **VS Code extension** against the same feature surface the IntelliJ plugin is tested against in sections 1–19. Use this whenever you ship a `.vsix` (release, snapshot, or local build) and want end-to-end confidence that nothing regressed for VS Code users. Headless regression coverage of the file-association pipeline is provided by `:lang:vscode-extension:testVscodeExtension` (see the [extension README](../vscode-extension/README.md#testing)); the playbook below covers everything that test can't, which is the interactive LSP / DAP / UI surface.
-
-### Setup
-
-```bash
-# 1. Build a fresh .vsix from this checkout
-./gradlew :lang:vscode-extension:build \
-    -PincludeBuildLang=true -PincludeBuildAttachLang=true
-
-# 2. Install (or upgrade) it
-code --install-extension lang/vscode-extension/xtc-language-0.4.4.vsix
-
-# 3. Confirm the LSP server JAR is present (built as part of step 1)
-ls lang/lsp-server/build/libs/xtc-lsp-server-*-all.jar
-
-# 4. Open a workspace with .x files (TestModule.x from section 3 is sufficient)
-code /path/to/xtc-project
-```
-
-> **Alternative — no install.** `./gradlew :lang:vscode-extension:runCode -PincludeBuildLang=true -PincludeBuildAttachLang=true` launches VS Code in Extension Development Host mode against the build tree with `src/test/fixtures/hello.x` open. Useful for verifying without touching the user profile.
-
-### Keybindings reference
-
-| Action | macOS | Linux / Windows |
-|--------|-------|-----------------|
-| Command Palette | `Cmd+Shift+P` | `Ctrl+Shift+P` |
-| Go to Definition | `F12` or `Cmd+Click` | `F12` or `Ctrl+Click` |
-| Peek Definition | `Opt+F12` | `Alt+F12` |
-| Find References | `Shift+F12` | `Shift+F12` |
-| Rename Symbol | `F2` | `F2` |
-| Quick Fix / Code Actions | `Cmd+.` | `Ctrl+.` |
-| Hover | mouse hover | mouse hover |
-| Trigger Completion | `Ctrl+Space` | `Ctrl+Space` |
-| Trigger Parameter Hints | `Cmd+Shift+Space` | `Ctrl+Shift+Space` |
-| Format Document | `Shift+Opt+F` | `Shift+Alt+F` |
-| Format Selection | `Cmd+K Cmd+F` | `Ctrl+K Ctrl+F` |
-| Outline | View → Outline | View → Outline |
-| Toggle Line Comment | `Cmd+/` | `Ctrl+/` |
-| Toggle Block Comment | `Shift+Opt+A` | `Shift+Alt+A` |
-| Fold / Unfold | `Cmd+Opt+[` / `]` | `Ctrl+Shift+[` / `]` |
-| Restart Language Server | Cmd Palette → "Ecstasy: Restart Language Server" | Cmd Palette → "Ecstasy: Restart Language Server" |
-| Show Server Output | Cmd Palette → "Ecstasy: Show Language Server Output" | same |
-
-### Pre-flight checks
-
-| # | Check | How | Pass condition |
-|---|-------|-----|----------------|
-| P1 | Extension is loaded | Extensions panel → search "Ecstasy" | "Ecstasy Language Support" listed with version `0.4.4`+ |
-| P2 | `.x` files map to Ecstasy language | Open any `.x` file | Status bar (bottom right) reads "Ecstasy" |
-| P3 | LSP server started | Status bar (bottom right) | Shows `✓ Ecstasy` (green check). `⟳ Ecstasy` = starting, `⚠ Ecstasy` = error, `✗ Ecstasy` = stopped |
-| P4 | Adapter selection visible | Output panel (`Cmd/Ctrl+Shift+U`) → "Ecstasy Language Server" channel | `Backend: TreeSitter` (or `Backend: Mock` if `-Plsp.adapter=mock` build) |
-| P5 | Semantic tokens enabled | Same output channel | `semantic tokens ENABLED (23 types, 10 modifiers)` |
-| P6 | Java runtime detected | Same output channel at startup | `Java home: /path/to/java` (Java 25+) |
-| P7 | Snippets registered | Type `mod` then `Tab` in a `.x` file | Expands to a `module` declaration skeleton |
-
-If P3 stays `⟳`/`⚠`/`✗`, click the status bar item to restart the server. If that fails, jump to [Troubleshooting → VS Code LSP Not Starting](#vs-code-lsp-not-starting).
-
-### Feature playbook
-
-This table maps every numbered feature from sections 1–19 to the exact VS Code action and verification surface. The numeric IDs (e.g. `3.5`) match the test-case IDs in the per-feature sections above — refer there for fine-grained subtests and expected outputs. For compiler mode, use the [XdkAdapter playbook](#xdkadapter-playbook); unsupported compiler features in this table are not expected to pass.
-
-| § | Feature | VS Code action | Where to verify | Notes |
-|----|---------|---------------|-----------------|-------|
-| 1 | Syntax highlighting (TextMate) | Open `TestModule.x` | Editor view — keywords/strings/comments colored | Active even before LSP connects (P3 still pending). If absent on a `.x` file, P2 failed. |
-| 2 | Hover | Hover mouse over a symbol; or `Cmd+K Cmd+I` for keyboard | Tooltip popup | See §2 for expected content per symbol kind. |
-| 3 | Completion | Type a prefix → `Ctrl+Space` | Completion popup | Subtests 3.1–3.11 — each row in §3 applies verbatim. |
-| 4 | Go to Definition | `F12` or `Cmd+Click` on a symbol | Editor jumps to declaration | Subtests 4.1–4.10 — see §4. `Opt+F12` peeks instead of jumping. |
-| 5 | Find References | `Shift+F12` on a symbol | "References" peek view | §5 covers both same-file and cross-file expectations. |
-| 6 | Outline | View → Outline (or Cmd+Shift+O for symbols-in-file) | Outline panel populates | §6 — module / class / method hierarchy. All three adapters. |
-| 7 | Diagnostics | Save a `.x` file with a known syntax error | Problems panel (Cmd+Shift+M) + red squigglies | §7. The mock adapter reports fewer diagnostics than tree-sitter; the compiler adapter reports semantics neither can see. |
-| 7a | Compiler adapter specifics | Build with `-Plsp.adapter=compiler`; watch the server output channel | Problems panel + the `compile:` lines in the log | §7a — bundled-library startup without `XDK_HOME`, cold vs steady timing, queue depth and superseded edits. |
-| 8 | Document highlight | Click on an identifier | Other same-name occurrences in file get a subtle highlight box | §8. |
-| 9 | Selection ranges | Place cursor in expression → `Shift+Opt+Cmd+→` (macOS) or `Shift+Alt+→` | Selection expands outward through AST nodes | §9. |
-| 10 | Folding ranges | Click the gutter triangles or `Cmd+Opt+[` | Block / method / class folds | §10 — verify all listed scopes fold correctly. |
-| 11 | Rename symbol | Place cursor on symbol → `F2` → type new name → Enter | All references rename atomically; compiler mode includes other files and modules | §11. Tree-sitter and mock rename in-file only. |
-| 12 | Code actions | Place cursor on a diagnostic → `Cmd+.` | Quick-fix menu appears | §12 — varies by adapter. |
-| 13 | Document formatting | `Shift+Opt+F` (whole) or `Cmd+K Cmd+F` (selection) | Reformatted source per `xtc.formatting.*` settings | §13. `editor.formatOnSave: true` to verify continuous formatting. |
-| 13a | On-type formatting (auto-indent) | Press Enter inside a class / method / `{}` block | Cursor indents to the correct level | §13a. Requires `editor.formatOnType: true` (default for `[xtc]`). |
-| 13b | Code style settings | Edit `xtc.formatting.indentSize`, `tabSize`, etc. in `Cmd+,` | Subsequent formatting honors the new values | §13b. The Ecstasy-specific UI section is under **Settings → Extensions → Ecstasy**. |
-| 13c | Settings → LSP round-trip | Same as 13b, then trigger a format | LSP server picks up new options via `workspace/configuration` | §13c. Check server log for `Updated formatting options: ...`. |
-| 14 | Signature help | Inside a method-call argument list, `Cmd+Shift+Space` | Parameter-list overlay | §14. |
-| 15 | Document links | URLs / file paths in comments | Cmd+Click activates them | §15. |
-| 15a | Extra source roots (`xtc.sourceRoots`) | Set the setting (string array), restart server, Cmd+Click into an imported external module | Definition jumps into the external tree | §15a subtests apply verbatim. **VS Code uses the `xtc.sourceRoots` setting key**, not env vars or system props (the env-var / sysprop paths are tested separately in §15a.1–.2). |
-| 16 | Comment toggling | `Cmd+/` (line) or `Shift+Opt+A` (block) | Lines / blocks comment-toggle | §16 in the IntelliJ-marked section also applies to VS Code via the language-configuration commentary mapping. |
-| 17 | Snippets | Type a prefix (`mod`, `cls`, `svc`, `mix`, `con`, `meth`, `run`, `if`, `ife` …) then `Tab` | Expansion appears with tab stops | §17 is IntelliJ-specific in framing, but every snippet in `lang/vscode-extension/snippets/xtc.json` is the VS Code counterpart. |
-| 18 | Code lens (run actions) | Open a module/class with a `void run()` | A `▶ Run` lens on the `module` declaration | §18. Powered by the LSP server, identical contract. |
-| 19 | Semantic tokens | Open any `.x` file with `editor.semanticHighlighting.enabled: true` (default for `[xtc]`) | Types / methods / properties / annotations colored distinctly | §19. Subtests 19.1–19.11 apply verbatim. |
-
-### VS Code-specific concerns (not covered by the IntelliJ sections)
-
-These have no IntelliJ analogue (or are surfaced differently). They round out the QA pass.
-
-| # | Concern | How to verify | Pass condition |
-|---|---------|--------------|----------------|
-| V1 | File association on stale profile | Open a workspace where `files.associations` in user `settings.json` maps `"*.x"` to `"plaintext"` or another language | Status bar still shows "Ecstasy" within ~1s; the extension's `ensureXtcLanguageAssociation` hook overrides via `setTextDocumentLanguage`. |
-| V2 | File association on tab restore | Close VS Code with a `.x` file open in a non-active tab → reopen the workspace → click the tab | Tab loads with `Ecstasy` language, not the default. Verifies the `onDidChangeActiveTextEditor` listener. |
-| V3 | Status bar lifecycle | Watch the bottom-right status item during server startup, idle, restart | Transitions `⟳ Ecstasy` → `✓ Ecstasy` on start; `✓` → `⟳` → `✓` on Cmd-Palette "Ecstasy: Restart Language Server"; `✗ Ecstasy` on crash (LSP server JAR removed or JVM killed) |
-| V4 | Output channel routing | Open Output panel → dropdown | Two channels: `Ecstasy Language Server` (LSP traffic) and `Log (Extension Host)` (extension's own `console.log`/warn/error). No errors in either under normal use. |
-| V5 | Trace setting | Set `xtc.trace.server: "verbose"` in `settings.json` → restart server | `Ecstasy Language Server` output channel now shows every JSON-RPC frame |
-| V6 | Java discovery fallback | Unset `JAVA_HOME`, leave `xtc.java.home` empty → restart VS Code | Extension finds Java via `jdk-utils` (SDKMAN, mise, Homebrew, Gradle cache, etc.) — log line `Java home: …` at startup |
-| V7 | Java auto-download | On a machine with no Java 25+: same as V6, but `jdk-utils` finds nothing | Progress notification `Downloading Java 25 JRE for Ecstasy Language Support`; subsequent restart uses the cached JRE silently |
-| V8 | Tasks (Gradle build / test / clean / run) | In a workspace with a `build.gradle.kts`, open Terminal → Run Task… | "Build", "Test", "Clean" tasks listed under "xtc"; selecting runs `./gradlew build/test/clean` |
-| V9 | Custom task (`xtc.runModule`) | Add a `tasks.json` entry of type `"xtc"` with `moduleName: "TestModule"` → Terminal → Run Task → pick it | Follows `xtc.build.mode` (or the task's `mode`): embedded builds and runs in a dedicated terminal ([18a](#18a-embedded-build-and-run)); Gradle runs `./gradlew runXtc --module=TestModule`; legacy `useGradle: false` runs `xtc run TestModule` |
-| V10 | Debug launch from defaults | Open a `.x` with `void run()` → press `F5` | Starts the debug session "Run Ecstasy Module" for the open file's module, its name auto-detected from the `module Foo {}` declaration; the language server builds and runs it as Run does, and the session ends with the program (automated in X285). A line typed in the Debug Console while the program runs is its console input |
-| V11 | Debug launch from `launch.json` | Add a `"type": "xtc"` config → set breakpoint → `F5` | Same as V10 with the configured module, method and arguments; the breakpoint is verified when the program starts, the program stops there with its call stack shown, and Continue runs it on (X304). The Variables view shows the stopped frame's locals and expands objects and arrays (X305). Step Over, Step Into and Step Out (X306), Pause (X308), stopping on entry (X309) and watches (X310) work too |
-| V12 | Create-project command | Cmd Palette → "Ecstasy: Create New Project" → pick `class` / `library` / `service`, pick a folder, enter a name | Terminal labeled "XTC" opens and runs `xtc init <name> --type <kind> --dir <folder>`; new project skeleton appears |
-| V13 | Extension uninstall is clean | Uninstall via Extensions panel → reload | No leftover language association for `.x`; the LSP server JVM is terminated (visible in `jps` / Activity Monitor) |
-| V14 | `.vsix` re-install replaces cleanly | `code --install-extension xtc-language-*.vsix --force` from a session that already has the extension loaded | Extension reloads; status bar reconnects; no duplicate output channels |
-| V15 | `.x` file icon | Look at any `.x` file in the Explorer view | Custom Ecstasy file icon shown (`icons/xtc-file.png`), not the generic document glyph |
-| V16 | Marketplace icon | Extensions panel → click the extension entry | Marketplace icon `icons/xtc.png` (256×256 Ecstasy logo) renders at the top of the details page |
-
-### Headless regression test (automated)
-
-The single automated check that exercises the manifest end-to-end:
-
-```bash
-./gradlew :lang:vscode-extension:testVscodeExtension \
-    -PincludeBuildLang=true -PincludeBuildAttachLang=true
-```
-
-It downloads a pinned VS Code build into `.vscode-test/`, loads the extension from the build tree, opens `src/test/fixtures/hello.x`, and asserts `editor.document.languageId === 'xtc'`. Runs in <30 s after the first cached download.
-
-This is the dedicated automated gate for V1/V2 (file association). The compiler shared scenarios also automate many provider/host workflows; the visual and physical-input checks in this section remain manual. Wire `testVscodeExtension` into CI when you want a continuous canary for the manifest pipeline (needs `xvfb` on headless Linux runners — the wrapper auto-detects).
-
----
-
-## Additional feature acceptance and remaining gaps
-
-### 20. Linked Editing Ranges
-
-The compiler adapter implements linked ranges for repeated, rename-eligible **local variables**
-in one successful source snapshot. X133 now checks identity separation, nonlocal refusals, invalid
-source and recovery in both installed transports. Linked editing has no proposed-name proof;
-use Rename for binding-preserving refactoring. It does not link arbitrary same-spelled names or
-cross-file occurrences.
-
-| # | Test | Steps | Expected |
-|---|------|-------|----------|
-| 20.1 | Local identity | Use X133's two methods with same-spelled locals; request linked ranges on the first local. | Only its declaration and use are returned; second method untouched. |
-| 20.2 | Single occurrence | Declare an unused local; request linked ranges. | No linked range set requiring multiple occurrences. Backend coverage exists; add this variant to shared acceptance when extending X133. |
-| 20.3 | Unsupported symbols | Request linked ranges for a parameter, type/class, property, keyword or literal. | Compiler returns no linked ranges. Tree-sitter's heuristic scope is different. X133 includes type and parameter; remaining token classes are manual/adapter tests. |
-| 20.4 | Broken/repaired source | Introduce an unresolved type, request links, then repair it. | Broken semantic snapshots yield no linked edits; local ranges return after repair. |
-| 20.5 | Native presentation | Enable the editor's linked-editing feature if supported; type an innocuous local-name change and undo it. | Check synchronized occurrences, cursor/selection and exact restoration. If this host only exposes the protocol, record UI support as unavailable; do not substitute textual multi-cursor selection. |
-
-### Existing-feature coverage audit (2026-09-30)
-
-All adapter feature families have implementation checks, but the shared catalog is not a claim
-of every native interaction or every language form. The following checks supplement existing
-sections instead of silently counting provider responses as complete UI acceptance:
-
-| Feature family | Existing shared evidence | Additional manual or targeted acceptance still needed |
-| --- | --- | --- |
-| Diagnostics and Problems | X1/X2/X23/X27/X46–X52/X123, 7a.8/7a.9 | Inspect error/warning presentation, source code and related-location navigation in Problems; verify closed/deleted URIs, duplicate-free warnings, configuration failures without modal loops, and refresh without changing buffer versions. Long editing/idle/restart runs are distinct from one successful correction. |
-| Completion and signature UI | X6–X20/X70–X98/X106–X108/X125 | Keyboard and mouse acceptance, Escape without edits, overload selection/active parameter after retrigger, IME/non-ASCII identifiers and end-of-file/no-final-newline boundaries. Existing UTF-16/CRLF and syntax-recovery variants remain mandatory; untested forms are not implied by a fitting result. |
-| Navigation, symbols and hierarchy | X3–X5/X21–X22/X28/X33–X44/X59/X63–X69/X99–X101/X131 | Native workspace-symbol search/navigation for closed roots, multiple declaration targets, back navigation, ambiguous/missing source attachments, inherited generic/compound edges and stale closed-file handles. Do not infer a complete conditional-mixin hierarchy or dynamic call graph. |
-| Highlights, folds and selection | X1/X4/X41/X92 and the startup-editing test | Exact nested selection expansion/shrink, empty/recovered document fallback, folding boundaries after closing/reopening or deleting text, and theme/read/write visual distinctions. Startup race assertions are a separate harness test, not the normal readiness wait. |
-| Inlay hints | X42/X131 | Enable/disable through native controls, inspect tooltip rendering for locals/parameters/lambdas, verify no misleading names for unnamed function calls, named arguments or omitted defaults. A protocol tooltip does not prove the UI renders it. |
-| Formatting | X31/X132; backend token-preservation tests; sections 13–13c | Apply full/range/on-type edits through native actions; verify literal and multiline-string/comment bytes, CRLF, tabs, final-newline policy, untouched lines and idempotence. X138 verifies live indent settings; X249/X250 verify continuation/comment margins and bounded width wrapping with native history. Backend regressions cover custom indentation and tabs. Not every variant is a shared-driver scenario. |
-| Document links | X131 plus lexical unit tests; section 15 | Click HTTP(S) URLs in comments/strings; verify exact ranges and absence of invented import/file/unsupported-scheme links. Malformed/partial literals must not create arbitrary targets. External browser launching is a manual action, separate from resolving a URI. |
-| Code lenses / Run | X131 verifies lens identity and command arguments; section 18 | Verify native lens placement and invocation target, no lens for an ordinary class-only member, and current arguments after moving a file. Lenses appear only on modules with a callable `run`. Shared X280–X285 drive embedded Run lenses, builds, arguments/exit codes, Stop, Rerun, failed builds and debug launches natively; [section 18a](#18a-embedded-build-and-run) adds Gradle mode and configuration migration as manual checks. R6's debug sessions and R7's debugger pass in both editors (X285, X304–X321; IntelliJ's gaps are LSP4IJ limits UP30–UP42), and X322 repeats runs, stops and debug sessions for R8. A Run lens alone does not establish execution. |
-| Semantic tokens | X41/X126, existing token tests; section 19 | Inspect theme fallback, enable/disable behavior, UTF-16/range clipping, edits/close/restart with old result IDs and refresh. Audit per-token claims (e.g. deprecated tags) against actual modifiers rather than claiming every row for every adapter. |
-| Rename, actions and resource edits | X53–X63/X102–X105/X109–X122/X127–X130 | Collision/capture refusals, cancellation, stale documents, graph persistence, closed consumers, one Undo/Redo and source text plus filesystem bytes; see the batch matrix. Explorer drag/drop and arbitrary third-party edit application are separate host paths. |
-| Discovery, paths and build settings | CFG1–CFG3/X99/X100/X124/X129/X134 | Multiple roots, Unicode/space-containing paths, symlinks, project close/reopen and external shared watch leases. Gradle-import failure, missing generated resources and no-Gradle projects must retain usable last-valid inputs and show actionable status. |
-| Generic editor integration | Separate sections 1, 16, 17 and VS Code V-cases | File association, TextMate fallback, comment/uncomment, templates/snippets, keybindings, plugin reload and Community-only startup. Compiler shared scenarios do not replace these checks or an explicit Tree-sitter smoke run. |
-| Reliability and configuration | X29/X30/X51/X57 plus process/retention suites | Cross-platform/remote filesystems, large-workspace latency/heap bounds, prolonged run/stop/crash cycles, cancellation under queue pressure, and UI1–UI7 settings acceptance remain separate responsiveness and lifecycle acceptance requirements. |
-
-A catalog entry's `coverage: full` means the driver implements that **case's stated assertions**;
-it does not mean the entire feature family is exhaustive. Manual checks should record pass/fail/
-unavailable/not-run and a reason. Promote repeatable missing variants into shared data and both
-drivers as they are implemented; keep genuine visual/OS/runtime checks explicitly separate.
-
-### Semantic Tokens: Current Scope and Follow-ups
-
-Tree-sitter supplies syntax-based tokens when explicitly selected; broader heuristic usage-site classification
-remains a possible enhancement. The opt-in compiler adapter now supplies resolved-name tokens and
-modifiers independently, with no Tree-sitter fallback or combined adapter. Broader syntax coverage
-must preserve the distinction between compiler facts and lexical coloring.
-
-### Cross-File References (partly done)
-
-Tree-sitter supplies cross-file go-to-definition, workspace symbols and import links through its
-workspace index. The compiler supplies definition and references across the current module by
-resolved identity, including closed member files; workspace symbols compile unopened graph members on demand.
-Explicit host-indexed dependency sources also supply definition/type-definition and inherited
-method-body targets. Reference queries now compile the complete configured source graph; they
-include unopened consumers and source uses of binary XDK members without inventing source targets.
-Still remaining:
-
-- Persistent reference indexing and consumer discovery outside workspace roots
-- Broader member rename and external-consumer closure
-
-### Full Compiler Integration (partly done)
-
-Done - see §6, §7, §7a and [module sessions and hierarchy](#compiler-module-sessions-and-hierarchy):
-- Semantic error detection, with the compiler's own codes and spans
-- Document outline, from the parsed AST
-- Typed hover and identity-based definition/references across a module
-- Unsaved member overlays, sibling invalidation and diagnostics at each file's URI/version
-- Direct extends/implements hierarchy between source types, including generic parents
-- Bounded scope/member completion, generic call-site signatures and incomplete-call candidates
-- Type-definition and nominal type/method implementation lookup
-- Static call hierarchy, resolved-name tokens, read/write highlights and bounded inlay hints
-- Explicit dependency artifacts/source indices, consumer invalidation and server diagnostic refresh
-- Workspace discovery and automatic dependency recompilation for discovered/configured roots/edges, including unsaved overlays
-- Cross-module implementations and type/call hierarchy over the complete source graph
-- Proven inline-type/static-member rename and ordinary-import cleanup
-- Java-lexer formatting, URL links and lexical tokens, module run lenses and local linked editing
-- Initialization/live source-graph settings, exposed in VS Code as `xtc.compiler.sourceModules`
-
-Still to come:
-- Broader Java parser recovery, incomplete-expression contexts and callable forms
-- Persistent indexing and measured incremental work across larger module graphs
-- Binary source attachment, conditional-mixin hierarchy and broader implementation targets
-- Wider member/workspace rename: unsupported composition routes and automatic external-consumer
-  enumeration. X119–X121 add primary-constructor properties, lambda parameters and method-value
-  escapes. The rename checks also cover public/explicit-constructor parameters, supported
-  composition families, qualified modules and implicit package directories. Both clients implement graph persistence through native Rename. Shared X109–X118
-  pass in selected runs in both editors. VS Code edited-file moves with refactoring auto-save
-  disabled remain refused. Consumers outside the graph remain unknown
-- Diagnostic-driven quick fixes and refactorings
-
-Declaration-navigation acceptance: X4 now also requests Go to Declaration for the shadowed local and
-property and checks that their distinct declaration targets match definition. VS Code uses its
-declaration provider; IntelliJ checks the request through the installed client transport beside
-the existing native navigation actions. Backend/protocol cases cover multiple inherited contracts,
-property overrides, import aliases, closed consumers, indexed libraries and stale source.
-Combined backend/protocol validation and selected X4/X102/X103/X104 runs pass in both clients.
-See the [acceptance reports](#acceptance-reports).
-
-### Rename extension batch acceptance
-
-X119–X121 are shared by both drivers and add primary-header properties, lambda captures and
-escaped method values. At that checkpoint the catalog contained 126 cases; X119–X121 pass in VS Code
-`run-c7xgn7` and IntelliJ `run-14634841832018763989`. The latter also passes X57, X118 and
-CFG1–CFG3 plus START with zero IDE errors. VS Code's single-folder settings correction passes
-X118 and CFG1–CFG3 in `run-Z5w8sz`. No full 126-case receipt is claimed. Source-graph scope receipts on
-`xtc/rename` describe configured/discovered inputs, including explicitly registered external
-roots. Unknown external consumers are not discovered by rename. Register them in sourceModules
-before renaming; an unreadable registered source refuses the proposal rather than reducing scope.
-
-### Server log shortcut acceptance
-
-Press **Ctrl+Alt+X, then L** (macOS: **Control+Option+X, then L**) in either editor.
-IntelliJ opens **Language Servers** with the Ecstasy **Log** tab selected; repeat the shortcut
-to hide that tool window. VS Code selects **Ecstasy Language Server** in Output; repeat to hide
-that output view. Remap the actions in native Keymap/Keyboard Shortcuts settings. Showing logs
-does not start another server, clear history or change the logging level.
-
-### Server restart shortcut acceptance
-
-In an IntelliJ Ecstasy editor press **Ctrl+Alt+X, then R** (macOS: **Control+Option+X, then R**),
-or choose **Tools → Restart Ecstasy Language Server**. The project's server stops and starts
-again with the same adapter and the saved **Ecstasy → Server Runtime and Logs** settings; the
-Language Servers view shows it, and open buffers get their diagnostics again. **Restart running
-Ecstasy servers with saved settings** on that settings page restarts the servers of every open
-project the same way. In a project where no Ecstasy file has been opened yet, the shortcut
-starts nothing and a notification says that no server runs there. Search Everywhere (Shift
-twice) and Find Action find **Restart Ecstasy Language Server**, **Switch Ecstasy Language
-Adapter** and **Toggle Ecstasy Language Server Log** by name. In VS Code the same shortcut, or
-**Ecstasy: Restart Language Server** in the Command Palette, restarts its server the same way.
-
-- Open the log from a source editor and verify recent queue/job, compile and request timing lines.
-- Toggle closed/open; manually close the panel and invoke the shortcut again.
-- Select a different VS Code output channel, then invoke the shortcut: select Ecstasy output.
-- Move/dock the view and verify the shortcut still opens/hides it. In IntelliJ, a visible
-  Language Servers window is hidden even if its selected tab is Settings or Trace.
-- Stop/restart the server and verify retained logs remain accessible without a source edit.
-- Verify the chord does not modify the source and a custom keymap binding works.
-
-Shared X135 passes in both editors for view open/hide and unchanged source. Physical
-shortcut dispatch and log-tab selection remain explicit manual checks.
-
-Known native-host regression to watch: VS Code 1.139.1 can throw an Explorer `Data tree node not
-found` while clearing Cut decorations after a successful batch Paste. If it occurs in X130,
-inspect actual paths before doing anything else; never replay an already applied move. Verify
-Explorer refresh and its Undo/Redo separately and retain the failed receipt. This is tracked in
-[acceptance reports](#acceptance-reports).
-
-### Language-service settings acceptance (UI1–UI7)
-
-Selected X118/X132/X135–X139 pass in VS Code `run-1aSPTX` and IntelliJ
-`run-3866544261762285778` (also START; zero IDE errors). The [acceptance reports](#acceptance-reports)
-retains the earlier failures and fixes. These receipts cover seven selected scenarios, not all 144.
-
-IntelliJ Community: Settings → Languages & Frameworks → **Ecstasy → Language Service Defaults**
-(application) or **Ecstasy → Language Service** (project). The project page inherits defaults until
-unchecked. Use Apply, Reset, Cancel and re-open to verify persistence. Transport applies with a
-restart; inlays and Code Style apply live. Save formatting applies with a restart: the editor owns it
-through Settings → Tools → Actions on Save → Reformat code, or the server does, through LSP4IJ's
-`willSaveWaitUntil`, while Actions on Save doesn't reformat Ecstasy files. X139 deliberately
-starts with `Int` at column 0 and must indent it four spaces when saved. The effective view is read-only and refreshed on
-request. Compiler source/resource paths stay in **Ecstasy Compiler**, now with native path choosers.
-
-VS Code: run **Ecstasy: Open Language Service Settings**, or filter Settings by
-`@ext:xtclang.xtc-language`. Connection options are user/workspace scoped, not folder scoped.
-Use **Ecstasy: Show Effective Language Service Configuration** for configured values and origin,
-running capabilities, queue and bundled read-only libraries. **Ecstasy: Show Effective Compiler
-Paths** remains the detailed source/build-model view. Trace and logs use the existing controls.
-Legacy `xtc.formatting.tabSize` is deprecated; use `editor.tabSize` for visual tab width.
-`xtc.formatting.maxLineWidth` controls bounded compiler expression/list wrapping (default 120).
-
-Additional manual acceptance: change an application default while a project inherits it, then add
-and remove a project override; reopen the IDE and verify persistence. Edit a compiler graph through
-rename/Undo while the service page is open and ensure unrelated fields survive Apply. Verify user
-versus workspace VS Code precedence, two workspace folders and folder-specific native save/inlay
-preferences. Check invalid JSON retains a running service, native Reset/Cancel never saves a draft,
-and restart never saves a dirty source. Remote filesystems, alternate keymaps and restricted
-workspace build execution remain explicit boundaries, not assertions covered by these local runs.
-
-Protocol and lifecycle acceptance: X136/X137/X140/X141 pass in VS Code `run-5eCFZV` and
-IntelliJ `run-15914309414363009017` (also START, zero IDE errors). X140 checks a method-body reference
-after an emoji; constant-folded initializer navigation is exercised separately by X142 below.
-For a large configured project, request workspace diagnostics or references
-and observe the work-done progress notification. Cancel the request: its progress must end, while
-another reader and document analysis remain usable. Check no stuck progress after restart/close.
-Unit tests control the queue and delayed creation acknowledgements deterministically; short editor
-fixtures do not guarantee a visible progress popup. Bounded partial-result streaming is covered by X143 below.
-Check dependency changes refresh supported inlays/lenses/folding without editing the consumer.
-Legacy/minimal-client capability shapes and pre-initialize/shutdown errors are protocol tests, not
-features exercised by changing the modern IDE's capability declaration.
-
-### Protocol and lifecycle coverage map
-
-This map covers protocol negotiation, lifecycle and state ownership. A shared
-scenario is automated in both editors only where named below. Controlled backend tests exercise
-interleavings that normal editor actions cannot reliably force. Manual rows remain acceptance
-work; they are not passing automated receipts. The current catalog has 152 cases. The earlier
-protocol checkpoint reran X136/X137/X140/X141 plus IntelliJ START; follow-up receipts are recorded below.
-
-| Change | Automated regression evidence | Editor/playbook coverage and limits |
-|---|---|---|
-| UTF-16 hover and rename ranges | `ClientPresentationTest`, `XdkPresentationTest` | X140 passes in both editors after an astral character; folded property initializers have the separate X142 regression. |
-| Legacy roots, minimal-client hover/outlines/symbol kinds and optional diagnostic metadata | `ClientPresentationTest`; negotiated clients in `XdkLanguageServerTest`, `XdkModuleServerTest`, `XdkProjectServerTest` and `XdkFeatureResolveProtocolTest` | Modern editors cannot exercise every legacy capability shape. X140 and existing outline/diagnostic cases cover modern clients; protocol tests cover the reduced shapes. |
-| Progress creation, token ownership, cancellation, late acknowledgements and one terminal event | `ConnectionProgressTest` controls replies and races completion/cancel/close | Manual P1/P2 below. Short compiler fixtures do not guarantee a visible progress popup. |
-| Pending readers canceled independently of shared analysis; immediate retirement on close | `RequestOwnershipTest` uses an analysis future that can ignore cancellation | X137 covers connection restart with an unsaved buffer; P2 covers pending UI work. The selected editor case does not force the backend race. |
-| Pre-initialize, duplicate initialize and shutdown request rules | `ProtocolLifecycleTest`, `XdkStdioTest`; `LspProcessLifecycleTest` covers child-process termination | X137 passes repeated transport restarts; invalid wire order is tested over packaged stdio, not sent through a conforming IDE. |
-| Negotiated, coalesced refresh outside compiler locks | `ClientNotificationsTest`, `XdkPullDiagnosticsTest`, `XdkSemanticTokenProtocolTest` | Shared X146 passes dependency refresh and inferred hints in an untouched consumer in both editors. P3 retains broader per-provider visual acceptance. |
-| Runtime `off` / `messages` / `verbose` trace without source payloads | `ClientNotificationsTest` | X141 passes messages/verbose in both editors; switching off and post-close behavior are controlled unit tests. |
-| IntelliJ diagnostic-cache retirement after unlocked snapshot lookup | `DiagnosticResultMessagesTest` forces close/cancel during that lookup | Existing diagnostic/reopen scenarios cover normal editor flow; the precise race is unit-tested. |
-| Tree-sitter scan starvation and native parser/disposal ownership | `WorkspaceIndexerTest` concurrent scans/parser requests run without skips | This is the shipping Tree-sitter adapter, not an XdkAdapter feature. Compiler playbook passes do not validate its UI behavior. |
-| Retired VS Code connections and stale IntelliJ settings reports | X136/X137 pass in both editors; new X147 controls late report completion | X147 passes publication ownership after newer reports, settings changes, restart and native UI disposal in both editors, including a native restart between reply receipt and EDT publication. Broader multi-window interaction remains manual. |
-| Negotiated configuration requests and post-close formatting replies | `ClientPresentationTest`, `EditorFormattingStateTest`, `FormattingConfigRoundTripTest` | X136 covers effective settings; earlier X138/X139 cover live formatting and save ownership. |
-| Stalled watcher replies, late registration/removal and disconnect | `ResourceFileWatchersTest` controls acknowledgement deadlines and retry ownership | X124/X134 exercise ordinary external resource/source watching; they do not force client RPC stalls. |
-| Compiler path drafts invalidated by settings/model/new-dialog changes | VS Code `compiler-paths.test.ts` | Actual settings writes and disposal are tested inside the extension host; no automated picker-click race is claimed. |
-| Open buffers own index entries through scan/watch/close races | `WorkspaceIndexerTest` uses read barriers, including equivalent file URI spellings | Tree-sitter-specific; compiler playbook cases cannot establish this behavior. |
-| Final provider inventory and optional link/signature/pull-diagnostic fields | `CapabilityContractTest` covers every adapter flag; `CapabilityNegotiationTest` tests absent/false/true fields; `DiagnosticPresentationTest` tests independent push/pull and related-report shapes; `XdkStdioTest` exercises rich/reduced sessions | X131 retains modern-client link/resolve coverage. Reduced initialization profiles are protocol tests, not a new UI case; no editor capability is changed midway through a session. |
-| Action literals, preferred metadata, completion kinds and legacy command edits | `CapabilityNegotiationTest` | X131 covers negotiated modern-client actions. Legacy/minimal clients, stale handles and client refusal are protocol regressions. |
-| Partial batches and actual initial scan progress | `PartialResultsTest`, `IndexingProgressTest`, `ConnectionProgressTest`, packaged `XdkStdioTest` | X143 compares every streamed workspace symbol with the ordinary response. Visible long-operation cancellation remains P1. |
-| Detached constant-initializer facts | `SemanticModelTest`, `XdkInitializerTest` | X142 covers initializer hover/definition/references/rename/Undo in both drivers. |
-
-Pending manual acceptance in both editors:
-
-1. **P1 — Visible progress and cancel.** Open a large configured compiler project, enable verbose
-   LSP tracing and open the server log using Control+Option+X, then L on macOS (Ctrl+Alt+X, then L
-   elsewhere). Check that initialization advertises `window.workDoneProgress`. Request references
-   on a widely used source declaration. For a request lasting long enough, verify progress is
-   created only after initialization, begins after creation acknowledgement and ends on completion.
-   Check that its detail identifies the source/workspace, then updates with the active compiler
-   operation/source and queued count. Concurrent reference and workspace-check notifications are
-   separate requests and may show the same shared compiler work; they do not imply duplicate compiles.
-   Repeat and cancel through the editor's progress UI. A subsequent hover/reference request must
-   still succeed. If all requests finish before progress appears, record this as unexercised.
-2. **P2 — Disconnect with pending work.** While P1 or a workspace diagnostic request is running,
-   restart the service using the same action as X137, then close/reopen the project. Unsaved text
-   must survive restart, old progress must disappear, requests must resume, and old server PIDs
-   must exit. Do not infer the race was exercised if the request finished before the action.
-3. **P3 — Refresh without editing the consumer.** In the configured Library/Consumer graph, let
-   Library expose `static Int make() = 1;` and let a Consumer method use
-   `var value = lib.make();` with native inlay hints enabled. Change Library to
-   `static String make() = "one";`, leaving Consumer untouched. Its inferred-type hint and semantic
-   presentation must update. Inspect trace for refresh requests only for negotiated providers;
-   inlay/lens/folding/diagnostic/token refresh replies must not leave the compiler queue blocked.
-   Revert Library and verify the consumer returns to its original presentation.
-4. **P4 — Late connection/settings callbacks.** Repeat X137's two transport changes while a
-   request is pending. Check the displayed adapter/PID belongs to the newest connection and there
-   is one live server afterward. In IntelliJ's Ecstasy Compiler settings, request two effective
-   path reports around a configuration change, then close/reopen the page. A late old report must
-   not overwrite the current report or a disposed page. Record actual overlap; a fast normal run
-   alone is not evidence of out-of-order completion handling.
-
-The disk-index/open-buffer, long-lived path-picker and stalled watcher-registration fixes and
-their deterministic regressions are explicit in the [acceptance reports](#acceptance-reports).
-Partial-result streaming and constant-initializer facts are implemented; their acceptance and remaining
-limits are recorded below. Generic IntelliJ server-initiated text-edit checking is implemented;
-X144 passes both editors. The catalog now contains 152 cases; the receipts below retain their original scope.
-
-### Constant-folded initializer acceptance (X142)
-
-Open `X142/FoldedInitializer.x` with its module configured in the compiler source graph. In
-`Int copy = value`, hover `value`, go to its declaration, and find references: the declaration,
-initializer and method-body reference must all appear. Rename to `number`; all three occurrences
-must change and compilation must remain clean. Undo must restore the original source. Both editor
-drivers pass these steps, including native IntelliJ rename/Undo. Backend tests
-also cover expression types, semantic-token availability, nonconstant initializers and rejected probes.
-
-### Partial-result acceptance (X143)
-
-Both editor drivers create a configured module containing 130 classes, request its workspace
-symbols normally and with a partial-result token, and compare every name in order. Progress batches
-must contain at most 64 items and the final response must be empty. Unit tests additionally cover
-cancellation between batches, stale publication, disconnect and backend failure. Acceptance results
-pass in both editors. Initial Tree-sitter scanning now reports the actual scan lifetime;
-its begin/report/end and cancellation ownership have controlled regressions.
-
-Follow-up receipt (2026-09-30): VS Code `run-4Vo2G3` passes X124/X131/X134/X142/X143. IntelliJ
-`run-6087249141816329018` passes START and X124/X131/X134/X143; corrected X142 passes with START
-in `run-1763480386953487411`, with zero IDE failures and Ultimate disabled. Both drivers use catalog
-hash `cbb3c633a3006b394cfffd86d3ec790783124b61562f128a8b97ab072deb47a8` (148 cases). This is selected
-acceptance, not a full-catalog rerun. The [acceptance reports](#acceptance-reports)
-keeps initial failures, fixture/driver corrections and the unreproduced first native text mismatch.
-Generic native applyEdit version checking is covered by X144 below. P1/P2 have X145's native
-progress-model coverage; physical Cancel-button selection and the broader P3/P4 checks remain manual.
-Later: both drivers activate the visible Cancel control; see
-[progress checks](#progress-cancellation-and-client-compatibility).
-
-X139 verifies closed-tab formatting; cleanup discards dirty fixtures only after their scenario
-finishes. X143 uses a scoped wire listener so console rollover cannot hide partial-result batches.
-X145 distinguishes cancellation through the workbench token from the optional visible-button check.
-
-VS Code X130 host limitation: 1.140.0 can complete a native batch Paste and then throw
-`Data tree node not found` from Explorer's `itemsCopied` while clearing the old Cut highlighting.
-The driver verifies Move, Undo, Redo and resource contents without replaying Paste, then reports the
-original host error as a failure. A focused pass does not close this intermittent defect; the full
-`run-06Z6tq` reproduces it after successful semantic/resource assertions. Track separately from
-compiler move correctness and recheck with a future VS Code fix.
-
-Corrected full VS Code `run-06Z6tq` passes **149/150** with only the X130 host repaint failure
-above. All formerly failing completion/signature cases pass. X144/X145 pass with current workload;
-X145 takes 16.0 seconds. This is explicitly not a clean full-catalog receipt.
-
-Final IntelliJ receipt: `run-1843149430446112481` passes **all 150 scenarios plus START** in one
-uninterrupted run, with zero IDE errors and successful shutdown (IDE 2026.2.3, Ultimate disabled,
-LSP4IJ 0.21.0). It uses the same catalog hash as the full VS Code run above. X139's open and
-closed Save All checks pass, and completed-fixture cleanup no longer causes a shutdown conflict.
-Earlier aborted runs remain recorded for diagnosis, rather than being relabeled as passes.
-
-The ordinary VS Code suite passes **23/23** in `extension-tests/run-Ts46BQ`, using a fresh profile
-and workspace and restoring settings through the editor API. Its new shared status reporter shows
-`Ecstasy tests: completed/total, remaining` at bottom left; the compiler runner uses
-`Ecstasy playbook` with the same counter. X144/X145 pass in `run-aBMhCu` after sharing the reporter;
-this selected run does not replace the full catalog's X130 failure. Hover the counter for the full
-test title. Physical Cancel-button selection and the broader P3/P4 checks remain manual.
-Later: both drivers activate the visible Cancel control; see
-[progress checks](#progress-cancellation-and-client-compatibility).
-
-### Selected reliability receipt (2026-10-01)
-
-The catalog has **152 cases**. VS Code `run-Ki54bo` passes X118/X129/X130/X136/X137/X139/X146/X147.
-IntelliJ `run-13013331047107199721` passes all of those except X147, which exposes a stale report
-after a service-only settings override. Corrected `run-5612866093768251189` passes X136/X137/X147
-plus startup, with zero IDE errors and successful shutdown. Thus both new scenarios pass both
-editors, while the initial failure remains evidence of the bug, not a clean full-catalog run.
-X147 also completes an old reply just before restarting on the same EDT turn, so publication must
-reject the retired connection even though the settings are unchanged.
-
-P3's dependency/inlay refresh and P4's controlled stale-report checks now have automation. Broader
-provider visual checks, physical Cancel-button selection and multiple-window interactions remain
-manual. X130's selected pass and extension-free probe's `not-reproduced` result do not close its
-earlier intermittent full-run Explorer failure.
-Later: visible Cancel and two-window project lifetimes are automated; see
-[progress checks](#progress-cancellation-and-client-compatibility) and
-[native project lifetime checks](#native-project-lifetime-checks).
-
-For a realistic compiler workload, use `lang/scripts/compiler-workload.py` with the recipe in the
-[acceptance reports](#acceptance-reports).
-It tests unsaved overlays, cancellation, outlines, hover, diagnostics and repeated server lifetimes
-against `../platform`, preserving the checkout and retaining queue/API/heap traces. Its 30-cycle
-baseline is separate from editor interaction, prolonged soak and release performance targets.
-
-### X130 controlled Explorer-refresh reproduction (2026-10-01)
-
-The diagnostic probe now uses the shared X130 nested layout. Compile the extension tests, then run
-from `lang/vscode-extension`:
-
-```bash
-node scripts/run-vscode-tests.cjs --explorer-move-probe --refresh-during-move
-```
-
-The development extension is empty: Ecstasy must be absent and no language server is launched.
-A public `onWillRenameFiles` participant waits for Refresh Explorer and supplies no edit. Select
-both source directories, Cut, select the destination, and Paste. This reproduces the stale Cut-node
-repaint exception on VS Code 1.140.0. The script still checks one native Undo, one Redo and all file
-contents before rethrowing; a nonzero exit records the bug, not a passing acceptance case.
-Omit `--refresh-during-move` for the ordinary control. Each attempt uses a fresh profile/workspace.
-
-Normal X130 writes `X130-move-trace.json` with native command/window/file events and the real
-compiler request/reply. The probe writes `move-trace.json` beside `results.json`. Event listeners
-only observe; the explicitly requested probe participant is the sole forced interleaving.
-Native test actions restore window focus through VS Code only when needed, without moving the
-pointer. Already executed edits, Paste, Undo and Redo are never replayed.
-
-`run-czIsNj` and `run-GSxFkH` independently reproduce the host exception without Ecstasy.
-`run-LjhgZP` passes X118–X129, then fails X130 on that exception after all history/content checks.
-X130 alone passes in `run-QLBWYV`; it is not evidence of a host fix. The
-[acceptance reports](#acceptance-reports)
-records the failed focus attempt, correction, upstream source and remaining repair task.
-
-### Protocol capability checks
-
-The current response/provider capability audit is complete; see the
-[acceptance reports](#acceptance-reports).
-The shared catalog remains 152 cases. This server-only change is validated through focused backend
-and packaged stdio tests; earlier native receipts are preserved, not claimed as fresh runs.
-
-For protocol acceptance, run `CapabilityContractTest`, `CapabilityNegotiationTest`,
-`DiagnosticPresentationTest` and the packaged `XdkStdioTest` optional-signature/link cases. Clients
-without tooltip support must receive the target without a tooltip, including after lazy resolve.
-Clients without per-signature parameter support must still highlight the selected overload's
-parameter through `SignatureHelp.activeParameter`. Pull clients must not inherit related-information
-support from push diagnostics or from related-document support. Error text retains external source
-identity when related information is suppressed. The tests include supported and reduced clients.
-
-For the next normal editor acceptance run, retain the existing signature-help cases, X123 diagnostics
-and X131 resolve checks in both drivers. These exercise the installed clients' negotiated behavior;
-they cannot substitute for the reduced-client protocol tests. Both drivers now activate the visible
-Cancel control without desktop pointer movement (see below); a physical pointer click, broader
-provider visual checks and the X130 host failure remain open. Exact test receipts are in the
-[acceptance reports](#acceptance-reports).
-
-### Progress, cancellation and client compatibility
-
-X145 now checks that reference progress names its source. The editor supplies the Ecstasy
-service/source name once; the operation title is simply `Finding references`, without another
-prefix. Its ordinary VS Code run exercises the real SDK cancellation callback with 5,000 methods
-and leaves the Notifications panel closed; only the explicit visible-control run opens that panel.
-To exercise the visible button separately, build the compiler extension, then run with Node available:
-
-```bash
-./gradlew :lang:vscode-extension:assemble \
-  -PincludeBuildLang=true -PincludeBuildAttachLang=true -Plsp.adapter=compiler
-cd lang/vscode-extension
-node scripts/run-vscode-tests.cjs --playbook --cases=X145 --cancel-ui
-```
-
-The `--cancel-ui` driver activates **Cancel on “Finding references”** through the isolated window's
-Chromium renderer. It uses `playwright-core` against the existing Electron instance: no browser
-download, desktop pointer movement, private cancellation fallback or arbitrary window selection.
-The shared 20,000-method `uiMethods` workload must still be pending when the actual button is
-clicked. A request completing before cancellation fails. Reports record `visible-control` separately
-from `native-token` and retain a pre-click screenshot. The Gradle equivalent is
-`-PcompilerPlaybookCases=X145 -PcompilerPlaybookCancelUi=true`.
-IntelliJ activates its displayed control through its accessibility action, bound to the task and
-project, with the normal 5,000-method workload. Both verify continued hover, progress removal,
-unsaved restart and old-PID exit.
-The IntelliJ popup keeps the IDE's standard width; there is no Ecstasy-specific size override.
-The separate 20,000-method IntelliJ diagnostic can expose bulk-replacement UI stalls; it is
-not part of the normal 5,000-method acceptance workload.
-
-X146 now observes all five refresh families in VS Code and all providers actually negotiated by
-IntelliJ; dependency changes must update the untouched consumer in both directions. X259 additionally
-checks rendered consumer inlays while toggling settings and restarting after a dependency edit.
-The consumer must remain unedited, disabled hints must disappear, and the displayed type must
-change Int → String → Int. X147 separately controls late report callbacks. Other per-provider visual
-appearance remains manual; these cases do not claim exhaustive pixel-level presentation coverage.
-The [acceptance reports](#acceptance-reports)
-retains failed attempts separately from passing refresh/restart cases. IntelliJ
-`run-6551466376631163236` passes visible Cancel and restart in 7.2 seconds with zero IDE errors;
-VS Code `run-VeotM0` passes its automated visible-control check in 17.6 seconds, plus X146/X147/X259.
-
-All upstream compatibility issues are collected in [client compatibility limits](#client-compatibility-limits).
-Source `TODO LSP4IJ:` / `TODO VSCODE:` markers carry the affected behavior and removal conditions.
-Malformed-parameter classification and the X130 host repaint remain defects; a passing
-reader-recovery or Move/Undo/Redo check is not evidence that those defects are repaired.
-
-### Bounded regression and memory workload
-
-Run the combined compiler/LSP/packaged-server/plugin checks before the full editor catalogs.
-Confirm XML counts and record existing disabled/opt-in cases separately; a cached task or missing
-native-library skip is not execution evidence. Full editor runs omit the scenario-selection
-property. Keep known upstream native failures and explicit partial cases visible in their reports.
-
-For a repeatable real-project memory run, with the compiler server already built:
-
-```bash
-python3 lang/scripts/compiler-workload.py \
-  --workspace ../platform \
-  --jar lang/lsp-server/build/libs/lsp-server-0.4.4-SNAPSHOT-all.jar \
-  --output lang/lsp-server/build/reports/platform-workload/memory-checkpoint \
-  --cycles 400 --restarts 2 --sample-rss --gc-every 100 --heap-histograms
-```
-
-Choose a fresh output directory; the script refuses to overwrite an earlier receipt. It changes
-only LSP overlays and verifies disk-source hashes afterward. The three bounded sessions alternate
-normal shutdown and unexpected transport EOF, and require actual process exit. Each live-object
-histogram is captured between edit cycles through the owned server's `jcmd GC.class_histogram`;
-its diagnostic full-GC pause is excluded from request latency. Compare `heap-100.txt` through
-`heap-400.txt` with the post-GC checkpoints and sampled RSS. Class counts locate retained growth;
-they do not identify reference owners or replace a heap-dominator investigation when growth remains.
-This is a bounded local regression workload, not multi-hour or cross-platform acceptance.
-
-For the longer local check, use `--cycles 1200` with another fresh output directory and compare
-the same classes through `heap-1200.txt`. The October 6 run passes all 3,600 cancellations and
-normal/EOF/normal process exits, with stable live thread-local counts. Correctness passing does
-not imply timing targets passed: that run misses one 500 ms edit-to-symbol p95 target and one
-10-second cold-graph target. Record timing comparisons separately from the script's correctness
-status, and preserve misses. See the [acceptance reports](#acceptance-reports).
-
-For configuration responsiveness with many retained editor buffers, run this separately from other
-builds and compiler workloads:
-
-```bash
-python3 lang/scripts/compiler-workload.py \
-  --jar lang/lsp-server/build/libs/lsp-server-0.4.4-SNAPSHOT-all.jar \
-  --output lang/lsp-server/build/reports/configuration-workload/generated \
-  --configuration-documents 56 --cycles 3
-python3 lang/scripts/compiler-workload.py \
-  --workspace ../platform \
-  --jar lang/lsp-server/build/libs/lsp-server-0.4.4-SNAPSHOT-all.jar \
-  --output lang/lsp-server/build/reports/configuration-workload/platform \
-  --configuration-documents 56 --cycles 3
-```
-
-The generated case changes one module's resource configuration, repeats it, removes the graph and
-restores it while all 56 buffers remain open. A single-module change should submit one compilation;
-the identical update should submit none. Full removal/restoration may recompile all modules.
-The real-project case opens up to 56 source documents and adds/removes an unrelated temporary module
-outside the source checkout. Existing successful modules should retain their analyses. Every phase
-checks unchanged symbols and diagnostics, records notification-to-status and settled latency, and
-requires server exit. Source hashes must remain unchanged. Timing data and compile counts live in
-`results.json`; a correctness pass alone is not a response-time guarantee.
-
-Use X147/X148/X259 for the subsequent selected native check: replace/reset compiler settings,
-restart while a report is pending, extract with Undo/Redo, and refresh an untouched consumer after
-dependency edits. Keep the usual deadlines. The generated workload supplies the many-buffer scale
-evidence; a three-case native selection does not reproduce the full catalog's retained workload.
-
-### Large-file IntelliJ responsiveness diagnostic
-
-The optional `CompilerPlaybookTest.largeFileEditing` probe reproduces the recorded UI freeze.
-It is disabled by default, including in ordinary full playbook runs. The
-[acceptance reports](#acceptance-reports)
-contains its exact Gradle command, failed receipts and plain-document control measurements.
-It can bring the disposable IDE forward without moving the pointer to install highlighting.
-Do not edit that fixture during the measurement.
-
-For a manual check, open its generated `parity/LARGE_FILE/LargeFile.x` and replace the original
-20,000-method source with the first 5,000 methods, retaining the module's closing brace. Wait for
-semantic colors before replacing: the compiler replying does not establish that the IDE applied
-its highlights. Check typing, repaint and navigation responsiveness, then Undo and verify the
-source and highlighting recover. Record UI and server times separately. A freeze or missing
-decoration fails this acceptance; a passing bounded X145 does not override it. The large-file responsiveness issue remains open.
-
-Startup notification presentation: the bold service title appears once. Beneath it, Version,
-Adapter and PID share one compact line with dimmed, theme-aware labels and normal value text.
-Verify all three values are readable without truncation or an expansion arrow, then leave the
-balloon untouched and check that it fades after eight seconds. The values remain available in
-Notifications and the server log. This is presentation acceptance, not a compiler capability.
-
-Large-file semantic response checks can run independently of native decoration: use the
-`compiler-workload.py --semantic-methods 5000 20000` command in the
-[acceptance reports](#acceptance-reports).
-It checks exact reference/hint counts and server process exit after compilation, and records
-one-line versus whole-file hints, tokens, hover, queue/API phases and transport timings. Keep cold
-project-query compilation distinct from warmed responses. This does not replace the decorated
-IntelliJ probe, native tooltip/theme checks or a prolonged editing/retention workload.
-
-### Native project lifetime checks
-
-These optional checks open disposable native windows and exercise real close/reopen behavior:
-
-```bash
-./gradlew :lang:intellij-plugin:testCompilerPlaybook --tests '*CompilerPlaybookTest.projectLifecycle' \
-  -Plsp.adapter=compiler -PincludeBuildLang=true -PincludeBuildAttachLang=true --no-build-cache
-```
-
-After building the VS Code extension, run from `lang/vscode-extension`:
-
-```bash
-node scripts/run-vscode-tests.cjs --project-lifecycle
-node scripts/run-vscode-tests.cjs --project-lifecycle --shared-process
-```
-
-Both reuse X145's shared workload with different types in the two projects. Watch one close while
-references are pending, then reopen with a new compiler PID. The other must keep its unsaved text,
-original PID, correct hover and reference count. IntelliJ uses two frames in one IDE and saves the
-closing project. VS Code's default mode uses two separate normal application instances; the
-`--shared-process` mode opens two windows in one Electron process and proves their common parent PID.
-Both restore the closing window's dirty buffer through hot exit. The isolated profile configures
-`files.hotExit` at application scope, where VS Code reads it; workspace settings cannot set it.
-The still-open window retains its original compiler PID and unsaved source throughout. Its disposable
-extensions directory contains the local extension and a test controller because development windows
-intentionally have no persistent backup path. Neither driver kills a compiler to satisfy the checks.
-
-IntelliJ trusts only the generated fixture path inside its disposable IDE, avoiding a blocking trust
-dialog without changing normal trust defaults. The commands do not move the pointer. Passing receipts
-are IntelliJ `run-3852388644684425549` and VS Code `project-lifecycle/run-zI8fT9`; see the
-[acceptance reports](#acceptance-reports).
-VS Code shared-process lifecycle passes in `project-lifecycle/run-Sh7ro5`. The first attempt,
-`run-NXMUZj`, failed hot-exit restoration because the harness placed an application setting in the
-workspace. That failure is retained. The older Cancel attempt `run-6JOJx7` failed to select the right
-window before work finished; `run-VeotM0` now passes using the isolated renderer.
-
-Keep longer workload sessions bounded and announce their expected duration. The October 1 platform
-run completed two 1,200-cycle sessions with preserved source hashes and compiler retirement, then was
-deliberately stopped before the third session ran; post-GC heap rose about 15 MiB per completed
-session. After the compiler-worker heap-growth fix, three 1,200-cycle (October 6) and three
-1,800-cycle (October 8) sessions keep live-heap growth below 150 KB, and the October 8 run passes
-all provisional local targets; see the
-[October 8 workload](../../doc/errs/errs-integration-plan.md#released-dependency-extended-workload).
-Multi-hour interactive and supported-platform evidence remain open.
-The final IntelliJ lifetime rerun `run-11163643850362008619` passes with zero IDE errors and checks
-the reopened document before any edit is replayed; startup plus the lifecycle case take 38.3 seconds.
-
-X105 extension (selected acceptance passes in both editors): replace the fixture with
+**X105's completion variants:** replace the fixture with
 `module AutoImports { Document value; }`, place the caret after `Doc`, and accept Document.
 The whole identifier must be replaced once and
 `import xml.Document;` inserted atomically; Problems clears. Repeat with Widget from ImportLibrary.
-Both drivers use the same completion variants and exact expected resulting documents; their
-earlier X105 passes establish only quick fixes.
 
-Implementation-navigation manual check (backend regression coverage passes; these manual actions remain available): in
+**Implementation navigation in the JIT tests:** in
 `manualTests/src/main/x/jit/jit_tests/basic/mixinTests.x`, use Go to Implementation on
 `t5.Root.self`; verify the written `Base.self` body and no generated redirect location. In
 `delegationTests.x`, `ReportableAsString.showText` reaches `ReportableString.showText`; the
 interface-valued delegate field does not invent another executable source body.
 
-Compiler-validated rename manual check (backend regression coverage passes): rename `t5.Root.self` to `copySelf`
+**Rename in the JIT tests:** rename `t5.Root.self` to `copySelf`
 in mixinTests; Root, Base, Mix and the test5 call change together, while t6 stays unchanged. Undo restores exact
 text. In condMixinTests rename the first `MixS.size` to `width`; only its corresponding test1 call
 changes, not the independent t2 composition. A rename colliding with another default method must
 be refused. Go to Definition on Element in a conditional-incorporation clause reaches the
 corresponding mixin formal.
 
-Lambda and inferred-name completion checks: X150 now includes a function argument lambda. Accept
+**Lambdas and inferred names (X150–X152):** X150 includes a function argument lambda. Accept
 `(arg1) -> TODO()`, verify that TODO() is selected, Tab reaches the end of the expression and Undo
 restores the empty argument. This is a scaffold; replace TODO() before executing the program.
 X151 adds unnamed val/var locals with string, integer and constructor initializers; accept the
 syntax-derived name, verify the following source and Undo. X152 adds ordinary return expressions
 with `thi` and `this.Ow`; verify the real enclosing instance, exact replacement and Undo.
 
-Dispatch navigation and semantic highlighting checks:
+### Dispatch, highlighting, links and cross-module refactorings (X153–X172)
 
 | ID | Manual actions | Expected result |
 | --- | --- | --- |
-| X153 | Open each shared Dispatch.x variant. Use Go to Implementation on `box.value`, then `text.size()`, then the interface-valued delegate call. | The covariant property reaches its written getter; the conditional mixin reaches its written method. A runtime-only delegate has no guessed target. Both drivers check exact source positions; IntelliJ follows the native navigation action. |
-| X154 | Open shared Access.x. Inspect `Mode`, `Quiet`, imported `List`, static `run`, and usages of destructured `left`/`right`, incremented `box.value` and `values[index]`. | Types are classified as enum, enumMember and interface; `run` is a function. Destructured variables and the incremented property are writes. Receiver/index expressions remain reads. Both drivers consume the same expectations; IntelliJ also checks native token consumption and highlights. |
+| X153 | Open each shared Dispatch.x variant. Use Go to Implementation on `box.value`, then `text.size()`, then the interface-valued delegate call. | The covariant property reaches its written getter; the conditional mixin reaches its written method. A runtime-only delegate has no guessed target. |
+| X154 | Open shared Access.x. Inspect `Mode`, `Quiet`, imported `List`, static `run`, and usages of destructured `left`/`right`, incremented `box.value` and `values[index]`. | Types are classified as enum, enumMember and interface; `run` is a function. Destructured variables and the incremented property are writes. Receiver/index expressions remain reads. |
 
 | Case | Manual action | Expected result |
 | --- | --- | --- |
-| X155 | Open shared Conditional.x. Rename the conditional Textual.size method to width, then Undo once. | The declaration and Box<String> call change together. String.size and Box<Int>.value stay unchanged. The source remains free of diagnostics, and Undo restores the exact original source. Both drivers implement the case; the current batch has not run yet. |
+| X155 | Open shared Conditional.x. Rename the conditional Textual.size method to width, then Undo once. | The declaration and Box<String> call change together. String.size and Box<Int>.value stay unchanged. The source remains free of diagnostics, and Undo restores the exact original source. |
 
-| X156 | Select the complete `input + step()` return expression in shared Extract.x and apply “Extract expression to local variable”. | An explicitly typed local is inserted immediately before the return. The selected expression appears once, the return reads the new local, and diagnostics remain clear. Undo/Redo/Undo restore the exact expected sources. Both drivers pass the case in the October 2 selected receipts at the top of this playbook. |
+| X156 | Select the complete `input + step()` return expression in shared Extract.x and apply “Extract expression to local variable”. | An explicitly typed local is inserted immediately before the return. The selected expression appears once, the return reads the new local, and diagnostics remain clear. Undo/Redo/Undo restore the exact expected sources. |
 
-| X157 | Place the cursor on `value` in the shared Extract.x local and apply “Inline returned local variable”. | The initializer replaces the sole adjacent return read, its declaration disappears, diagnostics stay clear and Undo/Redo/Undo restore exact source. Both drivers pass this case in the October 2 selected receipts. |
+| X157 | Place the cursor on `value` in the shared Extract.x local and apply “Inline returned local variable”. | The initializer replaces the sole adjacent return read, its declaration disappears, diagnostics stay clear and Undo/Redo/Undo restore exact source. |
 
-| X158 | Open the shared ImportLinks.x with LinkLibrary.x. Inspect module/type import links and linked editing at `Crate`. | Link ranges name `LinkLibrary` and `Crate`, both target the actual library source, and the alias links only its three written occurrences. Both drivers resolve links, check ranges and open the target source. Both drivers pass in the October 2 selected receipts; modifier-click appearance remains a manual observation. |
-| X159 | Open the scenario's Library.x, leaving Consumer.x closed. Rename the conditional `Textual.measure` method to `width`, inspect both files, then Undo once. | The mixin declaration and closed `Box<String>` consumer call change together even though `Box<T>` has no written method contract. `String.size` and `Box<Int>.value` stay unchanged. Undo restores both files exactly. Passes in both editors; see the current selected receipt above. |
-| X160 | Open the scenario's Library.x, leaving Consumer.x closed. Rename `Api.value` to `content`, inspect the Engine/Forward/Outer consumer, then Undo once. | The interface property, concrete implementation, internal read and delegated read change together across two generic delegation layers. Method names and delegate receiver properties stay unchanged. Undo restores both files exactly. Passes in both editors; see the current selected receipt above. |
-| X161 | Move `App/tools/Box.x` to `App/util/Box.x` using native Move in IntelliJ or a VS Code workspace file move. Keep Consumer.x closed. Inspect the import alias, constructor/static calls, old-package Helper references, companion Part.x and data.txt. Undo once, then Redo once. | One transaction rewrites qualified references, preserves Crate and all selected declarations/calls, and moves the companion tree. Undo restores all text and paths; Redo reapplies them. Passes in both editors; see the selected receipts above. A notification says that modules outside the workspace that use `Box` are not changed by this move, and names this editor's **Add consumers from folders**. |
+| X158 | Open the shared ImportLinks.x with LinkLibrary.x. Inspect module/type import links and linked editing at `Crate`. | Link ranges name `LinkLibrary` and `Crate`, both target the actual library source, and the alias links only its three written occurrences. Check the modifier-click appearance by hand. |
+| X159 | Open the scenario's Library.x, leaving Consumer.x closed. Rename the conditional `Textual.measure` method to `width`, inspect both files, then Undo once. | The mixin declaration and closed `Box<String>` consumer call change together even though `Box<T>` has no written method contract. `String.size` and `Box<Int>.value` stay unchanged. Undo restores both files exactly. |
+| X160 | Open the scenario's Library.x, leaving Consumer.x closed. Rename `Api.value` to `content`, inspect the Engine/Forward/Outer consumer, then Undo once. | The interface property, concrete implementation, internal read and delegated read change together across two generic delegation layers. Method names and delegate receiver properties stay unchanged. Undo restores both files exactly. |
+| X161 | Move `App/tools/Box.x` to `App/util/Box.x` using native Move in IntelliJ or a VS Code workspace file move. Keep Consumer.x closed. Inspect the import alias, constructor/static calls, old-package Helper references, companion Part.x and data.txt. Undo once, then Redo once. | One transaction rewrites qualified references, preserves Crate and all selected declarations/calls, and moves the companion tree. Undo restores all text and paths; Redo reapplies them. A notification says that modules outside the workspace that use `Box` are not changed by this move, and names this editor's **Add consumers from folders**. |
 | X162 | Configure App at `old/App.x` with resource roots `old/assets`, then `fallback`; keep Consumer closed and its resources disabled (`[]`). Move `old` into `target` through native Move. Inspect compiler settings, reopen both modules, Undo once and Redo once. Then add an unresolved name in App.x without saving and repair it. | Source and resource paths move together; resource precedence, dependency names and `[]` are retained. One Undo/Redo restores/reapplies files and settings, with clean diagnostics. Subsequent typing produces and clears diagnostics at the current path without duplicate document connections. |
 | X163 | Configure App at `old/App.x` without resource overrides and keep Consumer closed. Move just `App.x` into `target`. Inspect its companion directory, `old/data.txt` and compiler settings, then Undo/Redo. Add and repair an unresolved name without saving. | The companion follows the source. Default resources left behind become an explicit `old` root; the resource bytes remain available. Undo restores the absent override; Redo restores the pinned root. Continued editing reaches the moved source and diagnostics clear after repair. |
 
-Dependency-index replacement check: with an unopened consumer, navigate a member from a host-indexed
+**Dependency-index replacement:** with an unopened consumer, navigate a member from a host-indexed
 binary. Replace its source index with another source location, remove the index while retaining
 the binary, then configure editable source for that module. Navigation must follow the replacement,
 be absent without an index, and prefer the configured source. Previously prepared hierarchy
-handles must expire at each change. `XdkIndexLifecycleTest` now exercises this sequence through
-one adapter (alongside graph removal); this is backend coverage, not a new editor receipt.
+handles must expire at each change.
 
-X162/X163 use the shared fixture catalog in both drivers. IntelliJ additionally checks an unsaved
-edit after Redo to catch a retired document connection; this remains a manual follow-up in VS Code.
-VS Code exercises file-operation participation through a native workspace edit and uses the settings
-editor as the Undo context. This does not establish Explorer Cut/Paste stability or imply that a
-refused participation reply can veto a host move.
+In VS Code, also make an unsaved edit after X162's and X163's Redo and check that the server
+sees it. VS Code's playbook moves the files through a workspace edit, not Explorer's Cut and
+Paste, and a refused participation reply can't veto a move that the editor makes itself.
 
 | Case | Manual action | Expected result |
 | --- | --- | --- |
@@ -3282,23 +1083,17 @@ refused participation reply can veto a host move.
 | X167 | Open shared Library.x and rename `First.read` to `fetch`, keeping the annotated Consumer.x closed. Inspect its `@lib.Mark("one")` and `@lib.Mark("two")` receiver types, then Undo. | Both methods and the union call change; annotation identities/arguments stay unchanged. Diagnostics clear and Undo restores both files. |
 | X168 | Open shared Library.x and rename `Api.read` to `fetch`, keeping Consumer.x closed. Inspect First/Second and the call through Outer/Forward, then Undo. | The interface, both implementations and delegated call change together. Delegate receiver names/types remain unchanged, diagnostics clear and Undo restores both files. |
 
-X166–X168 have shared fixtures and implementations in both drivers. All three pass alongside
-X164/X165 in the latest selected runs recorded at the top of this file. Exact receipts, the shared
-catalog hash, proof boundaries and the failed and repaired IntelliJ directory-move synchronization evidence are in the
-[acceptance reports](#acceptance-reports).
-For manual focus coverage, switch away while Rename is opening, return to its dialog and submit
-once; inspect the exact edits and Undo once. The native harness now observes focus while the
-dialog is open without blocking on its modality or replaying the Rename action.
+By hand, also switch to another application while Rename's dialog opens, return to it and
+submit once; check the exact edits, then Undo once.
 
 | Case | Manual action | Expected result |
 | --- | --- | --- |
 | X169 | Move `App/tools/Box.x` into `App/util`, setting **New name** to `Parcel.x` in IntelliJ. In VS Code apply the equivalent file move. Keep Consumer closed; inspect all files, Undo once and Redo once. | Declaration, constructors and qualified uses become Parcel; the explicit Crate alias stays unchanged. Companion sources/resources follow the renamed type. Old-package Helper references retain their target. All changes undo/redo together; closed files have the expected contents on disk after each operation, and diagnostics remain clean. |
 | X170 | Move `old/App.x` into `target` with **New name** `Renamed.x`. Keep Consumer closed, inspect compiler settings, then Undo/Redo. Add and repair an unsaved error in the moved module. | The module declaration/import and dependency names change together with source paths. Companion files move; default resources left under old stay available through an explicit resource root. Consumer resources remain disabled. Undo/Redo restores exact settings and paths; later diagnostics follow the current file. |
 | X171 | Select First.x and Second.x from their separate packages and move both to `App/util` in one action. Keep Consumer closed, then Undo/Redo. | Mutual class references and the closed consumer use the final util namespace. One Undo/Redo restores/reapplies both moves and all text. |
-| X172 | Request the shared two-file proposal, with one destination colliding with an inline Taken declaration. Inspect files and compiler settings afterward. | The installed compiler connection returns no proposal; neither file nor graph changes. This is a protocol refusal check in both drivers. It does not claim that VS Code can veto an arbitrary Explorer move. |
+| X172 | Request the shared two-file proposal, with one destination colliding with an inline Taken declaration. Inspect files and compiler settings afterward. | The installed compiler connection returns no proposal; neither file nor graph changes. It does not claim that VS Code can veto an arbitrary Explorer move. |
 
-X169–X172 pass in both drivers in the selected runs recorded at the top of this file. IntelliJ's native
-Move dialog now permits a new basename for a single selected file. Batch moves retain each selected
+IntelliJ's native Move dialog permits a new basename for a single selected file. Batch moves retain each selected
 basename; the compiler proposal API additionally supports individually renamed batch entries.
 
 A fresh reverse refactoring is distinct from Undo: a move bringing previously uncaptured files into
@@ -3308,8 +1103,7 @@ closed IntelliJ document; the host refuses buffers that were not available to th
 
 ### Empty move destinations and qualified-name trivia
 
-Shared X173–X176 pass in both drivers in the selected runs recorded at the top of this file.
-The setup creates the listed empty directories explicitly, without a Marker.x source.
+The setup creates the listed empty directories, without a Marker.x source.
 
 | Case | Manual action | Required result |
 | --- | --- | --- |
@@ -3320,7 +1114,6 @@ The setup creates the listed empty directories explicitly, without a Marker.x so
 
 ### Local initializer and unused-local actions
 
-Shared X177–X180 pass in both drivers in the selected runs recorded at the top of this file.
 Use the exact source in `lang/test-fixtures/compiler-playbook/scenarios.json` for each row.
 
 | Case | Manual action | Required result |
@@ -3331,12 +1124,9 @@ Use the exact source in `lang/test-fixtures/compiler-playbook/scenarios.json` fo
 | X180 | Inspect code actions at `unused` where its initializer calls `step()`. | Removal is absent; the unused initializer may still have effects. The installed-connection refusal leaves source untouched. |
 
 Inferred locals, changed expected types, partial/deferred expressions, intervening statements,
-Ref/Var annotations and runtime initializers remain refusal controls in backend tests. General
-extract-method, missing-declaration generation and global safe delete remain separate work.
+Ref/Var annotations and runtime initializers are refused; the server's tests check those refusals.
 
 ### Private helper extraction
-
-X181–X184 pass in both drivers in the selected runs recorded at the top of this file.
 
 | Case | Manual action | Required result |
 | --- | --- | --- |
@@ -3348,8 +1138,8 @@ X181–X184 pass in both drivers in the selected runs recorded at the top of thi
 Backend controls additionally cover contextual `Int8`, short circuiting, static methods, fresh
 names, CRLF/Unicode, reference-backed storage, method formals, lambdas, conditional returns and
 broken neighbors. Swapped helper arguments and changed moved-call targets must fail proof even
-when both programs compile. Multi-statement extraction and mutable/by-reference captures remain
-outside this slice.
+when both programs compile. Multi-statement extraction and mutable or by-reference captures are
+not offered.
 
 ### Missing-method quick fixes (X185–X188)
 
@@ -3366,17 +1156,13 @@ private and contain `TODO()`; inspect and implement the body before running the 
 
 For X185–X187, compare the exact shared expected source, check cleared diagnostics, then
 Undo/Redo/Undo. Undo must restore both the source and the error; Redo must clear the error again.
-Both drivers use the same fixtures. These are new scenarios, not evidence from X122 or extraction.
-Cross-module/computed receivers, computed/named arguments, generic methods, conditional returns and
-nested expression result contexts remain refusals. X189–X192 below add compiler-established local
-arguments and explicitly typed initializer results; X193–X196 add proven same-owner instance receivers
-and X197–X200 add named enclosing-class static calls and dispatch controls. X201–X204 add explicit
-public repairs in other writable classes of the same module.
+Cross-module and computed receivers, computed and named arguments, generic methods, conditional
+returns and nested expression result contexts are refused here; X189–X215 below cover local
+arguments, typed initializers, other receivers and owners, and other modules.
 No diagnostic text or numeric error code is used to invent a signature.
 
-Run **X181 followed by X185** together when validating IntelliJ: an unchanged error after a
-source-graph refresh must still offer a working quick fix. Standalone X185 passing did not catch
-the stale-diagnostic-annotation issue. Final acceptance passes all six selected cases in both editors.
+Run **X181, then X185**: an unchanged error after a source-graph refresh must still offer a
+working quick fix.
 
 ### Local arguments and typed initializer quick fixes (X189–X192)
 
@@ -3391,10 +1177,7 @@ Use the exact fixtures in the shared catalog. Place a caret on `missing`, invoke
 | X192 | Inspect `var result = missing(value)`. | No creation action: there is no established result type. The source/error remain unchanged. |
 
 For X189–X191, compare the complete expected source, require diagnostics to clear, Undo to restore
-the error/source, Redo to clear them and Undo once more. X192 checks refusal through the installed
-connection in both editors. The selected continuation also runs X181 → X185, retaining the stale-annotation
-quick-fix-refresh regression. These cases use the existing shared action drivers; they add no
-editor-specific production bridge.
+the error/source, Redo to clear them and Undo once more. X192 is refused.
 
 ### Qualified missing-method quick fixes (X193–X196)
 
@@ -3409,8 +1192,8 @@ invoke Quick Fix (IntelliJ Option/Alt+Enter; VS Code Quick Fix).
 | X196 | Inspect `this:public.missing(value)`. | No private-method creation action; source and error remain unchanged. |
 
 For X193/X194, compare the complete expected shared text and cleared diagnostics, then Undo to
-restore source/error, Redo to clear them and Undo again. Refusals use the installed connection
-in both editors. The backend additionally rejects a repair that still compiles after changing
+restore source/error, Redo to clear them and Undo again. The server also rejects a repair that
+still compiles after changing
 `peer` to `this`, and verifies that selecting only the receiver does not offer member creation.
 
 ### Class-qualified missing-method quick fixes (X197–X200)
@@ -3426,8 +1209,8 @@ Open Quick Fix / intentions and select **Create private method 'missing'** where
 | X200 | Repair `Box.missing(value)` with a parameter declared as `Extract.Box Box`. | Insert an **instance** `private Int64 missing(Int64 arg1)` even though the caller is static: the receiver resolves to a parameter, not a class. |
 
 For X197/X198/X200, compare the complete expected source, require diagnostics to clear, Undo to
-restore source/error, Redo to clear them and Undo again. X199 checks refusal through the installed
-connection in both editors. The backend also checks static callers, multiple compatible sites,
+restore source/error, Redo to clear them and Undo again. X199 is refused. The server also checks
+static callers, multiple compatible sites,
 other class owners, existing static overloads, explicit generic/singleton qualifiers and runtime
 `Class` values. An otherwise compiling repair redirected to another class must fail target proof.
 The parameter type in X200 is qualified deliberately: `Box Box` shadows its own type annotation
@@ -3447,11 +1230,10 @@ its stub contains `TODO()` and is not an implemented method body.
 | X204 | Inspect a missing call on an interface receiver. | No public creation action; no interface mutation and no caller change. |
 
 For X201, also compare complete shared expected text and run Undo/Redo/Undo, checking restoration
-and clearing of diagnostics. X195 remains a distinct private-action refusal; it does not assert
-that the new explicitly public action is absent. Backend controls additionally cover read-only and
-binary destinations, another configured module, generic/const classes, existing overloads, broken
-neighbors, supported signature type shapes, and destination document versions (null when closed,
-its own version when open). The next continuation adds bounded local arguments and typed initializers.
+and clearing of diagnostics. X195 still refuses the private action; the public one may be offered
+there. The server's tests also cover read-only and binary destinations, another configured module,
+generic and const classes, existing overloads, broken neighbors, supported signature type shapes,
+and destination document versions (null when closed, its own version when open).
 
 ### Cross-owner local types and initializer contexts (X205–X208)
 
@@ -3508,7 +1290,6 @@ and rejection of compilable signature substitutions after import insertions shif
 
 ### Ownership and relocation checks
 
-X216–X220 are implemented in both drivers; selected acceptance and the VS Code overlapping-resource Undo exception are below.
 Use the shared fixtures for exact source, destination and graph settings.
 
 | Case | Manual action | Required result |
@@ -3522,15 +1303,11 @@ Use the shared fixtures for exact source, destination and graph settings.
 X218's VS Code transaction must submit the independently moved child before its parent. The
 server accepts either request order, but the VS Code participant cannot reorder the host's own
 file operations. Parent-first application can partially fail; child-first application succeeds but native Undo
-also fails because VS Code retains the inverse move order. X218 remains a failing VS Code
-acceptance case, while IntelliJ passes. See [client compatibility limits](#client-compatibility-limits).
+also fails because VS Code retains the inverse move order, so X218 fails in VS Code and passes in
+IntelliJ; see [client compatibility limits](#client-compatibility-limits).
 
 ### Generic repairs and broader refactorings (X221–X242)
 
-These shared scenarios have passing selected-run receipts in both drivers. The
-[acceptance reports](#acceptance-reports)
-identifies each run and the corrected provider-cancellation/selected-tab harness failures; no
-full-catalog rerun is claimed. Select an X number through the existing Gradle case properties.
 Successful cases check exact edits, clear diagnostics and Undo/Redo/Undo;
 missing declarations additionally restore their diagnostics on Undo. Refusal cases check that no
 matching action exists and the source remains unchanged.
@@ -3560,25 +1337,21 @@ matching action exists and the source remains unchanged.
 | X241 | Refuse repeating a static runtime initializer during inline. | No action; no source or initialization changes. |
 | X242 | Refuse deleting a static runtime initializer. | No action; no source or initialization changes. |
 
-X230 selects multiple lines; both drivers use actual document offsets. X239 selects the initializer
+X230 selects multiple lines. X239 selects the initializer
 rather than its same-named parameter and imports a type from a configured Library source module.
 The backend repeats that import/type-spelling check with a compiled binary dependency too.
 
 Boundaries: runtime Class/Type values without a concrete source owner, invented generic inverse
 substitutions, static-property initializers, mutable capture/control-flow extraction, argument
 substitution for method inline, instance-property getters and public API deletion are not inferred.
-Private member inline keeps the declaration; safe delete is a separate action. The recorded
-VS Code overlapping-resource Undo defect remains; these text-edit checks do not repair it.
+Private member inline keeps the declaration; safe delete is a separate action.
 
 ### Structural and editing checks
 
-X243–X250 have passing selected receipts in both editors, together with X132/X138/X139/X158.
-The [acceptance reports](#acceptance-reports)
-retains the failed attempts and corrections, including the IntelliJ formatting Redo issue. The shared
-formatting fixtures preserve their existing final newline; newline insertion remains an independent
-editor setting. Four/eight spaces and a 120-column margin are the default settings. Change IntelliJ
-Ecstasy Code Style or VS Code `xtc.formatting.*` to verify custom indentation and width; use
-`editor.tabSize` for VS Code tab width. This is selected acceptance, not a new full-catalog run.
+The formatting fixtures keep their final newline; inserting one is a separate editor setting.
+The defaults are four and eight spaces and a 120-column margin. Change IntelliJ's Ecstasy Code
+Style or VS Code's `xtc.formatting.*` to check other indentation and widths; VS Code's tab width
+is `editor.tabSize`.
 
 | Case | Action | Required result |
 | --- | --- | --- |
@@ -3591,26 +1364,16 @@ Ecstasy Code Style or VS Code `xtc.formatting.*` to verify custom indentation an
 | X249 | Format continuation expressions, a switch statement and a switch expression, and standalone block comments, repeat, then Undo/Redo/Undo. | Shared indentation is exact and stable: the switch statement's `case` and `default` align with its `switch` and its closing brace, with their statements one level in; the switch expression's labels are one level inside it. Literal contents and relative comment layout remain intact. |
 | X250 | Format the shared long concatenation, repeat, then Undo/Redo/Undo. | Wrap at token boundaries at the configured 120-column margin; preserve every literal and native history. |
 
-### Graph-index acceptance
+### Graph index (X251)
 
 | Case | Actions | Expected result |
 | --- | --- | --- |
 | X251 | Configure the shared 16 independent roots and Consumer; open Node0 and find references to Box while Consumer stays closed. Repeat workspace-symbol search; add the shared field without saving. Break and repair an independent root, then remove and restore it in the configured graph. | References include the closed consumer. The new field appears immediately. Broken neighbors suppress complete references, while healthy symbols remain available. Repair restores references; graph replacement removes/restores the root's symbols. |
 
-Both drivers implement X251 from the same catalog. IntelliJ assertions use its connected client for
-references/workspace symbols and native documents/diagnostics; this does not assert References-panel
-layout. Backend compile counters establish reuse, exact dependency-closure invalidation and resource
-changes despite unchanged timestamps. Weak-reference checks establish that the retained navigation
-index does not own compiler attempts, constant pools or ASTs, including during graph compilation.
-Selected acceptance passes in VS Code `run-8dtGVL` and IntelliJ `run-3343499825664248739`:
-X45/X59/X63/X143/X251, with zero scenario failures; IntelliJ also passes startup. The catalog now has
-256 cases. This does not claim a full-catalog rerun.
-
-### Retired moniker cases (X252, X253)
-
-X252 and X253 checked `textDocument/moniker` through each installed language client. Neither editor uses monikers:
-LSP4IJ never sends the request (UP51), and VS Code has no moniker view. The server's provider was removed on
-2026-11-22 with both cases, whose IDs are retired.
+The References panel's layout is checked by hand. The server's tests count compilations to check
+reuse, exact dependency-closure invalidation and resource changes with unchanged timestamps, and
+that the retained navigation index doesn't own compiler attempts, constant pools or ASTs, also
+during graph compilation.
 
 ### Read-only library documents
 
@@ -3618,8 +1381,8 @@ LSP4IJ never sends the request (UP51), and VS Code has no moniker view. The serv
 |------|--------|-----------------|
 | X254 | Open the shared LibraryViews fixture and navigate to String and xml.Document. Open each matching source and request formatting. Attempt an edit in the VS Code virtual editor. | Both editors negotiate revision-owned virtual content and refuse edits. Formatting leaves the source unchanged. |
 
-Select **X31,X101,X158,X254** to cover existing bundled navigation and the
-library-view path. X254 runs the same String/xml.Document source fixture in both editors.
+X31, X101 and X158 also navigate into the bundled libraries; select them with X254 to check the
+library views.
 
 1. Open `X254/LibraryViews.x` and navigate from `String` and `xml.Document` to their definitions.
 2. In VS Code, confirm the target uses `ecstasy-library:` and displays the matching declaration.
@@ -3633,8 +1396,7 @@ library-view path. X254 runs the same String/xml.Document source fixture in both
 
 URI revisions belong to the matching binary and source archive. Workspace edits never rewrite them;
 opening a library view does not add it to the writable source graph. Externally supplied host source
-indexes remain file views because they do not carry a verified source-text snapshot. This does not
-claim complete semantic editing/navigation inside library bodies.
+indexes remain file views because they do not carry a verified source-text snapshot.
 
 ### Compiler inline completion
 
@@ -3660,15 +1422,12 @@ client ownership rather than repeating the XTC Gradle plugin's model-export Test
 
 | ID | Action | Expected result |
 | --- | --- | --- |
-| X260 | Prepare generated inputs; while Gradle waits after writing its report, request Refresh again and click the visible progress Cancel button; retry Refresh successfully. | Only one task starts, pending/canceled output never replaces accepted inputs, cancellation retires progress, and retry accepts the new resource roots. Both drivers activate the actual Cancel control without moving the desktop pointer. |
+| X260 | Prepare generated inputs; while Gradle waits after writing its report, request Refresh again and click the visible progress Cancel button; retry Refresh successfully. | Only one task starts, pending/canceled output never replaces accepted inputs, cancellation retires progress, and retry accepts the new resource roots. |
 | X261 | Export a valid changed model, hold the task pending, then deliberately fail Gradle; retry with identical output and a successful exit. | Pending/failed output retains old paths and clean diagnostics through later configuration reads. The successful retry accepts the changed paths and produces the expected missing-resource diagnostic. |
 | X262 | Let Gradle exit successfully with malformed output, then no output; repair with a valid report. | Both invalid imports retain accepted paths, show an actionable last outcome, and allow a successful retry. Source text remains unchanged. |
 
-IntelliJ displays the shipping Compiler settings component in a test-owned modeless dialog and
-activates its real Refresh/Prepare buttons; native background progress supplies Cancel. VS Code
-invokes the installed commands and clicks the renderer's notification Cancel button. No task,
-progress token, producer exit or acceptance result is mocked. These cases do not cover closing a
-project/folder during import, automatic Gradle sync, remote filesystems or arbitrary user builds.
+Closing a project or folder during an import is checked by hand, as in the
+[Gradle model's build import steps](#the-gradle-model).
 
 ### Compiler workspace synchronization (X263–X265)
 
@@ -3708,21 +1467,11 @@ method debug text must match; declarations without debug text are not a reproduc
 Use matching library sources. **Reload applied libraries** rereads the saved paths without restarting. Applying or reloading captures an immutable source snapshot; modifying an
 attachment on disk does not edit a running compiler artifact.
 
-Both drivers share the Ecstasy fixture in the scenario catalog. `prepareLibraryPlaybook` builds
-its binaries through the embedding API before either editor run. No binary fixture is checked in.
-Selected acceptance (2026-10-06): VS Code `run-uZLiO0` passes X129/X254/X260/X263;
-`run-Fpp8xO` passes X267; corrected `run-HTMdex` passes X266/X268. The initial runs exposed
-URI hostname normalization and picker/URI-spelling assumptions, all fixed and retained as failed
-receipts. IntelliJ `run-5914234873745700022` passes START/X129/X260/X263/X266/X267 and keeps
-X254 partial because IntelliJ uses file-backed library views; `run-5018889098298757849` passes START/X268 after creating its source-row
-fixture explicitly. Both IntelliJ runs record zero IDE errors. The backend selection passes 33
-tests, IntelliJ units 114, and VS Code extension tests 41, without failures or skips.
+`prepareLibraryPlaybook` builds the cases' library binaries through the embedding API; no binary
+fixture is checked in.
 
-These cases verify settings reset/reopen and server restart, not reopening the IDE/project itself.
-IntelliJ operates the installed settings components; VS Code X266 drives the visible picker.
-Attachment setup and resource-order assertions use the installed page/settings APIs. Native file
-chooser appearance, the resource-order modal's individual actions and broad remote/multi-root
-acceptance remain manual checks; the new cases do not claim complete UI coverage.
+The cases check settings reset and reopen and a server restart. Check by hand the native file
+chooser, the resource-order dialog's individual actions, and reopening the IDE or project.
 
 ### Machine-local runtime and logs (X269–X272)
 
@@ -3738,67 +1487,16 @@ stopped-server sessions. Running processes are protected; cleanup runs on the ne
 | X271 | Stop the language server, then Export Server Logs. The ZIP identifies offline mode and contains only this project's recorded launcher/server session; restart restores diagnostics. | Shared X271 in both editors. |
 | X272 | Save JVM option `-Xmx1K`, restart and observe the intentional JVM startup failure. Export logs while stopped; correct/reset the option and restart. Buffers and diagnostics recover. | Shared X272 in both editors; uses a disposable test profile. |
 
-Automation checks installed settings/export operations and exact restart/status boundaries;
-it supplies the save destination rather than driving the OS chooser. Manually verify chooser
-Cancel and overwrite confirmation. Full editor exit/reopen is covered separately below; inspect
-the visible settings layout during the native run. To exercise
-retention manually, use an isolated `XTC_LSP_LOG_DIR` (VS Code/server) or `xtc.logs.directory`
-server property: create several stopped-server sessions and start another server. Live sessions
-and unrelated files must survive. Do not count a short playbook run as rollover/long-duration evidence.
-See the [acceptance reports](#acceptance-reports).
+The playbooks supply the export's destination; check the file chooser's Cancel and its overwrite
+confirmation by hand. To check log retention, use an isolated `XTC_LSP_LOG_DIR` (VS Code and the
+server) or the `xtc.logs.directory` server property: create several stopped-server sessions and
+start another server. Live sessions and unrelated files must survive.
 
-### Settings persistence and layout acceptance (UI1–UI7)
+X269 and X270 submit invalid heap and log settings: the running server stays. X272 starts a JVM
+that can't initialize: one startup error that says what to do, and an offline export; then valid
+settings restore the server. Their error notifications are expected.
 
-IntelliJ’s **Settings → Ecstasy Compiler** page has **Source modules**, **Libraries and sources**
-and **Build import** pages in a bordered vertical navigation list. Build actions are stacked
-vertically at their normal width; expand **Effective paths and import details** for the full report. Confirm that switching pages
-retains an unapplied draft and that Cancel leaves saved inputs unchanged. Gradle actions require
-project trust and retain the accepted model if refused or canceled.
-
-VS Code groups native settings into Compiler, Language Service, Formatting, and Runtime and Logs.
-**Ecstasy: Show Language Service Status** distinguishes the saved origin, ignored folder/machine
-scope overrides, running values, and changes awaiting restart. Invalid explicit Java homes fail
-visibly; they do not silently select a different JDK. Untrusted and virtual workspaces are explicitly
-unsupported. Remote extension hosts are not yet accepted by this local desktop test gate.
-
-These auxiliary tests use a disposable profile twice, fully exiting between write and read. They
-verify persisted JVM/log limits, service preferences, source graph, and a new server PID. VS Code
-also verifies workspace inlay settings override user defaults; IntelliJ exercises the native trust
-refusal before any Gradle task starts. They supplement the X-case selectors rather than rename them.
-
-```bash
-./gradlew :lang:intellij-plugin:testCompilerPlaybook --tests '*CompilerPlaybookTest.settingsPersistence' \
-  -PincludeBuildLang=true -PincludeBuildAttachLang=true -Plsp.adapter=compiler --no-build-cache
-# After building the VS Code extension, from lang/vscode-extension:
-node scripts/run-vscode-tests.cjs --settings-persistence
-```
-
-Both full-exit persistence checks pass: IntelliJ `run-7326867442734256276` and VS Code
-`extension-tests/run-fWbld3`. Tree-sitter also passes: IntelliJ `run-6749401871977790942` and
-VS Code `extension-tests/run-LXUiIb`. Build with `-Plsp.adapter=treesitter` to repeat that settings-only
-check, then restore `-Plsp.adapter=compiler` for compiler feature scenarios. Broader acceptance is
-recorded separately in the UI completion receipt.
-
-X269/X270 intentionally submit invalid heap/log settings and verify that the running server is
-retained. X272 intentionally starts a JVM that cannot initialize, verifies one actionable startup
-error plus offline export, then restores valid settings and verifies recovery. These expected
-notifications are checked and dismissed between cases; they are not successful-start evidence.
-
-Both harnesses stop the current IDE run on a timeout or failed workspace cleanup. Remaining cases
-stay **not run**, rather than inheriting unfinished work and producing misleading results. VS Code's
-status bar shows the current read-only wait and elapsed time against its deadline; the tooltip
-contains the full condition. Commands that edit/rename/Undo remain single-shot. Expected refusal
-tests must assert the refusal itself, not accept a timeout. Resume only remaining IDs in a fresh
-test window after diagnosing a failure.
-
-### Compiler documentation action (X278)
-
-On the multiline generic `echo` header, select **Generate documentation comment**. The skeleton
-must precede the complete header and contain the declared formal/value parameter names and return
-entry. Existing documentation suppresses the action. Undo, Redo and Undo must restore the exact
-shared source with clean diagnostics. Both editor drivers pass this case (October 7 selected acceptance).
-
-### Theme-based highlighting follow-up (X276/X277)
+### Highlighting, documentation comments and reference lenses (X276–X279)
 
 | ID | Actions | Expected result |
 |---|---|---|
@@ -3807,8 +1505,8 @@ shared source with clean diagnostics. Both editor drivers pass this case (Octobe
 | X278 | Generate documentation on the multiline generic echo declaration. Undo, Redo and Undo. Invoke the action again after insertion. | Exact compiler parameter/return skeleton before the header; no duplicate comment; exact native history and clean diagnostics. |
 | X279 | Open LensLibrary with LensConsumer closed. Click the two-reference lens and navigate to the consumer. Edit the consumer; disable and re-enable reference lenses. | Native reference navigation includes both files, overloads have independent counts, the changed count is three, and disabling reference counts retains Run. |
 
-The normal harness does not cycle the visible theme or toggle semantic highlighting. To compare
-VS Code startup configurations after building the extension, run from `lang/vscode-extension`:
+The playbooks don't change the theme or turn semantic highlighting off. To compare VS Code's
+startup configurations, build the extension and run, in `lang/vscode-extension`:
 
 ```bash
 npm run test:playbook -- --cases=X277 --theme="Default Dark Modern"
@@ -3819,12 +1517,12 @@ Repeat with `Default Light Modern` and `Default High Contrast`. Compare `anchors
 the two runs' `X277-lexical-styles.json`; they must be equal, while `semanticHighlighting` must be
 true/false respectively. The fixture also compares expression-bodied string/escape styling and
 later keywords with control fragments, catching method-header grammar state leaking into bodies.
-IntelliJ captures its current scheme, requires TextMate token types and checks installed lexical
-attributes against controls and absence of semantic overlays on lexical fragments. Change its scheme manually for additional
-visual comparisons; normal native runs leave it alone.
+In IntelliJ, change the color scheme by hand to compare.
 
-All four focused cases pass in both editors; final X277 grammar/recovery checks and the six VS Code
-startup comparisons are recorded in the [acceptance reports](#acceptance-reports).
+**X278:** on the multiline generic `echo` header, select **Generate documentation comment**. The skeleton
+must precede the complete header and contain the declared formal/value parameter names and return
+entry. Existing documentation suppresses the action. Undo, Redo and Undo must restore the exact
+shared source with clean diagnostics.
 
 ### Embedded build and run (X280–X285)
 
@@ -3854,7 +1552,7 @@ row 18a.12 in [section 18a](#18a-embedded-build-and-run).
 
 | ID | Actions | Expected result |
 |---|---|---|
-| X287 | Run RunAsk. When it prints `Name? `, type `Grace Hopper ✓` and Enter (VS Code: in the run's terminal; IntelliJ: in the Run console), then end the input (VS Code `Ctrl+D` on the empty line; IntelliJ **Send EOF**). | The program prints `Hello, Grace Hopper ✓!`, its second `readLine` gets an empty line and prints `next=[]`, and it exits with code 0. The IntelliJ driver writes to the run's process input, the stream the console uses, rather than pressing keys in the console. |
+| X287 | Run RunAsk. When it prints `Name? `, type `Grace Hopper ✓` and Enter (VS Code: in the run's terminal; IntelliJ: in the Run console), then end the input (VS Code `Ctrl+D` on the empty line; IntelliJ **Send EOF**). | The program prints `Hello, Grace Hopper ✓!`, its second `readLine` gets an empty line and prints `next=[]`, and it exits with code 0. |
 
 ### Build modes beside a Gradle build (X288)
 
@@ -3865,7 +1563,7 @@ Gradle build runs. All three files are removed afterwards. Manual mode switching
 
 | ID | Actions | Expected result |
 |---|---|---|
-| X288 | With no build mode chosen, Build, then Run BuildModes. Choose **Gradle** (VS Code **Ecstasy: Select Build Mode**; IntelliJ Settings › Languages & Frameworks › Ecstasy › Build and Run), Build, then Run it. Choose the embedded compiler again and Run it. | First both use the embedded compiler: the build output says which of the Gradle build's settings apply (in IntelliJ with a link to the settings page), the program prints `built and run embedded`, and the wrapper records nothing. In Gradle mode VS Code's Build calls `./gradlew build` and Run calls `./gradlew -q runXtc --module=BuildModes`; IntelliJ's Build Project is not taken by the embedded compiler and Run calls the wrapper the same way. After switching back, Run is embedded again and the wrapper records nothing more. VS Code's status bar shows **Embedded build**, then **Gradle build**, then **Embedded build**. The IntelliJ driver sets the mode through the project's build settings rather than the Settings page. |
+| X288 | With no build mode chosen, Build, then Run BuildModes. Choose **Gradle** (VS Code **Ecstasy: Select Build Mode**; IntelliJ Settings › Languages & Frameworks › Ecstasy › Build and Run), Build, then Run it. Choose the embedded compiler again and Run it. | First both use the embedded compiler: the build output says which of the Gradle build's settings apply (in IntelliJ with a link to the settings page), the program prints `built and run embedded`, and the wrapper records nothing. In Gradle mode VS Code's Build calls `./gradlew build` and Run calls `./gradlew -q runXtc --module=BuildModes`; IntelliJ's Build Project is not taken by the embedded compiler and Run calls the wrapper the same way. After switching back, Run is embedded again and the wrapper records nothing more. VS Code's status bar shows **Embedded build**, then **Gradle build**, then **Embedded build**. |
 
 ### Running a module again (X289)
 
@@ -3909,7 +1607,7 @@ rows 18a.15–18a.17 in [section 18a](#18a-embedded-build-and-run).
 
 | ID | Actions | Expected result |
 |---|---|---|
-| X302 | With no source settings, move `Library.x` (no resource expressions) into `moved/`, with `Consumer.x` closed, then Undo/Redo. | `Library/` moves with it to `moved/Library/`; the module stays in the discovered graph, the consumer keeps its import and nothing reports errors; Undo restores both paths. Automated in VS Code; the IntelliJ driver does not run discovered-graph moves yet. A root that uses resources, or a destination outside the discovered folders, is still refused. |
+| X302 | With no source settings, move `Library.x` (no resource expressions) into `moved/`, with `Consumer.x` closed, then Undo/Redo. | `Library/` moves with it to `moved/Library/`; the module stays in the discovered graph, the consumer keeps its import and nothing reports errors; Undo restores both paths. A root that uses resources, or a destination outside the discovered folders, is still refused. |
 
 ### Project made by New Project, built with Gradle (X303)
 
@@ -4020,7 +1718,7 @@ project's `testXtc`, which takes them as `--test-class` and `--test-method`, and
 
 With the Project fixtures of X21–X28: `Project.x` open, `Project/Child.x` written to disk and not opened. IntelliJ
 pulls diagnostics for open files only, so the plugin asks for the server's workspace report and gives LSP4IJ the
-closed files' (UP69), and the Problems window's Project Errors every file's; VS Code's client pulls the workspace report
+closed files', and the Problems window's Project Errors every file's; VS Code's client pulls the workspace report
 itself.
 
 | ID | Actions | Expected result |
@@ -4048,7 +1746,7 @@ the embedded runs it still tracks, which is none once every run, and its program
 
 ### Navigation inside an XDK library's source (X350)
 
-A bundled library's source that navigation opens is a read-only copy (IntelliJ: a protected file, UP25; VS Code: the
+A bundled library's source that navigation opens is a read-only copy (IntelliJ: a protected file; VS Code: the
 server's `ecstasy-library` content). With **Compile an XDK library as a whole** on, as it is by default (IntelliJ's
 Ecstasy › Server Runtime and Logs page; VS Code's `xtc.server.compileLibraries`), the server compiles the copy with every source
 of its library, which takes some 10 seconds for `ecstasy` when its first source opens, so that every name in it goes
@@ -4193,18 +1891,1320 @@ Manual mode switching is row 18a.14 in [section 18a](#18a-embedded-build-and-run
 |---|---|---|
 | X366 | Make the other XDK: this tree's XDK, as `xdk/build/install/xdk` has it, zipped as the distribution archive that `publishLocal` publishes, with a file more in its `javatools.jar`, as `org.xtclang:xdk:0.9.0` in a Maven repository of its own, which gets this tree's XDK too, as this tree's version. Write two Gradle builds that apply the XTC plugin from mavenLocal, each with a module that prints its name: `OtherXdk`, whose `xdkDistribution` is `org.xtclang:xdk:0.9.0` from that repository, and `BundledXdk`, on this tree's XDK. VS Code: open both as folders of the window, with no build mode chosen, and import each one's model (**Ecstasy: Refresh Gradle Compiler Model**). Open each module and look at the status bar item and its tooltip; open **Ecstasy: Select Build Mode** for `OtherXdk`; then Build and Run each module. IntelliJ: with the embedded compiler chosen, write `BundledXdk` at the project root and import its model (**Refresh Gradle model** on the Compiler page); open `OtherXdk` as a project of its own beside it (**File › Open**, in a new window), load its Gradle build (**Load Gradle Project**) and import its model; look at the notice, the Build and Run page and **Select Ecstasy Build Mode** in its window; Build Project and Run `BundledXdk`, then `OtherXdk`. | VS Code: a notice says that the folder `OtherXdk` builds with XDK 0.9.0, not the bundled XDK, each XDK with the first ten digits of its commit and its branch, as `XDK 0.9.0 (c459577e98, master)`: the other XDK has those of this tree's installed `javatools.jar`. With its module open the status bar shows **Gradle build**, whose tooltip says why, and the picker's embedded compiler says it is not available there, and why; Build and Run go through its Gradle build and end with exit code 0, the build extracted the other XDK, and the Run's task terminal shows `OtherXdk runs with Gradle` after its command line. `BundledXdk` has no reason: its status bar shows **Embedded build**, and its Build and Run use the embedded compiler, which prints `BundledXdk runs embedded`. IntelliJ: once `OtherXdk`'s model is imported, a notice in its window says that the project builds with XDK 0.9.0, not the bundled XDK, each with its commit and branch, so Build, Run and Debug use Gradle; the page's Embedded compiler is disabled, with that reason, and the popup's is not available, saying why. `BundledXdk`'s project has no reason, and its Build Project and Run use the embedded compiler, which prints `BundledXdk runs embedded`. `OtherXdk`'s Build Project runs its Gradle build's `classes`, whose `compileXtc` compiles the module (the Build window shows the Gradle tasks), and its Run calls the wrapper's `runXtc`, which prints `OtherXdk runs with Gradle`. In both, the server's status lists the folder in `gradleFolders` with that reason. VS Code gives the notice once a session for each folder while it is in the window, and again for a folder that comes into the window again; IntelliJ once a session for each project, and `OtherXdk`'s project is a new one. |
 
-### Recorded full-catalog run and diagnostic recovery (2026-10-07)
+### 7a. Compiler Adapter Specifics
 
-VS Code's full attempt and continuations cover the same 284 cases: 281 pass, X130 and
-X218 retain their host failures, and experimental X273 fails to display native color swatches.
-Its first native color request receives `ContentModified`; a later explicit provider query returns
-the expected colors, but the 30-second rendered check still fails. A fresh selected launch reproduces
-that failure. X274/X275, theme-based highlighting X276/X277, documentation X278 and reference lenses
-X279 pass in the continuation. Do not replace this evidence with a retry that edits the source or
-toggles rendering merely to obtain a pass. The color prototype and X273–X275 were removed on
-2026-10-21.
+These checks need the compiler adapter.
 
-See the [acceptance reports](#acceptance-reports)
-for every receipt, the X31/X127 harness corrections and the outstanding prototype refresh investigation.
-This is combined VS Code coverage, not an uninterrupted green run. The opt-in large-file responsiveness test,
-prolonged workloads and cross-platform/remote-host acceptance remain separate.
+| # | Test | Steps | Expected Result |
+|---|------|-------|-----------------|
+| 7a.1 | No external XDK | Unset `XDK_HOME`, restart the server, open a complete module | Real compiler diagnostics; correcting the source clears them |
+| 7a.2 | Invalid external XDK | Set `XDK_HOME` to a nonexistent directory, restart and edit the file | The bundled libraries still supply compiler analysis |
+| 7a.3 | Cold start | Watch the log on the first `.x` file opened in a session | Compare the first and subsequent `EmbeddingSupport.compileModule` durations in the server trace, including queue wait separately. Workspace diagnostics may compile before the first editor request; a first editor compile is not necessarily cold |
+| 7a.4 | Steady state | Edit the same file ten times, watching `compiled in` | Settles to tens of milliseconds. A number that keeps climbing means something is accumulating - compare `footprint` across the run |
+| 7a.5 | Queue depth and contents | Type quickly across two or three open files | In the execution trace, inspect `queueSize` and FIFO `queuedJobs`, plus `debouncingJobs` and `runningJobs`. Job IDs, operation names and URIs show what is waiting and running; `waitMs` and `runMs` separate delay from execution. |
+| 7a.6 | Superseded edit | Type continuously for several seconds without pausing | Log shows `superseded before it started, skipped` or `superseded after ..., abandoned`. No diagnostics are published for text that has already been replaced - a squiggle under an identifier you have finished typing is the failure this prevents |
+| 7a.7 | Memory over a session | Leave the server up, edit for a while, watch the heap figures (`heap ... -> ...`) on each `compile:` line | Normal allocation/GC produces a sawtooth. Record sustained growth across repeated collections or after closing files; a single increasing sequence is not proof of retained compiler state. |
+| 7a.8 | A diagnostic no other adapter can find | See the duplicate-annotation file below | One `WARNING VERIFY-75`, the annotation is ignored |
+| 7a.9 | A file that has gone badly wrong | Paste a hundred lines of non-Ecstasy text into a `.x` file, or the playbook's 600 declarations of unresolvable types | Each error is reported once, and the report stops at the compiler's budget of 512 serious errors (`ErrorListener.DEFAULT_MAX_ERRORS`) rather than growing with the file; none is an internal compiler failure (EMB-5) |
+| 7a.10 | References follow meaning, not spelling | Two classes each with a property `x`; Shift+F12 on one | Only that class's `x`. A text search cannot do this, and neither can a grammar |
+
+| 7a.11 | Definition of a method call | F12 on `p.sum()` | Jumps to `sum`'s declaration. The name in a call resolves to nothing by itself - which method it is depends on the target and the arguments - so this is the compiler's answer, not a name match |
+| 7a.12 | Definition of something from the core library | F12 on `Int` or `Console` | Nothing happens. It resolves perfectly well and this document has nowhere to point at; jumping to another mention of `Int` in the same file would be worse than doing nothing |
+| 7a.13 | Hover shows a type | Hover over a variable in an expression | The declaration, and the type the compiler decided. On a document that does not compile the type may be absent - an expression only has one once it has been validated |
+| 7a.14 | Compiler completion and call hints | Run X6–X19 in [B](#b-typed-and-scope-aware-completion) and [C](#c-selected-signatures-and-incomplete-call-candidates) | Accessible members, visible scope and applicable call candidates come from compiler validation; completing the expression clears normal diagnostics. |
+
+Execution trace files are `~/.xtc/logs/lsp/server-<pid>-<process-start>/lsp-trace-<pid>-<process-start>.jsonl`; native IntelliJ runs
+save them in `run-*/server-trace/`. They include compiler queue counts and lists, javatools phase
+and API timings, process/thread IDs, and server request-to-reply latency. Use the
+[trace guide](../lsp-server/README.md#compiler-queue-and-api-timing) for field meanings and controls.
+
+**7a.8 - the duplicate annotation.** This is the case worth keeping, because it is invisible
+everywhere else. No grammar can find it: it needs the compiler to lay `Derived` over `Base` and
+notice the annotation was already there.
+
+```xtc
+module DupAnno {
+    class Base {
+        @Atomic Int x = 1;
+    }
+    class Derived extends Base {
+        @Atomic @Override Int x = 2;     // VERIFY-75: duplicates the base property's annotation
+    }
+}
+```
+
+Expected: `WARNING VERIFY-75`, naming the annotation, the property and the derived class, and
+saying the annotation on the derived property is ignored.
+
+> Exactly one warning, not two. The compiler reports this one twice internally - once when the
+> type is laid out, once when a later stage asks for the same type again - and the adapter
+> collects through an `ErrorList`, which is what filters the repeat. Two identical warnings in the
+> Problems panel means that filtering has been lost.
+
+---
+
+## Editor features by area
+
+These checks cover the editors' features one area at a time, on the small module below, with the
+compiler adapter; the [appendix](#appendix-features-by-adapter) says what the Tree-sitter and mock
+adapters do instead. Save it as `TestModule.x`:
+
+```xtc
+module TestModule {
+    class Person {
+        String name;
+        Int age;
+
+        String getName() {
+            return name;
+        }
+
+        void setAge(Int newAge) {
+            age = newAge;
+        }
+    }
+
+    interface Greeter {
+        void greet();
+    }
+
+    service UserService {
+        Person createUser(String name) {
+            return new Person();
+        }
+    }
+}
+```
+
+### Compiler module sessions and hierarchy
+
+With the compiler backend, create `Project.x` containing `module Project { class Base {} }` and
+`Project/Child.x` containing `class Child extends Base {}`.
+
+| Check | Action | Expected |
+|---|---|---|
+| Member diagnostics | Open Child.x; change Base to Missing in its extends clause | A compiler diagnostic points into Child.x, with no generic internal error on Project.x. |
+| Sibling invalidation | Restore Child.x; rename Base in the open Project.x buffer | Child.x is reanalyzed and its diagnostic updates even without an edit there. |
+| Unsaved member | Open a new `Project/pkg/Added.x` buffer containing `class Added extends Base {}` | It joins the module without being saved; no temporary source files appear on disk. |
+| Cross-file navigation | Navigate from Base in Child.x; find references on the Base declaration | Definition points into Project.x; references include Child.x. Highlights remain document-local. |
+| Hierarchy | Prepare hierarchy on Base and expand its subtypes; inspect Child's supertype | Child and Base point to their own files. A generic parent retains its type arguments. |
+| Close overlay | Introduce an error in Child.x, then discard and close its buffer while Project.x stays open | The disk version replaces the overlay; obsolete diagnostics clear. |
+| Membership | Create an invalid member on disk, then delete it | File notifications refresh the module and clear the deleted file's diagnostics. |
+| Broken syntax | Remove a member's closing brace, then restore it | Current outlines/folding remain available, including sibling files. Semantic navigation clears until correction. |
+| Incomplete statement | Type `console.` inside a method and remove the closing braces | The method/module outline and enclosing selection ranges survive; compiler diagnostics remain, and no semantic definition is invented for the broken expression. |
+
+The [scenarios](#scenarios) cover dependency source navigation and implementation lookup.
+
+### 1. Syntax Highlighting (TextMate)
+
+**Provider:** TextMate grammar (NOT tree-sitter or LSP)
+
+| # | Test | Steps | Expected Result |
+|---|------|-------|-----------------|
+| 1.1 | Keywords | Look at `module`, `class`, `interface`, `service`, `return` | Different color from identifiers |
+| 1.2 | Types | Look at `String`, `Int`, `Person` | Type color |
+| 1.3 | Strings | Add `"hello"` literal | String color |
+| 1.4 | Comments | Add `// comment` and `/* block */` | Comment color |
+| 1.5 | Numbers | Add `42`, `3.14` | Number color |
+| 1.6 | Editor color scheme sanity | Open a `.x` file in IntelliJ | Editor background matches the active theme (not a solid white fallback) |
+| 1.7 | TextMate + semantic token layering | Open a `.x` file with types, methods, and annotations | Base TextMate colors remain sane; semantic tokens refine symbols instead of washing out the theme |
+
+Semantic tokens ([19](#19-semantic-tokens)) refine these colors; TextMate stays the lexical layer.
+
+---
+
+### 2. Hover Information
+
+**LSP Method:** `textDocument/hover`
+
+**How to trigger:**
+- *IntelliJ:* Hover mouse over a symbol (or Ctrl+Q for Quick Documentation)
+- *VS Code:* Hover mouse over a symbol
+
+| # | Test | Steps | Expected Result |
+|---|------|-------|-----------------|
+| 2.1 | Class hover | Hover over `Person` in declaration | Shows `class Person` |
+| 2.2 | Method hover | Hover over `getName` | Shows `method getName` |
+| 2.3 | Property hover | Hover over `name` property | Shows `property name` |
+| 2.4 | Interface hover | Hover over `Greeter` | Shows `interface Greeter` |
+| 2.5 | Service hover | Hover over `UserService` | Shows `service UserService` |
+
+---
+
+### 3. Code Completion
+
+**LSP Method:** `textDocument/completion`
+
+**How to trigger:**
+- *IntelliJ:* Ctrl+Space (Basic Completion), or type and wait for auto-popup
+- *VS Code:* Ctrl+Space, or type and wait for auto-popup
+
+| # | Test | Steps | Expected Result |
+|---|------|-------|-----------------|
+| 3.1 | Keyword completion | Type `cla` + Ctrl+Space | `class` is offered |
+| 3.2 | Type completion | Type `Str` + Ctrl+Space | `String` is offered |
+| 3.3 | Document symbols | Type `Per` + Ctrl+Space | `Person` is offered |
+| 3.4 | Built-in types | Type `Int` + Ctrl+Space | `Int` is offered |
+| 3.5 | After dot (member) | Type `person.` + Ctrl+Space, with `person` a `Person` | `Person`'s members, such as `name` and `getName` |
+| 3.6 | Context filtering | Invoke completion inside a method, then at class level | Inside the method its locals and parameters are offered; at class level they are not |
+| 3.7 | Module-level `@Inject` in body | Module: `@Inject Console console;`. Inside `void run() { co<Ctrl+Space> }` | `console` is offered |
+| 3.8 | Function-local variable | Inside method: `String greeting = "hi"; gr<Ctrl+Space>` | `greeting` is offered |
+| 3.9 | Method parameter | Inside `Int square(Int amount) { am<Ctrl+Space> }` | `amount` is offered |
+| 3.10 | Class member from method body | Inside class with `Int total;` and a method, type `to<Ctrl+Space>` in the method body | `total` is offered |
+| 3.11 | Order | Type `<Ctrl+Space>` inside a method with locals and parameters, of a class with members | Locals and parameters first, then properties, methods, types, modules, values and keywords |
+
+---
+
+### 4. Go to Definition
+
+**LSP Method:** `textDocument/definition`
+
+**How to trigger:**
+- *IntelliJ:* Ctrl+Click on a symbol, or Ctrl+B, or F12
+- *VS Code:* Ctrl+Click on a symbol, or F12
+
+| # | Test | Steps | Expected Result |
+|---|------|-------|-----------------|
+| 4.1 | Class reference | Ctrl+Click `Person` in return type | Jumps to `class Person` |
+| 4.2 | Method reference | Ctrl+Click `getName` call | Jumps to method |
+| 4.3 | Property reference | Ctrl+Click `name` in `return name;` | Jumps to property |
+| 4.4 | Cross-file type | Ctrl+Click on a type defined in another file | Jumps to definition in other file |
+| 4.5 | Method parameter | Ctrl+Click on a parameter usage inside its method body | Jumps to the parameter declaration in the signature, NOT to any same-named workspace symbol |
+| 4.6 | Function-local variable | Method declaring `String s = "hello";` and using `s` later. Ctrl+Click on `s` | Jumps to the local declaration, NOT to any same-named class field or workspace symbol |
+| 4.7 | Local shadowing class member | Class with `Boolean whitespace;`. Method declaring `function Boolean(Char) whitespace = ...;` and using `whitespace(test)`. Ctrl+Click on the `whitespace` call | Jumps to the local function-typed variable, NOT to the class field |
+| 4.8 | Inner block shadows outer | `void run() { Int x = 1; if (cond) { Int x = 2; x.toString(); } }`. Ctrl+Click on the inner `x` | Jumps to the inner-block declaration, NOT the outer one |
+| 4.9 | Forward reference not resolved | Method body where a usage of `name` precedes a local declaration of `name`. Ctrl+Click on the usage | Resolves to module-level / outer-scope / workspace `name`, NOT the forward-declared local |
+| 4.10 | Doc-commented target | Ctrl+Click on a class/method/property preceded by a `/** ... */` doc comment | Cursor lands on the declaration line (e.g. `class Foo {`), NOT on the `/**` opener |
+
+---
+
+### 5. Find References
+
+**LSP Method:** `textDocument/references`
+
+**How to trigger:**
+- *IntelliJ:* Alt+F7 (Find Usages), or right-click → Find Usages, or Shift+F12
+- *VS Code:* Shift+F12, or right-click → Find All References
+
+| # | Test | Steps | Expected Result |
+|---|------|-------|-----------------|
+| 5.1 | Find class usages | Right-click `Person` → Find Usages / Find All References | Its declaration and every use |
+| 5.2 | Find method usages | Right-click `getName` → Find Usages / Find All References | Its declaration and every call |
+| 5.3 | Find property usages | Right-click `name` → Find Usages / Find All References | The property's declaration and uses, not other names spelled `name` |
+
+---
+
+### 6. Document Structure / Outline
+
+**LSP Method:** `textDocument/documentSymbol`
+
+**How to trigger:**
+- *IntelliJ:* Alt+7 (Structure tool window), Ctrl+F12 (File Structure popup)
+- *VS Code:* Ctrl+Shift+O (Go to Symbol in File), or Outline panel in sidebar
+
+| # | Test | Steps | Expected Result |
+|---|------|-------|-----------------|
+| 6.1 | Structure view | IntelliJ: Alt+7; VS Code: Outline panel | Hierarchical outline |
+| 6.2 | File structure popup | IntelliJ: Ctrl+F12; VS Code: Ctrl+Shift+O | Popup with all symbols |
+| 6.3 | Breadcrumbs | Look at editor top (VS Code) or bottom (IntelliJ) | `TestModule > Person > getName` |
+| 6.5 | Outline of a file with errors | Give a non-void method a bare `return;`, then Alt+7 / Outline | `COMPILER-41: Return is supposed to be non-void.`, and the outline still lists every declaration. A structure view that empties out on a typo is the bug this guards |
+
+---
+
+### 7. Diagnostics / Error Detection
+
+**LSP Method:** `textDocument/publishDiagnostics`
+
+**How to trigger:** Diagnostics appear automatically as you type (push-based).
+- *IntelliJ:* Red/yellow squiggly underlines; Alt+Enter for quick fixes; F2 to jump to next error
+- *VS Code:* Red/yellow squiggly underlines; Ctrl+Shift+M (Problems panel); F8 to jump to next error
+
+| # | Test | Steps | Expected Result |
+|---|------|-------|-----------------|
+| 7.1 | Syntax error (missing brace) | Delete a `}` | A parser error with the compiler's code |
+| 7.2 | Unmatched braces | Add `{` without `}` | A parser error |
+| 7.3 | Semantic error (undefined var) | `Int y = x + 1;` with no `x` in scope | `COMPILER-38: Name "x" is unresolvable.` |
+| 7.4 | Module-level property getter parses cleanly | At module scope (outside any class) write `Int val2.get() = 43;`, then the same inside a class body | No diagnostic |
+| 7.5 | Package-level property getter parses cleanly | Inside `package util { Int answer.get() = 42; }` | No diagnostic |
+| 7.6 | Type error | `String s = 1;` | `COMPILER-43: Type mismatch: "String" expected, "IntLiteral" found.` |
+| 7.7 | Wrong argument count | Call a one-argument method with two | `COMPILER-56: Could not find a matching method or function "f" ...`: the compiler reports no *matching* method rather than a count |
+| 7.8 | Codes are the compiler's | Any of 7.1–7.7 | The code shown is the one `xcc` prints for the same file: `PARSER-*`, `COMPILER-*`, `VERIFY-*` |
+
+The diagnostics are the ones `xcc` prints for the same file, at the same spans. A difference is a
+bug either way: the two are the same compiler.
+
+---
+
+### 8. Document Highlight
+
+**LSP Method:** `textDocument/documentHighlight`
+
+**How to trigger:**
+- *IntelliJ:* Click on any identifier — other occurrences highlight automatically
+- *VS Code:* Click on any identifier — other occurrences highlight automatically
+
+| # | Test | Steps | Expected Result |
+|---|------|-------|-----------------|
+| 8.1 | Class highlight | Click on `Person` | All `Person` occurrences highlighted |
+| 8.2 | Property highlight | Click on `name` | All `name` occurrences highlighted |
+| 8.3 | Method highlight | Click on `getName` | All `getName` occurrences highlighted |
+| 8.4 | No highlight on whitespace | Click on empty space | No highlights |
+| 8.5 | Declaration | Click on `x` in `Int x = 42;` | The declaration and its uses are highlighted; the declaration as text, not as a write |
+| 8.6 | Read highlight | Click on `x` in `return x;` | The use is highlighted as a read |
+| 8.7 | Assignment write | Click on `age` in `age = newAge;` | The assignment's target is highlighted as a write |
+
+---
+
+### 9. Selection Ranges (Smart Select)
+
+**LSP Method:** `textDocument/selectionRange`
+
+**How to trigger:**
+- *IntelliJ:* Ctrl+W (Expand) / Ctrl+Shift+W (Shrink)
+- *VS Code:* Shift+Alt+Right (Expand) / Shift+Alt+Left (Shrink)
+
+| # | Test | Steps | Expected Result |
+|---|------|-------|-----------------|
+| 9.1 | Expand from identifier | Place cursor on `name`, expand | Selects `name`, then `String name`, the class body, the class and the module |
+| 9.2 | Expand from method body | Place cursor inside `return name;`, expand | Selects the statement, the method body, the method and the class |
+| 9.3 | Shrink back | After expanding, shrink | Reverses the chain |
+
+---
+
+### 10. Folding Ranges
+
+**LSP Method:** `textDocument/foldingRange`
+
+**How to trigger:**
+- *IntelliJ:* Click the fold/unfold arrows in the editor gutter (left margin); Ctrl+Shift+Minus (fold all) / Ctrl+Shift+Plus (unfold all)
+- *VS Code:* Click fold arrows in gutter; Ctrl+Shift+[ (fold) / Ctrl+Shift+] (unfold); Ctrl+K Ctrl+0 (fold all) / Ctrl+K Ctrl+J (unfold all)
+
+| # | Test | Steps | Expected Result |
+|---|------|-------|-----------------|
+| 10.1 | Class fold | Click fold arrow next to `class Person {` | Class body collapses |
+| 10.2 | Method fold | Click fold arrow next to `String getName() {` | Method body collapses |
+| 10.3 | Import fold | Add 3+ import statements, fold | Import block collapses |
+| 10.4 | Nested fold | Fold method inside class | Method folds independently |
+| 10.5 | Fold all | Ctrl+Shift+Minus / Ctrl+K Ctrl+0 | All regions collapse |
+| 10.6 | Consecutive line comments | Add 3+ consecutive `//` comments | Fold arrow appears; comments collapse as one region |
+| 10.7 | Non-adjacent comments | Add `//` comments separated by code | Each group folds independently |
+
+---
+
+### 11. Rename Symbol
+
+**LSP Method:** `textDocument/prepareRename` + `textDocument/rename`
+
+**How to trigger:**
+- *IntelliJ:* Shift+F6 on an identifier, or right-click → Refactor → Rename
+- *VS Code:* F2 on an identifier, or right-click → Rename Symbol
+
+| # | Test | Steps | Expected Result |
+|---|------|-------|-----------------|
+| 11.1 | Rename class | Place cursor on `Person`, press F2/Shift+F6, type `Employee` | All `Person` occurrences renamed |
+| 11.2 | Rename method | Place cursor on `getName`, rename to `fetchName` | All occurrences updated |
+| 11.3 | Rename property | Place cursor on `name`, rename to `fullName` | All occurrences updated |
+| 11.4 | Prepare rename | Press F2/Shift+F6 on `Person` | Identifier range highlighted, old name shown |
+| 11.5 | Cancel rename | Press Escape during rename | No changes applied |
+
+---
+
+### 12. Code Actions
+
+**LSP Method:** `textDocument/codeAction`
+
+**How to trigger:**
+- *IntelliJ:* Alt+Enter on an import line, or lightbulb icon in gutter; Code | Optimize Imports (Ctrl+Alt+O) runs "Organize imports"
+- *VS Code:* Ctrl+. (Quick Fix menu), or click lightbulb icon
+
+| # | Test | Steps | Expected Result |
+|---|------|-------|-----------------|
+| 12.1 | Organize imports (unsorted) | Add unsorted imports: `import b; import a;`, trigger code action | Imports sorted alphabetically |
+| 12.2 | No action (already sorted) | With sorted imports that the code all uses, open code actions | No "Organize Imports" offered |
+| 12.3 | No action (single import) | With 1 import, open code actions | No action offered |
+| 12.4 | Remove unused import | Add `import foo.Unused;` where `Unused` is never referenced, trigger code action | "Remove unused import 'Unused'" action offered |
+| 12.5 | Used import not flagged | Add `import foo.Bar;` and use `Bar` in code, trigger code action | No "Remove unused import" for `Bar` |
+| 12.6 | Organize removes unused imports | Add `import foo.Unused;` among unsorted imports, run "Organize imports" | The unused import, and its line, are gone and the rest are sorted, in one edit |
+| 12.7 | Optimize Imports (IntelliJ) | Add `import foo.Unused;`, press Ctrl+Alt+O, then Undo | As 12.6, with the "Imports optimized" hint; one Undo restores the imports. Clean imports show "No unused imports found" |
+
+---
+
+### 13. Document Formatting
+
+**LSP Method:** `textDocument/formatting` + `textDocument/rangeFormatting`
+
+Compiler mode uses the Java compiler lexer to indent blocks and delimiter/operator continuations,
+trim trailing whitespace and optionally insert the final newline. It wraps expressions/lists at safe
+token boundaries using the configured margin and shifts standalone block-comment margins together.
+Literal/template contents and relative comment layout are preserved. Failed lexing or changed
+code/literal tokens refuse the edit. With `xtc.formatting.wrapComments`, doc and block comment paragraphs
+past the margin are refilled. Operator-spacing normalization, declaration alignment, literal
+splitting and brace relocation are not implemented. Range and save-time requests use
+these rules; on-type formatting only indents and cleans whitespace. See X102/X107/X132/X249/X250.
+A file's `.editorconfig` settings, IntelliJ's formatter markers, comment reflow, line endings and trailing whitespace
+are X361–X365, in *Formatting from .editorconfig, formatter markers and comment reflow* below.
+
+**How to trigger (full document):**
+- *IntelliJ:* Ctrl+Alt+L (Reformat Code)
+- *VS Code:* Shift+Alt+F (Format Document)
+
+**How to trigger (selection only):**
+- *IntelliJ:* Select text, then Ctrl+Alt+L
+- *VS Code:* Select text, then Ctrl+K Ctrl+F (Format Selection)
+
+| # | Test | Steps | Expected Result |
+|---|------|-------|-----------------|
+| 13.1 | Remove trailing whitespace | Add spaces at end of a line, format | Trailing whitespace removed |
+| 13.2 | Insert final newline | Enable final-newline insertion in the editor, remove the final newline from the file, format | Final newline added |
+| 13.3 | Range format | Select 2-3 lines with trailing spaces, format selection | Only selected lines cleaned |
+| 13.4 | No-op on clean file | Format a correctly indented file with no trailing whitespace and the configured final newline | No changes |
+
+---
+
+### 13a. On-Type Formatting (Auto-Indent)
+
+**LSP Method:** `textDocument/onTypeFormatting`
+
+The compiler's lexer sets the current line's indentation and whitespace. Trigger characters are
+`Enter`, `}` and `;`. X290 checks Enter in both editors.
+
+**How it works:** Automatic — indentation is adjusted immediately when you type a trigger
+character. No manual action needed.
+
+| # | Test | Steps | Expected Result |
+|---|------|-------|-----------------|
+| 13a.1 | Indent after `{` in class | Type `class Foo {` then Enter | New line indented +4 from class keyword |
+| 13a.2 | Indent after `{` in method | Inside a class, type `void foo() {` then Enter | New line indented +4 from method |
+| 13a.3 | Indent after `{` in if | Inside a method, type `if (True) {` then Enter | New line indented +4 from if |
+| 13a.4 | Outdent `}` for class | Type `}` to close a class body | `}` aligns with the `class` keyword |
+| 13a.5 | Outdent `}` for method | Type `}` to close a method body | `}` aligns with the method declaration |
+| 13a.6 | Outdent `}` for if block | Type `}` to close an if block | `}` aligns with the `if` keyword |
+| 13a.7 | Maintain indent after statement | After `x = 1;` press Enter | New line at same indent level |
+| 13a.8 | Continuation + `{` | Type `implements Closeable {` then Enter | Body indent from declaration start (+4), not from continuation (+8) |
+| 13a.9 | Module body indent | Type `module myapp {` then Enter | New line indented +4 |
+| 13a.10 | No indent inside string | Press Enter inside a string literal | No indentation adjustment |
+| 13a.11 | Nested constructs (3+ levels) | Class > method > if > Enter after `{` | Correct cumulative indent (e.g. 12 for 3 levels) |
+| 13a.12 | After `}` line | Press Enter after a `}` line | New line at same indent as `}` |
+| 13a.12a | After `case` | Inside a `switch`, press Enter after `case 1:` | New line indented +4 from `case`; cases align with their `switch` |
+| 13a.12b | After a `//` comment | Press Enter after `    // a note` | New line at the comment's indent (VS Code also continues the `// `) |
+| 13a.13 | Large file performance | Open a `.x` file > 1000 lines, type normally | < 5ms per formatting request (check LSP log) |
+| 13a.14 | Doc comment continuation | Type `/**` then Enter | New line gets ` * ` prefix aligned with `/**` |
+| 13a.15 | Doc comment mid-line | Press Enter on a ` * existing text` line inside `/** */` | New line gets ` * ` prefix |
+| 13a.16 | Indented doc comment | Inside a class (indent 4), type `/**` then Enter | New line gets `     * ` (4 spaces + ` * `) |
+| 13a.17 | Block comment continuation | Type `/*` then Enter | New line gets ` * ` prefix |
+| 13a.18 | No continuation after `*/` | Press Enter after a `*/` line | Normal indentation (no ` * ` prefix) |
+| 13a.19 | IntelliJ auto-close brace skeleton | In IntelliJ, type `void bepa() {` and press Enter | Creates an indented blank body line and leaves the auto-inserted `}` aligned with `void`, not under the method name |
+| 13a.20 | Repeated Enter inside fresh method | After 13a.19, press Enter again on the blank body line | Next line stays at method-body indent instead of drifting to 8/12 spaces |
+
+**High-value log checks while running 13a tests:**
+- `textDocument/onTypeFormatting: ... ch='\n'`
+- `onTypeFormatting[enter]: ... reason=... desiredIndent=... currentIndent=...`
+- `textDocument/onTypeFormatting: 1 edits [...]`
+- For IntelliJ auto-close skeleton cases: `onTypeFormatting[enter]: auto-close skeleton ... bodyIndent=... closingIndent=...`
+
+---
+
+### 13b. Code Style Settings (IntelliJ)
+
+**Provider:** IntelliJ plugin (`XtcLanguageCodeStyleSettingsProvider`)
+**Editor:** IntelliJ; VS Code uses `editor.tabSize` and `editor.insertSpaces`.
+
+Code Style settings for XTC appear under Settings > Editor > Code Style > Ecstasy.
+
+**How to access:**
+- *IntelliJ:* Settings/Preferences > Editor > Code Style > Ecstasy
+
+| # | Test | Steps | Expected Result |
+|---|------|-------|-----------------|
+| 13b.1 | Settings page exists | Open Settings > Editor > Code Style | "Ecstasy" appears in the language list |
+| 13b.2 | Default indent size | Open Code Style > Ecstasy > Tabs and Indents | Indent: 4, Continuation indent: 8, Tab size: 4, Use tab character: unchecked |
+| 13b.3 | Code preview | Look at the preview pane | XTC code sample with classes, methods, switch/case |
+| 13b.4 | Change indent size | Set indent to 2, look at preview | Preview re-indents with 2-space indent |
+| 13b.5 | Change continuation indent | Set continuation indent to 4 | Preview adjusts `implements` line indent |
+| 13b.6 | Tab character toggle | Check "Use tab character" | Preview switches from spaces to tabs |
+| 13b.7 | Right margin | Check the right margin value | Should default to 120 |
+| 13b.8 | Settings persist | Change indent to 3, close and reopen Settings | Indent still shows 3 |
+| 13b.9 | Reset to defaults | Click "Reset" or "Set from..." > "Ecstasy" | Values revert to 4/8/4/false |
+
+---
+
+### 13c. Code Style → LSP Server Round-Trip (IntelliJ)
+
+**Provider:** `XtcLanguageClient` (workspace/configuration) + `XtcLanguageServer`
+**Editors:** IntelliJ's Code Style and VS Code's `xtc.formatting.*`; a client that sends no
+formatting configuration gets LSP `FormattingOptions`.
+
+IntelliJ Code Style settings are forwarded to the LSP server via `workspace/configuration`
+at startup. Changes are pushed via `workspace/didChangeConfiguration`. The server uses
+these settings for formatting. Project-level `xtc-format.toml` loading is not implemented.
+
+**How to verify the config flow:**
+1. Open an IntelliJ instance running the Ecstasy plugin
+2. Check the LSP server log for `workspace/configuration: parsed config` — this
+   confirms the server received the settings
+
+| # | Test | Steps | Expected Result |
+|---|------|-------|-----------------|
+| 13c.1 | Default config flows to server | Open a `.x` file, check LSP log | Log shows `workspace/configuration: parsed config` with `indentSize=4` |
+| 13c.2 | Custom indent flows to server | Set Code Style indent to 2, restart LSP server | Log shows `indentSize=2` |
+| 13c.3 | 2-space indent affects formatting | Set Code Style indent to 2, type `module Foo {` then Enter | New line indented by 2 spaces (not 4) |
+| 13c.4 | Nested indent with custom config | Set indent to 3, type class inside module, then method, press Enter after `{` | Indent at 9 (3 * 3 levels) |
+| 13c.5 | No TextMate interference | Open a `.x` file with custom indent | Syntax highlighting works normally (no white background, correct colors) |
+| 13c.6 | VS Code configuration | Set `xtc.formatting.indentSize: 2`, then format an unindented nonblank body line | Compiler formatter uses 2-space indentation. `editor.tabSize` alone does not override the workspace formatting configuration. |
+| 13c.7 | Auto-close brace honors custom indent | Set indent to 2, type `void foo() {` then Enter in IntelliJ | Blank body line indents to 4 spaces and the auto-inserted `}` aligns to 2 spaces |
+
+**How to restart the LSP server** (to pick up changed Code Style settings):
+- *IntelliJ:* Open the LSP4IJ Language Servers panel → right-click "Ecstasy Language Server" → Restart
+
+**Note:** The `workspace/didChangeConfiguration` notification is sent when IntelliJ detects
+a configuration change, which should propagate settings without a manual server restart.
+If settings don't update immediately, restart the server as a workaround.
+
+---
+
+### 14. Signature Help
+
+**LSP Method:** `textDocument/signatureHelp`
+
+**How to trigger:**
+- *IntelliJ:* Type `(` after a method name, or press Ctrl+P inside argument list
+- *VS Code:* Type `(` after a method name, or press Ctrl+Shift+Space inside argument list
+
+| # | Test | Steps | Expected Result |
+|---|------|-------|-----------------|
+| 14.1 | Show params on `(` | Inside a method of `UserService`, type `createUser(` | Shows `String name` |
+| 14.2 | Active param on `,` | Type `method(arg1,` | Highlights the second parameter |
+| 14.3 | No help outside call | Place cursor on a variable | No popup |
+
+---
+
+### 15. Document Links
+
+**LSP Method:** `textDocument/documentLink`
+
+**How to trigger:**
+- *IntelliJ:* URLs appear as clickable links inside comments and string literals (Ctrl+Click)
+- *VS Code:* URLs appear as clickable underlined text inside comments and string literals (Ctrl+Click)
+
+| # | Test | Steps | Expected Result |
+|---|------|-------|-----------------|
+| 15.1 | URL in line comment | Add `// see https://example.com for more` | URL is underlined; Ctrl+Click opens browser |
+| 15.2 | URL in block comment | Add `/* docs at https://docs.xtclang.org */` | URL is underlined and clickable |
+| 15.3 | URL in doc comment | Add `/** Reference: https://example.com */` above a class | URL is underlined and clickable |
+| 15.4 | URL in string literal | Add `String url = "https://api.example.com/v1";` | URL inside the string is clickable |
+| 15.5 | URL in template string | Add `String s = $"see https://x.test/{name}";` | URL is clickable; the interpolation continues to work |
+| 15.6 | Trailing punctuation trimmed | Add `// see https://example.com.` (period at end) | The link target is `https://example.com` without the trailing `.` |
+| 15.7 | URL in parens | Add `// (see https://example.com)` | Match excludes the closing `)`; target is the URL only |
+| 15.8 | Multiple URLs in one comment | Add `// links: https://a.test and https://b.test` | Both URLs are independently clickable |
+| 15.9 | Import links | Add `import ecstasy.text.String;` | The import's names link to their sources (X158 checks import links) |
+
+**Note:** the URL matcher trims sentence-final punctuation (`.,;:!?}`) but stops at whitespace,
+quotes, angle brackets, or `)` / `]`, so an in-prose URL like `(https://example.com)` keeps the
+URL clean.
+
+---
+
+### 15a. Extra source roots (`xtcSourceRoots`)
+
+**LSP Method:** `initialize` — `initializationOptions.xtcSourceRoots`
+**Clients:** any client that sends initialization options
+
+Lets users index `.x` source roots that live outside the open workspace folders. Three input channels (in priority order, all merged then deduplicated):
+1. LSP `initializationOptions.xtcSourceRoots` — a JSON array of path strings.
+2. System property `xtc.sourceRoots` — path-separator-delimited (`:` on Unix, `;` on Windows).
+3. Environment variable `XTC_SOURCE_ROOTS` — same delimiter rules.
+
+Workspace folders take precedence; extra roots are merged in. Non-existent paths are dropped with a warning at LSP startup.
+
+| # | Test | Steps | Expected Result |
+|---|------|-------|-----------------|
+| 15a.1 | env var resolves cross-tree imports | Open a project that imports a module whose sources live in another checkout. Launch LSP with `XTC_SOURCE_ROOTS=/path/to/xtclang2/lib_json/src/main/x` set | Cmd-click on the imported type navigates into the external source tree |
+| 15a.2 | system property resolves cross-tree imports | Same as 15a.1 but pass `-Dxtc.sourceRoots=/path/to/lib_json/src/main/x` to the LSP JVM (via plugin advanced settings or VS Code launch config) | Same — imported type resolves |
+| 15a.3 | initializationOptions resolves cross-tree imports | Configure the IntelliJ plugin (or VS Code extension) to send `initializationOptions: { xtcSourceRoots: ["/path/to/lib_json/src/main/x"] }` | Same — imported type resolves |
+| 15a.4 | nonexistent path drops + warns | Set `XTC_SOURCE_ROOTS=/this/does/not/exist:/valid/path/lib_x/src/main/x` | LSP startup log warns about the missing path; the valid path still indexes |
+| 15a.5 | path-separator handling | On macOS/Linux: `XTC_SOURCE_ROOTS=/a/path:/another/path`. On Windows: `XTC_SOURCE_ROOTS=C:\a;C:\b` | Both paths are added to the indexer |
+| 15a.6 | dedup with workspace folders | Set the env var to a folder that's already in the workspace | Folder appears once in the index, not twice |
+
+**Notes:**
+- This does **not** index `.xtc` binaries: a module that exists only in compiled form stays
+  invisible to navigation.
+- The IntelliJ plugin has no setting for `xtcSourceRoots`; use the environment variable or the
+  system property.
+
+---
+
+### 16. Comment Toggling (IntelliJ)
+
+**Provider:** IntelliJ plugin (`XtcCommenter`)
+**Editor:** IntelliJ; VS Code toggles comments through its `language-configuration.json`.
+
+This is a client-side editing feature — the LSP server handles comment *formatting*
+(alignment, continuation on Enter), but toggling comment delimiters is purely an IDE action.
+
+| # | Test | Steps | Expected Result |
+|---|------|-------|-----------------|
+| 16.1 | Line comment | Place cursor on a line, press Ctrl+/ | `// ` inserted at start of line |
+| 16.2 | Uncomment | On a `//`-commented line, press Ctrl+/ | `// ` removed |
+| 16.3 | Multi-line comment | Select 3 lines, press Ctrl+/ | All 3 lines get `// ` prefix |
+| 16.4 | Multi-line uncomment | Select 3 commented lines, press Ctrl+/ | `// ` removed from all 3 |
+| 16.5 | Block comment | Select text, press Ctrl+Shift+/ | Selection wrapped in `/* */` |
+| 16.6 | Block uncomment | With cursor inside `/* */`, press Ctrl+Shift+/ | `/* */` removed |
+
+---
+
+### 17. Live Templates (IntelliJ)
+
+**Provider:** IntelliJ plugin (`liveTemplates/Ecstasy.xml`)
+**Editor:** IntelliJ; VS Code has the same snippets in `snippets/xtc.json`.
+
+Live templates are code snippets triggered by abbreviation + Tab. Press Ctrl+J to
+see all available templates. The same snippets are available in VS Code (type the
+prefix and select from the completion popup).
+
+**Available templates:**
+
+| Prefix | Expansion | Category |
+|--------|-----------|----------|
+| `mod` | `module name { }` | Declaration |
+| `cls` | `class MyClass { }` | Declaration |
+| `iface` | `interface MyInterface { }` | Declaration |
+| `svc` | `service MyService { }` | Declaration |
+| `mix` | `mixin MyMixin into Base { }` | Declaration |
+| `enu` | `enum MyEnum { Value1, Value2 }` | Declaration |
+| `con` | `const MyConst(params);` | Declaration |
+| `pkg` | `package json import json.xtclang.org;` | Declaration |
+| `meth` | `void myMethod() { }` | Method |
+| `run` | `void run() { @Inject Console console; }` | Method |
+| `runa` | `void run(String[] args=[]) { ... }` | Method |
+| `construct` | `construct(params) { }` | Method |
+| `prop` | `String name;` | Property |
+| `roprop` | `@RO Boolean empty.get() = size == 0;` | Property |
+| `lazy` | `private @Lazy String value.calc() { }` | Property |
+| `if` | `if (condition) { }` | Control flow |
+| `ife` | `if (condition) { } else { }` | Control flow |
+| `ifv` | `if (Value value := get(key)) { }` | Control flow |
+| `fori` | `for (Int i : 0 ..< count) { }` | Control flow |
+| `forr` | `for (Int x : 1..100) { }` | Control flow |
+| `fore` | `for (Element item : collection) { }` | Control flow |
+| `while` | `while (condition) { }` | Control flow |
+| `switch` | `switch (value) { case 0: }` | Control flow |
+| `try` | `try { } catch (Exception e) { }` | Control flow |
+| `using` | `using (resource) { }` | Control flow |
+| `assert` | `assert condition;` | Control flow |
+| `assertm` | `assert condition as "message";` | Control flow |
+| `sout` | `@Inject Console console; console.print();` | Common |
+| `print` | `console.print();` | Common |
+| `inject` | `@Inject Console console;` | Common |
+| `lambda` | `(params) -> expr` | Common |
+| `cond` | `conditional Value find() { }` | Common |
+| `doc` | `/** description */` | Comment |
+| `todo` | `// TODO` | Comment |
+| `webapp` | Full @WebApp module with web service | Skeleton |
+| `websvc` | `@WebService("/") service { @Get ... }` | Web |
+| `hello` | Complete Hello World module | Skeleton |
+
+| # | Test | Steps | Expected Result |
+|---|------|-------|-----------------|
+| 17.1 | Module template | Type `mod` + Tab | Expands to `module name { }` with cursor on name |
+| 17.2 | Class template | Type `cls` + Tab | Expands to `class MyClass { }` |
+| 17.3 | For loop (range) | Type `fori` + Tab | Expands to `for (Int i : 0 ..< count) { }` |
+| 17.4 | For loop (inclusive) | Type `forr` + Tab | Expands to `for (Int x : 1..100) { }` |
+| 17.5 | For-each | Type `fore` + Tab | Expands to `for (Element item : collection) { }` |
+| 17.6 | Console print | Type `sout` + Tab | Expands to `@Inject Console console;` + `console.print();` |
+| 17.7 | If conditional assign | Type `ifv` + Tab | Expands to `if (Value value := get(key)) { }` |
+| 17.8 | Hello World | Type `hello` + Tab | Expands to complete Hello World module |
+| 17.9 | WebApp skeleton | Type `webapp` + Tab | Expands to full @WebApp module with web service |
+| 17.10 | Template list | Press Ctrl+J in editor | Shows all XTC templates with descriptions |
+| 17.11 | Tab navigation | Type `meth` + Tab, fill return type, Tab, fill name | Cursor moves through variables in order |
+| 17.12 | Inject template | Type `inject` + Tab | Expands to `@Inject Type name;` |
+| 17.13 | Mixin template | Type `mix` + Tab | Expands to `mixin Name into Base { }` |
+| 17.14 | Conditional method | Type `cond` + Tab | Expands to `conditional Value find() { }` |
+
+---
+
+### 18. Code Lens (Run Actions)
+
+**LSP Method:** `textDocument/codeLens`
+
+Code lenses appear as inline annotations above module declarations. LSP4IJ (IntelliJ)
+and VS Code render them automatically from the LSP server response — no plugin code needed.
+
+| # | Test | Steps | Expected Result |
+|---|------|-------|-----------------|
+| 18.1 | Run lens on module | Open a `.x` file with `module myapp { void run() {} }` | "▶ Run myapp" appears above the module declaration |
+| 18.2 | No lens on class | Open a file with only `class Foo { }` (no module) | No code lens appears |
+| 18.3 | Lens position | Check the lens annotation position | Aligned with the `module` keyword line |
+| 18.4 | Multiple files | Open two `.x` runnable modules | Each shows its own module's Run lens |
+| 18.5 | No entry point | Open `module mylib { Int f() = 1; }` | No Run lens; a module needs exactly one `run` method with at most one required parameter |
+| 18.6 | Lens runs the module | Click the lens | The module builds and runs as in [18a](#18a-embedded-build-and-run) |
+| 18.7 | Gutter Run icon (IntelliJ) | Look at the gutter of the lens line, hover the icon, then click it | A Run icon with the tooltip "Run myapp" is on the `module` line, and clicking it runs the module as the lens does (automated in X280) |
+
+---
+
+### 18a. Embedded build and run
+
+**Requests:** `xtc/build`, `xtc/run`, `xtc/runInput`, `xtc/stopRun`, `xtc/runLenses`,
+`xtc/tests`, `xtc/debugStart`, and to the client `xtc/debugTask`; notifications `xtc/runOutput`, `xtc/runExited`,
+`xtc/testEvent`, `xtc/debugMessage` (both ways), `xtc/debugEnd`
+**Mode:** VS Code `xtc.build.mode`, **Ecstasy: Select Build Mode** or the status bar's build mode (shown in a folder
+with a Gradle build); IntelliJ Settings › Languages & Frameworks › Ecstasy › Build and Run, or **Tools → Select Ecstasy Build
+Mode**. **Ctrl+Alt+X, then B** (macOS: **Control+Option+X, then B**) chooses it in either editor; after a choice in
+IntelliJ a notification says what Build and Run now use. The next build or run uses the mode, with no restart, Gradle
+sync or reindexing; Build in Gradle mode needs the Gradle project linked in IntelliJ.
+
+Embedded is the default mode, also in a folder with a Gradle build; there, embedded builds and runs print a line saying
+that, of the Gradle build's own settings, only `xtcRun`'s method, arguments and JVM options and `xtcTest`'s JVM options
+apply, once its Gradle model is imported (X351).
+Fixture: `Hello.x` containing
+
+```ecstasy
+module Hello {
+    void run(String[] args) {
+        @Inject Console console;
+        console.print($"Hello {args}");
+    }
+}
+```
+
+| # | Test | Steps | Expected Result |
+|---|------|-------|-----------------|
+| 18a.1 | Build | VS Code `Cmd`/`Ctrl+F9`; IntelliJ **Build → Build Project** | Output lists `✓ Hello -> …/build/xtc/embedded/lib/Hello.xtc`; IntelliJ shows it in the Build tool window |
+| 18a.2 | Build error | Break the source, save, build again | The diagnostic is listed as `file:line:column`; clicking it opens the source; the build fails |
+| 18a.3 | Unsaved edits | Edit without saving, then build | The build reflects the edit; the plugin saves nothing (VS Code saves per `task.saveBeforeRun`, IntelliJ before a run) |
+| 18a.4 | Run | Run lens, VS Code editor Run button or IntelliJ Run Context Configuration (`Ctrl+Shift+R` macOS / `Ctrl+Shift+F10`) | `Hello …` printed, then the exit code (VS Code: "Process finished with exit code 0") |
+| 18a.5 | Arguments | Configure arguments `a b,ü` (IntelliJ *Module arguments*; VS Code task `"args": ["a b", "ü"]`) | The program receives them unchanged, without shell parsing |
+| 18a.6 | Stop | Run `module Loop { void run() { for (Int count = 0; count >= 0; ++count) {} } }` (an empty `while (True)` is rejected as non-terminating), then Stop (IntelliJ) or close the terminal (VS Code) | The run ends and reports its exit; the next run works in the same worker |
+| 18a.7 | Rerun | IntelliJ **Rerun**, or VS Code **Tasks: Restart Running Task**, while a run is active | The old run stops and a new one starts in the same console (automated in X283) |
+| 18a.8 | Failed build skips the run | Run a module that does not compile | The diagnostics print and nothing runs |
+| 18a.9 | Gradle mode | Set the mode to Gradle in a Gradle project and Run/Build | `./gradlew runXtc` / `./gradlew build` run as before; the program's output shows in the task terminal or Run console (X303 automates this for a project made by `xtc init`, apart from reading VS Code's terminal, which X366 reads for its Gradle run) |
+| 18a.10 | F5 (VS Code) | Press `F5` in `Hello.x` | A debug session starts; its Debug Console shows the build, the program's output and exit code, and the session ends with the program (automated in X285). A breakpoint stops the program (X304). In Gradle mode, the Gradle run task runs in the terminal and the session debugs the program it starts: a breakpoint stops it, Continue runs it to its exit, and Stop ends the task and the program. IntelliJ's Debug of an Ecstasy Application configuration in Gradle mode does the same, with the task's output in the Debug console, and in command-line mode with `xtc run` (X338) |
+| 18a.11 | Migrated configuration (IntelliJ) | Open a project with a configuration saved with *Use Gradle* | It shows *Run with: Project default* (or *xtc command line* if the box was cleared) |
+| 18a.12 | Console input | Run a module whose `run` calls `console.readLine("Name? ")`; type a name while it still builds, or after the prompt, and press Enter; then end the input (VS Code `Ctrl+D` on an empty line, IntelliJ **Send EOF**) | The program reads the line; after the end of input `readLine` returns an empty line. Backspace edits the line in VS Code; `Ctrl+C` in VS Code stops the program (automated in X287) |
+| 18a.13 | Default in a Gradle project | Open a folder (VS Code) or project (IntelliJ) with a Gradle build and no build mode chosen; Build, then Run `Hello.x` | Both use the embedded compiler and print that, of the Gradle build's own settings, only the run settings that its imported model carries apply; in IntelliJ the line's settings path opens Settings › Languages & Frameworks › Ecstasy › Build and Run; VS Code still lists the folder's Gradle **Test** and **Clean** tasks |
+| 18a.14 | Switching modes (VS Code) | In that folder, click **Embedded build** in the status bar and choose **Gradle**; Build; then choose **Ecstasy compiler (embedded)** with **Ecstasy: Select Build Mode** and Build again | The status bar shows **Gradle build**, and Build runs `./gradlew build`; after switching back it shows **Embedded build** and builds with the embedded compiler. The choice is stored in the folder's `xtc.build.mode`. A folder without a Gradle build shows no build mode in the status bar. X288 automates the switch through the command and checks the status bar text; the quick pick and the click are manual |
+| 18a.15 | Fresh program state | Run a module twice whose static service counts the calls made to it in a run | Each run counts from the start; nothing carries over from the run before (automated in X292) |
+| 18a.16 | No callable entry method | Run a module without a `run` method, or one whose `run` requires two parameters, from a run configuration or task | The build succeeds, the run is refused with the reason and exit code 1, and no user code runs (automated in X293) |
+| 18a.17 | Arguments a run method does not take | Run a module whose `run` has no parameters with the argument `ignored` | A warning that the method does not take any parameters and the arguments are ignored, then the program's output; it exits with code 0 (automated in X294) |
+| 18a.18 | Debug (IntelliJ) | Set a breakpoint in `Hello.x` and Debug its Ecstasy Application configuration (Shift+F9; macOS Ctrl+D) | The program stops at the breakpoint, with its call stack in the Debug tool window, and Resume Program runs it to its exit (automated in X304) |
+| 18a.19 | Tests | Add a `@Test` method to a module; run and debug it from VS Code's Test Explorer or IntelliJ's gutter icon, with a breakpoint in it | The test is marked passed or failed, with a failure's message, and under Debug the breakpoint stops it (automated in X339; in Gradle mode, with `testXtc`, in X340) |
+| 18a.20 | A workspace that replaces bundled libraries | With the embedded build mode chosen, open a folder (VS Code) or project (IntelliJ) with a Gradle build and a module `json.xtclang.org`, or the XVM repository; Build, then open **Ecstasy: Select Build Mode** (Ctrl+Alt+X, then B) and choose the embedded compiler | One notice says that builds, runs and debug sessions use Gradle and names the replaced libraries; Build uses Gradle; VS Code's status bar shows **Gradle build**, its tooltip naming the libraries; choosing the embedded compiler says Gradle still applies while they are replaced. In the XVM repository, once the Gradle model is imported (IntelliJ: **Refresh Gradle model** on the Ecstasy Compiler page; VS Code: **Ecstasy: Refresh Gradle Compiler Model**), Run, Debug and tests of an XDK module run its own project's task, such as `:xdk:lib-json:testXtc`; before that, Gradle answers "Task 'testXtc' not found in root project 'xvm'" and the editor says once to import the build (VS Code: for tests) |
+
+A project whose Gradle build has another XDK than the bundled one builds and runs with Gradle, whatever the mode, once
+its Gradle model is imported, and the editors say which XDK: X366, in *A folder on another XDK* below.
+
+Known limits: up to four programs at a time per server, each in its own execution worker (a fifth run
+reports that four programs are already running); `readLine`'s `suppressEcho` is not honored, because the client echoes input; IntelliJ
+*Build Module* builds every Ecstasy module.
+
+---
+
+### 19. Semantic Tokens
+
+**LSP Method:** `textDocument/semanticTokens/full`
+
+Semantic tokens layer on top of TextMate highlighting; the compiler classifies resolved names.
+patterns, but cannot reliably resolve imports, shadowing or writes. The server logs
+`semantic tokens ENABLED` at startup to confirm they are active. Categories do not prescribe RGB
+colors, and a theme can give multiple categories the same appearance.
+
+**How to verify:**
+- *IntelliJ:* Installed plugins, Gradle `runIde` and the playbook enable semantic tokens by default.
+  To compare the TextMate baseline, use `XTC_LSP_SEMANTIC_TOKENS=false` in the IDE's environment
+  or `-Dxtc.lsp.semanticTokens=false` in its JVM options, then restart the IDE. For Gradle
+  `runIde`, use `-Pxtc.intellij.semanticTokens=false`. Check the server log before judging colors.
+- *VS Code:* Semantic highlighting defaults on for Ecstasy; use **Developer: Inspect Editor Tokens
+  and Scopes** to distinguish actual classifications from coincident theme colors.
+
+| # | Test | Steps | Expected Result |
+|---|------|-------|-----------------|
+| 19.1 | Types colored distinctly | Open file with `String name;` and `Int count;` | `String` and `Int` have type color (different from `name`/`count`) |
+| 19.2 | Methods vs properties | Open file with `void foo()` and `String name;` | `foo` has method color, `name` has property color |
+| 19.3 | Annotations as decorators | Add `@Override` | Compiler tokens use resolved annotation identities, including import aliases and qualified names. Same-named ordinary types keep their type category. X276 covers both editors. |
+| 19.4 | No deprecated strikethrough | Add `@Deprecated` to a method | No strikethrough: the compiler has no deprecation contract |
+| 19.5 | new Foo() as type | Write `new Person()` | `Person` colored as type, not method |
+| 19.6 | Method call coloring | Write `getName()` | `getName` colored as method call |
+| 19.7 | Static functions | Add `static void helper()` and a call to it | Compiler tokens classify both as `function.static`; instance methods and constructors remain `method`. Appearance is theme-dependent. |
+| 19.8 | Enum members | Write `enum Color { Red, Green, Blue }` | `Red`, `Green`, `Blue` colored as enum members |
+| 19.9 | Parameter highlighting | Write `void foo(Int count)` | `count` has parameter color |
+| 19.10 | Namespace coloring | `module myapp` declaration | `myapp` colored as namespace |
+| 19.11 | Server log confirmation | Check LSP server log at startup | Shows `semantic tokens ENABLED (23 types, 10 modifiers)` |
+| 19.12 | Documentation comments | Compare `/** Documentation */`, `/* Ordinary */` and a string containing `/**` | Compiler tokens add `documentation` only to documentation comments, including each line of a multiline comment. |
+| 19.13 | Bundled ownership | Compare imported/aliased XDK symbols, same-named local types and third-party binary types | Only symbols owned by bundled XDK modules carry `defaultLibrary`; source attachments do not change ownership. |
+| 19.14 | Lexical detail and recovery | Run X277 in separate dark/light/high-contrast startup configurations, then damage and repair its string, template and declaration | Semantic overlays preserve lexical escape/keyword/literal styling. Current-source tokens stay in bounds and repair restores the exact classifications. |
+
+#### Compiler semantic colors
+
+The colors come from the IDE theme; no Ecstasy library or application-color API is involved.
+
+Open [`semantic-colors.code-workspace`](../test-fixtures/semantic-highlighting/semantic-colors.code-workspace)
+in VS Code with the compiler extension, then open `SemanticColors.x`. The workspace only adds
+optional font styling: **bold declarations**, underlined writes, italic static functions and italic
+documentation comments. Foreground colors remain entirely theme-owned. Disable
+`[xtc].editor.semanticHighlighting.enabled` temporarily to compare the TextMate baseline, then
+enable it again. The same `.x` fixture works in IntelliJ with semantic tokens enabled; the VS Code
+workspace styling is not an IntelliJ setting.
+
+Inspect lowercase `counter` as `class`, uppercase `Count` as `parameter`, `count` as `property`,
+`next` as `variable`, `Reader` and imported `List` as `interface`, `Mode` as `enum`, and both uses
+of `Quiet` as `enumMember`. `create` is `function.static` at its declaration and call; `read` is
+`method`. The `count += 1` target has `modification`; its reads do not.
+
+`XdkSemanticColorTest` compiles this fixture and checks its classifications; X41 and X154 check
+functions, enum values, imported interfaces and writes in both editors. Compare dark, light and
+high-contrast themes by eye.
+The backend suite also checks the real platform `CircularBuffer` fixture, including identical
+names used as parameters/properties/locals and incomplete-member edits followed by repair.
+
+---
+### 20. Linked Editing Ranges
+
+Linked ranges cover a repeated, rename-eligible **local variable** in one successful source
+snapshot. X133 checks identity separation, nonlocal refusals, invalid source and recovery. Linked
+editing has no proposed-name proof; use Rename for binding-preserving refactoring. It does not link
+arbitrary same-spelled names or cross-file occurrences.
+
+| # | Test | Steps | Expected |
+|---|------|-------|----------|
+| 20.1 | Local identity | Use X133's two methods with same-spelled locals; request linked ranges on the first local. | Only its declaration and use are returned; second method untouched. |
+| 20.2 | Single occurrence | Declare an unused local; request linked ranges. | No linked range set requiring multiple occurrences. |
+| 20.3 | Unsupported symbols | Request linked ranges for a parameter, type/class, property, keyword or literal. | No linked ranges. X133 checks a type and a parameter. |
+| 20.4 | Broken/repaired source | Introduce an unresolved type, request links, then repair it. | Broken semantic snapshots yield no linked edits; local ranges return after repair. |
+| 20.5 | Native presentation | Enable the editor's linked-editing feature if supported; type an innocuous local-name change and undo it. | Check synchronized occurrences, cursor/selection and exact restoration. If the editor has no linked editing, record it as unavailable. |
+
+---
+
+## VS Code Extension Playbook
+
+A self-contained QA runbook for verifying the **VS Code extension** against the same feature surface the IntelliJ plugin is tested against in sections 1–19. Use this whenever you ship a `.vsix` (release, snapshot, or local build) and want end-to-end confidence that nothing regressed for VS Code users. Headless regression coverage of the file-association pipeline is provided by `:lang:vscode-extension:testVscodeExtension` (see the [extension README](../vscode-extension/README.md#testing)); the playbook below covers everything that test can't, which is the interactive LSP / DAP / UI surface.
+
+### Setup
+
+```bash
+# 1. Build a fresh .vsix from this checkout
+./gradlew :lang:vscode-extension:build \
+    -PincludeBuildLang=true -PincludeBuildAttachLang=true
+
+# 2. Install (or upgrade) it
+code --install-extension lang/vscode-extension/xtc-language-0.4.4.vsix
+
+# 3. Confirm the LSP server JAR is present (built as part of step 1)
+ls lang/lsp-server/build/libs/xtc-lsp-server-*-all.jar
+
+# 4. Open a workspace with .x files (TestModule.x from [Editor features by area](#editor-features-by-area) is enough)
+code /path/to/xtc-project
+```
+
+> **Alternative — no install.** `./gradlew :lang:vscode-extension:runCode -PincludeBuildLang=true -PincludeBuildAttachLang=true` launches VS Code in Extension Development Host mode against the build tree with `src/test/fixtures/hello.x` open. Useful for verifying without touching the user profile.
+
+### Keybindings reference
+
+| Action | macOS | Linux / Windows |
+|--------|-------|-----------------|
+| Command Palette | `Cmd+Shift+P` | `Ctrl+Shift+P` |
+| Go to Definition | `F12` or `Cmd+Click` | `F12` or `Ctrl+Click` |
+| Peek Definition | `Opt+F12` | `Alt+F12` |
+| Find References | `Shift+F12` | `Shift+F12` |
+| Rename Symbol | `F2` | `F2` |
+| Quick Fix / Code Actions | `Cmd+.` | `Ctrl+.` |
+| Hover | mouse hover | mouse hover |
+| Trigger Completion | `Ctrl+Space` | `Ctrl+Space` |
+| Trigger Parameter Hints | `Cmd+Shift+Space` | `Ctrl+Shift+Space` |
+| Format Document | `Shift+Opt+F` | `Shift+Alt+F` |
+| Format Selection | `Cmd+K Cmd+F` | `Ctrl+K Ctrl+F` |
+| Outline | View → Outline | View → Outline |
+| Toggle Line Comment | `Cmd+/` | `Ctrl+/` |
+| Toggle Block Comment | `Shift+Opt+A` | `Shift+Alt+A` |
+| Fold / Unfold | `Cmd+Opt+[` / `]` | `Ctrl+Shift+[` / `]` |
+| Restart Language Server | Cmd Palette → "Ecstasy: Restart Language Server" | Cmd Palette → "Ecstasy: Restart Language Server" |
+| Show Server Output | Cmd Palette → "Ecstasy: Show Language Server Output" | same |
+
+### Pre-flight checks
+
+| # | Check | How | Pass condition |
+|---|-------|-----|----------------|
+| P1 | Extension is loaded | Extensions panel → search "Ecstasy" | "Ecstasy Language Support" listed with version `0.4.4`+ |
+| P2 | `.x` files map to Ecstasy language | Open any `.x` file | Status bar (bottom right) reads "Ecstasy" |
+| P3 | LSP server started | Status bar (bottom right) | Shows `✓ Ecstasy` (green check). `⟳ Ecstasy` = starting, `⚠ Ecstasy` = error, `✗ Ecstasy` = stopped |
+| P4 | Adapter selection visible | Output panel (`Cmd/Ctrl+Shift+U`) → "Ecstasy Language Server" channel | `backend: Ecstasy Compiler` (`Tree-sitter` or `Mock` in a build with another adapter) |
+| P5 | Semantic tokens enabled | Same output channel | `semantic tokens ENABLED (23 types, 10 modifiers)` |
+| P6 | Java runtime detected | Same output channel at startup | `Java home: /path/to/java` (Java 25+) |
+| P7 | Snippets registered | Type `mod` then `Tab` in a `.x` file | Expands to a `module` declaration skeleton |
+
+If P3 stays `⟳`/`⚠`/`✗`, click the status bar item to restart the server. If that fails, jump to [Troubleshooting → VS Code LSP Not Starting](#vs-code-lsp-not-starting).
+
+### Feature playbook
+
+This table maps the numbered checks of [Editor features by area](#editor-features-by-area) to VS
+Code's actions; the numbers match the checks there.
+
+| § | Feature | VS Code action | Where to verify | Notes |
+|----|---------|---------------|-----------------|-------|
+| 1 | Syntax highlighting (TextMate) | Open `TestModule.x` | Editor view — keywords/strings/comments colored | Active even before LSP connects (P3 still pending). If absent on a `.x` file, P2 failed. |
+| 2 | Hover | Hover mouse over a symbol; or `Cmd+K Cmd+I` for keyboard | Tooltip popup | See §2 for expected content per symbol kind. |
+| 3 | Completion | Type a prefix → `Ctrl+Space` | Completion popup | Subtests 3.1–3.11 — each row in §3 applies verbatim. |
+| 4 | Go to Definition | `F12` or `Cmd+Click` on a symbol | Editor jumps to declaration | Subtests 4.1–4.10 — see §4. `Opt+F12` peeks instead of jumping. |
+| 5 | Find References | `Shift+F12` on a symbol | "References" peek view | §5 covers both same-file and cross-file expectations. |
+| 6 | Outline | View → Outline (or Cmd+Shift+O for symbols-in-file) | Outline panel populates | §6 — module / class / method hierarchy. |
+| 7 | Diagnostics | Save a `.x` file with a known syntax error | Problems panel (Cmd+Shift+M) + red squigglies | §7. The compiler's errors and warnings, with its codes. |
+| 7a | Compiler adapter specifics | Watch the server output channel | Problems panel + the `compile:` lines in the log | §7a — bundled-library startup without `XDK_HOME`, cold vs steady timing, queue depth and superseded edits. |
+| 8 | Document highlight | Click on an identifier | Other same-name occurrences in file get a subtle highlight box | §8. |
+| 9 | Selection ranges | Place cursor in expression → `Shift+Opt+Cmd+→` (macOS) or `Shift+Alt+→` | Selection expands outward through AST nodes | §9. |
+| 10 | Folding ranges | Click the gutter triangles or `Cmd+Opt+[` | Block / method / class folds | §10 — verify all listed scopes fold correctly. |
+| 11 | Rename symbol | Place cursor on symbol → `F2` → type new name → Enter | All references rename atomically; compiler mode includes other files and modules | §11. |
+| 12 | Code actions | Place cursor on a diagnostic → `Cmd+.` | Quick-fix menu appears | §12. |
+| 13 | Document formatting | `Shift+Opt+F` (whole) or `Cmd+K Cmd+F` (selection) | Reformatted source per `xtc.formatting.*` settings | §13. `editor.formatOnSave: true` to verify continuous formatting. |
+| 13a | On-type formatting (auto-indent) | Press Enter inside a class / method / `{}` block | Cursor indents to the correct level | §13a. Requires `editor.formatOnType: true` (default for `[xtc]`). |
+| 13b | Code style settings | Edit `xtc.formatting.indentSize`, `tabSize`, etc. in `Cmd+,` | Subsequent formatting honors the new values | §13b. The Ecstasy-specific UI section is under **Settings → Extensions → Ecstasy**. |
+| 13c | Settings → LSP round-trip | Same as 13b, then trigger a format | LSP server picks up new options via `workspace/configuration` | §13c. Check server log for `Updated formatting options: ...`. |
+| 14 | Signature help | Inside a method-call argument list, `Cmd+Shift+Space` | Parameter-list overlay | §14. |
+| 15 | Document links | URLs / file paths in comments | Cmd+Click activates them | §15. |
+| 15a | Extra source roots (`xtc.sourceRoots`) | Set the setting (string array), restart server, Cmd+Click into an imported external module | Definition jumps into the external tree | §15a subtests apply verbatim. **VS Code uses the `xtc.sourceRoots` setting key**, not env vars or system props (the env-var / sysprop paths are tested separately in §15a.1–.2). |
+| 16 | Comment toggling | `Cmd+/` (line) or `Shift+Opt+A` (block) | Lines / blocks comment-toggle | §16 in the IntelliJ-marked section also applies to VS Code via the language-configuration commentary mapping. |
+| 17 | Snippets | Type a prefix (`mod`, `cls`, `svc`, `mix`, `con`, `meth`, `run`, `if`, `ife` …) then `Tab` | Expansion appears with tab stops | §17 is IntelliJ-specific in framing, but every snippet in `lang/vscode-extension/snippets/xtc.json` is the VS Code counterpart. |
+| 18 | Code lens (run actions) | Open a module/class with a `void run()` | A `▶ Run` lens on the `module` declaration | §18. Powered by the LSP server, identical contract. |
+| 19 | Semantic tokens | Open any `.x` file with `editor.semanticHighlighting.enabled: true` (default for `[xtc]`) | Types / methods / properties / annotations colored distinctly | §19. Subtests 19.1–19.11 apply verbatim. |
+
+### VS Code-specific concerns (not covered by the IntelliJ sections)
+
+These have no IntelliJ analogue (or are surfaced differently). They round out the QA pass.
+
+| # | Concern | How to verify | Pass condition |
+|---|---------|--------------|----------------|
+| V1 | File association on stale profile | Open a workspace where `files.associations` in user `settings.json` maps `"*.x"` to `"plaintext"` or another language | Status bar still shows "Ecstasy" within ~1s; the extension's `ensureXtcLanguageAssociation` hook overrides via `setTextDocumentLanguage`. |
+| V2 | File association on tab restore | Close VS Code with a `.x` file open in a non-active tab → reopen the workspace → click the tab | Tab loads with `Ecstasy` language, not the default. Verifies the `onDidChangeActiveTextEditor` listener. |
+| V3 | Status bar lifecycle | Watch the bottom-right status item during server startup, idle, restart | Transitions `⟳ Ecstasy` → `✓ Ecstasy` on start; `✓` → `⟳` → `✓` on Cmd-Palette "Ecstasy: Restart Language Server"; `✗ Ecstasy` on crash (LSP server JAR removed or JVM killed) |
+| V4 | Output channel routing | Open Output panel → dropdown | Two channels: `Ecstasy Language Server` (LSP traffic) and `Log (Extension Host)` (extension's own `console.log`/warn/error). No errors in either under normal use. |
+| V5 | Trace setting | Set `xtc.trace.server: "verbose"` in `settings.json` → restart server | `Ecstasy Language Server` output channel now shows every JSON-RPC frame |
+| V6 | Java discovery fallback | Unset `JAVA_HOME`, leave `xtc.java.home` empty → restart VS Code | Extension finds Java via `jdk-utils` (SDKMAN, mise, Homebrew, Gradle cache, etc.) — log line `Java home: …` at startup |
+| V7 | Java auto-download | On a machine with no Java 25+: same as V6, but `jdk-utils` finds nothing | Progress notification `Downloading Java 25 JRE for Ecstasy Language Support`; subsequent restart uses the cached JRE silently |
+| V8 | Tasks (Gradle build / test / clean / run) | In a workspace with a `build.gradle.kts`, open Terminal → Run Task… | "Build", "Test", "Clean" tasks listed under "xtc"; selecting runs `./gradlew build/test/clean` |
+| V9 | Custom task (`xtc.runModule`) | Add a `tasks.json` entry of type `"xtc"` with `moduleName: "TestModule"` → Terminal → Run Task → pick it | Follows `xtc.build.mode` (or the task's `mode`): embedded builds and runs in a dedicated terminal ([18a](#18a-embedded-build-and-run)); Gradle runs `./gradlew runXtc --module=TestModule`; legacy `useGradle: false` runs `xtc run TestModule` |
+| V10 | Debug launch from defaults | Open a `.x` with `void run()` → press `F5` | Starts the debug session "Run Ecstasy Module" for the open file's module, its name auto-detected from the `module Foo {}` declaration; the language server builds and runs it as Run does, and the session ends with the program (automated in X285). A line typed in the Debug Console while the program runs is its console input |
+| V11 | Debug launch from `launch.json` | Add a `"type": "xtc"` config → set breakpoint → `F5` | Same as V10 with the configured module, method and arguments; the breakpoint is verified when the program starts, the program stops there with its call stack shown, and Continue runs it on (X304). The Variables view shows the stopped frame's locals and expands objects and arrays (X305). Step Over, Step Into and Step Out (X306), Pause (X308), stopping on entry (X309) and watches (X310) work too |
+| V12 | Create-project command | Cmd Palette → "Ecstasy: Create New Project" → pick `class` / `library` / `service`, pick a folder, enter a name | Terminal labeled "XTC" opens and runs `xtc init <name> --type <kind> --dir <folder>`; new project skeleton appears |
+| V13 | Extension uninstall is clean | Uninstall via Extensions panel → reload | No leftover language association for `.x`; the LSP server JVM is terminated (visible in `jps` / Activity Monitor) |
+| V14 | `.vsix` re-install replaces cleanly | `code --install-extension xtc-language-*.vsix --force` from a session that already has the extension loaded | Extension reloads; status bar reconnects; no duplicate output channels |
+| V15 | `.x` file icon | Look at any `.x` file in the Explorer view | Custom Ecstasy file icon shown (`icons/xtc-file.png`), not the generic document glyph |
+| V16 | Marketplace icon | Extensions panel → click the extension entry | Marketplace icon `icons/xtc.png` (256×256 Ecstasy logo) renders at the top of the details page |
+
+### Headless regression test (automated)
+
+The single automated check that exercises the manifest end-to-end:
+
+```bash
+./gradlew :lang:vscode-extension:testVscodeExtension \
+    -PincludeBuildLang=true -PincludeBuildAttachLang=true
+```
+
+It downloads a pinned VS Code build into `.vscode-test/`, loads the extension from the build tree, opens `src/test/fixtures/hello.x`, and asserts `editor.document.languageId === 'xtc'`. Runs in <30 s after the first cached download.
+
+It checks V1 and V2, the file association; the other checks in this section are manual.
+
+---
+
+## Server lifecycle, startup and settings
+
+These checks cover the server's processes, the editors' startup, settings and shortcuts, and long
+workloads.
+
+### Server process lifecycle acceptance
+
+Run this with the shipped Tree-sitter backend as well as compiler mode. Start from a recorded
+process baseline so existing old servers and another IDE's workspace are not counted as leaks.
+
+1. Open an Ecstasy project and several `.x` files. In IntelliJ's Language Servers panel, record
+   the XTC server PID. Check `ps -axo pid,ppid,command | grep '[x]tc-lsp-server.jar'` on macOS/Linux.
+2. Restart that server several times through the panel. Each previous PID must disappear;
+   the final active server must still provide completion and diagnostics.
+3. Close the project during a fresh server startup, then reopen it. Canceled startup must
+   not leave an extra server behind. Repeat once after the workspace finishes indexing.
+4. Quit the test IDE. Its recorded server PIDs must disappear within ten seconds. Reopening
+   the IDE must not be needed to reap them. Do not terminate another workspace's server.
+
+The native project-lifecycle tests exercise ownership and process exit. Check their reports
+separately from the feature catalog; old processes from another run are not evidence of a leak
+in the current run.
+
+### IntelliJ startup editing acceptance
+
+Run in a fresh compiler-mode project before waiting for the Language Servers panel to report ready.
+The unit tests cover notification permutations; these steps exercise the actual client/editor path.
+
+1. Open a valid `.x` module and immediately type a deliberate unknown name in a method body.
+   Problems must eventually show the diagnostic for the current buffer. Repair it while startup
+   is still progressing; stale initial text must not bring the diagnostic back.
+2. During a fresh startup, replace a long module containing several foldable methods with a short
+   valid module. Folds must use the shortened text, with no line/offset exception in `idea.log`.
+3. Close and reopen that file during startup, then edit it again. The final buffer must receive
+   current diagnostics and folds; a delayed close must not retire the reopened document.
+4. Repeat with a bulk replacement and with an unsaved edit made before the server initializes.
+   Record the server PID, final document version, diagnostic state and IDE-error log.
+
+```bash
+./gradlew :lang:intellij-plugin:testCompilerPlaybook \
+    --tests '*CompilerPlaybookTest.startupEditing' \
+    -PincludeBuildLang=true -PincludeBuildAttachLang=true -Plsp.adapter=compiler
+```
+
+The report includes `startup-editing.json` (PID, version and text stamps and phase results) and
+`server-trace/` (one execution trace per child process).
+
+### Server process checks
+
+The server runs as a Java 25 process of its own, which the editor starts.
+
+1. **Startup.** Open a `.x` file. The server's log starts with the banner of
+   [Confirm the backend](#confirm-the-backend), and IntelliJ shows the
+   [startup notification](#startup-notification).
+2. **Version.** The banner and the notification show the build's version, such as `v0.4.4-SNAPSHOT`,
+   never `?`.
+3. **Crash recovery.** Find the server's process (`ps aux | grep xtc-lsp-server`) and kill it
+   (`kill -9 <pid>`). The notification "Ecstasy Language Server Crashed" appears; **Restart Server**
+   starts a new server, which notifies again.
+4. **Tree-sitter's native library missing.** With the Tree-sitter adapter, remove the native
+   libraries from the server's JAR and start the IDE. A warning says that the native library didn't
+   load, and the server falls back to the mock adapter.
+
+### Startup notification
+
+In IntelliJ, the notification **Ecstasy Language Server Started** shows its bold title once and,
+beneath it, Version, Adapter and Process ID on one compact line, with dimmed, theme-aware labels.
+Check that all three values read without truncation or an expansion arrow, then leave the balloon
+alone: it fades after about eight seconds. The values stay in Notifications and the server log.
+
+### Server log shortcut acceptance
+
+Press **Ctrl+Alt+X, then L** (macOS: **Control+Option+X, then L**) in either editor.
+IntelliJ opens **Language Servers** with the Ecstasy **Log** tab selected; repeat the shortcut
+to hide that tool window. VS Code selects **Ecstasy Language Server** in Output; repeat to hide
+that output view. Remap the actions in native Keymap/Keyboard Shortcuts settings. Showing logs
+does not start another server, clear history or change the logging level.
+
+### Server restart shortcut acceptance
+
+In an IntelliJ Ecstasy editor press **Ctrl+Alt+X, then R** (macOS: **Control+Option+X, then R**),
+or choose **Tools → Restart Ecstasy Language Server**. The project's server stops and starts
+again with the same adapter and the saved **Ecstasy → Server Runtime and Logs** settings; the
+Language Servers view shows it, and open buffers get their diagnostics again. **Restart running
+Ecstasy servers with saved settings** on that settings page restarts the servers of every open
+project the same way. In a project where no Ecstasy file has been opened yet, the shortcut
+starts nothing and a notification says that no server runs there. Search Everywhere (Shift
+twice) and Find Action find **Restart Ecstasy Language Server**, **Switch Ecstasy Language
+Adapter** and **Toggle Ecstasy Language Server Log** by name. In VS Code the same shortcut, or
+**Ecstasy: Restart Language Server** in the Command Palette, restarts its server the same way.
+
+- Open the log from a source editor and verify recent queue/job, compile and request timing lines.
+- Toggle closed/open; manually close the panel and invoke the shortcut again.
+- Select a different VS Code output channel, then invoke the shortcut: select Ecstasy output.
+- Move/dock the view and verify the shortcut still opens/hides it. In IntelliJ, a visible
+  Language Servers window is hidden even if its selected tab is Settings or Trace.
+- Stop/restart the server and verify retained logs remain accessible without a source edit.
+- Verify the chord does not modify the source and a custom keymap binding works.
+
+### Language-service settings acceptance (UI1–UI7)
+
+IntelliJ Community: Settings → Languages & Frameworks → **Ecstasy → Language Service Defaults**
+(application) or **Ecstasy → Language Service** (project). The project page inherits defaults until
+unchecked. Use Apply, Reset, Cancel and re-open to verify persistence. Transport applies with a
+restart; inlays and Code Style apply live. Save formatting applies with a restart: the editor owns it
+through Settings → Tools → Actions on Save → Reformat code, or the server does, through LSP4IJ's
+`willSaveWaitUntil`, while Actions on Save doesn't reformat Ecstasy files. X139 deliberately
+starts with `Int` at column 0 and must indent it four spaces when saved. The effective view is read-only and refreshed on
+request. Compiler source/resource paths stay in **Ecstasy Compiler**, with native path choosers.
+
+VS Code: run **Ecstasy: Open Language Service Settings**, or filter Settings by
+`@ext:xtclang.xtc-language`. Connection options are user/workspace scoped, not folder scoped.
+Use **Ecstasy: Show Effective Language Service Configuration** for configured values and origin,
+running capabilities, queue and bundled read-only libraries. **Ecstasy: Show Effective Compiler
+Paths** remains the detailed source/build-model view. Trace and logs use the existing controls.
+Legacy `xtc.formatting.tabSize` is deprecated; use `editor.tabSize` for visual tab width.
+`xtc.formatting.maxLineWidth` controls bounded compiler expression/list wrapping (default 120).
+
+Additional manual acceptance: change an application default while a project inherits it, then add
+and remove a project override; reopen the IDE and verify persistence. Edit a compiler graph through
+rename/Undo while the service page is open and ensure unrelated fields survive Apply. Verify user
+versus workspace VS Code precedence, two workspace folders and folder-specific native save/inlay
+preferences. Check invalid JSON retains a running service, native Reset/Cancel never saves a draft,
+and restart never saves a dirty source. Remote filesystems, alternate keymaps and restricted
+workspace build execution remain explicit boundaries, not assertions covered by these local runs.
+
+### Settings persistence and layout acceptance (UI1–UI7)
+
+IntelliJ’s **Settings → Ecstasy Compiler** page has **Source modules**, **Libraries and sources**
+and **Build import** pages in a bordered vertical navigation list. Build actions are stacked
+vertically at their normal width; expand **Effective paths and import details** for the full report. Confirm that switching pages
+retains an unapplied draft and that Cancel leaves saved inputs unchanged. Gradle actions require
+project trust and retain the accepted model if refused or canceled.
+
+VS Code groups native settings into Compiler, Language Service, Formatting, and Runtime and Logs.
+**Ecstasy: Show Language Service Status** distinguishes the saved origin, ignored folder/machine
+scope overrides, running values, and changes awaiting restart. Invalid explicit Java homes fail
+visibly; they do not silently select a different JDK. Untrusted and virtual workspaces are explicitly
+unsupported. Remote extension hosts are not tested.
+
+These auxiliary tests use a disposable profile twice, fully exiting between write and read. They
+verify persisted JVM/log limits, service preferences, source graph, and a new server PID. VS Code
+also verifies workspace inlay settings override user defaults; IntelliJ exercises the native trust
+refusal before any Gradle task starts. They supplement the X-case selectors rather than rename them.
+
+```bash
+./gradlew :lang:intellij-plugin:testCompilerPlaybook --tests '*CompilerPlaybookTest.settingsPersistence' \
+  -PincludeBuildLang=true -PincludeBuildAttachLang=true -Plsp.adapter=compiler --no-build-cache
+# After building the VS Code extension, from lang/vscode-extension:
+node scripts/run-vscode-tests.cjs --settings-persistence
+```
+
+The same check runs with the Tree-sitter adapter: build with `-Plsp.adapter=treesitter`, and go
+back to `-Plsp.adapter=compiler` for the scenarios.
+
+### Native project lifetime checks
+
+These optional checks open disposable native windows and exercise real close/reopen behavior:
+
+```bash
+./gradlew :lang:intellij-plugin:testCompilerPlaybook --tests '*CompilerPlaybookTest.projectLifecycle' \
+  -Plsp.adapter=compiler -PincludeBuildLang=true -PincludeBuildAttachLang=true --no-build-cache
+```
+
+After building the VS Code extension, run from `lang/vscode-extension`:
+
+```bash
+node scripts/run-vscode-tests.cjs --project-lifecycle
+node scripts/run-vscode-tests.cjs --project-lifecycle --shared-process
+```
+
+Both reuse X145's workload, with different types in the two projects. Close one project while its
+references are pending, then reopen it: it gets a new compiler PID and its unsaved buffer back.
+The other keeps its unsaved text, its original PID, correct hover and the same reference count.
+IntelliJ opens the two projects as two frames in one IDE; VS Code as two application instances, or,
+with `--shared-process`, as two windows in one Electron process.
+
+### Progress, cancellation and refresh (P1–P4)
+
+Check these in both editors:
+
+1. **P1 — Visible progress and cancel.** Open a large configured compiler project, enable verbose
+   LSP tracing and open the server log using Control+Option+X, then L on macOS (Ctrl+Alt+X, then L
+   elsewhere). Check that initialization advertises `window.workDoneProgress`. Request references
+   on a widely used source declaration. For a request lasting long enough, verify progress is
+   created only after initialization, begins after creation acknowledgement and ends on completion.
+   Check that its detail identifies the source/workspace, then updates with the active compiler
+   operation/source and queued count. Concurrent reference and workspace-check notifications are
+   separate requests and may show the same shared compiler work; they do not imply duplicate compiles.
+   Repeat and cancel through the editor's progress UI. A subsequent hover/reference request must
+   still succeed. If all requests finish before progress appears, record this as unexercised.
+2. **P2 — Disconnect with pending work.** While P1 or a workspace diagnostic request is running,
+   restart the service using the same action as X137, then close/reopen the project. Unsaved text
+   must survive restart, old progress must disappear, requests must resume, and old server PIDs
+   must exit. Do not infer the race was exercised if the request finished before the action.
+3. **P3 — Refresh without editing the consumer.** In the configured Library/Consumer graph, let
+   Library expose `static Int make() = 1;` and let a Consumer method use
+   `var value = lib.make();` with native inlay hints enabled. Change Library to
+   `static String make() = "one";`, leaving Consumer untouched. Its inferred-type hint and semantic
+   presentation must update. Inspect trace for refresh requests only for negotiated providers;
+   inlay/lens/folding/diagnostic/token refresh replies must not leave the compiler queue blocked.
+   Revert Library and verify the consumer returns to its original presentation.
+4. **P4 — Late connection/settings callbacks.** Repeat X137's two transport changes while a
+   request is pending. Check the displayed adapter/PID belongs to the newest connection and there
+   is one live server afterward. In IntelliJ's Ecstasy Compiler settings, request two effective
+   path reports around a configuration change, then close/reopen the page. A late old report must
+   not overwrite the current report or a disposed page. Record actual overlap; a fast normal run
+   alone is not evidence of out-of-order completion handling.
+
+To check X145's visible Cancel button in VS Code, build the extension, then run, with Node:
+
+```bash
+./gradlew :lang:vscode-extension:assemble \
+  -PincludeBuildLang=true -PincludeBuildAttachLang=true -Plsp.adapter=compiler
+cd lang/vscode-extension
+node scripts/run-vscode-tests.cjs --playbook --cases=X145 --cancel-ui
+```
+
+It clicks **Cancel** on “Finding references” in the test window, while a 20,000-method workload is
+still pending; `-PcompilerPlaybookCases=X145 -PcompilerPlaybookCancelUi=true` is the Gradle
+equivalent. Hover must still work afterwards, the progress must end, and a restart keeps unsaved
+text and ends the old server's process.
+The IntelliJ popup keeps the IDE's standard width; there is no Ecstasy-specific size override.
+### Memory and configuration workloads
+
+For a repeatable real-project memory run, with the compiler server already built:
+
+```bash
+python3 lang/scripts/compiler-workload.py \
+  --workspace ../platform \
+  --jar lang/lsp-server/build/libs/lsp-server-0.4.4-SNAPSHOT-all.jar \
+  --output lang/lsp-server/build/reports/platform-workload/memory-checkpoint \
+  --cycles 400 --restarts 2 --sample-rss --gc-every 100 --heap-histograms
+```
+
+Choose a fresh output directory; the script won't overwrite an earlier one. It changes
+only LSP overlays and verifies disk-source hashes afterward. The three bounded sessions alternate
+normal shutdown and unexpected transport EOF, and require actual process exit. Each live-object
+histogram is captured between edit cycles through the owned server's `jcmd GC.class_histogram`;
+its diagnostic full-GC pause is excluded from request latency. Compare `heap-100.txt` through
+`heap-400.txt` with the post-GC checkpoints and sampled RSS. Class counts locate retained growth;
+they do not identify reference owners or replace a heap-dominator investigation when growth remains.
+
+For a longer check, use `--cycles 1200` with another fresh output directory and compare the same
+classes through `heap-1200.txt`. The script's status covers correctness only; compare the timings
+separately.
+
+For configuration responsiveness with many retained editor buffers, run this separately from other
+builds and compiler workloads:
+
+```bash
+python3 lang/scripts/compiler-workload.py \
+  --jar lang/lsp-server/build/libs/lsp-server-0.4.4-SNAPSHOT-all.jar \
+  --output lang/lsp-server/build/reports/configuration-workload/generated \
+  --configuration-documents 56 --cycles 3
+python3 lang/scripts/compiler-workload.py \
+  --workspace ../platform \
+  --jar lang/lsp-server/build/libs/lsp-server-0.4.4-SNAPSHOT-all.jar \
+  --output lang/lsp-server/build/reports/configuration-workload/platform \
+  --configuration-documents 56 --cycles 3
+```
+
+The generated case changes one module's resource configuration, repeats it, removes the graph and
+restores it while all 56 buffers remain open. A single-module change should submit one compilation;
+the identical update should submit none. Full removal/restoration may recompile all modules.
+The real-project case opens up to 56 source documents and adds/removes an unrelated temporary module
+outside the source checkout. Existing successful modules should retain their analyses. Every phase
+checks unchanged symbols and diagnostics, records notification-to-status and settled latency, and
+requires server exit. Source hashes must remain unchanged. Timing data and compile counts live in
+`results.json`; a correctness pass alone is not a response-time guarantee.
+
+### Large files in IntelliJ
+
+The optional `CompilerPlaybookTest.largeFileEditing` probe edits a 20,000-method file; the
+playbook runs it only with `-PintellijLargeFileProbe=true`.
+
+For a manual check, open its generated `parity/LARGE_FILE/LargeFile.x` and replace the original
+20,000-method source with the first 5,000 methods, retaining the module's closing brace. Wait for
+semantic colors before replacing: the compiler replying does not establish that the IDE applied
+its highlights. Check typing, repaint and navigation responsiveness, then Undo and verify the
+source and highlighting recover. Record UI and server times separately. A freeze or missing
+decoration fails this check.
+
+`lang/scripts/compiler-workload.py --semantic-methods 5000 20000` checks the server's answers on
+large files without an editor: exact reference and hint counts and the server's exit, with the
+times of hints, tokens, hover, the queue and the transport.
+
+## Client compatibility limits
+
+- VS Code's native batch-move and overlapping-move Undo have known host failures, X130 and X218.
+  The cases stay assertions and fail there; they are not skipped.
+  - X130: after a successful batch Paste, VS Code's Explorer can throw `Data tree node not found`
+    while it clears the Cut highlighting. To reproduce it without Ecstasy, compile the extension's
+    tests and run `node scripts/run-vscode-tests.cjs --explorer-move-probe --refresh-during-move`
+    in `lang/vscode-extension`; leave out `--refresh-during-move` for the ordinary move.
+  - X218: VS Code applies a parent's and a child's moves in its own order and keeps that order for
+    Undo, so native Undo of the overlapping moves fails. IntelliJ passes.
+- Error notifications are expected in the negative import and settings cases X261/X262,
+  X268–X270 and the failed JVM launch X272. Their retention and recovery checks must still pass.
+
+## Troubleshooting
+
+### IntelliJ Theme / Sandbox Looks Wrong
+
+If IntelliJ suddenly shows `.x` files with a white fallback background, washed-out colors,
+or obviously stale plugin behavior:
+
+```bash
+./gradlew --stop
+rm -rf lang/.intellijPlatform/sandbox
+rm -rf lang/.intellijPlatform/localPlatformArtifacts
+```
+
+Then rerun `:lang:intellij-plugin:runIde`.
+
+This should not be required for normal development, but it is a useful reset when plugin
+auto-reload or stale sandbox state has clearly contaminated the test run.
+
+### Tree-sitter Not Loading
+
+If you see `"fallback - tree-sitter native lib missing"` in logs:
+
+```bash
+# 1. Verify native library exists
+ls lang/tree-sitter/src/main/resources/native/darwin-arm64/  # macOS ARM
+ls lang/tree-sitter/src/main/resources/native/linux-x64/     # Linux
+
+# 2. Rebuild if missing
+./gradlew :lang:tree-sitter:buildAllNativeLibraries
+./gradlew :lang:tree-sitter:copyAllNativeLibrariesToResources
+
+# 3. Verify not stale
+./gradlew :lang:tree-sitter:ensureNativeLibraryUpToDate
+```
+
+### LSP Not Connecting
+
+1. Check LSP4IJ plugin is installed in IntelliJ
+2. Check `.x` files are associated with the Ecstasy language
+3. Look for errors in: Help → Show Log in Finder/Explorer
+4. Try: File → Invalidate Caches / Restart
+
+### No Syntax Highlighting
+
+**IntelliJ:**
+```bash
+# Verify TextMate bundle is present
+ls lang/.intellijPlatform/sandbox/intellij-plugin/*/plugins/intellij-plugin/lib/textmate/
+# Should contain: xtc.tmLanguage.json, package.json, language-configuration.json
+```
+
+**VS Code:**
+1. Check the extension is installed: Extensions panel → search "Ecstasy"
+2. Verify `.x` files are associated: look for "Ecstasy" in the status bar language indicator
+3. If missing: `code --install-extension lang/vscode-extension/build/distributions/xtc-language-*.vsix`
+
+### VS Code LSP Not Starting
+
+1. Open Output panel → select "Ecstasy Language Server"
+2. If no output channel exists, the extension failed to activate
+3. Check that `xtc.java.home`, or else `JAVA_HOME`, names a Java 25+ JDK
+4. Verify the fat JAR exists: `ls lang/lsp-server/build/libs/xtc-lsp-server-*-all.jar`
+5. Try Developer Tools: Help → Toggle Developer Tools → Console tab
+
+## Appendix: features by adapter
+
+The compiler adapter is the default, and every check in this plan expects it. Tree-sitter is the
+syntax-only adapter, chosen with `-Plsp.adapter=treesitter` or **Switch Ecstasy Language Adapter**.
+The mock adapter, built with `-Plsp.adapter=mock`, is for testing the server, and is what the server
+falls back to when Tree-sitter's native library can't load. An adapter advertises only the features
+it has; — means that the adapter doesn't offer the feature. The checks column names the sections
+and scenarios above; the [server's backend comparison](../lsp-server/README.md#backend-comparison)
+has more detail.
+
+| Feature | Checks | Compiler (default) | Tree-sitter | Mock |
+|---|---|---|---|---|
+| Syntax highlighting | 1 | The editor's TextMate grammar | The same | The same |
+| Diagnostics | 7, 7a, X1, X2 | The compiler's errors and warnings, with its codes and spans | Errors of the syntax parse | `// ERROR:` and `// WARN:` comment markers |
+| Hover | 2, X3 | The declaration and its type | The declaration | The declaration |
+| Completion | 3, X6–X20 | Names in scope, members, statics and keywords, typed, and values that fit an argument slot | Names in the syntax scope, members after a dot, keywords | Keywords, built-in types and the document's names, wherever the cursor is |
+| Inline completion | X255–X259 | Names and argument values | — | — |
+| Go to Definition | 4, X4 | Resolved identities across the source graph and the bundled libraries' sources | Enclosing scopes, then the workspace index by name | By spelling |
+| Go to Declaration | X4 | A local's or alias's declaration, or the inherited contract of an override | — | — |
+| Find References | 5, X21, X59 | Resolved identities across the source graph, unopened modules included | The syntax tree and the workspace index | The declaration only |
+| Outline | 6, X1 | The parsed AST, also of a file that doesn't compile | The syntax tree | Regular expressions |
+| Highlights | 8, X4 | Resolved identities; an assignment's target as a write, a declaration as text | The syntax tree; declarations and assignments as writes | By spelling |
+| Selection ranges | 9, X1 | The parsed AST | The syntax tree | — |
+| Folding | 10, X1 | Blocks, declarations, comment runs and imports | The syntax tree | Braces |
+| Rename | 11, X53–X58, X109–X121 | Proven across files, modules and the source graph, with file and directory moves | The same file | The same file |
+| Code actions | 12, X105, X122, X173–X250 | Proven import cleanup, quick fixes and refactorings | Organize imports, auto-import and doc-comment generation | Organize imports, by sorting |
+| Formatting | 13, X31, X361–X365 | Indentation, continuations and wrapping from the compiler's lexer, trailing whitespace, the final newline and `.editorconfig` | From the syntax tree, `.editorconfig` included | Trailing whitespace and the final newline |
+| On-type formatting | 13a, X290 | The current line's indentation and whitespace | Indentation from the syntax tree | — |
+| Code style settings | 13b, 13c | IntelliJ's Code Style page and VS Code's `xtc.formatting.*`, sent to the server | The same | The same |
+| Signature help | 14, X15–X20 | Selected signatures, and the candidates that fit an incomplete call | Methods of the same file | — |
+| Document links | 15, X158 | URLs in comments and strings, and resolved import sources | URLs in comments and strings | Import paths |
+| Extra source roots | 15a | Discovered as workspace folders | Indexed as workspace folders | — |
+| Workspace symbols | X21, X356 | The source graph, unopened modules and the XDK included | The workspace index | — |
+| Comment toggling and templates | 16, 17 | The editor's own | The same | The same |
+| Code lenses | 18, X279 | A module's Run, and reference counts | A module's Run | — |
+| Build, run, test and debug | 18a, X280–X366 | Embedded, with Gradle or with the command line | — | — |
+| Semantic tokens | 19, X41, X276, X277 | Resolved names, with modifiers | Syntax-based | — |
+| Linked editing | 20, X133 | A local's declaration and uses | Every name in the file spelled the same | — |
+| Type definition and implementations | X33–X38, X64–X68 | Source types and override chains | — | — |
+| Type and call hierarchy | X22, X28, X39–X44 | Across the source graph | — | — |
+| Inlay hints | X42, X259 | Inferred types, lambda parameters and returns, parameter names | — | — |
+| Library documents | X254, X350 | Read-only sources of the bundled libraries | — | — |
