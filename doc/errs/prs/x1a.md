@@ -53,7 +53,9 @@ columns and its code at 120, with no line starting with +, and its comments say 
 rather than how it changed.
 
 Changed after the review: MethodStructure.BlackHole.f_wrappee, a line of master's whose f_ prefix
-says final, is declared final, which javac shows needs no other change.
+says final, is declared final, which javac shows needs no other change. So is master's
+ClassStructure.SimpleTypeResolver.m_listActual: its constructor sets it once on each path, to the
+caller's list or, for a list shorter than the class's type parameters, to the copy it then fills.
 
 Prerequisites: none; it applies to master.
 

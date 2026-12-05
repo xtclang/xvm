@@ -52,7 +52,9 @@ no-op finalizer before another runtime made one would have chained the earlier n
 and called its null delegate. RuntimeRetentionTest chains the first runtime's no-op after the next
 runtime starts: before the change it was kept as the next handle. DebugConsole.prefs, and the fields of
 its VarDisplay and Watch that only their constructors set, are final: lines of master's, which javac
-shows need no other change.
+shows need no other change. So are VarDisplay's isArray and size, now set on both branches of the
+constructor, and Frame.VarInfo's m_resolver and m_nTargetId, which the constructor without a resolver
+now sets to their default value.
 
 Prerequisites: the commits before it, whose files it changes (EmbeddingSupport above all), and
 #812, on master, whose runtime files it changes too.

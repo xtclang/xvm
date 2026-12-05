@@ -40,6 +40,10 @@ compile(Source), which only it called, is gone; compileModule()'s doc says why a
 name. Its comments wrap at 100 columns and its code at 120, with no line starting with +, and its
 comments say what the code does rather than how it changed.
 
+Changed after the review: master's ErrorListener.ErrorInfo fields and FileStructure.m_fLazyDeser are
+final. The constructors that left them at their default value now assign it, so every value is as
+before, and ErrorInfo is immutable.
+
 Prerequisites: X1a, whose listener contract it builds on in the files X1a changes.
 
 From #693's commits 5, 6, 10, 12, 115, 151, 160, 384 (two of its tests), 440, 442, 443, 459 and
