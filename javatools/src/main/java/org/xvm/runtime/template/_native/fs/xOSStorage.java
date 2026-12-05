@@ -275,15 +275,8 @@ public class xOSStorage
          * Register a directory with a watch service, and register it again if the registration
          * failed only because one of the directory's entries vanished while it ran.
          * <p>
-         * On macOS the JDK's polling watch service registers a directory by reading the
-         * modification time of every entry in it. If an entry is deleted between being listed and
-         * being read, the registration fails with a {@link NoSuchFileException} that names the
-         * entry; the service's own poll treats the same race as a deletion. Without a retry,
-         * watching a busy directory, such as the temporary directory while JUnit tests create and
-         * delete their directories in it, fails with an {@link IOException} about a file that the
-         * caller never named. Each attempt reads the directory afresh, so a retry is the same as
-         * registering a moment later. A missing directory, any other exception, and a vanished
-         * entry on every one of {@link #MAX_REGISTER_ATTEMPTS} attempts still fail.
+         * On macOS, the JDK fails the registration with a {@link NoSuchFileException} if any entry
+         * of the directory is deleted while it registers.
          *
          * @param pathDir       the directory to register
          * @param registration  registers {@code pathDir} once
