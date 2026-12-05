@@ -157,9 +157,9 @@ This ensures:
 - `brew update` works correctly due to timestamp-qualified versioning
 - Always reflects the latest master commit
 
-#### Snapshots vs. Stable Releases
+#### Snapshots and Releases
 
-**Current Status**: The XDK is currently in active development using snapshot versioning (e.g., `0.4.4-SNAPSHOT`).
+Between releases, the XDK is published as snapshots, such as `0.4.4-SNAPSHOT`.
 
 **Snapshots in Maven Ecosystem**:
 - **Snapshots** (`*-SNAPSHOT`) are development builds that can change frequently
@@ -167,13 +167,10 @@ This ensures:
 - Intended for active development, testing, and CI/CD pipelines
 - Not suitable for production use due to changing behavior
 
-**Stable Releases** (coming soon):
-- **Fixed versions** (e.g., `0.5.0`, `1.0.0`) are immutable once published
+**Releases**:
+- **Fixed versions** (e.g., `0.4.3`) are immutable once published
 - Provide stability guarantees and semantic versioning
 - Cached permanently by build systems - no automatic updates
-- Suitable for production applications
-
-**Next Release Timeline**: We will publish the next non-snapshot version of the XDK as soon as all build infrastructure updates are complete. This will mark the transition from active development snapshots to stable releases with semantic versioning.
 
 #### GitHub Workflows and Automation
 
@@ -188,7 +185,6 @@ This includes:
 - **Dependabot**: Automated dependency updates for Gradle, GitHub Actions, and Docker
 - **Manual Controls**: Workflow dispatch options and monitoring commands
 - **Custom Actions**: Reusable automation components
-- **Future Improvements**: Planned enhancements and simplifications
 
 **Quick CI Overview**:
 1. **Build & Test**: Multi-platform builds and tests (Ubuntu + Windows)
@@ -197,10 +193,8 @@ This includes:
 4. **Docker Images**: Multi-architecture container builds published to `ghcr.io/xtclang/xvm`
 
 **Homebrew Configuration**:
-- **Target Branch**: Controlled by `HOMEBREW_TAP_BRANCH` repository variable (currently: `lagergren/brew-tap`)
+- **Target**: The tap's default branch, which the workflow pushes to with the `HOMEBREW_TAP_TOKEN` secret
 - **Auto-generated Formula**: Version, SHA256, and dependencies computed automatically from build
-
-*Last updated: 2025-08-25*
 
 **Windows:**
 
@@ -341,8 +335,7 @@ The project is organized as a number of subprojects, with the important ones to 
 
 * The wiki documentation is [online](https://github.com/xtclang/xvm/wiki). There is an
   [introduction to Ecstasy](https://github.com/xtclang/xvm/wiki/lang-intro) that is being written
-  for new users. The wiki source code will (eventually) be found in the `xvm/wiki` project directory,
-  and (as a distributable) in the `xdk/doc` directory of the built XDK.
+  for new users.
 
 * Various other directories will have a `README.md` file that explains their purpose.
 

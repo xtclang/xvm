@@ -26,14 +26,12 @@ The License is the Apache License, Version 2.0.
 Status: Suitable for use
 
 * Driven by `org.xvm.tool.Compiler`
-* (The original command line tool for the compiler is
-  `org.xvm.compiler.CommandLine`)
 * Lexed by `org.xvm.compiler.Lexer` into
   `org.xvm.compiler.Token` objects
 * Recursive descent parsed by `org.xvm.compiler.Parser` into
   `org.xvm.compiler.ast.AstNode` objects
 * AST nodes are multi-pass compiled (with optional re-queuing)
-  via `org.xvm.compiler.ast.StageManager`
+  via `org.xvm.compiler.ast.StageMgr`
 
 ## Assembler
 
