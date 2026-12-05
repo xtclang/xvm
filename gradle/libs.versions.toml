@@ -111,10 +111,11 @@ lang-intellij-next-coroutines = "1.11.0-intellij-1"
 # apache-commons-compress and tukaani-xz are also on the build-logic classpath
 # for downloading/extracting native artifacts.
 apache-commons-compress = "1.28.0"
-# jtreesitter 0.26.x requires Java 23+ (FFM API)
+# jtreesitter requires Java 23+ (FFM API)
 # The LSP server runs OUT-OF-PROCESS for classloader isolation (avoids lsp4j conflicts with LSP4IJ).
 lang-jtreesitter = "0.27.0"
-# tree-sitter-cli must match jtreesitter major.minor for ABI compatibility
+# The tree-sitter CLI, which generates the grammar's parser, and the tree-sitter release whose source builds the
+# runtime library (libtree-sitter) that jtreesitter loads
 lang-tree-sitter-cli = "0.26.13"
 tukaani-xz = "1.12"
 # Zig compiler for cross-compiling native tree-sitter libraries

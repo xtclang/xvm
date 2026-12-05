@@ -21,7 +21,9 @@ PartialParse, which waits on the watchdog. The other tests' edits are as before,
 versions of the tests.
 
 Changed after the review: LSP4IJ 0.30.2 (released 2026-11-30, with eleven of our fixes) in place of
-0.30.1; the plugin's bridges of those fixes went with it, in the Lang commit.
+0.30.1; the plugin's bridges of those fixes went with it, in the Lang commit. The catalog's
+tree-sitter comments no longer say that the CLI must match jtreesitter's major.minor, which it
+doesn't (0.26.13 and 0.27.0): its version is the CLI's and the runtime library's source.
 
 Prerequisites: X1a-X4c for its edits of their tests; the catalog and build files alone are
 independent.

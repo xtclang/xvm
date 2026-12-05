@@ -191,13 +191,8 @@ This keeps the concerns separate:
 - artifact staging packages consumer-facing outputs
 - `integration-test` consumes those outputs
 
-This recommendation also aligns with the publication-job cleanup plan in:
-
-- `lang/doc/plans/intellij-plugin-publication-artifact-reuse-plan.md`
-
-Both plans are really asking for the same underlying change:
-
-- a first-class CI artifact bundle representing the consumer-facing build outputs for a commit
+The underlying change is a first-class CI artifact bundle representing the consumer-facing build
+outputs for a commit.
 
 ## Required Workflow Changes
 

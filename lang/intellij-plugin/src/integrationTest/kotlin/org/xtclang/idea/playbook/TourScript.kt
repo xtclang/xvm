@@ -5,8 +5,8 @@
  * LSP4IJ actions that a user uses them by. Each feature has the steps (frames of the recording, each with its check)
  * or the checks (verify, between the steps, without a frame) that exercise it, by their titles; or why the tour
  * cannot, and what covers it instead: a case of the compiler playbook (X...), or the plugin's or the servers' own tests.
- * What LSP4IJ 0.30.1's client brings to the IDE (UP.. in doc/errs/errs-upstream-issues.md) and the tour does not show
- * is on its With LSP4IJ 0.30.1 card, "the card" below, with the playbook case that checks it.
+ * What LSP4IJ's client brings to the IDE since 0.30.1 (UP.. in doc/errs/errs-upstream-issues.md) and the tour does not
+ * show is on its With LSP4IJ 0.30.2 card, "the card" below, with the playbook case that checks it.
  *
  * Language server: initialize's capabilities
  *   textDocumentSync: didOpen, didChange, didClose  step Errors as you type; check a test module sees an edit of the module it tests
@@ -3137,17 +3137,17 @@ private fun Tour.answers() {
     ui.compilesCleanly(source("Eights.x"))
 }
 
-// each of these is a playbook case on LSP4IJ 0.30.1, which the tour does not show: X308, X311, X312, X314, X317, X318,
+// each of these is a playbook case, which the tour does not show: X308, X311, X312, X314, X317, X318,
 // X326 and X328–X331 for the debugger, X133 for linked editing
 private fun Tour.withLsp4ij() {
-    section("With LSP4IJ 0.30.1")
+    section("With LSP4IJ 0.30.2")
     card(
-        "With LSP4IJ 0.30.1",
-        "The debugger and editing features of the server that LSP4IJ 0.30.1's client brings to the IDE.",
+        "With LSP4IJ 0.30.2",
+        "The debugger and editing features of the server that LSP4IJ 0.30.1 and 0.30.2 bring to the IDE.",
         TourCard(
-            eyebrow = "WITH LSP4IJ 0.30.1",
+            eyebrow = "WITH LSP4IJ 0.30.2",
             heading = "More of the server, now in the IDE",
-            lead = "Features of the debug adapter and the language server that LSP4IJ 0.30.1's client shows",
+            lead = "Features of the debug adapter and the language server that LSP4IJ 0.30.1 and 0.30.2 show",
             boxes =
                 listOf(
                     TourBox(

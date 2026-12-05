@@ -534,13 +534,13 @@ for when something goes wrong.
 LSP4IJ's Language Servers window shows the state of the Ecstasy language server, and traces each message that the IDE
 and the server send each other, here a request for documentation.
 
-## With LSP4IJ 0.30.1
+## With LSP4IJ 0.30.2
 
 The plugin talks to its servers through LSP4IJ, Red Hat's client for language servers and debug adapters. Versions
 0.30.1 and 0.30.2 of LSP4IJ bring more of the Ecstasy server's features to the IDE, in the debugger and in the editor.
 The tour doesn't show them step by step, so this card lists them.
 
-### With LSP4IJ 0.30.1
+### With LSP4IJ 0.30.2
 
 For breakpoints, there are function and data breakpoints, hit counts, logpoints and exception filters. The debugger adds
 pause, restarting a frame, inline values, hexadecimal display and paged values. And linked editing changes a local's

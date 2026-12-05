@@ -62,7 +62,8 @@ said to wait on LSP4IJ 0.21.0, scenario counts of 342 and 350, configuration.md'
 the code, which name the code's current lines, and the DSL README's generators, tasks and plugins
 that don't exist. The design notes under lang/doc/plans, plan-dap-debugging.md and
 lsp-implementations-survey.md, which master has, are deleted with the links to them, and so is
-testing.md's section on build changes the build has made.
+testing.md's section on build changes the build has made. The IntelliJ tour's card on what
+LSP4IJ brings is titled for 0.30.2, the version the plugin builds against, not 0.30.1.
 
 Prerequisites: X1a-X5d.
 
