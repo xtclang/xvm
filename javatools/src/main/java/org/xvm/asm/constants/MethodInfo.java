@@ -39,7 +39,7 @@ import static org.xvm.util.Handy.startList;
  * Represents all the information about a method (or function). For methods, this includes a method
  * chain, which is a sequence of method bodies representing implementations of the method.
  */
-public class MethodInfo
+public final class MethodInfo
         implements Constants {
     /**
      * Construct a MethodInfo for a method body.

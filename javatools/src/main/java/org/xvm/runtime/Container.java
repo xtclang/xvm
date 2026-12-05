@@ -97,7 +97,7 @@ public abstract class Container
     public ServiceContext ensureServiceContext() {
         ServiceContext ctx = m_contextMain;
         if (ctx == null) {
-            try (var ignore = ConstantPool.withPool(getConstantPool())) {
+            try (var _ = ConstantPool.withPool(getConstantPool())) {
                 m_contextMain = ctx = createServiceContext(getModule().getName());
                 xService.INSTANCE.createServiceHandle(ctx,
                     xService.INSTANCE.getCanonicalClass(),

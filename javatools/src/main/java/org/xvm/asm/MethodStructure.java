@@ -76,7 +76,7 @@ import static org.xvm.util.Handy.writePackedLong;
 /**
  * An XVM Structure that represents a method or a function.
  */
-public class MethodStructure
+public final class MethodStructure
         extends Component {
     // ----- constructors --------------------------------------------------------------------------
 

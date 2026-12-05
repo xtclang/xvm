@@ -17,7 +17,7 @@ import static org.xvm.asm.ErrorListener.silent;
  * An expression that holds a copy of the result of another expression in order to provide optional
  * traceability.
  */
-public class TraceExpression
+public final class TraceExpression
         extends SyntheticExpression {
     // ----- constructors --------------------------------------------------------------------------
 

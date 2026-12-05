@@ -274,7 +274,7 @@ public class xRTMethod
      * Similarly to the {@link xRTFunction.FunctionHandle}, all Method handles are based on a
      * "fully bound" type and carry the actual type as a part of their state,
      */
-    public static class MethodHandle
+    public static final class MethodHandle
             extends SignatureHandle {
         protected MethodHandle(TypeComposition clz, TypeConstant typeMethod, MethodStructure method,
                                TypeConstant typeTarget) {

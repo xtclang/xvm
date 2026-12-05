@@ -79,7 +79,7 @@ public class ServiceShutdownTest {
     @Test
     public void aShutdownRequestedOfAServiceThatShutItselfDownIsThatShutdown() throws Exception {
         ServiceContext service = container.createServiceContext("ShutItself");
-        try (var ignored = ConstantPool.withPool(container.getConstantPool())) {
+        try (var _ = ConstantPool.withPool(container.getConstantPool())) {
             xService.INSTANCE.createServiceHandle(service, xService.INSTANCE.getCanonicalClass(),
                     xService.INSTANCE.getCanonicalType());
         }

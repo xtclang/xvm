@@ -49,7 +49,7 @@ import static org.xvm.asm.ErrorListener.silent;
 /**
  * A recursive descent parser for Ecstasy source code.
  */
-public class Parser {
+public final class Parser {
     // ----- constructors --------------------------------------------------------------------------
 
     /**
@@ -1501,7 +1501,7 @@ public class Parser {
      * @return a statement
      */
     Statement parseStatement() {
-        try (var ignore = nest()) {
+        try (var _ = nest()) {
             return parseStatementBody();
         }
     }
@@ -2714,7 +2714,7 @@ public class Parser {
      * @return an expression
      */
     Expression parseElseExpression(boolean fExtended) {
-        try (var ignore = nest()) {
+        try (var _ = nest()) {
             Expression expr = parseTernaryExpression(fExtended);
             if (peek(Id.COLON)) {
                 expr = new ElseExpression(expr, current(), parseElseExpression(false));
@@ -3159,7 +3159,7 @@ public class Parser {
      * @return an expression
      */
     Expression parsePrefixExpression(boolean fExtended) {
-        try (var ignore = nest()) {
+        try (var _ = nest()) {
             return parsePrefixExpressionBody(fExtended);
         }
     }
@@ -4596,7 +4596,7 @@ public class Parser {
      * @return a type expression
      */
     TypeExpression parseNonBiTypeExpression(boolean fExtended, boolean fHeader) {
-        try (var ignore = nest()) {
+        try (var _ = nest()) {
             return parseNonBiTypeExpressionBody(fExtended, fHeader);
         }
     }

@@ -52,7 +52,7 @@ import static org.xvm.util.Handy.writeUtf8String;
  * other modules, some of which may be wholly embedded into the file structure. In other words, the
  * FileStructure is the "module container".
  */
-public class FileStructure
+public final class FileStructure
         extends Component {
     // ----- constructors --------------------------------------------------------------------------
 
@@ -244,7 +244,7 @@ public class FileStructure
 
         var fileSource = module.getFileStructure();
 
-        try (var ignore = ConstantPool.withPool(pool)) {
+        try (var _ = ConstantPool.withPool(pool)) {
             // add fingerprints
             fileSource.children().stream()
                     .filter(child -> child.isFingerprint() && getModule(child.getIdentityConstant()) == null)
@@ -400,7 +400,7 @@ public class FileStructure
      */
     void writeApiTo(OutputStream out, ObjIntConsumer<MethodStructure> methodFlags)
             throws IOException {
-        try (var ignored = ConstantPool.withPool(getConstantPool())) {
+        try (var _ = ConstantPool.withPool(getConstantPool())) {
             byte[] abFlags = stripToApi(methodFlags);
             writeTo(out);
             out.write(abFlags);
@@ -601,7 +601,7 @@ public class FileStructure
             for (int iModule = 0; iModule < cModules; ++iModule) {
                 String sName = readUtf8String(in);
                 int cVersions = readMagnitude(in);
-                VersionTree<Boolean> versions = new VersionTree();
+                VersionTree<Boolean> versions = new VersionTree<>();
                 for (int iVersion = 0; iVersion < cVersions; ++iVersion) {
                     versions.put(new Version(readUtf8String(in)), true);
                 }
@@ -669,7 +669,7 @@ public class FileStructure
             ModuleStructure module   = entry.getValue();
             if (!module.isFingerprint()) {
                 String               name = moduleId.getName();
-                VersionTree<Boolean> vers = new VersionTree();
+                VersionTree<Boolean> vers = new VersionTree<>();
                 VersionTree<Boolean> prev = moduleVersByName.get(name);
                 if (prev != null) {
                     vers.putAll(prev);

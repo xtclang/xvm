@@ -1,6 +1,7 @@
 package org.xvm.lsp.heap;
 
 import java.io.IOException;
+import java.io.Serial;
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
@@ -62,6 +63,9 @@ final class HprofHeap
     /** A heap dump that is not well formed. */
     static final class Malformed
             extends IllegalStateException {
+        @Serial
+        private static final long serialVersionUID = 1L;
+
         Malformed(String message) {
             super("malformed heap dump: " + message);
         }

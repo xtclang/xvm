@@ -42,7 +42,7 @@ import static org.xvm.javajit.JitMethodDesc.JMD_VIRTUAL;
  * Represents the compile time and runtime information (aggregated across all contributions and
  * virtual levels) about a single property as it appears in a particular type.
  */
-public class PropertyInfo
+public final class PropertyInfo
         implements Constants {
     /**
      * Create a PropertyInfo.

@@ -2071,7 +2071,7 @@ public abstract class TypeConstant
         TypeInfo     infoObject = typeObject.getTypeInfo();
         if (infoObject == null) {
             // this is basically an inlined ensureTypeInfoInternal()
-            try (var ignore = ConstantPool.withPool(pool)) {
+            try (var _ = ConstantPool.withPool(pool)) {
                 typeObject.setTypeInfo(getConstantPool().infoPlaceholder());
                 infoObject = typeObject.buildTypeInfo(errs);
                 typeObject.setTypeInfo(infoObject);
@@ -2286,7 +2286,7 @@ public abstract class TypeConstant
     protected TypeInfo buildTypeInfo(ErrorListener errs) {
         // any newly created derivative types and various constants should be placed into the same
         // pool where this type comes from
-        try (var ignore = ConstantPool.withPool(getConstantPool())) {
+        try (var _ = ConstantPool.withPool(getConstantPool())) {
             return buildTypeInfoImpl(errs);
         }
     }
