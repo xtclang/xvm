@@ -37,7 +37,7 @@ Review one commit at a time, in order: each builds on the ones before it, compil
 | 9 | [X5b](https://github.com/xtclang/xvm/pull/838/commits/da300af8efa04c0cc30a08d341a87b4d9f9937f3) | The build checks in build-logic: the Plugin Verifier gate, `installPlugin` and test timing reports | 16 | +1,677 −37 | light review |
 | 10 | [X5c](https://github.com/xtclang/xvm/pull/838/commits/4c796a78dfcadf9da68b96b096c18cc4e5ea24b7) | Catalog versions, test hang detection and build defaults | 13 | +183 −95 | light review |
 | 11 | [X5d](https://github.com/xtclang/xvm/pull/838/commits/27f509e081e606ee949094aa75609a41080eae0e) | The documentation's lowercase names, AGENTS.md and the guides | 10 | +122 −387 | light review |
-| 12 | [Lang](https://github.com/xtclang/xvm/pull/838/commits/71157029be158dd6ad3d6885bd569e5f244bc6c8) | Everything in `lang/`: the language server, both editors, embedded runs and tests, debugging and the test infrastructure | 1,130 | +212,064 −18,087 | me |
+| 12 | [Lang](https://github.com/xtclang/xvm/pull/838/commits/0963537d603628d6be56e4507001e31e4d61308b) | Everything in `lang/`: the language server, both editors, embedded runs and tests, debugging and the test infrastructure | 1,132 | +212,206 −18,087 | me |
 
 Commits 1–11 change only files outside `lang/`, commit 12 only files in it. The X commits divide the work by file: each file's change is in one commit, so no commit holds half of another's change to a file, and none of #693's history had to be reordered.
 
