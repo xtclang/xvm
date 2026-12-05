@@ -23,7 +23,8 @@ its Javadoc, and collects the targets' sources into a set; ModuleInfoTest shares
 (canonical, createHelloBesideOther), with the review's moves of its X1a and X3 tests landing here;
 and the plugin's tests wait on work through the watchdog's Await, which the plugin's test classpath
 now has. Its comments wrap at 100 columns and its code at 120, with no line starting with +, and its
-comments say what the code does rather than how it changed.
+comments say what the code does rather than how it changed. Changed after the review: the plugin's
+README says what the plugin does, without "comprehensive", "seamless" or "rich".
 
 Prerequisites: X3 and the commits before it: ModuleInfoTest's moved tests need X2b's and X3's
 ModuleInfo, and the plugin's tests need #811's test fixtures, which are on master.

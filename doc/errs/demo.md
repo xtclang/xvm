@@ -116,7 +116,7 @@ Work in **G**. Undo after each numbered experiment; `|` below marks the caret, n
 
 Member/type-header completion and argument recovery in steps 1–4 were checked against this real source. For constructor,
 generic/compound-header, literal, lambda and specialized-constructor variants, use the exact
-programs in [the shared manual playbook](../../lang/doc/manual-test-plan.md#xdkadapter-playbook).
+programs in [the shared manual playbook](../../lang/doc/manual-test-plan.md#scenarios).
 They are implemented bounded cases, not a promise of recovery for every malformed expression.
 
 ## Actions and presentation: short temporary edits

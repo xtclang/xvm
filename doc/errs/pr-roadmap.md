@@ -122,7 +122,7 @@ The current comparison is **886 paths: 274 modified, 559 added and 53 deleted**;
 below are historical snapshots. This smaller count comes from changes already merged to master,
 not from removing implementation.
 
-The [manual playbook on the full branch](https://github.com/xtclang/xvm/blob/errs/full-testable-lsp-20261009/lang/doc/manual-test-plan.md#try-the-complete-implementation)
+The [manual playbook on the full branch](https://github.com/xtclang/xvm/blob/errs/full-testable-lsp-20261009/lang/doc/manual-test-plan.md#prepare-a-manual-session)
 now starts with editor launch commands, manual demo instructions and feature links. Its
 [acceptance section](https://github.com/xtclang/xvm/blob/errs/full-testable-lsp-20261009/lang/doc/manual-test-plan.md#acceptance-reports)
 includes full and selected IntelliJ/VS Code commands, report locations and coverage limits.

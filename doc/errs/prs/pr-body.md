@@ -26,18 +26,18 @@ Review one commit at a time, in order: each builds on the ones before it, compil
 
 | # | Commit | What it holds | Files | Lines | Review |
 | ---: | --- | --- | ---: | --- | --- |
-| 1 | [X1a](https://github.com/xtclang/xvm/pull/838/commits/ab4c1841225be9b6b1af7082b6544a2e774c40fc) | The error-listener contract and repository read failures | 115 | +3,774 −739 | Gene, Cam |
-| 2 | [X1b](https://github.com/xtclang/xvm/pull/838/commits/dda498fbbbbcd8e1488c05830acea8b5b23d74dd) | The error-listener contract in javatools' README | 1 | +380 −1 | Gene, Cam |
-| 3 | [X2b](https://github.com/xtclang/xvm/pull/838/commits/c41d07cf8a7c91acd0bed7507392c4e072da5fd6) | Compilation outcomes, snapshots, cancellation and the compiler's semantic facts | 59 | +3,924 −361 | Gene, Cam |
-| 4 | [X2c](https://github.com/xtclang/xvm/pull/838/commits/82fccb02fa90ad5fd0601123387e47f5eaf5056c) | The compiler's support for the language server, LSP-COMPILER.md | 2 | +1,386 −378 | Gene, Cam |
-| 5 | [X3](https://github.com/xtclang/xvm/pull/838/commits/a5120b33108e183720b55b4830ab43f3ec8f1f58) | Analysis of incomplete source, grouped source bindings and the AST cleanup | 109 | +8,623 −2,354 | Gene, Cam |
-| 6 | [X4a](https://github.com/xtclang/xvm/pull/838/commits/26fb7aa439559c8f663f5f44a9f17ace569183d3) | Running and testing from the editors: xtc, xunit and the Gradle plugin | 25 | +768 −91 | Gene, Cam |
-| 7 | [X4c](https://github.com/xtclang/xvm/pull/838/commits/f55aefcc6b227f20e83f4079a4202fdff2135351) | The runtime debugger and its agent, and runs for a host | 48 | +11,631 −152 | Gene, Cam |
-| 8 | [X5a](https://github.com/xtclang/xvm/pull/838/commits/5af4dbb2f7b603d34fedf44441da5060d9daca76) | `lang/`'s CI jobs: test tiers and parts, change classification, the Tree-sitter dispatch | 5 | +703 −342 | light review |
-| 9 | [X5b](https://github.com/xtclang/xvm/pull/838/commits/29373e9997c4a28f28bef85a739fa369e4f5e5b5) | The build checks in build-logic: the Plugin Verifier gate, `installPlugin` and test timing reports | 16 | +1,677 −37 | light review |
-| 10 | [X5c](https://github.com/xtclang/xvm/pull/838/commits/07af588e2b338defaf3b6fd1566c73fbe3475be5) | Catalog versions, test hang detection and build defaults | 13 | +180 −93 | light review |
-| 11 | [X5d](https://github.com/xtclang/xvm/pull/838/commits/3915d38e3d130a3801fa6d87373a1a2b99479dc8) | The documentation's lowercase names, AGENTS.md and the guides | 10 | +77 −331 | light review |
-| 12 | [Lang](https://github.com/xtclang/xvm/pull/838/commits/2c31bcfb72e5592b139ca073cbd278efd1a0a2ae) | Everything in `lang/`: the language server, both editors, embedded runs and tests, debugging and the test infrastructure | 1,113 | +212,894 −7,167 | me |
+| 1 | [X1a](https://github.com/xtclang/xvm/pull/838/commits/21415fd0fa6fb03dd572a632db487a36e952a1c1) | The error-listener contract and repository read failures | 115 | +3,774 −739 | Gene, Cam |
+| 2 | [X1b](https://github.com/xtclang/xvm/pull/838/commits/a346ab0af3b5c6f6ed811c19a8cc08d9a5dc84de) | The error-listener contract in javatools' README | 1 | +380 −1 | Gene, Cam |
+| 3 | [X2b](https://github.com/xtclang/xvm/pull/838/commits/b1ddc9713a3362769c8d26eeea0365ae61ef7c76) | Compilation outcomes, snapshots, cancellation and the compiler's semantic facts | 59 | +3,924 −361 | Gene, Cam |
+| 4 | [X2c](https://github.com/xtclang/xvm/pull/838/commits/06dfd6381f7f727e8aca8dcd30aba2aa399901a8) | The compiler's support for the language server, LSP-COMPILER.md | 2 | +1,386 −378 | Gene, Cam |
+| 5 | [X3](https://github.com/xtclang/xvm/pull/838/commits/1cba672d736ed891e1df7625f23acab4ac9ba89a) | Analysis of incomplete source, grouped source bindings and the AST cleanup | 109 | +8,623 −2,354 | Gene, Cam |
+| 6 | [X4a](https://github.com/xtclang/xvm/pull/838/commits/7059954de1a3bc86197b4f12f365230a7711b3ae) | Running and testing from the editors: xtc, xunit and the Gradle plugin | 25 | +771 −94 | Gene, Cam |
+| 7 | [X4c](https://github.com/xtclang/xvm/pull/838/commits/d0e305562ca8288eba2b1d9e08b19866bb617e03) | The runtime debugger and its agent, and runs for a host | 48 | +11,631 −152 | Gene, Cam |
+| 8 | [X5a](https://github.com/xtclang/xvm/pull/838/commits/9b1d6d537b6a30b936817485a1badb4d88edd10c) | `lang/`'s CI jobs: test tiers and parts, change classification, the Tree-sitter dispatch | 5 | +703 −342 | light review |
+| 9 | [X5b](https://github.com/xtclang/xvm/pull/838/commits/575b9e32736276c1cd8847025570254fbc0e3de1) | The build checks in build-logic: the Plugin Verifier gate, `installPlugin` and test timing reports | 16 | +1,677 −37 | light review |
+| 10 | [X5c](https://github.com/xtclang/xvm/pull/838/commits/57355d2b5b4369067e7bbd1fa71e465e51ff65c2) | Catalog versions, test hang detection and build defaults | 13 | +180 −93 | light review |
+| 11 | [X5d](https://github.com/xtclang/xvm/pull/838/commits/2e61bc8080d9aec4f1cbfcbfc7faa98b79ae9b43) | The documentation's lowercase names, AGENTS.md and the guides | 10 | +122 −387 | light review |
+| 12 | [Lang](https://github.com/xtclang/xvm/pull/838/commits/0b67181396577b463622a4360c863168eb955570) | Everything in `lang/`: the language server, both editors, embedded runs and tests, debugging and the test infrastructure | 1,130 | +212,077 −18,087 | me |
 
 Commits 1–11 change only files outside `lang/`, commit 12 only files in it. The X commits divide the work by file: each file's change is in one commit, so no commit holds half of another's change to a file, and none of #693's history had to be reordered.
 
@@ -102,7 +102,7 @@ See the [IntelliJ controls](https://github.com/xtclang/xvm/blob/lagergren/lsp-pr
 
 ### Run the native editor playbooks
 
-The [manual playbook on this branch](https://github.com/xtclang/xvm/blob/lagergren/lsp-pr-series/lang/doc/manual-test-plan.md#try-the-complete-implementation) contains the launch instructions, copyable demo programs, scenario actions and expected results for the catalog's 350 scenarios. Use it to manually explore any feature; the [shared scenario catalog](https://github.com/xtclang/xvm/blob/lagergren/lsp-pr-series/lang/test-fixtures/compiler-playbook/scenarios.json) contains additional source variants and per-case manual notes.
+The [manual test plan on this branch](https://github.com/xtclang/xvm/blob/lagergren/lsp-pr-series/lang/doc/manual-test-plan.md#scenarios) lists the catalog's 366 scenarios in order, with their programs, actions and expected results, and [how to run them](https://github.com/xtclang/xvm/blob/lagergren/lsp-pr-series/lang/doc/manual-test-plan.md#prepare-a-manual-session) by hand. Use it to manually explore any feature; the [shared scenario catalog](https://github.com/xtclang/xvm/blob/lagergren/lsp-pr-series/lang/test-fixtures/compiler-playbook/scenarios.json) contains additional source variants and per-case manual notes.
 
 From the repository root, run the full native suites **one at a time** on a graphical desktop:
 
@@ -112,7 +112,7 @@ From the repository root, run the full native suites **one at a time** on a grap
     -PincludeBuildLang=true -PincludeBuildAttachLang=true -Plsp.adapter=compiler \
     --rerun-tasks --no-build-cache
 
-# VS Code: feature catalog plus server and packaged-stdio regression suites
+# VS Code: feature catalog (-PplaybookHostChecks=true adds the server's and packaged-stdio suites)
 ./gradlew :lang:vscode-extension:testCompilerPlaybook \
     -PincludeBuildLang=true -PincludeBuildAttachLang=true -Plsp.adapter=compiler \
     --rerun-tasks --no-build-cache
@@ -147,7 +147,7 @@ To try the product:
    ./gradlew :lang:vscode-extension:runCode -PincludeBuildLang=true -PincludeBuildAttachLang=true
    ```
 
-2. Open an Ecstasy module, introduce and repair an error without saving, then try hover, completion, references and rename; copy the named demo programs from the [manual walkthrough](https://github.com/xtclang/xvm/blob/lagergren/lsp-pr-series/lang/doc/manual-test-plan.md#manually-verify-the-demo-programs), preserving their filenames and module layout, then follow the case actions and expected results.
+2. Open an Ecstasy module, introduce and repair an error without saving, then try hover, completion, references and rename; copy the named demo programs from the [manual test plan](https://github.com/xtclang/xvm/blob/lagergren/lsp-pr-series/lang/doc/manual-test-plan.md#run-a-scenario), preserving their filenames and module layout, then follow the case actions and expected results.
 3. Switch between Compiler and Tree-sitter using **Tools → Switch Ecstasy Language Adapter** in IntelliJ or **Ecstasy: Switch Language Adapter** in VS Code; confirm that the restarted server restores the unsaved buffers.
 4. Use the [native acceptance commands and report instructions](https://github.com/xtclang/xvm/blob/lagergren/lsp-pr-series/lang/doc/manual-test-plan.md#acceptance-reports) when recording a review finding, including the scenario ID and the actual editor/server logs.
 
@@ -182,6 +182,8 @@ After the rebase onto master with #811 and #833, every X commit compiles again, 
 After the rebase onto master with #812, the series' code is the same as before it, plus master's #853–#855: its head has exactly that tree. Every X commit that changes code compiles javatools' main and test sources again with no warnings. X2b's diff lost only `XdkModules`, which master has; X4c's lost two hunks in `xFuture`, so its 9 classes were rerun at X4c, with `spotlessCheck`: 113 tests, no failures, none skipped.
 
 The review's ten later commits, which sat on top of the 12, are folded into the commits that own their files: `AnonInnerClass` back to master's and `misc.x`'s type checks into X1a, `astExpressions.x`'s into X3, `startDaemon` into X4c, the lang CI jobs, the Tree-sitter dispatch and the VSIX README's classification into X5a, `TestTimingReportTask` into X5b, `lsp-compiler.md`'s update into X5d, and the plugin's API cleanups, the test parts and tags and the manual test plan into Lang. The head's tree is the same as before the fold, on which CI passed (run 47405301993). Every X commit compiles javatools' main and test sources again with no warnings, `manualTests` compiles with no warnings at X1a and X3, and X5b alone on master still compiles.
+
+After the rebase onto master with #856, the series' code is the same as before it plus #856, which touches two runtime files beside X4c's lines; javatools' main and test sources compile with no warnings at X4c and at the head. The documentation was then cleaned, as Lang's, X4a's and X5d's messages say: the manual test plan lists the scenarios in the catalog's order and how to run each, with one appendix table of features by adapter; the design notes and the survey under `lang/doc` are deleted; and the documents lose run receipts, history, filler and statements the code no longer bears out. The plan's X rows and fixtures still match the catalog, as the playbooks and `XdkTeachingWorkspaceTest` read them, every link in the changed documents resolves, and lang's and the root `spotlessCheck` pass.
 
 #693's CI passed on its head, `21b94e9f2f`, on 2026-12-01: the build and tests outside `lang/`, and in `lang/` the language server's default test tier, the packaged compiler server over stdio, the DAP server, the Plugin Verifier with its internal-API check, and the VS Code extension's build. #693's description keeps the history of its suite and playbook runs.
 

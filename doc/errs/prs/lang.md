@@ -51,6 +51,19 @@ dispatch), since the compiler adapter is the default. The manual test plan says 
 automate every catalog scenario (X1-X366, CFG1-CFG3, 7a.8/7a.9), leads its acceptance reports with
 the container playbook tasks, and counts as the catalog does.
 
+The documents say what the tools do now. The manual test plan lists the catalog's scenarios in its
+order and how to run each by hand, after how to run the playbooks and read their reports: its
+per-feature checks expect the compiler adapter, and one appendix table says what the compiler,
+Tree-sitter and mock adapters each do, as their capability sets in the server have it. Run
+receipts, dated audits, batch checklists and notes to the playbooks' operators are gone from it and
+from the other documents, with filler and statements the code no longer bears out: among them the
+server README's "opt-in" compiler adapter and its mock code lenses, the IntelliJ debugger features
+said to wait on LSP4IJ 0.21.0, scenario counts of 342 and 350, configuration.md's references into
+the code, which name the code's current lines, and the DSL README's generators, tasks and plugins
+that don't exist. The design notes under lang/doc/plans, plan-dap-debugging.md and
+lsp-implementations-survey.md, which master has, are deleted with the links to them, and so is
+testing.md's section on build changes the build has made.
+
 Prerequisites: X1a-X5d.
 
 The series' tree is #693's head with the review's changes, the preview script's, the Code Style
@@ -81,3 +94,10 @@ disjoint sets whose union is the unsplit run; by default the tree-sitter tagged 
 and LspProcessLifecycleTest has 10 cases, with -PlspTreeSitterTests=true all run and it has 15;
 the manual test plan's case rows and xtc fixtures still match the catalog, which VS Code's playbook
 checks.
+
+For the documents: the manual test plan's 361 X rows are the catalog's X IDs in its order, and each
+of its 15 fixtures matches one of its xtc blocks, as the IntelliJ and VS Code playbooks and
+XdkTeachingWorkspaceTest read them (XdkTeachingWorkspaceTest: 5 tests, 0 failures, the default
+tier's 2 later cases skipped); every relative link and anchor in the changed Markdown files
+resolves; both tour narration scripts parse into the same 106 and 112 entries as before; lang's
+spotlessCheck, lsp-server's Kotlin compile (no warnings) and the root spotlessCheck pass.

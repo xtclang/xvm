@@ -570,7 +570,7 @@ tracked compiler objects. Full evidence and extraction boundaries are in
 Earlier dated checkpoints below preserve what was supported at those commits.
 
 **Automated playbook follow-up (2026-09-24).**
-[`testCompilerPlaybook`](../../lang/doc/manual-test-plan.md#automated-vs-code-run) now exercises the
+[`testCompilerPlaybook`](../../lang/doc/manual-test-plan.md#run-the-playbooks) now exercises the
 X1–X94 compiler scenarios in an isolated VS Code extension host and runs the host/protocol checks.
 Its first complete pass (X1–X58) found two Kotlin consumer gaps: redundant file notifications canceled
 queries for unchanged open overlays, and abstract parameter declarations lacked a copied type

@@ -391,7 +391,7 @@ information.
 
 L80/L81 also makes pending reader ownership explicit: canceling a hover/reference request does not
 cancel shared document analysis, and close retires the public request even if its analysis ignores
-cancellation. Progress tokens own only their requests. The [protocol coverage map](../../lang/doc/manual-test-plan.md#protocol-and-lifecycle-coverage-map)
+cancellation. Progress tokens own only their requests. The [protocol coverage map](../../lang/doc/manual-test-plan.md#progress-cancellation-and-refresh-p1p4)
 links the controlled cancellation, negotiation and publication tests to editor acceptance.
 
 The semantic source bindings added to AST nodes serve hover and navigation. They are a separate

@@ -16,11 +16,19 @@ AstTreeCopyTest, where it named the classes they replace. EmbeddingSupport's two
 Javadocs, which point to the document's detailed boundaries, name it lsp-compiler.md.
 lsp-compiler.md describes the reviewed code: PartialAnalysis has no three- to six-argument
 constructors, and the binding classes are new, so no caller migrates their imports. It adds the
-TypeInfo diagnostics publication window (#847), the state master's clone() shares (#848) and
-footprint() between compiles. It says once why BLACKHOLE went, and states the breaking change for
+TypeInfo diagnostics publication window, the state master's clone() shares and footprint()
+between compiles. It says once why BLACKHOLE went, and states the breaking change for
 Java callers once in the compatibility list and once in the migration guide, without a release
 number. The file appendix is gone: it covered 141 of the 231 javatools files the series changes,
 described null checks the boundary rule removed, and would go stale with every change.
+
+Changed after the review: the documents say what the code does, without history, filler or claims
+it no longer bears out. AGENTS.md says that CI turns lang's flags on in the jobs that check lang,
+which run when a change touches lang's inputs. The README's quickstart names xec as `xtc run`'s
+alias, which Launcher's help gives, not `xtc build`'s, and loses "comprehensive" and
+"production-ready"; doc/documentation.md names the grammar doc/bnf.x, not bnf.txt. javatools' README
+and lsp-compiler.md drop "now", "no longer", the follow-up links and the binary AST's removal,
+which is master's.
 
 Prerequisites: X5c and the commits before it, which it describes; the renamed documents are X2c's
 and doc/documentation.md, which master has.

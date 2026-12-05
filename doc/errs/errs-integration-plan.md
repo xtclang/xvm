@@ -7287,7 +7287,7 @@ and request-version checks. Tree-sitter remains default; only XdkAdapter adverti
 Evidence: `XdkSemanticLookupTest` covers type targets, narrowing, generics, method chains, default and
 mixin/anonymous bodies, captured values, unrelated overloads, closed members, overlays, parse failure, cancellation and queries
 on another thread without a constant pool. Packaged stdio covers capabilities and cross-file lookup.
-The [manual playbook](../../lang/doc/manual-test-plan.md#xdkadapter-playbook) includes matching user steps.
+The [manual playbook](../../lang/doc/manual-test-plan.md#scenarios) includes matching user steps.
 
 Validation: a fresh full LSP run reported 672 tests with three existing skips and zero failures or
 errors; all 13 packaged compiler-stdio tests passed. That is 682 executed tests, including all
@@ -9286,7 +9286,7 @@ The mutable-state/deprecation audit and remaining deterministic race checks are 
 No new AST fields or compiler hooks were required by this protocol batch. L83 requires separate
 compiler ownership work before constant-folded initializer occurrences can be claimed complete.
 
-Pre-push documentation audit: the [protocol/lifecycle coverage map](../../lang/doc/manual-test-plan.md#protocol-and-lifecycle-coverage-map)
+Pre-push documentation audit: the [protocol/lifecycle coverage map](../../lang/doc/manual-test-plan.md#progress-cancellation-and-refresh-p1p4)
 now names each regression class, shared editor case and pending manual P1–P4 check. Both plugin
 READMEs describe the current 146-case catalog. Stale L68–L72 validation rows are reconciled with
 their recorded passing receipts; L80/L81 and L83 retain their actual open work. The listener and
@@ -14392,7 +14392,7 @@ retained. The operation-local ownership test is additional coverage for the new 
 compile counts, source hashes, compiler serialization and process exit. With `--workspace ../platform`,
 it opens real source documents and adds/removes an unrelated temporary source module outside that
 checkout. Each phase preserves exact document symbols and diagnostics. The
-[manual recipe](../../lang/doc/manual-test-plan.md#bounded-regression-and-memory-workload)
+[manual recipe](../../lang/doc/manual-test-plan.md#memory-and-configuration-workloads)
 distinguishes this many-buffer evidence from selected native X147/X148/X259 acceptance.
 
 Evidence is under `lang/lsp-server/build/reports/configuration-workload/l82-2026-10-06/`.
@@ -14473,7 +14473,7 @@ retained compiler objects, extra compilation or TypeInfo construction are requir
 The [demo workspace](../../lang/test-fixtures/semantic-highlighting/semantic-colors.code-workspace)
 uses theme colors with optional bold declarations, underlined writes and italic static functions
 and documentation comments. Its intentionally lowercase type and uppercase parameter show why
-resolved identities are better than spelling heuristics. The [manual recipe](../../lang/doc/manual-test-plan.md#compiler-semantic-color-prototype)
+resolved identities are better than spelling heuristics. The [manual recipe](../../lang/doc/manual-test-plan.md#compiler-semantic-colors)
 includes TextMate comparison and token inspection. Semantic tokens now default on in the installed
 IntelliJ launcher as well as VS Code and Gradle development/playbook launches. Explicit system
 property/environment overrides still allow a TextMate-only comparison. This does not enable
