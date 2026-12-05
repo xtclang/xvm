@@ -36,7 +36,7 @@ class TreeSitterLibraryLookup : NativeLibraryLookup {
 
         throw IllegalStateException(
             "tree-sitter runtime library not found at $resourcePath. " +
-                "Build it with: ./gradlew :lang:tree-sitter:copyAllNativeLibrariesToResources",
+                "Rebuild the language server, whose jar packages it: ./gradlew :lang:lsp-server:fatJar",
         )
     }
 
