@@ -4,7 +4,6 @@ import java.io.DataInput;
 import java.io.DataOutput;
 import java.io.IOException;
 
-import java.util.Arrays;
 import org.xvm.asm.Constant;
 import org.xvm.asm.ConstantPool;
 
@@ -14,7 +13,6 @@ import org.xvm.compiler.Token.Id;
 import org.xvm.util.Hash;
 import org.xvm.util.PackedInteger;
 
-import static org.xvm.util.Handy.appendIntAsHex;
 import static org.xvm.util.Handy.quotedChar;
 import static org.xvm.util.Handy.readUtf8Char;
 import static org.xvm.util.Handy.writeUtf8Char;
@@ -80,40 +78,33 @@ public class CharConstant
         switch (op.TEXT + that.getFormat().name()) {
         case "+String": {
             assert Character.isValidCodePoint(this.m_chVal);
-            String s = (char) this.m_chVal + ((StringConstant) that).getValue();
+            String s = Character.toString(m_chVal) + ((StringConstant) that).getValue();
             return getConstantPool().ensureStringConstant(s);
         }
 
         case "+Char": {
             assert Character.isValidCodePoint(this.m_chVal);
             assert Character.isValidCodePoint(((CharConstant) that).m_chVal);
-            char chThis = (char) this.m_chVal;
-            char chThat = (char) ((CharConstant) that).m_chVal;
-            return getConstantPool().ensureStringConstant(String.valueOf(chThis) + chThat);
+            String s = new StringBuilder().appendCodePoint(m_chVal)
+                    .appendCodePoint(((CharConstant) that).m_chVal).toString();
+            return getConstantPool().ensureStringConstant(s);
         }
 
         case "-Char": {
             assert Character.isValidCodePoint(this.m_chVal);
             assert Character.isValidCodePoint(((CharConstant) that).m_chVal);
-            char chThis = (char) this.m_chVal;
-            char chThat = (char) ((CharConstant) that).m_chVal;
-            return getConstantPool().ensureIntConstant(chThis - chThat);
+            return getConstantPool().ensureIntConstant(m_chVal - ((CharConstant) that).m_chVal);
         }
 
         case "*IntLiteral":
         case "*Int64": {
             assert Character.isValidCodePoint(this.m_chVal);
-            char ch = (char) this.m_chVal;
-
             int n = that.getFormat() == Format.IntLiteral
                     ? ((LiteralConstant) that).getPackedInteger().getInt()
                     : ((IntConstant) that).getValue().getInt();
             assert n >= 0 && n < 1000000;
 
-            char[] ach = new char[n];
-            Arrays.fill(ach, ch);
-
-            return getConstantPool().ensureStringConstant(new String(ach));
+            return getConstantPool().ensureStringConstant(Character.toString(m_chVal).repeat(n));
         }
 
         // these are "fake" i.e. compile-time only in order to support calculations resulting
@@ -156,10 +147,10 @@ public class CharConstant
         switch (typeOut.getEcstasyClassName()) {
         case "text.String": {
             int ch = m_chVal;
-            if (ch >= Character.MIN_VALUE && ch <= Character.MAX_VALUE) {
-                return getConstantPool().
-                    ensureStringConstant(Character.valueOf((char) ch).toString());
+            if (Character.isValidCodePoint(ch)) {
+                return getConstantPool().ensureStringConstant(Character.toString(ch));
             }
+            break;
         }
         }
 
@@ -188,9 +179,7 @@ public class CharConstant
 
     @Override
     public String getValueString() {
-        return m_chVal > 0xFFFF
-                ? appendIntAsHex(new StringBuilder("'\\U"), m_chVal).append('\'').toString()
-                : quotedChar((char) m_chVal);
+        return quotedChar(m_chVal);
     }
 
     // ----- XvmStructure methods ------------------------------------------------------------------

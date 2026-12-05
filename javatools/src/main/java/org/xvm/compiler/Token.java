@@ -10,8 +10,8 @@ import org.xvm.util.Severity;
 import static org.xvm.asm.ErrorListener.NOWHERE;
 import static org.xvm.asm.ErrorListener.in;
 
-import static org.xvm.util.Handy.appendChar;
 import static org.xvm.util.Handy.appendString;
+import static org.xvm.util.Handy.quotedChar;
 
 /**
  * Representation of a language token.
@@ -349,11 +349,8 @@ public class Token
         StringBuilder sb = new StringBuilder();
 
         switch (m_id) {
-        case LIT_CHAR: {
-            sb.append('\'');
-            appendChar(sb, (Character) m_oValue);
-            sb.append('\'');
-        }
+        case LIT_CHAR:
+            sb.append(quotedChar((Integer) m_oValue));
             break;
 
         case LIT_STRING:

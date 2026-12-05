@@ -213,6 +213,17 @@ public class Source
      *         the end
      */
     public char next() {
+        return (char) nextCharacter(false);
+    }
+
+    /**
+     * Read a code point in a literal, preserving supplementary characters and Unicode escapes.
+     */
+    public int nextCodePoint() {
+        return nextCharacter(true);
+    }
+
+    private int nextCharacter(boolean fCodePoint) {
         final char[] ach = m_ach;
         final int    cch = m_cch;
 
@@ -221,10 +232,10 @@ public class Source
             throw new NoSuchElementException();
         }
 
-        char ch = ach[of++];
+        int ch = ach[of++];
 
         // check for new line
-        if (Lexer.isLineTerminator(ch)) {
+        if (Lexer.isLineTerminator((char) ch)) {
             // handle the special case of CR:LF by treating it as a single LF
             // character
             if (ch == '\r' && of < cch && ach[of] == '\n') {
@@ -270,14 +281,21 @@ public class Source
                             | hexitValue(ach[of + 7]) << 4
                             | hexitValue(ach[of + 8]);
 
-                    // unfortunately Java does not support characters with codepoints beyond 16
-                    // bits; we could theoretically split this up into a Unicode "surrogate pair",
-                    // but that is not supported by this class at this time
-                    ch                    = nch > Character.MAX_VALUE ? '?' : (char) nch;
+                    // only literal readers consume full code points
+                    ch                    = fCodePoint
+                            ? (Character.isValidCodePoint(nch) ? nch : -1)
+                            : (nch > Character.MAX_VALUE ? '?' : (char) nch);
                     of                   += 9;
                     cchAdjust            += 9;
                     m_fEscapesEncountered = true;
                 }
+            }
+
+            if (fCodePoint && ch >= Character.MIN_HIGH_SURROGATE
+                    && ch <= Character.MAX_HIGH_SURROGATE && of < cch
+                    && Character.isLowSurrogate(ach[of])) {
+                ch = Character.toCodePoint((char) ch, ach[of++]);
+                ++cchAdjust;
             }
 
             // a negative line offset indicates that the offset is not currently
