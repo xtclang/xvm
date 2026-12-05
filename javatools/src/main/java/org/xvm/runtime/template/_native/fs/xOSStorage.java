@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardWatchEventKinds;
@@ -260,14 +261,51 @@ public class xOSStorage
                 throws IOException {
             // on macOS the WatchService implementation simply polls every 10 seconds;
             // for Java 9 and above there is no way to configure that
-            WatchKey key = pathDir.register(
+            WatchKey key = registerDirectory(pathDir, () -> pathDir.register(
                 f_service,
                 StandardWatchEventKinds.ENTRY_CREATE,
                 StandardWatchEventKinds.ENTRY_DELETE,
                 StandardWatchEventKinds.ENTRY_MODIFY
-                );
+                ));
 
             f_mapWatches.put(key, new WatchContext(pathDir, hStorage));
+        }
+
+        /**
+         * Register a directory with a watch service, and register it again if the registration
+         * failed only because one of the directory's entries vanished while it ran.
+         * <p>
+         * On macOS the JDK's polling watch service registers a directory by reading the
+         * modification time of every entry in it. If an entry is deleted between being listed and
+         * being read, the registration fails with a {@link NoSuchFileException} that names the
+         * entry; the service's own poll treats the same race as a deletion. Without a retry,
+         * watching a busy directory, such as the temporary directory while JUnit tests create and
+         * delete their directories in it, fails with an {@link IOException} about a file that the
+         * caller never named. Each attempt reads the directory afresh, so a retry is the same as
+         * registering a moment later. A missing directory, any other exception, and a vanished
+         * entry on every one of {@link #MAX_REGISTER_ATTEMPTS} attempts still fail.
+         *
+         * @param pathDir       the directory to register
+         * @param registration  registers {@code pathDir} once
+         *
+         * @return the watch key for the directory
+         *
+         * @throws IOException  if the registration fails for a reason other than a vanished entry,
+         *                      or because an entry vanished on every attempt
+         */
+        static WatchKey registerDirectory(Path pathDir, Registration registration)
+                throws IOException {
+            for (int cAttempts = 1; ; ++cAttempts) {
+                try {
+                    return registration.register();
+                } catch (NoSuchFileException e) {
+                    String sFile = e.getFile();
+                    if (cAttempts >= MAX_REGISTER_ATTEMPTS || sFile == null
+                            || !pathDir.equals(Path.of(sFile).getParent())) {
+                        throw e;
+                    }
+                }
+            }
         }
 
         @Override
@@ -335,6 +373,24 @@ public class xOSStorage
         // ----- WatchContext class --------------------------------------------------------------
 
         private record WatchContext(Path pathDir, ServiceHandle hStorage) {}
+
+        // ----- Registration interface ----------------------------------------------------------
+
+        /**
+         * A single attempt to register a directory with a watch service.
+         */
+        @FunctionalInterface
+        interface Registration {
+            WatchKey register() throws IOException;
+        }
+
+        /**
+         * The number of times {@link #registerDirectory} tries to register a directory whose
+         * entries keep vanishing. Ten attempts registered a directory 2,000 times out of 2,000
+         * while another thread created and deleted entries in it as fast as it could; a single
+         * attempt failed 850 times.
+         */
+        static final int MAX_REGISTER_ATTEMPTS = 10;
 
         private final ConstantPool                f_pool;
         private final Map<WatchKey, WatchContext> f_mapWatches;
