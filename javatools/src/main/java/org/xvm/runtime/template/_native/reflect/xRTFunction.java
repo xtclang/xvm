@@ -974,7 +974,7 @@ public class xRTFunction
         }
 
         public FullyBoundHandle chain(FullyBoundHandle handle) {
-            if (handle != NO_OP) {
+            if (!(handle instanceof NoOpHandle)) {
                 assert m_next == null;
                 m_next = handle;
             }
@@ -1011,7 +1011,9 @@ public class xRTFunction
 
         /**
          * The handle that does nothing when it is chained or called, which {@link #initNative}
-         * makes for each runtime, from its native container.
+         * makes for each runtime, from its native container. A chain tells a no-op by its class,
+         * not by this field: a construction that took its no-op before another runtime made its
+         * own still holds the earlier one.
          */
         public static FullyBoundHandle NO_OP;
 
@@ -1019,22 +1021,32 @@ public class xRTFunction
          * @return a handle that does nothing when it is chained or called
          */
         static FullyBoundHandle makeNoOp(Container container) {
-            return new FullyBoundHandle(container, null, Utils.OBJECTS_NONE) {
-                @Override
-                public int callChain(Frame frame, ObjectHandle hTarget, Frame.Continuation continuation) {
-                    return continuation.proceed(frame);
-                }
+            return new NoOpHandle(container);
+        }
 
-                @Override
-                public FullyBoundHandle chain(FullyBoundHandle handle) {
-                    return handle;
-                }
+        /**
+         * A handle that does nothing when it is chained or called.
+         */
+        private static final class NoOpHandle
+                extends FullyBoundHandle {
+            NoOpHandle(Container container) {
+                super(container, null, Utils.OBJECTS_NONE);
+            }
 
-                @Override
-                public String toString() {
-                    return "NO_OP";
-                }
-            };
+            @Override
+            public int callChain(Frame frame, ObjectHandle hTarget, Frame.Continuation continuation) {
+                return continuation.proceed(frame);
+            }
+
+            @Override
+            public FullyBoundHandle chain(FullyBoundHandle handle) {
+                return handle;
+            }
+
+            @Override
+            public String toString() {
+                return "NO_OP";
+            }
         }
     }
 

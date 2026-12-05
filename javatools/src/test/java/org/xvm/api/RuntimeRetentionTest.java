@@ -19,6 +19,7 @@ import org.xvm.runtime.ClassComposition;
 import org.xvm.runtime.NativeContainer;
 import org.xvm.runtime.Runtime;
 import org.xvm.runtime.ServiceContext;
+import org.xvm.runtime.Utils;
 
 import org.xvm.runtime.template._native.reflect.xRTFunction.FullyBoundHandle;
 import org.xvm.runtime.template._native.reflect.xRTSignature;
@@ -29,6 +30,7 @@ import org.xvm.testing.Await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -63,8 +65,9 @@ public class RuntimeRetentionTest {
         // the first runtime fills the caches while it is the one that runs
         EmbeddingSupport first          = run("First");
         NativeContainer  firstContainer = field(first.ensureConnector(), "f_containerNative");
+        FullyBoundHandle firstNoOp      = FullyBoundHandle.NO_OP;
         assertSame(firstContainer, ((ClassComposition) xRTSignature.ensureParamArray()).getContainer());
-        assertSame(firstContainer, FullyBoundHandle.NO_OP.getComposition().getContainer());
+        assertSame(firstContainer, firstNoOp.getComposition().getContainer());
         first.shutdown();
 
         EmbeddingSupport next = run("Next");
@@ -73,6 +76,12 @@ public class RuntimeRetentionTest {
             assertNotSame(firstContainer, nextContainer);
             assertSame(nextContainer, ((ClassComposition) xRTSignature.ensureParamArray()).getContainer());
             assertSame(nextContainer, FullyBoundHandle.NO_OP.getComposition().getContainer());
+
+            // a construction that took its no-op finalizer before the next runtime made its own still
+            // chains it as a no-op, not as a finalizer to call
+            FullyBoundHandle finalizer = new FullyBoundHandle(nextContainer, null, Utils.OBJECTS_NONE) {};
+            assertSame(finalizer, finalizer.chain(firstNoOp));
+            assertNull(field(finalizer, "m_next"));
         } finally {
             next.shutdown();
         }

@@ -46,6 +46,12 @@ held #812's diff, is gone, and this commit's hunks in #812's files apply to them
 them. Two of its xFuture hunks went with the code they changed, which the review removed: the report
 of a callback's exception as its service's unhandled exception, and reportDropped().
 
+Changed after the review: FullyBoundHandle.chain() tells a no-op by its class, NoOpHandle, instead of
+comparing it with the static NO_OP. Each runtime makes its own NO_OP, so a construction that took its
+no-op finalizer before another runtime made one would have chained the earlier no-op as a finalizer
+and called its null delegate. RuntimeRetentionTest chains the first runtime's no-op after the next
+runtime starts: before the change it was kept as the next handle.
+
 Prerequisites: the commits before it, whose files it changes (EmbeddingSupport above all), and
 #812, on master, whose runtime files it changes too.
 
