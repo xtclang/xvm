@@ -1588,9 +1588,13 @@ internal class XdkProjectQueries(
         // it makes compile. The proof is then the code without the name: it compiles, and it compiles with the same
         // bindings once the import is added. Nothing in scope at the name declares the target's name, or the cursor
         // would complete it, so there the name is the import's.
+        // Each proof starts from the revision's compile, which code actions and renames share: it compiles the owner's
+        // module and the modules that depend on it, with the revision's compile of the others, which its edit leaves as
+        // they are.
+        val revisionCompile = revisionBase(revision())
         val vacated = texts + (source to text.removeRange(start, end))
-        val base = if (XdkAutoImports.parses(vacated.getValue(source))) compile(vacated) else null
-        val before = base ?: compile(texts, Proof.REPAIR) ?: return emptyList()
+        val base = if (XdkAutoImports.parses(vacated.getValue(source))) compile(vacated, reuse = revisionCompile) else null
+        val before = base ?: revisionCompile?.facts ?: compile(texts, Proof.REPAIR) ?: return emptyList()
         val packages = before.within(setOf(owner.uri)).packageImports
         val items =
             XdkAutoImports
@@ -1610,7 +1614,7 @@ internal class XdkProjectQueries(
                     val replacement = XdkRename.Edit(start, end, target.name)
                     val plan = XdkRename.Plan(texts, mapOf(source to listOf(replacement, imported)))
                     val proof = if (base == null) plan else XdkRename.Plan(vacated, mapOf(source to listOf(imported)))
-                    val after = compile(proof.proposed, graph = graph) ?: return@mapNotNull null
+                    val after = compile(proof.proposed, graph = graph, reuse = revisionCompile) ?: return@mapNotNull null
                     if (!XdkRename.preservesKnownBindings(before, after, proof)) return@mapNotNull null
                     val edits = plan.textEdits(source)
                     CompletionItem(

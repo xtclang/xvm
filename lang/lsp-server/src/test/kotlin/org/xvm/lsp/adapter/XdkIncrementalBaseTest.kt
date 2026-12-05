@@ -21,6 +21,7 @@ import java.io.File
 import java.nio.file.Path
 import java.security.MessageDigest
 import java.util.HexFormat
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -34,6 +35,9 @@ class XdkIncrementalBaseTest {
 
     /** The module compiles so far; the compiler queue runs them one at a time. */
     private val compiles = AtomicInteger()
+
+    /** The source file of each module compile of [session]'s adapter, in order. */
+    private val compiledFiles = CopyOnWriteArrayList<String>()
 
     /**
      * What a revision's compile gives each module, by its name: its errors, whether it has facts, its artifact, the
@@ -57,6 +61,34 @@ class XdkIncrementalBaseTest {
                 "    @Test\n    // edited\n    void testPlayerCanBeCreated",
             )
         assertThat(incremental(root, null, mapOf(player to edited))).isEqualTo(1)
+    }
+
+    /**
+     * The tour's completion of Deck in a test module: each import candidate's proof compiles the module it edits, which
+     * no module depends on, with the revision's compile of the others, which compile at most once, for that compile.
+     * They compiled again for each of the candidates, nine compiles of the whole project.
+     */
+    @Test
+    fun `an import completion in a module that no module depends on compiles the others at most once`() {
+        val root = cardGame()
+        val player = root.resolve("src/test/x/PlayerTest.x")
+        val anchor = "Player player = new Player(\"Alice\");"
+        val typed = player.readText().replaceFirst(anchor, "$anchor\n        Dec")
+        val before = typed.substringBefore("$anchor\n        Dec") + "$anchor\n        Dec"
+        session(root, null) { adapter ->
+            val uri = player.toURI().toString()
+            adapter.compile(uri, typed)
+            val from = compiledFiles.size
+            val items = adapter.getCompletions(uri, before.count { it == '\n' }, before.substringAfterLast('\n').length)
+            assertThat(items.map { it.label }).contains("Deck")
+            val others =
+                compiledFiles
+                    .drop(from)
+                    .filter { it != player.name }
+                    .groupingBy { it }
+                    .eachCount()
+            assertThat(others.values).allMatch { it == 1 }
+        }
     }
 
     @Test
@@ -325,7 +357,10 @@ class XdkIncrementalBaseTest {
         return XdkAdapter(
             { source, repository, errors -> support.compileModule(source, repository, errors) },
             { sources, repository, errors ->
-                support.compileModule(sources, repository, errors).also { compiles.incrementAndGet() }
+                support.compileModule(sources, repository, errors).also {
+                    compiles.incrementAndGet()
+                    compiledFiles += sources.sourceFile.name
+                }
             },
             { source, _, cursor, repository, errors -> support.analyzeIncomplete(source, cursor, repository, errors) },
         ).use { adapter ->
