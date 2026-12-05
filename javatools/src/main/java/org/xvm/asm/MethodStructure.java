@@ -2487,7 +2487,7 @@ public class MethodStructure
                 return "<blackhole>";
             }
 
-            Code f_wrappee;
+            final Code f_wrappee;
         }
 
         // ----- internal ---------------------------------------------------------------------

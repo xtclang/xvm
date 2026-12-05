@@ -55,6 +55,7 @@ public class AnnotationExpression
         this.args      = args;
         this.lStartPos = lStartPos;
         this.lEndPos   = lEndPos;
+        this.m_node    = null;
     }
 
     public AnnotationExpression(Annotation anno, AstNode node) {
@@ -583,9 +584,9 @@ public class AnnotationExpression
 
     // these fields allow us to pretend to be an Annotation by generating a type on the fly, if
     // necessary
-    private transient AstNode    m_node;
-    private transient Annotation m_anno;
-    private transient boolean    m_fConst;
+    private final transient AstNode m_node;
+    private transient Annotation    m_anno;
+    private transient boolean       m_fConst;
 
     private static final Field[] CHILD_FIELDS = fieldsForNames(AnnotationExpression.class, "type", "args");
 }

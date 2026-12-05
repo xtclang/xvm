@@ -2470,14 +2470,14 @@ public class Frame
      * The variable (register) info.
      */
     public class VarInfo {
-        private TypeConstant    m_type;
-        private int             m_nTypeId;
-        private int             m_nStyle;    // a combination of VAR_*, TYPE_* or RESOLVED_TYPE values
-        private final int       f_nNameId;
-        private String          m_sVarName;
-        private VarTypeResolver m_resolver;
-        private int             m_nTargetId; // an id of the target used to resolve this VarInfo's type
-        private RefHandle       m_ref;       // an "active" reference to this register
+        private TypeConstant          m_type;
+        private int                   m_nTypeId;
+        private int                   m_nStyle;    // a combination of VAR_*, TYPE_* or RESOLVED_TYPE values
+        private final int             f_nNameId;
+        private String                m_sVarName;
+        private final VarTypeResolver m_resolver;
+        private final int             m_nTargetId; // an id of the target used to resolve this VarInfo's type
+        private RefHandle             m_ref;       // an "active" reference to this register
 
         /**
          * Construct an unnamed VarInfo based on the specified type.
@@ -2490,10 +2490,12 @@ public class Frame
          * Construct a named VarInfo based on the specified type and name.
          */
         public VarInfo(TypeConstant type, int nNameId, int nStyle) {
-            m_type    = type;
-            m_nTypeId = type.getPosition();
-            f_nNameId = nNameId;
-            m_nStyle  = nStyle;
+            m_type      = type;
+            m_nTypeId   = type.getPosition();
+            f_nNameId   = nNameId;
+            m_nStyle    = nStyle;
+            m_resolver  = null;
+            m_nTargetId = 0;
         }
 
         /**

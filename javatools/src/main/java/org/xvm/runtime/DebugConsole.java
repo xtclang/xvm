@@ -2282,6 +2282,9 @@ public final class DebugConsole
             if (hVar instanceof ArrayHandle hArray) {
                 isArray = true;
                 size    = hArray.m_hDelegate.m_cSize;
+            } else {
+                isArray = false;
+                size    = 0;
             }
         }
 
@@ -2313,15 +2316,15 @@ public final class DebugConsole
             return sb.toString();
         }
 
-        int          indent;
-        String       path;
-        String       name;
-        ObjectHandle hVar;
-        boolean      isArray;
-        long         size;
-        boolean      canExpand;
-        boolean      expanded;
-        Watch        watch;
+        final int          indent;
+        final String       path;
+        final String       name;
+        final ObjectHandle hVar;
+        final boolean      isArray;
+        final long         size;
+        final boolean      canExpand;
+        final boolean      expanded;
+        Watch              watch;
     }
 
     // ----- inner class: Watch --------------------------------------------------------------------
@@ -2403,12 +2406,12 @@ public final class DebugConsole
         static final int VAR  = 3;
         static final int ELEM = 4;
 
-        int          form;
-        String       path;
-        String       name;
-        ObjectHandle hVar;
-        String       sVar;
-        int          index;
+        final int          form;
+        final String       path;
+        final String       name;
+        final ObjectHandle hVar;
+        String             sVar;
+        int                index;
     }
 
     // ----- constants and data fields -------------------------------------------------------------
@@ -2433,7 +2436,7 @@ public final class DebugConsole
     /**
      * Persistent preference storage.
      */
-    Preferences prefs = Preferences.userNodeForPackage(DebugConsole.class);
+    final Preferences prefs = Preferences.userNodeForPackage(DebugConsole.class);
 
     /**
      * Current view mode.

@@ -109,6 +109,8 @@ public class MethodDeclarationStatement
         stmt.adopt(expr);
         body = new StatementBlock(Collections.singletonList(stmt), expr.getStartPosition(), expr.getEndPosition());
         body.adopt(stmt);
+        m_tokFinally  = null;
+        m_bodyFinally = null;
 
         adopt(body);
     }
@@ -124,7 +126,9 @@ public class MethodDeclarationStatement
     public MethodDeclarationStatement(MethodStructure struct, StatementBlock body) {
         super(body.getStartPosition(), body.getEndPosition());
 
-        this.body = body;
+        this.body          = body;
+        this.m_tokFinally  = null;
+        this.m_bodyFinally = null;
 
         setComponent(struct);
         adopt(body);
@@ -1267,8 +1271,8 @@ public class MethodDeclarationStatement
     protected StatementBlock             body;
     protected Token                      doc;
 
-    private transient Token          m_tokFinally;
-    private transient StatementBlock m_bodyFinally;
+    private final transient Token          m_tokFinally;
+    private final transient StatementBlock m_bodyFinally;
 
     // complementary statement for the constructor points to the finalizer and vice versa
     private transient MethodDeclarationStatement m_stmtComplement;

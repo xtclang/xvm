@@ -1168,8 +1168,8 @@ public class ModuleInfo {
         DirNode(DirNode parent, File dir, File fileSrc) {
             super(parent, dir);
 
+            m_fileSrc = fileSrc;
             if (fileSrc != null) {
-                m_fileSrc = fileSrc;
                 m_nodeSrc = new FileNode(this, fileSrc);
             }
         }
@@ -1431,7 +1431,7 @@ public class ModuleInfo {
         /**
          * The module.x or package.x file, or null.
          */
-        private File m_fileSrc;
+        private final File m_fileSrc;
 
         /**
          * The node for the module, package, or class source.
@@ -1467,6 +1467,7 @@ public class ModuleInfo {
          */
         FileNode(DirNode parent, File file) {
             super(parent, file);
+            m_text = null;
         }
 
         /**
@@ -1687,7 +1688,7 @@ public class ModuleInfo {
         /**
          * The source code text for the file node.
          */
-        private String                   m_text;
+        private final String             m_text;
 
         /**
          * The Source object code for the file node; lazily created.

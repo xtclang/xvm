@@ -355,7 +355,7 @@ public class xRTConnector
         /**
          * The {@link SSLContext} used for HTTPS.
          */
-        protected SSLContext f_sslContext;
+        protected final SSLContext f_sslContext;
 
         /**
          * A pool of HttpClient's. The only difference between the clients in the pool is the

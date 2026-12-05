@@ -79,10 +79,11 @@ public class FileStructure
             throw new IllegalStateException("module already exists");
         }
 
-        m_pool      = pool;
-        m_idModule  = idModule;
-        m_nMajorVer = VERSION_MAJOR_CUR;
-        m_nMinorVer = VERSION_MINOR_CUR;
+        m_pool       = pool;
+        m_idModule   = idModule;
+        m_nMajorVer  = VERSION_MAJOR_CUR;
+        m_nMinorVer  = VERSION_MINOR_CUR;
+        m_fLazyDeser = false;
     }
 
     /**
@@ -161,9 +162,10 @@ public class FileStructure
 
         FileStructure fileStructure = module.getFileStructure();
 
-        m_nMajorVer = fileStructure.m_nMajorVer;
-        m_nMinorVer = fileStructure.m_nMinorVer;
-        m_pool      = new ConstantPool(this);
+        m_nMajorVer  = fileStructure.m_nMajorVer;
+        m_nMinorVer  = fileStructure.m_nMinorVer;
+        m_pool       = new ConstantPool(this);
+        m_fLazyDeser = false;
 
         merge(module, fSynthesize, true);
     }
@@ -1692,7 +1694,7 @@ public class FileStructure
     /**
      * The indicator that deserialization of components should be done lazily (deferred).
      */
-    private boolean m_fLazyDeser;
+    private final boolean m_fLazyDeser;
 
     /**
      * The indicator that the file structure has been linked by the run-time.

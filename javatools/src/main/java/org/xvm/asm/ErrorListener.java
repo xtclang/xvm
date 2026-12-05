@@ -812,6 +812,7 @@ public interface ErrorListener {
             m_source    = source;
             m_lPosStart = lPosStart;
             m_lPosEnd   = lPosEnd;
+            m_xs        = null;
         }
 
         /**
@@ -825,10 +826,13 @@ public interface ErrorListener {
          * @param xs          the related structure, or null for an unpositioned diagnostic
          */
         public ErrorInfo(Severity severity, String sCode, Object[] aoParam, XvmStructure xs) {
-            m_severity = severity;
-            m_sCode    = sCode;
-            m_aoParam  = aoParam;
-            m_xs       = xs;
+            m_severity  = severity;
+            m_sCode     = sCode;
+            m_aoParam   = aoParam;
+            m_source    = null;
+            m_lPosStart = 0;
+            m_lPosEnd   = 0;
+            m_xs        = xs;
             // TODO need to be able to ask the XVM structure for the source & location
         }
 
@@ -1036,10 +1040,10 @@ public interface ErrorListener {
         private final Severity     m_severity;
         private final String       m_sCode;
         private final Object[]     m_aoParam;
-        private       Source       m_source;
-        private       long         m_lPosStart;
-        private       long         m_lPosEnd;
-        private       XvmStructure m_xs;
+        private final Source       m_source;
+        private final long         m_lPosStart;
+        private final long         m_lPosEnd;
+        private final XvmStructure m_xs;
     }
 
     // ----- constants -----------------------------------------------------------------------------

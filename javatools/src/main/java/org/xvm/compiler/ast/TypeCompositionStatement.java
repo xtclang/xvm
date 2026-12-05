@@ -112,6 +112,7 @@ public class TypeCompositionStatement
         this.source   = source;
         this.category = category;
         this.name     = name;
+        this.m_fAnon  = false;
     }
 
     public TypeCompositionStatement(
@@ -143,6 +144,7 @@ public class TypeCompositionStatement
         this.compositions      = compositions;
         this.body              = body;
         this.doc               = doc;
+        this.m_fAnon           = false;
     }
 
     /**
@@ -166,6 +168,7 @@ public class TypeCompositionStatement
         this.args        = args;
         this.body        = body;
         this.doc         = doc;
+        this.m_fAnon     = false;
     }
 
     /**
@@ -215,6 +218,7 @@ public class TypeCompositionStatement
                 .map(s -> new Token(0, 0, Id.IDENTIFIER, s))
                 .collect(Collectors.toCollection(ArrayList::new));
         this.typeArgs  = new ArrayList<>(List.of(type));
+        this.m_fAnon   = false;
 
         introduceParentage();
         setComponent(module);
@@ -3204,7 +3208,7 @@ public class TypeCompositionStatement
     /**
      * True iff this is an anonymous inner class.
      */
-    private boolean m_fAnon;
+    private final boolean m_fAnon;
 
     /**
      * True iff this is a virtual child class.

@@ -3711,8 +3711,7 @@ public class ClassStructure
          * @param listActual  the actual type list
          */
         public SimpleTypeResolver(ConstantPool pool, List<TypeConstant> listActual) {
-            f_pool       = pool;
-            m_listActual = listActual;
+            f_pool = pool;
 
             IdentityConstant id = getIdentityConstant();
             if (!id.equals(pool.clzTuple()) && !id.equals(pool.clzCondTuple())) {
@@ -3724,6 +3723,7 @@ public class ClassStructure
                 // and a call to "normalizeParameters" would pass a list of "Int, Int?" to the
                 // SimpleTypeResolver for Max; there is not much we can do at this point
                 if (cFormal > cActual) {
+                    // the constraints below resolve through this resolver, which reads the copy
                     m_listActual = listActual = new ArrayList<>(listActual); // clone
                     List<Map.Entry<StringConstant, TypeConstant>> entries = getTypeParamsAsList();
 
@@ -3764,7 +3764,11 @@ public class ClassStructure
                                         ? pool.typeTuple0()
                                         : typeConstraint.resolveGenerics(pool, this));
                     }
+                } else {
+                    m_listActual = listActual;
                 }
+            } else {
+                m_listActual = listActual;
             }
         }
 
@@ -3777,7 +3781,7 @@ public class ClassStructure
         }
 
         private final ConstantPool f_pool;
-        private List<TypeConstant> m_listActual;
+        private final List<TypeConstant> m_listActual;
     }
 
     // ----- fields --------------------------------------------------------------------------------
