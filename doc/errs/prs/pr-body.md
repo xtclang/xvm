@@ -14,18 +14,19 @@ Commits 1–11 change only files outside `lang/`; commit 12 holds all of `lang/`
 
 | # | Commit | What it holds | Files | Lines | Review |
 | ---: | --- | --- | ---: | --- | --- |
-| 1 | [X1a](https://github.com/xtclang/xvm/pull/838/commits/edfc7c7269ac82fd007bd37ce5a0b2345c429be1) | The error-listener contract and repository read failures | 115 | +3,784 −745 | Gene, Cam |
-| 2 | [X1b](https://github.com/xtclang/xvm/pull/838/commits/a4b642e11c6d77e39a26069426a45de5663abf8c) | The error-listener contract in javatools' README | 1 | +380 −1 | Gene, Cam |
-| 3 | [X2b](https://github.com/xtclang/xvm/pull/838/commits/2a2b30b375771af1e09843f51bcfa03a481bc599) | Compilation outcomes, snapshots, cancellation and the compiler's semantic facts | 59 | +3,959 −386 | Gene, Cam |
-| 4 | [X2c](https://github.com/xtclang/xvm/pull/838/commits/30aaa06dd247beb7444383d9d1be87dd5b87396b) | The compiler's support for the language server, LSP-COMPILER.md | 2 | +1,386 −378 | Gene, Cam |
-| 5 | [X3](https://github.com/xtclang/xvm/pull/838/commits/fe79dda18b033f08aa26e4f6904a12304a3601c0) | Analysis of incomplete source, grouped source bindings and the AST cleanup | 109 | +8,650 −2,375 | Gene, Cam |
-| 6 | [X4a](https://github.com/xtclang/xvm/pull/838/commits/ba814e7afc3005a53f4a8988c4e92fba7c153bd4) | Running and testing from the editors: xtc, xunit and the Gradle plugin | 25 | +775 −97 | Gene, Cam |
-| 7 | [X4c](https://github.com/xtclang/xvm/pull/838/commits/d8cdc747b98da8aed9deadab235f82b4947dd629) | The runtime debugger and its agent, and runs for a host | 48 | +11,678 −173 | Gene, Cam |
-| 8 | [X5a](https://github.com/xtclang/xvm/pull/838/commits/a96c6fdf8e71a0b01c674873e3406a8ed169f538) | `lang/`'s CI jobs: test tiers and parts, change classification, the Tree-sitter dispatch | 5 | +703 −342 | light review |
-| 9 | [X5b](https://github.com/xtclang/xvm/pull/838/commits/193f69de294fc8919c2fafb79eb54ce403ef5151) | The build checks in build-logic: the Plugin Verifier gate, `installPlugin` and test timing reports | 16 | +1,677 −37 | light review |
-| 10 | [X5c](https://github.com/xtclang/xvm/pull/838/commits/cf972fc608db9d75f87a29a36d480ee6178d7676) | Catalog versions, test hang detection and build defaults | 13 | +183 −95 | light review |
-| 11 | [X5d](https://github.com/xtclang/xvm/pull/838/commits/448e6b96c2a572c9032182409594d2d18e37403d) | The documentation's lowercase names, AGENTS.md and the guides | 10 | +122 −387 | light review |
-| 12 | [Lang](https://github.com/xtclang/xvm/pull/838/commits/9f7e1eee347800d644502ef06f698670cfa370b4) | Everything in `lang/`: the language server, both editors, embedded runs and tests, debugging and the test infrastructure | 1,132 | +212,206 −18,087 | me |
+| 1 | [`2045f9774a`](https://github.com/xtclang/xvm/pull/838/commits/2045f9774a036f1307a124dc94bcff813042dea7) | The error-listener contract and repository read failures | 115 | +3,784 −745 | Gene, Cam |
+| 2 | [`04a1f1f4b1`](https://github.com/xtclang/xvm/pull/838/commits/04a1f1f4b1d52b5b01832bb56424ba77a7832029) | The error-listener contract in javatools' README | 1 | +380 −1 | Gene, Cam |
+| 3 | [`a959353f40`](https://github.com/xtclang/xvm/pull/838/commits/a959353f4027938ec4e7c06c594f7784b14275bd) | Compilation outcomes, snapshots, cancellation and the compiler's semantic facts | 59 | +3,959 −386 | Gene, Cam |
+| 4 | [`736d2a2cc1`](https://github.com/xtclang/xvm/pull/838/commits/736d2a2cc196769198b9fb3134cb08b71b90e47e) | The compiler's support for the language server, LSP-COMPILER.md | 2 | +1,386 −378 | Gene, Cam |
+| 5 | [`1bf7fdd91e`](https://github.com/xtclang/xvm/pull/838/commits/1bf7fdd91e014e38f8b424c885240f24688a6b35) | Analysis of incomplete source, grouped source bindings and the AST cleanup | 109 | +8,650 −2,375 | Gene, Cam |
+| 6 | [`a38e7134e7`](https://github.com/xtclang/xvm/pull/838/commits/a38e7134e7e638a9c7bff644f8bcbad4cdc760e5) | Running and testing from the editors: xtc, xunit and the Gradle plugin | 25 | +775 −97 | Gene, Cam |
+| 7 | [`43af247471`](https://github.com/xtclang/xvm/pull/838/commits/43af24747186948f9c492683b9cd119a49c53237) | The runtime debugger and its agent, and runs for a host | 48 | +11,678 −173 | Gene, Cam |
+| 8 | [`622acaecf7`](https://github.com/xtclang/xvm/pull/838/commits/622acaecf724b9cb02105168aeb9f3383271be16) | `lang/`'s CI jobs: test tiers and parts, change classification, the Tree-sitter dispatch | 5 | +703 −342 | light review |
+| 9 | [`be9bad149a`](https://github.com/xtclang/xvm/pull/838/commits/be9bad149ac5f05f816d2a3e191d40d9b034b8a7) | The build checks in build-logic: the Plugin Verifier gate, `installPlugin` and test timing reports | 16 | +1,677 −37 | light review |
+| 10 | [`d4253cb594`](https://github.com/xtclang/xvm/pull/838/commits/d4253cb59491405df9d764e2a6cb598d00380375) | Catalog versions, test hang detection and build defaults | 13 | +183 −95 | light review |
+| 11 | [`81752dc5c2`](https://github.com/xtclang/xvm/pull/838/commits/81752dc5c20b68dbbcfbaf2439b6d1e76bfb7477) | The documentation's lowercase names, AGENTS.md and the guides | 10 | +122 −387 | light review |
+| 12 | [`583c19504e`](https://github.com/xtclang/xvm/pull/838/commits/583c19504e2480693ded783edaaddeb1977f7c0e) | Everything in `lang/`: the language server, both editors, embedded runs and tests, debugging and the test infrastructure | 1,132 | +212,206 −18,087 | me |
+| 13 | [`3f8976fa8b`](https://github.com/xtclang/xvm/pull/838/commits/3f8976fa8bf9f2371002fb4ad9bf5683a2aaa76a) | The language called Ecstasy wherever text names it, XTC kept for identifiers, search and speech | 101 | +228 −228 | me |
 
 # Documentation
 

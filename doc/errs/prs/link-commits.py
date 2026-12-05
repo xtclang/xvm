@@ -9,10 +9,8 @@ publish the body:
     python3 doc/errs/prs/link-commits.py [--branch origin/lagergren/lsp-pr-series] [--base origin/master] [--pr 838]
     gh pr edit 838 --repo xtclang/xvm --body-file doc/errs/prs/pr-body.md
 
-A row is matched to its commit by the label its subject starts with ("X1a:", "Lang:"); a row without
-a matching commit, or a labeled commit without a row, is an error, so the table and the branch can't
-drift apart unnoticed. The review's later changes, in commits of their own on top of the labeled
-ones, have no label and no row.
+Row N is the series' Nth commit, oldest first; a row without a commit, or a commit without a row, is an error,
+so the table and the branch can't drift apart unnoticed.
 """
 
 import argparse
@@ -25,8 +23,6 @@ REPO = "xtclang/xvm"
 BODY = pathlib.Path(__file__).with_name("pr-body.md")
 HEADER = "| # | Commit | What it holds |"
 ROW = re.compile(r"^\| (?P<num>\d+) \| (?P<commit>[^|]+?) \| (?P<what>[^|]+?) \| (?P<files>[^|]+?) \| (?P<lines>[^|]+?) \| (?P<review>[^|]+?) \|$")
-LABEL = re.compile(r"\[?(?P<label>[A-Za-z0-9]+)\]?")
-LABELED = re.compile(r"(?P<label>X\d+[a-z]?|Lang): ")
 
 
 def git(*args):
@@ -34,17 +30,8 @@ def git(*args):
 
 
 def commits(base, branch):
-    found = {}
-    for line in git("log", "--reverse", "--format=%H %s", f"{base}..{branch}").splitlines():
-        sha, subject = line.split(" ", 1)
-        labeled = LABELED.match(subject)
-        if not labeled:
-            continue
-        label = labeled["label"]
-        if label in found:
-            sys.exit(f"two commits are labeled {label}")
-        found[label] = sha
-    return found
+    """The series' commits, oldest first: the table's row N is the Nth."""
+    return git("log", "--reverse", "--format=%H", f"{base}..{branch}").split()
 
 
 def counts(sha):
@@ -77,14 +64,15 @@ def main():
         if not row:
             out.append(line)
             continue
-        name = LABEL.fullmatch(row["commit"].split("](")[0].strip())["label"]
-        if name not in shas:
-            sys.exit(f"the table's row {row['num']} names {name}, which no commit of {args.branch} is labeled")
-        seen.add(name)
-        files, lines = counts(shas[name])
-        link = f"[{name}](https://github.com/{REPO}/pull/{args.pr}/commits/{shas[name]})"
+        index = int(row["num"]) - 1
+        if index >= len(shas):
+            sys.exit(f"the table's row {row['num']} has no commit: {args.branch} has {len(shas)}")
+        sha = shas[index]
+        seen.add(sha)
+        files, lines = counts(sha)
+        link = f"[`{sha[:10]}`](https://github.com/{REPO}/pull/{args.pr}/commits/{sha})"
         out.append(f"| {row['num']} | {link} | {row['what']} | {files} | {lines} | {row['review']} |")
-    missing = [name for name in shas if name not in seen]
+    missing = [sha[:10] for sha in shas if sha not in seen]
     if missing:
         sys.exit(f"commits without a row in the table: {', '.join(missing)}")
     BODY.write_text("\n".join(out) + "\n")
