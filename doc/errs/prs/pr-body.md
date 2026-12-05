@@ -20,13 +20,13 @@ Commits 1–11 change only files outside `lang/`; commit 12 holds all of `lang/`
 | 4 | [`77ea0701d7`](https://github.com/xtclang/xvm/pull/838/commits/77ea0701d72cf52836fefc181223f9323e826a74) | The compiler's support for the language server, LSP-COMPILER.md | 2 | +1,289 −381 | Gene, Cam |
 | 5 | [`63b23c0521`](https://github.com/xtclang/xvm/pull/838/commits/63b23c0521c5b0b9ac570222f769ec44a0a83979) | Analysis of incomplete source, grouped source bindings and the AST cleanup | 108 | +8,645 −2,375 | Gene, Cam |
 | 6 | [`c27a0c50aa`](https://github.com/xtclang/xvm/pull/838/commits/c27a0c50aaf4d63940bc7f5410ea4782d8a1311c) | Running and testing from the editors: xtc, xunit and the Gradle plugin | 25 | +775 −97 | Gene, Cam |
-| 7 | [`42c1a0230f`](https://github.com/xtclang/xvm/pull/838/commits/42c1a0230ff49359ece1d6b46014a2273335cd5b) | The runtime debugger and its agent, and runs for a host | 48 | +11,680 −173 | Gene, Cam |
-| 8 | [`b135b1373d`](https://github.com/xtclang/xvm/pull/838/commits/b135b1373dd1ba6cee5edbcb9cf9167c10c6a931) | `lang/`'s CI jobs: test tiers and parts, change classification, the Tree-sitter dispatch | 5 | +703 −342 | light review |
-| 9 | [`a0e5d763a7`](https://github.com/xtclang/xvm/pull/838/commits/a0e5d763a77b5fc327643e67a6253c3e9eb30267) | The build checks in build-logic: the Plugin Verifier gate, `installPlugin` and test timing reports | 16 | +1,677 −37 | light review |
-| 10 | [`f5695f3167`](https://github.com/xtclang/xvm/pull/838/commits/f5695f31670fdd66e7a3925dad03b15b3e751ccc) | Catalog versions, test hang detection and build defaults | 13 | +183 −95 | light review |
-| 11 | [`e992ee2370`](https://github.com/xtclang/xvm/pull/838/commits/e992ee237002cccd5ea7e5ecffe14480653a40fa) | The documentation's lowercase names, AGENTS.md and the guides | 10 | +110 −372 | light review |
-| 12 | [`5e2021f849`](https://github.com/xtclang/xvm/pull/838/commits/5e2021f84902e30cf27c543506787cd13a816905) | Everything in `lang/`: the language server, both editors, embedded runs and tests, debugging and the test infrastructure | 1,133 | +212,271 −19,302 | me |
-| 13 | [`4d8f0e0f4b`](https://github.com/xtclang/xvm/pull/838/commits/4d8f0e0f4b761aade751c9cd5d042406e8496467) | The language called Ecstasy wherever text names it, XTC kept for identifiers, search and speech | 95 | +206 −206 | me |
+| 7 | [`a9141f32bc`](https://github.com/xtclang/xvm/pull/838/commits/a9141f32bce1d34a94b398985eb742f66643c4fc) | The runtime debugger and its agent, and runs for a host | 48 | +11,680 −173 | Gene, Cam |
+| 8 | [`e81dbd8ebc`](https://github.com/xtclang/xvm/pull/838/commits/e81dbd8ebccab77762117bcda2f64204341a39b1) | `lang/`'s CI jobs: test tiers and parts, change classification, the Tree-sitter dispatch | 5 | +703 −342 | light review |
+| 9 | [`53dc7b35a1`](https://github.com/xtclang/xvm/pull/838/commits/53dc7b35a1bbd660a9fe50b8c671e8a4143de404) | The build checks in build-logic: the Plugin Verifier gate, `installPlugin` and test timing reports | 16 | +1,677 −37 | light review |
+| 10 | [`3102bde138`](https://github.com/xtclang/xvm/pull/838/commits/3102bde138dd9830e2a468ab7453e8c47305d88c) | Catalog versions, test hang detection and build defaults | 13 | +183 −95 | light review |
+| 11 | [`52a46f7fcf`](https://github.com/xtclang/xvm/pull/838/commits/52a46f7fcf3da52355f785cb64c8e8fa8a011778) | The documentation's lowercase names, AGENTS.md and the guides | 10 | +110 −372 | light review |
+| 12 | [`1ea7d149c3`](https://github.com/xtclang/xvm/pull/838/commits/1ea7d149c3e8212ae11300805eff9f25e3ee30e6) | Everything in `lang/`: the language server, both editors, embedded runs and tests, debugging and the test infrastructure | 1,132 | +212,048 −19,305 | me |
+| 13 | [`b694f79413`](https://github.com/xtclang/xvm/pull/838/commits/b694f79413d2f4a4d2c420c2f5442838e44095e7) | The language called Ecstasy wherever text names it, XTC kept for identifiers, search and speech | 95 | +206 −206 | me |
 
 # Documentation
 
