@@ -305,7 +305,7 @@ project/workspace limits. No external XDK installation is required.
 - [Configuration reference](./doc/configuration.md): every editor setting, server property, environment variable,
   build property and path of the tooling, with the code that reads each.
 - [Manual playbook](./doc/manual-test-plan.md): runnable examples, native IDE tests and feature limits.
-- [Compiler architecture](../javatools/README.md#compiler-architecture-for-language-tooling):
+- [Compiler architecture](../javatools/lsp-compiler.md):
   why tooling needs compiler facts, diagnostic ownership and bounded partial analysis.
 - [IntelliJ plugin](./intellij-plugin/README.md) and [VS Code extension](./vscode-extension/README.md):
   installation, settings and publication.

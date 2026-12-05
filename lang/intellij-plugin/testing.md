@@ -874,20 +874,8 @@ keeps case-sensitive module names in the virtual URI path because hosts normaliz
 
 ### Machine-local JVM tuning and log support
 
-Open **Settings → Languages & Frameworks → Ecstasy → Server Runtime and Logs**. Enter one supported JVM option per line
-(e.g. `-Xmx2G`). Apply saves locally, outside project files and Settings Sync; the explicit Restart
-button restarts running Ecstasy servers in this IDE using the saved settings.
-
-Retention defaults: 7 days, 10 MB/file, 50 MB archived per stream and five stopped-server sessions.
-Logs live under `~/.xtc/logs/lsp/server-<PID>-<start-time>/`; active files are additional to archive
-caps, active processes are protected and stopped sessions are pruned on the next server start.
-Legacy shared logs and the IDE's own protocol console are outside this policy.
-
-**Tools → Export Ecstasy Server Logs** saves a ZIP of recent log tails and current status from
-the connected server (at most eight 512 KiB tails, 4 MiB log input). It may contain local paths and
-logged diagnostics; it does not collect source files. When stopped, export uses only this project’s
-last recorded launch, including up to 64 KiB of launcher output. Its manifest identifies offline
-mode and truncation and lists included files; another project’s logs are never substituted.
+The README describes the
+[Server Runtime and Logs page, log retention and the log export](README.md#machine-local-jvm-tuning-and-log-support).
 X269–X272 cover settings, restart, live/offline export and recovery from an intentional failed JVM
 launch. Full editor exit/reopen has a separate two-process persistence test. Native OS save-dialog
 layout and rollover stress remain manual checks.

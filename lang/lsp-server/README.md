@@ -23,7 +23,7 @@ The server is used by both the [IntelliJ plugin](../intellij-plugin) and
 
 The [backend comparison](#backend-comparison) and [supported features](#supported-lsp-features)
 describe the adapter boundaries. For the compiler's side, start with
-[the javatools guide](../../javatools/README.md#compiler-architecture-for-language-tooling).
+[the javatools guide](../../javatools/lsp-compiler.md).
 
 > **Note:** All `./gradlew :lang:*` commands below assume `-PincludeBuildLang=true -PincludeBuildAttachLang=true` are passed when running from the project root. See [Composite build semantics](../../AGENTS.md#composite-build-semantics) in the project AGENTS.md for details.
 
@@ -1122,7 +1122,7 @@ in slow operation reports:
 ## Documentation
 
 - [Tree-sitter Feature Matrix](../tree-sitter/doc/functionality.md) - What Tree-sitter can/cannot do
-- [Compiler architecture](../../javatools/README.md#compiler-architecture-for-language-tooling) - Embedding, diagnostics and source-analysis contracts
+- [Compiler architecture](../../javatools/lsp-compiler.md) - Embedding, diagnostics and source-analysis contracts
 - [Manual playbook](../doc/manual-test-plan.md) - Feature examples, native tests and client limitations
 
 

@@ -3122,19 +3122,15 @@ auto-reload or stale sandbox state has clearly contaminated the test run.
 
 ### Tree-sitter Not Loading
 
-If you see `"fallback - tree-sitter native lib missing"` in logs:
+If the server log says `tree-sitter native library not found, falling back to mock adapter`:
 
 ```bash
-# 1. Verify native library exists
-ls lang/tree-sitter/src/main/resources/native/darwin-arm64/  # macOS ARM
-ls lang/tree-sitter/src/main/resources/native/linux-x64/     # Linux
+# 1. Check that the server jar holds the native libraries
+unzip -l lang/lsp-server/build/libs/lsp-server-*-all.jar | grep native/
 
-# 2. Rebuild if missing
-./gradlew :lang:tree-sitter:buildAllNativeLibraries
-./gradlew :lang:tree-sitter:copyAllNativeLibrariesToResources
-
-# 3. Verify not stale
-./gradlew :lang:tree-sitter:ensureNativeLibraryUpToDate
+# 2. Rebuild the server jar; it packages the libraries, built for every platform with Zig and cached
+#    in ~/.gradle/caches by :lang:tree-sitter:buildAllNativeLibrariesOnDemand
+./gradlew :lang:lsp-server:fatJar -PincludeBuildLang=true -PincludeBuildAttachLang=true
 ```
 
 ### LSP Not Connecting
