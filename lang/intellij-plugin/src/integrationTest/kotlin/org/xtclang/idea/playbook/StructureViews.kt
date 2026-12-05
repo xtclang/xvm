@@ -32,13 +32,13 @@ private val keepsStaleSymbols: Boolean =
         }
 
 /** How long the Structure view has to show an edit's symbols before the text is edited again, for [keepsStaleSymbols]. */
-private val staleAfter = 10.seconds
+private val STALE_AFTER = 10.seconds
 
 /**
  * How long one try at expanding the Structure tree runs in the IDE, the driver's default: a try that takes longer is
  * tried again, so this paces the wait and decides nothing.
  */
-private val expansion = 5.seconds
+private val EXPANSION = 5.seconds
 
 /**
  * Inspect the actual Structure tree populated by LSP4IJ, including deliberately absent
@@ -74,7 +74,7 @@ fun Driver.structure(
             val fixture = tree.fixture
             val expanded =
                 fixture.areTreeNodesLoaded() &&
-                    runCatching { fixture.expandAll(expansion.inWholeMilliseconds.toInt()) }
+                    runCatching { fixture.expandAll(EXPANSION.inWholeMilliseconds.toInt()) }
                         .onFailure { failure ->
                             if (generateSequence(failure, Throwable::cause).none { it is TimeoutException }) throw failure
                         }.isSuccess
@@ -86,10 +86,10 @@ fun Driver.structure(
                     Regex("(?<![\\w$])${Regex.escape(name)}(?![\\w$])").containsMatchIn(it)
                 }
             val shown = include.all(::contains) && exclude.none(::contains)
-            if (!shown && keepsStaleSymbols && asked.elapsedNow() > staleAfter) {
+            if (!shown && keepsStaleSymbols && asked.elapsedNow() > STALE_AFTER) {
                 println(
                     "[playbook] ${LocalTime.now().truncatedTo(ChronoUnit.SECONDS)} warning: the Structure view shows $rows " +
-                        "after $staleAfter; editing the text and back, as LSP4IJ before 0.30.0 can keep an empty answer (#1738)",
+                        "after $STALE_AFTER; editing the text and back, as LSP4IJ before 0.30.0 can keep an empty answer (#1738)",
                 )
                 val text = editor.text
                 editor.text = "$text "

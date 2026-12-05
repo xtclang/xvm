@@ -101,7 +101,7 @@ class RenameProofTest {
     fun `a rename is refused that edits a closed file whose unsaved changes the server never read, saved since`() {
         val other = file("Other.x", OTHER)
         edit(other)
-        assertThat(rename(mapOf(other to OTHER_EDIT)) { save() }).isFalse()
+        assertThat(rename(mapOf(other to otherEdit)) { save() }).isFalse()
         assertThat(editor.document(other)).isEqualTo("// edited\n$OTHER")
     }
 
@@ -122,7 +122,7 @@ class RenameProofTest {
         val recreated = "// recreated\n$OTHER"
         lateinit var replacement: VirtualFile
         assertThat(
-            rename(mapOf(other to OTHER_EDIT)) {
+            rename(mapOf(other to otherEdit)) {
                 replacement = recreate(other, recreated)
                 editor.openConnected(replacement)
             },
@@ -154,7 +154,7 @@ class RenameProofTest {
         val changed = "// changed\n$OTHER"
         // IntelliJ's document keeps the text it loaded, the one that the server reads, as the VFS's content does
         val loaded = loaded(other)
-        assertThat(rename(mapOf(other to OTHER_EDIT)) { outside(other, changed) }).isFalse()
+        assertThat(rename(mapOf(other to otherEdit)) { outside(other, changed) }).isFalse()
         assertThat(Files.readString(other.toNioPath())).isEqualTo(changed)
         editor.await("the VFS refreshes Other.x, and its document has its text") { loaded.text == changed }
     }
@@ -166,7 +166,7 @@ class RenameProofTest {
         Files.write(path, byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) + OTHER.toByteArray())
         val other = checkNotNull(LocalFileSystem.getInstance().refreshAndFindFileByNioFile(path))
         // the server reads the file without its mark, as IntelliJ's document has it, and the edit's columns do not count it
-        assertThat(rename(mapOf(other to OTHER_EDIT)) {}).isTrue()
+        assertThat(rename(mapOf(other to otherEdit)) {}).isTrue()
         assertThat(editor.document(other)).isEqualTo(OTHER.replace("Other", "Another"))
     }
 
@@ -174,7 +174,7 @@ class RenameProofTest {
     fun `a rename whose server proves no text is refused once it edits a closed file`() {
         val other = file("Other.x", OTHER)
         editor.server.proves = false
-        assertThat(rename(mapOf(other to OTHER_EDIT)) {}).isFalse()
+        assertThat(rename(mapOf(other to otherEdit)) {}).isFalse()
         assertThat(editor.document(other)).isEqualTo(OTHER)
     }
 
@@ -270,6 +270,6 @@ class RenameProofTest {
         const val OTHER = "class Other {\n}\n"
 
         /** The server's edit of [OTHER], which renames its class. */
-        val OTHER_EDIT = listOf(TextEdit(Range(Position(0, 6), Position(0, 11)), "Another"))
+        val otherEdit = listOf(TextEdit(Range(Position(0, 6), Position(0, 11)), "Another"))
     }
 }

@@ -19,9 +19,9 @@ class XdkEditingTest {
             listOf(FormattingConfig(indentSize = 2), FormattingConfig(indentSize = 6), null)
                 .forEach { config ->
                     adapter.editorFormattingConfig = config
-                    val indent = " ".repeat(config?.indentSize ?: OPTIONS.tabSize)
+                    val indent = " ".repeat(config?.indentSize ?: fourSpaces.tabSize)
                     val expected = text.replace("\nInt", "\n${indent}Int")
-                    assertThat(apply(text, adapter.formatDocument(URI, text, OPTIONS)))
+                    assertThat(apply(text, adapter.formatDocument(URI, text, fourSpaces)))
                         .isEqualTo(expected)
                     assertThat(
                         apply(
@@ -30,11 +30,11 @@ class XdkEditingTest {
                                 URI,
                                 text,
                                 Range(Position(1, 0), Position(2, 0)),
-                                OPTIONS,
+                                fourSpaces,
                             ),
                         ),
                     ).isEqualTo(expected)
-                    assertThat(apply(text, adapter.onTypeFormatting(URI, 1, 0, "\n", OPTIONS)))
+                    assertThat(apply(text, adapter.onTypeFormatting(URI, 1, 0, "\n", fourSpaces)))
                         .isEqualTo(expected)
                 }
         }
@@ -47,7 +47,7 @@ class XdkEditingTest {
                 "// 😀 https://example.com/docs.  \r\nreturn 1;   \r\n}\r\n}"
         XdkAdapter().use { adapter ->
             assertThat(adapter.compile(URI, text).diagnostics).isEmpty()
-            val formatted = apply(text, adapter.formatDocument(URI, text, OPTIONS))
+            val formatted = apply(text, adapter.formatDocument(URI, text, fourSpaces))
             assertThat(formatted)
                 .contains(
                     "\r\n    Int run()",
@@ -57,13 +57,13 @@ class XdkEditingTest {
                 )
             assertThat(formatted).endsWith("}\r\n")
             assertThat(adapter.compile(URI, formatted).diagnostics).isEmpty()
-            assertThat(adapter.formatDocument(URI, formatted, OPTIONS)).isEmpty()
+            assertThat(adapter.formatDocument(URI, formatted, fourSpaces)).isEmpty()
             val ranged =
-                adapter.formatRange(URI, text, Range(Position(4, 0), Position(5, 0)), OPTIONS)
+                adapter.formatRange(URI, text, Range(Position(4, 0), Position(5, 0)), fourSpaces)
             assertThat(ranged.map { it.range.start.line }).containsOnly(4)
-            assertThat(adapter.onTypeFormatting(URI, 5, 1, "}", OPTIONS)).isEmpty()
+            assertThat(adapter.onTypeFormatting(URI, 5, 1, "}", fourSpaces)).isEmpty()
             val broken = "module Editing { String text = \"unfinished"
-            assertThat(adapter.formatDocument(URI, broken, OPTIONS)).isEmpty()
+            assertThat(adapter.formatDocument(URI, broken, fourSpaces)).isEmpty()
         }
     }
 
@@ -112,6 +112,6 @@ class XdkEditingTest {
 
     private companion object {
         const val URI = "untitled:Editing.x"
-        val OPTIONS = FormattingOptions(4, true)
+        val fourSpaces = FormattingOptions(4, true)
     }
 }

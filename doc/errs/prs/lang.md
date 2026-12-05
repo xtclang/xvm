@@ -65,6 +65,12 @@ lsp-implementations-survey.md, which master has, are deleted with the links to t
 testing.md's section on build changes the build has made. The IntelliJ tour's card on what
 LSP4IJ brings is titled for 0.30.2, the version the plugin builds against, not 0.30.1.
 
+lang's Kotlin follows Kotlin's naming convention for properties: the nine all-caps ones that held
+objects with behavior or mutable data (a reflected field, the heap report's columns, and test constants
+of LSP4J's mutable Range, Position, TextEdit and FormattingOptions) are camelCase, and the six
+camelCase ones of top-level or object scope that held constant data are all-caps. Regex constants keep
+their all-caps names.
+
 Prerequisites: X1a-X5d.
 
 The series' tree is #693's head with the review's changes, the preview script's, the Code Style

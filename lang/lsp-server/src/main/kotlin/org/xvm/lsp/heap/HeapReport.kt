@@ -93,7 +93,7 @@ class HeapReport(
 
     /** The roots by folder, then module, then cache, a line each with its counts, and its number, which the lists use. */
     private fun table(out: StringBuilder) {
-        val columns = COLUMNS.filter { it.header != RETAINED || roots.any { root -> root.retained != null } }
+        val columns = allColumns.filter { it.header != RETAINED || roots.any { root -> root.retained != null } }
         val width = (roots.maxOfOrNull { it.cache.length + 4 } ?: 0).coerceIn(NAME_WIDTH, MAX_NAME_WIDTH)
         out.appendLine(" ".repeat(width) + columns.joinToString("") { it.header.padStart(it.width) })
         var folder: String? = null
@@ -167,7 +167,7 @@ class HeapReport(
         )
 
         @Suppress("MagicNumber")
-        private val COLUMNS =
+        private val allColumns =
             listOf(
                 Column("objects", 12) { count(it.objects) },
                 Column("size", SIZE_WIDTH) { size(it.bytes) },

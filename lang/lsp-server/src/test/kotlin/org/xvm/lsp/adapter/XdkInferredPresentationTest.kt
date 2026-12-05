@@ -17,7 +17,7 @@ class XdkInferredPresentationTest {
             val result = adapter.compile(URI, source)
             assertThat(result.diagnostics).isEmpty()
             val types =
-                adapter.getInlayHints(URI, ALL).filter { it.kind == InlayHint.InlayHintKind.TYPE }
+                adapter.getInlayHints(URI, wholeFile).filter { it.kind == InlayHint.InlayHintKind.TYPE }
             assertThat(types.map { it.position.column })
                 .containsExactly(source.indexOf("value)") + 5, source.indexOf("->"))
             assertThat(types.map { it.label }).containsExactly(": Int", ": Int")
@@ -41,7 +41,7 @@ class XdkInferredPresentationTest {
                 "val points = new Point[]; val named = new HashMap<String, Point>(); } }"
         XdkAdapter().use { adapter ->
             assertThat(adapter.compile(URI, source).diagnostics).isEmpty()
-            assertThat(adapter.getInlayHints(URI, ALL).filter { it.kind == InlayHint.InlayHintKind.TYPE }.map { it.label })
+            assertThat(adapter.getInlayHints(URI, wholeFile).filter { it.kind == InlayHint.InlayHintKind.TYPE }.map { it.label })
                 .containsExactly(": Point", ": Array<Point>", ": HashMap<String, Point>")
         }
     }
@@ -52,7 +52,7 @@ class XdkInferredPresentationTest {
             "module Inferred { void run() { function String(String) fn = (String value) -> value; } }"
         XdkAdapter().use { adapter ->
             assertThat(adapter.compile(URI, source).diagnostics).isEmpty()
-            assertThat(adapter.getInlayHints(URI, ALL).map { it.label }).containsExactly(": String")
+            assertThat(adapter.getInlayHints(URI, wholeFile).map { it.label }).containsExactly(": String")
         }
     }
 
@@ -62,7 +62,7 @@ class XdkInferredPresentationTest {
             "module Inferred { (Int, String) pair() = (1, \"x\"); void run() { (var number, var text) = pair(); } }"
         XdkAdapter().use { adapter ->
             assertThat(adapter.compile(URI, source).diagnostics).isEmpty()
-            assertThat(adapter.getInlayHints(URI, ALL).map { it.label })
+            assertThat(adapter.getInlayHints(URI, wholeFile).map { it.label })
                 .containsExactly(": Int", ": String")
             assertThat(adapter.getHoverInfo(URI, 0, source.indexOf("number,"))).contains("Int")
             assertThat(adapter.getHoverInfo(URI, 0, source.indexOf("text)"))).contains("String")
@@ -74,21 +74,21 @@ class XdkInferredPresentationTest {
         val source = "module Inferred { void run() { function Int(Int) fn = (value) -> value; } }"
         XdkAdapter().use { adapter ->
             assertThat(adapter.compile(URI, source).diagnostics).isEmpty()
-            assertThat(adapter.getInlayHints(URI, ALL).map { it.label })
+            assertThat(adapter.getInlayHints(URI, wholeFile).map { it.label })
                 .containsExactly(": Int", ": Int")
             assertThat(adapter.compile(URI, source.replace("-> value", "-> missing")).success)
                 .isFalse()
-            assertThat(adapter.getInlayHints(URI, ALL)).isEmpty()
+            assertThat(adapter.getInlayHints(URI, wholeFile)).isEmpty()
             assertThat(adapter.compile(URI, source.replace("Int", "String")).diagnostics).isEmpty()
-            assertThat(adapter.getInlayHints(URI, ALL).map { it.label })
+            assertThat(adapter.getInlayHints(URI, wholeFile).map { it.label })
                 .containsExactly(": String", ": String")
             adapter.closeDocument(URI)
-            assertThat(adapter.getInlayHints(URI, ALL)).isEmpty()
+            assertThat(adapter.getInlayHints(URI, wholeFile)).isEmpty()
         }
     }
 
     private companion object {
         const val URI = "untitled:Inferred.x"
-        val ALL = Range(Position(0, 0), Position(100, 0))
+        val wholeFile = Range(Position(0, 0), Position(100, 0))
     }
 }

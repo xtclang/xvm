@@ -17,7 +17,7 @@ internal object XdkCommentReflow {
     /** Code is indented this many columns past the comment's text, or more, as in Markdown. */
     private const val CODE_INDENT = 4
 
-    /** A tag line's words that stay together: the tag, a name for the tags in [namingTags], and the first word after. */
+    /** A tag line's words that stay together: the tag, a name for the tags in [NAMING_TAGS], and the first word after. */
     private const val TAG_HEAD = 2
 
     private const val PRE_END = "</pre>"
@@ -25,11 +25,11 @@ internal object XdkCommentReflow {
     private val words = Regex("\\S+")
     private val item = Regex("([-*+]|\\d+[.)])(\\s.*)?")
     private val rule = Regex("[-=*_]{3,}")
-    private val markup = listOf("|", "#", ">", "<")
-    private val fences = listOf("```", "~~~")
+    private val MARKUP = listOf("|", "#", ">", "<")
+    private val FENCES = listOf("```", "~~~")
 
     /** The tags whose first word is a name, which their description follows. */
-    private val namingTags = setOf("@param", "@throws", "@exception")
+    private val NAMING_TAGS = setOf("@param", "@throws", "@exception")
 
     /** Lines [first] to [last] of the text, replaced by [lines]. */
     data class Refill(
@@ -105,7 +105,7 @@ internal object XdkCommentReflow {
     ): Scan {
         val text = line.text
         val open = scan.paragraphs.lastOrNull()?.takeIf { scan.open }
-        val verbatim = fences.firstOrNull { text.startsWith(it) } ?: PRE_END.takeIf { opensPre(text) }
+        val verbatim = FENCES.firstOrNull { text.startsWith(it) } ?: PRE_END.takeIf { opensPre(text) }
         return when {
             scan.verbatim != null -> {
                 val closed = if (scan.verbatim == PRE_END) text.contains(PRE_END, true) else text.startsWith(scan.verbatim)
@@ -143,10 +143,10 @@ internal object XdkCommentReflow {
             else -> Kind.TEXT
         }
 
-    private fun markup(text: String): Boolean = markup.any { text.startsWith(it) } || rule.matches(text)
+    private fun markup(text: String): Boolean = MARKUP.any { text.startsWith(it) } || rule.matches(text)
 
     /** Whether [word] at the start of a line would make it another block, a tag, a list item or markup. */
-    private fun startsBlock(word: String): Boolean = kind(word) != Kind.TEXT || markup(word) || fences.any { word.startsWith(it) }
+    private fun startsBlock(word: String): Boolean = kind(word) != Kind.TEXT || markup(word) || FENCES.any { word.startsWith(it) }
 
     /** Whether [line] goes on [paragraph]: text aligned with its lines after the first, or past a tag or list item. */
     private fun continues(
@@ -182,7 +182,7 @@ internal object XdkCommentReflow {
             when (paragraph.kind) {
                 Kind.TEXT -> 1
                 Kind.ITEM -> 2
-                Kind.TAG -> TAG_HEAD + if (headWords.first().value in namingTags) 1 else 0
+                Kind.TAG -> TAG_HEAD + if (headWords.first().value in NAMING_TAGS) 1 else 0
             }.coerceAtMost(headWords.size)
         val units =
             (headWords.drop(size).map { it.value } + lines.drop(1).flatMap { line -> words.findAll(line.text).map { it.value } })

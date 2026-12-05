@@ -172,7 +172,7 @@ class XdkSafeDeleteTest {
         val errors =
             XdkAdapter().use { adapter ->
                 adapter.initializeWorkspace(listOf(removed.path))
-                adapter.getCodeActions(removed.resolve(HAND).toURI().toString(), Range(DISPLAY, DISPLAY), emptyList())
+                adapter.getCodeActions(removed.resolve(HAND).toURI().toString(), Range(displayCaret, displayCaret), emptyList())
                 requireNotNull(adapter.codeActionBase()).errors
             }
         assertThat(errors).hasSize(CARD_GAME)
@@ -210,7 +210,7 @@ class XdkSafeDeleteTest {
             var compiled: CodeActionCompiles? = null
             val actions =
                 adapter
-                    .getCodeActionsAsync(uri, Range(DISPLAY, DISPLAY), emptyList(), CodeAction.CodeActionKind.entries.toSet()) {
+                    .getCodeActionsAsync(uri, Range(displayCaret, displayCaret), emptyList(), CodeAction.CodeActionKind.entries.toSet()) {
                         compiled = it
                     }.awaited()
             actions.filter { it.title.startsWith("Safely delete") } to requireNotNull(compiled)
@@ -275,7 +275,7 @@ class XdkSafeDeleteTest {
         const val HAND = "src/main/x/cardGame/Hand.x"
 
         /** In the name of Hand.display, as the tour places the caret. */
-        val DISPLAY = Position(5, 12)
+        val displayCaret = Position(5, 12)
 
         /** The card game's modules. */
         const val CARD_GAME = 8

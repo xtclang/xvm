@@ -151,7 +151,7 @@ class TreeSitterAdapter : AbstractAdapter() {
         const val MIN_JAVA_VERSION: Int = 25
 
         /** The grammar's comment nodes, as its folding ranges name them. */
-        private val commentNodes = setOf("comment", "line_comment", "block_comment", "doc_comment")
+        private val COMMENT_NODES = setOf("comment", "line_comment", "block_comment", "doc_comment")
 
         /**
          * Conservative `http(s)` URL matcher for document-link extraction. Stops at the first
@@ -1537,7 +1537,7 @@ class TreeSitterAdapter : AbstractAdapter() {
     private fun comments(tree: XtcTree): List<FormatterTags.Comment> = comments(tree.root)
 
     private fun comments(node: XtcNode): List<FormatterTags.Comment> =
-        if (node.type in commentNodes) {
+        if (node.type in COMMENT_NODES) {
             listOf(FormatterTags.Comment(node.startLine..node.endLine, node.text))
         } else {
             node.children.flatMap(::comments)

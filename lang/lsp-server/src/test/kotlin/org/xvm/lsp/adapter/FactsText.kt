@@ -72,7 +72,7 @@ internal fun factsText(facts: CompilerRenameFacts?): String {
                 appendLine("  callables ${map(model.callables)}")
                 appendLine("  parameters ${map(model.parameters)}")
                 // the tables of go to definition, type definition and implementation, which the model keeps to itself
-                val navigation = FACTS.get(model) as SemanticModel.Facts
+                val navigation = factsField.get(model) as SemanticModel.Facts
                 appendLine("  declarations ${map(navigation.declarations)}")
                 appendLine("  typeDefinitions ${map(navigation.typeDefinitions)}")
                 appendLine("  implementations ${map(navigation.implementations)}")
@@ -107,7 +107,7 @@ internal fun factsText(facts: CompilerRenameFacts?): String {
 }
 
 /** The model's facts, which it holds private: their navigation tables have no other reader. */
-private val FACTS = SemanticModel::class.java.getDeclaredField("facts").apply { isAccessible = true }
+private val factsField = SemanticModel::class.java.getDeclaredField("facts").apply { isAccessible = true }
 
 /** A range in the source. */
 private val RANGE = Regex("Range\\(start=Position\\(line=[0-9]+, column=[0-9]+\\), end=Position\\(line=[0-9]+, column=[0-9]+\\)\\)")

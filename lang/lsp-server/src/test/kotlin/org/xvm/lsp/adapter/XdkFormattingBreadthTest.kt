@@ -26,10 +26,10 @@ class XdkFormattingBreadthTest {
             XdkAdapter().use { adapter ->
                 val uri = "untitled:" + data["file"].asString
                 assertThat(adapter.compile(uri, text).diagnostics).isEmpty()
-                val changed = apply(text, adapter.formatDocument(uri, text, OPTIONS))
+                val changed = apply(text, adapter.formatDocument(uri, text, fourSpaces))
                 assertThat(changed).describedAs(id).isEqualTo(expected)
                 assertThat(adapter.compile(uri, changed).diagnostics).isEmpty()
-                assertThat(adapter.formatDocument(uri, changed, OPTIONS)).isEmpty()
+                assertThat(adapter.formatDocument(uri, changed, fourSpaces)).isEmpty()
             }
         }
     }
@@ -45,13 +45,13 @@ class XdkFormattingBreadthTest {
             """.trimIndent()
         val config = FormattingConfig(maxLineWidth = 40)
         val range = Range(Position(1, 0), Position(2, 0))
-        val changed = apply(text, XdkLexical.format(text, config, OPTIONS, range))
+        val changed = apply(text, XdkLexical.format(text, config, fourSpaces, range))
         assertThat(changed).contains("\nInt unchanged = 1;\n}").doesNotEndWith("\n")
         assertThat(changed.lines().size).isGreaterThan(text.lines().size)
-        val typing = apply(text, XdkLexical.format(text, config, OPTIONS, range, wrapLines = false))
+        val typing = apply(text, XdkLexical.format(text, config, fourSpaces, range, wrapLines = false))
         assertThat(typing.lines()).hasSameSizeAs(text.lines())
         assertThat(typing).contains("\n    Int sum(")
-        assertThat(XdkLexical.format(changed, config, OPTIONS.copy(insertFinalNewline = false)))
+        assertThat(XdkLexical.format(changed, config, fourSpaces.copy(insertFinalNewline = false)))
             .allSatisfy { assertThat(it.range.start.line).isEqualTo(changed.lines().lastIndex - 1) }
     }
 
@@ -70,10 +70,10 @@ class XdkFormattingBreadthTest {
             )
         samples.forEach { source ->
             XdkAdapter().use { adapter -> assertThat(adapter.compile("untitled:Literals.x", source).diagnostics).isEmpty() }
-            val formatted = apply(source, XdkLexical.format(source, FormattingConfig(maxLineWidth = 20), OPTIONS))
+            val formatted = apply(source, XdkLexical.format(source, FormattingConfig(maxLineWidth = 20), fourSpaces))
             assertThat(formatted).contains(source.substringAfter("= ").substringBeforeLast(";"))
         }
-        assertThat(XdkLexical.format("module Bad { String text = \"unfinished", FormattingConfig.DEFAULT, OPTIONS)).isEmpty()
+        assertThat(XdkLexical.format("module Bad { String text = \"unfinished", FormattingConfig.DEFAULT, fourSpaces)).isEmpty()
     }
 
     @Test
@@ -107,13 +107,13 @@ class XdkFormattingBreadthTest {
             module Compact { Int sum(Int first, Int second, Int third) = first + second + third; }
             """.trimIndent()
         val config = FormattingConfig(maxLineWidth = 40)
-        val formatted = apply(text, XdkLexical.format(text, config, OPTIONS))
+        val formatted = apply(text, XdkLexical.format(text, config, fourSpaces))
         assertThat(formatted.lines()).hasSizeGreaterThan(1)
-        assertThat(XdkLexical.format(formatted, config, OPTIONS)).isEmpty()
+        assertThat(XdkLexical.format(formatted, config, fourSpaces)).isEmpty()
         XdkAdapter().use { adapter -> assertThat(adapter.compile("untitled:Compact.x", formatted).diagnostics).isEmpty() }
     }
 
     private companion object {
-        val OPTIONS = FormattingOptions(4, true)
+        val fourSpaces = FormattingOptions(4, true)
     }
 }

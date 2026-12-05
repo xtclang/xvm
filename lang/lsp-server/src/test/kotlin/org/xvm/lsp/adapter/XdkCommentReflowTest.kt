@@ -242,8 +242,8 @@ class XdkCommentReflowTest {
                 void run() {}
             }
             """.trimIndent() + "\n"
-        assertThat(XdkLexical.format(long, CONFIG.copy(wrapComments = false), OPTIONS)).isEmpty()
-        assertThat(XdkLexical.format(long, CONFIG, OPTIONS, wrapLines = false)).isEmpty()
+        assertThat(XdkLexical.format(long, CONFIG.copy(wrapComments = false), fourSpaces)).isEmpty()
+        assertThat(XdkLexical.format(long, CONFIG, fourSpaces, wrapLines = false)).isEmpty()
     }
 
     @Test
@@ -288,9 +288,9 @@ class XdkCommentReflowTest {
             }
             """.trimIndent()
         // lines 3 and 4, part of the first paragraph and the blank line after it: nothing is refilled
-        assertThat(XdkLexical.format(text, CONFIG, OPTIONS, Range(Position(3, 0), Position(5, 0)))).isEmpty()
+        assertThat(XdkLexical.format(text, CONFIG, fourSpaces, Range(Position(3, 0), Position(5, 0)))).isEmpty()
         // line 5, the whole second paragraph
-        val second = apply(text, XdkLexical.format(text, CONFIG, OPTIONS, Range(Position(5, 0), Position(5, 10))))
+        val second = apply(text, XdkLexical.format(text, CONFIG, fourSpaces, Range(Position(5, 0), Position(5, 10))))
         assertThat(second).isEqualTo(
             """
             module Reflow {
@@ -320,7 +320,7 @@ class XdkCommentReflowTest {
                 Int same(Int value) = value;
             }
             """.trimIndent()
-        val formatted = apply(text, XdkLexical.format(text, CONFIG, OPTIONS))
+        val formatted = apply(text, XdkLexical.format(text, CONFIG, fourSpaces))
         assertThat(formatted.lines()).hasSizeGreaterThan(text.lines().size)
         XdkAdapter().use { adapter -> assertThat(adapter.compile("untitled:Reflow.x", formatted).diagnostics).isEmpty() }
     }
@@ -331,16 +331,16 @@ class XdkCommentReflowTest {
     ) {
         listOf("\n", "\r\n").forEach { newline ->
             val text = (source.trimIndent() + "\n").replace("\n", newline)
-            val formatted = apply(text, XdkLexical.format(text, CONFIG, OPTIONS))
+            val formatted = apply(text, XdkLexical.format(text, CONFIG, fourSpaces))
             assertThat(formatted).isEqualTo((expected.trimIndent() + "\n").replace("\n", newline))
-            assertThat(XdkLexical.format(formatted, CONFIG, OPTIONS)).isEmpty()
+            assertThat(XdkLexical.format(formatted, CONFIG, fourSpaces)).isEmpty()
         }
     }
 
-    private fun assertUnchanged(source: String) = assertThat(XdkLexical.format(source.trimIndent() + "\n", CONFIG, OPTIONS)).isEmpty()
+    private fun assertUnchanged(source: String) = assertThat(XdkLexical.format(source.trimIndent() + "\n", CONFIG, fourSpaces)).isEmpty()
 
     private companion object {
         val CONFIG = FormattingConfig(maxLineWidth = 40, wrapComments = true)
-        val OPTIONS = FormattingOptions(4, true)
+        val fourSpaces = FormattingOptions(4, true)
     }
 }
