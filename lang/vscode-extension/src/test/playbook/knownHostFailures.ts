@@ -2,7 +2,7 @@ import { PlaybookFinal } from '../wait';
 import { catalog } from './shared';
 
 /**
- * A host bug that doc/errs/errs-upstream-issues.md registers as [up], with which a case fails while the host has it:
+ * A host bug that issue #741 registers as [up], with which a case fails while the host has it:
  * [symptom] says whether a case's failure is exactly the bug's, and [always] whether the case meets the bug in every
  * run, so that a pass says the host may be fixed.
  */

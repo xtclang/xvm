@@ -5,7 +5,7 @@
  * LSP4IJ actions that a user uses them by. Each feature has the steps (frames of the recording, each with its check)
  * or the checks (verify, between the steps, without a frame) that exercise it, by their titles; or why the tour
  * cannot, and what covers it instead: a case of the compiler playbook (X...), or the plugin's or the servers' own tests.
- * What LSP4IJ's client brings to the IDE since 0.30.1 (UP.. in doc/errs/errs-upstream-issues.md) and the tour does not
+ * What LSP4IJ's client brings to the IDE since 0.30.1 (UP.. in issue #741) and the tour does not
  * show is on its With LSP4IJ 0.30.2 card, "the card" below, with the playbook case that checks it.
  *
  * Language server: initialize's capabilities
@@ -1096,7 +1096,7 @@ private fun Tour.diagnostics() {
         within(HANG) { analyzed(source("Player.x")) && "always matches" in highlightsAtCaret() }
         // and once the edit's code lenses are in place: they come with a compile of the whole project; in each run whose
         //  popup never showed they came 1.6 to 3.4 s after the press, in most others 0.4 to 0.6 s
-        //  (run-tour-11649425361568010670 and the runs of 2026-11-25 in doc/errs/remaining.md)
+        //  (the tour's runs of 2026-11-25)
         lensesInPlace(source("Player.x"), before = lenses)
         focusedEditor()
         action("ShowErrorDescription")

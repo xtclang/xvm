@@ -28,7 +28,7 @@ which run when a change touches lang's inputs. The README's quickstart names xec
 alias, which Launcher's help gives, not `xtc build`'s, and loses "comprehensive" and
 "production-ready"; doc/documentation.md names the grammar doc/bnf.x, not bnf.txt. javatools' README
 and lsp-compiler.md drop "now", "no longer", the follow-up links and the binary AST's removal,
-which is master's.
+which is master's. xunit's README loses master's trailing space on a line it respells.
 
 Prerequisites: X5c and the commits before it, which it describes; the renamed documents are X2c's
 and doc/documentation.md, which master has.

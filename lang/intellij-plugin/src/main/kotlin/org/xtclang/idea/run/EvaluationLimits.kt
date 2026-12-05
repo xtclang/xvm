@@ -11,7 +11,7 @@ import kotlin.reflect.KMutableProperty0
  * configurations have: code that Evaluate Expression or the Debug window's console runs, such as a call, and the code
  * that computes a lazy value, such as a getter or `toString()`. The language server's `launch` and `attach` take them
  * as [EVALUATION] and [LAZY_VALUE], and end the code once it has run that long. IntelliJ cannot cancel an evaluation
- * (UP41 in doc/errs/remaining.md), so the Evaluate dialog waits that long for code that never ends; a configuration's
+ * (UP41 in issue #741), so the Evaluate dialog waits that long for code that never ends; a configuration's
  * limits therefore stop at [RANGE]'s end, below the server's own maximum for evaluations, which VS Code can cancel.
  */
 internal object EvaluationLimits {
