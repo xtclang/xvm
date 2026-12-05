@@ -14,6 +14,7 @@ import org.xtclang.idea.PluginPaths
 import org.xtclang.idea.lsp.EcstasyConfigurable
 import org.xtclang.idea.lsp.HeapDumpReportAction
 import org.xtclang.idea.lsp.HeapReportAction
+import org.xtclang.idea.lsp.XtcSettingsSearchWords
 import org.xvm.lsp.protocol.HeapReportParams
 import org.xvm.lsp.protocol.TestEvent
 import org.xvm.lsp.protocol.XtcServerProtocol
@@ -119,6 +120,7 @@ class PluginManifestTest {
                 "server", // LSP4IJ server registration
                 "fileNamePatternMapping", // *.x -> xtcLanguageServer
                 "textmate.bundleProvider", // syntax highlighting via XtcTextMateBundleProvider
+                "search.optionContributor", // xtc and lsp find the settings pages, via XtcSettingsSearchWords
             )
 
         val missing = required - declaredPoints
@@ -181,6 +183,9 @@ class PluginManifestTest {
         assertThat(children.values.map { it.getAttribute("parentId") }).containsOnly("xtc")
         assertThat(EcstasyConfigurable.PAGES.associate { it.id to it.name })
             .isEqualTo(children.mapValues { it.value.getAttribute("displayName") })
+        // each page has the words that find it in the Settings dialog's search
+        assertThat(XtcSettingsSearchWords.PAGES.associate { it.id to it.name })
+            .isEqualTo(pages.mapValues { it.value.getAttribute("displayName") })
     }
 
     private fun lsp4ijPluginXml(): Element =

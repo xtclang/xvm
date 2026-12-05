@@ -127,6 +127,8 @@
                              instance="org.xtclang.idea.run.XtcBuildConfigurable"/>
         <projectConfigurable id="xtc.build.pointer" parentId="build" displayName="Ecstasy"
                              instance="org.xtclang.idea.run.XtcBuildPointerConfigurable"/>
+        <!-- the words that find those pages in the Settings dialog's search though no page shows them: xtc and lsp -->
+        <search.optionContributor implementation="org.xtclang.idea.lsp.XtcSettingsSearchWords"/>
         <!-- Build and Rebuild Project in embedded mode; ahead of the IDE's own builder for Ecstasy modules, and of
              Gradle's, which is first as well and takes every module of a Gradle project that IntelliJ imported -->
         <projectTaskRunner implementation="org.xtclang.idea.run.XtcProjectTaskRunner" order="first, before gradle"/>
