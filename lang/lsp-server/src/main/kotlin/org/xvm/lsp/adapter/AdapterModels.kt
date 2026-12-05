@@ -218,7 +218,7 @@ data class InlineValue(
 /**
  * Formatting options from client.
  *
- * Defaults are XTC conventions (trim trailing whitespace, insert final newline). The editor can
+ * Defaults are Ecstasy conventions (trim trailing whitespace, insert final newline). The editor can
  * override these via LSP `FormattingOptions` properties.
  */
 data class FormattingOptions(

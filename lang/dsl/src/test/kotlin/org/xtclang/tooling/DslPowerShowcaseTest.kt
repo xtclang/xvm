@@ -128,15 +128,15 @@ class DslPowerShowcaseTest {
 
         assertTrue(grammar.contains("\"name\": \"MiniLang\""))
         assertTrue(grammar.contains("\"scopeName\": \"source.mini\""))
-        // Generator uses .xtc scopes by design (it's XTC-focused)
+        // Generator uses .xtc scopes by design (it's Ecstasy-focused)
         assertTrue(grammar.contains("keyword.control"))
     }
 
     // =========================================================================
-    // SHOWCASE 2: XTC's Rich Operator Precedence System
+    // SHOWCASE 2: Ecstasy's Rich Operator Precedence System
     // =========================================================================
     //
-    // XTC has 15 precedence levels with careful associativity choices.
+    // Ecstasy has 15 precedence levels with careful associativity choices.
     // This enables expressions like: a < b < c (comparison chaining)
 
     @Test
@@ -198,7 +198,7 @@ class DslPowerShowcaseTest {
     }
 
     // =========================================================================
-    // SHOWCASE 3: XTC's Comprehensive AST Concept Hierarchy
+    // SHOWCASE 3: Ecstasy's Comprehensive AST Concept Hierarchy
     // =========================================================================
     //
     // The model defines 60+ AST concepts with inheritance, enabling
@@ -287,7 +287,7 @@ class DslPowerShowcaseTest {
         val membersChild = classDecl.children.find { it.name == "members" }!!
         assertEquals(Cardinality.ZERO_OR_MORE, membersChild.cardinality)
 
-        // MethodDeclaration supports multiple return types (XTC feature!)
+        // MethodDeclaration supports multiple return types (Ecstasy feature!)
         val methodDecl = model.getConcept("MethodDeclaration")!!
         val returnTypes = methodDecl.children.find { it.name == "returnTypes" }!!
         assertEquals(
@@ -300,14 +300,14 @@ class DslPowerShowcaseTest {
     }
 
     // =========================================================================
-    // SHOWCASE 4: XTC's Unique Language Features Modeled in DSL
+    // SHOWCASE 4: Ecstasy's Unique Language Features Modeled in DSL
     // =========================================================================
 
     @Test
     fun `XTC models comparison chaining (a less than b less than c)`() {
         val model = xtcLanguage
 
-        // XTC supports chained comparisons: 0 <= x < 10
+        // Ecstasy supports chained comparisons: 0 <= x < 10
         val chainExpr = model.getConcept("ComparisonChainExpression")
         assertNotNull(chainExpr, "XTC has ComparisonChainExpression")
 
@@ -363,7 +363,7 @@ class DslPowerShowcaseTest {
     fun `XTC models services and dependency injection`() {
         val model = xtcLanguage
 
-        // Service declaration - XTC's actor-like concurrent type
+        // Service declaration - Ecstasy's actor-like concurrent type
         val service = model.getConcept("ServiceDeclaration")
         assertNotNull(service, "XTC has ServiceDeclaration for actor-like types")
 
@@ -421,12 +421,12 @@ class DslPowerShowcaseTest {
     // =========================================================================
     //
     // These tests validate that our model definitions (keywords, operators, types)
-    // actually appear in real XTC source code. This is VALIDATION, not analysis.
+    // actually appear in real Ecstasy source code. This is VALIDATION, not analysis.
     //
     // NOTE: These tests use regex pattern matching on source text - exactly what
     // a proper Code Analysis DSL would eliminate. For structured code analysis
     // (querying parsed AST, type information, etc.), the model's AST concepts
-    // would need to be populated from the XTC compiler via an adapter layer.
+    // would need to be populated from the Ecstasy compiler via an adapter layer.
 
     private fun findXvmRoot(): File? {
         var dir = File(System.getProperty("user.dir"))
@@ -450,7 +450,7 @@ class DslPowerShowcaseTest {
         val xvmRoot = findXvmRoot() ?: return
         val model = xtcLanguage
 
-        // Read a real XTC source file
+        // Read a real Ecstasy source file
         val ecstasyFile = File(xvmRoot, "lib_ecstasy/src/main/x/ecstasy.x")
         if (!ecstasyFile.exists()) return
 
@@ -576,7 +576,7 @@ class DslPowerShowcaseTest {
             .forEach { file ->
                 val content = file.readText()
 
-                // Count XTC-specific constructs
+                // Count Ecstasy-specific constructs
                 mixinCount += Regex("\\bmixin\\s+\\w+").findAll(content).count()
                 serviceCount += Regex("\\bservice\\s+\\w+").findAll(content).count()
                 constCount += Regex("\\bconst\\s+\\w+").findAll(content).count()
@@ -593,7 +593,7 @@ class DslPowerShowcaseTest {
         println("  conditional assignments (:=): $conditionalAssignCount")
         println("  Elvis operators (?:): $elvisCount")
 
-        // XTC uses these unique features
+        // Ecstasy uses these unique features
         assertTrue(constCount > 0, "XTC uses const declarations")
     }
 

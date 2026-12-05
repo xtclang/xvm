@@ -3,7 +3,7 @@ import com.diffplug.gradle.spotless.SpotlessExtension
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
 /*
- * Root project for XTC language tooling.
+ * Root project for Ecstasy language tooling.
  *
  * Subprojects:
  * - dsl: Language model DSL and editor support generators

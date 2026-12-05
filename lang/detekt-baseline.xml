@@ -569,6 +569,6 @@
     <ID>TooManyFunctions:XtcServerProtocol.kt:XtcServerProtocol : LanguageServer</ID>
     <ID>UnusedParameter:DebugSessionUi.kt:DebugSessionUi$project: Project</ID>
     <ID>UtilityClassWithPublicConstructor:WatchedTest.kt:WatchedTest$Cached</ID>
-    <ID>VariableNaming:XtcCodeStyleSettings.kt:XtcCodeStyleSettings$/** * Continuation indent for `extends`, `implements`, `incorporates`, `delegates` lines. XTC * convention: double the normal indent (8 spaces by default). */ @JvmField @Suppress("ktlint:standard:property-naming") // IntelliJ settings serialization convention. var CONTINUATION_INDENT_SIZE: Int = 8</ID>
+    <ID>VariableNaming:XtcCodeStyleSettings.kt:XtcCodeStyleSettings$/** * Continuation indent for `extends`, `implements`, `incorporates`, `delegates` lines. Ecstasy * convention: double the normal indent (8 spaces by default). */ @JvmField @Suppress("ktlint:standard:property-naming") // IntelliJ settings serialization convention. var CONTINUATION_INDENT_SIZE: Int = 8</ID>
   </CurrentIssues>
 </SmellBaseline>

@@ -30,7 +30,7 @@ private data class Step(
 )
 
 /**
- * Stateless scanner for XTC template string literals.
+ * Stateless scanner for Ecstasy template string literals.
  *
  * Functional design:
  * - State machine with sealed states (illegal states unrepresentable)

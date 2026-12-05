@@ -156,7 +156,7 @@ The repository includes a VS Code extension. The quickest way to test:
 ./gradlew :lang:vscode-extension:runCode
 ```
 
-This launches a VS Code instance with the XTC extension pre-installed.
+This launches a VS Code instance with the Ecstasy extension pre-installed.
 
 To build and install the extension manually:
 

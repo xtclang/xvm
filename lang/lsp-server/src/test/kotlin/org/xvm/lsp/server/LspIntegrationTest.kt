@@ -47,7 +47,7 @@ import java.nio.file.Paths
 /**
  * Integration test that exercises the LSP server against real `.x` source files from the
  * repository. Unlike [XtcLanguageServerTest], which uses synthetic inline snippets with the
- * [MockAdapter], this test opens actual XTC standard library and manual test files and verifies
+ * [MockAdapter], this test opens actual Ecstasy standard library and manual test files and verifies
  * that each LSP capability returns meaningful results.
  *
  * ## How to run

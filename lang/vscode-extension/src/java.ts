@@ -282,7 +282,7 @@ async function extractArchive(
 }
 
 /**
- * Common JVM arguments for the XTC server processes (LSP and DAP).
+ * Common JVM arguments for the Ecstasy server processes (LSP and DAP).
  */
 export function buildJvmArgs(serverJar: string, logLevel?: string): string[] {
   return [

@@ -16,7 +16,7 @@ line in `<!-- -->` is a note, not spoken. When a step's title changes in the tou
 
 ## Start here
 
-This is a tour of the XTC extension, which brings the Ecstasy programming language to Visual Studio Code. The extension
+This is a tour of the Ecstasy extension, which brings the Ecstasy programming language to Visual Studio Code. The extension
 runs Ecstasy's own compiler beside the editor, as a language server that reads your code as you type. The whole tour
 works on one small project. First, an overview of what it covers, and then the project itself.
 
@@ -337,7 +337,7 @@ Gradle, then listing the extension's tasks.
 ### Build and run
 
 Ecstasy projects build and run two ways in VS Code, chosen per folder. Embedded uses the language server's own compiler
-and execution worker, with no Gradle, for the fastest round trip. Gradle runs the XTC Gradle plugin's tasks, with the
+and execution worker, with no Gradle, for the fastest round trip. Gradle runs the Ecstasy Gradle plugin's tasks, with the
 build's own settings and XDK.
 
 ### The build mode
@@ -366,7 +366,7 @@ The program reads what you type in its terminal. Each Enter plays a turn, and th
 
 ### Run with Gradle
 
-In Gradle mode, the same Run runs the XTC Gradle plugin's runXtc task, with the build's own settings and its XDK, in the
+In Gradle mode, the same Run runs the Ecstasy Gradle plugin's runXtc task, with the build's own settings and its XDK, in the
 terminal. The game plays the same way.
 
 ### Tasks
@@ -557,7 +557,7 @@ shuffled, and everything the debugger does works there.
 
 ### Tests with Gradle
 
-In Gradle mode, the same Testing view runs the XTC plugin's testXtc task, and xunit's results come back to it, so the
+In Gradle mode, the same Testing view runs the Ecstasy Gradle plugin's testXtc task, and xunit's results come back to it, so the
 results read the same either way.
 
 ## Settings
@@ -578,5 +578,5 @@ code, then build it, run it, debug it and test it, all through one language serv
 
 ### That's the tour
 
-To try it yourself, install the XTC extension, and open an Ecstasy project, or make a new one with
+To try it yourself, install the Ecstasy extension, and open an Ecstasy project, or make a new one with
 Create New Project. Select Build Mode chooses embedded or Gradle, and Open Language Service Settings has the rest.

@@ -11,7 +11,7 @@ import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 
 /**
- * Parser wrapper for XTC sources using Tree-sitter.
+ * Parser wrapper for Ecstasy sources using Tree-sitter.
  *
  * Provides fast, incremental, error-tolerant parsing for syntax-level intelligence. This parser
  * works even on incomplete or syntactically invalid code, making it ideal for real-time editor
@@ -38,7 +38,7 @@ class XtcParser
         }
 
         /**
-         * Create a parser that loads the native XTC grammar library. This is the primary constructor
+         * Create a parser that loads the native Ecstasy grammar library. This is the primary constructor
          * for the adapter's parser.
          */
         constructor() : this(loadXtcLanguage(), logInit = true)
@@ -51,7 +51,7 @@ class XtcParser
 
         /**
          * Perform a health check to verify the parser and native library work correctly. Parses a
-         * minimal XTC snippet and verifies the tree structure is correct.
+         * minimal Ecstasy snippet and verifies the tree structure is correct.
          */
         fun healthCheck(): Boolean =
             runCatching {
@@ -76,7 +76,7 @@ class XtcParser
         /**
          * Parse source code into a syntax tree.
          *
-         * @param source the XTC source code to parse
+         * @param source the Ecstasy source code to parse
          * @return the parsed syntax tree
          * @throws IllegalStateException if the parser has been closed
          */
@@ -94,9 +94,9 @@ class XtcParser
          *
          * Since the LSP protocol sends full document content on each change (not diffs), we don't have
          * the edit information needed for `Tree.edit()`. Full reparse is still very fast
-         * (sub-millisecond for typical XTC files) so the performance impact is negligible.
+         * (sub-millisecond for typical Ecstasy files) so the performance impact is negligible.
          *
-         * @param source the XTC source code to parse
+         * @param source the Ecstasy source code to parse
          * @param oldTree ignored (retained for API compatibility; see doc above)
          * @return the parsed syntax tree
          * @throws IllegalStateException if the parser has been closed
@@ -135,14 +135,14 @@ class XtcParser
             private val arena: Arena = Arena.global()
 
             /**
-             * Load the XTC tree-sitter language from native library. The library is bundled at
+             * Load the Ecstasy tree-sitter language from native library. The library is bundled at
              * /native/<platform>/<libraryFileName>.
              */
             private fun loadXtcLanguage(): Language {
                 val resourcePath = Platform.resourcePath(GRAMMAR_LIBRARY_NAME)
                 val libraryFileName = Platform.libraryFileName(GRAMMAR_LIBRARY_NAME)
 
-                logger.info("loadXtcLanguage: loading XTC grammar from: {}", resourcePath)
+                logger.info("loadXtcLanguage: loading Ecstasy grammar from: {}", resourcePath)
 
                 // Try to load from resources (bundled in JAR)
                 XtcParser::class.java.getResourceAsStream(resourcePath)?.use { inputStream ->
@@ -153,7 +153,7 @@ class XtcParser
                     logger.info("loadXtcLanguage: extracted {} to {}", libraryFileName, tempFile)
                     val language = loadLanguageFromPath(tempFile)
                     logger.info(
-                        "loadXtcLanguage: successfully loaded XTC tree-sitter grammar (FFM API)",
+                        "loadXtcLanguage: successfully loaded Ecstasy tree-sitter grammar (FFM API)",
                     )
                     return language
                 }
@@ -164,12 +164,12 @@ class XtcParser
                     return loadLanguageFromSystemPath()
                 } catch (e: Exception) {
                     logger.error(
-                        "loadXtcLanguage: failed to load XTC tree-sitter grammar. " +
+                        "loadXtcLanguage: failed to load Ecstasy tree-sitter grammar. " +
                             "The native library is not available. " +
                             "Rebuild the language server, whose jar packages it: './gradlew :lang:lsp-server:fatJar'.",
                     )
                     throw IllegalStateException(
-                        "XTC tree-sitter grammar not available at $resourcePath. Rebuild the language " +
+                        "Ecstasy tree-sitter grammar not available at $resourcePath. Rebuild the language " +
                             "server, whose jar packages it: ./gradlew :lang:lsp-server:fatJar",
                         e,
                     )
@@ -177,7 +177,7 @@ class XtcParser
             }
 
             /**
-             * Load the XTC language from a native library at the given path.
+             * Load the Ecstasy language from a native library at the given path.
              *
              * Uses Java's Foreign Function & Memory API to load the library and look up the
              * tree_sitter_xtc language function symbol.
@@ -193,7 +193,7 @@ class XtcParser
             }
 
             /**
-             * Load the XTC language from the system library path.
+             * Load the Ecstasy language from the system library path.
              *
              * This assumes the library is installed in a standard system location or in
              * java.library.path.

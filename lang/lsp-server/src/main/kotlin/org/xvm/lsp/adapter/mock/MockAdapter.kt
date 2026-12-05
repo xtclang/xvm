@@ -63,9 +63,9 @@ private val importPattern = Regex("""^\s*import\s+([\w.]+)\s*;""", RegexOption.M
 private val identifierPattern = Regex("""\b(\w+)\b""")
 
 /**
- * Mock implementation of the XTC compiler adapter for testing.
+ * Mock implementation of the Ecstasy compiler adapter for testing.
  *
- * This simulates what a real adapter would do by parsing XTC-like syntax and producing reasonable
+ * This simulates what a real adapter would do by parsing Ecstasy-like syntax and producing reasonable
  * results without actually invoking the compiler.
  *
  * This adapter implements all syntax-level LSP features using regex patterns:

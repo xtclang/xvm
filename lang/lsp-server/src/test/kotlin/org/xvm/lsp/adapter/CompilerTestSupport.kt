@@ -20,7 +20,7 @@ internal object CompilerTestSupport {
 
     /**
      * A Gradle model's `xdk` entry for a build whose XDK, extracted into [libraries], is [version] with the module files
-     * of SHA-256 [modules] and a javatools of [javatools]: by default, the bundled XDK, as the XTC plugin reads it from a
+     * of SHA-256 [modules] and a javatools of [javatools]: by default, the bundled XDK, as the Ecstasy Gradle plugin reads it from a
      * distribution that the server's own build made.
      */
     fun xdk(

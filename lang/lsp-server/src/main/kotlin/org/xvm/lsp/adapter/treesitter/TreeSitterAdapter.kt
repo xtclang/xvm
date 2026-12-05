@@ -59,9 +59,9 @@ import kotlin.io.path.extension
 import kotlin.time.measureTimedValue
 
 /**
- * XTC Compiler Adapter implementation using Tree-sitter for fast, syntax-level intelligence.
+ * Ecstasy Compiler Adapter implementation using Tree-sitter for fast, syntax-level intelligence.
  *
- * This adapter provides syntax-aware features without requiring the full XTC compiler:
+ * This adapter provides syntax-aware features without requiring the full Ecstasy compiler:
  * - Fast incremental parsing (sub-millisecond for small changes)
  * - Error-tolerant parsing (works with incomplete/invalid code)
  * - Document symbols and outline
@@ -188,7 +188,7 @@ class TreeSitterAdapter : AbstractAdapter() {
                 .map { it.word }
                 .toSet() + setOf("new", "this", "super", "outer", "val", "var")
 
-        /** Common XTC annotations for annotation completion. */
+        /** Common Ecstasy annotations for annotation completion. */
         private val commonAnnotations =
             listOf(
                 "Override",
@@ -1439,7 +1439,7 @@ class TreeSitterAdapter : AbstractAdapter() {
                         end = Position(location.endLine, location.endColumn),
                     )
 
-                // "Run" lens — modules are the entry point in XTC
+                // "Run" lens — modules are the entry point in Ecstasy
                 add(
                     CodeLens(
                         range = range,

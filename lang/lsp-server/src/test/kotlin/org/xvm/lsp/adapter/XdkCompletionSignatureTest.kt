@@ -183,7 +183,7 @@ class XdkCompletionSignatureTest {
                 assertThat(help.signatures).hasSize(if (suffix == "choose(") 2 else 1)
                 assertThat(help.signatures).allSatisfy {
                     if (suffix.endsWith(", ")) {
-                        // XTC permits a trailing comma: this call is complete and uses its
+                        // Ecstasy permits a trailing comma: this call is complete and uses its
                         // selected compiler signature, rather than a candidate from a probe.
                         assertThat(it.documentation).isNull()
                         assertThat(cached!!.diagnostics).isEmpty()

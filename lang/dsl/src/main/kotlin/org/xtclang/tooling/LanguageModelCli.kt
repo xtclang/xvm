@@ -5,7 +5,7 @@
  * - Dump the language model as JSON
  * - Generate TextMate grammar
  * - Show statistics about the language model
- * - Validate against actual XTC source files
+ * - Validate against actual Ecstasy source files
  */
 package org.xtclang.tooling
 
@@ -197,10 +197,10 @@ private fun showStats() {
 }
 
 private fun validateSources(paths: List<String>) {
-    logger.info("Validating XTC source files against language model")
+    logger.info("Validating Ecstasy source files against language model")
     val model = xtcLanguage
 
-    println("Validating XTC source files against language model...")
+    println("Validating Ecstasy source files against language model...")
     println("Keywords to match: ${model.allKeywords.size}")
     println("Token patterns: ${model.tokens.size}")
     println()
@@ -378,7 +378,7 @@ object StatsRenderer {
 
     fun render(stats: ModelStatistics): String =
         buildString {
-            appendHeader("XTC (Ecstasy) Language Model Statistics")
+            appendHeader("Ecstasy Language Model Statistics")
             appendSeparator()
 
             // Metadata section

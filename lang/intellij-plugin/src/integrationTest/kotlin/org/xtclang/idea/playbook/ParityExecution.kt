@@ -1643,7 +1643,7 @@ private class XdkBuilds(
 
     /**
      * Makes both XDKs in [repository] from this tree's, as xdk:installDist put it in the catalog's `installed`: this
-     * tree's version, the XDK that the language server bundles, and the other, as VS Code's case makes them; the XTC plugin
+     * tree's version, the XDK that the language server bundles, and the other, as VS Code's case makes them; the Ecstasy plugin
      * comes from mavenLocal.
      */
     fun makeXdks(projectRoot: Path) {
@@ -1958,7 +1958,7 @@ private const val GRADLE_COMPILE = ":compileXtc"
 /** The Gradle task that compiles a project's Ecstasy test module. */
 private const val GRADLE_COMPILE_TESTS = ":compileTestXtc"
 
-/** Where publishLocal publishes the XTC plugin and the XDK. */
+/** Where publishLocal publishes the Ecstasy plugin and the XDK. */
 private val MAVEN_LOCAL: Path = Path.of(System.getProperty("user.home"), ".m2", "repository")
 
 /** Checks that mavenLocal has each of [artifacts] at [version], which case [id] builds with, as publishLocal puts them there. */
@@ -1985,7 +1985,7 @@ internal fun ParityWorkspace.removeRootEntries(data: JsonObject) {
 /**
  * Makes a project with the plugin's project creator, as New Project does, at the project root, where Gradle mode runs
  * ./gradlew, with the project in Gradle mode, runs [body] with it, and removes it again, once its runs have ended, with
- * the mode as it was. Its build takes the XTC Gradle plugin and XDK last published to mavenLocal.
+ * the mode as it was. Its build takes the Ecstasy Gradle plugin and XDK last published to mavenLocal.
  */
 internal fun ParityWorkspace.gradleProject(
     id: String,
@@ -2031,7 +2031,7 @@ internal fun ParityWorkspace.gradleProject(
 
 /**
  * Makes [data]'s project in [parent] with the plugin's project creator, as New Project does, and answers its root. Its
- * build takes the XTC Gradle plugin and XDK last published to mavenLocal, which it checks are there.
+ * build takes the Ecstasy Gradle plugin and XDK last published to mavenLocal, which it checks are there.
  */
 private fun ParityWorkspace.createdProject(
     execution: EmbeddedExecutionProbe,

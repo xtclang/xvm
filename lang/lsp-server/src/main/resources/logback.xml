@@ -36,7 +36,7 @@
         </encoder>
     </appender>
 
-    <!-- XTC LSP server logs - INFO level by default -->
+    <!-- Ecstasy LSP server logs - INFO level by default -->
     <!-- Override via: -Plog=DEBUG, -Dxtc.logLevel=DEBUG, or XTC_LOG_LEVEL=DEBUG -->
     <!-- Valid levels: TRACE, DEBUG, INFO, WARN, ERROR -->
     <!-- Precedence: system property > environment variable > default -->

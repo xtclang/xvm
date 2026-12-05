@@ -1,7 +1,7 @@
 package org.xvm.lsp.model
 
 /**
- * Immutable result of compiling an XTC source file. This is what the adapter layer produces from
+ * Immutable result of compiling an Ecstasy source file. This is what the adapter layer produces from
  * the compiler.
  */
 data class CompilationResult(

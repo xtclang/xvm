@@ -6,7 +6,7 @@ import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.editor.impl.DocumentMarkupModel
 import com.intellij.openapi.project.Project
 
-/** Loaded only in the disposable test IDE; never included in the distributed XTC plugin. */
+/** Loaded only in the disposable test IDE; never included in the distributed Ecstasy plugin. */
 object EditorDiagnostics {
     @JvmStatic
     fun read(

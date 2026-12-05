@@ -36,7 +36,7 @@ object LanguageConstants {
     private val builtInTypes: List<String> = xtcLanguage.builtinTypes.distinct()
 
     /**
-     * Maps XTC symbol kinds to LSP completion item kinds.
+     * Maps Ecstasy symbol kinds to LSP completion item kinds.
      *
      * Used to convert internal symbol representations to LSP protocol values.
      */
@@ -64,7 +64,7 @@ object LanguageConstants {
     fun toCompletionKind(kind: SymbolKind): CompletionKind = SYMBOL_TO_COMPLETION_KIND[kind] ?: CompletionKind.VARIABLE
 
     /**
-     * Generate completion items for all XTC keywords.
+     * Generate completion items for all Ecstasy keywords.
      *
      * @return list of completion items for keywords
      */
@@ -79,7 +79,7 @@ object LanguageConstants {
         }
 
     /**
-     * Generate completion items for all XTC built-in types.
+     * Generate completion items for all Ecstasy built-in types.
      *
      * @return list of completion items for built-in types
      */

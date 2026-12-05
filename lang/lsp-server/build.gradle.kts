@@ -47,7 +47,7 @@ plugins {
 // The LSP server can use different parsing backends:
 //
 //   treesitter  - Tree-sitter parsing (syntax-level intelligence, needs native lib)
-//   compiler    - The XTC compiler with bundled XDK libraries (DEFAULT, diagnostics and semantics)
+//   compiler    - The Ecstasy compiler with bundled XDK libraries (DEFAULT, diagnostics and semantics)
 //   mock        - Regex-based parsing (no native dependencies, for testing/fallback)
 //
 // Set via Gradle property: -Plsp.adapter=mock (to override default)
@@ -163,7 +163,7 @@ dependencies {
     // Native library from tree-sitter project
     treeSitterNativeLib(project(path = ":tree-sitter", configuration = "nativeLibraryElements"))
 
-    // The XTC compiler, for the XdkAdapter: real diagnostics rather than a syntax approximation.
+    // The Ecstasy compiler, for the XdkAdapter: real diagnostics rather than a syntax approximation.
     // Substituted from the included build when lang is built inside the composite.
     implementation(libs.javatools)
 
@@ -240,7 +240,7 @@ val compilerModuleIndex =
         inputs.files(compilerModuleFiles).withPathSensitivity(PathSensitivity.NONE)
         inputs.files(bundledJavatools).withPathSensitivity(PathSensitivity.NONE)
         property("modules", compilerModuleFiles.elements.map { files -> files.map { it.asFile.name }.sorted().joinToString(",") })
-        // its revision, which a Gradle build's XDK must have for the server to take it for the bundled one, as the XTC
+        // its revision, which a Gradle build's XDK must have for the server to take it for the bundled one, as the Ecstasy
         // plugin's export gives a distribution's javatools.jar (XtcLspSourceSetTask.javatoolsRevision): the SHA-256 of a
         // line <name>=<SHA-256> for each file in it, in name order, with build-info.properties taken without its blank
         // and git. lines, which name the commit and branch it was built at and change with every commit

@@ -181,7 +181,7 @@ class AdapterFormatter {
                 }
             }
 
-            // Insert final newline if missing. XTC default is true; user can override
+            // Insert final newline if missing. Ecstasy default is true; user can override
             // via editor settings (insertFinalNewline = false).
             if (isFullDocument && options.insertFinalNewline) {
                 finalNewlineEdit(content, lines)?.let(::add)

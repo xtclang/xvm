@@ -14,12 +14,12 @@ import com.intellij.psi.codeStyle.LanguageCodeStyleSettingsProvider
 import org.xtclang.idea.XtcIntelliJLanguage
 
 /**
- * Provides Code Style settings for XTC under Settings > Editor > Code Style > Ecstasy, a page with
+ * Provides Code Style settings for Ecstasy under Settings > Editor > Code Style > Ecstasy, a page with
  * the standard "Tabs and Indents" and "Wrapping and Braces" tabs. The platform makes that page
  * only for a provider that overrides [createConfigurable]; without it, the settings exist but
  * cannot be edited.
  *
- * Configures the standard "Tabs and Indents" panel with XTC's default values:
+ * Configures the standard "Tabs and Indents" panel with Ecstasy's default values:
  * - 4-space indent (matching `lib_ecstasy/` conventions)
  * - 8-space continuation indent (for `extends`/`implements` lines)
  * - No tab characters

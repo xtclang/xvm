@@ -5,7 +5,7 @@ import org.jetbrains.plugins.textmate.api.TextMateBundleProvider
 import kotlin.io.path.exists
 
 /**
- * Provides TextMate bundle for XTC syntax highlighting. The bundle is located in the plugin's
+ * Provides TextMate bundle for Ecstasy syntax highlighting. The bundle is located in the plugin's
  * lib/textmate directory.
  *
  * The grammar supplies lexical scopes, including escapes and control keywords. Compiler semantic

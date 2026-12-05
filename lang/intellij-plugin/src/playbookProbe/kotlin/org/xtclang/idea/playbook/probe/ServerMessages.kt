@@ -5,7 +5,7 @@ import com.intellij.notification.NotificationsManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.text.StringUtil
 
-/** Loaded only in the disposable test IDE; never included in the distributed XTC plugin. */
+/** Loaded only in the disposable test IDE; never included in the distributed Ecstasy plugin. */
 object ServerMessages {
     /** The notification group in which LSP4IJ shows a language server's window/showMessage. */
     private const val GROUP = "LSP/window/showMessage"
