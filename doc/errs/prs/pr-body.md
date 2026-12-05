@@ -1,4 +1,4 @@
-This replaces #693 with the same work as 12 commits, each a review unit whose message is its review guide. It lands by **Rebase and merge**, so master keeps the 12 commits.
+This replaces #693 with the same work as 12 commits, each a review unit whose message is its review guide, and a 13th that calls the language Ecstasy wherever text names it. It lands by **Rebase and merge**, so master keeps all 13.
 
 It is the compiler-backed language tooling for Ecstasy, a language server with its IntelliJ and VS Code integrations, and the compiler and runtime changes it needs:
 
@@ -10,7 +10,7 @@ It is the compiler-backed language tooling for Ecstasy, a language server with i
 
 # Commits
 
-Commits 1–11 change only files outside `lang/`; commit 12 holds all of `lang/`. Each compiles, with no warnings, and passes the tests it adds or changes, which its message lists.
+Commits 1–11 change only files outside `lang/`; commit 12 holds all of `lang/`. Each compiles, with no warnings, and passes the tests it adds or changes, which its message lists. Commit 13, on top, changes XTC to Ecstasy where docs, comments, the tours and the tools' messages name the language, in `lang/` and in five lines of the earlier commits' documentation; identifiers such as `xtc.*`, `source.xtc` and the Gradle plugin's id stay.
 
 | # | Commit | What it holds | Files | Lines | Review |
 | ---: | --- | --- | ---: | --- | --- |
