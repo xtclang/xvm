@@ -913,14 +913,14 @@
             "minimatch": "^11.0.5"
         },
         "@vscode/vsce": {
-            "minimatch": "^11.0.9"
+            "minimatch": "^11.0.10"
         },
         "eslint": {
             "minimatch": "^11.0.5"
         },
         "mocha": {
             "glob": "$glob",
-            "minimatch": "^11.0.9"
+            "minimatch": "^11.0.10"
         }
     },
     "allowScripts": {
