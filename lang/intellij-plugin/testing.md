@@ -305,6 +305,14 @@ slot's volumes was built from other sources than the checkout's, and says so in 
 aarch64 Linux on an Apple machine, with its own fonts and timing. Pin an LSP4IJ nightly's version:
 the latest may not compile against the plugin.
 
+In CI, the Editor playbooks workflow (`.github/workflows/editor-playbooks.yml`) runs the same
+script on GitHub's x86_64 runners, one for each editor, and uploads the reports. No push or pull
+request starts it; a manual dispatch does, for a branch and its cases:
+
+```bash
+gh workflow run editor-playbooks.yml --ref <branch> -f editors=both -f cases=X307,X324
+```
+
 ### When to Use
 
 - Testing real user workflows end-to-end
