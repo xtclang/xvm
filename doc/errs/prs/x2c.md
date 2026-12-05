@@ -8,7 +8,6 @@ package, and constant pools (a host reads a compilation's pool through Compilati
 and dependency inputs. It covers the error-listener contract, the compilation outcomes and the
 incomplete-source analysis of the next commit together.
 
-The README's error-listener section moves into it, and the README gains a shorter architecture
-overview that points to it.
+The README's error-listener section moves into it, and the README's introduction points to it.
 
 Documentation only.
