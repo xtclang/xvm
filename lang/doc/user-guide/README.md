@@ -2,7 +2,7 @@
      tour's TourScript.kt, guide in the VS Code tour's script.ts), and lang/intellij-plugin/tour/guide.py rebuilds them from a tour run. -->
 # Ecstasy Language Tooling: User Guide
 
-This guide is for developers who are new to the Ecstasy (XTC) tools in IntelliJ IDEA and VS Code. It
+This guide is for developers who are new to the Ecstasy tools in IntelliJ IDEA and VS Code. It
 covers installing them, then editing, navigating, refactoring, building, running, testing and debugging
 Ecstasy code, and says which features each editor has.
 

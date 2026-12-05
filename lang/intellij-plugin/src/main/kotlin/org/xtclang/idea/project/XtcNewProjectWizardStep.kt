@@ -21,7 +21,7 @@ import org.xvm.tool.XtcProjectCreator
 import kotlin.io.path.Path
 
 /**
- * XTC-specific wizard step for the New Project wizard. Uses XtcProjectCreator (synced from
+ * Ecstasy-specific wizard step for the New Project wizard. Uses XtcProjectCreator (synced from
  * javatools, compiled for Java 21).
  */
 class XtcNewProjectWizardStep(

@@ -31,7 +31,7 @@ The grammar is generated from the Ecstasy language model in `lang/dsl/`:
 | `./gradlew :lang:dsl:generateTreeSitter`                | Generate `grammar.js` from `XtcLanguage.kt` |
 | `./gradlew :lang:dsl:generateScannerC`                  | Generate `scanner.c` from `ScannerSpec.kt`  |
 | `./gradlew :lang:tree-sitter:validateTreeSitterGrammar` | Compile and validate grammar                |
-| `./gradlew :lang:tree-sitter:testTreeSitterParse`       | Test against 692 XTC files from `lib_*`     |
+| `./gradlew :lang:tree-sitter:testTreeSitterParse`       | Test against 692 Ecstasy files from `lib_*`     |
 
 ## Directory Structure
 
@@ -141,7 +141,7 @@ This mimics the Java `Lexer.java` behavior where `eatSingleLineComment()` handle
 
 ### GLR Conflicts
 
-The grammar uses 49 conflict declarations for genuinely ambiguous XTC constructs:
+The grammar uses 49 conflict declarations for genuinely ambiguous Ecstasy constructs:
 - Expression vs type ambiguities (`_expression` vs `type_name`)
 - Pattern matching conflicts
 - Tuple/function type parameter conflicts
@@ -149,7 +149,7 @@ The grammar uses 49 conflict declarations for genuinely ambiguous XTC constructs
 
 ## Coverage
 
-**100% coverage** - All 692 XTC files from `lib_*` directories parse successfully.
+**100% coverage** - All 692 Ecstasy files from `lib_*` directories parse successfully.
 
 ## Native Library Build
 
@@ -263,7 +263,7 @@ See `lang/lsp-server/src/main/kotlin/org/xvm/lsp/treesitter/` for implementation
 
 ### Native Library Loading
 
-The `TreeSitterAdapter` uses `XtcParser` to load the native library and parse XTC source code:
+The `TreeSitterAdapter` uses `XtcParser` to load the native library and parse Ecstasy source code:
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
@@ -318,7 +318,7 @@ including exact code locations for each feature, see:
 
 ## Reference
 
-The authoritative sources for XTC syntax are:
+The authoritative sources for Ecstasy syntax are:
 
 | File                                                   | Purpose                |
 |--------------------------------------------------------|------------------------|

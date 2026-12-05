@@ -48,7 +48,7 @@ enum class XtcRunMode(
 }
 
 /**
- * Run configuration for XTC applications. Runs with the embedded compiler and execution worker, the Gradle
+ * Run configuration for Ecstasy applications. Runs with the embedded compiler and execution worker, the Gradle
  * `runXtc` task, or `xtc run`, and each can also be debugged: Debug is LSP4IJ's DAP client, which
  * [XtcDebugAdapterFactory] connects to a debug session in the language server.
  */
@@ -442,7 +442,7 @@ internal class EmbeddedRunState(
     }
 }
 
-/** Settings editor for XTC run configuration using Kotlin UI DSL. */
+/** Settings editor for Ecstasy run configuration using Kotlin UI DSL. */
 class XtcRunSettingsEditor : SettingsEditor<XtcRunConfiguration>() {
     private var moduleName = ""
     private var moduleUri = ""

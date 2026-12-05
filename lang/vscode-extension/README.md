@@ -1,4 +1,4 @@
-# Ecstasy (XTC) Language Support for VS Code
+# Ecstasy Language Support for VS Code
 
 New to the extension? The [user guide](../doc/user-guide/README.md) walks through it with screenshots, beside the IntelliJ plugin.
 

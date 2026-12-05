@@ -248,7 +248,7 @@ class XdkLibrariesTest {
 
     private fun sha256(bytes: ByteArray): String = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes))
 
-    /** The revision of [jar], as the server's build and the XTC plugin's export give a javatools jar's. */
+    /** The revision of [jar], as the server's build and the Ecstasy plugin's export give a javatools jar's. */
     private fun javatoolsRevision(jar: File): String =
         ZipFile(jar).use { zip ->
             zip

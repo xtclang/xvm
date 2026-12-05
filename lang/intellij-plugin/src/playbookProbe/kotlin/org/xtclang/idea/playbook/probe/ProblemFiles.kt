@@ -13,7 +13,7 @@ import org.eclipse.lsp4j.DiagnosticSeverity
 import java.nio.file.Path
 
 /**
- * Loaded only in the disposable test IDE; never included in the distributed XTC plugin. IntelliJ's problem files, which
+ * Loaded only in the disposable test IDE; never included in the distributed Ecstasy plugin. IntelliJ's problem files, which
  * the Project view and the editor tabs mark red, the errors LSP4IJ holds for a closed document, and what the Problems
  * window's File and Project Errors tabs list. The Problems window's classes are the same in IntelliJ 2026.2 and 2026.3,
  * where they moved into a plugin of their own, so these read it on both, which the driver's helpers of Starter 262 and

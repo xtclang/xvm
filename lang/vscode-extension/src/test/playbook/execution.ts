@@ -1366,7 +1366,7 @@ async function requireMavenLocal(id: string, artifacts: readonly string[], versi
 /**
  * Makes a project with xtc init, which Ecstasy: Create Project runs, at the folder root, where Gradle mode runs
  * ./gradlew, runs [body] with it, and removes it again, with the folder's build mode as it was. Its build takes the
- * XTC Gradle plugin and XDK last published to mavenLocal.
+ * Ecstasy Gradle plugin and XDK last published to mavenLocal.
  */
 async function withGradleProject(id: string, data: GradleProjectValues,
     body: (folder: vscode.WorkspaceFolder, root: (file: string) => string) => Promise<void>): Promise<void> {
@@ -1892,7 +1892,7 @@ export function otherXdkCases(): void {
         assert.ok(/^[0-9a-f]{7,64}$/.test(commit) && branch.length > 0,
             `X366 needs an installed XDK whose build information names its commit and branch: ${info}`);
         const said = (template: string) => scenarioText(template, commit.slice(0, 10), branch);
-        // the XTC plugin
+        // the Ecstasy plugin
         await requireMavenLocal('X366', data.mavenLocal, version);
         const projects: [XdkProject, string][] = [[data.other, data.otherVersion], [data.bundled, version]];
         const uris = projects.map(([project]) => vscode.Uri.file(path.join(base, project.project)));
@@ -1919,7 +1919,7 @@ export function otherXdkCases(): void {
             // this tree's XDK and the other, from it, in a Maven repository of the case's own
             const repository = path.join(base, data.repository);
             await caseXdks(installed, repository, data.pom, [version, data.otherVersion], { file: data.marker, text: data.markerText });
-            // the two Gradle builds, each with this tree's wrapper, and the XTC plugin from mavenLocal
+            // the two Gradle builds, each with this tree's wrapper, and the Ecstasy Gradle plugin from mavenLocal
             for (const [[project, xdk], uri] of projects.map((each, index) => [each, uris[index]] as const)) {
                 const root = (file: string) => path.join(uri.fsPath, file);
                 await files.mkdir(path.dirname(root(project.file)), { recursive: true });

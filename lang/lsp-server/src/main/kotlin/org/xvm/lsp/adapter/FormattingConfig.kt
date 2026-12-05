@@ -26,7 +26,7 @@ data class FormattingConfig(
     val formatterTagsAcceptRegexp: Boolean = false,
 ) {
     companion object {
-        /** XTC's opinionated defaults, matching lib_ecstasy conventions. */
+        /** Ecstasy's opinionated defaults, matching lib_ecstasy conventions. */
         val DEFAULT: FormattingConfig = FormattingConfig()
 
         /**

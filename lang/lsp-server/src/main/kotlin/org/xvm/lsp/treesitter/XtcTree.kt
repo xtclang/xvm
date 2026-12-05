@@ -6,7 +6,7 @@ import org.xvm.lsp.adapter.AdapterTree
 import java.io.Closeable
 
 /**
- * Wrapper around a Tree-sitter parsed tree for XTC sources.
+ * Wrapper around a Tree-sitter parsed tree for Ecstasy sources.
  *
  * The tree provides access to the syntax structure of the source code. It can be used for
  * incremental reparsing when the source changes.

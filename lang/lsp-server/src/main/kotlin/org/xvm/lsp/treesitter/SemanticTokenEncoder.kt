@@ -55,7 +55,7 @@ object SemanticTokenLegend {
 }
 
 /**
- * Walks an XTC tree-sitter AST and produces LSP semantic token data.
+ * Walks an Ecstasy tree-sitter AST and produces LSP semantic token data.
  *
  * A fresh instance should be created per request (accumulates mutable state). Thread-safe since
  * each `supplyAsync` gets its own instance.

@@ -6,7 +6,7 @@ package org.xvm.lsp.treesitter
  * These S-expression queries match specific patterns in the syntax tree, enabling extraction of
  * declarations, references, and other language elements.
  *
- * The XTC grammar defines field names (via field() in grammar.js), enabling field-based query
+ * The Ecstasy grammar defines field names (via field() in grammar.js), enabling field-based query
  * syntax like `(class_declaration name: (type_name) @name)`. This is more robust than positional
  * matching and aligns with tree-sitter best practices.
  */

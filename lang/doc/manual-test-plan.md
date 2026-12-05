@@ -487,7 +487,7 @@ multi-root workspaces. Other clients can supply `initializationOptions.xtcCompil
 `xtc.compiler` configuration section. In IntelliJ, use LSP4IJ's Ecstasy Language Server
 **Configuration** JSON with nested `xtc.compiler.sourceModules`, as shown in the
 [IntelliJ instructions](../intellij-plugin/README.md#compiler-source-module-configuration).
-These are IDE-wide server settings; there is no dedicated XTC project graph UI.
+These are IDE-wide server settings; there is no dedicated Ecstasy project graph UI.
 The explicit setting overrides automatic workspace discovery. Use `null` to restore discovery
 or `[]` to disable it. An embedding host can also register the graph directly:
 
@@ -645,7 +645,7 @@ roots may be outside workspace folders.
   use the project root. **Refresh Gradle model** imports evaluated build-defined paths. In VS Code,
   use the same `resourceRoots` array within
   `xtc.compiler.sourceModules`. Change/delete/recreate a referenced resource on disk and check
-  dependency diagnostics refresh; a resource file is not an extra XTC source root.
+  dependency diagnostics refresh; a resource file is not an extra Ecstasy source root.
   Blank fields and duplicate roots are refused. **Reset** discards pending edits. The legacy LSP4IJ
   Configuration JSON remains the fallback until a project override exists. Rename and native
   Undo/Redo update that same effective store; a changed graph or changed settings owner refuses
@@ -946,7 +946,7 @@ module Advanced {
 
 #### The Gradle model
 
-For a project that uses the XTC Gradle plugin, run `./gradlew exportXtcLspModel` in that project's
+For a project that uses the Ecstasy Gradle plugin, run `./gradlew exportXtcLspModel` in that project's
 root to export `.gradle/xtc/lsp-model.json`. Run `./gradlew prepareXtcLspModel` to process resources
 and export the model together. These tasks do not compile application modules; declared source
 generators may run to establish source membership. In IntelliJ, open **Languages & Frameworks >
@@ -1418,7 +1418,7 @@ selected item as `selectedCompletionInfo`.
 These cases share the real gated Gradle producer under `test-fixtures/compiler-playbook/compiler-import`.
 Each uses an isolated project and the repository's Gradle wrapper. The fixture writes a model, signals
 that publication has happened, then waits for an explicit release or native cancellation. It tests
-client ownership rather than repeating the XTC Gradle plugin's model-export TestKit coverage.
+client ownership rather than repeating the Ecstasy Gradle plugin's model-export TestKit coverage.
 
 | ID | Action | Expected result |
 | --- | --- | --- |
@@ -1615,7 +1615,7 @@ Like X288, this case works at the folder root (VS Code), where Gradle mode runs 
 project and its build output afterwards, keeping any embedded build output in `build/xtc/embedded`; IntelliJ's
 opens the project as one of its own beside the playbook's, as the New Project wizard does, and removes it with its
 folder. It needs `./gradlew publishLocal` (and, for VS
-Code's `xtc init`, `./gradlew xdk:installDist`) first, and builds with the XTC Gradle plugin and XDK
+Code's `xtc init`, `./gradlew xdk:installDist`) first, and builds with the Ecstasy Gradle plugin and XDK
 last published to mavenLocal.
 
 | ID | Actions | Expected result |
@@ -1706,7 +1706,7 @@ which a Run or Debug icon in the gutter of each test, and of its module and clas
 ### Running and debugging tests in Gradle mode (X340)
 
 As X337, this needs `./gradlew xdk:installDist` and `publishLocal` first, and makes its project at the folder root
-with `xtc init`, building with the XTC Gradle plugin and XDK from `mavenLocal`. In Gradle mode the tests run with the
+with `xtc init`, building with the Ecstasy Gradle plugin and XDK from `mavenLocal`. In Gradle mode the tests run with the
 project's `testXtc`, which takes them as `--test-class` and `--test-method`, and reports them as events with
 `--test-report=json`: VS Code runs it in a process of its own and reads its output, IntelliJ in its test console.
 
@@ -1884,12 +1884,12 @@ runs it with another XDK than the bundled one builds and runs with Gradle, whate
 imported, and the editors say why. VS Code does so per folder; IntelliJ, with one language server per project, for the
 whole project, so in IntelliJ the build on the other XDK is a project of its own, open beside the one on the bundled XDK
 in the same IDE. The case makes both XDKs from the one that `xdk:installDist` put in `xdk/build/install/xdk`, so it needs
-`./gradlew xdk:installDist publishLocal` first, as X303 does; the Gradle builds take the XTC plugin from mavenLocal.
+`./gradlew xdk:installDist publishLocal` first, as X303 does; the Gradle builds take the Ecstasy Gradle plugin from mavenLocal.
 Manual mode switching is row 18a.14 in [section 18a](#18a-embedded-build-and-run).
 
 | ID | Actions | Expected result |
 |---|---|---|
-| X366 | Make the other XDK: this tree's XDK, as `xdk/build/install/xdk` has it, zipped as the distribution archive that `publishLocal` publishes, with a file more in its `javatools.jar`, as `org.xtclang:xdk:0.9.0` in a Maven repository of its own, which gets this tree's XDK too, as this tree's version. Write two Gradle builds that apply the XTC plugin from mavenLocal, each with a module that prints its name: `OtherXdk`, whose `xdkDistribution` is `org.xtclang:xdk:0.9.0` from that repository, and `BundledXdk`, on this tree's XDK. VS Code: open both as folders of the window, with no build mode chosen, and import each one's model (**Ecstasy: Refresh Gradle Compiler Model**). Open each module and look at the status bar item and its tooltip; open **Ecstasy: Select Build Mode** for `OtherXdk`; then Build and Run each module. IntelliJ: with the embedded compiler chosen, write `BundledXdk` at the project root and import its model (**Refresh Gradle model** on the Compiler page); open `OtherXdk` as a project of its own beside it (**File › Open**, in a new window), load its Gradle build (**Load Gradle Project**) and import its model; look at the notice, the Build and Run page and **Select Ecstasy Build Mode** in its window; Build Project and Run `BundledXdk`, then `OtherXdk`. | VS Code: a notice says that the folder `OtherXdk` builds with XDK 0.9.0, not the bundled XDK, each XDK with the first ten digits of its commit and its branch, as `XDK 0.9.0 (c459577e98, master)`: the other XDK has those of this tree's installed `javatools.jar`. With its module open the status bar shows **Gradle build**, whose tooltip says why, and the picker's embedded compiler says it is not available there, and why; Build and Run go through its Gradle build and end with exit code 0, the build extracted the other XDK, and the Run's task terminal shows `OtherXdk runs with Gradle` after its command line. `BundledXdk` has no reason: its status bar shows **Embedded build**, and its Build and Run use the embedded compiler, which prints `BundledXdk runs embedded`. IntelliJ: once `OtherXdk`'s model is imported, a notice in its window says that the project builds with XDK 0.9.0, not the bundled XDK, each with its commit and branch, so Build, Run and Debug use Gradle; the page's Embedded compiler is disabled, with that reason, and the popup's is not available, saying why. `BundledXdk`'s project has no reason, and its Build Project and Run use the embedded compiler, which prints `BundledXdk runs embedded`. `OtherXdk`'s Build Project runs its Gradle build's `classes`, whose `compileXtc` compiles the module (the Build window shows the Gradle tasks), and its Run calls the wrapper's `runXtc`, which prints `OtherXdk runs with Gradle`. In both, the server's status lists the folder in `gradleFolders` with that reason. VS Code gives the notice once a session for each folder while it is in the window, and again for a folder that comes into the window again; IntelliJ once a session for each project, and `OtherXdk`'s project is a new one. |
+| X366 | Make the other XDK: this tree's XDK, as `xdk/build/install/xdk` has it, zipped as the distribution archive that `publishLocal` publishes, with a file more in its `javatools.jar`, as `org.xtclang:xdk:0.9.0` in a Maven repository of its own, which gets this tree's XDK too, as this tree's version. Write two Gradle builds that apply the Ecstasy Gradle plugin from mavenLocal, each with a module that prints its name: `OtherXdk`, whose `xdkDistribution` is `org.xtclang:xdk:0.9.0` from that repository, and `BundledXdk`, on this tree's XDK. VS Code: open both as folders of the window, with no build mode chosen, and import each one's model (**Ecstasy: Refresh Gradle Compiler Model**). Open each module and look at the status bar item and its tooltip; open **Ecstasy: Select Build Mode** for `OtherXdk`; then Build and Run each module. IntelliJ: with the embedded compiler chosen, write `BundledXdk` at the project root and import its model (**Refresh Gradle model** on the Compiler page); open `OtherXdk` as a project of its own beside it (**File › Open**, in a new window), load its Gradle build (**Load Gradle Project**) and import its model; look at the notice, the Build and Run page and **Select Ecstasy Build Mode** in its window; Build Project and Run `BundledXdk`, then `OtherXdk`. | VS Code: a notice says that the folder `OtherXdk` builds with XDK 0.9.0, not the bundled XDK, each XDK with the first ten digits of its commit and its branch, as `XDK 0.9.0 (c459577e98, master)`: the other XDK has those of this tree's installed `javatools.jar`. With its module open the status bar shows **Gradle build**, whose tooltip says why, and the picker's embedded compiler says it is not available there, and why; Build and Run go through its Gradle build and end with exit code 0, the build extracted the other XDK, and the Run's task terminal shows `OtherXdk runs with Gradle` after its command line. `BundledXdk` has no reason: its status bar shows **Embedded build**, and its Build and Run use the embedded compiler, which prints `BundledXdk runs embedded`. IntelliJ: once `OtherXdk`'s model is imported, a notice in its window says that the project builds with XDK 0.9.0, not the bundled XDK, each with its commit and branch, so Build, Run and Debug use Gradle; the page's Embedded compiler is disabled, with that reason, and the popup's is not available, saying why. `BundledXdk`'s project has no reason, and its Build Project and Run use the embedded compiler, which prints `BundledXdk runs embedded`. `OtherXdk`'s Build Project runs its Gradle build's `classes`, whose `compileXtc` compiles the module (the Build window shows the Gradle tasks), and its Run calls the wrapper's `runXtc`, which prints `OtherXdk runs with Gradle`. In both, the server's status lists the folder in `gradleFolders` with that reason. VS Code gives the notice once a session for each folder while it is in the window, and again for a folder that comes into the window again; IntelliJ once a session for each project, and `OtherXdk`'s project is a new one. |
 
 ### 7a. Compiler Adapter Specifics
 
@@ -2309,7 +2309,7 @@ character. No manual action needed.
 **Provider:** IntelliJ plugin (`XtcLanguageCodeStyleSettingsProvider`)
 **Editor:** IntelliJ; VS Code uses `editor.tabSize` and `editor.insertSpaces`.
 
-Code Style settings for XTC appear under Settings > Editor > Code Style > Ecstasy.
+Code Style settings for Ecstasy appear under Settings > Editor > Code Style > Ecstasy.
 
 **How to access:**
 - *IntelliJ:* Settings/Preferences > Editor > Code Style > Ecstasy
@@ -2318,7 +2318,7 @@ Code Style settings for XTC appear under Settings > Editor > Code Style > Ecstas
 |---|------|-------|-----------------|
 | 13b.1 | Settings page exists | Open Settings > Editor > Code Style | "Ecstasy" appears in the language list |
 | 13b.2 | Default indent size | Open Code Style > Ecstasy > Tabs and Indents | Indent: 4, Continuation indent: 8, Tab size: 4, Use tab character: unchecked |
-| 13b.3 | Code preview | Look at the preview pane | XTC code sample with classes, methods, switch/case |
+| 13b.3 | Code preview | Look at the preview pane | Ecstasy code sample with classes, methods, switch/case |
 | 13b.4 | Change indent size | Set indent to 2, look at preview | Preview re-indents with 2-space indent |
 | 13b.5 | Change continuation indent | Set continuation indent to 4 | Preview adjusts `implements` line indent |
 | 13b.6 | Tab character toggle | Check "Use tab character" | Preview switches from spaces to tabs |
@@ -2514,7 +2514,7 @@ prefix and select from the completion popup).
 | 17.7 | If conditional assign | Type `ifv` + Tab | Expands to `if (Value value := get(key)) { }` |
 | 17.8 | Hello World | Type `hello` + Tab | Expands to complete Hello World module |
 | 17.9 | WebApp skeleton | Type `webapp` + Tab | Expands to full @WebApp module with web service |
-| 17.10 | Template list | Press Ctrl+J in editor | Shows all XTC templates with descriptions |
+| 17.10 | Template list | Press Ctrl+J in editor | Shows all Ecstasy templates with descriptions |
 | 17.11 | Tab navigation | Type `meth` + Tab, fill return type, Tab, fill name | Cursor moves through variables in order |
 | 17.12 | Inject template | Type `inject` + Tab | Expands to `@Inject Type name;` |
 | 17.13 | Mixin template | Type `mix` + Tab | Expands to `mixin Name into Base { }` |
@@ -2781,7 +2781,7 @@ These have no IntelliJ analogue (or are surfaced differently). They round out th
 | V9 | Custom task (`xtc.runModule`) | Add a `tasks.json` entry of type `"xtc"` with `moduleName: "TestModule"` → Terminal → Run Task → pick it | Follows `xtc.build.mode` (or the task's `mode`): embedded builds and runs in a dedicated terminal ([18a](#18a-embedded-build-and-run)); Gradle runs `./gradlew runXtc --module=TestModule`; legacy `useGradle: false` runs `xtc run TestModule` |
 | V10 | Debug launch from defaults | Open a `.x` with `void run()` → press `F5` | Starts the debug session "Run Ecstasy Module" for the open file's module, its name auto-detected from the `module Foo {}` declaration; the language server builds and runs it as Run does, and the session ends with the program (automated in X285). A line typed in the Debug Console while the program runs is its console input |
 | V11 | Debug launch from `launch.json` | Add a `"type": "xtc"` config → set breakpoint → `F5` | Same as V10 with the configured module, method and arguments; the breakpoint is verified when the program starts, the program stops there with its call stack shown, and Continue runs it on (X304). The Variables view shows the stopped frame's locals and expands objects and arrays (X305). Step Over, Step Into and Step Out (X306), Pause (X308), stopping on entry (X309) and watches (X310) work too |
-| V12 | Create-project command | Cmd Palette → "Ecstasy: Create New Project" → pick `class` / `library` / `service`, pick a folder, enter a name | Terminal labeled "XTC" opens and runs `xtc init <name> --type <kind> --dir <folder>`; new project skeleton appears |
+| V12 | Create-project command | Cmd Palette → "Ecstasy: Create New Project" → pick `class` / `library` / `service`, pick a folder, enter a name | Terminal labeled "Ecstasy" opens and runs `xtc init <name> --type <kind> --dir <folder>`; new project skeleton appears |
 | V13 | Extension uninstall is clean | Uninstall via Extensions panel → reload | No leftover language association for `.x`; the LSP server JVM is terminated (visible in `jps` / Activity Monitor) |
 | V14 | `.vsix` re-install replaces cleanly | `code --install-extension xtc-language-*.vsix --force` from a session that already has the extension loaded | Extension reloads; status bar reconnects; no duplicate output channels |
 | V15 | `.x` file icon | Look at any `.x` file in the Explorer view | Custom Ecstasy file icon shown (`icons/xtc-file.png`), not the generic document glyph |
@@ -2813,7 +2813,7 @@ Run this with the shipped Tree-sitter backend as well as compiler mode. Start fr
 process baseline so existing old servers and another IDE's workspace are not counted as leaks.
 
 1. Open an Ecstasy project and several `.x` files. In IntelliJ's Language Servers panel, record
-   the XTC server PID. Check `ps -axo pid,ppid,command | grep '[x]tc-lsp-server.jar'` on macOS/Linux.
+   the Ecstasy server PID. Check `ps -axo pid,ppid,command | grep '[x]tc-lsp-server.jar'` on macOS/Linux.
 2. Restart that server several times through the panel. Each previous PID must disappear;
    the final active server must still provide completion and diagnostics.
 3. Close the project during a fresh server startup, then reopen it. Canceled startup must

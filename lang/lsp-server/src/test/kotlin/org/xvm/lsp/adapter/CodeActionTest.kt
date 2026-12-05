@@ -25,7 +25,7 @@ class CodeActionTest : TreeSitterTestBase() {
     inner class CodeActionTests {
         /**
          * `buildOrganizeImportsAction` searches `tree.root.children` for `import_statement` nodes.
-         * In XTC, imports are often nested inside the module body, so whether the grammar places
+         * In Ecstasy, imports are often nested inside the module body, so whether the grammar places
          * them at root level is grammar-dependent. We use root-level imports and assert the method
          * completes without error.
          */

@@ -69,7 +69,7 @@ class XtcProjectTaskRunner : ProjectTaskRunner() {
      * IntelliJ imported, holds nothing that another builder would build: left to Gradle's runner, building it runs
      * the Gradle build, which embedded mode is not to do, and the embedded build covers every source module. A
      * module with Java files, or with a Java source root that has no Ecstasy files, such as Gradle's `src/main/java`,
-     * is for Gradle's runner, or the IDE's builder, to build: with the XTC Gradle plugin, Gradle compiles its
+     * is for Gradle's runner, or the IDE's builder, to build: with the Ecstasy Gradle plugin, Gradle compiles its
      * Ecstasy sources too. A Java source root that has Ecstasy files is where they are, as a Sources Root marked on
      * `src/main/x`. While indexing, any module without a Java source root may hold Ecstasy sources; claiming it then
      * keeps Build from doing nothing.

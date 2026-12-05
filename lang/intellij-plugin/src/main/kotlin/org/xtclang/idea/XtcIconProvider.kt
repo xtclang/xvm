@@ -6,7 +6,7 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import javax.swing.Icon
 
-/** Provides custom icons for XTC files (.x extension). */
+/** Provides custom icons for Ecstasy files (.x extension). */
 class XtcIconProvider : IconProvider() {
     override fun getIcon(
         element: PsiElement,

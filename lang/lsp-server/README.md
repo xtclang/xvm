@@ -207,7 +207,7 @@ implicit package directories and bounded cross-module ownership moves use compil
 Explicit source-graph replacement is available through guarded native `xtc/rename` and
 `xtc/renameFiles` proposals with configuration persistence and Undo; generic LSP clients cannot
 apply that configuration change through a standard rename. The `construct` keyword stays unchanged.
-Compiler mode handles `workspace/didRenameFiles` for local XTC files, refreshing old and new
+Compiler mode handles `workspace/didRenameFiles` for local Ecstasy files, refreshing old and new
 locations even without watcher events. This also enables LSP4IJ's close/open sequence for renamed
 buffers, preventing stale overlays when an open member is renamed again.
 Unresolved public type imports are offered only when the proposed import repairs the complete graph
@@ -1059,9 +1059,9 @@ properties the server reads.
 |---------|-------|------------|
 | Indent size | 4 spaces | Matches `lib_ecstasy/` source style |
 | Continuation indent | 8 spaces | For `extends`/`implements` lines |
-| Tab character | Never (spaces only) | XTC convention |
+| Tab character | Never (spaces only) | Ecstasy convention |
 | Max line width | 120 | Standard for modern codebases |
-| Brace style | K&R (opening `{` on same line) | XTC convention |
+| Brace style | K&R (opening `{` on same line) | Ecstasy convention |
 
 The IntelliJ plugin provides a Code Style settings page (Settings > Editor > Code Style > Ecstasy)
 where users can configure indent size, continuation indent, tab usage, and right margin. These
@@ -1116,7 +1116,7 @@ IntelliJ 2025.3 strictly enforces EDT rules. If you see "plugin to blame: Ecstas
 in slow operation reports:
 
 1. Check `idea.log` for the exact stack trace (search for "SlowOperations")
-2. The stack trace shows which XTC code ran on EDT
+2. The stack trace shows which of the plugin's code ran on the EDT
 3. Fix: move the offending call to a background thread or `ApplicationManager.executeOnPooledThread()`
 
 ## Documentation

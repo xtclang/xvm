@@ -23,7 +23,7 @@ import org.eclipse.lsp4j.jsonrpc.messages.ResponseErrorCode
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CompletableFuture
 
-// The XTC rename, not LSP4IJ's: it asks the XTC server with xtc/rename, whose proposal carries the change of the
+// The Ecstasy rename, not LSP4IJ's: it asks the Ecstasy server with xtc/rename, whose proposal carries the change of the
 // configured source modules with the edit, and applies both in one command (XtcRenameEdit, SourceGraphEdit).
 // textDocument/rename can't carry that change, and the server refuses it when a rename needs it, so this handler
 // stays whatever LSP4IJ's own rename checks.

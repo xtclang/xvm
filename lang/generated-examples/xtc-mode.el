@@ -5,7 +5,7 @@
 ;; File extensions: .x, .xtc
 
 ;;; Commentary:
-;; This major mode provides syntax highlighting for Ecstasy (XTC) source files.
+;; This major mode provides syntax highlighting for Ecstasy (Ecstasy) source files.
 ;; It is automatically generated from the Ecstasy language model.
 
 ;;; Code:

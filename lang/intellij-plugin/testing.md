@@ -430,7 +430,7 @@ The plugin registers these extension points in `plugin.xml`:
 | `newProjectWizard.generator` | `XtcNewProjectWizard` | Wizard registered, generates valid project structure |
 | `configurationType` | `XtcRunConfigurationType` | Type registered with ID `XtcRunConfiguration`, factory creates configs |
 | `runConfigurationProducer` | `XtcRunConfigurationProducer` | Produces config from `.x` file context |
-| `iconProvider` | `XtcIconProvider` | Returns XTC icon for `.x` files |
+| `iconProvider` | `XtcIconProvider` | Returns Ecstasy icon for `.x` files |
 | `textmate.bundleProvider` | `XtcTextMateBundleProvider` | Bundle registered, grammar loaded for `.x` |
 | `lsp4ij:server` | `XtcLanguageServerFactory` | Server descriptor registered, factory creates connection |
 | `lsp4ij:fileNamePatternMapping` | — | `*.x` pattern maps to `xtcLanguageServer` |

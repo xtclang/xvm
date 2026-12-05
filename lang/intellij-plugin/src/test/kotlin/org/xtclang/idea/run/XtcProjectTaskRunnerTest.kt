@@ -42,7 +42,7 @@ class XtcProjectTaskRunnerTest {
                 IndexingTestUtil.waitUntilIndexesAreReady(fixture.project)
                 assertThat(builder(fixture.module)).isEqualTo(XtcProjectTaskRunner::class.java.name)
 
-                // the embedded build compiles no Java, so Gradle builds the module, its Ecstasy sources with the XTC plugin
+                // the embedded build compiles no Java, so Gradle builds the module, its Ecstasy sources with the Ecstasy plugin
                 fixture.addFileToProject("app/Main.java", "class Main {}")
                 IndexingTestUtil.waitUntilIndexesAreReady(fixture.project)
                 assertThat(builder(fixture.module)).isEqualTo(GRADLE_RUNNER)

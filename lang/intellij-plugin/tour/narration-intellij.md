@@ -14,7 +14,7 @@ line in `<!-- -->` is a note, not spoken. When a step's title changes in the tou
 
 ## Start here
 
-This is a tour of the XTC plugin, which brings the Ecstasy programming language to IntelliJ IDEA. The plugin runs
+This is a tour of the Ecstasy plugin, which brings the Ecstasy programming language to IntelliJ IDEA. The plugin runs
 Ecstasy's own compiler beside the IDE, as a language server that reads your code as you type. The whole tour works on
 one small project. First, an overview of what it covers, and then the project itself.
 
@@ -302,13 +302,13 @@ and offers the deletion only when there are none.
 ## Project and files
 
 This section is about starting a project of your own. IntelliJ's New Project wizard has an Ecstasy entry, which makes
-the same kind of project as the tour's card game, with a Gradle build that uses the XTC Gradle plugin. It doesn't need
+the same kind of project as the tour's card game, with a Gradle build that uses the Ecstasy Gradle plugin. It doesn't need
 an XDK installed.
 
 ### New Project
 
 File, New, Project, then Ecstasy, makes a new project as the xtc init command does. Choose its type, such as an
-application or a library, and whether it has several modules. The project comes with the XTC Gradle plugin.
+application or a library, and whether it has several modules. The project comes with the Ecstasy Gradle plugin.
 
 ## Build and run
 
@@ -319,7 +319,7 @@ trying each of those ways.
 ### Build and run
 
 Ecstasy projects build and run three ways. Embedded uses the language server's own compiler, with no Gradle, for the
-fastest round trip. Gradle runs the XTC Gradle plugin's tasks, with the build's own settings. And the command line runs
+fastest round trip. Gradle runs the Ecstasy Gradle plugin's tasks, with the build's own settings. And the command line runs
 xtc, as a terminal would.
 
 ### The build mode
@@ -364,17 +364,17 @@ or automatic. Here the project switches to Gradle.
 
 ### Build with Gradle
 
-In Gradle mode, Control F9 builds with the project's own Gradle build, which runs the XTC plugin's compileXtc task among
+In Gradle mode, Control F9 builds with the project's own Gradle build, which runs the Ecstasy Gradle plugin's compileXtc task among
 its tasks.
 
 ### Run with Gradle
 
-In Gradle mode, the same run configuration runs the XTC Gradle plugin's runXtc task, with the build's own settings and
+In Gradle mode, the same run configuration runs the Ecstasy Gradle plugin's runXtc task, with the build's own settings and
 its XDK. The game plays the same way.
 
 ### The Gradle window
 
-The Gradle window lists the XTC plugin's tasks, among them compileXtc, runXtc and testXtc, to run as you would run any
+The Gradle window lists the Ecstasy Gradle plugin's tasks, among them compileXtc, runXtc and testXtc, to run as you would run any
 Gradle task.
 
 ### Run with xtc
@@ -505,7 +505,7 @@ is shuffled, and everything the debugger does works there.
 
 ### Tests with Gradle
 
-In Gradle mode, the same icons run the XTC plugin's testXtc task, and xunit's results come back to the same test runner,
+In Gradle mode, the same icons run the Ecstasy Gradle plugin's testXtc task, and xunit's results come back to the same test runner,
 so the results read the same either way.
 
 ## Settings and the server
@@ -553,5 +553,5 @@ code, then build it, run it, debug it and test it, all through one language serv
 
 ### That's the tour
 
-To try it yourself, install the XTC plugin from the Marketplace, and open an Ecstasy project, or make a new one with New
+To try it yourself, install the Ecstasy plugin from the Marketplace, and open an Ecstasy project, or make a new one with New
 Project. The Ecstasy pages in Settings hold the language service, its compiler and server, and the build mode.

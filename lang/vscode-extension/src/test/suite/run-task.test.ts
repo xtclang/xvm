@@ -44,7 +44,7 @@ async function withFolders(body: (folders: Record<'outer' | 'sub' | 'included' |
 
 /**
  * A source set of the project [projectPath] of the Gradle build at [build], whose path in the build tree that the import
- * ran in is [buildTreePath], as an import's model has it, with a project id as the XTC plugin makes it.
+ * ran in is [buildTreePath], as an import's model has it, with a project id as the Ecstasy plugin makes it.
  */
 function sourceSet(build: vscode.Uri, projectPath: string, buildTreePath: string): BuildSourceSet {
     const directory = projectPath === ':' ? build : vscode.Uri.joinPath(build, ...projectPath.slice(1).split(':'));

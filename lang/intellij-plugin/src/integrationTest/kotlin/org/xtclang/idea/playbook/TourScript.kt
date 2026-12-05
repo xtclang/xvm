@@ -309,11 +309,11 @@ private fun Tour.start() {
     section("Start here")
     card(
         "Ecstasy in IntelliJ",
-        "The XTC plugin on a real project: everything it does for Ecstasy code, from typing to tests.",
+        "The Ecstasy plugin on a real project: everything it does for Ecstasy code, from typing to tests.",
         TourCard(
-            eyebrow = "XTC LANGUAGE SUPPORT · INTELLIJ IDEA",
+            eyebrow = "ECSTASY LANGUAGE SUPPORT · INTELLIJ IDEA",
             heading = "Ecstasy in IntelliJ, end to end",
-            lead = "A guided tour of the XTC plugin, on a small game written in Ecstasy",
+            lead = "A guided tour of the Ecstasy plugin, on a small game written in Ecstasy",
             boxes =
                 listOf(
                     TourBox(
@@ -337,7 +337,7 @@ private fun Tour.start() {
             code =
                 """
                 cardGame/
-                  build.gradle.kts            the XTC Gradle plugin
+                  build.gradle.kts            the Ecstasy Gradle plugin
                   src/main/x/cardGame.x       module cardGame: run() plays a game
                   src/main/x/cardGame/        Card, Deck, Hand, Player, Eights,
                                               PlayStrategy, Scoreboard, ...
@@ -1621,7 +1621,7 @@ private fun Tour.files() {
     section("Project and files")
     shot(
         "New Project",
-        "File | New | Project | Ecstasy makes a new project as xtc init does: an application or a library, with the XTC Gradle plugin.",
+        "File | New | Project | Ecstasy makes a new project as xtc init does: an application or a library, with the Ecstasy Gradle plugin.",
         feature = "newProjectWizard",
         guide = GuideImage("intellij-new-project", "800x705+560+115"),
         focus = "popup",
@@ -1689,7 +1689,7 @@ private fun Tour.building() {
             boxes =
                 listOf(
                     TourBox("Embedded", "The language server's compiler and execution worker: no Gradle, and the fastest round trip."),
-                    TourBox("Gradle", "The XTC Gradle plugin's compileXtc, runXtc and testXtc, with the build's own settings and XDK."),
+                    TourBox("Gradle", "The Ecstasy Gradle plugin's compileXtc, runXtc and testXtc, with the build's own settings and XDK."),
                     TourBox("Command line", "The XDK's xtc run, as a terminal runs it, with the plugin's XDK."),
                 ),
         ),
@@ -1908,7 +1908,7 @@ private fun Tour.building() {
     }
     shot(
         "Build with Gradle",
-        "In Gradle mode, Ctrl+F9 builds with the project's Gradle build, the XTC plugin's compileXtc among its tasks.",
+        "In Gradle mode, Ctrl+F9 builds with the project's Gradle build, the Ecstasy Gradle plugin's compileXtc among its tasks.",
         feature = "compileXtc",
         focus = "toolwindow:Build",
         until = { busy().isEmpty() && toolWindowText("Build").let { "BUILD SUCCESSFUL" in it || "BUILD FAILED" in it } },
@@ -1932,7 +1932,7 @@ private fun Tour.building() {
     }
     shot(
         "Run with Gradle",
-        "In Gradle mode, the same configuration runs the XTC Gradle plugin's runXtc task, with the build's settings and XDK.",
+        "In Gradle mode, the same configuration runs the Ecstasy Gradle plugin's runXtc task, with the build's settings and XDK.",
         feature = "runXtc",
         focus = "toolwindow:Run",
         check = { expect("Press Enter" in console()) { "The console: ${console().takeLast(300)}" } },
@@ -1947,7 +1947,7 @@ private fun Tour.building() {
     }
     shot(
         "The Gradle window",
-        "The Gradle window lists the XTC plugin's tasks, compileXtc, runXtc and testXtc among them, to run as any Gradle task.",
+        "The Gradle window lists the Ecstasy Gradle plugin's tasks, compileXtc, runXtc and testXtc among them, to run as any Gradle task.",
         feature = "Gradle tool window",
         focus = "toolwindow:Gradle",
         until = { "runXtc" in toolWindowText("Gradle") },
@@ -2617,7 +2617,7 @@ private fun Tour.testing() {
     }
     shot(
         "Tests with Gradle",
-        "In Gradle mode the same icons run the XTC plugin's testXtc, and xunit's results come back to the same test runner.",
+        "In Gradle mode the same icons run the Ecstasy Gradle plugin's testXtc, and xunit's results come back to the same test runner.",
         feature = "testXtc",
         guide = GuideImage("intellij-gradle-tests", "1840x330+40+600"),
         focus = "toolwindow:Run",
@@ -3171,14 +3171,14 @@ private fun Tour.withLsp4ij() {
     section("The end")
     card(
         "That's the tour",
-        "The XTC plugin for IntelliJ: install it from the Marketplace, and open an Ecstasy project, or make one with New Project.",
+        "The Ecstasy plugin for IntelliJ: install it from the Marketplace, and open an Ecstasy project, or make one with New Project.",
         TourCard(
-            eyebrow = "XTC LANGUAGE SUPPORT · INTELLIJ IDEA",
+            eyebrow = "ECSTASY LANGUAGE SUPPORT · INTELLIJ IDEA",
             heading = "Ecstasy in IntelliJ",
             lead = "Edit, navigate, refactor, build, run, debug and test: one language server, in every editor",
             code =
                 """
-                File | New | Project | Ecstasy          a new project, with the XTC Gradle plugin
+                File | New | Project | Ecstasy          a new project, with the Ecstasy Gradle plugin
                 Settings | Languages & Frameworks | Ecstasy
                                                         the language service, its compiler and server,
                                                         and the build mode: embedded or Gradle

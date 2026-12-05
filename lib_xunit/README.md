@@ -222,7 +222,7 @@ xtc test --test-package a.b.c my-app.xtc
 ### Reporting to a Tool
 
 The injection `xvm.xunit.report` has XUnit also print a machine-readable report of the run, for a
-tool that reads the execution from the test process's output, such as an IDE or the XTC Gradle
+tool that reads the execution from the test process's output, such as an IDE or the Ecstasy Gradle
 plugin's `testXtc --test-report=json`. Its only report is `json`; XUnit refuses a name it does not
 know:
 

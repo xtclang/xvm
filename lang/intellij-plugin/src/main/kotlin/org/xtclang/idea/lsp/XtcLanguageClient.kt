@@ -276,7 +276,7 @@ class XtcLanguageClient(
     companion object {
         private val logger = logger<XtcLanguageClient>()
 
-        /** The configuration section name for XTC formatting settings. */
+        /** The configuration section name for Ecstasy formatting settings. */
         const val FORMATTING_SECTION = ConfigurationSections.FORMATTING
     }
 }

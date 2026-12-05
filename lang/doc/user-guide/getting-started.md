@@ -13,7 +13,7 @@
   Project**, `xtc init` and `xtc run` in a terminal, and IntelliJ's command-line build mode. Editing,
   embedded builds, runs, tests and debugging use the XDK that comes with the plugin or extension.
   Snapshot XDKs are on the [XDK snapshot release](https://github.com/xtclang/xvm/releases/tag/xdk-snapshots).
-- **For Gradle mode**, a Gradle build with its wrapper and the XTC Gradle plugin. It runs with the XDK
+- **For Gradle mode**, a Gradle build with its wrapper and the Ecstasy Gradle plugin. It runs with the XDK
   that the build names.
 
 ## Install the IntelliJ plugin
@@ -56,7 +56,7 @@ To make a new one:
 
 - **IntelliJ:** **File | New | Project**, then **Ecstasy**. Choose the project type (application,
   library or service) and whether it has several modules. The wizard makes the same project as
-  `xtc init`, with the XTC Gradle plugin, and a run configuration for it. It doesn't need an XDK.
+  `xtc init`, with the Ecstasy Gradle plugin, and a run configuration for it. It doesn't need an XDK.
 - **VS Code:** **Ecstasy: Create New Project** in the Command Palette (<kbd>Ctrl+Shift+P</kbd>) asks for a name,
   a type and a folder, and runs `xtc init` in a terminal.
 - **A terminal:** `xtc init myApp --type application --dir ~/projects`.

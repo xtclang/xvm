@@ -17,7 +17,7 @@ import java.util.concurrent.atomic.AtomicInteger
 /**
  * Unit tests for on-type formatting (`textDocument/onTypeFormatting`) in [TreeSitterAdapter].
  *
- * Tests parse XTC snippets via the tree-sitter native parser, then call
+ * Tests parse Ecstasy snippets via the tree-sitter native parser, then call
  * [TreeSitterAdapter.onTypeFormatting] with a trigger character and cursor position, asserting that
  * the returned [TextEdit] list produces the correct indentation.
  *

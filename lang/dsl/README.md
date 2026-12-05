@@ -88,7 +88,7 @@ LanguageModel.kt  ←─uses─  XtcLanguage.kt  ←─uses─  LanguageModelCli
 - **Generators** take a `LanguageModel`; `LanguageModelCli.kt`, which the Gradle `generate*` tasks run, passes them
   `xtcLanguage` and writes their output
 
-LanguageModel.kt knows nothing about XTC - it could be used to define any language. XtcLanguage.kt is where the actual
+LanguageModel.kt knows nothing about Ecstasy - it could be used to define any language. XtcLanguage.kt is where the actual
 language knowledge lives.
 
 ### How Data Flows

@@ -1,6 +1,6 @@
 # Ecstasy Gradle Plugin
 
-A Gradle plugin that teaches Gradle the Ecstasy programming language: it compiles, tests, and runs XTC projects.
+A Gradle plugin that teaches Gradle the Ecstasy programming language: it compiles, tests, and runs Ecstasy projects.
 This documents describes how it works, and goes into some technical detail, but also serves as a usage guide. There are several XTC project examples
 on GitHub that will show you the basics of setting up and XTC build and execution environment with the build DSL. If you are just looking for the
 simplest possible XTC "HelloWorld" setup, take a look at the examples repository.

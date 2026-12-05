@@ -29,7 +29,7 @@ import org.xvm.lsp.TreeSitter
  * types (class, interface, method, property, parameter, type, decorator, namespace) and modifiers
  * (declaration, static, abstract, readonly).
  *
- * This test parses realistic XTC source code and verifies that the semantic token encoder produces
+ * This test parses realistic Ecstasy source code and verifies that the semantic token encoder produces
  * classifications that TextMate fundamentally cannot -- each test documents the specific limitation
  * it demonstrates.
  *
@@ -595,7 +595,7 @@ class SemanticTokensVsTextMateTest {
     @DisplayName("Benefit 7: Combined -- realistic code shows all advantages at once")
     inner class CombinedBenefits {
         /**
-         * This test uses a realistic XTC class that exercises all the disambiguation capabilities
+         * This test uses a realistic Ecstasy class that exercises all the disambiguation capabilities
          * simultaneously. It verifies that in a single file, the semantic token encoder produces a
          * richer token set than TextMate could, and that every token type in the output is
          * meaningful.

@@ -178,7 +178,7 @@ internal interface RefusalsProbe {
     ): List<String>
 }
 
-/** Select the reference-preserving XTC scope when another plugin also offers plain file rename. */
+/** Select the reference-preserving Ecstasy scope when another plugin also offers plain file rename. */
 fun Driver.chooseXtcFileRename() {
     val chooser = ui.dialog(title = "Select Refactoring")
     val rename = ui.dialog(title = "Rename")
@@ -399,7 +399,7 @@ fun Driver.rejectRename(
         editor.editor.getCaretModel().moveToOffset(at)
     }
     invokeAction("RenameElement", now = false, component = editor.component)
-    // The guarded XTC handler preserves the server reason and adds its native action prefix.
+    // The guarded Ecstasy handler preserves the server reason and adds its native action prefix.
     awaitUi("library rename displays its rejection", HANG_LIMIT) {
         ui.x { byVisibleText("Rename failed: $reason") }.present()
     }

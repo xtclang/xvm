@@ -21,7 +21,7 @@ object ScannerCGeneratorDsl {
     private fun fileHeader(debug: Boolean): String =
         """
 /**
- * Tree-sitter external scanner for XTC template string literals.
+ * Tree-sitter external scanner for Ecstasy template string literals.
  *
  * THIS FILE IS GENERATED from ScannerSpec.kt - DO NOT EDIT MANUALLY.
  *

@@ -23,7 +23,7 @@ class CompletionTest : TreeSitterTestBase() {
     @DisplayName("getCompletions()")
     inner class CompletionTests {
         /**
-         * Even without any compiled document, the adapter should offer XTC keywords (`class`,
+         * Even without any compiled document, the adapter should offer Ecstasy keywords (`class`,
          * `interface`, `module`) from [XtcLanguageConstants].
          */
         @Test

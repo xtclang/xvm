@@ -453,7 +453,7 @@ feature:
 
 1. Create or open a project containing `.x` files
 2. Open a `.x` file - you should see:
-   - XTC file icon (X logo) in the file tree
+   - Ecstasy file icon (X logo) in the file tree
    - Syntax highlighting (keywords, strings, comments colored)
    - The file's type is **Ecstasy**
 3. If syntax highlighting doesn't work, check:
@@ -470,17 +470,17 @@ feature:
    - **Multi-module**: Check for multi-module project structure
 4. Click **Create**
 5. Verify:
-   - A Gradle project is created with XTC structure
-   - The `build.gradle.kts` contains XTC Gradle plugin configuration
+   - A Gradle project is created with Ecstasy structure
+   - The `build.gradle.kts` contains Ecstasy Gradle plugin configuration
    - Sample `.x` files are generated
 
 #### Testing Run Configurations
 
-1. Open a project with XTC modules
+1. Open a project with Ecstasy modules
 2. **Run → Edit Configurations...**
 3. Click **+** → **Ecstasy Application**
 4. Configure:
-   - **Module name**: The XTC module containing your app
+   - **Module name**: The Ecstasy module containing your app
    - **Module arguments**: Any arguments for your app
    - **Run with**: *Project default*, or a specific mode
 5. Click **Apply**, then **Run**
@@ -532,7 +532,7 @@ change that default. See [LSP Server README](../lsp-server/README.md) for detail
 ./gradlew :lang:intellij-plugin:runIde -Plsp.adapter=mock
 ```
 
-1. Open a `.x` file in an XTC project
+1. Open a `.x` file in an Ecstasy project
 2. Test hover: Move cursor over a symbol
 3. Test completion: Type and trigger completion (Ctrl+Space)
 4. Test go-to-definition: Ctrl+Click on a symbol
@@ -606,7 +606,7 @@ noisy (indexing, VFS, GC, etc.). To view them in a separate terminal:
 
 ```bash
 tail -f lang/.intellijPlatform/sandbox/intellij-plugin/IU-2026.2.3/log_runIde/idea.log
-# Or filter to XTC-related entries:
+# Or filter to Ecstasy-related entries:
 tail -f lang/.intellijPlatform/sandbox/intellij-plugin/IU-2026.2.3/log_runIde/idea.log | grep -i "xtc\|lsp"
 ```
 
@@ -644,7 +644,7 @@ After nuking, running `runIde` again downloads (if needed) and rebuilds a fresh 
 1. Once signed in, click your profile icon → **My Tokens**
    - Direct link: https://plugins.jetbrains.com/author/me/tokens
 2. Click **Generate Token**
-3. Give it a name (e.g., "XTC Plugin Upload")
+3. Give it a name (e.g., "Ecstasy Plugin Upload")
 4. Select scope: **Plugin Upload**
 5. Click **Generate**
 6. **Copy the token immediately** - you won't see it again!
@@ -836,7 +836,7 @@ intellij-plugin/
 │   │   │   ├── XtcRunConfigurationType.kt     # Run config type registration
 │   │   │   └── XtcRunModuleAction.kt          # The Run lens's xtc.runModule command
 │   │   └── style/
-│   │       ├── XtcCodeStyleSettings.kt              # XTC-specific code style options
+│   │       ├── XtcCodeStyleSettings.kt              # Ecstasy-specific code style options
 │   │       └── XtcLanguageCodeStyleSettingsProvider.kt # Code Style settings page
 │   └── resources/
 │       ├── META-INF/plugin.xml   # Plugin manifest

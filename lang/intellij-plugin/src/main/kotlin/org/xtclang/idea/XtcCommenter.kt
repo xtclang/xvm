@@ -3,7 +3,7 @@ package org.xtclang.idea
 import com.intellij.lang.Commenter
 
 /**
- * Tells IntelliJ what comment syntax XTC uses, enabling Ctrl+/ (toggle line comment) and
+ * Tells IntelliJ what comment syntax Ecstasy uses, enabling Ctrl+/ (toggle line comment) and
  * Ctrl+Shift+/ (toggle block comment).
  *
  * ## Why this lives in the IntelliJ plugin, not the LSP server

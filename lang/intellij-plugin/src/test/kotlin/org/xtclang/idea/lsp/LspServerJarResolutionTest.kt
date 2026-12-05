@@ -12,7 +12,7 @@ import java.nio.file.Path
 /**
  * Tests for JAR resolution logic used by both the LSP and DAP servers.
  *
- * The XTC plugin bundles server JARs in `bin/` (NOT `lib/`) to avoid classloader conflicts with
+ * The Ecstasy plugin bundles server JARs in `bin/` (NOT `lib/`) to avoid classloader conflicts with
  * LSP4IJ's own lsp4j classes. These tests verify that the resolution logic correctly finds JARs in
  * the expected location and rejects incorrect layouts.
  *

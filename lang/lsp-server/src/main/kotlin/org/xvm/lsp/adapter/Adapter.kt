@@ -11,7 +11,7 @@ import java.io.Closeable
 import java.util.concurrent.CompletableFuture
 
 /**
- * Interface for adapting XTC compiler operations into clean, immutable results.
+ * Interface for adapting Ecstasy compiler operations into clean, immutable results.
  *
  * The adapter layer isolates the LSP server from the compiler's mutable internals. All results are
  * immutable and thread-safe.
@@ -220,7 +220,7 @@ interface Adapter : Closeable {
      * - *VS Code:* Ctrl+Space, or type and wait for auto-popup
      *
      * **Adapter implementations:**
-     * - *Mock:* Returns XTC keywords, built-in types, and symbols from the current document.
+     * - *Mock:* Returns Ecstasy keywords, built-in types, and symbols from the current document.
      * - *TreeSitter:* Context-aware filtering: after `.` shows members, in type position shows only
      *   types, after `@` shows annotations, in `import` shows qualified names.
      * - *Compiler:* Type-aware completion with member access, method overloads, and import
@@ -853,7 +853,7 @@ interface Adapter : Closeable {
      * Find the declaration of the symbol at a position.
      *
      * **LSP capability:** `textDocument/declaration` -- navigates to the declaration site (as
-     * opposed to the definition site). In XTC's single-file-per-type model, this is less important
+     * opposed to the definition site). In Ecstasy's single-file-per-type model, this is less important
      * than in C/C++ where declaration and definition can be in separate files.
      *
      * **Editor activation:**

@@ -5,7 +5,7 @@ import org.xvm.lsp.adapter.AdapterNode
 import java.util.Optional
 
 /**
- * Wrapper around a Tree-sitter syntax node for XTC sources.
+ * Wrapper around a Tree-sitter syntax node for Ecstasy sources.
  *
  * Provides a Kotlin-friendly API for traversing and querying the syntax tree.
  *
@@ -40,7 +40,7 @@ class XtcNode
          * The text content of this node from the source.
          *
          * Tree-sitter reports byte offsets into a UTF-8 representation, but Java Strings use UTF-16
-         * code units. For ASCII-only sources (all current XTC code), byte offsets equal character
+         * code units. For ASCII-only sources (all current Ecstasy code), byte offsets equal character
          * offsets. For non-ASCII sources we convert via the UTF-8 byte array to get the correct
          * substring.
          */
@@ -137,7 +137,7 @@ class XtcNode
         /**
          * Get a child node by field name (O(1) lookup via tree-sitter's internal field table).
          *
-         * The XTC grammar defines field names on all major constructs via `field()` in grammar.js,
+         * The Ecstasy grammar defines field names on all major constructs via `field()` in grammar.js,
          * enabling direct semantic access to named children. This is the **preferred** API for
          * navigating the AST because:
          *

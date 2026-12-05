@@ -8,7 +8,7 @@ import org.xvm.lsp.model.Location
 import org.xvm.lsp.model.SymbolInfo
 
 /**
- * Abstract base class for XTC compiler adapters.
+ * Abstract base class for Ecstasy compiler adapters.
  *
  * Provides common functionality shared across all adapter implementations:
  * - Per-class logging via SLF4J `%logger{0}` (concrete class name shown automatically)

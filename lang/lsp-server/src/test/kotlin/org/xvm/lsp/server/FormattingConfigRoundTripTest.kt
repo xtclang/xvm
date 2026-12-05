@@ -43,7 +43,7 @@ import java.util.concurrent.CompletableFuture
  * This test creates a real [XtcLanguageServer] with [TreeSitterAdapter], wires a mock
  * [LanguageClient] that responds to `workspace/configuration` with custom indent settings, and
  * verifies that `textDocument/onTypeFormatting` produces indentation matching the client-provided
- * config rather than the XTC defaults.
+ * config rather than the Ecstasy defaults.
  */
 @TreeSitter
 @DisplayName("FormattingConfigRoundTrip")
@@ -71,7 +71,7 @@ class FormattingConfigRoundTripTest {
     /**
      * Create a mock [LanguageClient] that responds to `workspace/configuration` requests with the
      * given formatting settings, a map or a JSON object; or with null, as a client that doesn't
-     * support the XTC config section. Every mock client here replies with a completed future, so the
+     * support the Ecstasy config section. Every mock client here replies with a completed future, so the
      * server stores the reply before `initialized` or `didChangeConfiguration` returns, and the tests
      * read it without waiting.
      */
@@ -380,7 +380,7 @@ class FormattingConfigRoundTripTest {
 
             val resolved = FormattingConfig.resolve(lspOptions, null)
 
-            // When insertSpaces is false, XTC falls back to its own default indent size
+            // When insertSpaces is false, Ecstasy falls back to its own default indent size
             assertThat(resolved.indentSize)
                 .describedAs("XTC default indent (4) should be used when tabs are specified")
                 .isEqualTo(4)

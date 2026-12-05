@@ -222,10 +222,10 @@ async function opening(tour: Tour): Promise<void> {
 
 async function start(tour: Tour, coverage: Coverage): Promise<void> {
     tour.section('start', 'Start here');
-    tour.card('Ecstasy in VS Code', 'The XTC extension on a real project: everything it does for Ecstasy code, from typing to tests.', {
-        eyebrow: 'XTC LANGUAGE SUPPORT · VISUAL STUDIO CODE',
+    tour.card('Ecstasy in VS Code', 'The Ecstasy extension on a real project: everything it does for Ecstasy code, from typing to tests.', {
+        eyebrow: 'ECSTASY LANGUAGE SUPPORT · VISUAL STUDIO CODE',
         heading: 'Ecstasy in VS Code, end to end',
-        lead: 'A guided tour of the XTC extension, on a small game written in Ecstasy',
+        lead: 'A guided tour of the Ecstasy extension, on a small game written in Ecstasy',
         boxes: [
             { title: 'Edit and understand', text: 'Highlighting, hovers, completion, navigation, diagnostics and fixes, refactoring and formatting.' },
             { title: 'Run, debug and test', text: 'Embedded and Gradle builds and runs, every kind of breakpoint, stepping, evaluation, and the Testing view.' },
@@ -237,7 +237,7 @@ async function start(tour: Tour, coverage: Coverage): Promise<void> {
         lead: 'Play a card of the same suit or rank as the top of the pile; an eight matches anything.',
         code: [
             'cardGame/',
-            '  build.gradle.kts            the XTC Gradle plugin',
+            '  build.gradle.kts            the Ecstasy Gradle plugin',
             '  src/main/x/cardGame.x       module cardGame: run() plays a game',
             '  src/main/x/cardGame/        Card, Deck, Hand, Player, Eights,',
             '                              PlayStrategy, Scoreboard, ...',
@@ -1855,7 +1855,7 @@ async function building(tour: Tour): Promise<void> {
         lead: 'The same Build and Run commands, keys, lenses and tasks, for each',
         boxes: [
             { title: 'Embedded', text: "The language server's compiler and execution worker: no Gradle, and the fastest round trip." },
-            { title: 'Gradle', text: "The XTC Gradle plugin's compileXtc, runXtc and testXtc, with the build's own settings and XDK." },
+            { title: 'Gradle', text: "The Ecstasy Gradle plugin's compileXtc, runXtc and testXtc, with the build's own settings and XDK." },
         ],
     });
     const module = tour.file('src/main/x/cardGame.x');
@@ -2012,7 +2012,7 @@ async function building(tour: Tour): Promise<void> {
     });
     await tour.shot({
         title: 'Run with Gradle',
-        caption: "In Gradle mode, the same Run runs the XTC Gradle plugin's runXtc task, with the build's settings and XDK, in the terminal.",
+        caption: "In Gradle mode, the same Run runs the Ecstasy Gradle plugin's runXtc task, with the build's settings and XDK, in the terminal.",
         feature: 'xtc.runModule',
         focus: 'panel',
         settleMs: 2_000,
@@ -3155,7 +3155,7 @@ async function testing(tour: Tour): Promise<void> {
     await tour.shot({
         title: 'Tests with Gradle',
         guide: { name: 'vscode-gradle-tests', crop: '1920x330+0+606' },
-        caption: "In Gradle mode the same Testing view runs the XTC plugin's testXtc, and xunit's results come back to it.",
+        caption: "In Gradle mode the same Testing view runs the Ecstasy Gradle plugin's testXtc, and xunit's results come back to it.",
         feature: 'testXtc',
         needs: [NEEDS.tests],
         focus: 'sidebar',
@@ -3393,12 +3393,12 @@ function codeActionCost(ends: Map<number, { outcome?: string; errorCode?: number
 
 function ending(tour: Tour): void {
     tour.section('end', 'The end');
-    tour.card("That's the tour", 'The XTC extension for VS Code: install it from the Marketplace, and open an Ecstasy project, or make one with Ecstasy: Create New Project.', {
-        eyebrow: 'XTC LANGUAGE SUPPORT · VISUAL STUDIO CODE',
+    tour.card("That's the tour", 'The Ecstasy extension for VS Code: install it from the Marketplace, and open an Ecstasy project, or make one with Ecstasy: Create New Project.', {
+        eyebrow: 'ECSTASY LANGUAGE SUPPORT · VISUAL STUDIO CODE',
         heading: 'Ecstasy in VS Code',
         lead: 'Edit, navigate, refactor, build, run, debug and test: one language server, in every editor',
         code: [
-            'Ecstasy: Create New Project          a new project, with the XTC Gradle plugin',
+            'Ecstasy: Create New Project          a new project, with the Ecstasy Gradle plugin',
             'Ecstasy: Select Build Mode           embedded or Gradle',
             'Ecstasy: Open Language Service Settings',
             '                                     formatting, hints, lenses and the server',

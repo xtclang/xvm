@@ -1,4 +1,4 @@
-// Integration tests for the Ecstasy (XTC) VS Code extension.
+// Integration tests for the Ecstasy VS Code extension.
 // Runs inside a real VS Code instance via @vscode/test-electron.
 
 import * as assert from 'node:assert';

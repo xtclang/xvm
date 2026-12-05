@@ -590,7 +590,7 @@ class XdkProjectServerTest {
         val foreign = root.resolve("foreign").also { it.mkdirs() }
         val tool = bundled.resolve("Tool.x").also { it.writeText("module Tool { void run() {} }") }
         val app = foreign.resolve("App.x").also { it.writeText("module App { void run() {} }") }
-        // each build's XDK, as the XTC plugin reads its distribution: the bundled one, and another, of one module alone
+        // each build's XDK, as the Ecstasy Gradle plugin reads its distribution: the bundled one, and another, of one module alone
         val same = CompilerTestSupport.xdk(bundled.resolve("build/xtc/xdk/lib"))
         val other = CompilerTestSupport.xdk(foreign.resolve("build/xtc/xdk/lib"), "9.9.9", XdkLibraries.revisions.take(1))
 
