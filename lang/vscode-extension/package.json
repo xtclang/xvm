@@ -279,11 +279,11 @@
         "diff": "^8.0.3",
         "js-yaml": "^4.3.2",
         "@vscode/vsce": {
-            "minimatch": "^11.0.9"
+            "minimatch": "^11.0.10"
         },
         "mocha": {
             "glob": "$glob",
-            "minimatch": "^11.0.9"
+            "minimatch": "^11.0.10"
         },
         "serialize-javascript": "^7.1.3"
     },
