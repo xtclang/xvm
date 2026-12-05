@@ -1,0 +1,127 @@
+package org.xvm.compiler;
+
+import java.util.ArrayList;
+
+import org.junit.jupiter.api.Test;
+
+import org.xvm.asm.ErrorList;
+import org.xvm.asm.ErrorListener;
+import org.xvm.asm.ErrorListener.Site;
+
+import org.xvm.util.Severity;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import static org.xvm.asm.ErrorListener.collecting;
+
+/**
+ * What a host is told when it compiles source that does not compile.
+ *
+ * <p>These go through {@link Parser} rather than the whole compiler, because the later stages need a
+ * built XDK and these assertions are about the diagnostics themselves - that they arrive, that
+ * they carry a usable location, and that a host's own listener hears them.
+ */
+public class CompilerDiagnosticsTest {
+    private static final String DOC = "module M { void run() { console.print(\"x\") } }";
+
+    @Test
+    public void testAHostListenerHearsTheDiagnostics() {
+        var heard = new ArrayList<ErrorListener.ErrorInfo>();
+        ErrorListener host = collecting(heard::add);
+
+        parse("""
+                module TestSimple {
+                    void run() {
+                        console.print("no semicolon")
+                    }
+                }
+                """, host);
+
+        assertEquals(1, heard.size());
+        assertEquals(Parser.MISSING_SEMICOLON, heard.getFirst().getCode());
+        assertTrue(host.hasSeriousErrors(), "the listener answers for what it heard");
+    }
+
+    /**
+     * A diagnostic is only useful to a problem view if it says where. Every one from a source
+     * compile should carry a span, not just a code.
+     */
+    @Test
+    public void testEveryDiagnosticCarriesASpan() {
+        var heard = new ArrayList<ErrorListener.ErrorInfo>();
+
+        parse("""
+                module TestSimple {
+                    void run() {
+                        Int x = ;
+                        Int y = ;
+                    }
+                }
+                """, collecting(heard::add));
+
+        assertFalse(heard.isEmpty(), "broken source produces diagnostics");
+        heard.forEach(err -> {
+            Site.In in = assertInstanceOf(Site.In.class, err.site(),
+                    "a source diagnostic belongs in the source");
+            assertTrue(in.lPosEnd() >= in.lPosStart(), "the span does not run backwards");
+            assertTrue(err.getSeverity().isAtLeast(Severity.WARNING));
+        });
+    }
+
+    /**
+     * Distinct problems stay distinct. A problem list needs every problem in it, so two
+     * diagnostics from one file must both survive to the host - deduplication exists to collapse
+     * the same diagnostic reported twice, and must not collapse two different ones.
+     */
+    @Test
+    public void testDistinctProblemsAreBothReported() {
+        var heard = new ArrayList<ErrorListener.ErrorInfo>();
+
+        parse("""
+                module TestSimple {
+                    void run() {
+                        console.print("one")
+                        console.print("two")
+                    }
+                }
+                """, collecting(heard::add));
+
+        assertEquals(2, heard.size(), "both problems reach the host");
+        assertNotEquals(heard.get(0).genUID(), heard.get(1).genUID(),
+                "two different problems must not share an identity");
+    }
+
+    /**
+     * A diagnostic's identity includes the name of the source it came from, so one listener keeps
+     * the problems of two named documents, as {@link LspRoundTripTest} shows. This is the positive
+     * control: without names there is nothing to tell two documents with a problem at the same
+     * offset apart, and the second is dropped as a duplicate, which pins why a host has to supply
+     * them. An editor's unsaved buffers are exactly that case - the text is not on disk, but the
+     * host knows the URI, so it can name them.
+     */
+    @Test
+    public void testUnnamedDocumentsAreIndistinguishable() {
+        ErrorList errs = new ErrorList(ErrorList.UNLIMITED);
+
+        parse(new Source(DOC), errs);
+        parse(new Source(DOC), errs);
+
+        assertEquals(1, errs.getErrors().size(), "identical unnamed sources produce one identity, so one diagnostic");
+    }
+
+    private static void parse(String source, ErrorListener errs) {
+        parse(new Source(source), errs);
+    }
+
+    private static void parse(Source source, ErrorListener errs) {
+        try {
+            new Parser(source, errs).parseSource();
+        } catch (CompilerException _) {
+            // an unrecoverable parse abandons its progress; the diagnostics are the point here
+        }
+    }
+}

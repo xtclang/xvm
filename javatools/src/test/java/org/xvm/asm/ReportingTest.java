@@ -1,0 +1,41 @@
+package org.xvm.asm;
+
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+/** Reporting destinations follow lexical nesting, including exceptional exits. */
+class ReportingTest {
+    @Test
+    void restoresNestedDestinationsAfterException() {
+        var original = new ErrorList();
+        var outer = new ErrorList();
+        var inner = new ErrorList();
+        var reporting = new Reporting(original);
+        var failure = new IllegalStateException("operation failed");
+        try (var _ = reporting.to(outer)) {
+            assertSame(outer, reporting.get());
+            assertSame(failure, assertThrows(IllegalStateException.class, () -> {
+                try (var _ = reporting.to(inner)) {
+                    assertSame(inner, reporting.get());
+                    throw failure;
+                }
+            }));
+            assertSame(outer, reporting.get());
+        }
+        assertSame(original, reporting.get());
+    }
+
+    @Test
+    void inactiveDestinationIsRestored() {
+        var reporting = new Reporting(null);
+        var errors = new ErrorList();
+        assertNull(reporting.get());
+        try (var _ = reporting.to(errors)) {
+            assertSame(errors, reporting.get());
+        }
+        assertNull(reporting.get());
+    }
+}

@@ -6,6 +6,8 @@ import java.util.List;
 
 import java.util.function.Predicate;
 
+import org.jetbrains.annotations.NotNull;
+
 import org.xvm.asm.Component;
 import org.xvm.asm.ErrorListener;
 
@@ -16,8 +18,13 @@ import org.xvm.compiler.Compiler.Stage;
 import org.xvm.compiler.CompilerException;
 
 import org.xvm.compiler.ast.AstNode.ChildIterator;
+import org.xvm.compiler.ast.bindings.BindingCollectors;
+import org.xvm.compiler.ast.bindings.CursorBinding;
+import org.xvm.compiler.ast.bindings.InvocationBinding;
 
 import org.xvm.util.Severity;
+
+import static java.util.Objects.requireNonNull;
 
 /**
  * A Stage Manager is used to shepherd the AST nodes through their various stages.
@@ -29,15 +36,29 @@ public class StageMgr {
      *
      * @param node         the node to process
      * @param stageTarget  the target stage
-     * @param errs         the optional error list to log to
+     * @param errs         the error listener to log to
      */
-    public StageMgr(AstNode node, Stage stageTarget, ErrorListener errs) {
+    public StageMgr(AstNode node, Stage stageTarget, @NotNull ErrorListener errs) {
+        this(node, stageTarget, errs, BindingCollectors.NONE);
+    }
+
+    /**
+     * Progress source nodes using the enclosing attempt's fact collectors.
+     *
+     * @param node         the node whose subtree is processed
+     * @param stageTarget  the target compiler stage
+     * @param errs         the diagnostic listener and abort policy for this operation
+     * @param collectors   the attempt-owned fact collectors, or their NONE instance to
+     *                     disable collection
+     */
+    public StageMgr(AstNode node, Stage stageTarget, @NotNull ErrorListener errs, BindingCollectors collectors) {
         assert node != null;
         assert stageTarget != null && stageTarget.isTargetable();
 
         m_listRevisit = Collections.singletonList(node);
         m_target      = stageTarget;
-        m_errs        = errs == null ? ErrorListener.BLACKHOLE : errs;
+        f_errs        = requireNonNull(errs, "errs");
+        f_collectors  = requireNonNull(collectors, "collectors");
     }
 
     /**
@@ -46,15 +67,29 @@ public class StageMgr {
      *
      * @param list         the list of nodes to process
      * @param stageTarget  the target stage
-     * @param errs         the optional error list to log to
+     * @param errs         the error listener to log to
      */
-    public StageMgr(List<AstNode> list, Stage stageTarget, ErrorListener errs) {
+    public StageMgr(List<AstNode> list, Stage stageTarget, @NotNull ErrorListener errs) {
+        this(list, stageTarget, errs, BindingCollectors.NONE);
+    }
+
+    /**
+     * Progress source nodes using the enclosing attempt's fact collectors.
+     *
+     * @param list         the nonempty list of nodes whose subtrees are processed
+     * @param stageTarget  the target compiler stage
+     * @param errs         the diagnostic listener and abort policy for this operation
+     * @param collectors   the attempt-owned fact collectors, or their NONE instance to
+     *                     disable collection
+     */
+    public StageMgr(List<AstNode> list, Stage stageTarget, @NotNull ErrorListener errs, BindingCollectors collectors) {
         assert list != null && !list.isEmpty();
         assert stageTarget != null && stageTarget.isTargetable();
 
         m_listRevisit = list;
         m_target      = stageTarget;
-        m_errs        = errs == null ? ErrorListener.BLACKHOLE : errs;
+        f_errs        = requireNonNull(errs, "errs");
+        f_collectors  = requireNonNull(collectors, "collectors");
     }
 
     /**
@@ -73,7 +108,7 @@ public class StageMgr {
      *         target stage
      */
     public boolean processComplete() {
-        ErrorListener errs = m_errs;
+        ErrorListener errs = f_errs;
         if (errs.isAbortDesired()) {
             return false;
         }
@@ -160,7 +195,29 @@ public class StageMgr {
      * @return this Stage Manager's error list
      */
     public ErrorListener getErrorListener() {
-        return m_errs;
+        return f_errs;
+    }
+
+    /**
+     * @return the fact collectors shared by this stage manager and its child stages, possibly the
+     *         disabled NONE instance
+     */
+    public BindingCollectors getBindingCollectors() {
+        return f_collectors;
+    }
+
+    /** @return the cursor-fact collector owned by this compilation attempt */
+    public CursorBinding.Collector getCursorBindings() {
+        return f_collectors.cursors();
+    }
+
+    /**
+     * Obtain the call-fact collector shared by this stage manager and its child stages.
+     *
+     * @return the attempt-owned collector, possibly the disabled NONE instance
+     */
+    public InvocationBinding.Collector getInvocationBindings() {
+        return f_collectors.invocations();
     }
 
     /**
@@ -194,7 +251,7 @@ public class StageMgr {
                 node.setStage(stageTarget.getTransitionStage());
                 switch (stageTarget) {
                 case Registered:
-                    node.registerStructures(this, m_errs);
+                    node.registerStructures(this, f_errs);
                     break;
 
                 case Loaded:
@@ -203,15 +260,15 @@ public class StageMgr {
                     return true;
 
                 case Resolved:
-                    node.resolveNames(this, m_errs);
+                    node.resolveNames(this, f_errs);
                     break;
 
                 case Validated:
-                    node.validateContent(this, m_errs);
+                    node.validateContent(this, f_errs);
                     break;
 
                 case Emitted:
-                    node.generateCode(this, m_errs);
+                    node.generateCode(this, f_errs);
                     break;
 
                 default:
@@ -440,7 +497,13 @@ public class StageMgr {
     /**
      * Error list to log processing errors to.
      */
-    private final ErrorListener m_errs;
+    private final ErrorListener f_errs;
+
+    /**
+     * The attempt's collectors of tooling facts, shared with the stages this manager starts, or their
+     * NONE instance when nobody asked for them.
+     */
+    private final BindingCollectors f_collectors;
 
     /**
      * The current node being processed if processing is occurring.

@@ -39,6 +39,9 @@ import org.xvm.util.Severity;
 
 import static org.xvm.compiler.Lexer.isValidQualifiedModule;
 
+import static org.xvm.asm.ErrorListener.Silence.PROBE;
+import static org.xvm.asm.ErrorListener.silent;
+
 /**
  * A type expression specifies a named type with optional parameters.
  */
@@ -58,7 +61,7 @@ public class NamedTypeExpression
         this.access     = access;
         this.nonnarrow  = nonnarrow;
         this.paramTypes = params;
-        this.lStartPos  = immutable == null ? names.get(0).getStartPosition() : immutable.getStartPosition();
+        this.lStartPos  = immutable == null ? names.getFirst().getStartPosition() : immutable.getStartPosition();
         this.lEndPos    = lEndPos;
     }
 
@@ -73,7 +76,7 @@ public class NamedTypeExpression
         this.access     = null;
         this.nonnarrow  = null;
         this.paramTypes = params;
-        this.lStartPos  = names.get(0).getStartPosition();
+        this.lStartPos  = names.getFirst().getStartPosition();
         this.lEndPos    = lEndPos;
     }
 
@@ -107,7 +110,7 @@ public class NamedTypeExpression
         this.access     = null;
         this.nonnarrow  = null;
         this.paramTypes = params;
-        this.lStartPos  = (module == null ? names : module).get(0).getStartPosition();
+        this.lStartPos  = (module == null ? names : module).getFirst().getStartPosition();
         this.lEndPos    = lEndPos;
     }
 
@@ -150,6 +153,57 @@ public class NamedTypeExpression
             as[i] = list.get(i).getValueText();
         }
         return as;
+    }
+
+    /**
+     * @return the final name token, excluding qualifiers and type arguments, or null if absent
+     */
+    public Token getNameToken() {
+        return names == null || names.isEmpty() ? null : names.getLast();
+    }
+
+    /** A written segment and its resolved target, or null when resolution did not reach it. */
+    public record NameBinding(Token name, Constant target) {}
+
+    /**
+     * @return each written name's binding, without initiating or resuming name resolution
+     */
+    public List<NameBinding> getNameBindings() {
+        var tokens = new ArrayList<Token>();
+        collectNameTokens(tokens);
+        List<Constant> resolved = m_resolver == null ? List.of() : m_resolver.getResolvedNames();
+        var bindings = new ArrayList<NameBinding>(tokens.size());
+        for (int i = 0; i < tokens.size(); ++i) {
+            Constant target = null;
+            if (i < resolved.size()) {
+                target = resolved.get(i);
+            } else if (i == tokens.size() - 1) {
+                target = m_constId;
+            }
+            bindings.add(new NameBinding(tokens.get(i), target));
+        }
+        return List.copyOf(bindings);
+    }
+
+    /**
+     * A dynamic type, such as {@code t1.DataType}, names the formal type of a value: its names are
+     * validated as a chain of name expressions, the first of which refers to the variable. That
+     * chain is not a child of this node, so a host reads its bindings through this.
+     *
+     * @return the name expression of this dynamic type's last name, whose left expressions hold
+     *         the others, or null if this type is not dynamic
+     */
+    public NameExpression getDynamicExpression() {
+        return m_exprDynamic;
+    }
+
+    private void collectNameTokens(List<Token> tokens) {
+        if (left instanceof NamedTypeExpression expression) {
+            expression.collectNameTokens(tokens);
+        }
+        if (names != null) {
+            tokens.addAll(names);
+        }
     }
 
     public Constant getIdentityConstant() {
@@ -352,7 +406,7 @@ public class NamedTypeExpression
 
         // constId has been already "auto-narrowed" by resolveNames()
         ConstantPool pool = pool();
-        TypeConstant type = calculateDefaultType(ctx, constId, ErrorListener.BLACKHOLE);
+        TypeConstant type = calculateDefaultType(ctx, constId, silent(PROBE));
 
         if (listParams != null) {
             int            cParams     = listParams.size();
@@ -512,7 +566,7 @@ public class NamedTypeExpression
                     && immutable == null && paramTypes == null && getCodeContainer() != null) {
                 // assume that the type is "dynamic", for example:
                 // "that.Element" or "that.Key.Element"
-                NameExpression exprDyn = new NameExpression(names.get(0));
+                NameExpression exprDyn = new NameExpression(names.getFirst());
                 getParent().adopt(exprDyn);
 
                 for (int i = 1, cNames = names.size(); i < cNames; i++) {
@@ -962,11 +1016,11 @@ public class NamedTypeExpression
     // ----- AstNode methods -----------------------------------------------------------------------
 
     @Override
-    public AstNode clone() {
-        NamedTypeExpression that = (NamedTypeExpression) super.clone();
+    public NamedTypeExpression copyTree() {
+        NamedTypeExpression that = (NamedTypeExpression) super.copyTree();
         // the "m_exprDynamic" is not a child and has to be handled manually
         if (m_exprDynamic != null) {
-            that.m_exprDynamic = (NameExpression) m_exprDynamic.clone();
+            that.m_exprDynamic = m_exprDynamic.copyTree();
         }
         return that;
     }
