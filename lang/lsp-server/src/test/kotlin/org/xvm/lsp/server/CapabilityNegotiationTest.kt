@@ -238,6 +238,14 @@ class CapabilityNegotiationTest {
     fun `legacy commands own one bounded handle and applying edits tolerates its change notification`() {
         XtcLanguageServer(adapter()).use { server ->
             val client = mock(LanguageClient::class.java)
+            // stubbed before connect: once connected, the server's threads call the client (diagnostics), and
+            // Mockito keeps a pending doAnswer on the mock, not the thread, so such a call between doAnswer and
+            // applyEdit would take it and leave this stubbing unfinished
+            doAnswer {
+                change(server)
+                CompletableFuture.completedFuture(ApplyWorkspaceEditResponse(true))
+            }.`when`(client)
+                .applyEdit(any())
             server.connect(client)
             val capabilities = server.initialize(legacy()).join().capabilities
             assertThat(capabilities.executeCommandProvider.commands)
@@ -249,11 +257,6 @@ class CapabilityNegotiationTest {
                     .join()
                     .single()
                     .left
-            doAnswer {
-                change(server)
-                CompletableFuture.completedFuture(ApplyWorkspaceEditResponse(true))
-            }.`when`(client)
-                .applyEdit(any())
             val command = ExecuteCommandParams(action.command, action.arguments)
             assertThat(server.workspaceService.executeCommand(command).join())
                 .isInstanceOf(ApplyWorkspaceEditResponse::class.java)
