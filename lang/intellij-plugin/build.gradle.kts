@@ -438,8 +438,10 @@ dependencies {
     intellijTestVersions(platform(libs.lang.intellij.bouncycastle.bom))
     intellijTestVersions(platform(libs.lang.intellij.netty.bom))
     intellijTestVersions(platform(libs.lang.intellij.opentelemetry.bom))
+    intellijTestVersions(platform(libs.lang.intellij.jackson.bom))
     constraints {
         intellijTestVersions(libs.lang.jsoup)
+        intellijTestVersions(libs.lang.intellij.lz4)
     }
 
     // Test dependencies
