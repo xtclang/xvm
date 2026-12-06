@@ -38,6 +38,11 @@ class XdkLibrariesTest {
     @TempDir lateinit var directory: Path
 
     @Test
+    fun `the server's embedding of the bundle is the process default, one object over the bundle's repository`() {
+        assertThat(XdkLibraries.support).isSameAs(EmbeddingSupport.instance())
+    }
+
+    @Test
     fun `the production bundle resolves the complete distribution library set`() {
         val names =
             listOf(

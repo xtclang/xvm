@@ -64,7 +64,13 @@ internal object XdkLibraries {
      */
     val moduleNames: Set<String> by lazy { immutableSet(bundle.repository.moduleNames) }
 
-    private val configured by lazy {
+    /**
+     * The embedding of the bundled libraries, which the server compiles and runs with: the process default, configured
+     * with the bundle. It compiles through the ModuleCompiler over the bundle's repository, so its compilations take
+     * turns with every other compilation over that repository object, those of the code and the tests that ask for
+     * [EmbeddingSupport.instance] directly included. It lasts as long as the server.
+     */
+    val support: EmbeddingSupport by lazy {
         ExecutionTrace.api("EmbeddingSupport.configure") {
             EmbeddingSupport.instance().configure(bundle.repository, null)
         }
@@ -241,8 +247,9 @@ internal object XdkLibraries {
 
     internal fun revision(name: String): String = bundle.revisions.getValue(name)
 
+    /** Reads the bundle and configures [support], the process default, with it, or fails if the bundle cannot be read. */
     fun configure() {
-        configured
+        support
     }
 
     private fun resource(name: String) =
