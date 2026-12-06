@@ -66,7 +66,7 @@ fi
 # runs of an older playbook.sh share is left alone, as one of them may still wait to mount it
 for stale in "$container"/src-*; do
     [ -e "$stale" ] || continue
-    if ! ps -p "$((10#${stale##*-}))" -o command= 2> /dev/null | grep -q 'playbook\.sh'; then
+    if ! grep -q 'playbook\.sh' <<< "$(ps -p "$((10#${stale##*-}))" -o command= 2> /dev/null)"; then
         rm -rf "$stale"
     fi
 done
@@ -196,7 +196,7 @@ first_ticket() {
     for waiting in "$1"/*; do
         [ -e "$waiting" ] || continue
         waiter=$((10#${waiting##*-}))
-        if ps -p "$waiter" -o command= 2> /dev/null | grep -q 'playbook\.sh'; then
+        if grep -q 'playbook\.sh' <<< "$(ps -p "$waiter" -o command= 2> /dev/null)"; then
             echo "${waiting##*/}"
             return
         fi
@@ -252,7 +252,7 @@ fi
 out="$container/out$volume"
 mkdir -p "$out"
 # a run that took no lock, such as one of an older checkout, shares the slot's volumes as well
-while "$engine" ps --format '{{.Names}}' | grep -q "$running"; do
+while grep -q "$running" <<< "$("$engine" ps --format '{{.Names}}')"; do
     echo "waiting for the running playbook container to finish"
     sleep 15
 done

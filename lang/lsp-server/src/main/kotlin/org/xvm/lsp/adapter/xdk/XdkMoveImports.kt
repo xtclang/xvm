@@ -5,7 +5,6 @@ import org.xvm.compiler.Lexer
 import org.xvm.compiler.Parser
 import org.xvm.compiler.Source
 import org.xvm.compiler.Token
-import org.xvm.compiler.ast.AstNode
 import org.xvm.compiler.ast.TypeCompositionStatement
 
 /** Fresh, capture-free module aliases for a proposed ownership change. No compiler state escapes. */

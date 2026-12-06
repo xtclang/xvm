@@ -739,7 +739,7 @@ class XtcDebugServer(
         console("Attaching to the program at ${target.host}:${target.port}...")
         return runs
             .attach(runId, target, events, debugSetup(stopOnEntry))
-            .handle<Void> { module, failure ->
+            .handle { module, failure ->
                 if (failure != null) {
                     end(sendTerminated = false)
                     val cause = (failure as? CompletionException)?.cause ?: failure

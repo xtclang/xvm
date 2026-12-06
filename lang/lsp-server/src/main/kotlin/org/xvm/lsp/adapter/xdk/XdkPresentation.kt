@@ -207,8 +207,11 @@ internal object XdkPresentation {
                     paddingRight = true,
                 )
             }
-        return (types + parameters + returns)
-            .distinct()
+        return buildList {
+            addAll(types)
+            addAll(parameters)
+            addAll(returns)
+        }.distinct()
             .sortedWith(compareBy({ it.position.line }, { it.position.column }))
     }
 

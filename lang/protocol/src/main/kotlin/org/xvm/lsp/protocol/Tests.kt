@@ -32,10 +32,10 @@ data class ServerTest(
     val children: List<ServerTest> = emptyList(),
 ) {
     companion object {
-        const val MODULE = "module"
-        const val PACKAGE = "package"
-        const val CLASS = "class"
-        const val TEST = "test"
+        const val MODULE: String = "module"
+        const val PACKAGE: String = "package"
+        const val CLASS: String = "class"
+        const val TEST: String = "test"
     }
 }
 

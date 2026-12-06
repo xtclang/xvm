@@ -35,7 +35,7 @@ import kotlin.jvm.optionals.getOrNull
  */
 internal data class LogRetention(
     val historyDays: Int = 7,
-    val maxFileMb: Int = 10,
+    private val maxFileMb: Int = 10,
     val totalSizeMb: Int = 50,
     val retainedSessions: Int = 5,
 ) {
@@ -360,14 +360,15 @@ internal object ServerLogs {
     val directory: Path = root.resolve("server-$process")
 
     // this process's lock on its session, held while it runs; the reference keeps its channel open
+    @Suppress("unused")
     private val session: FileLock? = SessionLock.hold(directory)
-    val traceDirectory: Path =
+    private val traceDirectory: Path =
         Path.of(System.getProperty(ServerProperties.TRACE_DIRECTORY) ?: System.getenv("XTC_LSP_TRACE_DIR") ?: directory.toString())
     val retention = LogRetention.read()
     private val sessionName = Regex("server-([0-9]+)-([0-9]+)")
 
     /** The server's logs and traces, which a support bundle takes ([export]) and a closed session's cleanup deletes. */
-    private val logName = Regex("(?:server(?:\\.[0-9.-]+)?\\.log|lsp-trace-[0-9.-]+\\.jsonl)")
+    private val logName = Regex("server(?:\\.[0-9.-]+)?\\.log|lsp-trace-[0-9.-]+\\.jsonl")
 
     /** A heap report's file (`xtc/heapReport`), which a closed session's cleanup deletes with the logs; no bundle takes it. */
     private val reportName = Regex("heap-report-[0-9-]+\\.txt")
@@ -423,6 +424,7 @@ internal object ServerLogs {
             Files
                 .list(root)
                 .use { paths -> paths.filter { Files.isDirectory(it, NOFOLLOW_LINKS) }.toList() }
+                .asSequence()
                 .mapNotNull { path -> sessionName.matchEntire(path.fileName.toString())?.let { path to it } }
                 .filter { (path, name) ->
                     val pid = name.groupValues[1].toLongOrNull()
@@ -444,6 +446,7 @@ internal object ServerLogs {
                         ).max(),
                     )
                 }.sortedByDescending { it.third }
+                .toList()
         return candidates
             .filterIndexed { index, candidate ->
                 index >= policy.retainedSessions ||
@@ -486,33 +489,26 @@ internal object ServerLogs {
     fun export(status: Map<String, Any?>): Map<String, String> {
         val files =
             listOf(directory, traceDirectory)
+                .asSequence()
                 .distinct()
-                .flatMap { path ->
-                    if (Files.isDirectory(path, NOFOLLOW_LINKS)) {
-                        Files.list(path).use { stream ->
-                            stream
-                                .filter { file ->
-                                    Files.isRegularFile(file, NOFOLLOW_LINKS) &&
-                                        (
-                                            if (path ==
-                                                directory
-                                            ) {
-                                                logName.matches(file.fileName.toString())
-                                            } else {
-                                                file.fileName.toString().startsWith("lsp-trace-$process") &&
-                                                    file.fileName.toString().endsWith(".jsonl")
-                                            }
-                                        )
-                                }.toList()
-                        }
-                    } else {
-                        emptyList()
-                    }
-                }.mapNotNull { file -> modified(file)?.let { file to it } }
+                .filter { Files.isDirectory(it, NOFOLLOW_LINKS) }
+                .flatMap { path -> Files.list(path).use { stream -> stream.filter { exported(path, it) }.toList() } }
+                .mapNotNull { file -> modified(file)?.let { file to it } }
                 .sortedByDescending { it.second }
                 .map { it.first }
                 .take(EXPORT_LIMIT / FILE_LIMIT)
+                .toList()
         return archive(files, status)
+    }
+
+    /** Whether a support bundle takes [file] of directory [path]: the session's logs, or this process's traces. */
+    private fun exported(
+        path: Path,
+        file: Path,
+    ): Boolean {
+        val name = file.fileName.toString()
+        return Files.isRegularFile(file, NOFOLLOW_LINKS) &&
+            if (path == directory) logName.matches(name) else name.startsWith("lsp-trace-$process") && name.endsWith(".jsonl")
     }
 
     /** When [file] was last changed, in milliseconds, or null when it is gone, as one that a cleanup deleted meanwhile. */

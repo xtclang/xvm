@@ -19,7 +19,7 @@ class RenameRefused(
 ) : RuntimeException(reason) {
     companion object {
         /** The data of the error that answers a rename that can't be proven while the workspace is as it is. */
-        const val UNPROVEN = "unproven"
+        const val UNPROVEN: String = "unproven"
 
         /**
          * [failure] as the client should see it: a [RenameRefused] as a request failure with its reason, which both
@@ -55,7 +55,7 @@ class RenameRefused(
 class RenameOvertaken : RuntimeException(REASON) {
     companion object {
         /** What the server says of a rename that a change of the project overtook. */
-        const val REASON = "The project changed while the rename was proven"
+        const val REASON: String = "The project changed while the rename was proven"
 
         /** What the server says of an [operation], a rename or a move, that a change of the project overtook. */
         fun reason(operation: String): String = "The project changed while the $operation was proven"

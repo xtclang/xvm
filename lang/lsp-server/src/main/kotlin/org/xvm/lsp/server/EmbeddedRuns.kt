@@ -234,7 +234,7 @@ internal class EmbeddedRuns(
                         if (result.cancelled) "cancelled" else "failed",
                     )
                     synchronized(inputLock) { waiting.remove(runId) }
-                    return@thenCompose CompletableFuture.completedFuture(RunResponse(null, build))
+                    return@thenCompose CompletableFuture.completedFuture(RunResponse(build = build))
                 }
                 ready.thenCompose { setup ->
                     val tests = params.tests

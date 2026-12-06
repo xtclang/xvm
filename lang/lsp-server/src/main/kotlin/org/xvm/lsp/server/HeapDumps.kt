@@ -6,6 +6,7 @@ import org.xvm.lsp.heap.HeapDumpRoots
 import org.xvm.lsp.heap.HeapReport
 import org.xvm.lsp.heap.HeapRoot
 import org.xvm.lsp.heap.HprofAnalyzer
+import org.xvm.lsp.run.currentJava
 import java.io.IOException
 import java.lang.management.ManagementFactory
 import java.lang.ref.Reference
@@ -228,11 +229,7 @@ internal class HeapDumps(
             report: Path,
         ): List<String> =
             listOf(
-                ProcessHandle
-                    .current()
-                    .info()
-                    .command()
-                    .orElse("java"),
+                currentJava(),
                 "-Xmx${analysisHeap(Files.size(dump)) / MEGABYTE}m",
                 "-cp",
                 System.getProperty("java.class.path"),

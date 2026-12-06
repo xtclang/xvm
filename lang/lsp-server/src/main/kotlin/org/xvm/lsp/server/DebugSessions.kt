@@ -2,6 +2,7 @@ package org.xvm.lsp.server
 
 import com.google.gson.JsonParser
 import org.eclipse.lsp4j.services.LanguageClient
+import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 import org.xvm.debug.AttachTarget
 import org.xvm.debug.ChildFilter
@@ -288,6 +289,6 @@ internal class DebugSessions(
     }
 
     private companion object {
-        val logger = LoggerFactory.getLogger(DebugSessions::class.java)
+        val logger: Logger = LoggerFactory.getLogger(DebugSessions::class.java)
     }
 }

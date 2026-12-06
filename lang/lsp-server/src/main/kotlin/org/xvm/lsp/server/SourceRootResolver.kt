@@ -45,7 +45,12 @@ internal object SourceRootResolver {
         val fromInit = LspJsonOptions.stringList(initializationOptions, INIT_OPTION_KEY)
         val fromSys = parsePathList(systemProperty)
         val fromEnv = parsePathList(envVar)
-        val merged = (fromInit + fromSys + fromEnv).distinct()
+        val merged =
+            buildList {
+                addAll(fromInit)
+                addAll(fromSys)
+                addAll(fromEnv)
+            }.distinct()
         if (merged.isNotEmpty()) {
             logger.info(
                 "source roots: {} extra root(s) (init={}, sys={}, env={})",

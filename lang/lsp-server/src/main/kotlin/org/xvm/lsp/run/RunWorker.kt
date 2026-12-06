@@ -60,20 +60,20 @@ object RunWorker {
     private val STOP_LIMIT = 5.seconds
 
     /** The exit code of a run that was stopped, as a process that a stop terminates reports it: 128 and SIGTERM's 15. */
-    const val STOPPED = 143L
+    const val STOPPED: Long = 143L
 
     /** The environment variable that gives a worker the loopback port where its server waits for its events. */
-    const val PORT = "XTC_RUN_WORKER_PORT"
+    const val PORT: String = "XTC_RUN_WORKER_PORT"
 
     /**
      * The address of that port, IPv4's loopback as a literal on both sides: the loopback address that the JVM chooses
      * follows its options, and a worker's are its Gradle project's, where `-Djava.net.preferIPv6Addresses=true` would
      * make it IPv6's, at which the server does not listen.
      */
-    const val LOOPBACK = "127.0.0.1"
+    const val LOOPBACK: String = "127.0.0.1"
 
     /** The environment variable that gives a worker the token it shows its server, the first line it sends. */
-    const val TOKEN = "XTC_RUN_WORKER_TOKEN"
+    const val TOKEN: String = "XTC_RUN_WORKER_TOKEN"
 
     /**
      * Connects to the loopback port where the server waits for this worker's events ([PORT]), shows it the token the

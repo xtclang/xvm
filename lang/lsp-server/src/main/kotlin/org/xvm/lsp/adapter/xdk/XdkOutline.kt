@@ -26,7 +26,16 @@ internal class XdkOutline(
     )
 
     /** Blocks and declarations that span more than one line, the comments that do, and runs of imports. */
-    fun foldingRanges(): List<FoldingRange> = if (text == null) blocks else blocks + XdkLexical.commentRegions(text) + imports
+    fun foldingRanges(): List<FoldingRange> =
+        if (text == null) {
+            blocks
+        } else {
+            buildList {
+                addAll(blocks)
+                addAll(XdkLexical.commentRegions(text))
+                addAll(imports)
+            }
+        }
 
     /**
      * The ranges of the nodes that contain a position, outermost first, innermost last; empty if the position is outside

@@ -63,12 +63,9 @@ internal class XdkSources
                 }
                 for (file in text.keys.filter { it != root }) {
                     getOrPut(file.parentFile) { linkedMapOf() }[file] = SourceEntry(file, false)
-                    var directory = file.parentFile
-                    while (directory != boundary) {
-                        getOrPut(directory.parentFile) { linkedMapOf() }[directory] =
-                            SourceEntry(directory, true)
-                        directory = directory.parentFile
-                    }
+                    generateSequence(file.parentFile) { it.parentFile }
+                        .takeWhile { it != boundary }
+                        .forEach { directory -> getOrPut(directory.parentFile) { linkedMapOf() }[directory] = SourceEntry(directory, true) }
                 }
             }.mapValues { (_, files) -> files.values.sortedBy { it.file().name } }
 

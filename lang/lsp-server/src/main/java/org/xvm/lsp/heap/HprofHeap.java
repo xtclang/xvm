@@ -316,15 +316,16 @@ final class HprofHeap
         return v == 0 ? -1 : index.get(v);
     }
 
-    /** The value of instance {@code i}'s {@code int} field {@code field}, or -1 when it has none of that name. */
-    int intField(int i, Field field) {
-        FieldLayout f = layoutOf(i, field);
-        return f == null || f.type() != INT_TYPE ? -1 : u4(objectData(i) + f.offset());
+    /** The size of ArrayList {@code list}, its {@link #LIST_SIZE}, or -1 when it has no such {@code int} field. */
+    int listSize(int list) {
+        FieldLayout f = layoutOf(list, LIST_SIZE);
+        return f == null || f.type() != INT_TYPE ? -1 : u4(objectData(list) + f.offset());
     }
 
-    private int byteField(int i, Field field) {
-        FieldLayout f = layoutOf(i, field);
-        return f == null ? -1 : u1(objectData(i) + f.offset());
+    /** The coder of String {@code s}, its {@link #STRING_CODER}, or -1 when it has no such field. */
+    private int stringCoder(int s) {
+        FieldLayout f = layoutOf(s, STRING_CODER);
+        return f == null ? -1 : u1(objectData(s) + f.offset());
     }
 
     private FieldLayout layoutOf(int i, Field field) {
@@ -352,7 +353,7 @@ final class HprofHeap
             return null;
         }
         byte[] b = bytes(v, lengths[v]);
-        return new String(b, byteField(s, STRING_CODER) == 1 ? StandardCharsets.UTF_16LE : StandardCharsets.ISO_8859_1);
+        return new String(b, stringCoder(s) == 1 ? StandardCharsets.UTF_16LE : StandardCharsets.ISO_8859_1);
     }
 
     /** The name of module constant {@code constant}, or null. */
@@ -551,10 +552,9 @@ final class HprofHeap
     /** The size of a field of HPROF basic type {@code t} in a JVM with compressed references. */
     private static int jvmTypeSize(int t) {
         return switch (t) {
-            case OBJECT_TYPE -> 4;
             case 4, 8 -> 1;
             case 5, 9 -> 2;
-            case 6, 10 -> 4;
+            case OBJECT_TYPE, 6, 10 -> 4;
             case 7, 11 -> 8;
             default -> throw new Malformed("basic type " + t);
         };

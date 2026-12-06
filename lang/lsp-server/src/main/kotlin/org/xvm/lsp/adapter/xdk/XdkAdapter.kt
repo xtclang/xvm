@@ -69,7 +69,6 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Future
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ScheduledThreadPoolExecutor
-import java.util.concurrent.ThreadFactory
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
@@ -2083,7 +2082,7 @@ class XdkAdapter
                     if (XdkLibrarySources.isCopy(scope) && scope in scopes.values) return emptySet()
                     if (unchanged && project.scope(uri) != null) {
                         dropped = closeUnchanged(scope, keep)
-                        return@synchronized emptyList<Request>() to emptyList<QueryWork>()
+                        return@synchronized emptyList<Request>() to emptyList()
                     }
                     retireRequests(project.affected(scope)).also { retainBuilds() }
                 }
@@ -2988,17 +2987,16 @@ class XdkAdapter
                 return workspaceNavigation(uri)?.definition(uri, line, column)
             }
             val module = module(uri)
-            val declaration = module?.document(uri)?.semantics?.definitionLocationAt(line, column)
-            if (declaration == null) {
-                // from the library's binary, which a library source's compile on its own cannot resolve names in
-                return if (isLibraryDocument(uri)) {
-                    libraryQuery("library-definition", uri) { XdkLibrarySources.definition(uri, line, column) }
-                        .join()
-                        ?.let { locationOf(it.sourceName ?: uri, it.range.toRange()) }
-                } else {
-                    null
-                }
-            }
+            val declaration =
+                module?.document(uri)?.semantics?.definitionLocationAt(line, column)
+                    // from the library's binary, which a library source's compile on its own cannot resolve names in
+                    ?: return if (isLibraryDocument(uri)) {
+                        libraryQuery("library-definition", uri) { XdkLibrarySources.definition(uri, line, column) }
+                            .join()
+                            ?.let { locationOf(it.sourceName ?: uri, it.range.toRange()) }
+                    } else {
+                        null
+                    }
             return module.sourceUri(declaration.sourceName)?.let {
                 locationOf(it, declaration.range.toRange())
             }
@@ -3814,8 +3812,7 @@ class XdkAdapter
                 0L,
                 TimeUnit.MILLISECONDS,
                 LinkedBlockingQueue(),
-                ThreadFactory { r -> Thread(r, "xtc-compile").apply { isDaemon = true } },
-            )
+            ) { r -> Thread(r, "xtc-compile").apply { isDaemon = true } }
 
         private companion object {
             const val SHUTDOWN_SECONDS = 5L

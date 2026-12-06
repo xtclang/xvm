@@ -13,21 +13,21 @@ class HeapRoot(
 ) {
     companion object {
         /** The libraries that the server bundles, which every module compiles against. */
-        const val BUNDLED = "[bundled XDK]"
+        const val BUNDLED: String = "[bundled XDK]"
 
         /** The binary libraries that the host gives the workspace, outside the bundle. */
-        const val BINARIES = "[binary dependencies]"
+        const val BINARIES: String = "[binary dependencies]"
 
         /** The modules and files that no workspace folder holds. */
-        const val NO_FOLDER = "[no folder]"
+        const val NO_FOLDER: String = "[no folder]"
 
         /** What the adapter keeps for the whole graph rather than for one module. */
-        const val ADAPTER = "[adapter]"
+        const val ADAPTER: String = "[adapter]"
 
         /** The editors' documents and what the server keeps of its answers about them. */
-        const val DOCUMENTS = "[documents]"
+        const val DOCUMENTS: String = "[documents]"
 
         /** What the server's services hold beside the caches above: the rest of what they reach. */
-        const val REMAINDER = "[remainder]"
+        const val REMAINDER: String = "[remainder]"
     }
 }

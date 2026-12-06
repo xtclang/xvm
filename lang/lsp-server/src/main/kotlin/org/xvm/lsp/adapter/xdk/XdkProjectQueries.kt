@@ -884,15 +884,17 @@ internal class XdkProjectQueries(
                     proposal
                 }.filterNotNull()
         val allMoves =
-            operations.entries.map { it.key to it.value } +
+            buildList {
+                operations.entries.mapTo(this) { it.key to it.value }
                 proposals
                     .flatMap { it.edit.renames.entries }
-                    .map { (from, to) ->
+                    .mapTo(this) { (from, to) ->
                         requireNotNull(XdkSources.file(from)) to requireNotNull(XdkSources.file(to))
-                    } +
+                    }
                 (listOf(typeMove.resources) + rootMoves.map { it.resources })
                     .flatMap { it.entries }
-                    .map { File(it.key) to File(it.value) }
+                    .mapTo(this) { File(it.key) to File(it.value) }
+            }
         if (allMoves.groupBy({ it.first }, { it.second }).values.any { it.distinct().size > 1 }) {
             return null
         }
@@ -1018,8 +1020,11 @@ internal class XdkProjectQueries(
 
         fun planned(move: XdkTypeMoves.Proposal): XdkRename.Plan? {
             val edits =
-                (renamed.entries + rootRenames.flatMap { it.edits.entries } + move.edits.entries)
-                    .groupBy({ it.key }, { it.value })
+                buildSet {
+                    addAll(renamed.entries)
+                    rootRenames.flatMapTo(this) { it.edits.entries }
+                    addAll(move.edits.entries)
+                }.groupBy({ it.key }, { it.value })
                     .mapValues { (_, edits) -> edits.flatten().distinct().sortedWith(compareBy({ it.start }, { it.end })) }
             if (edits.values.any { !XdkRename.disjoint(it) }) return null
             return XdkRename.Plan(texts, edits, paths, qualifications = move.qualifications, imports = move.imports)
@@ -1261,7 +1266,7 @@ internal class XdkProjectQueries(
                         }
                         CodeAction(
                             candidate.title,
-                            CodeAction.CodeActionKind.QUICKFIX,
+                            CodeActionKind.QUICKFIX,
                             diagnostics = resolved(candidate.callee.range),
                             edit = WorkspaceEdit(changes.keys.associate { uris.getValue(it) to plan.textEdits(it) }, versioned = true),
                         )
@@ -1286,7 +1291,7 @@ internal class XdkProjectQueries(
                         }
                         CodeAction(
                             candidate.title,
-                            CodeAction.CodeActionKind.QUICKFIX,
+                            CodeActionKind.QUICKFIX,
                             diagnostics = resolved(candidate.use.range),
                             edit = sourceEdit(plan),
                         )
@@ -1316,7 +1321,7 @@ internal class XdkProjectQueries(
                     candidate.title,
                     // The class may be valid until constructed, and a construction diagnostic can
                     // be elsewhere. This is a class intention, not a diagnostic-attached quick fix.
-                    CodeAction.CodeActionKind.REFACTOR_REWRITE,
+                    CodeActionKind.REFACTOR_REWRITE,
                     edit = sourceEdit(plan),
                 )
             }
@@ -1330,7 +1335,7 @@ internal class XdkProjectQueries(
                     if (!XdkRename.preservesKnownBindings(before, after, plan)) return@let null
                     CodeAction(
                         candidate.title,
-                        CodeAction.CodeActionKind.REFACTOR_EXTRACT,
+                        CodeActionKind.REFACTOR_EXTRACT,
                         edit = sourceEdit(plan),
                     )
                 }
@@ -1353,7 +1358,7 @@ internal class XdkProjectQueries(
                         if (!XdkRename.preservesLocalRemoval(before, after, plan, candidate.removed)) return@let null
                         CodeAction(
                             candidate.title,
-                            CodeAction.CodeActionKind.REFACTOR_INLINE,
+                            CodeActionKind.REFACTOR_INLINE,
                             edit = sourceEdit(plan),
                         )
                     }
@@ -1371,7 +1376,7 @@ internal class XdkProjectQueries(
                         if (!XdkRename.preservesMemberInline(before, after, plan, candidate)) return@let null
                         CodeAction(
                             candidate.title,
-                            CodeAction.CodeActionKind.REFACTOR_INLINE,
+                            CodeActionKind.REFACTOR_INLINE,
                             edit = sourceEdit(plan),
                         )
                     }
@@ -1389,7 +1394,7 @@ internal class XdkProjectQueries(
                         if (!XdkRename.preservesMemberRemoval(before, after, plan, candidate)) return@let null
                         CodeAction(
                             candidate.title,
-                            CodeAction.CodeActionKind.REFACTOR_INLINE,
+                            CodeActionKind.REFACTOR_INLINE,
                             edit = sourceEdit(plan),
                         )
                     }
@@ -1407,7 +1412,7 @@ internal class XdkProjectQueries(
                         if (!XdkRename.preservesLocalRemoval(before, after, plan, candidate.removed)) return@let null
                         CodeAction(
                             "Remove unused local variable",
-                            CodeAction.CodeActionKind.REFACTOR_REWRITE,
+                            CodeActionKind.REFACTOR_REWRITE,
                             edit = sourceEdit(plan),
                         )
                     }
@@ -1434,7 +1439,7 @@ internal class XdkProjectQueries(
                                         if (first == null) modules.last() else "$first and ${modules.last()}"
                                     }
                             },
-                            CodeAction.CodeActionKind.REFACTOR_REWRITE,
+                            CodeActionKind.REFACTOR_REWRITE,
                             edit = sourceEdit(plan),
                             outsideUses = outsideUses(before, candidate.name, listOf(candidate.identity)),
                         )
@@ -1454,7 +1459,7 @@ internal class XdkProjectQueries(
                         if (!XdkRename.preservesMethodExtraction(before, after, plan, candidate)) return@let null
                         CodeAction(
                             if (candidate.statements) "Extract statements to private method" else "Extract expression to private method",
-                            CodeAction.CodeActionKind.REFACTOR_EXTRACT,
+                            CodeActionKind.REFACTOR_EXTRACT,
                             edit = sourceEdit(plan),
                         )
                     }
@@ -1463,20 +1468,29 @@ internal class XdkProjectQueries(
                 null
             }
         return if (isCurrent()) {
-            before.models
-                .filter { CodeActionKind.SOURCE in kinds && it.sourceName == source && Files.isWritable(File(source).toPath()) }
-                .flatMap { XdkDocumentation.actions(uri, text, range, it) }
-                .distinct() +
-                actions + missing + declarations + members +
-                listOfNotNull(
-                    extraction,
-                    inline,
-                    memberInline,
-                    memberRemoval,
-                    removal,
-                    safeDelete,
-                    method,
+            buildList {
+                addAll(
+                    before.models
+                        .filter { CodeActionKind.SOURCE in kinds && it.sourceName == source && Files.isWritable(File(source).toPath()) }
+                        .flatMap { XdkDocumentation.actions(uri, text, range, it) }
+                        .distinct(),
                 )
+                addAll(actions)
+                addAll(missing)
+                addAll(declarations)
+                addAll(members)
+                addAll(
+                    listOfNotNull(
+                        extraction,
+                        inline,
+                        memberInline,
+                        memberRemoval,
+                        removal,
+                        safeDelete,
+                        method,
+                    ),
+                )
+            }
         } else {
             emptyList()
         }
@@ -1557,7 +1571,7 @@ internal class XdkProjectQueries(
                     }
                     CodeAction(
                         "Import '${target.path}' from ${target.module}",
-                        CodeAction.CodeActionKind.QUICKFIX,
+                        CodeActionKind.QUICKFIX,
                         diagnostics =
                             unresolved
                                 .filter { it.name == target.name }

@@ -81,20 +81,20 @@ internal class UserTemporary(
      */
     fun delete(path: Path): Boolean {
         val absolute = path.toAbsolutePath().normalize()
-        if (Files.notExists(absolute, NOFOLLOW_LINKS)) return true
-        return try {
-            val root = existing()?.toRealPath() ?: return refused(path, "no temporary root of this user's is in use")
-            // where its folder's links lead, but not its own
-            val real = absolute.parent?.toRealPath()?.resolve(absolute.fileName)
-            when {
-                real == null || !real.startsWith(root) || real == root -> refused(path, "it is not in $root")
-                !owned(absolute) -> refused(path, "another user owns it")
-                else -> removed(absolute)
+        return Files.notExists(absolute, NOFOLLOW_LINKS) ||
+            try {
+                val root = existing()?.toRealPath() ?: return refused(path, "no temporary root of this user's is in use")
+                // where its folder's links lead, but not its own
+                val real = absolute.parent?.toRealPath()?.resolve(absolute.fileName)
+                when {
+                    real == null || !real.startsWith(root) || real == root -> refused(path, "it is not in $root")
+                    !owned(absolute) -> refused(path, "another user owns it")
+                    else -> removed(absolute)
+                }
+            } catch (failure: IOException) {
+                logger.warn("Could not delete {}: {}", path, failure.toString())
+                Files.notExists(absolute, NOFOLLOW_LINKS)
             }
-        } catch (failure: IOException) {
-            logger.warn("Could not delete {}: {}", path, failure.toString())
-            Files.notExists(absolute, NOFOLLOW_LINKS)
-        }
     }
 
     /**

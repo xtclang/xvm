@@ -554,11 +554,7 @@ class XtcDebugAgentTest {
         val source = directory.resolve("$name.x").toFile().apply { writeText(text.trimIndent()) }
         val process =
             ProcessBuilder(
-                ProcessHandle
-                    .current()
-                    .info()
-                    .command()
-                    .orElse("java"),
+                currentJava(),
                 "-cp",
                 System.getProperty("java.class.path"),
                 "org.xvm.tool.Launcher",

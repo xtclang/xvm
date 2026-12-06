@@ -97,8 +97,11 @@ internal object XdkImports {
             imports.zipWithNext().mapIndexedNotNull { index, (a, b) ->
                 (index + 1).takeUnless { text.substring(a.statement.end, b.statement.start).isBlank() }
             }
-        return (listOf(0) + starts + imports.size)
-            .zipWithNext { from, to -> imports.subList(from, to) }
+        return buildList {
+            add(0)
+            addAll(starts)
+            add(imports.size)
+        }.zipWithNext { from, to -> imports.subList(from, to) }
             .filter { it.isNotEmpty() }
     }
 

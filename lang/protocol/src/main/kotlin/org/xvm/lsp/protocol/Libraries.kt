@@ -35,7 +35,7 @@ data class LibrarySettings(
 
     companion object {
         /** The key of the settings in the compiler's section. */
-        const val KEY = "libraries"
+        const val KEY: String = "libraries"
 
         /** The keys of the settings under [KEY]. */
         private val SETTINGS = setOf("modulePath", "sourceAttachments")

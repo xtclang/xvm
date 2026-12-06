@@ -220,11 +220,7 @@ class EmbeddedExecutionTest {
         // JVM's standard output, which the worker's events no longer share
         val command =
             listOf(
-                ProcessHandle
-                    .current()
-                    .info()
-                    .command()
-                    .orElse("java"),
+                currentJava(),
                 "-XX:+PrintCompilation",
                 "-Dfile.encoding=UTF-8",
                 "-cp",
@@ -345,11 +341,7 @@ class EmbeddedExecutionTest {
     fun `a worker exits when the language server process dies`() {
         val host =
             ProcessBuilder(
-                ProcessHandle
-                    .current()
-                    .info()
-                    .command()
-                    .orElse("java"),
+                currentJava(),
                 "-cp",
                 System.getProperty("java.class.path"),
                 RunWorkerHost::class.java.name,
