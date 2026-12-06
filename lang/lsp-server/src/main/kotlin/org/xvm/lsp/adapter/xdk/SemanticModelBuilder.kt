@@ -163,12 +163,16 @@ internal class CompiledSemantics(
     val artifact: XdkDependency?,
 )
 
-/** One compilation's semantic models; once it has succeeded, its artifact and, for [navigation], its rename facts. */
+/**
+ * One compilation's semantic models; once it has succeeded, its artifact, from the bytes an embedded build [emitted] it
+ * to if it did, and, for [navigation], its rename facts.
+ */
 internal fun EmbeddingSupport.Compilation.compiledSemantics(
     dependencies: XdkDependencies.Open,
     errors: ErrorListener,
     navigation: Boolean = false,
     library: Boolean = false,
+    emitted: ByteArray? = null,
 ): CompiledSemantics =
     ExecutionTrace.api("Compilation.compiledSemantics") {
         ConstantPool.withPool(pool()).use {
@@ -196,7 +200,7 @@ internal fun EmbeddingSupport.Compilation.compiledSemantics(
                 }
             val artifact =
                 if (succeeded() && !errors.hasSeriousErrors()) {
-                    XdkDependency.capture(this, builder.declarations(), builder.parameterDeclarations())
+                    XdkDependency.capture(this, builder.declarations(), builder.parameterDeclarations(), emitted)
                 } else {
                     null
                 }

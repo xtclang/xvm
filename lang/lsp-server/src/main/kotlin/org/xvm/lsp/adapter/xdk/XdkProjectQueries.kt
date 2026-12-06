@@ -1988,8 +1988,7 @@ internal class XdkProjectQueries(
                                         "EmbeddingSupport.analyzeDeclarations(tree)",
                                         module.uri,
                                     ) {
-                                        EmbeddingSupport
-                                            .instance()
+                                        XdkLibraries.support
                                             .analyzeDeclarations(
                                                 XdkSources.replay(
                                                     originalRoot,
