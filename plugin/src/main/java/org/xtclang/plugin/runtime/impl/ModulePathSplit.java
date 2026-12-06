@@ -1,0 +1,158 @@
+package org.xtclang.plugin.runtime.impl;
+
+import static org.xvm.asm.Constants.ECSTASY_MODULE;
+import static org.xvm.asm.Constants.NATIVE_MODULE;
+import static org.xvm.asm.Constants.TURTLE_MODULE;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Set;
+
+import org.xvm.asm.DirRepository;
+import org.xvm.asm.FileStructure;
+
+import org.xtclang.plugin.runtime.ContentStore;
+
+/**
+ * A compile's module path, split into its core, which the compiles of a build share one embedding instance over, and
+ * its input, the compile's own dependencies, which each compile gets as {@code ModuleSet.input}.
+ *
+ * <p>An entry is core when it holds a module that the compiler links into every compile, ecstasy, mack or _native, and
+ * the compile does not write it: neither the compile's output directory nor a file in it. That is an installed or
+ * extracted XDK's library directory, or in the XDK's own build, the files that its ecstasy and bridge tasks built,
+ * which every later task links as they are and no later task changes. Every other entry is input, among them each
+ * library that this build builds for a later task, such as json for jsondb: it is read as the task finds it.
+ *
+ * <p>Compiles whose cores have the same content share an instance, so an XDK that each project extracted into a
+ * directory of its own is one core. The key is the content's digest, and the instances read a private copy of that
+ * content ({@link #copiedTo}), never a project's own files, which a later task may change.
+ *
+ * @param core  the core entries, in module path order
+ * @param key   what the compiles that share an instance have in common: the core's content
+ * @param input the other entries, in module path order
+ */
+record ModulePathSplit(List<File> core, String key, List<File> input) {
+    private static final Set<String> CORE_MODULES = Set.of(ECSTASY_MODULE, TURTLE_MODULE, NATIVE_MODULE);
+    private static final String CORE_KEY = "core:";
+    private static final String UNREADABLE = "unreadable:";
+
+    ModulePathSplit {
+        core = List.copyOf(core);
+        input = List.copyOf(input);
+    }
+
+    /**
+     * @param modulePath the module path of a compile
+     * @param outputDir  the directory the compile writes
+     * @return the path, split into the core and the input
+     */
+    static ModulePathSplit of(final List<File> modulePath, final File outputDir) {
+        final List<File> core = new ArrayList<>();
+        final List<File> input = new ArrayList<>();
+        modulePath.forEach(entry -> (isCore(entry, outputDir) ? core : input).add(entry));
+        return new ModulePathSplit(core, CORE_KEY + digest(core), input);
+    }
+
+    /**
+     * A split over its core's private copy, and the hold on the copy, which keeps it while the compile reads it.
+     *
+     * @param split the split over the copy
+     * @param hold  the hold on the copy; one on nothing if there is no copy
+     */
+    record Copied(ModulePathSplit split, ContentStore.Hold hold) implements AutoCloseable {
+        @Override
+        public void close() {
+            hold.close();
+        }
+    }
+
+    /**
+     * Returns this split with its core entries replaced by their private copy ({@link ContentStore}), made once for
+     * their content, which no build writes, so that instances over the core read only what this compile's core held.
+     *
+     * @param store where the copies go
+     * @return the split over the copy, held; this, holding nothing, if there is no core, or its files could not be read
+     */
+    Copied copiedTo(final ContentStore store) {
+        if (core.isEmpty() || key.startsWith(CORE_KEY + UNREADABLE)) {
+            return new Copied(this, ContentStore.Hold.none());
+        }
+        final var hold = store.hold(ContentStore.CORES, key.substring(CORE_KEY.length()), this::writeCore,
+            copy -> digest(entriesIn(copy)));
+        return new Copied(new ModulePathSplit(entriesIn(hold.dir()), key, input), hold);
+    }
+
+    // each core entry into a directory of its own, numbered in module path order
+    private void writeCore(final Path dir) throws IOException {
+        for (int i = 0; i < core.size(); i++) {
+            final var target = Files.createDirectories(dir.resolve(String.valueOf(i)));
+            for (final var file : moduleFiles(core.get(i))) {
+                Files.copy(file.toPath(), target.resolve(file.getName()));
+            }
+        }
+    }
+
+    // the copied entries, in order and of the kind of the entries they copy: a directory, or the one file in it
+    private List<File> entriesIn(final Path dir) {
+        final List<File> entries = new ArrayList<>();
+        for (int i = 0; i < core.size(); i++) {
+            final var entry = core.get(i);
+            final var copy = dir.resolve(String.valueOf(i));
+            entries.add((entry.isDirectory() ? copy : copy.resolve(entry.getName())).toFile());
+        }
+        return entries;
+    }
+
+    private static boolean isCore(final File entry, final File outputDir) {
+        if (entry.equals(outputDir) || outputDir.equals(entry.getParentFile())) {
+            return false;
+        }
+        return moduleFiles(entry).stream().anyMatch(ModulePathSplit::holdsCoreModule);
+    }
+
+    private static boolean holdsCoreModule(final File file) {
+        try {
+            return FileStructure.readFileInfo(file).modules().keySet().stream().anyMatch(CORE_MODULES::contains);
+        } catch (final IOException | RuntimeException e) {
+            // not a module file that can be read: input, whose repository reports it as the command line would
+            return false;
+        }
+    }
+
+    private static List<File> moduleFiles(final File entry) {
+        final File[] files = entry.isDirectory() ? entry.listFiles(DirRepository.ModulesOnly) : new File[] {entry};
+        return files == null
+            ? List.of()
+            : Arrays.stream(files).filter(File::isFile).sorted(Comparator.comparing(File::getName)).toList();
+    }
+
+    // each core entry's module files by name and content, in order: equal for two extracted copies of one XDK
+    private static String digest(final List<File> core) {
+        try {
+            final var digest = MessageDigest.getInstance("SHA-256");
+            for (final var entry : core) {
+                digest.update((entry.isDirectory() ? "dir\0" : "file\0").getBytes(StandardCharsets.UTF_8));
+                for (final var file : moduleFiles(entry)) {
+                    digest.update((file.getName() + '\0').getBytes(StandardCharsets.UTF_8));
+                    digest.update(Files.readAllBytes(file.toPath()));
+                }
+            }
+            return HexFormat.of().formatHex(digest.digest());
+        } catch (final IOException e) {
+            // unreadable: a core of its own, which reports the entry as the command line would
+            return UNREADABLE + core;
+        } catch (final NoSuchAlgorithmException e) {
+            throw new IllegalStateException("Every Java runtime has SHA-256", e);
+        }
+    }
+}
