@@ -1,0 +1,56 @@
+#!/bin/bash
+
+# Compiles the XDK's libraries ATTACHED, then EMBEDDED, and compares their module files byte for byte.
+#
+# A manual check, not one for CI: it reruns every compileXtc task of the XDK twice, which takes a minute or two. The
+# plugin's EmbeddedByteIdentityTest checks the same in CI, on a small project.
+#
+# Usage, from the repository's root: bin/compare-embedded-xdk.sh [extra Gradle arguments]
+
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+
+TASKS=()
+for project in javatools-bridge lib-aggregate lib-cli lib-collections lib-convert lib-crypto lib-ecstasy lib-json \
+               lib-jsondb lib-metrics lib-net lib-oodb lib-runner lib-sec lib-web lib-webauth lib-webcli lib-xenia \
+               lib-xml lib-xunit-db lib-xunit-engine lib-xunit; do
+    TASKS+=(":xdk:${project}:compileXtc" --rerun)
+done
+
+ATTACHED_DIR="$(mktemp -d)"
+trap 'rm -rf "$ATTACHED_DIR"' EXIT
+
+modules() {
+    ls lib_*/build/xtc/main/lib/*.xtc javatools_bridge/build/xtc/main/lib/*.xtc
+}
+
+echo "Compiling the XDK's libraries ATTACHED..."
+./gradlew "${TASKS[@]}" -PxtcDefaultExecutionMode=ATTACHED --no-build-cache "$@"
+for file in $(modules); do
+    mkdir -p "$ATTACHED_DIR/$(dirname "$file")"
+    cp "$file" "$ATTACHED_DIR/$file"
+done
+
+echo "Compiling the XDK's libraries EMBEDDED..."
+./gradlew "${TASKS[@]}" -PxtcDefaultExecutionMode=EMBEDDED --no-build-cache "$@"
+
+total=0
+different=0
+for file in $(cd "$ATTACHED_DIR" && find . -name '*.xtc' | sed 's|^\./||' | sort); do
+    total=$((total + 1))
+    if ! cmp -s "$ATTACHED_DIR/$file" "$file"; then
+        echo "DIFFERENT: $file"
+        different=$((different + 1))
+    fi
+done
+if [ "$(modules | wc -l)" -ne "$total" ]; then
+    echo "The two builds wrote different sets of module files"
+    exit 1
+fi
+if [ "$different" -ne 0 ]; then
+    echo "$different of $total module files differ"
+    exit 1
+fi
+echo "All $total module files are byte-identical"

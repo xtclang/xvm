@@ -9,8 +9,11 @@ import org.gradle.api.Project;
 import org.gradle.api.component.AdhocComponentWithVariants;
 import org.gradle.api.component.SoftwareComponentFactory;
 import org.gradle.api.plugins.JavaBasePlugin;
+import org.gradle.build.event.BuildEventsListenerRegistry;
 
 import org.jetbrains.annotations.NotNull;
+
+import org.xtclang.plugin.runtime.DirectRuntimeBuildService;
 
 @SuppressWarnings("unused")
 public class XtcPlugin implements Plugin<@NotNull Project> {
@@ -34,14 +37,19 @@ public class XtcPlugin implements Plugin<@NotNull Project> {
     @SuppressWarnings("ClassCanBeRecord")
     static class XtcProjectPlugin implements Plugin<@NotNull Project> {
         private final AdhocComponentWithVariants xtcComponent;
+        private final BuildEventsListenerRegistry buildEvents;
 
         @Inject
-        XtcProjectPlugin(final SoftwareComponentFactory softwareComponentFactory) {
+        XtcProjectPlugin(final SoftwareComponentFactory softwareComponentFactory,
+                final BuildEventsListenerRegistry buildEvents) {
             this.xtcComponent = softwareComponentFactory.adhoc(XtcPluginConstants.XTC_COMPONENT_NAME);
+            this.buildEvents = buildEvents;
         }
 
         @Override
         public void apply(final @NotNull Project project) {
+            // so that every build of the plugin has its runtime service, which ends what earlier builds kept
+            buildEvents.onTaskCompletion(DirectRuntimeBuildService.register(project.getGradle()));
             new XtcProjectDelegate(project, xtcComponent).apply(project);
         }
     }

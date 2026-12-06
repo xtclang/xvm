@@ -43,6 +43,16 @@ public final class PluginRuntimeClassLoader extends URLClassLoader {
         }
     }
 
+    /**
+     * @param name a class name
+     * @return true if this loader has loaded the class of that name, which this does not load
+     */
+    public boolean hasLoaded(final String name) {
+        synchronized (getClassLoadingLock(name)) {
+            return findLoadedClass(name) != null;
+        }
+    }
+
     private static boolean isChildFirst(final String name) {
         return CHILD_FIRST_PREFIXES.stream().anyMatch(name::startsWith);
     }
