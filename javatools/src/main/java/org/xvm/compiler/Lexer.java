@@ -1159,13 +1159,6 @@ public class Lexer
                 case 'z':
                     ch = '\032';
                     break;
-                case 'u':
-                    ch = eatBracedCodePoint();
-                    if (ch < 0) {
-                        log(Severity.ERROR, CHAR_BAD_ESC, null, lPosChar);
-                        ch = '?';
-                    }
-                    break;
 
                 default:
                     // log error: bad escape
@@ -1317,17 +1310,8 @@ public class Lexer
                         sb.append('\032');
                         break;
 
-                    case 'u': {
-                        int codePoint = eatBracedCodePoint();
-                        if (codePoint >= 0) {
-                            sb.appendCodePoint(codePoint);
-                            break;
-                        }
-                    }
-                        // fall through
-
                     case '{':
-                        if (ch == '{' && fTemplate) {
+                        if (fTemplate) {
                             sb.append('{');
                             break;
                         }
@@ -1451,30 +1435,6 @@ public class Lexer
         }
 
         return new Token(lPosStart, source.getPosition(), Id.LIT_STRING, sb.toString());
-    }
-
-    /**
-     * Read a braced Unicode escape following the 'u', retaining the input on failure.
-     */
-    private int eatBracedCodePoint() {
-        Source source = m_source;
-        long   lStart = source.getPosition();
-        int    ch     = 0;
-        if (source.hasNext() && source.next() == '{') {
-            for (int cDigits = 0; cDigits <= 6 && source.hasNext(); ++cDigits) {
-                char digit = source.next();
-                if (digit == '}' && cDigits > 0 && Character.isValidCodePoint(ch)
-                        && !(Character.MIN_SURROGATE <= ch && ch <= Character.MAX_SURROGATE)) {
-                    return ch;
-                }
-                if (!isHexit(digit)) {
-                    break;
-                }
-                ch = ch << 4 | hexitValue(digit);
-            }
-        }
-        source.setPosition(lStart);
-        return -1;
     }
 
     /**
