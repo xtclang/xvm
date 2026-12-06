@@ -137,6 +137,11 @@ fi
 # client (server sees one client pipelining, not a swarm of xargs processes)
 # and stays well below Central's rate-limit threshold. --retry-all-errors with
 # --retry-delay 2 gives us exponential backoff on transient 429/5xx.
+# --connect-timeout and --max-time make a transfer that the server stops answering a timeout,
+# which --retry also counts as transient: without them one stalled PUT to GitHub Packages, after
+# a few 500s, held the job until GitHub cancelled it six hours later (2026-12-02 to 2026-12-06),
+# and every later snapshot publication waited behind it in the workflow's concurrency group.
+# A whole upload takes about two minutes; the XDK zip, the largest file, is about 18 MB.
 #
 # Two phases with a hard barrier between them:
 #   1. artifacts + signatures + checksums
@@ -165,6 +170,8 @@ upload_batch() {
         --retry 5
         --retry-all-errors
         --retry-delay 2
+        --connect-timeout 30
+        --max-time 600
         --user "$USERNAME:$PASSWORD"
     )
     local file relative target
