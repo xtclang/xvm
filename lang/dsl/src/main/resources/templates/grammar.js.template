@@ -1597,8 +1597,9 @@ module.exports = grammar({
         // `|`), only the prefix differs (`#|` instead of `\|`).
         multiline_hex_byte_literal: $ => token(/#\|[^\n]*(\\?\n[ \t]*\|[^\n]*)*/),
         // Character literal: 'c', '\\n', '\\u0000', '\\U00010000'
-        // Supports Unicode escapes: \\uXXXX (4 hex digits) and \\UXXXXXXXX (8 hex digits)
-        char_literal: $ => /'([^'\\]|\\u[0-9a-fA-F]{4}|\\U[0-9a-fA-F]{8}|\\.)'/,
+        // Supports Unicode escapes: \\uXXXX, \\UXXXXXXXX, and \\u{...} (1 to 6 hex digits)
+        char_literal: $ =>
+            /'([^'\\]|\\u[0-9a-fA-F]{4}|\\U[0-9a-fA-F]{8}|\\u\{[0-9a-fA-F]{1,6}\}|\\.)'/,
 
 {{BOOLEAN_LITERAL_RULE}}
 {{NULL_LITERAL_RULE}}
