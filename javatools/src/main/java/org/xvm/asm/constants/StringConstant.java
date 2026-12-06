@@ -84,7 +84,7 @@ public class StringConstant
         case "+Char":
             assert Character.isValidCodePoint(((CharConstant) that).getValue());
             return pool.ensureStringConstant(
-                    this.m_sVal + (char) (int) ((CharConstant) that).getValue());
+                    this.m_sVal + Character.toString(((CharConstant) that).getValue()));
 
         case "+IntLiteral":
         case "+FPLiteral":

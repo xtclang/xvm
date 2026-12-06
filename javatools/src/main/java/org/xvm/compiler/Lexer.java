@@ -1082,10 +1082,10 @@ public class Lexer
         Source source   = m_source;
         long   lPosChar = source.getPosition();
 
-        char    ch   = '?';
+        int     ch   = '?';
         boolean term = false;
         if (source.hasNext()) {
-            switch (ch = source.next()) {
+            switch (ch = source.nextCodePoint()) {
             case '\'':
                 if (source.hasNext()) {
                     if (source.next() == '\'') {
@@ -1180,6 +1180,10 @@ public class Lexer
                 break;
 
             default:
+                if (ch < 0 || Character.MIN_SURROGATE <= ch && ch <= Character.MAX_SURROGATE) {
+                    log(Severity.ERROR, CHAR_BAD_ESC, null, lPosChar);
+                    ch = '?';
+                }
                 break;
             }
 
@@ -1197,7 +1201,7 @@ public class Lexer
             log(Severity.ERROR, CHAR_NO_TERM, null, lInitPos);
         }
 
-        return new Token(lInitPos, source.getPosition(), Id.LIT_CHAR, Character.valueOf(ch));
+        return new Token(lInitPos, source.getPosition(), Id.LIT_CHAR, Integer.valueOf(ch));
     }
 
     /**
@@ -1219,11 +1223,11 @@ public class Lexer
         long          lPosStart = lInitPos;
         Appending: while (true) {
             if (source.hasNext()) {
-                char ch = source.next();
+                int ch = source.nextCodePoint();
                 switch (ch) {
                 case '\"':
                     if (fMultiline) {
-                        sb.append(ch);
+                        sb.append((char) ch);
                         break;
                     }
                     break Appending;
@@ -1238,7 +1242,7 @@ public class Lexer
                         }
 
                         if (!fTemplate) {
-                            sb.append(ch);
+                            sb.append((char) ch);
                             break;
                         }
                     }
@@ -1325,7 +1329,7 @@ public class Lexer
                         // assume it wasn't supposed to be an escape:
                         // append both the escape char and the escaped char
                         sb.append('\\')
-                          .append(ch);
+                          .append((char) ch);
                         break;
                     }
                     break;
@@ -1354,7 +1358,7 @@ public class Lexer
                             if (fCRLF) {
                                 sb.append("\r\n");
                             } else {
-                                sb.append(ch);
+                                sb.append((char) ch);
                             }
                             break;
                         } else {
@@ -1370,6 +1374,10 @@ public class Lexer
                         log(Severity.ERROR, STRING_NO_TERM, null, lInitPos);
                     }
                     break Appending;
+
+                case -1:
+                    log(Severity.ERROR, STRING_BAD_ESC, null, lPosStart);
+                    break;
 
                 case '{':
                     if (fTemplate) {
@@ -1406,7 +1414,7 @@ public class Lexer
                     // fall through
 
                 default:
-                    sb.append(ch);
+                    sb.appendCodePoint(ch);
                     break;
                 }
             } else {
