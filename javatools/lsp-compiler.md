@@ -145,8 +145,8 @@ compiler pipeline. It retains state as each phase reaches it, instead of convert
 into a single null. Expected compiler aborts remain distinct from unexpected exceptions and
 assertions, which are reported as internal failures even if an earlier source diagnostic exists.
 
-The existing convenience APIs in [ModuleCompiler.java](src/main/java/org/xvm/api/ModuleCompiler.java)
-and `EmbeddingSupport` keep their module/null or boolean result shapes. Hosts that need intermediate
+The existing convenience APIs in [EmbeddingSupport](src/main/java/org/xvm/api/EmbeddingSupport.java)
+keep their module/null or boolean result shapes. Hosts that need intermediate
 state use `compileModule` explicitly.
 
 For example, with `embedding` already configured and `dependencies` supplied by the host:
@@ -354,14 +354,13 @@ ordinary consumers can keep their intended behavior.
 
 #### 1. Give each compilation its own diagnostic owner
 
-Start at [ModuleCompiler](src/main/java/org/xvm/api/ModuleCompiler.java) or
-[EmbeddingSupport](src/main/java/org/xvm/api/EmbeddingSupport.java). Supply the attempt's listener
+Start at [EmbeddingSupport](src/main/java/org/xvm/api/EmbeddingSupport.java). Supply the attempt's listener
 at the entry point and keep it available until the result and diagnostics have been consumed.
 For example, with a configured core repository and source text:
 
 ```java
 final var errors = new ErrorList(100);
-var compiler = new ModuleCompiler(coreRepository);
+var compiler = new EmbeddingSupport(coreRepository);
 var module = compiler.compile(sourceText, null, errors);
 var diagnostics = List.copyOf(errors.getErrors());
 
