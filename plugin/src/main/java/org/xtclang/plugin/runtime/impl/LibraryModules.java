@@ -51,6 +51,20 @@ final class LibraryModules {
     }
 
     /**
+     * Returns the input repository of one module-set compile: a repository for each entry, whose modules are the ones
+     * that an earlier compile with these library modules read from the same content. The call copies each module it
+     * links into a build repository of its own, as the command line's library repository does.
+     *
+     * @param entries the input entries of the module path
+     * @return the input repository; null if there are no entries
+     */
+    ModuleRepository inputRepository(final List<File> entries) {
+        return entries.isEmpty()
+            ? null
+            : new LinkedRepository(entries.stream().map(this::repositoryOf).toArray(ModuleRepository[]::new));
+    }
+
+    /**
      * @return how many times a module file was read
      */
     int fileReads() {

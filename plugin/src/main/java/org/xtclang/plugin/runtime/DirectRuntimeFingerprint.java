@@ -29,6 +29,33 @@ record DirectRuntimeFingerprint(
         String pluginCodeSource,
         List<String> classpathEntries) {
 
+    /**
+     * @return the content of the runtime's classpath and of the plugin's code source, without their locations: equal
+     *         for two projects that each extracted the same XDK into a directory of their own
+     */
+    String content() {
+        return contentOf(pluginCodeSource) + '|' + String.join("|", classpathEntries.stream()
+            .map(DirectRuntimeFingerprint::contentOf).toList());
+    }
+
+    /**
+     * @return the locations of the runtime's classpath entries; the plugin's code source, which one plugin class loader
+     *         does not see change, is not among them
+     */
+    List<String> locations() {
+        return classpathEntries.stream().map(DirectRuntimeFingerprint::locationOf).toList();
+    }
+
+    private static String contentOf(final String described) {
+        final int at = described.lastIndexOf("::");
+        return at < 0 ? described : described.substring(at + 2);
+    }
+
+    private static String locationOf(final String described) {
+        final int at = described.lastIndexOf("::");
+        return at < 0 ? described : described.substring(0, at);
+    }
+
     String describeForLogging() {
         return "source=" + source
             + ", pluginCodeSource=" + pluginCodeSource
@@ -71,7 +98,7 @@ record DirectRuntimeFingerprint(
         }
     }
 
-    private static String sha256(final File file) {
+    static String sha256(final File file) {
         try {
             final MessageDigest digest = MessageDigest.getInstance("SHA-256");
             try (var input = new BufferedInputStream(Files.newInputStream(file.toPath()))) {

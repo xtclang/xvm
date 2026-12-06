@@ -1,5 +1,6 @@
 package org.xtclang.plugin.tasks;
 
+import static org.xtclang.plugin.XtcPluginConstants.PROPERTY_EMBEDDED_KEEP_BETWEEN_BUILDS;
 import static org.xtclang.plugin.XtcPluginConstants.XTC_COMPILER_CLASS_NAME;
 import static org.xtclang.plugin.XtcPluginUtils.FileUtils.isValidXtcModuleSafe;
 import static org.xtclang.plugin.XtcPluginUtils.failure;
@@ -20,6 +21,7 @@ import org.gradle.api.file.ConfigurableFileCollection;
 import org.gradle.api.file.Directory;
 import org.gradle.api.file.FileCollection;
 import org.gradle.api.file.FileTree;
+import org.gradle.api.invocation.BuildInvocationDetails;
 import org.gradle.api.provider.ListProperty;
 import org.gradle.api.provider.Property;
 import org.gradle.api.provider.Provider;
@@ -39,10 +41,15 @@ import org.jetbrains.annotations.NotNull;
 
 import org.xtclang.plugin.XtcCompilerExtension;
 import org.xtclang.plugin.XtcProjectDelegate;
+import org.xtclang.plugin.internal.XtcLauncherDefaults;
 import org.xtclang.plugin.launchers.AttachedStrategy;
 import org.xtclang.plugin.launchers.DirectStrategy;
+import org.xtclang.plugin.launchers.EmbeddedFallback;
+import org.xtclang.plugin.launchers.EmbeddedStrategy;
 import org.xtclang.plugin.launchers.ExecutionMode;
 import org.xtclang.plugin.launchers.ExecutionStrategy;
+import org.xtclang.plugin.runtime.DaemonHeap;
+import org.xtclang.plugin.runtime.EmbeddedCompileOptions;
 
 @CacheableTask
 public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompilerExtension {
@@ -70,6 +77,19 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
 
     // The APIs of the module dependencies, which is what the compile reads from them
     private final ConfigurableFileCollection compileModuleDependencyApis;
+
+    // Where EMBEDDED compiles keep their private copies of javatools and of the core modules, in the Gradle user home
+    private final File embeddedCopies;
+
+    // Whether EMBEDDED compiles keep their compile-only runtime for the daemon's later builds; read when the task runs
+    private final Provider<@NotNull Boolean> embeddedKeepBetweenBuilds;
+
+    /**
+     * @return the build's invocation, which Gradle gives the task in each build, the configuration cache's included: its
+     *         start is how EMBEDDED compiles' kept runtimes know the build
+     */
+    @Inject
+    protected abstract BuildInvocationDetails getBuildInvocation();
 
     /**
      * Create an XTC Compile task. This goes through the Gradle build script, and task creation through
@@ -121,6 +141,11 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
                 compileModuleDependencyApis.from(XtcProjectDelegate.moduleApis(sourceConfig));
             }
         }
+
+        this.embeddedCopies = new File(project.getGradle().getGradleUserHomeDir(), "caches/xtc-embedded");
+        this.embeddedKeepBetweenBuilds = project.getProviders().gradleProperty(PROPERTY_EMBEDDED_KEEP_BETWEEN_BUILDS)
+            .map(Boolean::parseBoolean)
+            .orElse(false);
 
         // Conventions inherited from extension; can be reset on a per-task basis, of course.
         this.disableWarnings = objects.property(Boolean.class).convention(ext.getDisableWarnings());
@@ -356,7 +381,33 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
             case DIRECT -> new DirectStrategy(logger, getDirectRuntimeService());
             case ATTACHED -> new AttachedStrategy<>(logger, resolveJavaExecutable());
             case DETACHED -> throw new UnsupportedOperationException("DETACHED mode not supported for compile tasks");
+            case EMBEDDED -> createEmbeddedStrategy();
         };
+    }
+
+    /**
+     * EMBEDDED, or ATTACHED where the daemon cannot compile ({@link EmbeddedFallback}), which the build logs once.
+     */
+    private ExecutionStrategy createEmbeddedStrategy() {
+        final var service = getDirectRuntimeService().get();
+        final var jvmArgs = getJvmArgs().get();
+        // as a forked compile gets them, but -ea, which enableAssertions gives
+        final var options = XtcLauncherDefaults.jvmOptions();
+        final var reason = EmbeddedFallback.reason(resolveLauncherRuntime().launcherJar(), Runtime.version().feature(),
+            toolchainJavaVersion.getOrElse(0), DaemonHeap.maximum(), options, jvmArgs, System.getProperties());
+        if (reason.isPresent()) {
+            service.logEmbeddedOnce("EMBEDDED compiles run ATTACHED instead: " + reason.get(), logger);
+            return new AttachedStrategy<>(logger, resolveJavaExecutable());
+        }
+        final var notApplied = EmbeddedFallback.notApplied(options, jvmArgs);
+        if (!notApplied.isEmpty()) {
+            service.logEmbeddedOnce("EMBEDDED compiles run in the daemon, where the JVM options " + notApplied
+                + " of a forked compile do not apply", logger);
+        }
+        return new EmbeddedStrategy(logger, getDirectRuntimeService(), new EmbeddedCompileOptions(
+            getEnableAssertions().get(),
+            EmbeddedCompileOptions.threadStackSize(EmbeddedFallback.launched(options, jvmArgs)), embeddedCopies,
+            embeddedKeepBetweenBuilds.get(), getBuildInvocation().getBuildStartedTime()));
     }
 
     private String resolveJavaExecutable() {
