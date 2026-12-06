@@ -290,6 +290,13 @@ class InterpreterControl
     }
 
     /**
+     * @return a future that completes once the first {@link #close()} is done
+     */
+    CompletableFuture<Void> released() {
+        return released;
+    }
+
+    /**
      * @return the runner's status of the task: "running", "stopped" or "terminated" once the
      *         task has ended and is no longer registered
      */

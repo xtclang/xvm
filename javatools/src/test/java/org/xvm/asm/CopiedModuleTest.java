@@ -17,7 +17,7 @@ import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
-import org.xvm.api.ModuleCompiler;
+import org.xvm.api.EmbeddingSupport;
 
 import org.xvm.asm.constants.TypeConstant;
 
@@ -103,10 +103,12 @@ class CopiedModuleTest {
     }
 
     private static ModuleStructure compile(ModuleRepository core, String source) {
-        var errs   = new ErrorList(25);
-        var module = new ModuleCompiler(core).compile(source, null, errs);
-        assertNotNull(module, errs::toString);
-        return module;
+        var errs = new ErrorList(25);
+        try (var support = new EmbeddingSupport(core)) {
+            var module = support.compile(source, null, errs);
+            assertNotNull(module, errs::toString);
+            return module;
+        }
     }
 
     /**
