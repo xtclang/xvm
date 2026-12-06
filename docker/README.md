@@ -25,9 +25,6 @@ All Docker tasks are now organized in the `docker/` subproject. Run from project
 - `docker:pushAll` - Build and push multi-platform Docker images (recommended for publishing)
 
 ### Management Tasks
-- `docker:createManifest` - Create multi-platform manifest
-- `docker:testImageFunctionality` - Test Docker image functionality
-- `docker:listImages` - List Docker images in registry
 - `docker:cleanImages` - Clean up old Docker package versions with improved verification (default: keep 10 most recent, protect master images)
 
 ## Building Images
@@ -63,8 +60,6 @@ cleans it afterward, preserving any `docker/xdk-dist.zip` in the source tree.
 # Push individual platforms only
 ./gradlew docker:pushAmd64 docker:pushArm64
 
-# Create manifest after pushing individual platforms
-./gradlew docker:createManifest
 ```
 
 ### Working with Docker Directory
@@ -586,8 +581,7 @@ gh run view --web  # Opens in browser
 
 ```bash
 # Test package operations
-./gradlew docker:listImages      # List all Docker packages
-./gradlew docker:cleanupVersions # Clean up old versions (with confirmation)
+./gradlew docker:cleanImages -PdryRun=true   # Show what a cleanup of old versions would delete
 
 # View packages in GitHub web interface
 open "https://github.com/orgs/xtclang/packages"
@@ -756,8 +750,8 @@ You can also use external tools for more complex retention policies:
 
 #### Manual Version Cleanup
 ```bash
-# List all versions with details
-./gradlew docker:listImages
+# List all versions with their IDs and tags
+gh api --paginate 'orgs/xtclang/packages/container/xvm/versions' --jq '.[] | "\(.id) \(.metadata.container.tags)"'
 
 # Delete specific version by ID (use with caution)
 gh api -X DELETE 'orgs/xtclang/packages/container/xvm/versions/VERSION_ID'

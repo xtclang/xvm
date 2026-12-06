@@ -23,28 +23,18 @@ We recognize that the present stage of the project is going to be fairly challen
 
 We have an example published for getting started with Ecstasy, using the ubiquitous "Hello World" cliché: [Hello World](https://xtclang.blogspot.com/2019/08/hello-world.html).
 
-Alternatively, you can follow these steps: 
-
-From within your development directory (such as `~/Development/`) where you want to create the `./xvm/` project directory, run:
+To build it yourself:
 
 > `git clone https://github.com/xtclang/xvm.git`
 
-We strongly suggest the use of the JetBrains IntelliJ IDEA IDE, even if we have no idea how they came up with that name. There is a syntax highlighting helper for IntelliJ at `./bin/Ecstasy.xml`; on macOS, there is also a shell script `./bin/xtc2IDEA.sh` that may put it in place for you. Otherwise, manually copy it into the `~/Library/Preferences/IntelliJIdea14/filetypes/` directory (replace '14' with your version) or the `~/Library/Preferences/IdeaIC2019.1/filetypes` directory (replace year and release number with your version).
+[Building the XDK](doc/build.md) describes the build and its tasks. Any Java 17 or later runs the Gradle
+wrapper, and Gradle provisions the JDK that the build compiles with.
 
-IDEA also has built-in Git support, and that is included in the community edition.
-
-You will need JDK 17 or later installed to run Gradle. You can download the JDK from: <https://aws.amazon.com/corretto/> or <https://developers.redhat.com/products/openjdk/download>. (Oracle JDK and OpenJDK are both supported, but the former has licensing issues and the latter is purposefully kept out-of-date with security updates to drive business to the former.)
-
-Create an "xvm" project in IDEA for the `./xvm/` directory. Build the project, which compiles the Java sources. After the build completes, you should be able to run the shell-based test script from the `./xsrc` directory: `../bin/runAll.sh`; this will run various "tests" (we use the term loosely here, since we have not yet incorporated a CI model).
-
-To run an individual test in IDEA, you will find that the Ecstasy source tests are located under `./xvm/xsrc/tests`. The following instructions assume that your local repository is located at `~/Development/xvm/`, and that you are trying to compile and run `misc.x`. To compile and run the Ecstasy `misc.x` test in JetBrains IntelliJ IDEA, create a "Run/Debug Configuration" as follows:
-
-* Main class=`org.xvm.runtime.TestConnector`
-* VM options=-`-ea`
-* Program arguments=`TestMisc ./tests/manual/misc.x`
-* Working directory=`~/Development/xvm/xsrc/`
-
-This pattern is repeated for the various test files. Note that the arguments specify the fully qualified module name first (as found in the module declaration in the file), followed by the file name.
+We strongly suggest the use of the JetBrains IntelliJ IDEA IDE, even if we have no idea how they came up
+with that name. Open the repository as a Gradle project. The Ecstasy plugin for IntelliJ, in
+[lang/intellij-plugin](lang/intellij-plugin/README.md), highlights, navigates, builds and runs `.x` files,
+and the shared run configurations in [`.run/`](.run/README.md) compile and run a module with javatools'
+launcher, as `xtc build` and `xtc run` do.
 
 _This project is still in the proof-of-concept / prototype phase. The lack of polish in the process of "getting started" is one consequence of that phase; please feel free to help us to simplify and improve the process, the documentation, the test infrastructure, the examples, and so on._
 

@@ -1,9 +1,7 @@
 # Ecstasy Gradle Plugin
 
-A Gradle plugin that teaches Gradle the Ecstasy programming language: it compiles, tests, and runs Ecstasy projects.
-This documents describes how it works, and goes into some technical detail, but also serves as a usage guide. There are several XTC project examples
-on GitHub that will show you the basics of setting up and XTC build and execution environment with the build DSL. If you are just looking for the
-simplest possible XTC "HelloWorld" setup, take a look at the examples repository.
+A Gradle plugin that teaches Gradle the Ecstasy programming language: it compiles, tests and runs Ecstasy
+projects. This document describes how it works and how to configure it.
 
 ## Table of Contents
 
@@ -17,6 +15,7 @@ simplest possible XTC "HelloWorld" setup, take a look at the examples repository
   - [Basic Setup](#basic-setup)
   - [Compilation Configuration](#compilation-configuration)
   - [Runtime Configuration](#runtime-configuration)
+  - [Test Configuration](#test-configuration)
   - [Launcher Configuration](#launcher-configuration)
 - [Build Lifecycle](#build-lifecycle)
 - [Module Path Resolution](#module-path-resolution)
@@ -24,6 +23,7 @@ simplest possible XTC "HelloWorld" setup, take a look at the examples repository
 - [Configuration Cache Compatibility](#configuration-cache-compatibility)
 - [Performance Optimization](#performance-optimization)
 - [Troubleshooting](#troubleshooting)
+- [Contributing](#contributing)
 
 ## Overview
 
@@ -164,12 +164,12 @@ one, which the launcher then loads instead.
 A `DIRECT` run cannot be debugged so, since the agent would run in the Gradle daemon; run it with
 `--mode=ATTACHED`. A debugged `testXtc` always runs, and its results are not cached.
 
-#### Debugging Tips
+#### Which to use
 
-- **`DIRECT`**: Best for debugging plugin code and compiler internals
-- **`ATTACHED`** (the default): Best for debugging XTC application code in isolation
-- **Detached Mode**: Not recommended for debugging (process runs in background)
-- **Multiple Modules**: When running multiple modules sequentially, debugger will attach to each execution
+- **An Ecstasy program**: `xtcDebug`, with an IDE's Ecstasy debugger, as above
+- **The plugin, or the compiler or runtime with it**: `DIRECT`, with the Gradle daemon's debugger
+- **The compiler or runtime alone**: `ATTACHED`, the default, with JDWP options in `jvmArgs`
+- **`DETACHED`**: its JVM runs on after Gradle exits, so a debugger attaches to it as to any other JVM
 
 ### Programmatic API Access
 
@@ -368,8 +368,9 @@ The plugin supports standard Gradle/Maven conventions for skipping tests during 
 |----------|---------------|-------------|
 | Default, memory isolation | `ATTACHED` (default) | A forked JVM for each task, apart from the Gradle daemon |
 | Fast local iteration | `DIRECT` | In the Gradle daemon, no JVM startup |
-| Debugging compiler/plugin | `DIRECT` | Attach to the Gradle daemon |
-| Debugging XTC code | `ATTACHED` + jvmArgs | JDWP remote debugging |
+| Debugging the plugin and javatools | `DIRECT` | Attach to the Gradle daemon |
+| Debugging javatools alone | `ATTACHED` + JDWP `jvmArgs` | Attach to the task's JVM |
+| Debugging an Ecstasy program | `xtcDebug` | An IDE's Ecstasy debugger, see [Debugging](#debugging) |
 | Background services | `DETACHED` | Runs after Gradle exits |
 
 **Execution Flow**:
@@ -384,34 +385,25 @@ executionMode
 
 ### Standard Build Flow
 
-1. **Configuration Phase**:
-   - Plugin creates source sets and tasks
-   - Captures configuration-time data for cache compatibility
-   - Registers javatools dependency
+1. **Configuration**: the plugin applies Gradle's Java plugin, gives each source set an `x` source directory and a
+   compile task (`compileXtc`, `compileTestXtc`), and registers the XDK and javatools configurations.
 
-2. **Compilation Phase** (`compileXtc`):
-   - Resolves full module path (XDK + dependencies + source sets)
-   - Resolves javatools.jar
-   - Runs the compiler in the task's execution mode
-   - Compiles XTC sources to `build/xtc/main/`
-   - Validates module dependencies
+2. **Compilation** (`compileXtc`): after `extractXdk` has extracted the XDK's core modules to `build/xtc/xdk/lib`,
+   the task resolves the module path and javatools.jar, runs the compiler in its execution mode, and writes the
+   source set's modules to `build/xtc/main/lib`, its resources going to `build/xtc/main/resources`.
 
-3. **Test Compilation** (`compileTestXtc`):
-   - Compiles test sources with test dependencies
-   - Links against main module output
+3. **Test compilation** (`compileTestXtc`): runs after `compileXtc` and compiles the test sources into
+   `build/xtc/test/lib`, with the main modules on its module path.
 
-4. **Packaging** (`jar`):
-   - Includes compiled XTC modules in JAR
-   - Preserves module structure
+4. **Lifecycle**: each source set's `classes` task depends on its compile task, so `build` compiles every source
+   set; `testXtc` runs with `check`.
 
 ### Task Dependencies
 
 ```
-compileJava
-    ↓
-compileXtc → processResources → classes → jar
-    ↓
-compileTestXtc → test
+extractXdk → compileXtc → classes → build
+                ↓
+          compileTestXtc → testClasses
 ```
 
 ### Incremental Compilation
@@ -433,21 +425,14 @@ The module path determines where the XTC compiler and runtime look for dependenc
 
 The plugin automatically builds the module path from:
 
-1. **XDK Contents**: Core XTC libraries (ecstasy.xtc, etc.)
-   - Resolved from XDK configuration
-   - Always included first
+1. **XDK Contents**: the XDK's core modules, such as `ecstasy.xtc`, from `build/xtc/xdk/lib`
 
-2. **XTC Module Dependencies**:
-   - All dependencies declared with `xtcModule(...)` in your build file
-   - Includes project dependencies (composite builds)
-   - Includes external dependencies (Maven/local)
-   - Transitive dependencies automatically included
-   - One configuration per source set
+2. **XTC Module Dependencies**: the files of the dependencies declared with `xtcModule(...)` (one
+   configuration per source set), from other projects of the build, composite builds included, or from a
+   repository
 
-3. **Project Build Outputs**:
-   - Compiled `.xtc` modules from the current project's build directories
-   - Build outputs from all dependent projects (for composite builds)
-   - Output directories for each source set
+3. **Project Build Outputs**: the `build/xtc/<source set>/lib` directory of each of the project's source sets
+   that has one
 
 **This means**:
 - For **single projects**: Just declare dependencies, the plugin handles the rest
@@ -458,10 +443,8 @@ The plugin automatically builds the module path from:
 
 Only specify a custom module path if you need non-standard module locations:
 
-1. **Custom Module Path** (when explicitly specified):
-   - User-provided directories/modules
-   - **Overrides** automatic dependency resolution
-   - Use only for special aggregator projects or custom layouts
+A custom `modulePath` replaces the `xtcModule` dependencies; the XDK's modules and the source sets' outputs stay
+on the module path. Use it only for special aggregator projects or custom layouts.
 
 ### Example Resolution
 
@@ -476,20 +459,20 @@ dependencies {
 **Module Path** (main compilation):
 ```
 [
-  xdk/contents/lib/ecstasy.xtc,
-  build/dependencies/lib-json.xtc,
-  build/xtc/main/
+  build/xtc/xdk/lib/,
+  <Gradle cache>/lib-json-1.0.0.xtc,
+  build/xtc/main/lib/
 ]
 ```
 
 **Module Path** (test compilation):
 ```
 [
-  xdk/contents/lib/ecstasy.xtc,
-  build/dependencies/lib-json.xtc,
-  build/dependencies/lib-test.xtc,
-  build/xtc/main/,
-  build/xtc/test/
+  build/xtc/xdk/lib/,
+  <Gradle cache>/lib-json-1.0.0.xtc,
+  <Gradle cache>/lib-test-1.0.0.xtc,
+  build/xtc/main/lib/,
+  build/xtc/test/lib/
 ]
 ```
 
@@ -605,8 +588,8 @@ public void executeTask() {
 ### Validation
 
 Run with `--configuration-cache` to enable. Note that configuration cache should *always* be enabled
-in the gradle.properties for all projects, including the XVM build, to ensure a much faster build
-process, and to force the programmer (or your AI) to create compatible code.
+in the gradle.properties for all projects, including the XVM build, for a faster build, and so that
+incompatible code fails at once.
 
 ```bash
 ./gradlew compileXtc --configuration-cache
@@ -623,7 +606,7 @@ The Ecstasy Gradle Plugin is fully compatible with Gradle's standard performance
 
 - **Configuration Cache**: Dramatically speeds up subsequent builds by caching configuration phase
 - **Build Cache**: Reuses outputs from previous builds or shared across machines
-- **Parallel Execution**: Compiles multiple modules concurrently
+- **Parallel Execution**: Runs the tasks of independent projects at the same time
 
 These features are fully supported and should be enabled in your `gradle.properties`:
 ```properties
@@ -644,14 +627,9 @@ xtcCompile {
 Or for every task of a build, `-PxtcDefaultExecutionMode=DIRECT`. A compiler crash or an out-of-memory error then
 takes the daemon down, see [Launcher System](#launcher-system).
 
-**Optimize for CI Builds**:
-```kotlin
-xtcCompile {
-    verbose.set(false)  // Reduce log noise
-}
-```
-
-**Adjust Memory for Large Projects**:
+**Adjust Memory for Large Projects**: a task's own JVM, in the default `ATTACHED` mode, takes its heap from the
+task's `jvmArgs`, such as `jvmArgs("-Xmx4g")`; in `DIRECT` mode the compiler runs in the Gradle daemon, whose heap
+`org.gradle.jvmargs` sets:
 ```properties
 # gradle.properties
 org.gradle.jvmargs=-Xmx4g
@@ -682,7 +660,6 @@ org.gradle.jvmargs=-Xmx4g
 1. Ensure no custom task code accesses `Project` during execution
 2. Use injected services instead of direct project access
 3. Capture configuration at task creation time
-4. Report issues to plugin maintainers
 
 ### Forked JVM Issues
 
@@ -725,10 +702,10 @@ When modifying the plugin, follow these guidelines:
 ### Code Style
 
 1. **Configuration Cache First**: Always design for configuration cache compatibility
-2. **Capture Early**: Capture all configuration state in task constructors, but it's better to find a way where this doesn't matter
+2. **Capture Early**: Capture configuration state in task constructors, or better, need none
 3. **No Project in Actions**: Never access `Project` in `@TaskAction` methods
-4. **Newlines**: Always add newline at end of files (required by `AGENTS.md`)
-5. **Final State**: Fields are final if they don't MUST be anything else. Try to create all state as final during construction
+4. **Newlines**: End every file with a newline, as `AGENTS.md` requires
+5. **Final State**: Make fields final unless they must change, and create state during construction
 
 ### Testing
 
@@ -739,186 +716,14 @@ When modifying the plugin, follow these guidelines:
 
 ### Profiling
 
-When profiling XTC compilation or execution, you have several options ranging from simple to advanced. These techniques are particularly useful for understanding where time is spent during the first compilation of large modules like lib-ecstasy.
+Profile the JVM that the compiler or runtime runs in. In the default `ATTACHED` mode that is the task's own JVM,
+so a profiler's options go to the task's `jvmArgs`, as for Java Flight Recorder:
 
-#### 1. Gradle Build Scans (Recommended for Quick Analysis)
-
-Build scans provide a cloud-hosted timeline view of your build with task timing, dependency resolution, and performance insights.
-
-**Usage:**
-```bash
-./gradlew build --scan
+```kotlin
+xtcCompile {
+    jvmArgs("-XX:StartFlightRecording=filename=compile.jfr,settings=profile")
+}
 ```
 
-After the build completes, you'll receive a URL to view the detailed scan online. This shows:
-- Task execution times
-- Dependency resolution performance
-- Configuration phase timing
-- Build cache effectiveness
-
-**Best for**: Quick overview of build performance, identifying slow tasks, sharing results with team.
-
-#### 2. Gradle Built-in Profiler
-
-Gradle includes a local profiler that generates an HTML report with detailed timing information.
-
-**Usage:**
-```bash
-./gradlew build --profile
-```
-
-**Output**: `build/reports/profile/profile-<timestamp>.html`
-
-The report includes:
-- Task execution breakdown
-- Dependency resolution timing
-- Configuration vs. execution time
-- Project-level performance metrics
-
-**Best for**: Local analysis, CI/CD integration, offline viewing.
-
-#### 3. Java Flight Recorder (JFR) - Production-Grade Profiling
-
-JFR is built into the JVM and provides low-overhead (typically <1%) method-level profiling with data about:
-- CPU usage by method
-- Memory allocations
-- Thread activity
-- I/O operations
-- JVM internals (GC, JIT compilation)
-
-**Usage:**
-```bash
-./gradlew build \
-  -Dorg.gradle.jvmargs="-XX:StartFlightRecording=filename=recording.jfr,dumponexit=true,settings=profile"
-```
-
-**Analyzing Results:**
-
-Option A: Command-line (basic text output):
-```bash
-# Print summary
-java -version  # Requires JDK 9+
-jdk.jfr.tool.Main print recording.jfr
-
-# Or with JDK 11+:
-jfr print recording.jfr
-```
-
-Option B: JDK Mission Control (GUI - recommended):
-```bash
-# Download JMC from https://jdk.java.net/jmc/
-# Then open the .jfr file
-jmc
-```
-
-**Advanced Options:**
-```bash
-# Custom duration limit (60 seconds)
--XX:StartFlightRecording=filename=recording.jfr,duration=60s,settings=profile
-
-# Maximum size limit (100MB)
--XX:StartFlightRecording=filename=recording.jfr,maxsize=100m,settings=profile
-
-# Custom settings (default or profile)
-# 'default' = ~1% overhead, 'profile' = ~2% overhead with more detail
--XX:StartFlightRecording=filename=recording.jfr,settings=default
-```
-
-**Best for**: Deep method-level analysis, production environments, finding hot paths, memory allocation analysis.
-
-#### 4. Async-Profiler - Advanced CPU/Memory Profiling
-
-Async-profiler is a low-overhead sampling profiler that generates flame graphs showing where time is spent. It supports:
-- CPU profiling (method execution time)
-- Allocation profiling (heap allocations)
-- Lock profiling (contention analysis)
-- Native code profiling (JNI calls)
-
-**Setup:**
-```bash
-# Download from https://github.com/async-profiler/async-profiler/releases
-# Extract to a location, e.g., ~/tools/async-profiler
-
-# macOS example:
-wget https://github.com/async-profiler/async-profiler/releases/latest/download/async-profiler-2.9-macos.zip
-unzip async-profiler-2.9-macos.zip -d ~/tools/
-```
-
-**Usage:**
-
-CPU Profiling (generates interactive HTML flame graph):
-```bash
-./gradlew build \
-  -Dorg.gradle.jvmargs="-agentpath:$HOME/tools/async-profiler-2.9-macos/lib/libasyncProfiler.so=start,event=cpu,file=profile.html"
-```
-
-Allocation Profiling (track heap allocations):
-```bash
-./gradlew build \
-  -Dorg.gradle.jvmargs="-agentpath:$HOME/tools/async-profiler-2.9-macos/lib/libasyncProfiler.so=start,event=alloc,file=alloc-profile.html"
-```
-
-**Advanced Options:**
-```bash
-# Customize sampling interval (default 10ms)
--agentpath:/path/to/libasyncProfiler.so=start,event=cpu,interval=1ms,file=profile.html
-
-# Generate both flame graph and collapsed stacks
--agentpath:/path/to/libasyncProfiler.so=start,event=cpu,file=profile.html,collapsed
-
-# Profile specific Java packages only
--agentpath:/path/to/libasyncProfiler.so=start,event=cpu,file=profile.html,include='org/xvm/*'
-```
-
-**Reading Flame Graphs:**
-- X-axis: Proportion of samples (wider = more time spent)
-- Y-axis: Call stack depth (bottom = entry point, top = leaf methods)
-- Colors: Different packages/classes
-- Click to zoom into specific code paths
-
-**Best for**: Finding CPU hotspots, memory allocation patterns, visual analysis, performance optimization.
-
-#### 5. GC Profiling
-
-If you suspect garbage collection is impacting build time, enable GC logging:
-
-**Java 9+ (Unified Logging):**  
-```bash
-./gradlew build \
-  -Dorg.gradle.jvmargs="-Xlog:gc*:file=gc.log:time,level,tags"
-```
-
-**Analysis:**
-```bash
-# View GC events
-cat gc.log
-
-# Summary statistics
-grep "Pause" gc.log | awk '{sum+=$NF; count++} END {print "Average GC pause:", sum/count "ms"}'
-```
-
-**Best for**: Diagnosing memory issues, tuning GC parameters, identifying excessive allocations.
-
-#### Choosing the Right Tool
-
-| Tool | Setup Effort | Detail Level | Best Use Case |
-|------|--------------|--------------|---------------|
-| Build Scan | None | Task-level | Quick overview, team sharing |
-| `--profile` | None | Task-level | Local analysis, CI reports |
-| JFR | Minimal | Method-level | Production profiling, detailed analysis |
-| Async-profiler | Download | Method-level | Performance optimization, flame graphs |
-| GC Logging | Minimal | GC events | Memory/GC tuning |
-
-**Recommended Workflow:**
-1. Start with `--profile` or `--scan` to identify slow tasks
-2. Use JFR for detailed method-level analysis of slow tasks
-3. Use async-profiler when optimizing specific hot paths
-4. Enable GC logging if memory pressure is suspected
-
-### Documentation
-
-Update this README when:
-- Adding new configuration options
-- Introducing new launcher types
-- Changing module path resolution
-- Adding performance optimizations
+`jfr print compile.jfr` or JDK Mission Control reads the recording. In `DIRECT` mode the compiler runs in the
+Gradle daemon, so the options go to `org.gradle.jvmargs` instead.
