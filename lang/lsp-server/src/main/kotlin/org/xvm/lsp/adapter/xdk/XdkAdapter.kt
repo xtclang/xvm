@@ -1,6 +1,8 @@
 package org.xvm.lsp.adapter.xdk
 
 import org.xvm.api.EmbeddingSupport
+import org.xvm.api.ModuleSet
+import org.xvm.api.ModuleSetBuild
 import org.xvm.asm.ConstantPool
 import org.xvm.asm.ErrorList
 import org.xvm.asm.ErrorListener
@@ -62,6 +64,7 @@ import java.io.UncheckedIOException
 import java.net.URI
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.IdentityHashMap
 import java.util.UUID
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CompletableFuture
@@ -109,8 +112,15 @@ class XdkAdapter
          * again ([adopted]); a test of the compile that such an open makes turns it off.
          */
         private val reusesCompileOnOpen: Boolean = true,
+        /**
+         * Compiles an embedded build's modules as one module set; the bundle's embedding's call unless a test passes
+         * one that it holds or counts, as it does [compileTree] for an editor's compile.
+         */
+        compileSet: (ModuleSet, ModuleSet.Planner) -> ModuleSetBuild = { set, planner ->
+            XdkLibraries.support.compileModuleSet(set, planner)
+        },
     ) : AbstractAdapter() {
-        private val compiler = CompilerCalls(compileSource, compileTree, analyzeCursor)
+        private val compiler = CompilerCalls(compileSource, compileTree, analyzeCursor, compileSet)
         private val formattingPreferences = AtomicReference<FormattingConfig?>()
 
         override var editorFormattingConfig: FormattingConfig?
@@ -134,22 +144,13 @@ class XdkAdapter
             compileSource: (Source, ErrorListener) -> EmbeddingSupport.Compilation,
         ) : this(
             compileSource,
-            { sources, errs ->
-                XdkLibraries.configure()
-                EmbeddingSupport.instance().compileModule(sources, null, errs)
-            },
+            { sources, errs -> XdkLibraries.support.compileModule(sources, null, errs) },
         )
 
         constructor() :
             this(
-                { source, repository, errors ->
-                    XdkLibraries.configure()
-                    EmbeddingSupport.instance().compileModule(source, repository, errors)
-                },
-                { sources, repository, errors ->
-                    XdkLibraries.configure()
-                    EmbeddingSupport.instance().compileModule(sources, repository, errors)
-                },
+                { source, repository, errors -> XdkLibraries.support.compileModule(source, repository, errors) },
+                { sources, repository, errors -> XdkLibraries.support.compileModule(sources, repository, errors) },
                 ::analyzeIncomplete,
             )
 
@@ -750,8 +751,8 @@ class XdkAdapter
         ): XdkBuildResult? {
             val compile = Request(scope, scope, snapshot, inputs, graph, null, queueTrace, {}, buildCancelled = cancelled)
             return try {
-                val (_, modules) =
-                    compileClosure(compile, order, { !rebuild }) { module, analysis, reused, sources ->
+                val modules =
+                    buildClosure(compile, order, { !rebuild }) { module, analysis, reused, sources ->
                         XdkBuildModule(
                             module,
                             analysis.artifact?.takeIf { analysis.succeeded },
@@ -2442,29 +2443,7 @@ class XdkAdapter
             reusable: (XdkSourceModule) -> Boolean,
             keep: (module: XdkSourceModule, analysis: ModuleAnalysis, reused: Boolean, sources: XdkSources?) -> T,
         ): Pair<ModuleAnalysis, List<T>> {
-            val captured =
-                reading(
-                    request,
-                    { reads ->
-                        reads.entries
-                            .firstOrNull { it.key.uri == request.scope }
-                            ?.value
-                            ?.getOrNull()
-                            ?.inputs
-                    },
-                ) {
-                    order.associateWith { module ->
-                        try {
-                            Result.success(
-                                XdkSources.capture(module.root, request.overlays, module.resourceFiles) {
-                                    isStale(request)
-                                },
-                            )
-                        } catch (failure: IOException) {
-                            Result.failure(failure)
-                        }
-                    }
-                }
+            val captured = captureClosure(request, order)
             // A source-owned module must never fall back to an older host-supplied binary.
             val start = Closure<T>(request.dependencies.modules.filterKeys { it !in request.project.modules }, emptyList(), null)
             val done =
@@ -2479,6 +2458,250 @@ class XdkAdapter
                     )
                 }
             return checkNotNull(done.last) { "An empty closure has no module to compile" } to done.kept
+        }
+
+        /** Captures the sources of every module of [order], a closure, before any of it compiles. */
+        private fun captureClosure(
+            request: Request,
+            order: List<XdkSourceModule>,
+        ): Map<XdkSourceModule, Result<XdkSources>> =
+            reading(
+                request,
+                { reads ->
+                    reads.entries
+                        .firstOrNull { it.key.uri == request.scope }
+                        ?.value
+                        ?.getOrNull()
+                        ?.inputs
+                },
+            ) {
+                order.associateWith { module ->
+                    try {
+                        Result.success(
+                            XdkSources.capture(module.root, request.overlays, module.resourceFiles) {
+                                isStale(request)
+                            },
+                        )
+                    } catch (failure: IOException) {
+                        Result.failure(failure)
+                    }
+                }
+            }
+
+        /**
+         * Compiles [order], a dependency-ordered closure, for an embedded build, as [compileClosure] does for an editor's
+         * compile, but in one call of the embedding's module-set compile: each module compiles against what the modules
+         * before it compiled to, in memory, and the embedding orders them by their imports. The server still decides each
+         * module's turn as [compileInClosure] does: a module that lacks a declared dependency is skipped, one whose
+         * sources and dependency revisions match an earlier compile is answered from it when [reusable] allows, and every
+         * outcome is recorded for later reuse. A module whose sources cannot be read is not in the set; it reports why.
+         *
+         * @return what [keep] took of each module, in [order]
+         */
+        private fun <T> buildClosure(
+            request: Request,
+            order: List<XdkSourceModule>,
+            reusable: (XdkSourceModule) -> Boolean,
+            keep: (module: XdkSourceModule, analysis: ModuleAnalysis, reused: Boolean, sources: XdkSources?) -> T,
+        ): List<T> {
+            val captured = captureClosure(request, order)
+            // a source-owned module must never fall back to an older host-supplied binary
+            var artifacts = request.dependencies.modules.filterKeys { it !in request.project.modules }
+            // a closure that earlier compiles of the same inputs answer whole needs no call, which would load every module's
+            // sources before it plans any
+            upToDate(request, order, captured, artifacts, reusable)?.let { answered ->
+                return answered.map { (step, analysis) ->
+                    recordStep(request, step, analysis)
+                    keep(step.module, analysis, true, step.sources)
+                }
+            }
+            // the binary dependencies, which every module of the set sees and may import, as in a compile of its own; Gradle
+            // gives each source set only those of its own module path, which the server does not tell apart
+            val binaryNames = artifacts.keys.toSet()
+            val kept = HashMap<String, T>()
+            val turns = IdentityHashMap<ModuleSet.SourceModule, BuildTurn>()
+            val planned = IdentityHashMap<ModuleSet.SourceModule, Planned>()
+            val sourceModules =
+                order.mapNotNull { module ->
+                    captured.getValue(module).getOrNull()?.let { sources ->
+                        val heard = ErrorList()
+                        val errs = ErrorListener.cancellable(heard) { isStale(request) }
+                        // the call asks for a fresh replay of the captured sources, which it owns and drops with the module's
+                        // group, and the server keeps the captured sources, from which it answers, and the compilation it is
+                        // handed; each module sees the project modules of its configured closure, as Gradle's build of it
+                        // does, and the binary dependencies
+                        val visible = request.project.buildOrder(module.uri).mapTo(hashSetOf()) { it.name } + binaryNames
+                        ModuleSet.SourceModule({ sources.freshCompilationInput() }, errs, ModuleSet.Visibility.only(visible)).also {
+                            turns[it] = BuildTurn(module, sources, heard)
+                        }
+                    }
+                }
+
+            fun finish(
+                step: ClosureStep,
+                analysis: ModuleAnalysis,
+                reused: Boolean,
+            ) {
+                recordStep(request, step, analysis)
+                analysis.artifact?.let { artifacts = artifacts + (step.module.name to it) }
+                kept[step.module.name] = keep(step.module, analysis, reused, step.sources)
+            }
+            val binaries = XdkDependencies(artifacts.values.toList()).open()
+            val build =
+                compiler.compileSet(
+                    request.scope,
+                    ModuleSet(sourceModules, binaries.repository, ModuleSet.Options.DEFAULT),
+                    object : ModuleSet.Planner {
+                        override fun plan(turn: ModuleSet.Turn): ModuleSet.Plan {
+                            if (isStale(request)) throw CancellationException()
+                            val state = turns.getValue(turn.sourceModule())
+                            val step = closureStep(request, state.module, Result.success(state.sources), artifacts, reusable)
+                            planned[turn.sourceModule()] = Planned(step, System.nanoTime(), heapInUse())
+                            return when {
+                                step.missing.isNotEmpty() -> ModuleSet.Plan.SKIP
+
+                                step.cached != null ->
+                                    step.cached.artifact?.let { ModuleSet.Plan.reuse(it.bytes()) }
+                                        ?: ModuleSet.Plan.SKIP
+
+                                else -> ModuleSet.Plan.COMPILE
+                            }
+                        }
+
+                        override fun finished(done: ModuleSet.Done) {
+                            val state = turns.getValue(done.outcome().sourceModule())
+                            // a module that the embedding skipped for a failed dependency was never planned, nor was one that
+                            // failed before its turn, as when its sources did not load or it imports a module it may not see
+                            val plan =
+                                planned[done.outcome().sourceModule()]
+                                    ?: Planned(
+                                        closureStep(request, state.module, Result.success(state.sources), artifacts, reusable),
+                                        System.nanoTime(),
+                                        heapInUse(),
+                                    )
+                            val analysis = builtAnalysis(request, state, plan, done)
+                            finish(plan.step, analysis, done.outcome().status() == ModuleSetBuild.Status.REUSED)
+                        }
+                    },
+                )
+            // the server keeps no module where the embedding has none
+            build.outcomes().forEach { outcome ->
+                val module = turns.getValue(outcome.sourceModule()).module
+                check(outcome.status().hasModule() || module.name !in artifacts) {
+                    "The embedded build kept an artifact of ${module.name}, which ended ${outcome.status()}"
+                }
+            }
+            // the modules whose sources could not be read, which need nothing that was compiled
+            order.filter { it.name !in kept }.forEach { module ->
+                val step = closureStep(request, module, captured.getValue(module), artifacts, reusable)
+                finish(step, checkNotNull(uncompiledAnalysis(step)) { "${module.name} was neither built nor unreadable" }, false)
+            }
+            return order.map { kept.getValue(it.name) }
+        }
+
+        /**
+         * The analysis of a module of an embedded build, as the embedding's outcome in [done] says, never an earlier
+         * compile's in place of what the embedding did: what it compiled or failed to compile, the earlier compile it
+         * reused, the dependencies whose failure skipped it, or the server's own skip of its [plan]'s step. Each module sees
+         * only the project modules of its configured closure and the binary dependencies, which its source module says, so
+         * an import of a project module that its configuration does not declare fails as Gradle's build does, and nothing it
+         * links is outside its reuse key.
+         */
+        private fun builtAnalysis(
+            request: Request,
+            turn: BuildTurn,
+            plan: Planned,
+            done: ModuleSet.Done,
+        ): ModuleAnalysis {
+            val step = plan.step
+            val outcome = done.outcome()
+            return when (outcome.status()) {
+                ModuleSetBuild.Status.COMPILED, ModuleSetBuild.Status.FAILED -> {
+                    val built = checkNotNull(done.compilation()) { "The embedding compiled ${turn.module.name} without its compilation" }
+                    analyzeCompiled(
+                        request,
+                        step.uri,
+                        turn.sources,
+                        step.inputs,
+                        turn.module.name,
+                        // the listener the compile logged to, which the semantic views' phase logs to as well, and the
+                        // file the embedding wrote the module to, which is the artifact
+                        Compiled(
+                            built,
+                            turn.heard,
+                            done.errs(),
+                            step.inputs.open(),
+                            plan.started,
+                            plan.heapBefore,
+                            outcome.file()?.bytes(),
+                        ),
+                    )
+                }
+
+                ModuleSetBuild.Status.REUSED ->
+                    checkNotNull(
+                        uncompiledAnalysis(step),
+                    ) { "${turn.module.name} was reused without its earlier compile" }
+
+                // its listener asks to stop only once the request is stale
+                ModuleSetBuild.Status.CANCELLED -> throw CancellationException()
+
+                ModuleSetBuild.Status.SKIPPED -> {
+                    val failed = outcome.failedDependencies()
+                    when {
+                        // the server's own skip, from its plan: a lacking dependency, or an earlier compile's failure
+                        failed.isEmpty() -> checkNotNull(uncompiledAnalysis(step)) { "${turn.module.name} was skipped unplanned" }
+
+                        else -> {
+                            val unavailable = step.missing.ifEmpty { failed.toList() }
+                            unavailableProjectModule(
+                                step.uri,
+                                step.inputs,
+                                Diagnostic.Codes.DEPENDENCY_FAILED,
+                                "Dependencies unavailable: ${unavailable.joinToString()}",
+                                turn.sources.documentUris,
+                                structure = turn.sources,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        /** A module's turn in an embedded build: its sources and the diagnostics heard of it. */
+        private class BuildTurn(
+            val module: XdkSourceModule,
+            val sources: XdkSources,
+            val heard: ErrorList,
+        )
+
+        /** What a module's plan in an embedded build found, its [step], and when and at what heap its compile started. */
+        private class Planned(
+            val step: ClosureStep,
+            val started: Long,
+            val heapBefore: Long,
+        )
+
+        /**
+         * The steps of a closure that earlier compiles of the same inputs answer whole, each with its analysis, when
+         * [reusable] allows: every module's sources were read, it lacks no declared dependency, and its earlier compile
+         * left an artifact, which the modules after it compile against; null if any module is to be compiled or skipped.
+         */
+        private fun upToDate(
+            request: Request,
+            order: List<XdkSourceModule>,
+            captured: Map<XdkSourceModule, Result<XdkSources>>,
+            artifacts: Map<String, XdkDependency>,
+            reusable: (XdkSourceModule) -> Boolean,
+        ): List<Pair<ClosureStep, ModuleAnalysis>>? {
+            var known = artifacts
+            return order.map { module ->
+                val step = closureStep(request, module, captured.getValue(module), known, reusable)
+                val analysis = step.cached?.takeIf { step.sources != null && step.missing.isEmpty() }?.let { uncompiledAnalysis(step) }
+                val artifact = analysis?.artifact ?: return null
+                known = known + (module.name to artifact)
+                step to analysis
+            }
         }
 
         /** A closure compiled so far: the artifacts its next modules compile against, what was kept, the last analysis. */
@@ -2501,6 +2724,35 @@ class XdkAdapter
             artifacts: Map<String, XdkDependency>,
             reusable: (XdkSourceModule) -> Boolean,
         ): Pair<ModuleAnalysis, Boolean> {
+            val step = closureStep(request, module, captured, artifacts, reusable)
+            val analysis = uncompiledAnalysis(step) ?: compileOne(request, step.uri, step.sources, step.inputs, module.name)
+            recordStep(request, step, analysis)
+            return analysis to (step.cached != null)
+        }
+
+        /**
+         * Where [module]'s turn in a closure starts: its sources' URI, the closure's [artifacts] it compiles against, the
+         * declared dependencies it lacks, and the earlier compile of the same inputs that may answer it.
+         */
+        private class ClosureStep(
+            val module: XdkSourceModule,
+            val uri: String,
+            val captured: Result<XdkSources>,
+            val inputs: XdkDependencies,
+            val missing: List<String>,
+            val key: BuildKey?,
+            val cached: CachedBuild?,
+        ) {
+            val sources: XdkSources? get() = captured.getOrNull()
+        }
+
+        private fun closureStep(
+            request: Request,
+            module: XdkSourceModule,
+            captured: Result<XdkSources>,
+            artifacts: Map<String, XdkDependency>,
+            reusable: (XdkSourceModule) -> Boolean,
+        ): ClosureStep {
             val closure = request.project.buildOrder(module.uri).mapTo(hashSetOf()) { it.name }
             val inputs =
                 XdkDependencies(
@@ -2518,57 +2770,69 @@ class XdkAdapter
                 builds[module.name]?.takeIf {
                     key != null && it.key == key && reusable(module)
                 }
-            val analysis =
-                when {
-                    sources == null -> {
-                        val reason = captured.exceptionOrNull()?.message
-                        unavailableProjectModule(
-                            uri,
-                            inputs,
-                            Diagnostic.Codes.SOURCE_UNAVAILABLE,
-                            "Cannot read source for ${module.name}: $reason",
-                        )
-                    }
+            return ClosureStep(module, uri, captured, inputs, missing, key, cached)
+        }
 
-                    missing.isNotEmpty() -> {
-                        unavailableProjectModule(
-                            uri,
-                            inputs,
-                            Diagnostic.Codes.DEPENDENCY_FAILED,
-                            "Dependencies unavailable: ${missing.joinToString()}",
-                            sources.documentUris,
-                            structure = sources,
-                        )
-                    }
-
-                    cached != null -> {
-                        ModuleAnalysis(
-                            documents = emptyMap(),
-                            diagnostics = cached.diagnostics,
-                            dependencies = emptySet(),
-                            succeeded = cached.artifact != null,
-                            dependencySources = emptyMap(),
-                            inputs = inputs,
-                            artifact = cached.artifact,
-                            documentUris = cached.documentUris,
-                        )
-                    }
-
-                    else -> compileOne(request, uri, sources, inputs, module.name)
+        /** The analysis of a [step] that compiles nothing: unreadable sources, a lacking dependency, or a matching earlier compile; else null. */
+        private fun uncompiledAnalysis(step: ClosureStep): ModuleAnalysis? {
+            val sources = step.sources
+            return when {
+                sources == null -> {
+                    val reason = step.captured.exceptionOrNull()?.message
+                    unavailableProjectModule(
+                        step.uri,
+                        step.inputs,
+                        Diagnostic.Codes.SOURCE_UNAVAILABLE,
+                        "Cannot read source for ${step.module.name}: $reason",
+                    )
                 }
+
+                step.missing.isNotEmpty() -> {
+                    unavailableProjectModule(
+                        step.uri,
+                        step.inputs,
+                        Diagnostic.Codes.DEPENDENCY_FAILED,
+                        "Dependencies unavailable: ${step.missing.joinToString()}",
+                        sources.documentUris,
+                        structure = sources,
+                    )
+                }
+
+                step.cached != null -> {
+                    ModuleAnalysis(
+                        documents = emptyMap(),
+                        diagnostics = step.cached.diagnostics,
+                        dependencies = emptySet(),
+                        succeeded = step.cached.artifact != null,
+                        dependencySources = emptyMap(),
+                        inputs = step.inputs,
+                        artifact = step.cached.artifact,
+                        documentUris = step.cached.documentUris,
+                    )
+                }
+
+                else -> null
+            }
+        }
+
+        /** Records the outcome of [step] for later reuse, unless the request is stale. */
+        private fun recordStep(
+            request: Request,
+            step: ClosureStep,
+            analysis: ModuleAnalysis,
+        ) {
             synchronized(lifecycle) {
                 if (isStale(request)) throw CancellationException()
-                if (key != null) {
-                    builds[module.name] =
+                if (step.key != null) {
+                    builds[step.module.name] =
                         CachedBuild(
-                            key,
+                            step.key,
                             analysis.artifact,
                             analysis.diagnostics,
                             analysis.documentUris,
                         )
                 }
             }
-            return analysis to (cached != null)
         }
 
         /**
@@ -2630,13 +2894,54 @@ class XdkAdapter
                 } else {
                     compiler.compileTree(sources.freshCompilationInput(), dependencies.repository, errs)
                 }
+            return analyzeCompiled(
+                request,
+                uri,
+                sources,
+                inputs,
+                moduleName,
+                Compiled(compilation, heard, errs, dependencies, started, heapBefore),
+            )
+        }
+
+        /**
+         * What one module's compile produced, with what its analysis needs: the diagnostics heard, the listener that heard
+         * them, the dependencies opened for it, when and at what heap it started, and for a module of an embedded build that
+         * compiled, the bytes the build wrote it to.
+         */
+        private class Compiled(
+            val compilation: EmbeddingSupport.Compilation,
+            val heard: ErrorList,
+            val errs: ErrorListener,
+            val dependencies: XdkDependencies.Open,
+            val started: Long,
+            val heapBefore: Long,
+            val emitted: ByteArray? = null,
+        )
+
+        /** Copy all source views of a module's [compiled] compile on the single worker, as [compileOne] does once it compiled. */
+        private fun analyzeCompiled(
+            request: Request,
+            uri: String,
+            sources: XdkSources?,
+            inputs: XdkDependencies,
+            moduleName: String?,
+            compiled: Compiled,
+        ): ModuleAnalysis {
+            val compilation = compiled.compilation
+            val heard = compiled.heard
+            val errs = compiled.errs
+            val dependencies = compiled.dependencies
+            val started = compiled.started
+            val heapBefore = compiled.heapBefore
+            val source = Source(request.overlays[uri].orEmpty(), uri)
             if (isStale(request)) throw CancellationException()
             if (sources != null && !sources.resourcesCurrent { isStale(request) }) {
                 throw CancellationException()
             }
             val footprint =
                 ExecutionTrace.api("EmbeddingSupport.footprint", request.uri) {
-                    EmbeddingSupport.instance().footprint(compilation)
+                    XdkLibraries.support.footprint(compilation)
                 }
             logger.info(
                 "compile: scope={} in {}, heap {} -> {} [{}]",
@@ -2657,6 +2962,7 @@ class XdkAdapter
                     errs,
                     navigation = moduleName != null && !library,
                     library = library,
+                    emitted = compiled.emitted,
                 )
             val navigation = semantics.navigation
             val views = semantics.models
@@ -4019,8 +4325,7 @@ class XdkAdapter
                 repository: ModuleRepository?,
                 errors: ErrorListener,
             ): EmbeddingSupport.PartialAnalysis {
-                XdkLibraries.configure()
-                val support = EmbeddingSupport.instance()
+                val support = XdkLibraries.support
                 return if (sources == null) {
                     support.analyzeIncomplete(source, cursor, repository, errors)
                 } else {
