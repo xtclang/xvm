@@ -54,6 +54,9 @@ jobs:
         name: Publish snapshot artifacts
         if: ${{ github.event.inputs.publish-xdk-snapshots != 'false' }}
         runs-on: ubuntu-latest
+        # a stalled upload must fail, not hold the concurrency group's later runs for GitHub's six hours; the source
+        # fallback, which builds the XDK, is the longest path
+        timeout-minutes: 45
 
         steps:
             - name: Fetch Sources
@@ -312,6 +315,7 @@ jobs:
         name: Publish IntelliJ plugin snapshot
         if: ${{ github.event.inputs.publish-intellij-plugin == 'true' }}
         runs-on: ubuntu-latest
+        timeout-minutes: 30
 
         steps:
             - name: Determine source CI run and commit
@@ -598,6 +602,7 @@ jobs:
         name: Publish VS Code extension snapshot
         if: ${{ github.event.inputs.publish-vscode-extension == 'true' }}
         runs-on: ubuntu-latest
+        timeout-minutes: 20
 
         steps:
             - name: Determine source CI run and commit
@@ -732,6 +737,7 @@ jobs:
             github.ref == 'refs/heads/master' &&
             vars.VSCODE_MARKETPLACE_PUBLISH == 'true'
         runs-on: ubuntu-latest
+        timeout-minutes: 20
         permissions:
             actions: read
             contents: read
