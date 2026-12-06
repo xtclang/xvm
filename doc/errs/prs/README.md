@@ -7,6 +7,9 @@ head, `21b94e9f2f`; the review's changes are folded into the commits that own th
 #811's diff, dropped out when #811 merged, and X4b, #812's, when #812 merged; X4c leaves a finished
 runtime's alarms to #833's timer of its own, which merged too.
 
+#838 merged on 2026-12-06 by Rebase and merge, as 13 commits from master `9605b4fe65` to `376aa3f8be`.
+[backout.md](backout.md) describes how to back it out of master and what its merge published.
+
 | # | Commit | Unit | Files | Reviewers | Description |
 |---|---|---|---|---|---|
 | 1 | `ab4c184122` | X1a: the error-listener contract and repository read failures | 115 | Gene, Cam | [x1a.md](x1a.md) |
