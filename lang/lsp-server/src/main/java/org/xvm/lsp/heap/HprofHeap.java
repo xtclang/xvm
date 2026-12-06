@@ -861,7 +861,9 @@ final class HprofHeap
         int off = 0;
         long jvm = 12;
         int depth = 0;
-        for (RawClass k = raw; k != null; k = rawById.get(k.superId())) {
+        // the class itself, then each superclass the dump has
+        RawClass k = raw;
+        do {
             if (++depth > rawClasses.size()) {
                 throw new Malformed("a superclass cycle at class " + name);
             }
@@ -875,7 +877,8 @@ final class HprofHeap
                 off += typeSize(type);
                 jvm += jvmTypeSize(type);
             }
-        }
+            k = rawById.get(k.superId());
+        } while (k != null);
         boolean container = name.startsWith("java.util.") || name.startsWith("java.lang.ref.") || name.endsWith("[]");
         return new Cls(raw.id(), raw.superId(), raw.loaderId(), raw.domainId(), name, index, raw.staticValues(),
                 raw.staticNames(), types.toArray(), codes.toArray(), Map.copyOf(fields), align8(jvm), container);
