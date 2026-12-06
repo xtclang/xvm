@@ -130,9 +130,12 @@ lang-zig = "0.15.2"
 lang-jackson = "2.23.0"
 lang-jsoup = "1.24.1"
 
-# Align the modules that JetBrains Starter and the IntelliJ test framework resolve.
+# Align the modules that JetBrains Starter and the IntelliJ test framework resolve. Jackson 3 and lz4-java are
+# raised to their patched releases: the test framework and Starter resolve Jackson 3.1.4 and lz4-java 1.11.0.
 lang-intellij-netty = "4.2.21.Final"
 lang-intellij-opentelemetry = "1.68.0"
+lang-intellij-jackson = "3.1.9"
+lang-intellij-lz4 = "1.11.4"
 
 [plugins]
 
@@ -269,6 +272,8 @@ lang-jsoup = { module = "org.jsoup:jsoup", version.ref = "lang-jsoup" }
 lang-intellij-bouncycastle-bom = { module = "org.bouncycastle:bc-jdk18on-bom", version.ref = "bouncycastle" }
 lang-intellij-netty-bom = { module = "io.netty:netty-bom", version.ref = "lang-intellij-netty" }
 lang-intellij-opentelemetry-bom = { module = "io.opentelemetry:opentelemetry-bom", version.ref = "lang-intellij-opentelemetry" }
+lang-intellij-jackson-bom = { module = "tools.jackson:jackson-bom", version.ref = "lang-intellij-jackson" }
+lang-intellij-lz4 = { module = "at.yawk.lz4:lz4-java", version.ref = "lang-intellij-lz4" }
 
 # =============================================================================
 # lang's static analysis, opt-in (lang/build.gradle.kts: detekt, cpdKotlin, cpdTypeScript)
