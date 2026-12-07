@@ -565,6 +565,28 @@ public final class MethodInfo
     }
 
     /**
+     * @param infoBefore  this method chain as it was before more bodies were layered on top of it
+     *
+     * @return the contents of this MethodInfo, but with the bodies that are not in the passed
+     *         MethodInfo moved beneath the ones that are, each in their order; this MethodInfo if
+     *         that changes nothing
+     */
+    public MethodInfo sinkingNewBodies(MethodInfo infoBefore) {
+        List<MethodBody> listBefore = new ArrayList<>(m_aBody.length);
+        List<MethodBody> listNew    = new ArrayList<>();
+        for (MethodBody body : m_aBody) {
+            (infoBefore.containsBody(body) ? listBefore : listNew).add(body);
+        }
+        if (listBefore.isEmpty() || listNew.isEmpty()) {
+            return this;
+        }
+
+        listBefore.addAll(listNew);
+        MethodBody[] aBody = listBefore.toArray(MethodBody.NO_BODIES);
+        return Arrays.equals(aBody, m_aBody) ? this : new MethodInfo(aBody, f_nRank);
+    }
+
+    /**
      * @param setFromInto  the pre-calculated graph of identity nodes that form the "into" and omit
      *                     the mixin (preventing circularity), or null to include everything
      *

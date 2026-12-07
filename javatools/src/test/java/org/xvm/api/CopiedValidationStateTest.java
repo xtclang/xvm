@@ -1,22 +1,10 @@
 package org.xvm.api;
 
-import java.io.PrintWriter;
-import java.io.StringWriter;
-
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
-import org.xvm.api.EmbeddingSupport.Control;
-
-import org.xvm.asm.ErrorList;
-import org.xvm.asm.ModuleStructure;
-
-import org.xvm.compiler.Source;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 /**
  * The compiler validates copies of a tree and keeps either the copy or the original: what a node keeps
@@ -41,7 +29,7 @@ class CopiedValidationStateTest {
      */
     @Test
     void lambdaArgumentsOfAnAnonymousClassCompileAndRun() {
-        assertEquals("1 2 4", run("""
+        assertEquals("1 2 4", ModuleRuns.run(support, """
                 module AnonymousLambdas {
                     class Base(function Int() f) {
                         Int value() = f();
@@ -68,7 +56,7 @@ class CopiedValidationStateTest {
      */
     @Test
     void aLocalClassInALoopExtendsWithItsOwnArguments() {
-        assertEquals("3 3", run("""
+        assertEquals("3 3", ModuleRuns.run(support, """
                 module LocalInLoop {
                     class Base(function Int() f) {
                         Int value() = f();
@@ -85,19 +73,5 @@ class CopiedValidationStateTest {
                     }
                 }
                 """));
-    }
-
-    private static String run(String text) {
-        var             errs   = new ErrorList(25);
-        ModuleStructure module = support.compileModule(new Source(text), null, errs).module();
-        assertFalse(errs.hasSeriousErrors(), () -> "compile errors: " + errs.getErrors());
-        assertNotNull(module, () -> "no module: " + errs.getErrors());
-
-        var output = new StringWriter();
-        try (Control control = support.run(module, new PrintWriter(output, true), null, null, errs)) {
-            assertNotNull(control, () -> "did not start: " + errs.getErrors());
-            control.join();
-        }
-        return output.toString().strip();
     }
 }
