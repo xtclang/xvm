@@ -1,6 +1,7 @@
 package org.xtclang.idea.lsp
 
 import com.google.gson.JsonParser
+import com.intellij.openapi.components.PathMacroManager
 import com.intellij.openapi.project.Project
 import com.redhat.devtools.lsp4ij.settings.GlobalLanguageServerSettings
 import com.redhat.devtools.lsp4ij.settings.LanguageServerSettings
@@ -29,5 +30,15 @@ internal object CompilerSettings {
                     xtc.keySet().all { it == "languageService" }
             }.getOrDefault(false)
 
-    fun content(project: Project): String? = store(project).getLanguageServerSettings(SERVER_ID)?.configurationContent
+    fun content(project: Project): String? = expanded(project, store(project).getLanguageServerSettings(SERVER_ID)?.configurationContent)
+
+    /**
+     * [content] with its path macros expanded, as LSP4IJ expands them for the server: as LSP4IJ loads a project's
+     * configuration, as the project opens, it puts the macros, as `$PROJECT_DIR$`, in place of the project's paths
+     * wherever a path starts (redhat-developer/lsp4ij#2384), as in a source module's URI.
+     */
+    fun expanded(
+        project: Project,
+        content: String?,
+    ): String? = content?.let { PathMacroManager.getInstance(project).expandPath(it) }
 }

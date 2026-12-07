@@ -4,6 +4,7 @@ import com.google.gson.JsonParser
 import com.intellij.application.options.CodeStyle
 import com.intellij.application.options.GeneralCodeStyleOptionsProviderEP
 import com.intellij.codeInsight.actions.onSave.FormatOnSaveOptions
+import com.intellij.openapi.components.PathMacroManager
 import com.intellij.openapi.extensions.ExtensionPointName
 import com.intellij.openapi.project.Project
 import com.intellij.psi.codeStyle.CodeStyleSettingsManager
@@ -71,6 +72,13 @@ object LanguageServicePage {
             .getInstance(project)
             .getLanguageServerSettings("xtcLanguageServer")
             ?.configurationContent
+
+    /**
+     * [content] with its path macros expanded, as the plugin and the server read it: as LSP4IJ loads the project's
+     * configuration, it puts the macros, as `$PROJECT_DIR$`, in place of the project's paths (redhat-developer/lsp4ij#2384).
+     */
+    @JvmStatic
+    fun expandedContent(project: Project): String? = content(project)?.let { PathMacroManager.getInstance(project).expandPath(it) }
 
     @JvmStatic
     fun restore(

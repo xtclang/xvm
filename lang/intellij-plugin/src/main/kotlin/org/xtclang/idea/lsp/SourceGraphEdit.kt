@@ -75,7 +75,7 @@ internal class SourceGraphEdit
 
             fun replacement(graph: SourceGraphReplacement): SourceGraphEdit {
                 SourceGraphConfiguration.replace(
-                    requireNotNull(content) {
+                    requireNotNull(CompilerSettings.expanded(project, content)) {
                         "Graph refactoring requires explicit LSP4IJ compiler settings"
                     },
                     graph.before,
@@ -101,7 +101,7 @@ internal class SourceGraphEdit
                     "Compiler configuration ownership changed; rename history was not applied"
                 }
                 return requireNotNull(
-                    settings.getLanguageServerSettings(serverId)?.configurationContent,
+                    CompilerSettings.expanded(project, settings.getLanguageServerSettings(serverId)?.configurationContent),
                 )
             }
 
