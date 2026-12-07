@@ -26,7 +26,9 @@ import java.security.MessageDigest
 import java.util.HexFormat
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * A revision's compile for code actions starts from the previous revision's: it compiles only the modules whose sources
@@ -43,6 +45,11 @@ class XdkIncrementalBaseTest {
 
     /** The source file of each module compile of [session]'s adapter, in order. */
     private val compiledFiles = CopyOnWriteArrayList<String>()
+
+    /** The source file whose next module compile of [session]'s adapter holds, once [entered], until [release]. */
+    private val holdFile = AtomicReference<String?>()
+    private val entered = CountDownLatch(1)
+    private val release = CountDownLatch(1)
 
     /**
      * What a revision's compile gives each module, by its name: its errors, whether it has facts, its artifact, the
@@ -285,6 +292,32 @@ class XdkIncrementalBaseTest {
         assertThat(compiled { queries(graph, navigation = navigation).navigation() }).isEqualTo(CHAIN)
     }
 
+    @Test
+    fun `a project's diagnostics yield to a query of a document and go on after it with the modules they compiled`() {
+        val root = chain()
+        session(root, ::modules) { adapter ->
+            val top = root.resolve("Top.x").toURI().toString()
+            adapter.compile(top, TOP)
+            val from = compiledFiles.size
+            val ended = CopyOnWriteArrayList<String>()
+            holdFile.set("Middle.x")
+            val diagnostics = adapter.workspaceDiagnosticsAsync().whenComplete { _, _ -> ended += "diagnostics" }
+            assertThat(entered.awaited()).isTrue()
+            val help = adapter.getSignatureHelpAsync(top, 0, 0).whenComplete { _, _ -> ended += "signature help" }
+            release.countDown()
+            help.awaited()
+            assertThat(diagnostics.awaited()).hasSize(CHAIN)
+            assertThat(ended).containsExactly("signature help", "diagnostics")
+            // the modules they compiled before Middle, whose compile they stopped, and once they went on: Middle again,
+            // and none of those before it
+            val compiled = compiledFiles.drop(from)
+            val before = compiled.takeWhile { it != "Middle.x" }
+            val after = compiled.drop(before.size + 1)
+            assertThat(before).contains("Base.x")
+            assertThat(after).contains("Middle.x").doesNotContainAnyElementsOf(before)
+        }
+    }
+
     /**
      * The module compiles of the revision's compile after [edit], which [incremental] compares with the compile of the
      * same sources from nothing; [before] is the text that the previous revision had in place of the files' own.
@@ -440,6 +473,10 @@ class XdkIncrementalBaseTest {
         return XdkAdapter(
             { source, repository, errors -> support.compileModule(source, repository, errors) },
             { sources, repository, errors ->
+                if (holdFile.get() == sources.sourceFile.name && holdFile.getAndSet(null) != null) {
+                    entered.countDown()
+                    check(release.awaited())
+                }
                 support.compileModule(sources, repository, errors).also {
                     compiles.incrementAndGet()
                     compiledFiles += sources.sourceFile.name

@@ -148,7 +148,8 @@ internal class CompilerQueueTrace {
                 } finally {
                     compiling.remove(span.id)
                     synchronized(lock) {
-                        jobs.remove(span.id)
+                        // work that was queued again as it ran ([requeued]) stays a job, to run as one
+                        if (jobs[span.id]?.phase == Phase.RUNNING) jobs.remove(span.id)
                         val outcome =
                             when {
                                 result.isCancelled -> "cancelled"
