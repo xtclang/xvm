@@ -32,6 +32,7 @@ module TestMisc {
         testException();
         testConditional();
         testBind();
+        testNativeTuple();
         testConstants();
         testImport();
         testRecursiveType();
@@ -590,6 +591,29 @@ module TestMisc {
         }
     }
 
+    void testNativeTuple() {
+        // exercise tuple packing when the native call returns R_NEXT
+        function conditional Int (Int) findChar = "abc".indexOf('b', _);
+
+        Tuple hit  = findChar.invoke((1));
+        Tuple miss = findChar.invoke((2));
+        assert hit.size == 2 && hit[0] == True && hit[1] == 1;
+        assert miss.size == 1 && miss[0] == False;
+
+        // check that the tuple is packed after List.indexOf() returns
+        Byte[]                         reversed  = #636261[2..0];
+        function conditional Int (Int) findBytes = reversed.indexOf(#6263, _);
+
+        Tuple sliceHit = findBytes.invoke((1));
+        assert sliceHit.size == 2 && sliceHit[0] == True && sliceHit[1] == 1;
+
+        // check a non-conditional multi return that looks like conditional
+        Float64 value = 1.0;
+        function (Boolean, Int, Int) () split = value.split;
+        Tuple parts = split.invoke(());
+        assert parts.size == 3 && parts[0] == False;
+    }
+
     void testConstants() {
         import ecstasy.collections.Hasher;
         import ecstasy.collections.NaturalHasher;
@@ -946,8 +970,6 @@ module TestMisc {
         AlsoComplete also = new AlsoComplete();
         assert also.f() == "AlsoComplete.f";
         assert opaque(also).is(AlsoAbstract);
-
-        console.print("an incomplete class is abstract, and its subclass is instantiable");
     }
 
     interface HasF {

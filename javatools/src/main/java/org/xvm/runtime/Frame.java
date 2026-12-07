@@ -1194,9 +1194,13 @@ public class Frame
      * @return R_RETURN, R_CALL, R_RETURN_EXCEPTION
      */
     public int returnValue(ObjectHandle hValue, boolean fDynamic) {
+        return returnValue(f_function, hValue, fDynamic);
+    }
+
+    private int returnValue(MethodStructure method, ObjectHandle hValue, boolean fDynamic) {
         switch (f_iReturn) {
         case Op.A_MULTI:
-            assert f_function.isConditionalReturn() && hValue.equals(xBoolean.FALSE);
+            assert method.isConditionalReturn() && hValue.equals(xBoolean.FALSE);
             return returnValue(f_aiReturn[0], hValue, fDynamic);
 
         case Op.A_TUPLE:
@@ -1205,7 +1209,7 @@ public class Frame
             TypeConstant typeTuple = iReturn < 0
                     ? poolContext().typeTuple0()
                     : framePrev.isNative()
-                        ? f_function.getIdentityConstant().getReturnsAsTuple()
+                        ? method.getIdentityConstant().getReturnsAsTuple()
                         : framePrev.getRegisterType(iReturn);
             TypeComposition clzTuple = f_context.f_container.resolveClass(typeTuple);
             if (fDynamic) {
@@ -1327,22 +1331,25 @@ public class Frame
         case Op.A_MULTI:
             return new Utils.ReturnValues(f_aiReturn, ahValue, afDynamic).proceed(this);
 
-        case Op.A_TUPLE: {
-            Frame        framePrev = f_framePrev;
-            int          iReturn   = f_aiReturn[0];
-            TypeConstant typeRet   = iReturn < 0
-                    ? poolContext().typeTuple()
-                    : framePrev.isNative()
-                        ? f_function.getIdentityConstant().getReturnsAsTuple()
-                        : framePrev.getRegisterType(iReturn);
-
-            assert typeRet.isTuple();
-            return new Utils.ReturnTuple(iReturn, typeRet, ahValue, afDynamic).proceed(this);
-        }
+        case Op.A_TUPLE:
+            return returnValuesAsTuple(f_function, ahValue, afDynamic);
 
         default:
             return returnValue(f_iReturn, ahValue[0], afDynamic != null && afDynamic[0]);
         }
+    }
+
+    private int returnValuesAsTuple(MethodStructure method, ObjectHandle[] ahValue, boolean[] afDynamic) {
+        Frame        framePrev = f_framePrev;
+        int          iReturn   = f_aiReturn[0];
+        TypeConstant typeRet   = iReturn < 0
+                ? poolContext().typeTuple()
+                : framePrev.isNative()
+                    ? method.getIdentityConstant().getReturnsAsTuple()
+                    : framePrev.getRegisterType(iReturn);
+
+        assert typeRet.isTuple();
+        return new Utils.ReturnTuple(iReturn, typeRet, ahValue, afDynamic).proceed(this);
     }
 
     /**
@@ -1356,6 +1363,22 @@ public class Frame
             case Op.A_TUPLE -> returnValue(f_aiReturn[0], hTuple, false);
             default         -> returnValue(f_iReturn, hTuple, false); // pass the tuple "as is"
         };
+    }
+
+    /**
+     * Return the results collected by a native frame as one tuple.
+     */
+    public int returnNativeTuple(MethodStructure method, ObjectHandle[] ahValue) {
+        assert isNative() && f_iReturn == Op.A_TUPLE;
+
+        int iReturn = f_aiReturn[0];
+        if (iReturn == Op.A_IGNORE || iReturn == Op.A_IGNORE_ASYNC) {
+            return Op.R_RETURN;
+        }
+
+        return method.isConditionalReturn() && ahValue[0] == xBoolean.FALSE
+                ? returnValue(method, ahValue[0], false)
+                : returnValuesAsTuple(method, ahValue, null);
     }
 
     // return R_EXCEPTION
