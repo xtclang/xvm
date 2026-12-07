@@ -234,6 +234,15 @@ class XtcLanguageServer internal constructor(
     ): CompletableFuture<T> {
         val title =
             when (method) {
+                // a navigation waits for its document's analysis, which can wait for the compiler's other work: the
+                // progress of one that takes a while says what the compiler does meanwhile
+                "textDocument/definition",
+                "textDocument/declaration",
+                "textDocument/typeDefinition",
+                -> "Finding definition"
+
+                "textDocument/implementation" -> "Finding implementations"
+
                 "textDocument/references" -> "Finding references"
 
                 "textDocument/rename",

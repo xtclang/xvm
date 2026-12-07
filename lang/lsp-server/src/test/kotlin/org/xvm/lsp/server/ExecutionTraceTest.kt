@@ -113,6 +113,35 @@ class ExecutionTraceTest {
     }
 
     @Test
+    fun `a project query's progress names the module that it compiles`() {
+        val queue = CompilerQueueTrace()
+        val result = CompletableFuture<Unit>()
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        lateinit var work: CompilerQueueTrace.Work
+        work =
+            queue.task("project-DIAGNOSTICS", "file:///lib/ecstasy.x", result) {
+                work.compiling("json.xtclang.org")
+                entered.countDown()
+                check(release.awaited())
+                work.compiling(null)
+                result.complete(Unit)
+            }
+        Executors.newSingleThreadExecutor().use { executor ->
+            val execution = executor.submit(work.ready())
+            try {
+                check(entered.awaited())
+                assertThat(queue.progressDescription())
+                    .isEqualTo("checking diagnostics in lib/ecstasy.x: compiling json.xtclang.org")
+            } finally {
+                release.countDown()
+            }
+            execution.awaited()
+        }
+        assertThat(queue.progressDescription()).isNull()
+    }
+
+    @Test
     fun `API trace exposes overlap without counting nesting as parallel threads`() {
         TraceRecording().use { trace ->
             val entered = CountDownLatch(2)

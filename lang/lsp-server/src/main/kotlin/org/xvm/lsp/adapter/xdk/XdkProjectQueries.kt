@@ -54,6 +54,8 @@ internal class XdkProjectQueries(
     private val composite: Boolean = false,
     // The editors' documents as they are when the query checks that its sources are current (isCurrent).
     private val liveOverlays: () -> Map<String, String> = { overlays },
+    // Told the name of each module as its compile starts, and null as it ends, which the query's progress shows.
+    private val compiling: (String?) -> Unit = {},
 ) {
     private val captured =
         project.buildOrder().associateWith { module ->
@@ -85,9 +87,15 @@ internal class XdkProjectQueries(
         errors: ErrorListener,
     ): EmbeddingSupport.Compilation {
         val start = System.nanoTime()
-        return compiler(input, repository, errors).also {
-            compiled.incrementAndGet()
-            compileNanos.merge(input.qualifiedModuleName ?: input.fileName, System.nanoTime() - start, Long::plus)
+        val module = input.qualifiedModuleName ?: input.fileName
+        compiling(module)
+        return try {
+            compiler(input, repository, errors).also {
+                compiled.incrementAndGet()
+                compileNanos.merge(module, System.nanoTime() - start, Long::plus)
+            }
+        } finally {
+            compiling(null)
         }
     }
 

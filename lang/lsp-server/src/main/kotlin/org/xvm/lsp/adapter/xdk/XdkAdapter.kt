@@ -1533,6 +1533,7 @@ class XdkAdapter
                                                 actionCache = actionCache,
                                                 discoveryFolders = settings.folders,
                                                 composite = settings.composite,
+                                                compiling = work.task::compiling,
                                             ).also { queries = it },
                                         )
                                     } catch (_: IOException) {
