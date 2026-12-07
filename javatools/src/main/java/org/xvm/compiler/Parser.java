@@ -3210,9 +3210,7 @@ public final class Parser {
      *     PostfixExpression ".new" NewFinish
      *     PostfixExpression ".as" "(" AnyTypeExpression ")"
      *     PostfixExpression ".is" "(" AnyTypeExpression ")"
-     *     PostfixExpression "." StatementBlock
-     *     PostfixExpression "." "this" "->" StatementBlock
-     *     PostfixExpression "." Name "->" StatementBlock
+     *     PostfixExpression "." PipelineExpression
      *
      * ArrayDims
      *     "[" DimIndicators-opt "]"
@@ -3242,6 +3240,12 @@ public final class Parser {
      * NewArguments
      *     ArrayIndexes ArgumentList-opt
      *     ArgumentList
+     *
+     * PipelineExpression
+     *     PipelineParam-opt StatementBlock
+     *
+     * PipelineParam
+     *     "(" LambdaParameterName ")"
      * }</pre>
      *
      * @param fExtended  true to allow parsing of an extended type expression
@@ -3263,6 +3267,7 @@ public final class Parser {
     private Expression parsePostfixValue(boolean fExtended) {
         Expression expr = parsePrimaryExpression(fExtended);
         while (true) {
+            Token tokName = null;
             switch (peek().getId()) {
             case COND:
                 if (peek().hasLeadingWhitespace()) {
@@ -3357,14 +3362,15 @@ public final class Parser {
                     break;
                 }
 
-                case Id.THIS:
-                    Token tokThis = expect(Id.THIS);
-                    expect(Id.LAMBDA);
-                    expr = new StatementExpression(expr, tokThis, parseStatementBlock());
-                    break;
-
+                case L_PAREN:
+                    // PipelineExpression: expr.(name){}
+                    expect(Id.L_PAREN);
+                    tokName = expect(Id.IDENTIFIER);
+                    expect(Id.R_PAREN);
+                    // fall through
                 case L_CURLY:
-                    expr = new StatementExpression(expr, null, parseStatementBlock());
+                    // PipelineExpression: expr.{}
+                    expr = new StatementExpression(expr, tokName, parseStatementBlock());
                     break;
 
                 default:

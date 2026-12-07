@@ -40,6 +40,16 @@ import static org.xvm.asm.ErrorListener.silent;
  * <p>REVIEW this expression could theoretically support a conditional return
  *
  * <p>REVIEW this expression could theoretically calculate to a constant value
+ *
+ * <p>A StatementExpression with a "left" expression is called a PipelineExpression. Basically, it
+ * uses the left expression to define a context, either an implicit "this" or an explicit name that
+ * is available within the body of the StatementExpression. So whatever the value of the left
+ * expression yields, that value is available within the StatementExpression. Any return(s) inside
+ * the StatementExpression imply the type of the StatementExpression, but if no returns are present,
+ * then the value passed into the StatementExpression is the value yielded by the
+ * StatementExpression. This functionality was inspired by "pipeline operators" in languages like
+ * OCaml, and also "scope functions" in Kotlin, and this design supports the equivalent of Kotlin's
+ * with(), run(), apply(), let(), and also() functions.
  */
 public class StatementExpression
         extends Expression {
