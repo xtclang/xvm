@@ -637,7 +637,7 @@ class XdkPartialAnalysisTest {
                 root,
                 position(prefix),
                 null,
-                ErrorListener { delivered.add(it) },
+                { delivered.add(it) },
             )
         assertThat(analysis.pool()).isNotNull()
         assertThat(delivered.map { it.code }).containsExactly(Parser.INCOMPLETE_EXPRESSION)
@@ -866,7 +866,7 @@ class XdkPartialAnalysisTest {
         val analysis =
             EmbeddingSupport
                 .instance()
-                .analyzeIncomplete(Source(text, URI), null, ErrorListener { delivered.add(it) })
+                .analyzeIncomplete(Source(text, URI), null) { delivered.add(it) }
         assertThat(delivered.map { it.code }).containsExactly(Parser.UNEXPECTED_EOF)
         assertThat(analysis.pool()).isNotNull()
 

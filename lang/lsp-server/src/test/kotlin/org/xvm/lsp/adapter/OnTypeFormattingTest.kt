@@ -432,12 +432,9 @@ class OnTypeFormattingTest {
         @Test
         @DisplayName("Enter after '/**' line inserts ' * ' continuation")
         fun enterAfterDocCommentOpening() {
-            // Source where the comment has content — NOT the auto-close skeleton case
-            val source = "/**\n * first line\n */"
-            // Pressing Enter after "/**" line — cursor is on line 1 (the " * first line")
-            // We need a blank new line AFTER the opening, so simulate:
-            val source2 = "/**\n\n * rest\n */"
-            val edits = formatEdits(source2, line = 1, column = 0, ch = "\n")
+            // Enter after the "/**" line leaves line 1 blank, above content that is not the auto-close skeleton
+            val source = "/**\n\n * rest\n */"
+            val edits = formatEdits(source, line = 1, column = 0, ch = "\n")
             assertThat(edits).isNotEmpty
             assertThat(edits.first().newText).isEqualTo(" * ")
         }
@@ -446,8 +443,6 @@ class OnTypeFormattingTest {
         @DisplayName("Enter inside doc comment inserts ' * ' continuation")
         fun enterInsideDocComment() {
             val source = "/**\n * existing line\n */"
-            val edits = formatEdits(source, line = 2, column = 0, ch = "\n")
-            // Should NOT insert continuation on the "*/" closing line
             // Let's try pressing Enter after "existing line" (cursor on line 1)
             val edits2 = formatEdits(source, line = 1, column = 0, ch = "\n")
             assertThat(edits2).isNotEmpty

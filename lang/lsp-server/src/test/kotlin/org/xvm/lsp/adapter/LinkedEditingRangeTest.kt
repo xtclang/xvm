@@ -5,6 +5,7 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
+import org.xvm.lsp.adapter.treesitter.TreeSitterAdapter
 
 /**
  * Linked editing range tests for [TreeSitterAdapter].

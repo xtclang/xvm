@@ -5,6 +5,7 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
+import org.xvm.lsp.adapter.treesitter.TreeSitterAdapter
 
 /**
  * Completion tests for [TreeSitterAdapter].
@@ -24,7 +25,7 @@ class CompletionTest : TreeSitterTestBase() {
     inner class CompletionTests {
         /**
          * Even without any compiled document, the adapter should offer Ecstasy keywords (`class`,
-         * `interface`, `module`) from [XtcLanguageConstants].
+         * `interface`, `module`) from [LanguageConstants].
          */
         @Test
         @DisplayName("should return keywords")
@@ -39,7 +40,7 @@ class CompletionTest : TreeSitterTestBase() {
 
         /**
          * Built-in types like `String`, `Int`, `Boolean` come from
-         * [XtcLanguageConstants.builtInTypeCompletions] and must always be present.
+         * [LanguageConstants.builtInTypeCompletions] and must always be present.
          */
         @Test
         @DisplayName("should return built-in types")

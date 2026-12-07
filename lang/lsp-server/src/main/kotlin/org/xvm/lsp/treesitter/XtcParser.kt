@@ -101,11 +101,10 @@ class XtcParser
          * @return the parsed syntax tree
          * @throws IllegalStateException if the parser has been closed
          */
-        @Suppress("UNUSED_PARAMETER")
         @Synchronized
         fun parse(
             source: String,
-            oldTree: XtcTree?,
+            @Suppress("unused") oldTree: XtcTree?,
         ): XtcTree {
             check(!closed) { "Parser has been closed" }
             logger.info("parse: {} bytes", source.length)

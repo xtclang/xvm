@@ -1,7 +1,6 @@
 package org.xvm.lsp.server
 
 import org.assertj.core.api.Assertions.assertThat
-import org.eclipse.lsp4j.jsonrpc.MessageConsumer
 import org.eclipse.lsp4j.jsonrpc.messages.RequestMessage
 import org.eclipse.lsp4j.jsonrpc.messages.ResponseMessage
 import org.junit.jupiter.api.Test
@@ -13,8 +12,8 @@ class ProtocolTraceTest {
     fun `a request is open from its receipt until its answer is written, and the asking request is left out`() {
         val open = ConcurrentHashMap<Any, String>()
         ProtocolTrace(open = open).use { trace ->
-            val received = trace.wrap(MessageConsumer {}, received = true)
-            val written = trace.wrap(MessageConsumer {}, received = false)
+            val received = trace.wrap({}, received = true)
+            val written = trace.wrap({}, received = false)
             assertThat(answering(open)).isZero()
 
             received.consume(request("1", "textDocument/hover"))

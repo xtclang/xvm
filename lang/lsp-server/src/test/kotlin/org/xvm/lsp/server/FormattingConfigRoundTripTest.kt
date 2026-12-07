@@ -3,6 +3,7 @@ package org.xvm.lsp.server
 import com.google.gson.JsonObject
 import org.assertj.core.api.Assertions.assertThat
 import org.eclipse.lsp4j.ConfigurationParams
+import org.eclipse.lsp4j.DidChangeConfigurationParams
 import org.eclipse.lsp4j.DidOpenTextDocumentParams
 import org.eclipse.lsp4j.DocumentOnTypeFormattingParams
 import org.eclipse.lsp4j.FormattingOptions
@@ -320,7 +321,7 @@ class FormattingConfigRoundTripTest {
 
             // Send didChangeConfiguration — server re-requests config, gets second answer
             server.workspaceService.didChangeConfiguration(
-                org.eclipse.lsp4j.DidChangeConfigurationParams(com.google.gson.JsonObject()),
+                DidChangeConfigurationParams(JsonObject()),
             )
 
             // Verify the server re-requested and stored the updated config

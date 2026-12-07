@@ -9,6 +9,8 @@ import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.MethodSource
+import org.xvm.lsp.adapter.treesitter.TreeSitterAdapter
+import org.xvm.lsp.treesitter.XtcQueryEngine
 import java.util.stream.Stream
 
 /**
@@ -593,7 +595,6 @@ class NavigationTest : TreeSitterTestBase() {
          * string literal, trailing-punctuation strip). Assertions are uniform; a new comment- or
          * string-node type costs one extra row instead of a new method.
          */
-        @Suppress("unused")
         fun singleUrlCases(): Stream<Arguments> =
             Stream.of(
                 Arguments.of(
@@ -662,7 +663,7 @@ class NavigationTest : TreeSitterTestBase() {
         @ParameterizedTest(name = "{0}")
         @MethodSource("singleUrlCases")
         fun shouldLinkSingleUrl(
-            @Suppress("UNUSED_PARAMETER") name: String,
+            name: String,
             source: String,
             expectedTarget: String,
             expectedLine: Int,

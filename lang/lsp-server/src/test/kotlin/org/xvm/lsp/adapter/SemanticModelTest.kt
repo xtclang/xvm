@@ -298,6 +298,10 @@ class SemanticModelTest {
         assertThatThrownBy { (first.occurrences as MutableList).clear() }
             .isInstanceOf(UnsupportedOperationException::class.java)
         val signature = requireNotNull(first.symbols.first { it.signature != null }.signature)
+        assertThatThrownBy { (signature.parameters as MutableList).clear() }
+            .isInstanceOf(UnsupportedOperationException::class.java)
+        assertThatThrownBy { (signature.returns as MutableList).clear() }
+            .isInstanceOf(UnsupportedOperationException::class.java)
         assertThatThrownBy { (first.types.first().underlying as MutableList).clear() }
             .isInstanceOf(UnsupportedOperationException::class.java)
     }

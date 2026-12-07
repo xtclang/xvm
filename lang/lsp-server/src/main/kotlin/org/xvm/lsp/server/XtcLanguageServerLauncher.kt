@@ -140,9 +140,7 @@ internal fun fallbackWarning(
         null
     }
 
-fun main(
-    @Suppress("UNUSED_PARAMETER") args: Array<String>,
-) {
+fun main() {
     // Ensure init block runs
     @Suppress("UNUSED_EXPRESSION")
     initBlock

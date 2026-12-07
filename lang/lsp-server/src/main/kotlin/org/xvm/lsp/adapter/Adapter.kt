@@ -90,9 +90,7 @@ interface Adapter : Closeable {
      */
     var editorFormattingConfig: FormattingConfig?
         get() = null
-        set(
-            @Suppress("UNUSED_PARAMETER") value,
-        ) {}
+        set(value) {}
 
     // ========================================================================
     // Core LSP Features (implemented by all adapters)
