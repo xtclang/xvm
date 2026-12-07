@@ -59,7 +59,7 @@ class ServerRuntimeConfigurable : Configurable {
                 )
             }
             row {
-                button("Restart running Ecstasy servers with saved settings") {
+                button("Restart Running Ecstasy Servers with Saved Settings") {
                     ProjectManager
                         .getInstance()
                         .openProjects

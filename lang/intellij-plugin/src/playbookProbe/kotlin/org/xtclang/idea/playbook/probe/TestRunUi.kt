@@ -42,6 +42,7 @@ import org.xtclang.idea.run.XtcRunAllTestsAction
 import org.xtclang.idea.run.XtcRunConfiguration
 import org.xtclang.idea.run.XtcRunConfigurationType
 import org.xtclang.idea.run.XtcRunMode
+import org.xtclang.idea.run.runAllTestsConfiguration
 import java.util.concurrent.ConcurrentHashMap
 import javax.swing.SwingUtilities
 
@@ -219,7 +220,7 @@ object TestRunUi {
     fun runAllTests(project: Project) {
         watch(project)
         ApplicationManager.getApplication().invokeAndWait {
-            ProgramRunnerUtil.executeConfiguration(XtcRunAllTestsAction.configuration(project), DefaultRunExecutor.getRunExecutorInstance())
+            ProgramRunnerUtil.executeConfiguration(runAllTestsConfiguration(project), DefaultRunExecutor.getRunExecutorInstance())
         }
     }
 

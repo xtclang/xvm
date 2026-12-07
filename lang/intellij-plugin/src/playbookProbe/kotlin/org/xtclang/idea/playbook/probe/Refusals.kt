@@ -28,7 +28,7 @@ import java.util.concurrent.CopyOnWriteArrayList
  */
 object Refusals {
     /** The title of the notification with which the plugin refuses a file's rename or a move, which run in the background. */
-    private const val REFACTORING = "Ecstasy Refactoring"
+    private const val REFACTORING = "Ecstasy refactoring"
 
     /** What the IDE said, and the editor of a hint or the project of a notification, which it does not keep alive. */
     private class Said(

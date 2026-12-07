@@ -92,7 +92,7 @@ open class LanguageServiceConfigurable(
                 )
             }
             row { cell(JBScrollPane(report)).align(Align.FILL) }.resizableRow()
-            row { button("Refresh effective configuration") { refreshReport() } }
+            row { button("Refresh Effective Configuration") { refreshReport() } }
         }
     }
 

@@ -45,7 +45,7 @@ class XtcSettingsSearchWordsTest {
 
     @Test
     fun `a hit shows the name of the page it finds`() {
-        val names = XtcSettingsSearchWords.PAGES.associate { it.id to it.name }
+        val names = SETTINGS_PAGES.associate { it.id to it.name }
         assertThat(added()).allSatisfy {
             assertThat(it.hit).isEqualTo(names.getValue(it.id))
             assertThat(it.name).isEqualTo(names.getValue(it.id))

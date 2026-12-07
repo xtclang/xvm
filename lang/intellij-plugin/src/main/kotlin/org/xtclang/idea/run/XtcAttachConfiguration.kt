@@ -19,6 +19,7 @@ import org.jdom.Element
 import org.xtclang.idea.XtcIconProvider
 import org.xtclang.idea.dap.XtcDebugAdapterFactory
 import org.xtclang.idea.run.EvaluationLimits.limitRows
+import org.xtclang.idea.xtcIcon
 import javax.swing.Icon
 
 /**
@@ -105,7 +106,7 @@ class XtcAttachConfigurationType : ConfigurationType {
 
     override fun getConfigurationTypeDescription(): String = "Attach the debugger to an Ecstasy program run with --debug"
 
-    override fun getIcon(): Icon = XtcIconProvider.xtcIcon ?: com.intellij.icons.AllIcons.FileTypes.Any_type
+    override fun getIcon(): Icon = xtcIcon ?: com.intellij.icons.AllIcons.FileTypes.Any_type
 
     override fun getId(): String = "XtcAttachConfiguration"
 

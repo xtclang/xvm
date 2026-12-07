@@ -96,7 +96,7 @@ internal class EmbeddedBuild(
 ) {
     fun start(): CompletableFuture<TaskRunnerResults> {
         val editsSent = EmbeddedExecution.editsSent(project)
-        val title = if (rebuild) "Rebuild Ecstasy modules" else "Build Ecstasy modules"
+        val title = if (rebuild) "Rebuild Ecstasy Modules" else "Build Ecstasy Modules"
         val descriptor =
             DefaultBuildDescriptor(Any(), title, project.basePath.orEmpty(), System.currentTimeMillis())
                 .withExecutionFilter(BuildSettingsLink)

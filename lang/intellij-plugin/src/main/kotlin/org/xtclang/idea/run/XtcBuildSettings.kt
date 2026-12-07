@@ -139,7 +139,7 @@ class XtcBuildSettings : SerializablePersistentStateComponent<XtcBuildSettings.O
         /** Where the mode is chosen; consoles link it to the page ([BuildSettingsLink]). */
         internal const val SETTINGS_PAGE = "Settings | Languages & Frameworks | Ecstasy | Build and Run"
 
-        /** Where the Gradle model is imported, with its Refresh Gradle model button. */
+        /** Where the Gradle model is imported, with its Refresh Gradle Model button. */
         private const val COMPILER_PAGE = "Settings | Languages & Frameworks | Ecstasy | Compiler"
 
         // Gradle's answer to a task that no project of the build has, such as a bare runXtc at a composite build's root

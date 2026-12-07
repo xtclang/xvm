@@ -41,45 +41,43 @@ class XtcRunModuleAction :
                 ?: file?.nameWithoutExtension
                 ?: return
         // LSP commands may arrive off the event dispatch thread; run configurations start on it
-        ApplicationManager.getApplication().invokeLater({ run(project, moduleName, uri) }, project.disposed)
+        ApplicationManager.getApplication().invokeLater({ runModule(project, moduleName, uri) }, project.disposed)
     }
+}
 
-    companion object {
-        private val MODULE = Regex("""^\s*module\s+([\w.]+)""", RegexOption.MULTILINE)
+private val MODULE = Regex("""^\s*module\s+([\w.]+)""", RegexOption.MULTILINE)
 
-        internal fun declaredModule(text: CharSequence): String? = MODULE.find(text)?.groupValues?.get(1)
+internal fun declaredModule(text: CharSequence): String? = MODULE.find(text)?.groupValues?.get(1)
 
-        fun run(
-            project: Project,
-            moduleName: String,
-            uri: String?,
-        ) {
-            val runManager = RunManager.getInstance(project)
-            val settings =
-                runManager.allSettings.firstOrNull {
-                    (it.configuration as? XtcRunConfiguration)?.let { config ->
-                        config.moduleName == moduleName || (uri != null && config.moduleUri == uri)
-                    } == true
-                } ?: runManager
-                    .createConfiguration(
-                        "Run $moduleName",
-                        ConfigurationTypeUtil.findConfigurationType(XtcRunConfigurationType::class.java).configurationFactories.first(),
-                    ).also {
-                        (it.configuration as XtcRunConfiguration).apply {
-                            this.moduleName = moduleName
-                            moduleUri = uri.orEmpty()
-                            runWith = XtcRunMode.PROJECT
-                        }
-                        runManager.setTemporaryConfiguration(it)
-                    }
-            // the Run lens names the module as it is now: a configuration found by its name keeps up with a root
-            // file that was renamed or moved, and one found by its source with a module that was renamed
-            (settings.configuration as? XtcRunConfiguration)?.let { config ->
-                config.moduleName = moduleName
-                if (uri != null) config.moduleUri = uri
+internal fun runModule(
+    project: Project,
+    moduleName: String,
+    uri: String?,
+) {
+    val runManager = RunManager.getInstance(project)
+    val settings =
+        runManager.allSettings.firstOrNull {
+            (it.configuration as? XtcRunConfiguration)?.let { config ->
+                config.moduleName == moduleName || (uri != null && config.moduleUri == uri)
+            } == true
+        } ?: runManager
+            .createConfiguration(
+                "Run $moduleName",
+                ConfigurationTypeUtil.findConfigurationType(XtcRunConfigurationType::class.java).configurationFactories.first(),
+            ).also {
+                (it.configuration as XtcRunConfiguration).apply {
+                    this.moduleName = moduleName
+                    moduleUri = uri.orEmpty()
+                    runWith = XtcRunMode.PROJECT
+                }
+                runManager.setTemporaryConfiguration(it)
             }
-            runManager.selectedConfiguration = settings
-            ProgramRunnerUtil.executeConfiguration(settings, DefaultRunExecutor.getRunExecutorInstance())
-        }
+    // the Run lens names the module as it is now: a configuration found by its name keeps up with a root
+    // file that was renamed or moved, and one found by its source with a module that was renamed
+    (settings.configuration as? XtcRunConfiguration)?.let { config ->
+        config.moduleName = moduleName
+        if (uri != null) config.moduleUri = uri
     }
+    runManager.selectedConfiguration = settings
+    ProgramRunnerUtil.executeConfiguration(settings, DefaultRunExecutor.getRunExecutorInstance())
 }

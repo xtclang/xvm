@@ -78,51 +78,49 @@ class XtcLanguageCodeStyleSettingsProvider : LanguageCodeStyleSettingsProvider()
                     }
                 }
         }
-
-    companion object {
-        private val CODE_SAMPLE =
-            """
-            module myapp {
-                /**
-                 * A person with a name and age.
-                 */
-                const Person(String name, Int age)
-                        implements Stringable {
-                    @Override
-                    Int estimateStringLength() {
-                        return name.size + 10;
-                    }
-
-                    @Override
-                    Appender<Char> appendTo(Appender<Char> buf) {
-                        return buf.addAll($"{name} (age={age})");
-                    }
-                }
-
-                void run() {
-                    Person[] people = [
-                        new Person("Alice", 30),
-                        new Person("Bob", 25),
-                    ];
-
-                    for (Person person : people) {
-                        @Inject Console console;
-                        console.print(person);
-                    }
-
-                    switch (people.size) {
-                    case 0:
-                        console.print("No people");
-                        break;
-                    case 1:
-                        console.print("One person");
-                        break;
-                    default:
-                        console.print($"Found {people.size} people");
-                        break;
-                    }
-                }
-            }
-            """.trimIndent()
-    }
 }
+
+private val CODE_SAMPLE =
+    """
+    module myapp {
+        /**
+         * A person with a name and age.
+         */
+        const Person(String name, Int age)
+                implements Stringable {
+            @Override
+            Int estimateStringLength() {
+                return name.size + 10;
+            }
+
+            @Override
+            Appender<Char> appendTo(Appender<Char> buf) {
+                return buf.addAll($"{name} (age={age})");
+            }
+        }
+
+        void run() {
+            Person[] people = [
+                new Person("Alice", 30),
+                new Person("Bob", 25),
+            ];
+
+            for (Person person : people) {
+                @Inject Console console;
+                console.print(person);
+            }
+
+            switch (people.size) {
+            case 0:
+                console.print("No people");
+                break;
+            case 1:
+                console.print("One person");
+                break;
+            default:
+                console.print($"Found {people.size} people");
+                break;
+            }
+        }
+    }
+    """.trimIndent()

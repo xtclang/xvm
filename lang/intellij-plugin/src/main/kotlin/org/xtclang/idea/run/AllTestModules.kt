@@ -206,7 +206,7 @@ internal class SequentialProcessHandler(
  * All gives the folder, and Gradle's "Tests in" stays; [XtcRunAllTestsAction] offers Run All there.
  */
 class XtcAllTestsConfigurationProducer : LazyRunConfigurationProducer<XtcRunConfiguration>() {
-    override fun getConfigurationFactory(): ConfigurationFactory = XtcRunConfigurationType.instance.configurationFactories.first()
+    override fun getConfigurationFactory(): ConfigurationFactory = xtcRunConfigurationType.configurationFactories.first()
 
     override fun setupConfigurationFromContext(
         configuration: XtcRunConfiguration,
@@ -215,7 +215,7 @@ class XtcAllTestsConfigurationProducer : LazyRunConfigurationProducer<XtcRunConf
     ): Boolean {
         val directory = context.psiLocation as? PsiDirectory ?: return false
         if (!holdsTests(directory.virtualFile, directory.project.guessProjectDir())) return false
-        runAll(configuration)
+        makeRunAllTests(configuration)
         sourceElement.set(rankingElement(directory) ?: directory)
         return true
     }
@@ -248,56 +248,56 @@ class XtcAllTestsConfigurationProducer : LazyRunConfigurationProducer<XtcRunConf
     companion object {
         /** The configuration's name, as the context menu shows it: Run 'All Ecstasy Tests'. */
         const val NAME: String = "All Ecstasy Tests"
-
-        /** Where `xtc init` puts a project's test modules, under its folder. */
-        private const val TESTS = "src/test/x"
-
-        /** Where a Gradle project's tests are, the Ecstasy ones in its `x`, and a JVM language's beside them. */
-        private const val TEST_SOURCES = "src/test"
-
-        /** The extensions of the Java and Kotlin sources whose tests Gradle's configurations run. */
-        private val JVM_SOURCES = setOf("java", "kt")
-
-        /** Makes [configuration] Run All Ecstasy Tests: every test module's tests, each in turn, with the project's build mode. */
-        fun runAll(configuration: XtcRunConfiguration) {
-            configuration.allTestModules = true
-            configuration.moduleName = ""
-            configuration.moduleUri = ""
-            configuration.tests = emptyList()
-            configuration.runWith = XtcRunMode.PROJECT
-            configuration.name = NAME
-        }
-
-        /** Whether [directory] holds the project's test sources: [root]'s `src/test/x`, or a folder of [root]'s on its way. */
-        fun holdsTests(
-            directory: VirtualFile,
-            root: VirtualFile?,
-        ): Boolean {
-            val tests = root?.findFileByRelativePath(TESTS)?.takeIf { it.isDirectory } ?: return false
-            return VfsUtilCore.isAncestor(root, directory, false) && VfsUtilCore.isAncestor(directory, tests, false)
-        }
-
-        /**
-         * Whether the project's tests that [directory] holds, those of [root]'s `src/test` below it, include Java or
-         * Kotlin sources beside the Ecstasy ones.
-         */
-        fun holdsJvmTests(
-            directory: VirtualFile,
-            root: VirtualFile,
-        ): Boolean {
-            val tests = root.findFileByRelativePath(TEST_SOURCES) ?: return false
-            val scope =
-                when {
-                    VfsUtilCore.isAncestor(directory, tests, false) -> tests
-                    VfsUtilCore.isAncestor(tests, directory, false) -> directory
-                    else -> return false
-                }
-            var found = false
-            VfsUtilCore.iterateChildrenRecursively(scope, null) { file ->
-                found = !file.isDirectory && file.extension in JVM_SOURCES
-                !found
-            }
-            return found
-        }
     }
+}
+
+/** Where `xtc init` puts a project's test modules, under its folder. */
+private const val TESTS = "src/test/x"
+
+/** Where a Gradle project's tests are, the Ecstasy ones in its `x`, and a JVM language's beside them. */
+private const val TEST_SOURCES = "src/test"
+
+/** The extensions of the Java and Kotlin sources whose tests Gradle's configurations run. */
+private val JVM_SOURCES = setOf("java", "kt")
+
+/** Makes [configuration] Run All Ecstasy Tests: every test module's tests, each in turn, with the project's build mode. */
+internal fun makeRunAllTests(configuration: XtcRunConfiguration) {
+    configuration.allTestModules = true
+    configuration.moduleName = ""
+    configuration.moduleUri = ""
+    configuration.tests = emptyList()
+    configuration.runWith = XtcRunMode.PROJECT
+    configuration.name = XtcAllTestsConfigurationProducer.NAME
+}
+
+/** Whether [directory] holds the project's test sources: [root]'s `src/test/x`, or a folder of [root]'s on its way. */
+internal fun holdsTests(
+    directory: VirtualFile,
+    root: VirtualFile?,
+): Boolean {
+    val tests = root?.findFileByRelativePath(TESTS)?.takeIf { it.isDirectory } ?: return false
+    return VfsUtilCore.isAncestor(root, directory, false) && VfsUtilCore.isAncestor(directory, tests, false)
+}
+
+/**
+ * Whether the project's tests that [directory] holds, those of [root]'s `src/test` below it, include Java or
+ * Kotlin sources beside the Ecstasy ones.
+ */
+private fun holdsJvmTests(
+    directory: VirtualFile,
+    root: VirtualFile,
+): Boolean {
+    val tests = root.findFileByRelativePath(TEST_SOURCES) ?: return false
+    val scope =
+        when {
+            VfsUtilCore.isAncestor(directory, tests, false) -> tests
+            VfsUtilCore.isAncestor(tests, directory, false) -> directory
+            else -> return false
+        }
+    var found = false
+    VfsUtilCore.iterateChildrenRecursively(scope, null) { file ->
+        found = !file.isDirectory && file.extension in JVM_SOURCES
+        !found
+    }
+    return found
 }

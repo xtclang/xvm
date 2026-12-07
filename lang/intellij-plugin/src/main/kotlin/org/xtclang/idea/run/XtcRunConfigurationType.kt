@@ -6,6 +6,7 @@ import com.intellij.execution.configurations.ConfigurationTypeUtil
 import com.intellij.execution.configurations.RunConfiguration
 import com.intellij.openapi.project.Project
 import org.xtclang.idea.XtcIconProvider
+import org.xtclang.idea.xtcIcon
 import javax.swing.Icon
 
 /**
@@ -20,21 +21,19 @@ class XtcRunConfigurationType : ConfigurationType {
 
     override fun getConfigurationTypeDescription(): String = "Run an Ecstasy application"
 
-    override fun getIcon(): Icon = XtcIconProvider.xtcIcon ?: com.intellij.icons.AllIcons.FileTypes.Any_type
+    override fun getIcon(): Icon = xtcIcon ?: com.intellij.icons.AllIcons.FileTypes.Any_type
 
     override fun getId(): String = "XtcRunConfiguration"
 
     override fun getConfigurationFactories(): Array<ConfigurationFactory> = arrayOf(XtcConfigurationFactory(this))
-
-    companion object {
-        /**
-         * The registered type. RunManager lists a type's configurations by the type's identity, so a configuration
-         * made from another instance's factory is not among them, and a producer never finds it again.
-         */
-        val instance: XtcRunConfigurationType
-            get() = ConfigurationTypeUtil.findConfigurationType(XtcRunConfigurationType::class.java)
-    }
 }
+
+/**
+ * The registered type. RunManager lists a type's configurations by the type's identity, so a configuration
+ * made from another instance's factory is not among them, and a producer never finds it again.
+ */
+internal val xtcRunConfigurationType: XtcRunConfigurationType
+    get() = ConfigurationTypeUtil.findConfigurationType(XtcRunConfigurationType::class.java)
 
 /** Factory for creating Ecstasy run configurations. */
 class XtcConfigurationFactory(

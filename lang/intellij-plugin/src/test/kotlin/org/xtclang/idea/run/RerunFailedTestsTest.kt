@@ -15,7 +15,7 @@ class RerunFailedTestsTest {
     @Test
     fun `the tests to run again are the failed tests that their xunit locations select, each once`() {
         val failed =
-            XtcRerunFailedTestsAction.failedTests(
+            failedTests(
                 listOf(
                     "xunit://DeckTest.testDeckHas52Cards",
                     null,
@@ -40,7 +40,7 @@ class RerunFailedTestsTest {
                 "file:///project/src/test/x/DeckTest.x",
                 "",
                 "",
-                XtcRerunFailedTestsAction.failedTests(listOf("xunit://DeckTest.testDeckHas52Cards"))[""],
+                failedTests(listOf("xunit://DeckTest.testDeckHas52Cards"))[""],
             )
         assertThat(request.tests).containsExactly(TestSelector("DeckTest.testDeckHas52Cards", ServerTest.TEST))
     }
@@ -48,7 +48,7 @@ class RerunFailedTestsTest {
     @Test
     fun `after a run of every test module, the failed tests go by the module that their locations name`() {
         val failed =
-            XtcRerunFailedTestsAction.failedTests(
+            failedTests(
                 listOf(
                     "xunit://SecondSuite/three",
                     "xunit://FirstSuite/Inner.four",

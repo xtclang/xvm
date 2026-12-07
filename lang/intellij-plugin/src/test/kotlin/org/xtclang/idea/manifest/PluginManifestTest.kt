@@ -11,9 +11,11 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import org.w3c.dom.Element
 import org.xtclang.idea.PluginPaths
+import org.xtclang.idea.lsp.ECSTASY_PAGES
 import org.xtclang.idea.lsp.EcstasyConfigurable
 import org.xtclang.idea.lsp.HeapDumpReportAction
 import org.xtclang.idea.lsp.HeapReportAction
+import org.xtclang.idea.lsp.SETTINGS_PAGES
 import org.xtclang.idea.lsp.XtcSettingsSearchWords
 import org.xvm.lsp.protocol.HeapReportParams
 import org.xvm.lsp.protocol.TestEvent
@@ -181,10 +183,10 @@ class PluginManifestTest {
         assertThat(pages.getValue("xtc.build.pointer").getAttribute("parentId")).isEqualTo("build")
         val children = pages.filterKeys { it != "xtc" && it != "xtc.build.pointer" }
         assertThat(children.values.map { it.getAttribute("parentId") }).containsOnly("xtc")
-        assertThat(EcstasyConfigurable.PAGES.associate { it.id to it.name })
+        assertThat(ECSTASY_PAGES.associate { it.id to it.name })
             .isEqualTo(children.mapValues { it.value.getAttribute("displayName") })
         // each page has the words that find it in the Settings dialog's search
-        assertThat(XtcSettingsSearchWords.PAGES.associate { it.id to it.name })
+        assertThat(SETTINGS_PAGES.associate { it.id to it.name })
             .isEqualTo(pages.mapValues { it.value.getAttribute("displayName") })
     }
 

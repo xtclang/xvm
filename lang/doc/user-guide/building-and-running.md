@@ -131,7 +131,7 @@ task; IntelliJ's Gradle window also lists the plugin's tasks.
 
 ## Gradle settings in embedded runs
 
-Where the project's Gradle model is imported (IntelliJ's **Refresh Gradle model** on the **Ecstasy |
+Where the project's Gradle model is imported (IntelliJ's **Refresh Gradle Model** on the **Ecstasy |
 Compiler** page, VS Code's **Ecstasy: Refresh Gradle Compiler Model**), embedded runs and debug
 sessions take the module's run settings from its Gradle project's `xtcRun`: the method and arguments
 of its `module { ... }`, where the run configuration leaves them empty, and its `jvmArgs`. Tests take

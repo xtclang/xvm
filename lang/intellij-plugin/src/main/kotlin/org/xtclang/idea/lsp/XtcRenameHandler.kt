@@ -230,10 +230,10 @@ class XtcRenameHandler : RenameHandler {
 
     private companion object {
         const val SERVER_ID = "xtcLanguageServer"
-
-        fun supportsRename(provider: Either<Boolean, RenameOptions>?): Boolean = provider?.let { it.isRight || it.left == true } == true
     }
 }
+
+private fun supportsRename(provider: Either<Boolean, RenameOptions>?): Boolean = provider?.let { it.isRight || it.left == true } == true
 
 /** What the rename's hint says when a change of the project overtook the server's proof. */
 internal const val RENAME_OVERTAKEN = "The project changed during the rename; invoke Rename again."

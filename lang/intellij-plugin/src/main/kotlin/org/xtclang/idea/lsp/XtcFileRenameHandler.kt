@@ -19,7 +19,7 @@ import com.redhat.devtools.lsp4ij.LanguageServerWrapper
 class XtcFileRenameHandler :
     RenameHandler,
     TitledHandler {
-    override fun getActionTitle(): String = "Rename Ecstasy file and references"
+    override fun getActionTitle(): String = "Rename Ecstasy File and References"
 
     override fun isAvailableOnDataContext(dataContext: DataContext): Boolean {
         if (CommonDataKeys.EDITOR.getData(dataContext) != null) return false

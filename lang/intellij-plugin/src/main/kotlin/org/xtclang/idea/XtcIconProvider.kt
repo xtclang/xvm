@@ -12,11 +12,9 @@ class XtcIconProvider : IconProvider() {
         element: PsiElement,
         flags: Int,
     ): Icon? = xtcIcon.takeIf { element is PsiFile && element.name.endsWith(".x") }
+}
 
-    companion object {
-        val xtcIcon: Icon? by lazy {
-            runCatching { IconLoader.getIcon("/icons/xtc.svg", XtcIconProvider::class.java) }
-                .getOrNull()
-        }
-    }
+internal val xtcIcon: Icon? by lazy {
+    runCatching { IconLoader.getIcon("/icons/xtc.svg", XtcIconProvider::class.java) }
+        .getOrNull()
 }

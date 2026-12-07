@@ -66,7 +66,7 @@ internal object XtcFileOperations {
                 } else {
                     // the operation ran in the background, and its answer can come after other changes, an Undo's
                     // among them: a notification says so, where a modal dialog would hold the IDE until it is closed
-                    Notification(NOTIFICATIONS, "Ecstasy Refactoring", failure, NotificationType.ERROR).notify(project)
+                    Notification(NOTIFICATIONS, "Ecstasy refactoring", failure, NotificationType.ERROR).notify(project)
                 }
             }
         }
