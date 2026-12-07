@@ -133,7 +133,7 @@ class XtcLspConnectionProvider(
         private const val LANGUAGE_SERVER_ID = "xtcLanguageServer"
         private const val SEMANTIC_TOKENS_ENV = "XTC_LSP_SEMANTIC_TOKENS"
 
-        /** Ensures we only show the "started" notification once per IDE session. */
+        /** Ensures the "started" notification shows once per IDE session, and again only at a restart that a user asks for. */
         private val startNotificationShown = AtomicBoolean(false)
 
         /**
@@ -233,6 +233,8 @@ class XtcLspConnectionProvider(
 
     override fun start() {
         logger.info("Starting Ecstasy LSP Server (out-of-process via JBR)")
+        // taken before anything can fail, so that a restart that fails to start leaves no notice to a later start's
+        val restarted = XtcConnections.of(project).restartRequested()
         // LSP4IJ starts on a pooled thread, so the project can be disposed first; a stopped provider refuses to start
         if (project.isDisposed) super.stop()
         try {
@@ -248,7 +250,8 @@ class XtcLspConnectionProvider(
         )
         if (adapterName == LanguageAdapter.TREE_SITTER.setting) XtcGotItTooltips.treeSitterStarted(project)
 
-        if (startNotificationShown.compareAndSet(false, true)) {
+        // not at a restart that LSP4IJ makes, as after a crash, nor at one that a change of settings makes
+        if (startNotificationShown.compareAndSet(false, true) || restarted) {
             val labelColor = ColorUtil.toHtmlColor(JBUI.CurrentTheme.ContextHelp.FOREGROUND)
 
             // one line of label and value pairs, which never breaks within one

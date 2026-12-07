@@ -9,6 +9,7 @@ import com.redhat.devtools.lsp4ij.LanguageServerManager
 import com.redhat.devtools.lsp4ij.LanguageServerManager.StartOptions
 import com.redhat.devtools.lsp4ij.client.features.FileUriSupport
 import org.eclipse.lsp4j.services.LanguageServer
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * The project's started Ecstasy language servers. Finding one never starts a server, which LSP4IJ's lookup by server
@@ -25,17 +26,24 @@ internal class XtcConnections(
     /** Whether [server] is still a started server's: no restart or stop came since a request went to it. */
     fun isStarted(server: LanguageServer?): Boolean = server != null && servers().any { it.server === server }
 
+    /** Whether the next start is a restart that a user asked for, which the server's startup notice announces. */
+    private val requested = AtomicBoolean(false)
+
     /**
      * Restarts the started servers, also one that LSP4IJ disabled after failed starts, as its own restart does;
-     * whether there was one to restart.
+     * whether there was one to restart. One that a user asks for, [announced], shows the startup notice again.
      */
-    fun restart(): Boolean {
+    fun restart(announced: Boolean = false): Boolean {
         if (servers().isEmpty()) return false
+        requested.set(announced)
         LanguageServerManager
             .getInstance(project)
             .start(CompilerSettings.SERVER_ID, StartOptions().setForceRestart(true).setWillEnable(true))
         return true
     }
+
+    /** Whether the start that runs now is a restart that a user asked for ([restart]); only that start reads true. */
+    fun restartRequested(): Boolean = requested.getAndSet(false)
 
     companion object {
         fun of(project: Project): XtcConnections = project.service()
