@@ -16,13 +16,13 @@ import javax.swing.Icon
  * "XtcConfigurationFactory") even though everything user-facing now reads "Ecstasy".
  */
 class XtcRunConfigurationType : ConfigurationType {
-    override fun getDisplayName() = "Ecstasy Application"
+    override fun getDisplayName(): String = "Ecstasy Application"
 
-    override fun getConfigurationTypeDescription() = "Run an Ecstasy application"
+    override fun getConfigurationTypeDescription(): String = "Run an Ecstasy application"
 
     override fun getIcon(): Icon = XtcIconProvider.xtcIcon ?: com.intellij.icons.AllIcons.FileTypes.Any_type
 
-    override fun getId() = "XtcRunConfiguration"
+    override fun getId(): String = "XtcRunConfiguration"
 
     override fun getConfigurationFactories(): Array<ConfigurationFactory> = arrayOf(XtcConfigurationFactory(this))
 
@@ -40,9 +40,9 @@ class XtcRunConfigurationType : ConfigurationType {
 class XtcConfigurationFactory(
     type: ConfigurationType,
 ) : ConfigurationFactory(type) {
-    override fun getId() = "XtcConfigurationFactory"
+    override fun getId(): String = "XtcConfigurationFactory"
 
-    override fun getName() = "Ecstasy Application"
+    override fun getName(): String = "Ecstasy Application"
 
     override fun createTemplateConfiguration(project: Project): RunConfiguration = XtcRunConfiguration(project, this, "Ecstasy Application")
 }

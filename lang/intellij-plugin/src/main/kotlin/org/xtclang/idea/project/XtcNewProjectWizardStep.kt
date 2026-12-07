@@ -33,8 +33,8 @@ class XtcNewProjectWizardStep(
         propertyGraph.property(XtcProjectCreator.ProjectType.APPLICATION)
     private val multiModuleProperty = propertyGraph.property(false)
 
-    var projectType: XtcProjectCreator.ProjectType by projectTypeProperty
-    var multiModule: Boolean by multiModuleProperty
+    private var projectType: XtcProjectCreator.ProjectType by projectTypeProperty
+    private var multiModule: Boolean by multiModuleProperty
 
     override fun setupUI(builder: Panel) {
         builder.apply {

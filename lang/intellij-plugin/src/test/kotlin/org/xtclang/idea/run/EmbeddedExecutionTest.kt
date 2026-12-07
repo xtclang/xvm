@@ -357,8 +357,6 @@ class EmbeddedExecutionTest {
 
         fun destroyProcess() = handler.destroyProcess()
 
-        fun waitFor(millis: Long) = handler.waitFor(millis)
-
         fun stdout() = texts.filter { it.first == ProcessOutputTypes.STDOUT }.joinToString("") { it.second }
 
         fun text() = texts.joinToString("") { it.second }

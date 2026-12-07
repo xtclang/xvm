@@ -37,8 +37,6 @@ interface ProjectLspSettings {
     plugin = "com.redhat.devtools.lsp4ij",
 )
 interface LspServerSettings {
-    fun getConfigurationContent(): String?
-
     fun setConfigurationContent(content: String)
 
     fun setServerTrace(trace: ClientTraceLevel): LspServerSettings

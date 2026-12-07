@@ -12,6 +12,7 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.startup.ProjectActivity
 import com.intellij.psi.PsiManager
 import com.intellij.util.messages.MessageBusConnection
+import org.xtclang.idea.XtcProjectDisposable
 import org.xvm.lsp.protocol.ServerProperties
 
 class XtcEditorStartupActivity : ProjectActivity {
@@ -24,7 +25,7 @@ class XtcEditorStartupActivity : ProjectActivity {
                 .sorted()
         logger.warn(
             "EnterHandlerDelegate registry for project '${project.name}': " +
-                "${delegates.joinToString(", ")}",
+                delegates.joinToString(", "),
         )
 
         val scheme = EditorColorsManager.getInstance().globalScheme.name
@@ -41,7 +42,7 @@ class XtcEditorStartupActivity : ProjectActivity {
 
         logOpenXtcFiles(project, "startup")
 
-        val busConnection: MessageBusConnection = project.messageBus.connect(project)
+        val busConnection: MessageBusConnection = project.messageBus.connect(XtcProjectDisposable.of(project))
         busConnection.subscribe(
             FileEditorManagerListener.FILE_EDITOR_MANAGER,
             object : FileEditorManagerListener {

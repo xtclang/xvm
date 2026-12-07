@@ -10,7 +10,6 @@ import org.eclipse.lsp4j.Range
 import org.eclipse.lsp4j.RelatedFullDocumentDiagnosticReport
 import org.eclipse.lsp4j.RelatedUnchangedDocumentDiagnosticReport
 import org.eclipse.lsp4j.TextDocumentIdentifier
-import org.eclipse.lsp4j.jsonrpc.MessageConsumer
 import org.eclipse.lsp4j.jsonrpc.messages.CancelParams
 import org.eclipse.lsp4j.jsonrpc.messages.Message
 import org.eclipse.lsp4j.jsonrpc.messages.NotificationMessage
@@ -31,8 +30,8 @@ class DiagnosticResultMessagesTest {
     private val buffers = mutableMapOf(uri to initial)
     private val received = mutableListOf<Message>()
     private val guard = DiagnosticResultMessages(buffers::get)
-    private val outgoing = guard.outgoing(MessageConsumer {})
-    private val incoming = guard.incoming(MessageConsumer { received.add(it) })
+    private val outgoing = guard.outgoing {}
+    private val incoming = guard.incoming { received.add(it) }
 
     @Test
     fun `close or cancellation during reply snapshot lookup cannot record a retired report`() {
@@ -45,8 +44,8 @@ class DiagnosticResultMessagesTest {
                         initial
                     },
                 )
-            val outgoing = guard.outgoing(MessageConsumer {})
-            val incoming = guard.incoming(MessageConsumer {})
+            val outgoing = guard.outgoing {}
+            val incoming = guard.incoming {}
             outgoing.consume(
                 RequestMessage().apply {
                     id = "pending"

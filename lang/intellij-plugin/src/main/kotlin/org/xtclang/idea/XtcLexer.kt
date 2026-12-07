@@ -64,10 +64,10 @@ class XtcLexer : LexerBase() {
 
     companion object {
         /** A run of letters, digits and underscores: an identifier, a keyword or a number's digits. */
-        val WORD = IElementType("WORD", XtcIntelliJLanguage)
+        val WORD: IElementType = IElementType("WORD", XtcIntelliJLanguage)
 
         /** Any other character, by itself: an operator, a separator, a brace or a quote. */
-        val SYMBOL = IElementType("SYMBOL", XtcIntelliJLanguage)
+        val SYMBOL: IElementType = IElementType("SYMBOL", XtcIntelliJLanguage)
 
         private fun isWordPart(char: Char): Boolean = char.isLetterOrDigit() || char == '_'
     }

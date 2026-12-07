@@ -90,7 +90,7 @@ class DebugSessions {
 
     companion object {
         /** The DAP event of a session's tests, which the language server sends for a launch with tests. */
-        const val XTC_TEST = "xtcTest"
+        const val XTC_TEST: String = "xtcTest"
 
         private val gson = Gson()
 

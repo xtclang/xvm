@@ -257,7 +257,7 @@ class SharedScenarios(
             template: String,
             vararg values: String,
         ): String {
-            val slots = Regex("\\$\\{(\\d+)\\}")
+            val slots = Regex("\\$\\{(\\d+)}")
             val indices = slots.findAll(template).map { it.groupValues[1].toInt() }.toSet()
             require(indices == values.indices.toSet()) {
                 "Template substitutions do not match: $template"

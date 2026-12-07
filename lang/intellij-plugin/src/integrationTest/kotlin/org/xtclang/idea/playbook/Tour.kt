@@ -76,7 +76,7 @@ internal data class GuideImage(
     val crop: String? = null,
 )
 
-/** A check between the steps, [verify]'s, with when it began and ended, in epoch milliseconds. */
+/** A check between the steps, [Tour.verify]'s, with when it began and ended, in epoch milliseconds. */
 internal data class TourCheck(
     val section: String,
     val what: String,
@@ -876,8 +876,6 @@ internal interface TourProbe {
         label: String,
         value: String,
     ): String
-
-    fun formValue(label: String): String
 
     fun click(text: String)
 

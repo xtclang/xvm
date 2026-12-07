@@ -4,10 +4,8 @@ import com.google.gson.Gson
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.intellij.driver.client.Remote
-import com.intellij.driver.client.service
 import com.intellij.driver.model.OnDispatcher
 import com.intellij.driver.sdk.Editor
-import com.intellij.driver.sdk.FileEditorManager
 import com.intellij.driver.sdk.Project
 import com.intellij.driver.sdk.getToolWindow
 import com.intellij.driver.sdk.invokeAction
@@ -1274,8 +1272,6 @@ interface FileTreeOperations {
         project: Project,
         path: String,
     )
-
-    fun loadDirectory(path: String)
 }
 
 /** LSP4IJ's linked editing in an editor, turned on as in Smart Keys; see the IDE-side probe. */

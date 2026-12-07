@@ -63,14 +63,14 @@ private object LspBuildProperties {
 class XtcLanguageServerFactory : LanguageServerFactory {
     private val logger = logger<XtcLanguageServerFactory>()
 
-    override fun createConnectionProvider(project: Project) =
+    override fun createConnectionProvider(project: Project): XtcLspConnectionProvider =
         XtcLspConnectionProvider(project).also {
             logger.info(
                 "Creating Ecstasy LSP connection provider (out-of-process) - ${LspBuildProperties.buildInfo}",
             )
         }
 
-    override fun createLanguageClient(project: Project) = XtcLanguageClient(project)
+    override fun createLanguageClient(project: Project): XtcLanguageClient = XtcLanguageClient(project)
 
     override fun createClientFeatures(): LSPClientFeatures = XtcClientFeatures()
 
@@ -163,14 +163,13 @@ class XtcLspConnectionProvider(
         val jarIndex = commands.indexOf("-jar")
         commands.addAll(
             jarIndex,
-            ServerRuntimeSettings.getInstance().launchArguments() +
-                adapter.launchArguments() +
-                listOf(
-                    "-Dapple.awt.UIElement=true", // macOS: no dock icon
-                    "-Djava.awt.headless=true", // No GUI components
-                    "-Dxtc.logLevel=$logLevel", // Pass log level to LSP server
-                    "-D${ServerProperties.SEMANTIC_TOKENS}=$semanticTokens",
-                ) +
+            buildList {
+                addAll(ServerRuntimeSettings.getInstance().launchArguments())
+                addAll(adapter.launchArguments())
+                add("-Dapple.awt.UIElement=true") // macOS: no dock icon
+                add("-Djava.awt.headless=true") // No GUI components
+                add("-Dxtc.logLevel=$logLevel") // Pass log level to LSP server
+                add("-D${ServerProperties.SEMANTIC_TOKENS}=$semanticTokens")
                 // the IDE's trace and log settings, and xtc.lsp.test.holdReferences, a test seam that only the IntelliJ
                 // playbook's X145 sets
                 listOf(
@@ -179,9 +178,10 @@ class XtcLspConnectionProvider(
                     "xtc.trace.totalSizeMb",
                     ServerProperties.LOGS_DIRECTORY,
                     ServerProperties.HOLD_REFERENCES,
-                ).mapNotNull { key ->
+                ).mapNotNullTo(this) { key ->
                     System.getProperty(key)?.let { "-D$key=$it" }
-                },
+                }
+            },
         )
 
         // Convert to GeneralCommandLine for OSProcessStreamConnectionProvider.

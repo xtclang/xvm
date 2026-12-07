@@ -279,7 +279,7 @@ private const val DECK_TESTS = 8
 private const val REFUSED = "This rename is not supported or would change another binding."
 
 /** The block that Enter and braces opens before drawForMatch's return: the return in it, indented, and its brace closing it. */
-private val WRAPPED = Regex("""if \(hand\.isEmpty\(\)\) \{\n {12}return drawForMatch\(eights, prev\);\n {8}\}""")
+private val WRAPPED = Regex("""if \(hand\.isEmpty\(\)\) \{\n {12}return drawForMatch\(eights, prev\);\n {8}}""")
 
 /** The tour's steps, in order: what each shows, says and does. */
 internal fun Tour.script() {
@@ -2222,7 +2222,6 @@ private fun Tour.debugging() {
         ) { "No turn played: ${debugConsole().takeLast(300)}" }
     }
     prepare { stopAll() }
-    var thrown = 0
     shot(
         "An exception",
         "An exception that nothing catches stops the program where it is thrown: here popCard reads one card past the end.",
@@ -2245,7 +2244,6 @@ private fun Tour.debugging() {
         within(HANG) { !debug()["session"].asBoolean }
         open(source("CardCollection.x"), 0)
         replace("Card card = cards[cards.size - 1];", 0, "Card card = cards[cards.size];")
-        thrown = at("Card card = cards[cards.size];")
         open(file(MODULE), 0)
         action("Debug")
     }

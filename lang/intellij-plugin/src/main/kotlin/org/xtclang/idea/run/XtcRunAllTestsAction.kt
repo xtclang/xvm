@@ -22,7 +22,7 @@ import com.intellij.psi.PsiDirectory
 class XtcRunAllTestsAction :
     AnAction(),
     DumbAware {
-    override fun getActionUpdateThread() = ActionUpdateThread.BGT
+    override fun getActionUpdateThread(): ActionUpdateThread = ActionUpdateThread.BGT
 
     override fun update(event: AnActionEvent) {
         event.presentation.isEnabledAndVisible = offered(ConfigurationContext.getFromContext(event.dataContext, event.place))

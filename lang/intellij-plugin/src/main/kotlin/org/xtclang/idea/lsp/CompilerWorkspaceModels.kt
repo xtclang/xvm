@@ -19,7 +19,7 @@ interface BuildRoots {
     fun roots(project: Project): List<String>
 
     companion object {
-        val EP_NAME = ExtensionPointName<BuildRoots>("org.xtclang.idea.buildRoots")
+        val EP_NAME: ExtensionPointName<BuildRoots> = ExtensionPointName("org.xtclang.idea.buildRoots")
     }
 }
 

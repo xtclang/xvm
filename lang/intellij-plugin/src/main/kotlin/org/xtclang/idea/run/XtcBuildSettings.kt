@@ -30,7 +30,7 @@ enum class XtcBuildMode(
     GRADLE("Gradle"),
     ;
 
-    override fun toString() = label
+    override fun toString(): String = label
 }
 
 /** Has [handler]'s errors, a Gradle run's, tell [project] to import its Gradle build once Gradle finds no task of the run. */
@@ -227,7 +227,7 @@ class XtcBuildSettings : SerializablePersistentStateComponent<XtcBuildSettings.O
                 "again once that changes."
 
         /** Whether [root] has its own Gradle build. */
-        internal fun hasGradleBuild(root: Path?): Boolean = root != null && GRADLE_BUILD_FILES.any { Files.isRegularFile(root.resolve(it)) }
+        private fun hasGradleBuild(root: Path?): Boolean = root != null && GRADLE_BUILD_FILES.any { Files.isRegularFile(root.resolve(it)) }
 
         /**
          * Shown by embedded builds and runs in a project with a Gradle build, of whose own settings only the run settings

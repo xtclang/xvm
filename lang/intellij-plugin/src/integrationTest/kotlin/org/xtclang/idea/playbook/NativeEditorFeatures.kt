@@ -243,6 +243,4 @@ internal interface NativeLibraryFile {
     fun isValid(): Boolean
 
     fun isWritable(): Boolean
-
-    fun getModificationStamp(): Long
 }

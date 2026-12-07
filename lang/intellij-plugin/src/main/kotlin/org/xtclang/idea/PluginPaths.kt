@@ -19,7 +19,7 @@ object PluginPaths {
      * string — every other call site that needs it should reference `PluginPaths.PLUGIN_ID` rather
      * than duplicate the literal.
      */
-    const val PLUGIN_ID = "org.xtclang.idea"
+    const val PLUGIN_ID: String = "org.xtclang.idea"
     private val logger = logger<PluginPaths>()
 
     /**

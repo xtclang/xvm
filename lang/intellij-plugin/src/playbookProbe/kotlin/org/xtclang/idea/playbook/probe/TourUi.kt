@@ -2294,20 +2294,6 @@ object TourUi {
         }
     }
 
-    /** What the field that [label] names shows, as [form] finds it. */
-    @JvmStatic
-    fun formValue(label: String): String =
-        anyEdt {
-            val windows = Window.getWindows().filter { it.isShowing && it !== frame() }.reversed() + frame()
-            val field = windows.firstNotNullOfOrNull { labeled(it, label) } ?: error("No field \"$label\" shows")
-            when (field) {
-                is JToggleButton -> field.isSelected.toString()
-                is JComboBox<*> -> comboText(field).orEmpty()
-                is JSpinner -> field.value.toString()
-                else -> textOf(field, rendered = true)
-            }
-        }
-
     @Suppress("UNCHECKED_CAST")
     private fun itemText(
         combo: JComboBox<*>,
@@ -2348,7 +2334,7 @@ object TourUi {
 
     private fun input(component: Component): Component? =
         descendants(component).firstOrNull {
-            it.isShowing && (it is JTextComponent || it is JComboBox<*> || it is JSpinner || it is EditorComponentImpl)
+            it.isShowing && (it is JTextComponent || it is JComboBox<*> || it is JSpinner)
         }
 
     /** Shows or hides the tool window [id], such as Project, Run, Debug or Problems View. */
@@ -2391,9 +2377,8 @@ object TourUi {
     @JvmStatic
     fun fill(text: String) {
         val owner = anyEdt { IdeFocusManager.getInstance(project()).focusOwner }
+        // an EditorComponentImpl is a JTextComponent too, so it is matched first
         when (owner) {
-            is JTextComponent -> anyEdt { owner.text = text }
-
             is EditorComponentImpl -> {
                 // with its popup not open, one tour run's Go to symbol check set the text of the
                 //  editor that had the focus, CardCollection.x's, to the name it searched for
@@ -2405,6 +2390,8 @@ object TourUi {
                     owner.editor.caretModel.moveToOffset(text.length)
                 }
             }
+
+            is JTextComponent -> anyEdt { owner.text = text }
 
             else -> error("The focused ${owner?.javaClass?.name} takes no text")
         }

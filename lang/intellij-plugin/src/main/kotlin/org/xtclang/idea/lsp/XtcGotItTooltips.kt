@@ -8,6 +8,7 @@ import com.intellij.openapi.util.Disposer
 import com.intellij.ui.GotItTextBuilder
 import com.intellij.ui.GotItTooltip
 import org.xtclang.idea.XtcFileType
+import org.xtclang.idea.XtcProjectDisposable
 import java.awt.Point
 
 /**
@@ -17,8 +18,8 @@ import java.awt.Point
  * IntelliJ shows each only once, ever; with no Ecstasy editor selected, it waits for the next time.
  */
 internal object XtcGotItTooltips {
-    const val TREE_SITTER = "xtc.treeSitterAdapter"
-    const val SERVER_STOPPED = "xtc.serverStopped"
+    private const val TREE_SITTER = "xtc.treeSitterAdapter"
+    private const val SERVER_STOPPED = "xtc.serverStopped"
 
     /** The actions whose shortcuts the tooltips show, each the user's own, whatever their keymap. */
     const val SELECT_ADAPTER = "xtc.selectLanguageAdapter"
@@ -46,7 +47,7 @@ internal object XtcGotItTooltips {
         val editor =
             FileEditorManager.getInstance(project).selectedTextEditor?.takeIf { it.virtualFile?.fileType == XtcFileType }
                 ?: return@invokeLater
-        val tooltip = GotItTooltip(id, text, project).withHeader(header)
+        val tooltip = GotItTooltip(id, text, XtcProjectDisposable.of(project)).withHeader(header)
         if (tooltip.canShow()) {
             tooltip.show(editor.contentComponent) { _, _ -> below(editor) }
         } else {

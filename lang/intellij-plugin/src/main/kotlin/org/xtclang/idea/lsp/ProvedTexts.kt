@@ -14,11 +14,11 @@ import java.nio.file.Files
  * Whether each document that a refactoring's edit changes has, as the edit is applied, the text that the server computed
  * its changes against, which the server's proposal names by its hash ([RenameProposal.textHashes]). IntelliJ's document,
  * which the edit changes, must have that text; so must the file on the disk when the server read it there, as for a
- * document that had no buffer at the server as the refactoring was asked, not one of [read]: IntelliJ loads a document
+ * document that had no buffer at the server as the refactoring was asked, not one of [current]'s `read`: IntelliJ loads a document
  * from the VFS's cached content, which is older than the disk's until the VFS refreshes a file changed outside the IDE,
  * and LSP4IJ saves the closed documents that an edit changes (since 0.30.1, redhat-developer/lsp4ij#1726 and #1731; X169
  * checks their disk text after the rename, its Undo and its Redo) over what the disk has. A document whose hash the
- * proposal does not name must be one of [read], which the request's snapshot proves unchanged: a server that proves no
+ * proposal does not name must be one of [current]'s `read`, which the request's snapshot proves unchanged: a server that proves no
  * text, as one that speaks LSP alone, or an adapter that edits only the document of the rename, read no other. A
  * target that IntelliJ cannot resolve refuses the edit too. The check runs under the apply's write action, as no change
  * may come between it and the edit: it reads each changed file that the server read on the disk once, and hashes each

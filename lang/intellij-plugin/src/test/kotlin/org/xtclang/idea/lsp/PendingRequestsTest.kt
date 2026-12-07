@@ -57,7 +57,7 @@ class PendingRequestsTest {
         @Suppress("UNCHECKED_CAST")
         (answered as CompletableFuture<Any?>).complete("hover")
 
-        pending.producer(MessageProducer { }).listen { }
+        pending.producer { }.listen { }
         assertThat(answered).isCompletedWithValue("hover")
         assertThat(endpoint.request("textDocument/hover", null)).isCancelled()
     }

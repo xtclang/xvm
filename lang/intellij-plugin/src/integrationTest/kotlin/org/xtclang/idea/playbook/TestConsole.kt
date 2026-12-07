@@ -1,12 +1,10 @@
 package org.xtclang.idea.playbook
 
-import com.google.gson.Gson
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.intellij.driver.model.OnDispatcher
 import com.intellij.driver.sdk.singleProject
 import org.xtclang.idea.playbook.probe.HANG_LIMIT
-import java.nio.file.Files
 
 /**
  * The test console of a case's module: its test icons and results, as IntelliJ's console has them by each test's
