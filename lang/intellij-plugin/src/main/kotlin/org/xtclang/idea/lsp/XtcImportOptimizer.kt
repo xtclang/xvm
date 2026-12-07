@@ -7,7 +7,7 @@ import com.intellij.openapi.editor.Document
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.util.EmptyRunnable
 import com.intellij.psi.PsiFile
-import com.redhat.devtools.lsp4ij.LanguageServiceAccessor
+import com.redhat.devtools.lsp4ij.LanguageServerManager
 import kotlinx.coroutines.future.await
 import org.eclipse.lsp4j.CodeAction
 import org.eclipse.lsp4j.CodeActionContext
@@ -46,7 +46,7 @@ class XtcImportOptimizer : SuspendableImportOptimizer {
             } ?: return EmptyRunnable.getInstance()
         return try {
             val server =
-                LanguageServiceAccessor
+                LanguageServerManager
                     .getInstance(file.project)
                     .getLanguageServers(
                         file,
@@ -58,10 +58,9 @@ class XtcImportOptimizer : SuspendableImportOptimizer {
                         { it.codeActionFeature.isCodeActionSupported(file) },
                     ).await()
                     .singleOrNull() ?: return Report(NO_SERVER)
-            val wrapper = server.connection
-            val synchronizer = wrapper.getOpenedDocument(wrapper.toUri(source))?.synchronizer ?: return Report(NO_SERVER)
+            val synchronizer = server.getOpenedDocument(source)?.synchronizer ?: return Report(NO_SERVER)
             synchronizer.didOpenFuture.thenCompose { synchronizer.flushPendingChanges() }.await()
-            val uri = wrapper.toUriString(source)
+            val uri = server.uriString(source)
             val action =
                 organizeImportsAction(server.textDocumentService.codeAction(organizeImportsParams(uri)).await())
                     ?: return EmptyRunnable.getInstance()

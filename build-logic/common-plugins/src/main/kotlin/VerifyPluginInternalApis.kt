@@ -54,7 +54,7 @@ internal object InternalApiPolicy {
                 "review it for $version before changing the dependency version"
         }
         val accepted = entries.drop(1).toSet()
-        require(accepted.isNotEmpty() && accepted.all { API.matches(it) }) {
+        require(accepted.all { API.matches(it) }) {
             "Internal API exceptions must name exact LSP4IJ classes or member signatures"
         }
         val verdicts = reports.toFile().walkTopDown().filter { it.name == "verification-verdict.txt" }.toList()

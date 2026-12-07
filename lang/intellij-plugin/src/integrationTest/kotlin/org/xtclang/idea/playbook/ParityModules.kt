@@ -74,9 +74,10 @@ internal fun ParityScenarios.moduleCases() {
         // the member is not open, and the root's edit breaks it: its errors are in Project Errors without a Build
         replace(root, broken)
         closed(errors = true)
-        // a Build reports them too, in place of the report's, and Project Errors still lists each once. A Build compiles
-        // the configured source modules only, so the root's module is configured for it: the Build of the broken root
-        // fails once the server has it
+        // a Build reports them too, and Project Errors still lists each once: LSP4IJ's, of the server's report, which
+        // has them, as the provider lists a Build's errors only in a file whose report has none. A Build compiles the
+        // configured source modules only, so the root's module is configured for it: the Build of the broken root fails
+        // once the server has it
         configure(listOf(SharedScenarios.SourceModule(data.string("module"), uri(root.file), emptyList())))
         embedded { execution, project ->
             val text =
@@ -93,11 +94,11 @@ internal fun ParityScenarios.moduleCases() {
         }
         // the Build window hands each of its events to IntelliJ's listeners before the Build ends, so a copy that
         // IntelliJ makes of a Build's error, as 2026.3 does of a build view's file message, is in Project Errors now, and
-        // stays until the next Build: only the provider's are listed
+        // stays until the next Build: only LSP4IJ's and the provider's are listed
         val built = problems.projectErrorSources(ide, path)
         check(
             built.all {
-                it.endsWith(" [ProjectErrors]")
+                it.endsWith(" [LSPProjectErrorsProvider]") || it.endsWith(" [ProjectErrors]")
             },
         ) { "After the Build, Project Errors lists $member's errors from another source: $built" }
         awaitUi("$id/$member's errors are listed once in Project Errors after a Build", HANG_LIMIT, errorMessage = {

@@ -49,15 +49,14 @@ class RenameProofTest {
         assertThat(rename { editor.openConnected(other) }).isTrue()
     }
 
-    // TODO LSP4IJ: UP93 — LSP4IJ keeps a document connected that no editor shows once its file is deleted, with no
-    //  didClose, which XtcRenameEdit tolerates while no file takes its place; drop this test with that tolerance once a
-    //  release we ship closes such a document
+    // LSP4IJ closes the document of a deleted file, also one that no editor shows (since 0.30.3, UP93), so the rename's
+    // proof, which takes only valid files as current, applies a rename after it
     @Test
-    fun `a rename applies though a document stays connected whose file was deleted before the rename`() {
+    fun `a deleted file's document is closed, and a rename after it applies`() {
         val other = file("Other.x", OTHER)
         editor.awaitConnected(other)
         delete(other)
-        assertThat(editor.connection().openedDocuments.map { it.file }).contains(other)
+        editor.await("LSP4IJ closes the deleted Other.x") { editor.connection().openedDocuments.none { it.file == other } }
         assertThat(rename {}).isTrue()
     }
 
@@ -191,12 +190,14 @@ class RenameProofTest {
         assertThat(rename { delete(other) }).isFalse()
     }
 
+    // a file that takes the place of a deleted one is a document of its own, with none of the closed one's text
     @Test
-    fun `a rename is refused once a file takes the place of a connected one deleted before the rename`() {
+    fun `a rename applies once a file takes the place of a deleted one whose document LSP4IJ closed`() {
         val other = file("Other.x", OTHER)
         editor.awaitConnected(other)
         delete(other)
-        assertThat(rename { file("Other.x", OTHER) }).isFalse()
+        editor.await("LSP4IJ closes the deleted Other.x") { editor.connection().openedDocuments.none { it.file == other } }
+        assertThat(rename { file("Other.x", OTHER) }).isTrue()
     }
 
     /**
@@ -211,7 +212,7 @@ class RenameProofTest {
         val edits = mapOf(root to listOf(TextEdit(Range(Position(2, 8), Position(2, 16)), "declare"))) + others
         editor.server.renameEdit = { WorkspaceEdit(edits.mapKeys { (file, _) -> LSPIJUtils.toUriAsString(file) }) }
         editor.openConnected(root)
-        val request = XtcRenameEdit.request(editor.connection(), root, ROOT.indexOf("announce"), "declare")
+        val request = XtcRenameEdit.request(editor.server(), root, ROOT.indexOf("announce"), "declare")
         editor.await("the server proves the rename") { request.isDone }
         meanwhile()
         val applied = runInEdtAndGet { checkNotNull(request.get()).apply() }

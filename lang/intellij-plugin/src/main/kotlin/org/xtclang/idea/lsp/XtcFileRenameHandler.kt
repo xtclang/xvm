@@ -9,12 +9,11 @@ import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.refactoring.rename.RenameHandler
-import com.redhat.devtools.lsp4ij.LanguageServerWrapper
+import com.redhat.devtools.lsp4ij.LanguageServerItem
 
 /**
  * The plugin's own Rename of an Ecstasy file (UP03): the server proves it with `xtc/renameFilesProposal` before the
  * file's path changes, as [XtcFileMoveHandler] has a move proved, and a rename it refuses stops with its message.
- * LSP4IJ's own path renames a refused file all the same (redhat-developer/lsp4ij#2436, UP100).
  */
 class XtcFileRenameHandler :
     RenameHandler,
@@ -41,8 +40,8 @@ class XtcFileRenameHandler :
         dataContext: DataContext,
     ) {
         val file = selectedFile(dataContext) ?: return
-        val wrapper = XtcFileOperations.server(project) ?: return
-        RenameDialog(project, file, wrapper).show()
+        val item = XtcFileOperations.server(project) ?: return
+        RenameDialog(project, file, item).show()
     }
 
     private fun selectedFile(context: DataContext): VirtualFile? {
@@ -58,7 +57,7 @@ class XtcFileRenameHandler :
     private class RenameDialog(
         project: Project,
         private val file: VirtualFile,
-        private val wrapper: LanguageServerWrapper,
+        private val item: LanguageServerItem,
     ) : XtcRenameDialog(project, file.name, null) {
         init {
             initDialog()
@@ -76,7 +75,7 @@ class XtcFileRenameHandler :
             }
 
         override fun doAction() {
-            val future = XtcRenameEdit.requestFileRename(wrapper, file, name.enteredName)
+            val future = XtcRenameEdit.requestFileRename(item, file, name.enteredName)
             close(OK_EXIT_CODE)
             XtcFileOperations.submit(project, "Rename ${file.name}", future)
         }

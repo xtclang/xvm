@@ -85,7 +85,7 @@ class RenameUndoQuestionTest {
             XtcFileOperations.submit(
                 project,
                 "Rename",
-                XtcRenameEdit.request(editor.connection(), root, ROOT.indexOf("announce"), "declare"),
+                XtcRenameEdit.request(editor.server(), root, ROOT.indexOf("announce"), "declare"),
             )
             editor.await("the rename is applied", renamed)
             runInEdtAndWait { pressUndo(project) }

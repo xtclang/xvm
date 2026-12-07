@@ -45,7 +45,7 @@ internal fun Driver.settingsPersistence(
                 JsonObject()
                     .apply {
                         addProperty("runtime", runtime.content())
-                        addProperty("project", service.content(project))
+                        addProperty("project", service.expandedContent(project))
                     }.toString(),
             )
         }
@@ -53,7 +53,8 @@ internal fun Driver.settingsPersistence(
         val saved = JsonParser.parseString(Files.readString(expected)).asJsonObject
         withContext(OnDispatcher.EDT) {
             val actualRuntime = runtime.content()
-            val actualProject = service.content(project)
+            // the project's paths, which LSP4IJ keeps as path macros once it loads the project's configuration
+            val actualProject = service.expandedContent(project)
             check(actualRuntime == saved["runtime"].asString) {
                 "Runtime settings after restart: expected ${saved["runtime"].asString}, got $actualRuntime"
             }

@@ -88,6 +88,15 @@ class InternalApiPolicyTest {
     }
 
     @Test
+    fun `a policy without exceptions passes a clean report and rejects any internal API`() {
+        val none = listOf("lsp4ij=0.21.0")
+        report("IDE-A", emptyList())
+        assertEquals(0, InternalApiPolicy.verify(reports, none, "0.21.0"))
+        report("IDE-B", listOf(usage(api)))
+        assertThrows(IllegalStateException::class.java) { InternalApiPolicy.verify(reports, none, "0.21.0") }
+    }
+
+    @Test
     fun `unrecognized report text fails rather than being skipped`() {
         report("IDE", listOf("Unrecognized internal API finding"))
         assertThrows(IllegalStateException::class.java) { InternalApiPolicy.verify(reports, policy, "0.21.0") }

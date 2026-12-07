@@ -33,8 +33,8 @@
     <depends>com.redhat.devtools.lsp4ij</depends>
     <!-- IntelliJ's test console, which shows xunit's tests -->
     <depends>intellij.testRunner.plugin</depends>
-    <!-- IntelliJ's Problems view, whose Project Errors ProjectErrors fills: part of the platform up to 2026.2, and from
-         2026.3 a bundled plugin of its own, whose classes a plugin sees only by depending on it -->
+    <!-- IntelliJ's Problems view, whose Project Errors ProjectErrors gives the build's errors: part of the platform up
+         to 2026.2, and from 2026.3 a bundled plugin of its own, whose classes a plugin sees only by depending on it -->
     <depends optional="true" config-file="xtc-problems-view.xml">com.intellij.problemsView</depends>
     <!-- IntelliJ's EditorConfig plugin, bundled but possible to disable: its switch for applying .editorconfig files,
          which the language server's formatter follows -->
@@ -173,6 +173,8 @@
             implementationClass="com.redhat.devtools.lsp4ij.features.codeBlockProvider.LSPCodeBlockProvider"/>
         <typeHierarchyProvider language="Ecstasy"
             implementationClass="com.redhat.devtools.lsp4ij.features.typeHierarchy.LSPTypeHierarchyProvider"/>
+        <codeInsight.gotoSuper language="Ecstasy"
+            implementationClass="com.redhat.devtools.lsp4ij.features.typeHierarchy.LSPGoToSuperHandler"/>
         <callHierarchyProvider language="Ecstasy"
             implementationClass="com.redhat.devtools.lsp4ij.features.callHierarchy.LSPCallHierarchyProvider"/>
 

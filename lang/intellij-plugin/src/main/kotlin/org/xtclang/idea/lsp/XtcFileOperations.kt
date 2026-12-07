@@ -8,7 +8,7 @@ import com.intellij.openapi.progress.Task
 import com.intellij.openapi.progress.util.ProgressIndicatorUtils
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.VirtualFile
-import com.redhat.devtools.lsp4ij.LanguageServerWrapper
+import com.redhat.devtools.lsp4ij.LanguageServerItem
 import org.eclipse.lsp4j.jsonrpc.ResponseErrorException
 import org.eclipse.lsp4j.jsonrpc.messages.ResponseErrorCode
 import java.util.concurrent.CancellationException
@@ -28,9 +28,9 @@ internal object XtcFileOperations {
                     .any { it.parent?.findChild("${it.name}.x")?.isDirectory == false }
         }
 
-    fun server(project: Project): LanguageServerWrapper? =
+    fun server(project: Project): LanguageServerItem? =
         XtcConnections.of(project).servers().singleOrNull {
-            it.serverCapabilitiesSync
+            it.serverCapabilities
                 ?.workspace
                 ?.fileOperations
                 ?.willRename != null

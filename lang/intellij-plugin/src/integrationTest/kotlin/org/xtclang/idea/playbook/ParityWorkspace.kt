@@ -585,7 +585,10 @@ internal fun workspaceModel(
     root: Path,
 ): String = model.toString().replace("\${workspace}", root.toUri().toString().trimEnd('/'))
 
-/** Gives the language server the settings [content], with LSP4IJ's trace of it in [project] verbose. */
+/**
+ * Gives the language server the settings [content], in place of a configuration of [project]'s own, as a case's Compiler
+ * page leaves, with LSP4IJ's trace of it in [project] verbose.
+ */
 internal fun Driver.configure(
     content: String,
     project: Project = singleProject(),
@@ -596,6 +599,8 @@ internal fun Driver.configure(
     val traceSettings =
         new(LspServerSettings::class)
             .setServerTrace(utility(ClientTraceLevel::class).valueOf("verbose"))
+    // LSP4IJ keeps a stored configuration for a null one, and clears it for an empty one
+    traceSettings.setConfigurationContent("")
     service<ProjectLspSettings>(project)
         .updateSettings("xtcLanguageServer", traceSettings)
 }

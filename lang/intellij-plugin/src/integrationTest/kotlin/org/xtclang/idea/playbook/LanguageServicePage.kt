@@ -13,6 +13,8 @@ interface LanguageServicePage {
 
     fun content(project: Project): String?
 
+    fun expandedContent(project: Project): String?
+
     fun restore(
         project: Project,
         content: String?,

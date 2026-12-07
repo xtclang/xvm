@@ -36,7 +36,5 @@ class RestartLanguageServerAction : XtcProjectAction() {
  */
 internal fun restartEcstasyServers(project: Project): Boolean {
     ServerRuntimeSettings.getInstance().launchArguments()
-    val servers = XtcConnections.of(project).servers()
-    servers.forEach { it.restart() }
-    return servers.isNotEmpty()
+    return XtcConnections.of(project).restart()
 }

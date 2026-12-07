@@ -49,16 +49,15 @@ class CodeActionKindsTest {
         }
     }
 
-    /** One code action request: the client's initialization options, then the request's trigger and only. */
+    /** One code action request: its trigger and only. */
     private data class Request(
-        val options: Any?,
         val trigger: CodeActionTriggerKind?,
         val only: List<String>?,
     )
 
     @Test
     fun `the kinds that only names, with their subkinds, are the ones the adapter computes`() {
-        session(null) { backend, documents ->
+        session { backend, documents ->
             mapOf(
                 listOf("source.organizeImports") to setOf(CodeActionKind.SOURCE_ORGANIZE_IMPORTS),
                 listOf("refactor") to
@@ -86,7 +85,7 @@ class CodeActionKindsTest {
             try {
                 server.connect(mock(LanguageClient::class.java))
                 server
-                    .initialize(initialization(null))
+                    .initialize(initialization())
                     .awaited()
                     .capabilities.codeActionProvider
                     .let { if (it.isRight) it.right.codeActionKinds.orEmpty() else emptyList() }
@@ -97,28 +96,24 @@ class CodeActionKindsTest {
         assertThat(declared).contains("quickfix", "refactor", "source", "source.organizeImports")
         // the kinds an action can have are the adapter's: each is declared, and each declared is one of them
         assertThat(declared).containsExactlyInAnyOrderElementsOf(CodeActionKind.entries.map { it.toLsp() })
-        session(null) { _, documents ->
+        session { _, documents ->
             declared.forEach { kind ->
                 assertThat(request(documents, null, listOf(kind)).awaited().map { it.right.kind }).describedAs(kind).contains(kind)
             }
         }
     }
 
-    // TODO LSP4IJ: UP68 — the IntelliJ plugin says that LSP4IJ asks for quick fixes per diagnostic, and its intention
-    // list, an Automatic request with no only, hides them; any other request still gets them
     @Test
-    fun `a client that asks for quick fixes per diagnostic gets none in an automatic request without only`() {
+    fun `an automatic request without only gets every kind, quick fixes included, as any other request does`() {
         val every = CodeActionKind.entries.toSet()
         mapOf(
-            Request(PER_DIAGNOSTIC, CodeActionTriggerKind.Automatic, null) to every - CodeActionKind.QUICKFIX,
-            Request(PER_DIAGNOSTIC, CodeActionTriggerKind.Automatic, listOf("quickfix")) to setOf(CodeActionKind.QUICKFIX),
-            Request(PER_DIAGNOSTIC, CodeActionTriggerKind.Automatic, listOf("")) to every,
-            Request(PER_DIAGNOSTIC, CodeActionTriggerKind.Invoked, null) to every,
-            Request(PER_DIAGNOSTIC, null, null) to every,
-            Request(null, CodeActionTriggerKind.Automatic, null) to every,
-            Request(mapOf("xtcCodeActions" to mapOf("quickFixesPerDiagnostic" to false)), CodeActionTriggerKind.Automatic, null) to every,
+            Request(CodeActionTriggerKind.Automatic, null) to every,
+            Request(CodeActionTriggerKind.Automatic, listOf("quickfix")) to setOf(CodeActionKind.QUICKFIX),
+            Request(CodeActionTriggerKind.Automatic, listOf("")) to every,
+            Request(CodeActionTriggerKind.Invoked, null) to every,
+            Request(null, null) to every,
         ).forEach { (request, expected) ->
-            session(request.options) { backend, documents ->
+            session { backend, documents ->
                 val titles = titles(documents, request.trigger, request.only)
                 assertThat(backend.asked.single()).describedAs("%s", request).isEqualTo(expected)
                 assertThat(titles).describedAs("%s", request).containsExactlyInAnyOrderElementsOf(expected.map { it.name })
@@ -147,15 +142,12 @@ class CodeActionKindsTest {
         ),
     )
 
-    private fun session(
-        options: Any?,
-        body: (Backend, TextDocumentService) -> Unit,
-    ) {
+    private fun session(body: (Backend, TextDocumentService) -> Unit) {
         val backend = Backend()
         val server = XtcLanguageServer(backend)
         try {
             server.connect(mock(LanguageClient::class.java))
-            server.initialize(initialization(options)).awaited()
+            server.initialize(initialization()).awaited()
             val documents = server.textDocumentService
             documents.didOpen(DidOpenTextDocumentParams(TextDocumentItem(URI, "xtc", 1, "module Kinds {}")))
             body(backend, documents)
@@ -164,10 +156,9 @@ class CodeActionKindsTest {
         }
     }
 
-    /** A client's initialization, with its [options], that takes code action literals of the three base kinds. */
-    private fun initialization(options: Any?) =
+    /** A client's initialization that takes code action literals of the three base kinds. */
+    private fun initialization() =
         InitializeParams().apply {
-            initializationOptions = options
             capabilities =
                 ClientCapabilities().apply {
                     textDocument =
@@ -185,8 +176,5 @@ class CodeActionKindsTest {
 
     private companion object {
         const val URI = "file:///workspace/Kinds.x"
-
-        /** What the IntelliJ plugin's initialization options say of LSP4IJ's code action requests. */
-        val PER_DIAGNOSTIC = mapOf("xtcCodeActions" to mapOf("quickFixesPerDiagnostic" to true))
     }
 }

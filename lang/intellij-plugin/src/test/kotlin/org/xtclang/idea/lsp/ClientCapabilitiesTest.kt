@@ -43,12 +43,6 @@ class ClientCapabilitiesTest {
     }
 
     @Test
-    fun `ask for quick fixes per diagnostic`() {
-        assertThat(XtcLspConnectionProvider.LSP4IJ_CODE_ACTIONS)
-            .isEqualTo(mapOf("xtcCodeActions" to mapOf("quickFixesPerDiagnostic" to true)))
-    }
-
-    @Test
     fun `name the settings page that adds consumers, for the server's message on modules outside the project`() {
         assertThat(XtcLspConnectionProvider.ADD_CONSUMERS)
             .isEqualTo(

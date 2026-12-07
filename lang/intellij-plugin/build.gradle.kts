@@ -609,10 +609,9 @@ intellijPlatform {
     // verifyPlugin below), so a new IDE or LSP4IJ is only ever a deliberate catalog bump. failureLevel is explicit so
     // the build fails on real breaks but not on every deprecated or experimental API use.
     //
-    // Internal API reports are checked by verifyPluginInternalApis below. LSP4IJ marks
-    // several required integration points internal; a version-bound list names those
-    // exact signatures. Other internal APIs (including IntelliJ Platform internals)
-    // still fail, and the complete usage report remains available for review.
+    // Internal API reports are checked by verifyPluginInternalApis below, against a
+    // version-bound list that accepts none: the Marketplace counts LSP4IJ's internal API
+    // like the platform's. The complete usage report remains available for review.
     pluginVerification {
         ides {
             create(IntelliJPlatformType.IntellijIdea, ideVersion)

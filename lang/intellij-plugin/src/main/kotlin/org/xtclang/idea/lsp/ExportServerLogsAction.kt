@@ -54,10 +54,10 @@ fun exportServerLogs(
     project: Project,
     destination: Path,
 ): CompletableFuture<Void> {
-    val wrapper =
+    val item =
         XtcConnections.of(project).servers().firstOrNull()
             ?: return CompletableFuture.runAsync { project.getService(ServerSupportLogs::class.java).export(destination) }
-    return wrapper.initializedServer.thenCompose { (it as XtcServerProtocol).exportLogs() }.thenAcceptAsync { bundle ->
+    return item.initializedServer.thenCompose { (it as XtcServerProtocol).exportLogs() }.thenAcceptAsync { bundle ->
         Files.write(destination, Base64.getDecoder().decode(requireNotNull(bundle["base64"])))
     }
 }

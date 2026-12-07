@@ -25,9 +25,9 @@ open class HeapReportAction : XtcProjectAction() {
 
     override fun actionPerformed(event: AnActionEvent) {
         val project = event.project ?: return
-        val wrapper =
+        val item =
             XtcConnections.of(project).servers().firstOrNull()
-        if (wrapper == null) {
+        if (item == null) {
             notify(
                 project,
                 NotificationType.INFORMATION,
@@ -35,7 +35,7 @@ open class HeapReportAction : XtcProjectAction() {
             )
             return
         }
-        val report = wrapper.initializedServer.thenCompose { (it as XtcServerProtocol).heapReport(HeapReportParams(dump = dump)) }
+        val report = item.initializedServer.thenCompose { (it as XtcServerProtocol).heapReport(HeapReportParams(dump = dump)) }
         if (dump) {
             // a dump takes a full collection, the dump and its parse, which can take minutes: the IDE shows that it runs
             object : Task.Backgroundable(project, DUMP_PROGRESS, false) {

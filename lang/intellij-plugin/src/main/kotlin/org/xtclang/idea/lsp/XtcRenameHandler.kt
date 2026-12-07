@@ -12,7 +12,7 @@ import com.intellij.psi.PsiFile
 import com.intellij.refactoring.rename.RenameHandler
 import com.redhat.devtools.lsp4ij.LSPIJUtils
 import com.redhat.devtools.lsp4ij.LanguageServerItem
-import com.redhat.devtools.lsp4ij.LanguageServiceAccessor
+import com.redhat.devtools.lsp4ij.LanguageServerManager
 import com.redhat.devtools.lsp4ij.internal.CompletableFutures
 import org.eclipse.lsp4j.PrepareRenameParams
 import org.eclipse.lsp4j.RenameOptions
@@ -34,10 +34,10 @@ class XtcRenameHandler : RenameHandler {
         val file = CommonDataKeys.PSI_FILE.getData(dataContext) ?: return false
         return file.virtualFile?.extension == "x" &&
             CommonDataKeys.EDITOR.getData(dataContext) != null &&
-            XtcConnections.of(file.project).servers().any { wrapper ->
-                wrapper.canOperate(file.virtualFile) &&
-                    wrapper.clientFeatures.renameFeature.isEnabled(file) &&
-                    supportsRename(wrapper.serverCapabilitiesSync?.renameProvider)
+            XtcConnections.of(file.project).servers().any { server ->
+                server.canOperate(file.virtualFile) &&
+                    server.clientFeatures.renameFeature.isEnabled(file) &&
+                    supportsRename(server.serverCapabilities?.renameProvider)
             }
     }
 
@@ -50,7 +50,7 @@ class XtcRenameHandler : RenameHandler {
         val offset = editor.caretModel.offset
         val stamp = editor.document.modificationStamp
         val future =
-            LanguageServiceAccessor
+            LanguageServerManager
                 .getInstance(project)
                 .getLanguageServers(
                     file,
@@ -59,10 +59,10 @@ class XtcRenameHandler : RenameHandler {
                             it.isEnabled(file.virtualFile) &&
                             it.renameFeature.isEnabled(file)
                     },
-                    { supportsRename((it as XtcClientFeatures).connection.serverCapabilitiesSync?.renameProvider) },
+                    null,
                 ).thenCompose { servers ->
                     val server =
-                        servers.singleOrNull()
+                        servers.singleOrNull { supportsRename(it.serverCapabilities?.renameProvider) }
                             ?: return@thenCompose CompletableFuture.completedFuture(null)
                     prepare(server, file, editor, offset)
                 }
@@ -127,15 +127,14 @@ class XtcRenameHandler : RenameHandler {
                 },
             )
         }
-        val wrapper = server.connection
         val opened =
-            wrapper.getOpenedDocument(wrapper.toUri(file.virtualFile))
+            server.getOpenedDocument(file.virtualFile)
                 ?: return CompletableFuture.completedFuture(null)
         val synchronizer = opened.synchronizer ?: return CompletableFuture.completedFuture(null)
         val params =
             ReadAction.computeBlocking<PrepareRenameParams, RuntimeException> {
                 PrepareRenameParams(
-                    TextDocumentIdentifier(wrapper.toUriString(file.virtualFile)),
+                    TextDocumentIdentifier(server.uriString(file.virtualFile)),
                     LSPIJUtils.toPosition(offset, editor.document),
                 )
             }
@@ -193,7 +192,7 @@ class XtcRenameHandler : RenameHandler {
             }
             val future =
                 XtcRenameEdit.request(
-                    prepared.server.connection,
+                    prepared.server,
                     file.virtualFile,
                     offset,
                     name.enteredName.trim(),

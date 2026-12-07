@@ -16,7 +16,7 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiFile
 import com.redhat.devtools.lsp4ij.LSPIJUtils
-import com.redhat.devtools.lsp4ij.LanguageServiceAccessor
+import com.redhat.devtools.lsp4ij.LanguageServerManager
 import com.redhat.devtools.lsp4ij.client.features.LSPFormattingFeature
 import com.redhat.devtools.lsp4ij.features.formatting.LSPFormattingAndRangeBothService
 import com.redhat.devtools.lsp4ij.features.formatting.LSPFormattingParams
@@ -72,7 +72,7 @@ class XtcFormattingService : LSPFormattingAndRangeBothService() {
                 try {
                     if (cancelled.get()) return
                     val servers =
-                        LanguageServiceAccessor
+                        LanguageServerManager
                             .getInstance(file.project)
                             .getLanguageServers(
                                 file,

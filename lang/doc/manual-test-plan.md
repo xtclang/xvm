@@ -1720,8 +1720,8 @@ project's `testXtc`, which takes them as `--test-class` and `--test-method`, and
 
 With the Project fixtures of X21–X28: `Project.x` open, `Project/Child.x` written to disk and not opened. IntelliJ
 pulls diagnostics for open files only, so the plugin asks for the server's workspace report and gives LSP4IJ the
-closed files', and the Problems window's Project Errors every file's; VS Code's client pulls the workspace report
-itself.
+closed files', which LSP4IJ lists in the Problems window's Project Errors with every file's; VS Code's client pulls the
+workspace report itself.
 
 | ID | Actions | Expected result |
 |---|---|---|

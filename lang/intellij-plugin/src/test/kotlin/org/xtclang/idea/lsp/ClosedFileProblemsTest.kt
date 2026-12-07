@@ -40,7 +40,6 @@ import org.xvm.testing.awaited
 import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * The errors of an Ecstasy file that is not open, from the server's workspace report, make it one of IntelliJ's problem
@@ -164,37 +163,26 @@ class ClosedFileProblemsTest {
 
     @Test
     fun `a closed file's error is in Project Errors once after a build`() {
-        // the first workspace pull that reports Child.x is answered, and any after it held until the next refresh: one
-        // that LSP4IJ asked for before the build, for opening Root.x or for the refresh, would otherwise be answered
-        // after it, under load, and take the build's place before the test looks
-        val answered = AtomicBoolean()
-        val held = CompletableFuture<Unit>()
-        server.workspacePulls = {
-            if (server.reported.isNotEmpty() && answered.getAndSet(true)) held else CompletableFuture.completedFuture(null)
-        }
         val child = closedChildWithError()
         editor.await("Child.x's error is in Project Errors") { projectErrors(child).isNotEmpty() }
 
-        // the build reports the error the report has, which takes its place
+        // the build reports the error the report has, and lists none in a file whose report has errors
         build(child, "unknown-type")
-        assertThat(projectErrors(child)).hasSize(1)
-        assertThat(projectErrors(child).single()).isInstanceOf(HighlightingDuplicateProblem::class.java)
-
-        // and the next report's takes the build's
-        server.workspacePulls = { CompletableFuture.completedFuture(null) }
-        held.complete(Unit)
-        refresh()
-        editor.await("Child.x's error is the report's") { projectErrors(child).none { it is HighlightingDuplicateProblem } }
         assertThat(projectErrors(child).map { it.text }).containsExactly("unknown-type")
+        assertThat(projectErrors(child)).noneMatch { it is HighlightingDuplicateProblem }
     }
 
     @Test
-    fun `a report that clears a closed file's error takes it out of Project Errors, the build's copy too`() {
+    fun `a report of a closed file's error takes the build's place in Project Errors, and one that clears it takes it out`() {
         val problems = problemFiles()
-        val child = closedChildWithError()
-        editor.await("Child.x's error is in Project Errors") { projectErrors(child).isNotEmpty() }
-        build(child, "unknown-type")
-        assertThat(projectErrors(child).single()).isInstanceOf(HighlightingDuplicateProblem::class.java)
+        val child = closedChildBuilt()
+
+        server.reported[uri(child)] = listOf(error("unknown-type"))
+        refresh()
+        editor.await("Child.x's error is the report's") {
+            projectErrors(child).isNotEmpty() && projectErrors(child).none { it is HighlightingDuplicateProblem }
+        }
+        assertThat(projectErrors(child).map { it.text }).containsExactly("unknown-type")
 
         server.reported[uri(child)] = emptyList()
         refresh()
@@ -338,7 +326,11 @@ class ClosedFileProblemsTest {
         // that only sometimes comes otherwise
         val connecting = CountDownLatch(1)
         val marked = CountDownLatch(1)
+        val connection = editor.connection()
         setBeforeRegistration {
+            // this thread holds the connection's lock, which an update of diagnostics takes since 0.30.3 to list the
+            // file's errors in Project Errors: an update from another thread would wait for the registration
+            connection.updateDiagnostics(file, "stub", listOf(error(code)), null)
             connecting.countDown()
             marked.await()
         }
@@ -346,8 +338,7 @@ class ClosedFileProblemsTest {
             runInEdtAndWait { editor.fixture.openFileInEditor(file) }
             // on a thread of its own, which the connection holds
             CompletableFuture.runAsync { editor.connect(file) }
-            editor.await("LSP4IJ connects ${file.name}") { connecting.count == 0L }
-            editor.connection().updateDiagnostics(file, "stub", listOf(error(code)), null)
+            editor.await("LSP4IJ connects ${file.name}, with its error") { connecting.count == 0L }
             editor.await("${file.name}'s editor marks the error") { code in marks(file) }
         } finally {
             setBeforeRegistration(null)
@@ -399,6 +390,19 @@ class ClosedFileProblemsTest {
         server.reported[uri(child)] = listOf(error("unknown-type"))
         editor.openConnected(root)
         refresh()
+        return child
+    }
+
+    /**
+     * Opens Root.x, beside the closed Root/Child.x, which no report has, and builds with the error unknown-type in
+     * Child.x, which Project Errors lists as the build's; answers Child.x.
+     */
+    private fun closedChildBuilt(): VirtualFile {
+        val root = file("Root.x", "module Root {}\n")
+        val child = file("Root/Child.x", "class Child extends Base {}\n")
+        editor.openConnected(root)
+        build(child, "unknown-type")
+        assertThat(projectErrors(child).single()).isInstanceOf(HighlightingDuplicateProblem::class.java)
         return child
     }
 
