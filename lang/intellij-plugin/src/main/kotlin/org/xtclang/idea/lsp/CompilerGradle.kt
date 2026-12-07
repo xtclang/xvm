@@ -10,6 +10,7 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.startup.ProjectActivity
 import org.jetbrains.plugins.gradle.settings.GradleSettings
 import org.jetbrains.plugins.gradle.settings.GradleSettingsListener
+import org.xtclang.idea.XtcProjectDisposable
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -24,7 +25,7 @@ class GradleBuildRoots : BuildRoots {
 /** Publishes the build model again when a Gradle build is unlinked from a project, without the roots it had. */
 class GradleBuildUnlinks : ProjectActivity {
     override suspend fun execute(project: Project) {
-        project.messageBus.connect(project).subscribe(
+        project.messageBus.connect(XtcProjectDisposable.of(project)).subscribe(
             GradleSettingsListener.TOPIC,
             object : GradleSettingsListener {
                 override fun onProjectsUnlinked(linkedProjectPaths: Set<String>) {

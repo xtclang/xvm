@@ -5,7 +5,6 @@ import com.intellij.lang.SuspendableImportOptimizer
 import com.intellij.openapi.application.readAction
 import com.intellij.openapi.editor.Document
 import com.intellij.openapi.fileEditor.FileDocumentManager
-import com.intellij.openapi.progress.ProcessCanceledException
 import com.intellij.openapi.util.EmptyRunnable
 import com.intellij.psi.PsiFile
 import com.redhat.devtools.lsp4ij.LanguageServiceAccessor
@@ -76,7 +75,7 @@ class XtcImportOptimizer : SuspendableImportOptimizer {
                     ?: return EmptyRunnable.getInstance()
             Organize(document, stamp, edits(edit, uri))
         } catch (failure: RuntimeException) {
-            if (failure is CancellationException || failure is ProcessCanceledException) throw failure
+            if (failure is CancellationException) throw failure
             Report("Optimize Imports failed: ${failure.message ?: failure.javaClass.simpleName}")
         }
     }
@@ -142,10 +141,10 @@ class XtcImportOptimizer : SuspendableImportOptimizer {
             results
                 .orEmpty()
                 .mapNotNull { it.right }
-                .filter {
+                .singleOrNull {
                     it.kind == CodeActionKind.SourceOrganizeImports ||
                         it.kind?.startsWith("${CodeActionKind.SourceOrganizeImports}.") == true
-                }.singleOrNull()
+                }
 
         /** The text edits of [edit], which must change only the document at [uri] and move or create no file. */
         fun edits(
@@ -155,14 +154,10 @@ class XtcImportOptimizer : SuspendableImportOptimizer {
             val target = URI(uri)
             val changes = edit.documentChanges
             val documents =
-                if (changes != null) {
-                    changes.map { change ->
-                        require(change.isLeft) { "it moves or creates a file" }
-                        change.left.textDocument.uri to ServerWorkspaceEdit.textEdits(change.left.edits)
-                    }
-                } else {
-                    edit.changes.orEmpty().map { (document, edits) -> document to edits }
-                }
+                changes?.map { change ->
+                    require(change.isLeft) { "it moves or creates a file" }
+                    change.left.textDocument.uri to ServerWorkspaceEdit.textEdits(change.left.edits)
+                } ?: edit.changes.orEmpty().map { (document, edits) -> document to edits }
             require(documents.all { (document, _) -> URI(document) == target }) { "it changes another file" }
             return documents.flatMap { it.second }
         }

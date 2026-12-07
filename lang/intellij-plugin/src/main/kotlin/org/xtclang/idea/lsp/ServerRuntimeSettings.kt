@@ -17,7 +17,7 @@ enum class MemoryPolicy(
     ADAPTIVE("Adaptive"),
     ;
 
-    override fun toString() = label
+    override fun toString(): String = label
 }
 
 /** Application-owned and excluded from Settings Sync and project files. */
@@ -57,8 +57,12 @@ internal class ServerRuntimeSettings : SerializablePersistentStateComponent<Serv
 
     fun launchArguments(): List<String> =
         state.let {
-            it.memoryArguments() + it.arguments() + it.logArguments() +
-                it.libraryArguments()
+            buildList {
+                addAll(it.memoryArguments())
+                addAll(it.arguments())
+                addAll(it.logArguments())
+                addAll(it.libraryArguments())
+            }
         }
 
     fun install(

@@ -95,7 +95,7 @@ class XtcLanguageCodeStyleSettingsProvider : LanguageCodeStyleSettingsProvider()
 
                     @Override
                     Appender<Char> appendTo(Appender<Char> buf) {
-                        return buf.addAll(${'$'}"{name} (age={age})");
+                        return buf.addAll($"{name} (age={age})");
                     }
                 }
 
@@ -118,7 +118,7 @@ class XtcLanguageCodeStyleSettingsProvider : LanguageCodeStyleSettingsProvider()
                         console.print("One person");
                         break;
                     default:
-                        console.print(${'$'}"Found {people.size} people");
+                        console.print($"Found {people.size} people");
                         break;
                     }
                 }

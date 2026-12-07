@@ -168,7 +168,7 @@ class XtcLanguageClient(
     // UP13, by design upstream: LSP4IJ keeps server configuration in its global store and
     // leaves other sources to clients through createSettings. The Ecstasy project settings
     // page writes project configuration, so the store that owns the compiler graph wins here.
-    override fun createSettings(): Any? =
+    override fun createSettings(): Any =
         CompilerBuildModel.settings(
             project,
             CompilerSettings
@@ -277,6 +277,6 @@ class XtcLanguageClient(
         private val logger = logger<XtcLanguageClient>()
 
         /** The configuration section name for Ecstasy formatting settings. */
-        const val FORMATTING_SECTION = ConfigurationSections.FORMATTING
+        const val FORMATTING_SECTION: String = ConfigurationSections.FORMATTING
     }
 }

@@ -33,7 +33,7 @@ class XtcFileRenameHandler :
         editor: Editor,
         file: PsiFile,
         dataContext: DataContext,
-    ) = invoke(project, arrayOf(file), dataContext)
+    ): Unit = invoke(project, arrayOf(file), dataContext)
 
     override fun invoke(
         project: Project,

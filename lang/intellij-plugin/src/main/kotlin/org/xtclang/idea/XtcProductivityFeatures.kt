@@ -11,6 +11,6 @@ class XtcProductivityFeatures : ProductivityFeaturesProvider() {
     override fun getXmlFilesUrls(): Collection<String> = listOf(FEATURES)
 
     companion object {
-        const val FEATURES = "XtcProductivityFeatures.xml"
+        const val FEATURES: String = "XtcProductivityFeatures.xml"
     }
 }

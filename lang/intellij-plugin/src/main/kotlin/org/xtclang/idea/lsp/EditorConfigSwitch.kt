@@ -22,7 +22,7 @@ interface EditorConfigSwitch {
     )
 
     companion object {
-        val EP_NAME = ExtensionPointName<EditorConfigSwitch>("org.xtclang.idea.editorConfigSwitch")
+        val EP_NAME: ExtensionPointName<EditorConfigSwitch> = ExtensionPointName("org.xtclang.idea.editorConfigSwitch")
 
         /** Whether IntelliJ applies `.editorconfig` files: never while the EditorConfig plugin is not loaded. */
         fun enabled(settings: CodeStyleSettings): Boolean = EP_NAME.extensionList.any { it.enabled(settings) }

@@ -629,6 +629,7 @@ intellijPlatform {
 
 val publishCheck =
     tasks.register<PublishCheckTask>("publishCheck") {
+        description = "Fails unless publishing is enabled with -PenablePublish=true and a JetBrains Marketplace token is set."
         publishEnabled.set(enablePublishProvider)
         xdkVersion.set(xdkVersionProvider)
         releaseChannel.set(releaseChannelProvider)
@@ -1014,6 +1015,7 @@ val runIdeLspLogDirectory =
 
 val runIdeInfo =
     tasks.register<RunIdeEnvironmentReportTask>("runIdeInfo") {
+        description = "Reports the versions, caches and log paths of the development IDE that runIde starts."
         dependsOn(
             prepareRunIdeSandbox,
             configureDisabledPlugins,
@@ -1047,6 +1049,7 @@ val runIdeInfo =
 
 val startLspLogTail =
     tasks.register<StartLogTailTask>("startLspLogTail") {
+        description = "Forwards the language server's new log lines to the Gradle console while the development IDE runs."
         logDirectory.set(runIdeLspLogDirectory)
         threadName.set("lsp-log-tailer")
         linePrefix.set("[lsp-server] ")
@@ -1054,6 +1057,7 @@ val startLspLogTail =
 
 val stopLspLogTail =
     tasks.register<StopLogTailTask>("stopLspLogTail") {
+        description = "Stops forwarding the language server's log lines when the development IDE exits."
         mustRunAfter(startLspLogTail)
         threadName.set("lsp-log-tailer")
     }

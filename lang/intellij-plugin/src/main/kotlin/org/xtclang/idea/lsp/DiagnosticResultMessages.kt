@@ -67,7 +67,7 @@ internal class DiagnosticResultMessages(
      * The items of the latest report of the document at [uri], if that report was asked for the document as it is now:
      * its own pull's report, full or unchanged, which LSP4IJ applies, or has; null otherwise.
      */
-    fun currentReport(uri: String): List<Diagnostic>? {
+    private fun currentReport(uri: String): List<Diagnostic>? {
         val now = snapshot(uri) ?: return null
         return synchronized(lock) { reports[uri]?.takeIf { it.snapshot == now }?.items }
     }

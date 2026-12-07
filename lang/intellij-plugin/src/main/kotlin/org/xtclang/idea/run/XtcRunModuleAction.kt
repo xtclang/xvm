@@ -22,7 +22,7 @@ import org.xtclang.idea.XtcFileType
 class XtcRunModuleAction :
     AnAction(),
     DumbAware {
-    override fun getActionUpdateThread() = ActionUpdateThread.BGT
+    override fun getActionUpdateThread(): ActionUpdateThread = ActionUpdateThread.BGT
 
     override fun update(event: AnActionEvent) {
         event.presentation.isEnabledAndVisible =

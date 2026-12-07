@@ -196,7 +196,7 @@ internal class XtcRerunFailedTestsAction(
                 .mapNotNull(XtcTestLocation::parse)
                 .filter { it.selector.isNotEmpty() }
                 .distinct()
-                .groupBy(XtcTestLocation::module) { TestSelector(it.selector, ServerTest.TEST) }
+                .groupBy(XtcTestLocation::module) { TestSelector(it.selector) }
     }
 }
 
@@ -391,11 +391,12 @@ internal class TestEventsProcessHandler : ProcessHandler() {
     override fun getProcessInput(): OutputStream? = null
 }
 
-/**
- * The Tests tab of a debug session that runs tests: IntelliJ's test console over the session's [events], added to the
- * Debug tool window of the session whose process is [process], once it starts.
- */
+/** The Tests tab of a debug session that runs tests. */
 internal object DebugTestsTab {
+    /**
+     * Adds IntelliJ's test console over the session's [events] to the Debug tool window of the session whose process is
+     * [process], once it starts.
+     */
     fun attach(
         project: Project,
         process: ProcessHandler,

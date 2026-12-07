@@ -959,7 +959,7 @@ ${if (debug) "\n#define SCANNER_DEBUG 1" else ""}
                 emptyLine()
 
                 // Single-line template section
-                sectionComment($"""Single-line template ($"...")""")
+                sectionComment("""Single-line template ($"...")""")
                 ifBlock("in_singleline") {
                     variable("bool", "has_content", "false")
                     emptyLine()
@@ -995,7 +995,7 @@ ${if (debug) "\n#define SCANNER_DEBUG 1" else ""}
                 emptyLine()
 
                 // Multiline template section
-                sectionComment($"""Multiline template ($|...|)""")
+                sectionComment("""Multiline template ($|...|)""")
                 ifBlock("in_multiline") {
                     variable("bool", "has_content", "false")
                     emptyLine()

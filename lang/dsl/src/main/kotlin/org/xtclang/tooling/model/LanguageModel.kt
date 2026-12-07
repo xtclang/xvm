@@ -156,7 +156,7 @@ data class LanguageModel(
         get() = operators.sortedBy { it.precedence }
 
     /** Get constants by category (e.g., "boolean", "null"). */
-    fun constantsByCategory(category: String): List<ConstantDefinition> =
+    private fun constantsByCategory(category: String): List<ConstantDefinition> =
         constants.filter {
             it.category == category
         }

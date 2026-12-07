@@ -9,7 +9,6 @@ import com.intellij.driver.model.OnDispatcher
 import com.intellij.driver.sdk.FileEditorManager
 import com.intellij.driver.sdk.findFile
 import com.intellij.driver.sdk.getPlugin
-import com.intellij.driver.sdk.getToolWindow
 import com.intellij.driver.sdk.invokeAction
 import com.intellij.driver.sdk.isPluginLoaded
 import com.intellij.driver.sdk.singleProject
@@ -1823,14 +1822,6 @@ class CompilerPlaybook(
             if (discovery) changeWorkspaceFolders(root.resolve(id), root)
         }
     }
-
-    /** The text of IntelliJ's document of [file], read without opening an editor, which would have LSP4IJ open it. */
-    private fun Driver.documentText(file: String): String? =
-        findFile(relativePath = file)?.let { source ->
-            withContext(OnDispatcher.EDT, semantics = LockSemantics.READ_ACTION) {
-                service<ParityDocuments>().getDocument(source)?.getText()
-            }
-        }
 
     private fun Driver.open(file: String): JEditorUiComponent {
         val target =

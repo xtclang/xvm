@@ -56,7 +56,7 @@ class XtcDebugAdapterFactory : DebugAdapterDescriptorFactory() {
 
     companion object {
         /** The adapter's ID in `plugin.xml`. */
-        const val SERVER_ID = "xtcDebugAdapter"
+        const val SERVER_ID: String = "xtcDebugAdapter"
     }
 }
 
@@ -130,7 +130,7 @@ class XtcDebugAdapterDescriptor(
 
     override fun getServerReadyConfig(debugMode: DebugMode): ServerReadyConfig = ServerReadyConfig(0)
 
-    override fun getFileType(): FileType? = FileTypeManager.getInstance().getFileTypeByExtension("x")
+    override fun getFileType(): FileType = FileTypeManager.getInstance().getFileTypeByExtension("x")
 
     override fun isDebuggableFile(
         file: VirtualFile,

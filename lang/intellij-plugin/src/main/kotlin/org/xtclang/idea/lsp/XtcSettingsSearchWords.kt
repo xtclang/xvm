@@ -28,7 +28,10 @@ class XtcSettingsSearchWords : SearchableOptionContributor() {
 
         /** Every settings page that plugin.xml declares: the Ecstasy node, the pages under it, and Build's pointer. */
         val PAGES: List<Page> =
-            (listOf("xtc" to "Ecstasy") + EcstasyConfigurable.PAGES.map { it.id to it.name } + ("xtc.build.pointer" to "Ecstasy"))
-                .map { (id, name) -> Page(id, name, if (id in LANGUAGE_SERVER) listOf("xtc", "lsp") else listOf("xtc")) }
+            buildList {
+                add("xtc" to "Ecstasy")
+                EcstasyConfigurable.PAGES.mapTo(this) { it.id to it.name }
+                add("xtc.build.pointer" to "Ecstasy")
+            }.map { (id, name) -> Page(id, name, if (id in LANGUAGE_SERVER) listOf("xtc", "lsp") else listOf("xtc")) }
     }
 }

@@ -4,6 +4,7 @@ import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.startup.ProjectActivity
 import com.intellij.openapi.util.Disposer
+import org.xtclang.idea.XtcProjectDisposable
 import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
 
@@ -23,7 +24,7 @@ class ServerControlStartup : ProjectActivity {
                     servers.forEach { it.restart() }
                     CompletableFuture.allOf(*servers.map { it.initializedServer }.toTypedArray())
                 }
-            Disposer.register(project) { control.close() }
+            Disposer.register(XtcProjectDisposable.of(project)) { control.close() }
         } catch (failure: Exception) {
             logger<ServerControlStartup>().warn("Ecstasy CLI control unavailable", failure)
         }

@@ -22,7 +22,7 @@ import java.util.concurrent.atomic.AtomicReference
 
 /** Portable evaluated Gradle contract. Uses only Community platform APIs. */
 object CompilerBuildModel {
-    const val PATH = ".gradle/xtc/lsp-model.json"
+    const val PATH: String = ".gradle/xtc/lsp-model.json"
 
     fun parse(text: String): JsonObject {
         val model = JsonParser.parseString(text).asJsonObject

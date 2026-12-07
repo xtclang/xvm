@@ -18,6 +18,7 @@ import com.intellij.execution.runners.ProgramRunner
 import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.options.SettingsEditor
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.ui.DialogPanel
 import com.intellij.ui.dsl.builder.bindItem
 import com.intellij.ui.dsl.builder.bindSelected
 import com.intellij.ui.dsl.builder.bindText
@@ -44,7 +45,7 @@ enum class XtcRunMode(
     COMMAND_LINE("xtc command line"),
     ;
 
-    override fun toString() = label
+    override fun toString(): String = label
 }
 
 /**
@@ -59,16 +60,16 @@ class XtcRunConfiguration(
 ) : DAPRunConfigurationBase<Any>(project, factory, name) {
     private val logger = logger<XtcRunConfiguration>()
 
-    var moduleName = ""
-    var moduleUri = "" // A source of the module; identifies it for embedded runs
-    var methodName = "" // Empty means use default "run"
-    var moduleArguments = "" // Comma-separated arguments passed to the module
-    var runWith = XtcRunMode.PROJECT
-    var quietMode = true // Use -q flag for less verbose Gradle output
-    var stopOnEntry = false // Under Debug, the program stops at its first line
-    var evaluationRunsProgram = false // While Evaluate Expression runs code under Debug, the rest of the program runs too
-    var evaluationTimeLimit = EvaluationLimits.EVALUATION_DEFAULT // Under Debug, how long Evaluate Expression's code may run, in ms
-    var lazyValueTimeLimit = EvaluationLimits.LAZY_VALUE_DEFAULT // Under Debug, how long a lazy value's code may run, in ms
+    var moduleName: String = ""
+    var moduleUri: String = "" // A source of the module; identifies it for embedded runs
+    var methodName: String = "" // Empty means use default "run"
+    var moduleArguments: String = "" // Comma-separated arguments passed to the module
+    var runWith: XtcRunMode = XtcRunMode.PROJECT
+    var quietMode: Boolean = true // Use -q flag for less verbose Gradle output
+    var stopOnEntry: Boolean = false // Under Debug, the program stops at its first line
+    var evaluationRunsProgram: Boolean = false // While Evaluate Expression runs code under Debug, the rest of the program runs too
+    var evaluationTimeLimit: Int = EvaluationLimits.EVALUATION_DEFAULT // Under Debug, how long Evaluate Expression's code may run, in ms
+    var lazyValueTimeLimit: Int = EvaluationLimits.LAZY_VALUE_DEFAULT // Under Debug, how long a lazy value's code may run, in ms
 
     /** The module's tests that xunit runs instead of its entry method, all of them for an empty list; null for none. */
     var tests: List<TestSelector>? = null
@@ -77,7 +78,7 @@ class XtcRunConfiguration(
      * Every test module's tests, as Run All Ecstasy Tests runs them, each module in turn, into one test console
      * ([AllTestModulesState]); the module, its method and its tests are then unused.
      */
-    var allTestModules = false
+    var allTestModules: Boolean = false
 
     /** The mode this configuration runs with now: never [XtcRunMode.PROJECT]. */
     fun effectiveRunMode(): XtcRunMode =
@@ -201,9 +202,11 @@ class XtcRunConfiguration(
                 // a task's options are its own, so each project's testXtc has them
                 XtcBuildSettings.gradleTasks(gradleProjects(), "testXtc").flatMap { listOf(it) + gradleTestOptions(tests) }
             } else {
-                listOf(XtcBuildSettings.gradleTask(gradleProjects(), moduleName.ifBlank { null }, "testXtc")) +
-                    listOfNotNull(moduleName.takeIf { it.isNotBlank() }?.let { "--module=$it" }) +
-                    gradleTestOptions(tests)
+                buildList {
+                    add(XtcBuildSettings.gradleTask(gradleProjects(), moduleName.ifBlank { null }, "testXtc"))
+                    moduleName.takeIf { it.isNotBlank() }?.let { add("--module=$it") }
+                    addAll(gradleTestOptions(tests))
+                }
             },
         )
 
@@ -342,9 +345,11 @@ class XtcRunConfiguration(
                 .values
                 .flatMap { modules ->
                     // testXtc takes one --module; a project's several modules each run the tests they have of all
-                    listOf(XtcBuildSettings.gradleTask(projects, modules.first().key, "testXtc")) +
-                        listOfNotNull(modules.singleOrNull()?.let { "--module=${it.key}" }) +
-                        gradleTestOptions(modules.flatMap { it.value }.distinct())
+                    buildList {
+                        add(XtcBuildSettings.gradleTask(projects, modules.first().key, "testXtc"))
+                        modules.singleOrNull()?.let { add("--module=${it.key}") }
+                        addAll(gradleTestOptions(modules.flatMap { it.value }.distinct()))
+                    }
                 }
         }
 
@@ -514,7 +519,7 @@ class XtcRunSettingsEditor : SettingsEditor<XtcRunConfiguration>() {
         }
     }
 
-    override fun createEditor() = editorPanel
+    override fun createEditor(): DialogPanel = editorPanel
 
     override fun applyEditorTo(config: XtcRunConfiguration) {
         editorPanel.apply() // Apply UI values to backing properties

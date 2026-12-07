@@ -3,7 +3,6 @@ package org.xtclang.idea.playbook
 import com.intellij.driver.client.Driver
 import com.intellij.driver.client.Remote
 import com.intellij.driver.client.service
-import com.intellij.driver.client.utility
 import com.intellij.driver.sdk.Project
 import com.intellij.driver.sdk.VirtualFile
 import com.intellij.driver.sdk.singleProject
@@ -118,8 +117,6 @@ interface StartedLanguageServer {
     fun getServerStatus(): ClientServerStatus
 
     fun getServerCapabilitiesSync(): ClientValue
-
-    fun stop(): ClientFuture
 
     fun stopAndDisable()
 

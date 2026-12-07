@@ -72,7 +72,7 @@ internal class ServerSupportLogs : SerializablePersistentStateComponent<ServerSu
         private const val FILE_LIMIT = 512 * 1024
         private const val FILE_COUNT = 8
         private val sessionName = Regex("server-([0-9]+-[0-9]+)")
-        private val logName = Regex("(?:server(?:\\.[0-9.-]+)?\\.log|lsp-trace-[0-9.-]+\\.jsonl)")
+        private val logName = Regex("server(?:\\.[0-9.-]+)?\\.log|lsp-trace-[0-9.-]+\\.jsonl")
 
         /** Export only a recorded connection's files; pruning may remove files while reading them. */
         internal fun archive(

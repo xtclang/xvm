@@ -7,6 +7,7 @@ import com.intellij.execution.configurations.RuntimeConfigurationError
 import com.intellij.execution.executors.DefaultDebugExecutor
 import com.intellij.openapi.options.SettingsEditor
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.ui.DialogPanel
 import com.intellij.ui.dsl.builder.bindIntText
 import com.intellij.ui.dsl.builder.bindSelected
 import com.intellij.ui.dsl.builder.bindText
@@ -32,12 +33,12 @@ class XtcAttachConfiguration(
     factory: ConfigurationFactory,
     name: String,
 ) : DAPRunConfigurationBase<Any>(project, factory, name) {
-    var host = DEFAULT_HOST
-    var port = DEFAULT_PORT
-    var token = ""
-    var stopOnEntry = false // A program that waits for the debugger stops at its first line
-    var evaluationTimeLimit = EvaluationLimits.EVALUATION_DEFAULT // How long Evaluate Expression's code may run, in ms
-    var lazyValueTimeLimit = EvaluationLimits.LAZY_VALUE_DEFAULT // How long a lazy value's code may run, in ms
+    var host: String = DEFAULT_HOST
+    var port: Int = DEFAULT_PORT
+    var token: String = ""
+    var stopOnEntry: Boolean = false // A program that waits for the debugger stops at its first line
+    var evaluationTimeLimit: Int = EvaluationLimits.EVALUATION_DEFAULT // How long Evaluate Expression's code may run, in ms
+    var lazyValueTimeLimit: Int = EvaluationLimits.LAZY_VALUE_DEFAULT // How long a lazy value's code may run, in ms
 
     override fun getConfigurationEditor(): SettingsEditor<out RunConfiguration> = XtcAttachSettingsEditor()
 
@@ -100,13 +101,13 @@ class XtcAttachConfiguration(
  * as they are.
  */
 class XtcAttachConfigurationType : ConfigurationType {
-    override fun getDisplayName() = "Ecstasy Attach"
+    override fun getDisplayName(): String = "Ecstasy Attach"
 
-    override fun getConfigurationTypeDescription() = "Attach the debugger to an Ecstasy program run with --debug"
+    override fun getConfigurationTypeDescription(): String = "Attach the debugger to an Ecstasy program run with --debug"
 
     override fun getIcon(): Icon = XtcIconProvider.xtcIcon ?: com.intellij.icons.AllIcons.FileTypes.Any_type
 
-    override fun getId() = "XtcAttachConfiguration"
+    override fun getId(): String = "XtcAttachConfiguration"
 
     override fun getConfigurationFactories(): Array<ConfigurationFactory> = arrayOf(XtcAttachConfigurationFactory(this))
 }
@@ -114,9 +115,9 @@ class XtcAttachConfigurationType : ConfigurationType {
 class XtcAttachConfigurationFactory(
     type: ConfigurationType,
 ) : ConfigurationFactory(type) {
-    override fun getId() = "XtcAttachConfigurationFactory"
+    override fun getId(): String = "XtcAttachConfigurationFactory"
 
-    override fun getName() = "Ecstasy Attach"
+    override fun getName(): String = "Ecstasy Attach"
 
     override fun createTemplateConfiguration(project: Project): RunConfiguration = XtcAttachConfiguration(project, this, "Ecstasy Attach")
 }
@@ -156,7 +157,7 @@ class XtcAttachSettingsEditor : SettingsEditor<XtcAttachConfiguration>() {
         }
     }
 
-    override fun createEditor() = editorPanel
+    override fun createEditor(): DialogPanel = editorPanel
 
     override fun applyEditorTo(config: XtcAttachConfiguration) {
         editorPanel.apply()

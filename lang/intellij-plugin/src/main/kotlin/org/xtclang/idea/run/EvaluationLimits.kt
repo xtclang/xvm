@@ -24,7 +24,7 @@ internal object EvaluationLimits {
     const val LAZY_VALUE_DEFAULT = 1_000
 
     /** The limits a configuration may set. */
-    val RANGE = 100..30_000
+    private val RANGE: IntRange = 100..30_000
 
     /** The limit that a saved configuration's attribute [name] holds, or [default] for none. */
     fun read(
@@ -53,7 +53,7 @@ internal object EvaluationLimits {
     }
 
     /** Why the [what] time limit is refused. */
-    fun outOfRange(what: String) = "The $what time limit must be from ${RANGE.first} to ${RANGE.last} ms"
+    private fun outOfRange(what: String): String = "The $what time limit must be from ${RANGE.first} to ${RANGE.last} ms"
 
     /** A settings editor's rows for the limits, bound to [evaluation] and [lazyValue]. */
     fun Panel.limitRows(

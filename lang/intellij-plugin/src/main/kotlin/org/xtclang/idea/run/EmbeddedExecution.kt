@@ -1,7 +1,6 @@
 package org.xtclang.idea.run
 
 import com.intellij.execution.filters.Filter
-import com.intellij.execution.filters.HyperlinkInfo
 import com.intellij.execution.filters.LazyFileHyperlinkInfo
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.components.Service
@@ -9,7 +8,6 @@ import com.intellij.openapi.options.ShowSettingsUtil
 import com.intellij.openapi.project.Project
 import com.intellij.psi.PsiDocumentManager
 import com.redhat.devtools.lsp4ij.LanguageServerManager
-import org.eclipse.lsp4j.services.LanguageServer
 import org.xtclang.idea.lsp.CompilerSettings
 import org.xtclang.idea.lsp.connection
 import org.xtclang.idea.snapshot
@@ -38,7 +36,7 @@ internal object EmbeddedExecution {
             .getLanguageServer(CompilerSettings.SERVER_ID)
             .thenCompose { item ->
                 item?.initializedServer
-                    ?: CompletableFuture.failedFuture<LanguageServer>(IllegalStateException("The Ecstasy language server is not available"))
+                    ?: CompletableFuture.failedFuture(IllegalStateException("The Ecstasy language server is not available"))
             }.thenApply { it as XtcServerProtocol }
 
     /**
@@ -124,7 +122,7 @@ internal object BuildSettingsLink : Filter {
         return Filter.Result(
             start,
             start + XtcBuildSettings.SETTINGS_PAGE.length,
-            HyperlinkInfo { project -> ShowSettingsUtil.getInstance().showSettingsDialog(project, XtcBuildConfigurable::class.java) },
+            { project -> ShowSettingsUtil.getInstance().showSettingsDialog(project, XtcBuildConfigurable::class.java) },
         )
     }
 }

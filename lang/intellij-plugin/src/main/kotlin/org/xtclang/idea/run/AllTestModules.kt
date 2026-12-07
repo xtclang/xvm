@@ -88,7 +88,7 @@ internal class AllTestModulesState(
             tests: Map<String, List<TestSelector>>,
         ): List<Pair<ModuleTests, List<TestSelector>>> =
             if (tests.isEmpty()) {
-                listed.filter { it.tests.children.isNotEmpty() }.map { it to emptyList<TestSelector>() }
+                listed.filter { it.tests.children.isNotEmpty() }.map { it to emptyList() }
             } else {
                 tests.map { (name, selected) -> (listed.firstOrNull { it.module == name } ?: ModuleTests(name)) to selected }
             }.sortedBy { it.first.module }
@@ -247,7 +247,7 @@ class XtcAllTestsConfigurationProducer : LazyRunConfigurationProducer<XtcRunConf
 
     companion object {
         /** The configuration's name, as the context menu shows it: Run 'All Ecstasy Tests'. */
-        const val NAME = "All Ecstasy Tests"
+        const val NAME: String = "All Ecstasy Tests"
 
         /** Where `xtc init` puts a project's test modules, under its folder. */
         private const val TESTS = "src/test/x"

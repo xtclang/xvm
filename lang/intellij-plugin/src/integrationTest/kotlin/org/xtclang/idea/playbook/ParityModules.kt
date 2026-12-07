@@ -1,7 +1,6 @@
 package org.xtclang.idea.playbook
 
 import com.google.gson.JsonParser
-import com.intellij.driver.client.utility
 import com.intellij.driver.sdk.invokeAction
 import com.intellij.driver.sdk.singleProject
 import org.xtclang.idea.playbook.probe.HANG_LIMIT

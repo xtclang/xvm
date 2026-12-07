@@ -78,13 +78,6 @@ object FileTreeOperations {
     }
 
     @JvmStatic
-    fun loadDirectory(path: String) {
-        val directory = requireNotNull(LocalFileSystem.getInstance().refreshAndFindFileByPath(path))
-        // External fixtures are otherwise unknown to VFS: first discovery is not a create event.
-        directory.children
-    }
-
-    @JvmStatic
     fun rename(
         project: Project,
         path: String,

@@ -63,7 +63,7 @@ internal class SourceGraphEdit
         /** Captured project, server and settings content that must still match when a graph edit is applied. */
         class Snapshot(
             val project: Project,
-            val serverId: String,
+            private val serverId: String,
             val content: String?,
         ) {
             private val settings = CompilerSettings.store(project, serverId)

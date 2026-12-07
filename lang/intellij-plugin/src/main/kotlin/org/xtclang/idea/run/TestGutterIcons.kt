@@ -57,7 +57,7 @@ internal object TestGutterIcons {
     )
 
     /** The tests and containers of [modules] whose declarations are in [file], each on its zero-based line. */
-    internal fun declaredIn(
+    private fun declaredIn(
         modules: List<ModuleTests>,
         file: VirtualFile,
     ): List<Declared> {

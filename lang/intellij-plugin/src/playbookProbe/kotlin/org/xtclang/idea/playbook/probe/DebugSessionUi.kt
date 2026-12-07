@@ -238,7 +238,7 @@ object DebugSessionUi {
         project: Project,
         module: String,
     ): String {
-        val session = session(project, module) ?: return JsonObject().apply { addProperty("started", false) }.toString()
+        val session = session(module) ?: return JsonObject().apply { addProperty("started", false) }.toString()
         val state =
             JsonObject().apply {
                 addProperty("started", true)
@@ -280,7 +280,7 @@ object DebugSessionUi {
         project: Project,
         module: String,
         path: String,
-    ): String = variables(checkNotNull(session(project, module)) { "No debug session of $module" }, path)
+    ): String = variables(checkNotNull(session(module)) { "No debug session of $module" }, path)
 
     /** The variables of [session]'s paused top frame, or along [path], as [variables] answers them for a module's session. */
     internal fun variables(
@@ -303,7 +303,7 @@ object DebugSessionUi {
         path: String,
     ): String {
         val link = CompletableFuture<XFullValueEvaluator>()
-        valueAt(checkNotNull(session(project, module)) { "No debug session of $module" }, path).computePresentation(
+        valueAt(checkNotNull(session(module)) { "No debug session of $module" }, path).computePresentation(
             object : XValueNode {
                 override fun setPresentation(
                     icon: Icon?,
@@ -352,7 +352,7 @@ object DebugSessionUi {
         on: Boolean,
     ): Boolean {
         val action = ActionManager.getInstance().getAction("DAP.HexadecimalValues") as? ToggleAction ?: return false
-        val session = checkNotNull(session(project, module)) { "No debug session of $module" }
+        val session = checkNotNull(session(module)) { "No debug session of $module" }
         boundedEdt(ModalityState.defaultModalityState()) {
             val context =
                 SimpleDataContext
@@ -378,7 +378,7 @@ object DebugSessionUi {
         path: String,
         pages: Int,
     ): String {
-        val value = valueAt(checkNotNull(session(project, module)) { "No debug session of $module" }, path)
+        val value = valueAt(checkNotNull(session(module)) { "No debug session of $module" }, path)
         val collected = XValueChildrenList()
         var left = 0
         var next: Runnable? = null
@@ -397,7 +397,7 @@ object DebugSessionUi {
                 }
 
                 @Deprecated("Deprecated in Java")
-                override fun tooManyChildren(remaining: Int) = tooManyChildren(remaining, Runnable {})
+                override fun tooManyChildren(remaining: Int) = tooManyChildren(remaining) {}
 
                 override fun tooManyChildren(
                     remaining: Int,
@@ -441,7 +441,7 @@ object DebugSessionUi {
         module: String,
         path: String,
         expression: String,
-    ): String = setValue(checkNotNull(session(project, module)) { "No debug session of $module" }, path, expression)
+    ): String = setValue(checkNotNull(session(module)) { "No debug session of $module" }, path, expression)
 
     /** Sets the value at [path] of [session]'s paused top frame to [expression], as [setValue] does for a module's session. */
     internal fun setValue(
@@ -478,7 +478,7 @@ object DebugSessionUi {
         text: String,
         pick: String,
     ): String {
-        val session = checkNotNull(session(project, module)) { "No debug session of $module" }
+        val session = checkNotNull(session(module)) { "No debug session of $module" }
         val position = checkNotNull(session.currentStackFrame?.sourcePosition) { "The debug session of $module has no frame position" }
         val settings = CodeInsightSettings.getInstance()
         val insertsAtOnce = settings.AUTOCOMPLETE_ON_CODE_COMPLETION
@@ -610,7 +610,7 @@ object DebugSessionUi {
         module: String,
         kind: String,
     ) {
-        val session = checkNotNull(session(project, module)) { "No debug session of $module" }
+        val session = checkNotNull(session(module)) { "No debug session of $module" }
         boundedEdt(ModalityState.defaultModalityState()) {
             when (kind) {
                 "over" -> session.stepOver(false)
@@ -650,7 +650,7 @@ object DebugSessionUi {
         module: String,
         expression: String,
         origin: XEvaluationOrigin?,
-    ): String = evaluate(checkNotNull(session(project, module)) { "No debug session of $module" }, expression, origin)
+    ): String = evaluate(checkNotNull(session(module)) { "No debug session of $module" }, expression, origin)
 
     /** Evaluates [expression] in [session]'s paused top frame, as the evaluation's [origin] asks for it, as [evaluateFrom] does. */
     internal fun evaluate(
@@ -710,7 +710,7 @@ object DebugSessionUi {
         project: Project,
         module: String,
     ) {
-        val session = checkNotNull(session(project, module)) { "No debug session of $module" }
+        val session = checkNotNull(session(module)) { "No debug session of $module" }
         check((session as XDebugSessionImpl).isPauseActionSupported()) { "IntelliJ does not enable Pause Program in $module's session" }
         session.pause()
     }
@@ -721,7 +721,7 @@ object DebugSessionUi {
         project: Project,
         module: String,
     ) {
-        checkNotNull(session(project, module)) { "No debug session of $module" }.stop()
+        checkNotNull(session(module)) { "No debug session of $module" }.stop()
     }
 
     /**
@@ -778,7 +778,7 @@ object DebugSessionUi {
         project: Project,
         module: String,
     ): String {
-        val session = checkNotNull(session(project, module)) { "No debug session of $module" }
+        val session = checkNotNull(session(module)) { "No debug session of $module" }
         val process = session.debugProcess
         val state = JsonObject()
         boundedEdt(ModalityState.defaultModalityState()) {
@@ -834,7 +834,7 @@ object DebugSessionUi {
         project: Project,
         module: String,
     ): Int {
-        checkNotNull(session(project, module)) { "No debug session of $module" }
+        checkNotNull(session(module)) { "No debug session of $module" }
         return rebuilds[name(module)] ?: 0
     }
 
@@ -844,7 +844,7 @@ object DebugSessionUi {
         project: Project,
         module: String,
     ) {
-        checkNotNull(session(project, module)) { "No debug session of $module" }.resume()
+        checkNotNull(session(module)) { "No debug session of $module" }.resume()
     }
 
     /**
@@ -855,7 +855,7 @@ object DebugSessionUi {
     fun threads(
         project: Project,
         module: String,
-    ): String = threads(checkNotNull(session(project, module)) { "No debug session of $module" })
+    ): String = threads(checkNotNull(session(module)) { "No debug session of $module" })
 
     /** [session]'s threads, as [threads] answers them for a module's session. */
     internal fun threads(session: XDebugSession): String {
@@ -878,7 +878,7 @@ object DebugSessionUi {
     fun smartStepTargets(
         project: Project,
         module: String,
-    ): String = smartStepTargets(checkNotNull(session(project, module)) { "No debug session of $module" })
+    ): String = smartStepTargets(checkNotNull(session(module)) { "No debug session of $module" })
 
     /** The Smart Step Into variants where [session] stopped, as [smartStepTargets] answers them for a module's session. */
     internal fun smartStepTargets(session: XDebugSession): String =
@@ -891,7 +891,7 @@ object DebugSessionUi {
         module: String,
         text: String,
     ) {
-        val session = checkNotNull(session(project, module)) { "No debug session of $module" }
+        val session = checkNotNull(session(module)) { "No debug session of $module" }
         val handler = smartStepHandler(session)
         val variant = smartStepVariants(session).single { it.text == text }
         boundedEdt(ModalityState.defaultModalityState()) { session.smartStepInto(handler, variant) }
@@ -919,7 +919,7 @@ object DebugSessionUi {
         project: Project,
         module: String,
     ): String {
-        checkNotNull(session(project, module)) { "No debug session of $module" }
+        checkNotNull(session(module)) { "No debug session of $module" }
         val proxy = sessionProxy(project)
         val stack = call(proxy, "getCurrentExecutionStack") as XExecutionStack
         val frames = stackFrames(stack)
@@ -942,7 +942,7 @@ object DebugSessionUi {
         module: String,
         name: String,
     ) {
-        checkNotNull(session(project, module)) { "No debug session of $module" }
+        checkNotNull(session(module)) { "No debug session of $module" }
         val proxy = sessionProxy(project)
         val stack = call(proxy, "getCurrentExecutionStack") as XExecutionStack
         val frames = stackFrames(stack)
@@ -1015,7 +1015,7 @@ object DebugSessionUi {
         uri: String,
         line: Int,
     ) {
-        val session = checkNotNull(session(project, module)) { "No debug session of $module" }
+        val session = checkNotNull(session(module)) { "No debug session of $module" }
         boundedEdt(ModalityState.defaultModalityState()) {
             val file = checkNotNull(VirtualFileManager.getInstance().refreshAndFindFileByUrl(uri)) { "No file $uri" }
             val position = checkNotNull(XDebuggerUtil.getInstance().createPosition(file, line - 1)) { "No line $line in $uri" }
@@ -1110,7 +1110,7 @@ object DebugSessionUi {
         module: String,
         uri: String,
     ): String {
-        val session = checkNotNull(session(project, module) as? XDebugSessionImpl) { "No debug session of $module" }
+        val session = checkNotNull(session(module) as? XDebugSessionImpl) { "No debug session of $module" }
         val states = JsonArray()
         boundedEdt(ModalityState.defaultModalityState()) {
             val file = checkNotNull(VirtualFileManager.getInstance().refreshAndFindFileByUrl(uri)) { "No file $uri" }
@@ -1166,7 +1166,7 @@ object DebugSessionUi {
         project: Project,
         module: String,
     ): String {
-        val session = checkNotNull(session(project, module) as? XDebugSessionImpl) { "No debug session of $module" }
+        val session = checkNotNull(session(module) as? XDebugSessionImpl) { "No debug session of $module" }
         val states = JsonArray()
         boundedEdt(ModalityState.defaultModalityState()) {
             XDebuggerManager
@@ -1256,7 +1256,7 @@ object DebugSessionUi {
         project: Project,
         module: String,
     ): String {
-        val session = session(project, module) as? XDebugSessionImpl
+        val session = session(module) as? XDebugSessionImpl
         val states = JsonArray()
         boundedEdt(ModalityState.defaultModalityState()) {
             XDebuggerManager
@@ -1384,10 +1384,7 @@ object DebugSessionUi {
         }
     }
 
-    private fun session(
-        project: Project,
-        module: String,
-    ): XDebugSession? = sessions[name(module)]
+    private fun session(module: String): XDebugSession? = sessions[name(module)]
 
     private fun name(module: String) = "Playbook Debug $module"
 

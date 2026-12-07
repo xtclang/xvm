@@ -6,6 +6,7 @@ import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.options.Configurable
 import com.intellij.openapi.options.ConfigurationException
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.ui.ComboBox
 import com.intellij.ui.components.JBCheckBox
 import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.dsl.builder.Align
@@ -13,7 +14,6 @@ import com.intellij.ui.dsl.builder.MAX_LINE_LENGTH_WORD_WRAP
 import com.intellij.ui.dsl.builder.panel
 import org.xvm.lsp.protocol.XtcServerProtocol
 import java.util.concurrent.atomic.AtomicLong
-import javax.swing.JComboBox
 import javax.swing.JComponent
 import javax.swing.JTextArea
 
@@ -34,13 +34,13 @@ open class LanguageServiceConfigurable(
             name = "xtc.service.inherit"
         }
     private val synchronization =
-        JComboBox(arrayOf("full", "incremental")).apply { name = "xtc.service.sync" }
+        ComboBox(arrayOf("full", "incremental")).apply { name = "xtc.service.sync" }
     private val adapter =
-        JComboBox(LanguageAdapter.entries.toTypedArray()).apply {
+        ComboBox(LanguageAdapter.entries.toTypedArray()).apply {
             name = "xtc.service.adapter"
             toolTipText = "Compiler provides semantic analysis; Tree-sitter provides syntax-based features."
         }
-    private val saving = JComboBox(arrayOf("editor", "server")).apply { name = "xtc.service.save" }
+    private val saving = ComboBox(arrayOf("editor", "server")).apply { name = "xtc.service.save" }
     private val hints = JBCheckBox("Show Ecstasy inlay hints").apply { name = "xtc.service.hints" }
     private val references = JBCheckBox("Show Ecstasy reference counts").apply { name = "xtc.service.references" }
     private val report =

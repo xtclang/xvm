@@ -311,7 +311,6 @@ fun cCode(init: CCodeBuilder.() -> Unit): String {
 }
 
 /** Builder for complete C function definitions. */
-@Suppress("unused", "MemberVisibilityCanBePrivate")
 @CCodeDsl
 class CFunctionBuilder(
     private val returnType: String,
@@ -373,7 +372,6 @@ fun cFunction(
 }
 
 /** Builder for C enums. */
-@Suppress("unused", "MemberVisibilityCanBePrivate")
 @CCodeDsl
 class CEnumBuilder(
     private val name: String,
@@ -415,7 +413,6 @@ fun cEnum(
 }
 
 /** Builder for C struct definitions. */
-@Suppress("unused", "MemberVisibilityCanBePrivate")
 @CCodeDsl
 class CStructBuilder(
     private val name: String,
@@ -449,7 +446,6 @@ fun cStruct(
 }
 
 /** Builder for complete C files with sections. */
-@Suppress("unused", "MemberVisibilityCanBePrivate")
 @CCodeDsl
 class CFileBuilder {
     private val sections = mutableListOf<String>()

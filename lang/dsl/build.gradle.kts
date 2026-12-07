@@ -51,8 +51,8 @@ fun JavaExec.configureGenerator(
     mainClass.set("org.xtclang.tooling.LanguageModelCliKt")
     val generatorLogLevel =
         when (gradle.startParameter.logLevel) {
-            org.gradle.api.logging.LogLevel.DEBUG -> "DEBUG"
-            org.gradle.api.logging.LogLevel.INFO -> "INFO"
+            LogLevel.DEBUG -> "DEBUG"
+            LogLevel.INFO -> "INFO"
             else -> "WARN"
         }
     // Pass project version to CLI so generated files have correct version metadata
@@ -124,8 +124,8 @@ val generateTreeSitter =
         mainClass.set("org.xtclang.tooling.LanguageModelCliKt")
         val generatorLogLevel =
             when (gradle.startParameter.logLevel) {
-                org.gradle.api.logging.LogLevel.DEBUG -> "DEBUG"
-                org.gradle.api.logging.LogLevel.INFO -> "INFO"
+                LogLevel.DEBUG -> "DEBUG"
+                LogLevel.INFO -> "INFO"
                 else -> "WARN"
             }
         // Pass project version to CLI so generated files have correct version metadata
@@ -163,8 +163,8 @@ val generateScannerC =
         mainClass.set("org.xtclang.tooling.scanner.ScannerCGeneratorDslKt")
         val generatorLogLevel =
             when (gradle.startParameter.logLevel) {
-                org.gradle.api.logging.LogLevel.DEBUG -> "DEBUG"
-                org.gradle.api.logging.LogLevel.INFO -> "INFO"
+                LogLevel.DEBUG -> "DEBUG"
+                LogLevel.INFO -> "INFO"
                 else -> "WARN"
             }
         systemProperty("xtc.logLevel", generatorLogLevel)

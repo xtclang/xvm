@@ -33,7 +33,7 @@ class TreeSitterGenerator(
 ) {
     companion object {
         /** Number of spaces per indentation level in generated grammar.js */
-        const val INDENT_SIZE = 4
+        private const val INDENT_SIZE: Int = 4
 
         /** Returns indentation string for the given nesting level */
         fun indent(level: Int): String = " ".repeat(INDENT_SIZE * level)

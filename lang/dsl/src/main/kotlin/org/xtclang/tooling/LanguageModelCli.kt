@@ -9,7 +9,6 @@
  */
 package org.xtclang.tooling
 
-import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.slf4j.LoggerFactory
 import org.xtclang.tooling.generators.EmacsGenerator
