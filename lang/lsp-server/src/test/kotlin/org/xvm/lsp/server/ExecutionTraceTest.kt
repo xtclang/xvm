@@ -166,6 +166,19 @@ class ExecutionTraceTest {
     }
 
     @Test
+    fun `a recording hears only the spans made after it opened, not earlier work that ends while it records`() {
+        // as a query of an earlier test in the JVM does whose reply was sent before its end event was written
+        val earlier = ExecutionTrace.span("test", "earlier")
+        ExecutionTrace.event(earlier, "start")
+        TraceRecording().use { trace ->
+            val later = ExecutionTrace.span("test", "later")
+            ExecutionTrace.event(earlier, "end")
+            ExecutionTrace.event(later, "start")
+            assertThat(trace.entries.map { "${it["operation"].asString} ${it["event"].asString}" }).containsExactly("later start")
+        }
+    }
+
+    @Test
     fun `protocol trace ends at the reply and separates bidirectional IDs`() {
         TraceRecording().use { trace ->
             val open = ConcurrentHashMap<Any, String>()
