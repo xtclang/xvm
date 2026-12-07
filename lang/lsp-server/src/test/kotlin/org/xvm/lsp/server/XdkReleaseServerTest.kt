@@ -809,7 +809,7 @@ class XdkReleaseServerTest {
     fun `a closed file's query outlasts the release of its module's last open document, which has no query of its own`() {
         CompilerTestSupport.configure()
         directory = directory.toRealPath()
-        Session(directory).use { session ->
+        Session(directory, reuses = false).use { session ->
             // Lid's open with its file's text compiles Node0 again, which holds; Lid closes, and Node0 stays open
             session.hold.set(true)
             session.server.textDocumentService.didOpen(session.item("Node0/Lid"))
@@ -1032,7 +1032,8 @@ class XdkReleaseServerTest {
     ) {
         CompilerTestSupport.configure()
         directory = directory.toRealPath()
-        Session(directory).use { session ->
+        // the open compiles the module again, as it does when the module's compile has not finished
+        Session(directory, reuses = false).use { session ->
             if (reopen) session.close(name)
             session.hold.set(true)
             session.server.textDocumentService.didOpen(session.item(name))
@@ -1122,11 +1123,13 @@ class XdkReleaseServerTest {
      * Other, a module outside the graph, as an earlier case's file that the editor still has open, both with their
      * text as the files have it; the next module compile after [hold] is set holds until [release]. [openLibrary] opens
      * [library], String's source, as VS Code does after Go to Definition on Other's String. [published] has the
-     * diagnostics that the server published, in order; a client that [pull]s them gets them so instead.
+     * diagnostics that the server published, in order; a client that [pull]s them gets them so instead. A member that
+     * opens with its file's text compiles its module again, rather than take its finished compile, unless it [reuses].
      */
     class Session(
         private val directory: Path,
         pull: Boolean = false,
+        reuses: Boolean = true,
     ) : AutoCloseable {
         val hold = AtomicBoolean()
         val entered = CountDownLatch(1)
@@ -1139,7 +1142,7 @@ class XdkReleaseServerTest {
         val progress = CopyOnWriteArrayList<ProgressParams>()
         val published = CopyOnWriteArrayList<PublishDiagnosticsParams>()
         val adapter =
-            hookedAdapter { module ->
+            hookedAdapter(reusesCompileOnOpen = reuses) { module ->
                 if (hold.compareAndSet(true, false)) {
                     entered.countDown()
                     check(release.awaited())

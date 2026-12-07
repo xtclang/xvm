@@ -531,6 +531,36 @@ class XdkPullDiagnosticsTest {
     }
 
     @Test
+    fun `a member that opens with its file's text takes its module's compile, under the editor's spelling of its URI`() {
+        val root = directory.resolve("Pull.x").toFile().apply { writeText("module Pull {\n    Int run() = Util.ONE;\n}\n") }
+        directory.resolve("Pull").toFile().mkdirs()
+        val util = directory.resolve("Pull/Util.x").toFile().apply { writeText("class Util {\n    static Int ONE = missing;\n}\n") }
+        Session().use { session ->
+            session.server.replaceCompilerSourceModules(listOf(XdkSourceModule("Pull", root.toURI().toString())))
+            session.open(root.toURI().toString(), root.readText(), 1)
+            session.pull(root.toURI().toString())
+            // an editor names the file file:///, which the server's own spelling of a closed file, file:/, is not
+            val opened = util.toPath().toUri().toString()
+            assertThat(opened).isNotEqualTo(util.toURI().toString())
+            TraceRecording().use { trace ->
+                session.open(opened, util.readText(), 1)
+                assertThat(
+                    session
+                        .pull(opened)
+                        .left.items
+                        .map { it.message.left },
+                ).anyMatch { "missing" in it }
+                assertThat(
+                    session.server.textDocumentService
+                        .documentSymbol(DocumentSymbolParams(TextDocumentIdentifier(opened)))
+                        .awaited(),
+                ).isNotEmpty()
+                assertThat(trace.count("EmbeddingSupport.compileModule(tree)")).isZero()
+            }
+        }
+    }
+
+    @Test
     fun `idle workspace pulls of an unchanged graph lex, parse and queue nothing after the first`() {
         val lib = directory.resolve("Lib.x").toFile().apply { writeText("module Lib {\n    static Int value() = Util.ONE;\n}\n") }
         directory.resolve("Lib").toFile().mkdirs()

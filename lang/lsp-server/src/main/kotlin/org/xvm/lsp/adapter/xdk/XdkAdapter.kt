@@ -104,6 +104,11 @@ class XdkAdapter
          * coalesces does not depend on the machine's speed.
          */
         debounce: ((Runnable) -> Future<*>)? = null,
+        /**
+         * Whether a member that opens with its file's text takes its module's finished compile rather than compiling
+         * again ([adopted]); a test of the compile that such an open makes turns it off.
+         */
+        private val reusesCompileOnOpen: Boolean = true,
     ) : AbstractAdapter() {
         private val compiler = CompilerCalls(compileSource, compileTree, analyzeCursor)
         private val formattingPreferences = AtomicReference<FormattingConfig?>()
@@ -1101,11 +1106,13 @@ class XdkAdapter
                         requests[scope]?.takeIf {
                             XdkLibrarySources.isCopy(scope) && !it.result.isCancelled && !it.result.isCompletedExceptionally
                         }
-                    val submission = if (shared == null) submit(scope, uri, retire = !unchanged || project.scope(uri) == null) else null
+                    val retire = !unchanged || project.scope(uri) == null
+                    val submission = if (shared == null) submit(scope, uri, retire, adopt = !retire && reusesCompileOnOpen) else null
                     (shared ?: checkNotNull(submission).request) to submission
                 }
             submission?.retired?.forEach { it.result.cancel(false) }
             submission?.obsoleteQueries?.forEach { it.result.cancel(false) }
+            submission?.adopted?.let(request.result::complete)
             return if (XdkLibrarySources.isCopy(request.scope)) copyResult(request, uri) else request.result
         }
 
@@ -1203,6 +1210,7 @@ class XdkAdapter
             scope: String,
             uri: String,
             retire: Boolean,
+            adopt: Boolean = false,
         ): Submission {
             val sourceScopes = project.buildOrder(scope).mapTo(mutableSetOf(scope)) { it.uri }
             val overlayScopes = analysisScopes(overlays.keys)
@@ -1245,6 +1253,7 @@ class XdkAdapter
                     obsolete.forEach { it.result.cancel(false) }
                 }
             }
+            val replaced = requests[scope]
             val (retired, obsoleteQueries) =
                 if (retire) {
                     retireRequests(project.affected(scope))
@@ -1253,6 +1262,12 @@ class XdkAdapter
                     listOfNotNull(requests.remove(scope)?.also(::removeQueued)?.also { it.successor = request }) to emptyList()
                 }
             requests[scope] = request
+            if (adopt) {
+                adopted(request, replaced)?.let { adopted ->
+                    logger.info("compile: scope={} takes the compile it replaces, which read {} as it opens", scope, uri)
+                    return Submission(request, retired, obsoleteQueries, adopted)
+                }
+            }
             scheduled[request] =
                 schedule {
                     synchronized(lifecycle) {
@@ -1263,6 +1278,45 @@ class XdkAdapter
                     }
                 }
             return Submission(request = request, retired = retired, obsoleteQueries = obsoleteQueries)
+        }
+
+        /**
+         * Called under lifecycle, as [request] replaces [replaced] for a member that opens with its file's text: when
+         * [replaced] compiled the same graph and dependencies, and read that text and the module's other open documents as
+         * they are, [request] takes its analysis, with the URI the editor names the member by, and the result that the
+         * compile would give it, which the caller completes once it lets go of the lock; else null, and it compiles.
+         */
+        private fun adopted(
+            request: Request,
+            replaced: Request?,
+        ): CompilationResult? {
+            val uri = request.uri
+            val analysis = completed[request.scope] ?: return null
+            if (
+                replaced == null ||
+                replaced.result.let { !it.isDone || it.isCompletedExceptionally } ||
+                replaced.problem != null ||
+                replaced.project !== request.project ||
+                replaced.dependencies !== request.dependencies ||
+                replaced.duplicateOf != request.duplicateOf ||
+                uri in replaced.overlays ||
+                request.overlays - uri != replaced.overlays
+            ) {
+                return null
+            }
+            val file = XdkSources.file(uri) ?: return null
+            val inputs = analysis.sourceInputs ?: return null
+            if (inputs.text[file] != request.overlays[uri]) return null
+            val read = inputs.aliases[file] ?: file.toURI().toString()
+            val respelled = analysis.respelled(read, uri)
+            completed[request.scope] = respelled
+            request.sources = replaced.sources
+            return CompilationResult.withDiagnostics(
+                uri,
+                reported(uri, respelled.diagnostics),
+                respelled.document(uri)?.symbols.orEmpty(),
+                respelled.documentUris,
+            )
         }
 
         /**
@@ -1790,6 +1844,8 @@ class XdkAdapter
             val request: Request,
             val retired: List<Request>,
             val obsoleteQueries: List<QueryWork>,
+            /** The result of a compile that the request took over rather than compiled again ([adopted]); its caller completes it. */
+            val adopted: CompilationResult? = null,
         )
 
         /** Says that other module files declare [request]'s module name, which keeps all of them out of the module graph. */
@@ -1842,6 +1898,45 @@ class XdkAdapter
                     entryMethods,
                     tests,
                 )
+
+            /**
+             * This analysis with the URI [from], as its compile spelled a document's, spelled [to], as an editor that opens
+             * the document with its file's text names it: a compile of the same text would differ in nothing else.
+             */
+            fun respelled(
+                from: String,
+                to: String,
+            ): ModuleAnalysis {
+                fun Location.spelled() = if (uri == from) copy(uri = to) else this
+
+                fun Diagnostic.spelled() = copy(location = location.spelled())
+
+                fun SymbolInfo.spelled(): SymbolInfo = copy(location = location.spelled(), children = children.map { it.spelled() })
+
+                fun XdkTest.spelled(): XdkTest = copy(location = location?.spelled(), children = children.map { it.spelled() })
+                return ModuleAnalysis(
+                    documents.entries.associate { (uri, analysis) ->
+                        (if (uri == from) to else uri) to
+                            analysis.copy(
+                                diagnostics = analysis.diagnostics.map { it.spelled() },
+                                symbols = analysis.symbols.map { it.spelled() },
+                            )
+                    },
+                    diagnostics.map { it.spelled() },
+                    dependencies,
+                    succeeded,
+                    dependencySources,
+                    inputs,
+                    artifact,
+                    documentUris.mapTo(linkedSetOf()) { if (it == from) to else it },
+                    sourceInputs?.let { inputs ->
+                        XdkSources.file(to)?.let { file -> inputs.copy(aliases = inputs.aliases + (file to to)) } ?: inputs
+                    },
+                    sourceTexts,
+                    entryMethods,
+                    tests?.spelled(),
+                )
+            }
 
             private val semanticViews =
                 documents
@@ -2557,7 +2652,7 @@ class XdkAdapter
                         XdkNavigationIndex.Build(
                             XdkNavigationIndex.Key(
                                 artifact.module,
-                                sources.inputs,
+                                sources.inputs.unaliased(),
                                 inputs.modules.mapValues { it.value.revision },
                             ),
                             navigation,

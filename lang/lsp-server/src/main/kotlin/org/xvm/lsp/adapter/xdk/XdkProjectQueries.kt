@@ -164,7 +164,7 @@ internal class XdkProjectQueries(
                     val key =
                         XdkDiagnosticIndex.Key(
                             module.name,
-                            source.inputs,
+                            source.inputs.unaliased(),
                             inputs.mapValues { it.value.revision },
                         )
                     val build =
@@ -212,7 +212,11 @@ internal class XdkProjectQueries(
                                 val validArtifact = artifact?.takeIf { it.module == module.name }
                                 navigationBuilds[module.uri] =
                                     XdkNavigationIndex.Build(
-                                        XdkNavigationIndex.Key(module.name, source.inputs, inputs.mapValues { it.value.revision }),
+                                        XdkNavigationIndex.Key(
+                                            module.name,
+                                            source.inputs.unaliased(),
+                                            inputs.mapValues { it.value.revision },
+                                        ),
                                         navigation?.takeIf { validArtifact != null },
                                         validArtifact,
                                     )
@@ -305,7 +309,7 @@ internal class XdkProjectQueries(
                     if (module.dependencies.any { it !in artifacts && it !in XdkLibraries.moduleNames }) return@forEach
                     val closure = project.buildOrder(module.uri).mapTo(hashSetOf()) { it.name }
                     val inputs = artifacts.filterKeys { it !in project.modules || it in closure }
-                    val key = XdkNavigationIndex.Key(module.name, source.inputs, inputs.mapValues { it.value.revision })
+                    val key = XdkNavigationIndex.Key(module.name, source.inputs.unaliased(), inputs.mapValues { it.value.revision })
                     val build =
                         previous.builds[module.uri]?.takeIf { it.key == key } ?: run {
                             val open = XdkDependencies(inputs.values.toList()).open()
@@ -2042,7 +2046,7 @@ internal class XdkProjectQueries(
     ): Set<String>? {
         if (since.project?.sameConfiguration(project) != true || since.dependencies != revisions) return null
         if (inputs.keys != project.modules.keys || since.inputs.keys != inputs.keys) return null
-        val changed = project.buildOrder().filter { since.inputs[it.name] != inputs[it.name] }
+        val changed = project.buildOrder().filter { since.inputs[it.name]?.unaliased() != inputs[it.name]?.unaliased() }
         if (changed.any { module -> project.buildOrder(module.uri).any { it.name != module.name && it.name !in since.artifacts } }) {
             return null
         }

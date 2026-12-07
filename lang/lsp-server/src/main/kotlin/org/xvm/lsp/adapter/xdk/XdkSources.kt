@@ -49,7 +49,14 @@ internal class XdkSources
             val directories: Set<File>,
             val aliases: Map<File, String>,
             val resources: XdkResources,
-        )
+        ) {
+            /**
+             * These inputs without the URIs that editors have their open files by, which a compile does not read: they
+             * only spell the URIs of what it reports. A file that opens with its own text keeps what it keys, a project
+             * query's compile of its module, whose reports a client takes by either spelling.
+             */
+            fun unaliased(): Inputs = if (aliases.isEmpty()) this else copy(aliases = emptyMap())
+        }
 
         private val entries: Map<File, List<SourceEntry>> =
             buildMap<File, MutableMap<File, SourceEntry>> {
