@@ -2040,6 +2040,10 @@ private class SemanticModelBuilder(
             // its declared callable signature carries parameter/result types
             is MethodConstant -> null
 
+            // a compile that fails before it links the modules it imports leaves the classes its pool already holds of
+            // them, as every pool holds ecstasy's String, with no structure, which a class's type needs
+            is ClassConstant -> if (target.component != null) target.type else null
+
             is IdentityConstant -> if (target.format.isTypeable) target.type else null
 
             else -> null
