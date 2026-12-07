@@ -354,9 +354,9 @@ ordinary consumers can keep their intended behavior.
 
 #### 1. Give each compilation its own diagnostic owner
 
-Start at [EmbeddingSupport](src/main/java/org/xvm/api/EmbeddingSupport.java). Supply the attempt's listener
-at the entry point and keep it available until the result and diagnostics have been consumed.
-For example, with a configured core repository and source text:
+Start at [EmbeddingSupport](src/main/java/org/xvm/api/EmbeddingSupport.java). Supply the attempt's
+listener at the entry point and keep it available until the result and diagnostics have been
+consumed. For example, with a configured core repository and source text:
 
 ```java
 final var errors = new ErrorList(100);
@@ -624,9 +624,9 @@ These identities support navigation, references, rename and theme-based semantic
 
 ### Capture selected calls before rewrites obscure them
 
-[InvocationBinding.java](src/main/java/org/xvm/compiler/ast/bindings/InvocationBinding.java) records a selected
-method identity, its instantiated signature and the association between written argument spans
-and visible parameter indices. Named-argument labels retain their written ranges. Synthetic
+[InvocationBinding.java](src/main/java/org/xvm/compiler/ast/bindings/InvocationBinding.java) records
+a selected method identity, its instantiated signature and the association between written argument
+spans and visible parameter indices. Named-argument labels retain their written ranges. Synthetic
 default arguments are not presented as arguments the user wrote. If a rewrite prevents a reliable
 association, the collector omits that tooling fact rather than guessing or changing compilation.
 
@@ -785,10 +785,10 @@ placeholder types left by failed validation are not semantic proof.
 
 ### Export scope and candidate facts while the context exists
 
-[CursorBinding.java](src/main/java/org/xvm/compiler/ast/bindings/CursorBinding.java) captures narrowed local
-types and readability, the enclosing receiver, visible type names, method/function candidates,
-written argument mappings and compiler-fitted insertion proposals. Written formals can hide outer
-names without being assigned fictitious completed declaration identities.
+[CursorBinding.java](src/main/java/org/xvm/compiler/ast/bindings/CursorBinding.java) captures
+narrowed local types and readability, the enclosing receiver, visible type names, method/function
+candidates, written argument mappings and compiler-fitted insertion proposals. Written formals can
+hide outer names without being assigned fictitious completed declaration identities.
 
 `callsInspected` distinguishes **no fitting candidates** from **the call was not inspected**.
 That prevents an empty list from being interpreted as evidence that no overload is legal when
@@ -813,7 +813,8 @@ retains its original parent until the caller adopts it elsewhere.
 
 This is **not a fresh parse or a deep copy of the compiler**. The default implementation still
 starts with shallow cloning and reflectively copies registered child fields. Non-child bindings
-and transient fields can remain shared unless an override handles them. A validated clone must not be treated as an independent unvalidated program.
+and transient fields can remain shared unless an override handles them. A validated clone must not
+be treated as an independent unvalidated program.
 
 `Expression`, `Statement`, `TypeExpression` and specialized nodes use covariant `copyTree` return
 types, so callers do not need to cast a copied expression back from `AstNode`. Constructor-based
@@ -888,8 +889,8 @@ the request. A damaged unrelated file does not prove why a requested module is a
 
 Repositories have no error callback or progress API. For explicit dependency inputs,
 the LSP validates owned bytes through `FileStructure` before accepting them into
-[XdkDependency](../lang/lsp-server/src/main/kotlin/org/xvm/lsp/adapter/xdk/XdkDependency.kt). It can then
-retain immutable bytes and reopen compiler-owned structures for an attempt. This keeps useful
+[XdkDependency](../lang/lsp-server/src/main/kotlin/org/xvm/lsp/adapter/xdk/XdkDependency.kt). It can
+then retain immutable bytes and reopen compiler-owned structures for an attempt. This keeps useful
 dependency diagnostics separate from tolerant repository scans and avoids sharing a mutable
 `FileStructure` across requests. Compiler queue/progress presentation belongs to the adapter.
 
@@ -916,8 +917,9 @@ Two compiler correctness rules apply to ordinary compilation and tooling probes 
   check the fitting contract, rejected calls, and successful execution after serialization.
 - A constant Boolean result does not imply that evaluating its operands has no effects.
   `probe() && False` must still evaluate `probe()` once, as must `probe() || True`. The
-  [conditional-effects regression](../manualTests/src/main/x/conditionalEffects.x) checks assignment,
-  conditional, negated and argument contexts as well as the corresponding nonconstant cases.
+  [conditional-effects regression](../manualTests/src/main/x/conditionalEffects.x) checks
+  assignment, conditional, negated and argument contexts as well as the corresponding nonconstant
+  cases.
 
 Emitted programs and tooling probes must use one consistent set of rules. These are not alternate
 semantics enabled by an editor flag.
@@ -941,9 +943,9 @@ semantics enabled by an editor flag.
 - **This is not a fully incremental compiler API.** The adapter captures/reuses input and detached
   result data, schedules work and avoids unnecessary requests. Fresh attempts still run compiler
   phases for their module snapshot rather than incrementally mutating an AST shared with the IDE.
-- **Editor policy stays outside the compiler.** LSP message handling, themes, text edits, URI/version
-  management, client workarounds and UI progress remain in `lang`. Syntax-only fallback behavior
-  and compiler-derived semantic answers remain distinct sources of information.
+- **Editor policy stays outside the compiler.** LSP message handling, themes, text edits,
+  URI/version management, client workarounds and UI progress remain in `lang`. Syntax-only fallback
+  behavior and compiler-derived semantic answers remain distinct sources of information.
 
 ### Java result records and nullable progress
 
@@ -990,8 +992,8 @@ compiles against the listener API on both sides of the reporting change:
 that derived silence preserves a host stop request without publishing an error. Its parser/lexer
 budget tests and source-reanchoring test guard existing behavior. The branch, site, silence and
 abort suites cover collection, forwarding, replay and suppression.
-[ErrorListenerBoundaryTest](src/test/java/org/xvm/api/ErrorListenerBoundaryTest.java) checks required
-listeners and destination retention.
+[ErrorListenerBoundaryTest](src/test/java/org/xvm/api/ErrorListenerBoundaryTest.java) checks
+required listeners and destination retention.
 
 Run the focused tests, `errorListenerTest`, from the repository root:
 
