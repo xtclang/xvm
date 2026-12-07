@@ -1,5 +1,7 @@
 package org.xvm.runtime.template._native.reflect;
 
+import java.util.Arrays;
+
 import org.xvm.asm.Annotation;
 import org.xvm.asm.ClassStructure;
 import org.xvm.asm.Constant;
@@ -544,17 +546,24 @@ public class xRTFunction
                 return callFieldAccessor(frame, hTarget, idField, ahVar, iReturn);
             }
 
+            if (f_method == null ? f_chain.isNative() : f_method.isNative()) {
+                MethodStructure method   = f_method == null ? f_chain.getTop() : f_method;
+                ClassTemplate   template = hTarget.getTemplate();
+                int             cReturns = method == null ? 0 : method.getReturnCount();
+                if (cReturns > 1) {
+                    // the caller can use a function type that ignores some returns
+                    int[] aiReturn = new int[cReturns];
+                    aiReturn[0] = iReturn;
+                    Arrays.fill(aiReturn, 1, cReturns, Op.A_IGNORE);
+                    return template.invokeNativeNN(frame, method, hTarget, ahVar, aiReturn);
+                }
+                return ahVar.length == 1
+                        ? template.invokeNative1(frame, method, hTarget, ahVar[0], iReturn)
+                        : template.invokeNativeN(frame, method, hTarget, ahVar, iReturn);
+            }
             return f_method == null
-                ? f_chain.isNative()
-                    ? ahVar.length == 1
-                        ? hTarget.getTemplate().invokeNative1(frame, f_chain.getTop(), hTarget, ahVar[0], iReturn)
-                        : hTarget.getTemplate().invokeNativeN(frame, f_chain.getTop(), hTarget, ahVar, iReturn)
-                    : frame.invoke1(f_chain, f_nDepth, hTarget, ahVar, iReturn)
-                : f_method.isNative()
-                    ? ahVar.length == 1
-                        ? hTarget.getTemplate().invokeNative1(frame, f_method, hTarget, ahVar[0], iReturn)
-                        : hTarget.getTemplate().invokeNativeN(frame, f_method, hTarget, ahVar, iReturn)
-                    : frame.call1(f_method, hTarget, ahVar, iReturn);
+                ? frame.invoke1(f_chain, f_nDepth, hTarget, ahVar, iReturn)
+                : frame.call1(f_method, hTarget, ahVar, iReturn);
         }
 
         // invoke with one return Tuple value to be placed into the specified register

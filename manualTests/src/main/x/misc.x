@@ -572,6 +572,15 @@ module TestMisc {
         function void (Int, Int) fn4 = &bar(3);
         fn4(2, 4);
 
+        // bind native method
+        Byte[]                 bytes = #616263;
+        function Boolean (Int) find  = bytes.indexOf(#6263, _);
+        assert findFrom(find, 1);
+        assert !findFrom(find, 2);
+
+        // drops the second return value
+        private Boolean findFrom(function Boolean (Int) find, Int startAt) = find(startAt);
+
         private void foo(Int x = 0, String y = "") {
             console.print($"foo: x={x}, y={y}");
         }
