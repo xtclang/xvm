@@ -62,6 +62,31 @@ class CopiedValidationStateTest {
                 """));
     }
 
+    /**
+     * A local class inside a loop: the loop validates a copy of its body and discards the original, so
+     * the copy of the class must extend with its own arguments, not with the discarded original's (#848).
+     */
+    @Test
+    void aLocalClassInALoopExtendsWithItsOwnArguments() {
+        assertEquals("3 3", run("""
+                module LocalInLoop {
+                    class Base(function Int() f) {
+                        Int value() = f();
+                    }
+
+                    void run() {
+                        @Inject Console console;
+                        String result = "";
+                        for (Int i : 0 ..< 2) {
+                            const Local extends Base(() -> 3);
+                            result += (result.empty ? "" : " ") + new Local().value().toString();
+                        }
+                        console.print(result);
+                    }
+                }
+                """));
+    }
+
     private static String run(String text) {
         var             errs   = new ErrorList(25);
         ModuleStructure module = support.compileModule(new Source(text), null, errs).module();
