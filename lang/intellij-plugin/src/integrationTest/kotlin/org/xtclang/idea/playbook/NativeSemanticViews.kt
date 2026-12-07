@@ -138,7 +138,13 @@ internal fun Driver.nativeHover(
     }
     val support = semanticSupport(document.editor).getHoverSupport()
     document.editor.scrollToCaretNow()
-    invokeAction("QuickJavaDoc", component = document.editor.component)
+    // in dumb mode, as for a moment when a change on disk is pushed, IntelliJ leaves out the documentation providers
+    // that are not dumb aware, LSP4IJ's among them, and Quick Documentation, with no target, is disabled
+    awaitUi("Quick Documentation runs", HANG_LIMIT) {
+        runCatching { invokeAction("QuickJavaDoc", component = document.editor.component) }
+            .onFailure { if (it.message?.contains("action is disabled") != true) throw it }
+            .isSuccess
+    }
     val protocol = ClientProtocol(this)
     awaitUi("native documentation contains $pattern", HANG_LIMIT) {
         val future = support.getValidLSPFuture()
