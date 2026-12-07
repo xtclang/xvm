@@ -12,7 +12,7 @@ class SelectLanguageAdapterAction : XtcProjectAction() {
         JBPopupFactory
             .getInstance()
             .createPopupChooserBuilder(LanguageAdapter.entries)
-            .setTitle("Ecstasy Language Adapter (restarts server)")
+            .setTitle("Ecstasy Language Adapter (Restarts Server)")
             .setSelectedValue(selected, true)
             .setItemChosenCallback { adapter ->
                 if (!project.isDisposed && LanguageServiceSettings.effective(project).adapter != adapter.setting) {

@@ -249,18 +249,18 @@ class CompilerProjectConfigurable
                     "Libraries and sources" to libraries,
                     "Build import" to
                         panel {
-                            group("Gradle inputs") {
-                                row { button("Refresh Gradle model") { refreshBuild(false) } }
+                            group("Gradle Inputs") {
+                                row { button("Refresh Gradle Model") { refreshBuild(false) } }
                                     .rowComment("Read the build model without generating resources.")
-                                row { button("Prepare generated resources") { refreshBuild(true) } }
+                                row { button("Prepare Generated Resources") { refreshBuild(true) } }
                                     .rowComment("Refresh the model and generate the compiler's resource inputs.")
-                                row { button("Open build file") { openBuildFile() } }
+                                row { button("Open Build File") { openBuildFile() } }
                                 row { comment("Your manual source and library overrides are preserved.") }
                             }
-                            group("Import status") {
+                            group("Import Status") {
                                 row { cell(status) }
                             }
-                            collapsibleGroup("Effective paths and import details") {
+                            collapsibleGroup("Effective Paths and Import Details") {
                                 row { scrollCell(effective).align(AlignX.FILL) }
                             }
                         },

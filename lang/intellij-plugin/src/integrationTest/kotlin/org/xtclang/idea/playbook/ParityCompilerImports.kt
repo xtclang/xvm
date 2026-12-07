@@ -127,7 +127,7 @@ internal fun ParityScenarios.compilerImportCases() {
                         if (step.has("automatic")) {
                             with(driver) { withContext(OnDispatcher.EDT) { page.sync() } }
                         } else {
-                            click(if (prepare) "Prepare generated resources" else "Refresh Gradle model")
+                            click(if (prepare) "Prepare Generated Resources" else "Refresh Gradle Model")
                         }
                         awaitUi("$id real Gradle producer reached its publication gate", HANG_LIMIT) {
                             control.resolve("$operation.started").takeIf(Files::exists)?.let(Files::readString) ==
@@ -137,7 +137,7 @@ internal fun ParityScenarios.compilerImportCases() {
                         check(page.accepted() == baseline) { "Pending output replaced the accepted report" }
                         clean(document)
                         if (step["duplicate"].asBoolean) {
-                            click("Refresh Gradle model")
+                            click("Refresh Gradle Model")
                             awaitUi("Duplicate import is refused in the settings page", HANG_LIMIT) { text().contains("already running") }
                         }
                         if (step["cancel"].asBoolean) {
@@ -273,7 +273,7 @@ internal fun ParityScenarios.compilerImportCases() {
             with(driver) { withContext(OnDispatcher.EDT) { utility(CompilerSettingsPage::class).useBuildModel(secondary) } }
             val page = with(driver) { withContext(OnDispatcher.EDT) { utility(CompilerImportPage::class).open(secondary) } }
             check(page.accepted() != "null")
-            with(driver) { withContext(OnDispatcher.EDT) { page.click("Refresh Gradle model") } }
+            with(driver) { withContext(OnDispatcher.EDT) { page.click("Refresh Gradle Model") } }
             awaitUi("Secondary project import is pending", HANG_LIMIT) { Files.exists(control.resolve("$operation.started")) }
             with(driver) { withContext(OnDispatcher.EDT) { page.closePage() } }
             val closing = probe.close(secondary)

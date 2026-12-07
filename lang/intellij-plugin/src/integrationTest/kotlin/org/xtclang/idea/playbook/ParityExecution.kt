@@ -1720,7 +1720,7 @@ private fun ParityWorkspace.writeXdkBuild(
 }
 
 /**
- * Imports the Gradle model of the build at [project]'s root, as the Compiler page's Refresh Gradle model does, and
+ * Imports the Gradle model of the build at [project]'s root, as the Compiler page's Refresh Gradle Model does, and
  * publishes it, as [what] names it.
  */
 private fun ParityWorkspace.importModel(
@@ -1730,7 +1730,7 @@ private fun ParityWorkspace.importModel(
     val page = with(driver) { withContext(OnDispatcher.EDT) { utility(CompilerImportPage::class).open(project) } }
     try {
         val before = page.description()
-        with(driver) { withContext(OnDispatcher.EDT) { page.click("Refresh Gradle model") } }
+        with(driver) { withContext(OnDispatcher.EDT) { page.click("Refresh Gradle Model") } }
         check(
             withinOrFail(HANG_LIMIT, "$id: the import of $what ends") { page.description().let { it != before && "Last import:" in it } },
         ) {
@@ -1931,11 +1931,11 @@ private val POSIX_ZIP = mapOf("enablePosixFileAttributes" to "true")
 /** How the Compiler page says that a Gradle import succeeded. */
 private const val IMPORTED = "Ecstasy compiler inputs imported."
 
-/** The progress of the Compiler page's Refresh Gradle model. */
+/** The progress of the Compiler page's Refresh Gradle Model. */
 private const val IMPORT_TITLE = "Refresh Ecstasy compiler paths"
 
 /** The Build tool window's title of the embedded compiler's Build Project. */
-private const val EMBEDDED_TITLE = "Build Ecstasy modules"
+private const val EMBEDDED_TITLE = "Build Ecstasy Modules"
 
 /** The Build and Run page's choice that a project on another XDK does not have. */
 private const val EMBEDDED_CHOICE = "Embedded compiler"

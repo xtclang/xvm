@@ -2827,7 +2827,7 @@ private fun Tour.settings() {
         settings("xtc.service")
     }
     verify("the page's effective configuration is the running server's") {
-        click("Refresh effective configuration")
+        click("Refresh Effective Configuration")
         expect(within(HANG) { popupText().let { "Effective running service" in it && "\"adapter\"" in it } }) {
             "The report: ${popupText().takeLast(400)}"
         }
@@ -2880,7 +2880,7 @@ private fun Tour.settings() {
         settings("xtc.compiler")
         // the Source modules table overrides what discovery finds, and is empty while it decides
         expect(within(HANG) { selectItem("Build import") }) { "No Build import page: ${popupText().take(300)}" }
-        expect(within(HANG) { expandGroup("Effective paths and import details") }) { "No effective paths: ${popupText().take(300)}" }
+        expect(within(HANG) { expandGroup("Effective Paths and Import Details") }) { "No effective paths: ${popupText().take(300)}" }
     }
     verify("the application's defaults page has the same settings, for projects that inherit them") {
         within(HANG) { !dialogShowing() }
@@ -3051,7 +3051,7 @@ private fun Tour.settings() {
     verify("Restart on the Ecstasy | Server Runtime and Logs page, clicked, restarts the server, which answers") {
         val before = serverState()
         settings("xtc.runtime")
-        expect(within(HANG) { realClick("Restart running Ecstasy servers with saved settings") }) { "No Restart: ${popupText().take(300)}" }
+        expect(within(HANG) { realClick("Restart Running Ecstasy Servers with Saved Settings") }) { "No Restart: ${popupText().take(300)}" }
         expect(within(HANG) { serverState().let { it.startsWith("started") && it != before } }) { "The server: ${serverState()}" }
         closeDialogs()
         answers()

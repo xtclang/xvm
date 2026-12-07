@@ -14,6 +14,8 @@ class XtcBuildPointerConfigurable : BoundConfigurable("Ecstasy") {
     override fun createPanel(): DialogPanel =
         panel {
             row { text("Whether Build, Rebuild and Run use the embedded compiler or Gradle is chosen on") }
+            // the link names settings pages, whose names keep their own title capitalization
+            @Suppress("DialogTitleCapitalization")
             row { link("Languages & Frameworks | Ecstasy | Build and Run") { openEcstasyPage(it, "xtc.build") } }
         }
 }
