@@ -5,7 +5,10 @@ import java.nio.file.Path;
 
 import java.util.concurrent.TimeUnit;
 
-/** Manual-suite executable: compile the duplicateTypes fixtures and check the real CLI results. */
+/**
+ * Manual-suite executable: compile the duplicateTypes fixtures and check the real CLI results. It prints nothing when
+ * every scenario passes, as it runs in every build's check; a failure throws, with the compiler's log.
+ */
 public class DuplicateTypesRunner {
     public static void main(String[] args) throws Exception {
         if (args.length != 3) {
@@ -20,7 +23,6 @@ public class DuplicateTypesRunner {
         for (var scenario : Scenario.values()) {
             verify(scenario, xdk, fixtures, run.resolve(scenario.name()));
         }
-        System.out.println(Scenario.values().length + " compiler regression cases passed; logs: " + run);
     }
 
     private static void verify(Scenario scenario, Path xdk, Path fixtures, Path work)
@@ -53,7 +55,6 @@ public class DuplicateTypesRunner {
                 throw new AssertionError(scenario + " expected " + scenario.expected() +
                         "; exit=" + process.exitValue() + "; log=" + log + "\n" + diagnostic);
             }
-            System.out.println("PASS " + scenario + ": " + scenario.passed());
         } finally {
             if (process.isAlive()) {
                 process.destroyForcibly().waitFor();
@@ -97,11 +98,6 @@ public class DuplicateTypesRunner {
         /** What the scenario expects of the compiler, in words. */
         String expected() {
             return duplicate ? "COMPILER-148 without a compiler crash" : "successful compilation";
-        }
-
-        /** What a pass of the scenario reports. */
-        String passed() {
-            return duplicate ? "COMPILER-148" : "compiled " + module;
         }
     }
 }
