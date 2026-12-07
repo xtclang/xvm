@@ -1278,12 +1278,13 @@ jobs:
                   retention-days: 7
 
 
-    # The LSP server's own tests, both adapters', in two parts side by side beside the lang job, in which they took 13.5
-    # of 22.6 minutes. A test method's part follows from a hash of its name (lsp-server's -PlspTestPart, its test
-    # sources' TestParts), so with thousands of methods the parts take about as long each, whichever tests come and go.
-    # Each part builds the XDK and the server itself.
+    # The LSP server's own tests, both adapters', in parts side by side beside the lang job: three for the default
+    # tests, four for every test and case (pushes, and a dispatch with lsp-heavy-tests). The slow classes go to the parts
+    # by how long they took in CI, the durations that .github/scripts/lsp-test-durations.py writes from a run's results,
+    # and every other test method by a hash of its name (lsp-server's -PlspTestPart, its test sources' TestParts), so the
+    # parts take about as long each. Each part builds the XDK and the server itself.
     lsp-tests:
-        name: LSP server tests (part ${{ matrix.part }} of 2)
+        name: LSP server tests (part ${{ matrix.part }} of ${{ strategy.job-total }})
         needs: [changes, lang-plan]
         # as the lang job ran them: for the core checks, and through lang's check for the IntelliJ plugin's
         if: |
@@ -1299,7 +1300,8 @@ jobs:
         strategy:
             fail-fast: false
             matrix:
-                part: [1, 2]
+                # as ORG_GRADLE_PROJECT_lspTests chooses the tier, which the env context can't tell a matrix
+                part: ${{ fromJSON((github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (github.event.inputs.lsp-heavy-tests == true || github.event.inputs.lsp-heavy-tests == 'true'))) && '[1, 2, 3, 4]' || '[1, 2, 3]') }}
         steps:
             - name: Fetch Sources
               uses: actions/checkout@v7
@@ -1327,7 +1329,7 @@ jobs:
                   GRADLE_OPTIONS="${{ steps.versions.outputs.gradle-options }}"
                   # the lang build, and the same packaged default as the lang job's
                   ./gradlew $GRADLE_OPTIONS -PincludeBuildLang=true -PincludeBuildAttachLang=true -Plsp.adapter=compiler \
-                      -PlspTestPart=${{ matrix.part }}/2 :lang:lsp-server:test
+                      -PlspTestPart=${{ matrix.part }}/${{ strategy.job-total }} :lang:lsp-server:test
 
             - name: Summarize LSP test timings
               if: always()
@@ -1356,7 +1358,7 @@ jobs:
                   if-no-files-found: ignore
                   retention-days: 7
 
-    # After the lang job and both parts of the LSP server's tests: the suites that drive the compiler ran, across the
+    # After the lang job and every part of the LSP server's tests: the suites that drive the compiler ran, across the
     # parts, and the checks that passed are recorded, so that later runs of a pull request on the same inputs skip them
     # (lang-plan looks the markers up).
     lang-complete:
