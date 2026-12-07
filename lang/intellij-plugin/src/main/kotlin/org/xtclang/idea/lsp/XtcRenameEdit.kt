@@ -8,7 +8,6 @@ import com.intellij.openapi.editor.Document
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
-import com.intellij.openapi.vfs.VirtualFileManager
 import com.intellij.util.LocalTimeCounter
 import com.redhat.devtools.lsp4ij.DocumentContentSynchronizer
 import com.redhat.devtools.lsp4ij.LSPIJUtils
@@ -126,26 +125,18 @@ class XtcRenameEdit
                 UndoConfirmationPolicy.DO_NOT_REQUEST_CONFIRMATION
             }
 
-        /** Open buffer and synchronizer identity captured before requesting a rename, and whether its file existed then. */
+        /** Open buffer and synchronizer identity captured before requesting a rename. */
         private data class Buffer(
             val opened: OpenedDocument,
             val synchronizer: DocumentContentSynchronizer,
             val stamp: Long,
             val url: String,
-            val valid: Boolean,
         ) {
-            // TODO LSP4IJ: UP93 — LSP4IJ keeps a document connected that no editor shows once its file is deleted, with no
-            //  didClose, as X337's Gradle debug left GradleDebugged.x in the IntelliJ playbook's full catalog: a file deleted
-            //  before the request has changed nothing since, and stays current while no file has taken its place, which
-            //  LSP4IJ would connect to the stale document whose deleted text the server keeps. Require a valid file again
-            //  once a release we ship closes such a document
             fun isCurrent(): Boolean =
-                (if (valid) opened.file.isValid else stillDeleted()) &&
+                opened.file.isValid &&
                     opened.file.url == url &&
                     opened.synchronizer === synchronizer &&
                     synchronizer.document.modificationStamp == stamp
-
-            private fun stillDeleted(): Boolean = !opened.file.isValid && VirtualFileManager.getInstance().findFileByUrl(url) == null
         }
 
         /** Source file, original modification stamp and proposed destination for a rename. */
@@ -234,7 +225,6 @@ class XtcRenameEdit
                             synchronizer,
                             synchronizer.document.modificationStamp,
                             opened.file.url,
-                            opened.file.isValid,
                         )
                     }
                 val read = buffers.map { it.synchronizer.document }.toSet()
