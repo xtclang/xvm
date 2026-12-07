@@ -18,52 +18,52 @@ import kotlin.time.toKotlinDuration
 val LIVELOCK: Duration = Await.LIVELOCK.toKotlinDuration()
 
 /** [LIVELOCK] in seconds, for annotations such as JUnit's `@Timeout`. */
-const val LIVELOCK_SECONDS = Await.LIVELOCK_SECONDS
+const val LIVELOCK_SECONDS: Long = Await.LIVELOCK_SECONDS
 
 /** What a wait waits for, said by [text] only when a hang fails the wait, for a text that is costly to make. */
 fun what(text: () -> String): Any =
     object {
-        override fun toString() = text()
+        override fun toString(): String = text()
     }
 
 /** The future's value, once it completes. */
-fun <T> Future<T>.awaited(what: Any? = null) = Await.get(this, what)
+fun <T> Future<T>.awaited(what: Any? = null): T = Await.get(this, what)
 
 /** True, once the latch counts down to zero. */
-fun CountDownLatch.awaited(what: Any? = null) = Await.await(this, what)
+fun CountDownLatch.awaited(what: Any? = null): Boolean = Await.await(this, what)
 
 /** The arrival index, once every party arrives. */
-fun CyclicBarrier.awaited(what: Any? = null) = Await.await(this, what)
+fun CyclicBarrier.awaited(what: Any? = null): Int = Await.await(this, what)
 
 /** The head of the queue, once it has one. */
-fun <T> BlockingQueue<T>.awaited(what: Any? = null) = Await.poll(this, what)
+fun <T : Any> BlockingQueue<T>.awaited(what: Any? = null): T = Await.poll(this, what)
 
 /** True, once the semaphore gives the permits. */
 fun Semaphore.awaited(
     permits: Int = 1,
     what: Any? = null,
-) = Await.tryAcquire(this, permits, what)
+): Boolean = Await.tryAcquire(this, permits, what)
 
 /** True, once the process ends. */
-fun Process.awaited(what: Any? = null) = Await.waitFor(this, what)
+fun Process.awaited(what: Any? = null): Boolean = Await.waitFor(this, what)
 
 /** Once the thread ends. */
-fun Thread.awaited(what: Any? = null) = Await.join(this, what)
+fun Thread.awaited(what: Any? = null): Unit = Await.join(this, what)
 
 /** True, once the executor has shut down and its tasks have ended. */
-fun ExecutorService.awaitedTermination(what: Any? = null) = Await.awaitTermination(this, what)
+fun ExecutorService.awaitedTermination(what: Any? = null): Boolean = Await.awaitTermination(this, what)
 
 /** Poll the condition until it holds. */
 fun awaitUntil(
     what: Any? = null,
     condition: () -> Boolean,
-) = Await.until({ condition() }, what)
+): Unit = Await.until({ condition() }, what)
 
 /** Run the assertion until it passes; a hang fails with its last failure as the cause. */
 fun awaitAsserted(
     what: Any? = null,
     assertion: () -> Unit,
-) = Await.untilAsserted({ assertion() }, what)
+): Unit = Await.untilAsserted({ assertion() }, what)
 
 /** Run the block on a thread of its own and wait for it, as JUnit's `assertTimeoutPreemptively` does. */
 fun <T> awaitCall(

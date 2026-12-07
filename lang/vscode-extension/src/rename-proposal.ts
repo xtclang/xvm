@@ -135,7 +135,7 @@ export function compilerSourceModules(): unknown[] | null {
     // The document is current even immediately after a save, before VS Code's settings
     // watcher has refreshed getConfiguration(). Falling back then briefly reinstalls the old graph.
     if (document) {
-        const value = sourceModulesIn(document.getText(), location!.path);
+        const value = sourceModulesIn(document.getText(), location.path);
         if (value === null || Array.isArray(value)) return value;
     }
     return vscode.workspace.getConfiguration('xtc.compiler').get<unknown[] | null>('sourceModules', null);

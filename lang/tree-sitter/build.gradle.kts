@@ -141,6 +141,7 @@ val downloadTreeSitterCliGz =
 
 val verifyTreeSitterCli =
     tasks.register<Verify>("verifyTreeSitterCli") {
+        description = "Checks the downloaded Tree-sitter CLI against its pinned SHA-256."
         dependsOn(downloadTreeSitterCliGz)
         enabled = treeSitterPlatformSupported
         src(treeSitterCliDir.map { it.file("tree-sitter-$treeSitterPlatform.gz") })
@@ -232,6 +233,7 @@ val downloadTreeSitterSource =
 
 val verifyTreeSitterSource =
     tasks.register<Verify>("verifyTreeSitterSource") {
+        description = "Checks the downloaded Tree-sitter runtime source against its pinned SHA-256."
         dependsOn(downloadTreeSitterSource)
         src(treeSitterSourceArchive)
         algorithm("SHA-256")
@@ -333,6 +335,7 @@ val downloadZig =
 
 val verifyZig =
     tasks.register<Verify>("verifyZig") {
+        description = "Checks the downloaded Zig toolchain against its pinned SHA-256."
         dependsOn(downloadZig)
         enabled = zigPlatformSupported
         src(downloadZig.map { it.dest })
@@ -426,6 +429,7 @@ val zigExe: String = File(zigExtractDir, "zig-$zigPlatform-$zigVersion/$zigExeNa
  */
 val copyGrammar =
     tasks.register<CopyFileTask>("copyGrammar") {
+        description = "Copies the grammar.js that the dsl project generates into the Tree-sitter grammar."
         dependsOn(dslProject.tasks.named("generateTreeSitter"))
         sourceFile.set(dslProject.layout.buildDirectory.file("generated/grammar.js"))
         outputFile.set(grammarJsFile)
@@ -433,6 +437,7 @@ val copyGrammar =
 
 val copyScanner =
     tasks.register<CopyFileTask>("copyScanner") {
+        description = "Copies the scanner.c that the dsl project generates into the Tree-sitter grammar."
         dependsOn(dslProject.tasks.named("generateScannerC"))
         sourceFile.set(dslProject.layout.buildDirectory.file("generated/src/scanner.c"))
         outputFile.set(scannerCFile)

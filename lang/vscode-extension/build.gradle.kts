@@ -116,6 +116,7 @@ val npmInstall =
 // Compile TypeScript
 val copyCompilerModelImport =
     tasks.register<Copy>("copyCompilerModelImport") {
+        description = "Copies the Gradle init script that writes a build's compiler model into the extension's resources."
         from(rootProject.layout.projectDirectory.file("gradle/compiler-model.init.gradle"))
         into(layout.projectDirectory.dir("resources"))
     }
