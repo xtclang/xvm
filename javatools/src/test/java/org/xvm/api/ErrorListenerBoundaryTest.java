@@ -56,10 +56,9 @@ class ErrorListenerBoundaryTest {
     }
 
     @Test
-    void embeddingRejectsMissingListenersBeforeCompilationOrFileAccess(@TempDir Path directory) {
+    void embeddingRejectsAMissingListenerBeforeCompilation() {
         var support = new EmbeddingSupport().configure(new BuildRepository(), null);
         assertRejected(() -> support.compile("module Boundary {}", null, null));
-        assertRejected(() -> support.compile(directory.resolve("missing.x").toFile(), null, null, null));
     }
 
     @Test

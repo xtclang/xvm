@@ -13,7 +13,6 @@ import org.xvm.asm.ConstantPool
 import org.xvm.asm.Constants.Access
 import org.xvm.asm.ErrorList
 import org.xvm.asm.ErrorListener
-import org.xvm.compiler.BuildRepository
 import org.xvm.compiler.ast.AstNode
 import org.xvm.compiler.ast.InvocationExpression
 import org.xvm.compiler.ast.MethodDeclarationStatement
@@ -32,22 +31,22 @@ class CompilerProjectTest {
 
     @ParameterizedTest
     @ValueSource(booleans = [false, true])
-    fun `file and directory convenience entry points use the same module assembly`(useDirectory: Boolean) {
+    fun `a module's file and its directory assemble the same module`(useDirectory: Boolean) {
         val root = fixture()
         CompilerTestSupport.configure()
         val errors = ErrorList()
-        val output = BuildRepository()
-        val succeeded =
+        val module =
             EmbeddingSupport
                 .instance()
-                .compile(if (useDirectory) root.parentFile else root, null, output, errors)
-        assertThat(succeeded).describedAs(errors.errors.toString()).isTrue()
-        assertThat(output.loadModule("Project").getChild("Child")).isNotNull()
+                .compileModule(ModuleInfo(if (useDirectory) root.parentFile else root, false), null, errors)
+                .module()
+        assertThat(module).describedAs(errors.errors.toString()).isNotNull()
+        assertThat(module.getChild("Child")).isNotNull()
         assertThat(errors.errors).isEmpty()
     }
 
     @Test
-    fun `cancelled tree and file inputs do not parse or invent an error`() {
+    fun `a cancelled compile does not parse or invent an error`() {
         val root = fixture()
         CompilerTestSupport.configure()
         val errors = ErrorList()
@@ -60,7 +59,6 @@ class CompilerProjectTest {
         val result = support.compileModule(sources, null, listener)
         assertThat(result.succeeded()).isFalse()
         assertThat(result.parsed()).isNull()
-        assertThat(support.compile(root, null, null, listener)).isFalse()
         assertThat(errors.errors).isEmpty()
     }
 

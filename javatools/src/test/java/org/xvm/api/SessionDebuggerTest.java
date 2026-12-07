@@ -53,6 +53,7 @@ import org.xvm.api.EmbeddingSupport.EntryPoint;
 import org.xvm.asm.DirRepository;
 import org.xvm.asm.ErrorList;
 import org.xvm.asm.ModuleRepository;
+import org.xvm.asm.ModuleStructure;
 
 import org.xvm.runtime.Container;
 import org.xvm.runtime.Fiber;
@@ -3375,8 +3376,11 @@ public class SessionDebuggerTest {
         Path file = sourceDir.resolve(moduleName + ".x");
         Files.writeString(file, source);
         ErrorList errs = new ErrorList(25);
-        assertTrue(support.compile(file.toFile(), null, new DirRepository(outputDir.toFile(), false), errs),
-                () -> "compile failed: " + errs.getErrors());
+        // org.xvm.tool's ModuleInfo, not the debugger's that this file imports
+        var sources = new org.xvm.tool.ModuleInfo(file.toFile(), false);
+        ModuleStructure module = support.compileModule(sources, null, errs).module();
+        assertNotNull(module, () -> "compile failed: " + errs.getErrors());
+        new DirRepository(outputDir.toFile(), false).storeModule(module);
         compiled.put(moduleName, sourceDir.toString());
         return file;
     }
