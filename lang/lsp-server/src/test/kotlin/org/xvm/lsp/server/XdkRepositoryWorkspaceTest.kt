@@ -48,6 +48,7 @@ import java.util.concurrent.CopyOnWriteArrayList
  * rename of a method of the workspace's ecstasy is proven over both and a module that depends on json, edits json's
  * call too, one of json's compiles json alone, as what depends on json uses none of what the rename changes
  * ([org.xvm.lsp.adapter.xdk.XdkMemberUseTracker]), and an edit that leaves json's API as it was compiles json alone.
+ * Code actions in the workspace's ecstasy are answered while a module that imports it fails before it links ecstasy.
  * Heavy: each case compiles ecstasy from source, and a rename's proof compiles it again after the edit, which needs a
  * 2 GB heap (XdkLibrarySources.PROOF_HEAP_BYTES).
  */
@@ -236,6 +237,61 @@ class XdkRepositoryWorkspaceTest {
         // json's artifact names the workspace's ecstasy's classes, which it holds only as fingerprints, and its API is
         // read all the same
         assertThat(lines).noneMatch { "cannot be read alone" in it }
+    }
+
+    /**
+     * The code actions' compile of a revision gives a module that fails its rename facts all the same, and those read
+     * the workspace's ecstasy's declarations in its pool. A module whose class is declared twice, as the repository's
+     * manualTests hold one, fails before it links ecstasy, and its pool's String has no structure: the request failed.
+     */
+    @Test
+    fun `code actions in the workspace's ecstasy are answered while a module that imports it fails before it links`() {
+        val root = File(requireNotNull(System.getProperty("xtc.composite.root")) { "xtc.composite.root is not set" })
+        val workspace = directory.toRealPath().toFile()
+        root.resolve("lib_ecstasy/src/main").copyRecursively(workspace.resolve("lib_ecstasy/src/main"))
+        workspace.resolve("duplicateTypes/App/util").mkdirs()
+        workspace.resolve("duplicateTypes/App.x").writeText("module App {\n    util.Taken make() = new util.Taken();\n}\n")
+        workspace.resolve("duplicateTypes/App/util.x").writeText("package util {\n    class Taken {}\n}\n")
+        workspace.resolve("duplicateTypes/App/util/Taken.x").writeText("class Taken {}\n")
+        val array = workspace.resolve("lib_ecstasy/src/main/x/ecstasy/collections/Array.x")
+
+        val lines =
+            logged {
+                XtcLanguageServer(XdkAdapter()).use { server ->
+                    server.connect(mock(LanguageClient::class.java))
+                    server
+                        .initialize(
+                            editorInitializeParams().apply {
+                                workspaceFolders = listOf(WorkspaceFolder(workspace.toURI().toString(), "xdk"))
+                            },
+                        ).awaited()
+                    server.textDocumentService.didOpen(
+                        DidOpenTextDocumentParams(TextDocumentItem(array.toURI().toString(), "ecstasy", 1, array.readText())),
+                    )
+                    // as IntelliJ asks as the caret moves: the refactorings and source actions there
+                    val kinds =
+                        listOf(
+                            CodeActionKind.Refactor,
+                            CodeActionKind.RefactorExtract,
+                            CodeActionKind.RefactorInline,
+                            CodeActionKind.RefactorRewrite,
+                            CodeActionKind.Source,
+                            CodeActionKind.SourceOrganizeImports,
+                        )
+                    server.textDocumentService
+                        .codeAction(
+                            CodeActionParams(
+                                TextDocumentIdentifier(array.toURI().toString()),
+                                Range(Position(0, 0), Position(0, 0)),
+                                CodeActionContext(emptyList(), kinds).apply { triggerKind = CodeActionTriggerKind.Automatic },
+                            ),
+                        ).awaited()
+                }
+            }
+        assertThat(lines.filter { it.startsWith("code actions: uri=Array.x") })
+            .singleElement()
+            .asString()
+            .contains("outcome=answered")
     }
 
     /** The lines that the server's loggers log at INFO while [body] runs. */
