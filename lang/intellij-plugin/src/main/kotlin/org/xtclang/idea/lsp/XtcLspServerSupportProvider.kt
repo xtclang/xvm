@@ -107,13 +107,6 @@ class XtcLspConnectionProvider(
         private val startNotificationShown = AtomicBoolean(false)
 
         /**
-         * TODO LSP4IJ: UP68 — LSP4IJ asks for quick fixes per diagnostic under the caret, with only quickfix, and its
-         * intention list, an Automatic request with no only, drops every quick fix; the server need not prove them
-         * for that list.
-         */
-        internal val LSP4IJ_CODE_ACTIONS = mapOf("xtcCodeActions" to mapOf("quickFixesPerDiagnostic" to true))
-
-        /**
          * How a user adds the modules of other folders that use the project's, which the server names when a rename or
          * safe delete changes what modules outside the project may use.
          */
@@ -206,7 +199,7 @@ class XtcLspConnectionProvider(
             .initializationOptions(
                 // native Actions on Save owns formatting while it reformats Ecstasy files
                 FormatOnSaveOptions.getInstance(project).let { it.isRunOnSaveEnabled && it.isFileTypeSelected(XtcFileType) },
-            ) + LSP4IJ_CODE_ACTIONS + ADD_CONSUMERS
+            ) + ADD_CONSUMERS
 
     override fun start() {
         logger.info("Starting Ecstasy LSP Server (out-of-process via JBR)")

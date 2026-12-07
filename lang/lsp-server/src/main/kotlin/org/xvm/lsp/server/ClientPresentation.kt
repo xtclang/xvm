@@ -32,11 +32,6 @@ internal data class ClientPresentation(
     val pullDiagnosticRelatedInformation: Boolean = false,
     val pullDiagnosticTags: Set<DiagnosticTag> = emptySet(),
     /**
-     * The client asks for quick fixes per diagnostic, with only `quickfix`, and hides them from the list its automatic
-     * requests without only fill, as its initialization option `xtcCodeActions.quickFixesPerDiagnostic` says.
-     */
-    val quickFixesPerDiagnostic: Boolean = false,
-    /**
      * How the client's user adds the modules of other folders that use the workspace's, as its initialization option
      * `xtcAddConsumers` says, such as "use Add consumers from folders in ..."; null when it says nothing.
      */
@@ -170,11 +165,6 @@ internal data class ClientPresentation(
                         ?.valueSet
                         .orEmpty()
                         .toSet(),
-                quickFixesPerDiagnostic =
-                    LspJsonOptions.boolean(
-                        LspJsonOptions.lookup(params.initializationOptions, "xtcCodeActions"),
-                        "quickFixesPerDiagnostic",
-                    ) == true,
                 addConsumers = LspJsonOptions.string(params.initializationOptions, "xtcAddConsumers"),
             )
         }

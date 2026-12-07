@@ -243,7 +243,6 @@ says how to set its inputs.
 | `xtcDocumentSync.formatOnSave` | boolean, `false` | The server formats on save, through `willSaveWaitUntil`, for a client that declares it. | Both editors | `lsp/server/DocumentSynchronization.kt:46`, `lsp/server/XtcTextDocumentService.kt:1421` |
 | `xtcSourceRoots` | string array, `[]` | Extra source roots (section 2.2). | VS Code | `lsp/server/SourceRootResolver.kt:45` |
 | `xtcCompiler` | object, absent | The first compiler configuration, the shape of the `xtc.compiler` section (2.6). Invalid content fails `initialize` with `InvalidParams`. | VS Code | `lsp/server/CompilerConfiguration.kt:20`, `lsp/server/XtcLanguageServer.kt:554` |
-| `xtcCodeActions.quickFixesPerDiagnostic` | boolean, `false` | Quick fixes are asked for per diagnostic. | IntelliJ (`true`) | `lsp/server/ClientPresentation.kt:173`, sent at `idea/lsp/XtcLspServerSupportProvider.kt:114` |
 | `trace` (LSP's own) | `off`, `messages` or `verbose` | The server's protocol trace; `$/setTrace` changes it later. | Both | `lsp/server/XtcLanguageServer.kt:542`, `:205` |
 
 ### 2.6 `workspace/configuration` sections
