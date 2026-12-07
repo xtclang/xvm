@@ -9,8 +9,10 @@ import java.util.HexFormat
 /**
  * The facts of one module, as text that two compiles of the same give alike. A compile numbers its symbols and types in
  * the order it meets them, which the order of another module's constants decides: each is named by its place among them
- * in the order of a label that holds where its source first names it and its text, in which each symbol or type it
- * refers to is named by its own label, refined a few times over, as two compiles give alike. Any other identity of a
+ * in the order of a label that holds where its source first names it, its text, in which each symbol or type it
+ * refers to is named by its own label, and the labels of the symbols and types that refer to it, refined a few times
+ * over, as two compiles give alike. What refers to them tells apart two types of the same text that no source names,
+ * such as the type parameters of two methods that share a name and a parameter's name (#877). Any other identity of a
  * compile, new in each, such as an unproven one's, is a mark, and the entries of each collection are in the order of
  * their text, chains keeping theirs. A symbol's dependency names the artifact of another module that the compile read by
  * its revision and constant index, which no reader of these facts uses but to tell that the symbol has one: the symbol's
@@ -34,18 +36,7 @@ internal fun factsText(facts: CompilerRenameFacts?): String {
             NUMBERED.findAll(text).forEach { id -> first.merge(id.value, at) { one, other -> minOf(one, other) } }
         }
     }
-    var labels = texts.mapValues { (id, text) -> "${first[id]} ${NUMBERED.replace(text, "_")}" }
-    repeat(3) {
-        val previous = labels
-        labels =
-            texts.mapValues { (id, text) ->
-                "${first[id]} " + NUMBERED.replace(text) { "<" + digest(previous[it.value] ?: "?") + ">" }
-            }
-    }
-    val names = hashMapOf<String, String>()
-    labels.entries
-        .sortedBy { it.value }
-        .forEachIndexed { index, (id, _) -> names[id] = if (id.startsWith("SymbolId")) "S$index" else "T$index" }
+    val names = canonicalNames(texts, first)
 
     fun text(value: Any?): String =
         IDENTITY.replace(NUMBERED.replace(DEPENDENCY.replace(value.toString(), "dependency=$1")) { names[it.value] ?: "?" }, "#")
@@ -104,6 +95,36 @@ internal fun factsText(facts: CompilerRenameFacts?): String {
     // an object without a text of its own would print where it is, which differs in each compile
     assertThat(text).doesNotContainPattern("[A-Za-z]@[0-9a-f]{5,8}\\b")
     return text
+}
+
+/**
+ * The names that [factsText] gives the symbols and types of [texts], which holds each one's text by its identity, and of
+ * which [first] holds where the source first names each: their places in the order of their labels.
+ */
+internal fun canonicalNames(
+    texts: Map<String, String>,
+    first: Map<String, String>,
+): Map<String, String> {
+    // the symbols and types whose text refers to each
+    val referrers =
+        texts.entries
+            .flatMap { (id, text) -> NUMBERED.findAll(text).map { it.value to id } }
+            .groupBy({ it.first }, { it.second })
+    var labels = texts.mapValues { (id, text) -> "${first[id]} ${NUMBERED.replace(text, "_")}" }
+    repeat(3) {
+        val previous = labels
+        labels =
+            texts.mapValues { (id, text) ->
+                val own = NUMBERED.replace(text) { "<" + digest(previous[it.value] ?: "?") + ">" }
+                val from = referrers[id].orEmpty().map { digest(previous.getValue(it)) }.sorted()
+                "${first[id]} $own from $from"
+            }
+    }
+    val names = hashMapOf<String, String>()
+    labels.entries
+        .sortedBy { it.value }
+        .forEachIndexed { index, (id, _) -> names[id] = if (id.startsWith("SymbolId")) "S$index" else "T$index" }
+    return names
 }
 
 /** The model's facts, which it holds private: their navigation tables have no other reader. */
