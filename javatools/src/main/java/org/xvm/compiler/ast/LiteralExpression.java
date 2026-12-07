@@ -223,7 +223,7 @@ public class LiteralExpression
             break;
 
         case LIT_CHAR:
-            return pool.ensureCharConstant((Character) literal.getValue());
+            return pool.ensureCharConstant((Integer) literal.getValue());
 
         case TODO:              // the T0D0 keyword has a String text for the token's value
         case LIT_STRING:
@@ -401,7 +401,7 @@ public class LiteralExpression
                  LIT_FLOAT64,
                  LIT_FLOAT128,
                  LIT_FLOATN    -> literal.toString();
-            case LIT_CHAR      -> Handy.quotedChar((Character) literal.getValue());
+            case LIT_CHAR      -> Handy.quotedChar((Integer) literal.getValue());
             case LIT_STRING    -> Handy.quotedString(String.valueOf(literal.getValue()));
             case LIT_BINSTR    -> '#' + Handy.byteArrayToHexString((byte[]) literal.getValue()).substring(2);
             case LIT_DATE      -> "Date:" + literal.getValue();

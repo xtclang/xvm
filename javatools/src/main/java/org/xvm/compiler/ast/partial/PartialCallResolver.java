@@ -322,7 +322,8 @@ final class PartialCallResolver {
             case "0" -> new LiteralExpression(new ProposedLiteralToken(cursor, Id.LIT_INT, PackedInteger.ZERO, text));
             case "0.0" -> new LiteralExpression(new ProposedLiteralToken(cursor, Id.LIT_DEC, BigDecimal.ZERO, text));
             case "\"\"" -> new LiteralExpression(new ProposedLiteralToken(cursor, Id.LIT_STRING, "", text));
-            case "' '" -> new LiteralExpression(new ProposedLiteralToken(cursor, Id.LIT_CHAR, ' ', text));
+            case "' '" -> new LiteralExpression(
+                    new ProposedLiteralToken(cursor, Id.LIT_CHAR, Integer.valueOf(' '), text));
             case "#00" -> new LiteralExpression(new ProposedLiteralToken(cursor, Id.LIT_BINSTR, new byte[]{0}, text));
             case "[]" -> new ListExpression(null, new ArrayList<>(), cursor, cursor);
             case "Map:[]" -> {

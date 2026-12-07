@@ -727,7 +727,7 @@ public abstract class ObjectHandle
         @Override
         public String toString() {
             return super.toString() + (m_clazz.getTemplate() == xChar.INSTANCE
-                    ? Handy.quotedChar((char) m_lValue)
+                    ? Handy.quotedChar((int) m_lValue)
                     : String.valueOf(m_lValue));
         }
     }

@@ -158,7 +158,7 @@ record PureExpression(String text, Node root) {
             case Name(String name) -> new Value(named(frame, name));
             case Numeral(_, String literal, Format format) -> new Literal(literal(waitingFrame, format, literal, node));
             case Text(_, String value) -> new Value(xString.makeHandle(value));
-            case Char(_, char value) -> new Value(xChar.makeHandle(value));
+            case Char(_, int value) -> new Value(xChar.makeHandle(value));
             case Field field -> new Value(fieldOf(waitingFrame, frame, field));
             case Element(String path, Node target, Node index) ->
                     new Value(element(waitingFrame, onTheWay(waitingFrame, frame, target, path),
@@ -898,7 +898,7 @@ record PureExpression(String text, Node root) {
                 case LIT_INT            -> new Numeral(written, written, Format.IntLiteral);
                 case LIT_DEC, LIT_FLOAT -> new Numeral(written, written, Format.FPLiteral);
                 case LIT_STRING         -> new Text(written, (String) token.getValue());
-                case LIT_CHAR           -> new Char(written, (Character) token.getValue());
+                case LIT_CHAR           -> new Char(written, (Integer) token.getValue());
                 case IDENTIFIER         -> new Name((String) token.getValue());
                 case THIS               -> new Name("this");
                 case L_PAREN            -> {
@@ -980,7 +980,7 @@ record PureExpression(String text, Node root) {
     private record Text(String text, String value) implements Node {
     }
 
-    private record Char(String text, char value) implements Node {
+    private record Char(String text, int value) implements Node {
     }
 
     private record Field(String text, Node target, String name) implements Node {
