@@ -52,6 +52,17 @@ internal class XdkNavigationIndex {
         build: Build,
     ): Snapshot = current.updateAndGet { Snapshot(it.builds + (uri to build)) }
 
+    /**
+     * Adds the [build] of the module [uri] to [previous]'s reusable builds as a run compiles it, before it publishes, so
+     * that a run that stops leaves it to the next: the snapshot that the run publishes against from then on, or
+     * [previous] where a retirement or another publication took its place, which fences the run's publication as before.
+     */
+    fun keep(
+        previous: Snapshot,
+        uri: String,
+        build: Build,
+    ): Snapshot = Snapshot(previous.builds + (uri to build), previous.navigation).takeIf { current.compareAndSet(previous, it) } ?: previous
+
     /** Retain reusable roots while fencing work captured before the configuration/edit change. */
     fun retire(roots: Set<String>): Snapshot = current.updateAndGet { Snapshot(it.builds.filterKeys(roots::contains)) }
 

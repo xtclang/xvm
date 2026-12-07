@@ -1,6 +1,7 @@
 package org.xvm.lsp.adapter
 
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.xvm.api.EmbeddingSupport
@@ -12,6 +13,8 @@ import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.adapter.xdk.XdkCodeActionCache
 import org.xvm.lsp.adapter.xdk.XdkDependencies
 import org.xvm.lsp.adapter.xdk.XdkDependency
+import org.xvm.lsp.adapter.xdk.XdkDiagnosticIndex
+import org.xvm.lsp.adapter.xdk.XdkNavigationIndex
 import org.xvm.lsp.adapter.xdk.XdkProject
 import org.xvm.lsp.adapter.xdk.XdkProjectQueries
 import org.xvm.lsp.adapter.xdk.XdkSourceModule
@@ -21,6 +24,7 @@ import java.io.File
 import java.nio.file.Path
 import java.security.MessageDigest
 import java.util.HexFormat
+import java.util.concurrent.CancellationException
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -28,7 +32,8 @@ import java.util.concurrent.atomic.AtomicInteger
  * A revision's compile for code actions starts from the previous revision's: it compiles only the modules whose sources
  * changed and those of the modules that depend on them that use what changed ([org.xvm.lsp.adapter.xdk.XdkMemberUseTracker]),
  * and keeps the rest. Each case compares it, after one edit, with the compile of the same sources from nothing: the same
- * errors, the same modules compiled, the same artifacts and facts, with the module compiles counted, never timed.
+ * errors, the same modules compiled, the same artifacts and facts, with the module compiles counted, never timed. A
+ * compile that stops, the revision's or a project query's, leaves the modules it finished to the next.
  */
 class XdkIncrementalBaseTest {
     @TempDir lateinit var directory: Path
@@ -232,6 +237,54 @@ class XdkIncrementalBaseTest {
         assertThat(compiled).isEqualTo(2)
     }
 
+    @Test
+    fun `a revision's compile that stops leaves the modules it finished to the revision's next compile`() {
+        val graph = XdkProject(modules(chain()))
+        val cache = XdkCodeActionCache()
+        // the request is cancelled as its second module compile ends, which it does not keep: it finished the first
+        assertThatThrownBy { revision(graph, emptyMap(), cache, stopAfter = 2) }.isInstanceOf(CancellationException::class.java)
+        assertThat(cache.base()).isNull()
+        assertThat(revision(graph, emptyMap(), cache)).isEqualTo(CHAIN - 1)
+        val whole = XdkCodeActionCache().also { revision(graph, emptyMap(), it) }
+        assertThat(outcome(cache.base()!!)).isEqualTo(outcome(whole.base()!!))
+        // the revision's compile, once kept, is the next request's, and compiles nothing
+        assertThat(revision(graph, emptyMap(), cache)).isZero()
+    }
+
+    @Test
+    fun `a project's diagnostics that stop leave the modules they compiled to the next diagnostics and navigation`() {
+        val graph = XdkProject(modules(chain()))
+        val diagnostics = XdkDiagnosticIndex()
+        val navigation = XdkNavigationIndex()
+        assertThatThrownBy {
+            queries(graph, diagnostics = diagnostics, navigation = navigation, stopAfter = 2).diagnostics()
+        }.isInstanceOf(CancellationException::class.java)
+        assertThat(compiled { queries(graph, diagnostics = diagnostics, navigation = navigation).navigation() }).isEqualTo(CHAIN - 1)
+        assertThat(compiled { queries(graph, diagnostics = diagnostics, navigation = navigation).diagnostics() }).isEqualTo(CHAIN - 1)
+        assertThat(compiled { queries(graph, diagnostics = diagnostics, navigation = navigation).diagnostics() }).isZero()
+    }
+
+    @Test
+    fun `a navigation that stops leaves the modules it compiled to the next`() {
+        val graph = XdkProject(modules(chain()))
+        val navigation = XdkNavigationIndex()
+        assertThatThrownBy { queries(graph, navigation = navigation, stopAfter = 2).navigation() }
+            .isInstanceOf(CancellationException::class.java)
+        assertThat(compiled { assertThat(queries(graph, navigation = navigation).navigation()).isNotNull() }).isEqualTo(CHAIN - 1)
+    }
+
+    @Test
+    fun `a navigation whose index retires its builds as it compiles keeps none of its own`() {
+        val graph = XdkProject(modules(chain()))
+        val navigation = XdkNavigationIndex()
+        // as an edit retires the graph's queries: the index fences the navigation that started before
+        assertThatThrownBy {
+            queries(graph, navigation = navigation, stopAfter = 2, compiled = { if (it == 1) navigation.retire(emptySet()) }).navigation()
+        }.isInstanceOf(CancellationException::class.java)
+        assertThat(navigation.snapshot().builds).isEmpty()
+        assertThat(compiled { queries(graph, navigation = navigation).navigation() }).isEqualTo(CHAIN)
+    }
+
     /**
      * The module compiles of the revision's compile after [edit], which [incremental] compares with the compile of the
      * same sources from nothing; [before] is the text that the previous revision had in place of the files' own.
@@ -263,32 +316,62 @@ class XdkIncrementalBaseTest {
 
     /**
      * The module compiles of the revision's compile of [graph], with [overlays] in place of its files, as a code action
-     * request makes it, from the compile that [cache] keeps of the revision before.
+     * request makes it, from the compile that [cache] keeps of the revision before; cancelled as its [stopAfter]th
+     * module compile ends, if it has one.
      */
     private fun revision(
         graph: XdkProject,
         overlays: Map<String, String>,
         cache: XdkCodeActionCache,
-    ): Int {
+        stopAfter: Int = 0,
+    ): Int =
+        compiled {
+            queries(graph, overlays, actions = cache, stopAfter = stopAfter).codeActions(
+                graph.buildOrder().first().uri,
+                Range(Position(0, 0), Position(0, 0)),
+                emptyList(),
+                setOf(CodeActionKind.REFACTOR_INLINE),
+            )
+        }
+
+    /** The module compiles that [run] makes. */
+    private fun compiled(run: () -> Unit): Int {
+        val start = compiles.get()
+        run()
+        return compiles.get() - start
+    }
+
+    /**
+     * The queries of [graph], with [overlays] in place of its files, and the caches they share with others; cancelled as
+     * their [stopAfter]th module compile ends, if they make one. [compiled] gets each module compile's count as it ends.
+     */
+    private fun queries(
+        graph: XdkProject,
+        overlays: Map<String, String> = emptyMap(),
+        diagnostics: XdkDiagnosticIndex = XdkDiagnosticIndex(),
+        navigation: XdkNavigationIndex = XdkNavigationIndex(),
+        actions: XdkCodeActionCache = XdkCodeActionCache(),
+        stopAfter: Int = 0,
+        compiled: (Int) -> Unit = {},
+    ): XdkProjectQueries {
         CompilerTestSupport.configure()
         val support = EmbeddingSupport.instance()
-        val start = compiles.get()
-        XdkProjectQueries(
+        val count = AtomicInteger()
+        return XdkProjectQueries(
             graph,
             overlays,
             XdkDependencies(emptyList()),
             { sources, repository, errors ->
-                support.compileModule(sources, repository, errors).also { compiles.incrementAndGet() }
+                support.compileModule(sources, repository, errors).also {
+                    compiles.incrementAndGet()
+                    compiled(count.incrementAndGet())
+                }
             },
-            { false },
-            actionCache = cache,
-        ).codeActions(
-            graph.buildOrder().first().uri,
-            Range(Position(0, 0), Position(0, 0)),
-            emptyList(),
-            setOf(CodeActionKind.REFACTOR_INLINE),
+            { stopAfter > 0 && count.get() >= stopAfter },
+            diagnosticCache = diagnostics,
+            navigationIndex = navigation,
+            actionCache = actions,
         )
-        return compiles.get() - start
     }
 
     /** The module compiles of a code action request that asks only for the revision's compile. */
@@ -408,6 +491,9 @@ class XdkIncrementalBaseTest {
     private companion object {
         /** The card game's modules. */
         const val CARD_GAME = 8
+
+        /** The chain's modules, Base, Middle, Top and Other. */
+        const val CHAIN = 4
 
         const val BASE = "module Base { static Int one() = 1; }"
         const val BROKEN_BASE = "module Base { static Int one() = nothing; }"

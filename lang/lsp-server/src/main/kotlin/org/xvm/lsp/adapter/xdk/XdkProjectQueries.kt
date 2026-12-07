@@ -123,7 +123,8 @@ internal class XdkProjectQueries(
     fun diagnostics(): List<CompilationResult> {
         val revision = revision()
         val previous = diagnosticCache.snapshot()
-        val previousNavigation = navigationIndex.snapshot()
+        // the navigation index as this run left it, which it publishes against
+        var previousNavigation = navigationIndex.snapshot()
         val navigationBuilds = previousNavigation.builds.filterKeys { uri -> project.modules.values.any { it.uri == uri } }.toMutableMap()
         if (previous.revision == revision && isCurrent()) return previous.results
         val builds = linkedMapOf<String, XdkDiagnosticIndex.Build>()
@@ -242,6 +243,11 @@ internal class XdkProjectQueries(
                                 )
                             }
                     builds[module.uri] = build
+                    // a run that stops, as another takes its place, leaves the modules it compiled to the next one
+                    if (build !== previous.builds[module.uri]) {
+                        diagnosticCache.keep(module.uri, build)
+                        navigationBuilds[module.uri]?.let { previousNavigation = navigationIndex.keep(previousNavigation, module.uri, it) }
+                    }
                     build.artifact?.let { artifacts[module.name] = it }
                     build.result
                 }
@@ -258,7 +264,7 @@ internal class XdkProjectQueries(
         previous.navigation[revision]?.let {
             return if (isCurrent()) it else null
         }
-        val builds = navigationBuilds(previous) ?: return null
+        val (builds, latest) = navigationBuilds(previous) ?: return null
         val models = builds.values.flatMap { it.facts?.models.orEmpty() }
         val constants =
             builds.values
@@ -302,13 +308,19 @@ internal class XdkProjectQueries(
                 .mapNotNull { name -> XdkSources.sourceUri(name)?.let { name to it } }
                 .toMap()
         return XdkWorkspaceNavigation(views, revision, complete, dependencySources).also {
-            navigationIndex.publish(previous, builds, mapOf(revision to it))
+            navigationIndex.publish(latest, builds, mapOf(revision to it))
         }
     }
 
-    /** Navigation may reuse exact detached builds; edit/refactoring proofs below reuse only the revision's compile. */
-    private fun navigationBuilds(previous: XdkNavigationIndex.Snapshot): Map<String, XdkNavigationIndex.Build>? {
+    /**
+     * Navigation may reuse exact detached builds; edit/refactoring proofs below reuse only the revision's compile. With
+     * the builds, the index as they left it: each build that compiles is kept for the next run, should this one stop.
+     */
+    private fun navigationBuilds(
+        previous: XdkNavigationIndex.Snapshot,
+    ): Pair<Map<String, XdkNavigationIndex.Build>, XdkNavigationIndex.Snapshot>? {
         val artifacts = dependencies.modules.filterKeys { it !in project.modules }.toMutableMap()
+        var latest = previous
         val builds =
             buildMap {
                 project.buildOrder().forEach { module ->
@@ -338,14 +350,14 @@ internal class XdkProjectQueries(
                                 XdkNavigationIndex.Build(key, semantics.navigation, semantics.artifact)
                             } else {
                                 XdkNavigationIndex.Build(key, null, null)
-                            }
+                            }.also { latest = navigationIndex.keep(latest, module.uri, it) }
                         }
                     put(module.uri, build)
                     build.artifact?.let { artifacts[module.name] = it }
                 }
             }
         if (!isCurrent()) return null
-        return builds
+        return builds to latest
     }
 
     private fun revision(): String {
@@ -1511,8 +1523,9 @@ internal class XdkProjectQueries(
     /**
      * The compile of [revision], this query's sources, which its code action requests and renames share: the cache's,
      * unless no request of the revision made it, and then made here, from the latest earlier revision's compile if one
-     * is kept. [made] gets the module compiles that made it. A request cancelled or replaced meanwhile keeps nothing: its
-     * compiles may have stopped short, and checkCurrent() throws before it is kept.
+     * is kept. [made] gets the module compiles that made it. A request cancelled or replaced meanwhile keeps only the
+     * modules it finished, which the revision's next compile takes: a module compile that stopped short throws at
+     * checkCurrent() before it is kept.
      */
     private fun revisionBase(
         revision: String,
@@ -1521,7 +1534,7 @@ internal class XdkProjectQueries(
         actionCache.base(revision) { since ->
             val start = compiles
             try {
-                build(texts, Proof.REPAIR, since = since)?.also { checkCurrent() }
+                build(texts, Proof.REPAIR, since = since, progress = revision)?.also { checkCurrent() }
             } finally {
                 made(compiles - start)
             }
@@ -1807,7 +1820,8 @@ internal class XdkProjectQueries(
      * revision's own compile of its sources does the same for the modules whose sources changed since, unless it cannot
      * be sure of the rest ([changedSince]). Of the modules that depend on those it compiles, it compiles again only those
      * that use what changed in their artifacts ([XdkMemberUseTracker]); the others keep their compile. A move, another
-     * graph or resources of their own compile it all.
+     * graph or resources of their own compile it all. As [progress], a revision's compile of its sources, it takes each
+     * module that a stopped compile of the revision finished, and keeps each that it finishes for the next.
      */
     private fun build(
         text: Map<String, String>,
@@ -1819,6 +1833,7 @@ internal class XdkProjectQueries(
         failed: (List<ErrorListener.ErrorInfo>) -> Unit = {},
         reuse: XdkCodeActionCache.Base? = null,
         since: XdkCodeActionCache.Base? = null,
+        progress: String? = null,
     ): XdkCodeActionCache.Base? {
         checkCurrent()
         if (proof == Proof.COMPLETE && sources.size != graph.modules.size) return null
@@ -1862,6 +1877,15 @@ internal class XdkProjectQueries(
             return tracker.decide(module, upstream, texts, artifacts).also { decisions[module.name] = it }.keeps
         }
 
+        // A module of the revision's compile that finished, kept for the revision's next compile, should this one stop.
+        fun finish(
+            module: XdkSourceModule,
+            finished: XdkCodeActionCache.Finished,
+        ) {
+            checkCurrent()
+            progress?.let { actionCache.finish(it, module.name, finished) }
+        }
+
         val attempts =
             graph
                 .buildOrder()
@@ -1891,6 +1915,13 @@ internal class XdkProjectQueries(
                     ) {
                         if (proof != Proof.COMPLETE) return@mapNotNull null
                         return null
+                    }
+                    progress?.let { actionCache.finished(it, module.name) }?.let { done ->
+                        done.artifact?.let { artifacts[module.name] = it }
+                        tracker?.compiled(module.name, done.artifact)
+                        done.destinations?.let { missingDestinations[module.name] = it }
+                        done.errors?.let { reported[module.name] = it }
+                        return@mapNotNull done.facts?.let { module.uri to it }
                     }
                     // An earlier independent root is not a dependency. Reopening all prior
                     // artifacts
@@ -1991,6 +2022,7 @@ internal class XdkProjectQueries(
                                     partial
                                 }
                             reported[module.name] = described(heard.errors)
+                            finish(module, XdkCodeActionCache.Finished(repaired, errors = reported[module.name]))
                             return@mapNotNull module.uri to repaired
                         }
                         failed(heard.errors)
@@ -2005,7 +2037,10 @@ internal class XdkProjectQueries(
                     reported[module.name] = described(heard.errors)
                     if (heard.hasSeriousErrors() || errors.isAbortDesired) {
                         checkCurrent()
-                        if (proof != Proof.COMPLETE) return@mapNotNull null
+                        if (proof != Proof.COMPLETE) {
+                            finish(module, XdkCodeActionCache.Finished(errors = reported[module.name]))
+                            return@mapNotNull null
+                        }
                         failed(heard.errors)
                         return null
                     }
@@ -2016,6 +2051,7 @@ internal class XdkProjectQueries(
                         missingDestinations[module.name] =
                             compilation.missingMethodDestinations(module.dependencies + XdkLibraries.moduleNames)
                     }
+                    finish(module, XdkCodeActionCache.Finished(facts, artifact, missingDestinations[module.name], reported[module.name]))
                     module.uri to facts
                 }.toMap()
         checkCurrent()

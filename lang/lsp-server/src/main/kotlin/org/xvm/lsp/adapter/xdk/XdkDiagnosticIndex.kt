@@ -33,5 +33,16 @@ internal class XdkDiagnosticIndex {
 
     fun replace(snapshot: Snapshot) = current.set(snapshot)
 
+    /**
+     * Adds the [build] of the module [uri] to the reusable builds as a run compiles it, before the run replaces the
+     * snapshot: a run that stops leaves it to the next. The reported results stay as they are.
+     */
+    fun keep(
+        uri: String,
+        build: Build,
+    ) {
+        current.updateAndGet { it.copy(builds = it.builds + (uri to build)) }
+    }
+
     fun clear() = current.set(Snapshot())
 }

@@ -13,6 +13,9 @@ import java.util.concurrent.atomic.AtomicReference
 internal class XdkCodeActionCache {
     private val current = AtomicReference(Entry(""))
 
+    /** What a compile of a revision that stopped finished, by module name, which the revision's next compile takes. */
+    private val progress = AtomicReference<Pair<String, Map<String, Finished>>>("" to emptyMap())
+
     /**
      * One revision's compile, once compiled, the import cleanup of each source proved so far, and its latest proof
      * compiles, newest first, each with what it compiled and its facts, or null when it did not compile.
@@ -41,13 +44,49 @@ internal class XdkCodeActionCache {
     )
 
     /**
+     * What a revision's compile made of a module: its [facts], its [artifact], the missing-method [destinations] it
+     * offers and the [errors] it reported; the first three only where it compiled, and no facts where it did not repair.
+     */
+    data class Finished(
+        val facts: CompilerRenameFacts? = null,
+        val artifact: XdkDependency? = null,
+        val destinations: Map<SemanticModel.SourceLocation, XdkMissingMethods.Destination>? = null,
+        val errors: List<String>? = null,
+    )
+
+    /**
      * The compile of [revision]: [compile]'s, unless a request of the revision already compiled it. [compile] gets the
-     * latest compile of an earlier revision, if one is kept, to start from.
+     * latest compile of an earlier revision, if one is kept, to start from. Once it has one, it lets go of what the
+     * compiles that stopped finished ([finish]): the next revision's compile starts from this one.
      */
     fun base(
         revision: String,
         compile: (Base?) -> Base?,
-    ): Base? = base(revision) ?: compile(base())?.also { base -> update(revision) { it.copy(base = base) } }
+    ): Base? =
+        base(revision) ?: compile(base())?.also { base ->
+            update(revision) { it.copy(base = base) }
+            progress.set("" to emptyMap())
+        }
+
+    /** What a compile of [revision] that stopped made of [module], if it finished it. */
+    fun finished(
+        revision: String,
+        module: String,
+    ): Finished? =
+        progress
+            .get()
+            .takeIf { it.first == revision }
+            ?.second
+            ?.get(module)
+
+    /** Keeps what the compile of [revision] made of [module], and lets go of what compiles of other revisions made. */
+    fun finish(
+        revision: String,
+        module: String,
+        finished: Finished,
+    ) {
+        progress.updateAndGet { (kept, modules) -> revision to (if (kept == revision) modules else emptyMap()) + (module to finished) }
+    }
 
     /** The compile of [revision], if a request of the revision compiled it. */
     fun base(revision: String): Base? = entry(revision).base
@@ -78,7 +117,10 @@ internal class XdkCodeActionCache {
         return compile().also { facts -> update(revision) { it.copy(proofs = (listOf(key to facts) + it.proofs).take(PROOFS)) } }
     }
 
-    fun clear() = current.set(Entry(""))
+    fun clear() {
+        current.set(Entry(""))
+        progress.set("" to emptyMap())
+    }
 
     private fun entry(revision: String): Entry = current.get().takeIf { it.revision == revision } ?: Entry(revision)
 
