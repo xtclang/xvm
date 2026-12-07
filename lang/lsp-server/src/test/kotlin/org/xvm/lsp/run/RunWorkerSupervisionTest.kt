@@ -48,11 +48,7 @@ class RunWorkerSupervisionTest {
     ) = RunWorkerProcess(
         { options ->
             listOfNotNull(
-                ProcessHandle
-                    .current()
-                    .info()
-                    .command()
-                    .orElse("java"),
+                currentJava(),
             ) + options +
                 listOfNotNull(
                     "-cp",

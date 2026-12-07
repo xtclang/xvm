@@ -74,11 +74,7 @@ class CommandLineTestsTest {
     private fun xtc(vararg args: String): Pair<Int, String> {
         val command =
             listOf(
-                ProcessHandle
-                    .current()
-                    .info()
-                    .command()
-                    .orElse("java"),
+                currentJava(),
                 "-Dfile.encoding=UTF-8",
                 "-cp",
                 System.getProperty("java.class.path"),

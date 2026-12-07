@@ -3,6 +3,7 @@ package org.xvm.lsp.server
 import com.sun.management.GarbageCollectionNotificationInfo
 import com.sun.management.HotSpotDiagnosticMXBean
 import com.sun.management.VMOption
+import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 import java.lang.management.ManagementFactory
 import java.lang.management.MemoryType
@@ -183,7 +184,7 @@ internal class HealthEvents(
 
     private companion object {
         const val CAPACITY = 20
-        val logger = LoggerFactory.getLogger(ServerHealth::class.java)
+        val logger: Logger = LoggerFactory.getLogger(ServerHealth::class.java)
     }
 }
 

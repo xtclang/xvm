@@ -257,93 +257,93 @@ class XtcDebugServer(
         private val logger = LoggerFactory.getLogger(XtcDebugServer::class.java)
 
         /** The exception filter that stops where an exception that nothing catches is thrown; on by default. */
-        const val UNCAUGHT_EXCEPTIONS = "uncaught"
+        const val UNCAUGHT_EXCEPTIONS: String = "uncaught"
 
         /** The exception filter that stops where any exception is thrown. */
-        const val ALL_EXCEPTIONS = "all"
+        const val ALL_EXCEPTIONS: String = "all"
 
         /** An exception class's name, as an exception filter's condition names it. */
         private val EXCEPTION_TYPE = Regex("[A-Za-z_][A-Za-z0-9_]*")
 
         /** What an exception filter's condition is. */
-        const val EXCEPTION_TYPES =
+        const val EXCEPTION_TYPES: String =
             "Exception classes, separated by commas, such as IllegalArgument, OutOfBounds; " +
                 "the filter then stops only at them and at the classes that extend them."
 
         /** The answer to `exceptionInfo` for a fiber that did not stop the program at an exception. */
-        const val NO_EXCEPTION = "The thread did not stop the program at an exception."
+        const val NO_EXCEPTION: String = "The thread did not stop the program at an exception."
 
         /** How the description of a stop at a breakpoint whose condition cannot be evaluated starts, then says why. */
-        const val UNEVALUATED_CONDITION = "The condition cannot be evaluated: "
+        const val UNEVALUATED_CONDITION: String = "The condition cannot be evaluated: "
 
         /** A breakpoint set before the program starts. */
-        const val PENDING = "Installed when the program starts."
+        const val PENDING: String = "Installed when the program starts."
 
         /** A breakpoint of a launch without debugging. */
-        const val NOT_DEBUGGING = "This program runs without debugging."
+        const val NOT_DEBUGGING: String = "This program runs without debugging."
 
         /** A breakpoint the client gives no file for. */
-        const val NO_SOURCE = "A breakpoint needs a source file."
+        const val NO_SOURCE: String = "A breakpoint needs a source file."
 
         /** Why a fiber cannot be stepped. */
-        const val NOT_STOPPED = "That thread is not stopped, so it cannot be stepped."
+        const val NOT_STOPPED: String = "That thread is not stopped, so it cannot be stepped."
 
         /** Why a fiber cannot be continued alone, with `singleThread`. */
-        const val NOT_CONTINUABLE = "That thread is not stopped, so it cannot be continued alone."
+        const val NOT_CONTINUABLE: String = "That thread is not stopped, so it cannot be continued alone."
 
         /** Why a variable cannot be watched by a data breakpoint, as the program also says. */
-        const val ONLY_FIELDS = "Only a field of an object can be watched."
+        const val ONLY_FIELDS: String = "Only a field of an object can be watched."
 
         /** Why a data breakpoint is not installed while no debugged program runs. */
-        const val NOT_WATCHING = "A data breakpoint watches a field of the running program."
+        const val NOT_WATCHING: String = "A data breakpoint watches a field of the running program."
 
         /** Why a data breakpoint for reads is not installed. */
-        const val ONLY_WRITES = "Only a change of the field's value stops the program."
+        const val ONLY_WRITES: String = "Only a change of the field's value stops the program."
 
         /** Why a frame cannot restart: its fiber does not wait at a line, or the frame says it cannot (`canRestart`). */
-        const val NOT_RESTARTABLE = "That frame cannot be restarted."
+        const val NOT_RESTARTABLE: String = "That frame cannot be restarted."
 
         /**
          * The thread a debugged program shows while it runs and none of its fibers is stopped, named after its module:
          * the one an editor's Pause acts on, which pauses the whole program. Fiber IDs count up from 0.
          */
-        const val RUNNING_THREAD = Int.MAX_VALUE
+        const val RUNNING_THREAD: Int = Int.MAX_VALUE
 
         /** Why a program that does not run under the debugger cannot be paused. */
-        const val NOT_PAUSABLE = "The program is not running under the debugger, so it cannot be paused."
+        const val NOT_PAUSABLE: String = "The program is not running under the debugger, so it cannot be paused."
 
         /** A launch whose build fails runs nothing. */
-        const val BUILD_FAILED = "Build failed; nothing was run."
+        const val BUILD_FAILED: String = "Build failed; nothing was run."
 
         /**
          * How long code typed in the console may run on the stopped fiber: longer than any
          * expression needs, short enough that a loop does not leave the console waiting.
          */
-        val CONSOLE_LIMIT = 2.seconds
+        val CONSOLE_LIMIT: Duration = 2.seconds
 
         /** The launch and attach argument that sets [Limits.console], in milliseconds. */
-        const val EVALUATION_TIME_LIMIT = "evaluationTimeLimit"
+        const val EVALUATION_TIME_LIMIT: String = "evaluationTimeLimit"
 
         /** The launch and attach argument that sets [Limits.onDemand], in milliseconds. */
-        const val LAZY_VALUE_TIME_LIMIT = "lazyValueTimeLimit"
+        const val LAZY_VALUE_TIME_LIMIT: String = "lazyValueTimeLimit"
 
         /** The shortest time limit a launch or an attach may set. */
-        val MIN_TIME_LIMIT = 100.milliseconds
+        val MIN_TIME_LIMIT: Duration = 100.milliseconds
 
         /**
          * The longest [EVALUATION_TIME_LIMIT]: a bound against code that never ends, which a client that sends `cancel`
          * may end sooner.
          */
-        val MAX_EVALUATION_TIME_LIMIT = 60.seconds
+        val MAX_EVALUATION_TIME_LIMIT: Duration = 60.seconds
 
         /** The longest [LAZY_VALUE_TIME_LIMIT]: nothing cancels a lazy variable's read, so a client waits that long. */
-        val MAX_LAZY_VALUE_TIME_LIMIT = 30.seconds
+        val MAX_LAZY_VALUE_TIME_LIMIT: Duration = 30.seconds
 
         /** The answer to an evaluation that `cancel` ended, as DAP names it. */
-        const val CANCELLED = "cancelled"
+        const val CANCELLED: String = "cancelled"
 
         /** Why a debug console line is not evaluated. */
-        const val NO_EVALUATION =
+        const val NO_EVALUATION: String =
             "Nothing is evaluated while the program runs; a line typed in the console then is its input."
 
         /** How long a disconnect waits for the program it stopped to report its exit. */
@@ -739,7 +739,7 @@ class XtcDebugServer(
         console("Attaching to the program at ${target.host}:${target.port}...")
         return runs
             .attach(runId, target, events, debugSetup(stopOnEntry))
-            .handle<Void> { module, failure ->
+            .handle { module, failure ->
                 if (failure != null) {
                     end(sendTerminated = false)
                     val cause = (failure as? CompletionException)?.cause ?: failure

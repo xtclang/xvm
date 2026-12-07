@@ -83,9 +83,11 @@ internal class LineMap private constructor(
                 end++
             }
             val middle = common(before.subList(start, before.size - end), after.subList(start, after.size - end))
-            return (0 until start).map { it to it } +
-                middle.map { (old, new) -> old + start to new + start } +
-                (end - 1 downTo 0).map { before.lastIndex - it to after.lastIndex - it }
+            return buildList {
+                (0 until start).mapTo(this) { it to it }
+                middle.mapTo(this) { (old, new) -> old + start to new + start }
+                (end - 1 downTo 0).mapTo(this) { before.lastIndex - it to after.lastIndex - it }
+            }
         }
 
         /**

@@ -69,7 +69,6 @@ class XtcNode
             }
 
         /** Whether this is a named node (appears in grammar rules) vs anonymous (literal tokens). */
-        @Suppress("unused") // TODO: Will be used for semantic tokens - filtering out punctuation nodes
         val isNamed: Boolean
             get() = tsNode.isNamed
 
@@ -112,7 +111,6 @@ class XtcNode
             get() = tsNode.endByte
 
         /** The number of children this node has. */
-        @Suppress("unused") // TODO: Will be used for manual tree traversal in formatting and folding
         val childCount: Int
             get() = tsNode.childCount
 
@@ -126,13 +124,10 @@ class XtcNode
             get() = tsNode.parent.wrap()
 
         /** Get a child node by index. */
-        @Suppress("unused") // TODO: Will be used for manual tree traversal in formatting and folding
         fun child(index: Int): XtcNode? = tsNode.getChild(index).wrap()
 
         /** Get a named child node by index. */
-        @Suppress("unused")
-        private // TODO: Will be used for manual tree traversal in formatting and folding
-        fun namedChild(index: Int): XtcNode? = tsNode.getNamedChild(index).wrap()
+        private fun namedChild(index: Int): XtcNode? = tsNode.getNamedChild(index).wrap()
 
         /**
          * Get a child node by field name (O(1) lookup via tree-sitter's internal field table).

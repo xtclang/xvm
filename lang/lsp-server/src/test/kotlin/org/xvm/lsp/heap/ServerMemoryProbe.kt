@@ -294,7 +294,7 @@ class ServerMemoryProbe {
         val PSEUDO = setOf(HeapRoot.BUNDLED, HeapRoot.BINARIES, HeapRoot.ADAPTER, HeapRoot.DOCUMENTS, HeapRoot.REMAINDER)
 
         /** A module cache's row of a dump's table: its cache, size, retained size and pools. */
-        val ROW = Regex("""    (${CACHES.joinToString("|")})\s+[\d,]+\s+([\d.]+ [KMG]?B)\s+([\d.]+ [KMG]?B)\s+[\d,]+ \((\d+)\).*""")
+        val ROW = Regex(""" {4}(${CACHES.joinToString("|")})\s+[\d,]+\s+([\d.]+ [KMG]?B)\s+([\d.]+ [KMG]?B)\s+[\d,]+ \((\d+)\).*""")
         val UNITS = mapOf("B" to 1L, "KB" to (1L shl 10), "MB" to (1L shl 20), "GB" to (1L shl 30))
 
         /** The bytes of a size as [HeapReport.size] writes it. */

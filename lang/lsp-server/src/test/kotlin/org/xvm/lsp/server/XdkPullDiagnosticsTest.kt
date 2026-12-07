@@ -1326,7 +1326,7 @@ class XdkPullDiagnosticsTest {
         val server = XtcLanguageServer(adapter)
         val published = CopyOnWriteArrayList<PublishDiagnosticsParams>()
         val refreshes = AtomicInteger()
-        val capabilities: org.eclipse.lsp4j.ServerCapabilities
+        val capabilities: ServerCapabilities
 
         init {
             val client = mock(LanguageClient::class.java)

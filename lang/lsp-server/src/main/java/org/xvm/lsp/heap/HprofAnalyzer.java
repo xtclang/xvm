@@ -1,6 +1,7 @@
 package org.xvm.lsp.heap;
 
 import java.io.IOException;
+import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -112,7 +113,7 @@ public final class HprofAnalyzer {
      *
      * @param args  the option, the dump, and the report's file
      */
-    public static void main(String[] args) {
+    static void main(String[] args) {
         var files = new ArrayList<>(List.of(args));
         boolean watch = files.remove(UNTIL_INPUT_ENDS);
         if (files.size() != 2) {
@@ -130,7 +131,7 @@ public final class HprofAnalyzer {
             System.err.printf("analyzed in %.1f s%n", (System.nanoTime() - start) / 1e9);
         } catch (IOException | RuntimeException e) {
             System.err.println("cannot analyze " + files.getFirst() + ": " + e);
-            e.printStackTrace();
+            e.printStackTrace(System.err);
             System.exit(1);
         }
     }
@@ -138,9 +139,8 @@ public final class HprofAnalyzer {
     /** Reads the standard input to its end, which no one writes, then ends the JVM: its parent is gone. */
     private static void untilInputEnds() {
         try {
-            while (System.in.read() >= 0) {
-                // nothing is sent; the end is what counts
-            }
+            // nothing is sent; the end is what counts
+            System.in.transferTo(OutputStream.nullOutputStream());
         } catch (IOException e) {
             // an input that fails is gone as well
         }
@@ -346,7 +346,7 @@ public final class HprofAnalyzer {
     /** The number of constants in constant pool {@code pool}, as {@code ConstantPool.size()} has it. */
     private int constants(int pool) {
         int list = heap.refField(pool, HprofHeap.POOL_CONSTANTS);
-        return list < 0 ? 0 : Math.max(0, heap.intField(list, HprofHeap.LIST_SIZE));
+        return list < 0 ? 0 : Math.max(0, heap.listSize(list));
     }
 
     /**

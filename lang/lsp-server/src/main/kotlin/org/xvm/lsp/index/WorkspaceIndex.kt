@@ -77,13 +77,13 @@ class WorkspaceIndex {
 
     private fun removeSymbolsForUriInternal(uri: String) {
         val oldSymbols = byUri.remove(uri) ?: return
-        for (symbol in oldSymbols) {
-            val key = symbol.name.lowercase()
+        for ((name, qualifiedName) in oldSymbols) {
+            val key = name.lowercase()
             byName[key]?.let { list ->
                 list.removeAll { it.uri == uri }
                 if (list.isEmpty()) byName.remove(key)
             }
-            byQualifiedName.remove(symbol.qualifiedName)
+            byQualifiedName.remove(qualifiedName)
         }
     }
 

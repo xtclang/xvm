@@ -75,11 +75,13 @@ private fun TypeInfo.propertyImplementationTargets(errors: ErrorListener): Map<I
                 val written = property.writtenAccessors(getter)
                 val implementation = accessorImplementation(property, getter, errors) ?: continue
                 val declarations =
-                    property.propertyBodies.map { it.identity } +
-                        written.map { it.identity } +
-                        method?.chain.orEmpty().mapNotNull(MethodBody::getMethodStructure).map {
+                    buildList {
+                        property.propertyBodies.mapTo(this) { it.identity }
+                        written.mapTo(this) { it.identity }
+                        method?.chain.orEmpty().mapNotNull(MethodBody::getMethodStructure).mapTo(this) {
                             it.identityConstant
                         }
+                    }
                 declarations.forEach { declaration ->
                     targets.getOrPut(declaration) { linkedSetOf() }.add(implementation)
                 }

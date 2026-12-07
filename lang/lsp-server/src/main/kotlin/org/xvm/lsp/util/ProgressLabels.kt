@@ -25,6 +25,6 @@ internal object ProgressLabels {
                         .joinToString("/")
                 }
             }
-        return label.replace(Regex("[\\p{Cntrl}]"), " ").take(160).ifEmpty { "workspace" }
+        return label.replace(Regex("\\p{Cntrl}"), " ").take(160).ifEmpty { "workspace" }
     }
 }

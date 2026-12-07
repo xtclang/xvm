@@ -337,7 +337,7 @@ private class SemanticModelBuilder(
     private val parameters = mutableMapOf<Pair<MethodConstant, Int>, SymbolId>()
     private val supers = mutableMapOf<SymbolId, MethodConstant>()
 
-    // The this of each property accessor, by the method that names it and the class whose instance it is ([outerThis]).
+    // The "this" of each property accessor, by the method that names it and the class whose instance it is ([outerThis]).
     private val outerReceivers = linkedMapOf<Pair<IdentityConstant?, IdentityConstant>, SymbolId>()
     private val outerReserved = linkedMapOf<Triple<IdentityConstant?, IdentityConstant, String>, SymbolId>()
 
@@ -1251,11 +1251,13 @@ private class SemanticModelBuilder(
                     if (site.isTypeCompletion) {
                         scopeTypes
                     } else if (site.isNameCompletion) {
-                        locals.filter { local -> scopeTypes.none { it.symbol == local.symbol } } +
-                            scopeMembers.filter { member ->
+                        buildList {
+                            locals.filterTo(this) { local -> scopeTypes.none { it.symbol == local.symbol } }
+                            scopeMembers.filterTo(this) { member ->
                                 scopeTypes.none { it.name == member.name }
-                            } +
-                            scopeTypes
+                            }
+                            addAll(scopeTypes)
+                        }
                     } else if (site.isCall && receiver == null) {
                         scopeMembers.filter { it.kind == SymbolKind.METHOD && it.name == callee }
                     } else if (receiverType != null && owner != null && !errors.isAbortDesired) {
@@ -1548,7 +1550,11 @@ private class SemanticModelBuilder(
                         null,
                     )
                 }
-        return (methods + properties + children).sortedWith(
+        return buildList {
+            addAll(methods)
+            addAll(properties)
+            addAll(children)
+        }.sortedWith(
             compareBy({ it.name }, { it.kind }, { it.symbol.index }),
         )
     }
@@ -2430,14 +2436,14 @@ internal fun PropertyConstant.implicitFormal(): PropertyConstant? {
     return mixin.contributionsAsList
         .asSequence()
         .filter { it.composition in formalContributions && it.typeConstant.isSingleUnderlyingClass(true) }
-        .mapNotNull { contribution ->
+        .firstNotNullOfOrNull { contribution ->
             val type = contribution.typeConstant
             val formal =
                 ((type.getSingleUnderlyingClass(true).component as? ClassStructure)?.getChild(name) as? PropertyStructure)
                     ?.takeIf { it.isGenericTypeParameter }
                     ?.identityConstant
             formal?.takeIf { type.paramTypes.any { it.isGenericType && it.definingConstant == formal } }
-        }.firstOrNull()
+        }
 }
 
 /**
@@ -2455,8 +2461,9 @@ private fun ClassStructure.formalNamed(
         .filter { it.composition in formalContributions }
         .map { it.typeConstant }
         .filter { it.isSingleUnderlyingClass(true) }
-        .mapNotNull { (it.getSingleUnderlyingClass(true).component as? ClassStructure)?.formalNamed(name, seen) }
-        .firstOrNull()
+        .firstNotNullOfOrNull {
+            (it.getSingleUnderlyingClass(true).component as? ClassStructure)?.formalNamed(name, seen)
+        }
 }
 
 /** The contributions through which a class has another's formal types: what it extends, implements, incorporates or is into. */

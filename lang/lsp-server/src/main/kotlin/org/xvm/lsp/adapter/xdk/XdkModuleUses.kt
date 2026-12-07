@@ -51,7 +51,11 @@ internal class XdkModuleUses private constructor(
                 XdkModuleUses(
                     identities.mapNotNullTo(hashSetOf()) { it.name },
                     types(constants).filterNotTo(hashSetOf()) { it.startsWith(own) },
-                    (contributions + annotations + accesses).filterNotTo(hashSetOf()) { it.startsWith(own) },
+                    buildList {
+                        addAll(contributions)
+                        addAll(annotations)
+                        addAll(accesses)
+                    }.filterNotTo(hashSetOf()) { it.startsWith(own) },
                 )
             }
 

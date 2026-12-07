@@ -288,7 +288,7 @@ interface ProgramEvents {
      * The session has left a program it attached to, which runs on: as asked, or for the [reason] given, as when the
      * connection to the program was lost. The last event, as the exit is.
      */
-    fun detached(reason: String?) = exited(null, reason ?: "Detached from the program")
+    fun detached(reason: String?): Unit = exited(null, reason ?: "Detached from the program")
 }
 
 /** A launch's outcome: the run's ID when the program was started, or what a failed build reported. */

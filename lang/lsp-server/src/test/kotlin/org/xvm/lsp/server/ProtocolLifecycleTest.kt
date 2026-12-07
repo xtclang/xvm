@@ -19,7 +19,7 @@ class ProtocolLifecycleTest {
     fun `failed initialization can retry and late client replies survive shutdown`() {
         val delivered = mutableListOf<Message>()
         val lifecycle = ProtocolLifecycle()
-        val outgoing = lifecycle.wrap(MessageConsumer {}, false)
+        val outgoing = lifecycle.wrap({}, false)
         val incoming = lifecycle.wrap(MessageConsumer(delivered::add), true)
 
         fun initialize(id: String) =
@@ -64,8 +64,8 @@ class ProtocolLifecycleTest {
         val delivered = mutableListOf<Message>()
         val written = mutableListOf<Message>()
         val lifecycle = ProtocolLifecycle()
-        val outgoing = lifecycle.wrap(MessageConsumer { written.add(it) }, false)
-        val incoming = lifecycle.wrap(MessageConsumer { delivered.add(it) }, true)
+        val outgoing = lifecycle.wrap({ written.add(it) }, false)
+        val incoming = lifecycle.wrap({ delivered.add(it) }, true)
 
         fun request(
             id: Int,

@@ -64,7 +64,7 @@ internal class XdkProject(
     val onReplaced: Set<String>
 
     /** The XDK that the Gradle build of each of the graph's modules compiles it with, by name, where it is another. */
-    val xdks: Map<String, XdkBuildModel.Xdk> = immutableMap(xdks.filterKeys { name -> modules.any { it.name == name } })
+    private val xdks: Map<String, XdkBuildModel.Xdk> = immutableMap(xdks.filterKeys { name -> modules.any { it.name == name } })
 
     /**
      * Why the server does not build or run each module that it does not, by name, which builds and runs with Gradle: one

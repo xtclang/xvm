@@ -176,7 +176,7 @@ class XdkLibraryDocumentsTest {
 
     /**
      * Runs [body] with an adapter that counts its compiles of the ecstasy library, of which it holds the first, once
-     * [held] says it has started, until a project's work preempts it: the compile queue's trace says so after it has
+     * `held` says it has started, until a project's work preempts it: the compile queue's trace says so after it has
      * told the compile to stop, and the compiler, called then, stops at once.
      */
     private fun preemptible(body: (adapter: XdkAdapter, compiles: AtomicInteger, held: CountDownLatch) -> Unit) {

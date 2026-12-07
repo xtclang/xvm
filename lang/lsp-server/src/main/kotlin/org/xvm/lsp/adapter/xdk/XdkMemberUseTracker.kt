@@ -351,10 +351,10 @@ internal class XdkMemberUseTracker(
                 .map { it.substringBefore(':') }
                 .distinct()
                 .firstNotNullOfOrNull { module ->
-                    when {
-                        module in artifacts -> null
+                    when (module) {
+                        in artifacts -> null
 
-                        module in XdkLibraries.moduleNames ->
+                        in XdkLibraries.moduleNames ->
                             "it uses the bundled $module, which can depend on the replaced ${replaced.joinToString()}"
                                 .takeIf { replaced.isNotEmpty() }
 
@@ -476,7 +476,12 @@ internal class XdkMemberUseTracker(
                 (facts.constants.values.asSequence() + facts.callables.values.asSequence())
                     .flatMap(::identityPlaces) +
                 (facts.methods.chains + facts.properties.chains).asSequence().flatMap { chain ->
-                    (listOf(chain.owner) + chain.members + chain.cycles + chain.alternatives).asSequence().flatMap(::identityPlaces)
+                    buildList {
+                        add(chain.owner)
+                        addAll(chain.members)
+                        addAll(chain.cycles)
+                        addAll(chain.alternatives)
+                    }.asSequence().flatMap(::identityPlaces)
                 }
 
         fun identityPlaces(identity: ProofIdentity): Sequence<SemanticModel.SourceLocation> =

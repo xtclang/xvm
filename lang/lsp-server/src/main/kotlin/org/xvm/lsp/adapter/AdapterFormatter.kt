@@ -526,7 +526,8 @@ class AdapterFormatter {
      * Handle Enter inside a doc comment or block comment.
      *
      * Returns a list of edits that insert " * " continuation prefix on the new line, aligned with
-     * the "*" on the opening line. Returns null if not inside a comment.
+     * the "*" on the opening line, or that align the new line when it holds the comment's closing.
+     * Returns null if not inside a comment.
      */
     private fun handleCommentContinuation(
         tree: AdapterTree,
@@ -587,6 +588,12 @@ class AdapterFormatter {
                     newText = prefix + "\n" + closing,
                 ),
             )
+        }
+
+        // Enter just before an inline "*/": the new line closes the comment, so it is aligned, not continued
+        if (nextLineIsClose) {
+            val closingIndent = commentIndent + 1 // under the opening's "*"
+            return if (currentIndent == closingIndent) emptyList() else listOf(makeIndentEdit(line, currentIndent, closingIndent))
         }
 
         // Normal continuation: just insert " * " prefix

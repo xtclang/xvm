@@ -46,15 +46,15 @@ data class TestEvent(
 
     companion object {
         /** How the line of each event starts, ahead of its JSON object. */
-        const val MARKER = "##xunit "
+        const val MARKER: String = "##xunit "
 
         /** The report that prints the events: `testXtc`'s `--test-report`, the injection `xvm.xunit.report`. */
-        const val REPORT = "json"
+        const val REPORT: String = "json"
 
-        const val RUN = "run"
-        const val STARTED = "started"
-        const val FINISHED = "finished"
-        const val SKIPPED = "skipped"
+        const val RUN: String = "run"
+        const val STARTED: String = "started"
+        const val FINISHED: String = "finished"
+        const val SKIPPED: String = "skipped"
 
         private val gson = Gson()
 

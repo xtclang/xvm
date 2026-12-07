@@ -9,7 +9,7 @@ import org.eclipse.lsp4j.TextDocumentSyncOptions
 internal data class DocumentSynchronization(
     val incremental: Boolean = false,
     val formatOnSave: Boolean = false,
-    val willSave: Boolean = false,
+    private val willSave: Boolean = false,
     val waitUntil: Boolean = false,
 ) {
     fun capabilities() =

@@ -42,7 +42,7 @@ class DocumentLockTest {
             uri: String,
             line: Int,
             column: Int,
-        ): String? {
+        ): String {
             entered.countDown()
             check(release.awaited()) { "hover was never released" }
             return "Int value"

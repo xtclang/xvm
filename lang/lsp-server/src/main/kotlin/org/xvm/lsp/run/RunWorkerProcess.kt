@@ -64,8 +64,8 @@ internal class RunWorkerProcess(
 ) : RunDebugClient(),
     Closeable {
     /**
-     * What to run: the directories holding the module and its dependencies, and its entry point; with [breakpoints],
-     * the run is under the runtime debugger, with those breakpoints installed before its first line.
+     * What to run: the directories holding the module and its dependencies, and its entry point; with a [debug] setup,
+     * the run is under the runtime debugger, with the setup's breakpoints installed before its first line.
      */
     data class Request(
         val modulePath: List<String>,
@@ -119,7 +119,7 @@ internal class RunWorkerProcess(
      * One worker JVM and the run it hosts, if any; [generation] counts the workers this server started, from 1, and
      * [options] are the JVM options it runs with, on its [command] line. Guarded by [lock], apart from its reader thread.
      */
-    private inner class Worker(
+    private class Worker(
         val process: Process,
         val generation: Int,
         val options: List<String>,
@@ -791,7 +791,7 @@ internal class RunWorkerProcess(
         action: () -> Unit,
     ): ScheduledFuture<*>? =
         try {
-            timers.schedule(Runnable { action() }, delay.inWholeMilliseconds, TimeUnit.MILLISECONDS)
+            timers.schedule({ action() }, delay.inWholeMilliseconds, TimeUnit.MILLISECONDS)
         } catch (_: RejectedExecutionException) {
             null
         }
@@ -841,11 +841,7 @@ internal class RunWorkerProcess(
          */
         fun defaultCommand(options: List<String>): List<String> =
             listOf(
-                ProcessHandle
-                    .current()
-                    .info()
-                    .command()
-                    .orElse("java"),
+                currentJava(),
                 "-Dfile.encoding=UTF-8",
             ) + options +
                 listOf(

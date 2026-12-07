@@ -98,10 +98,10 @@ data class BuildDiagnostic(
 ) {
     companion object {
         /** LSP's severities, as [severity] carries them. */
-        const val ERROR = 1
-        const val WARNING = 2
-        const val INFORMATION = 3
-        const val HINT = 4
+        const val ERROR: Int = 1
+        const val WARNING: Int = 2
+        const val INFORMATION: Int = 3
+        const val HINT: Int = 4
     }
 }
 

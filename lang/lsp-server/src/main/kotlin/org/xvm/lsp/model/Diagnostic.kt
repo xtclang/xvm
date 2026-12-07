@@ -34,28 +34,28 @@ data class Diagnostic(
      */
     object Codes {
         /** Analysis threw unexpectedly; the server log has the cause. */
-        const val ANALYSIS_FAILED = "ANALYSIS-FAILED"
+        const val ANALYSIS_FAILED: String = "ANALYSIS-FAILED"
 
         /** The configured source graph cannot be used, for example because it is cyclic or overlapping. */
-        const val SOURCE_GRAPH = "SOURCE-GRAPH"
+        const val SOURCE_GRAPH: String = "SOURCE-GRAPH"
 
         /** A configured module's source could not be read. */
-        const val SOURCE_UNAVAILABLE = "SOURCE-UNAVAILABLE"
+        const val SOURCE_UNAVAILABLE: String = "SOURCE-UNAVAILABLE"
 
         /** A module this one imports failed, so this module was not compiled against it. */
-        const val DEPENDENCY_FAILED = "DEPENDENCY-FAILED"
+        const val DEPENDENCY_FAILED: String = "DEPENDENCY-FAILED"
 
         /** A configured root declares a different module than its configured name. */
-        const val PROJECT_MODULE = "PROJECT-MODULE"
+        const val PROJECT_MODULE: String = "PROJECT-MODULE"
 
         /** A workspace module that replaces a bundled library has errors, which the server's own compiler may cause. */
-        const val REPLACED_LIBRARY = "REPLACED-LIBRARY"
+        const val REPLACED_LIBRARY: String = "REPLACED-LIBRARY"
 
         /** The editor sent changes the server could not apply, so its text no longer matches the editor's. */
-        const val DOCUMENT_OUT_OF_SYNC = "DOCUMENT-OUT-OF-SYNC"
+        const val DOCUMENT_OUT_OF_SYNC: String = "DOCUMENT-OUT-OF-SYNC"
 
         /** An embedded build stopped: its modules' files changed on disk while it compiled, every time it tried. */
-        const val BUILD_INPUTS_CHANGED = "BUILD-INPUTS-CHANGED"
+        const val BUILD_INPUTS_CHANGED: String = "BUILD-INPUTS-CHANGED"
     }
 
     companion object {
@@ -63,7 +63,7 @@ data class Diagnostic(
          * The source of every diagnostic this server publishes, from the compiler or about it. Editors show it
          * next to the code, as in `Ecstasy(COMPILER-43)`; nothing matches on it.
          */
-        const val SOURCE = "Ecstasy"
+        const val SOURCE: String = "Ecstasy"
 
         fun error(
             location: Location,

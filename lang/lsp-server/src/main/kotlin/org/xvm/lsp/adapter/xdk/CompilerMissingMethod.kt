@@ -334,8 +334,11 @@ internal fun compilerMissingMethods(
                     if (crossOwner) structure.identityConstant.pathString else null,
                     importSource = external?.value?.importSource,
                     imports =
-                        (parameters.flatMap { it.imports } + returns.flatMap { it.imports } + constraints.flatMap { it.imports })
-                            .distinct(),
+                        buildList {
+                            parameters.flatMapTo(this) { it.imports }
+                            returns.flatMapTo(this) { it.imports }
+                            constraints.flatMapTo(this) { it.imports }
+                        }.distinct(),
                 ),
                 declaration.params.take(declaration.typeParamCount).map { CompilerMissingMethod.Type.Resolved(it.type) } +
                     parameters.map { it.type },

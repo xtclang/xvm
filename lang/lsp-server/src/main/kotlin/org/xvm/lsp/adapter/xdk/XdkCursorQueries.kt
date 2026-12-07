@@ -75,7 +75,7 @@ internal object XdkCursorQueries {
                         insertText = insert,
                         textEdit = TextEdit(range, insert),
                         documentation = model.semantics.symbol(member.symbol)?.documentation,
-                        snippet = parameters?.takeIf { it.isNotEmpty() }?.let { "${member.name}(\$0)" },
+                        snippet = parameters?.takeIf { it.isNotEmpty() }?.let { $$"$${member.name}($0)" },
                     )
                 }.distinctBy { it.label to it.detail }
         val formals =
@@ -122,13 +122,18 @@ internal object XdkCursorQueries {
                     snippet = text.replace("TODO()", $$"${1:TODO()}$0"),
                 )
             }
-        return (
-            ordinary.filterNot {
+        return buildList {
+            ordinary.filterNotTo(this) {
                 it.label in site.argLiterals || it.label in site.argExpressions ||
                     it.label in site.enclosingExpressions
-            } +
-                formals + literals + instances + enclosing + templates + model.syntaxCompletions
-        ).map { item -> item.copy(sortText = completionOrder(item)) }
+            }
+            addAll(formals)
+            addAll(literals)
+            addAll(instances)
+            addAll(enclosing)
+            addAll(templates)
+            addAll(model.syntaxCompletions)
+        }.map { item -> item.copy(sortText = completionOrder(item)) }
             .sortedBy { it.sortText }
     }
 

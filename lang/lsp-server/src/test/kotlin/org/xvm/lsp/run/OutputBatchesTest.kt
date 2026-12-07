@@ -1,7 +1,6 @@
 package org.xvm.lsp.run
 
 import org.assertj.core.api.Assertions.assertThat
-import org.awaitility.Awaitility.await
 import org.junit.jupiter.api.Test
 import org.xvm.testing.awaitUntil
 import org.xvm.testing.awaited

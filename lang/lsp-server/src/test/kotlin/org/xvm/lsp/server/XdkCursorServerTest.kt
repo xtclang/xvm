@@ -148,7 +148,7 @@ class XdkCursorServerTest {
 
     /** Owns the server connection and document lifecycle around the controllable backend. */
     private class Session(
-        val backend: Backend,
+        backend: Backend,
     ) : AutoCloseable {
         val server = XtcLanguageServer(backend)
         val documents = server.textDocumentService
@@ -218,7 +218,7 @@ class XdkCursorServerTest {
             val response = session.request(feature)
             val work = backend.next()
             // Created, changed and deleted disk files are all masked by the open buffer.
-            for (kind in FileChangeType.values()) {
+            for (kind in FileChangeType.entries) {
                 session.server.workspaceService.didChangeWatchedFiles(
                     DidChangeWatchedFilesParams(listOf(FileEvent(URI, kind))),
                 )

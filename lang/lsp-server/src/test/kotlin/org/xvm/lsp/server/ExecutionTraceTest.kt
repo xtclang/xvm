@@ -5,7 +5,6 @@ import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.AppenderBase
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
-import org.eclipse.lsp4j.jsonrpc.MessageConsumer
 import org.eclipse.lsp4j.jsonrpc.messages.RequestMessage
 import org.eclipse.lsp4j.jsonrpc.messages.ResponseMessage
 import org.junit.jupiter.api.Test
@@ -153,7 +152,7 @@ class ExecutionTraceTest {
             assertThatThrownBy {
                 ExecutionTrace.api("exceptional") { error("source text must not be logged") }
             }.isInstanceOf(IllegalStateException::class.java)
-            ExecutionTrace.api("after-failure") { Unit }
+            ExecutionTrace.api("after-failure") {}
             assertThat(trace.entries.toString()).doesNotContain("source text must not be logged")
             assertThat(
                 trace.entries
@@ -171,8 +170,8 @@ class ExecutionTraceTest {
         TraceRecording().use { trace ->
             val open = ConcurrentHashMap<Any, String>()
             ProtocolTrace(open = open).use { protocol ->
-                val received = protocol.wrap(MessageConsumer {}, received = true)
-                val sent = protocol.wrap(MessageConsumer {}, received = false)
+                val received = protocol.wrap({}, received = true)
+                val sent = protocol.wrap({}, received = false)
                 received.consume(
                     RequestMessage().apply {
                         setId(7)

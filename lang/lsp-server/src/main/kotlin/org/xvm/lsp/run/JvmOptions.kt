@@ -1,6 +1,15 @@
 package org.xvm.lsp.run
 
 import java.io.File
+import kotlin.jvm.optionals.getOrDefault
+
+/** The `java` of this JVM, which the server's child JVMs run on, or the one on the path where the system does not say. */
+internal fun currentJava(): String =
+    ProcessHandle
+        .current()
+        .info()
+        .command()
+        .getOrDefault("java")
 
 /**
  * JVM options that a run takes from its Gradle project, for the JVM that runs it: the execution worker's, or a test
@@ -158,6 +167,12 @@ internal data class JvmOptions(
         private val RECORDING = Regex("""filename=([^,]+)""")
 
         /** The refused options that take their value as the next item. */
-        private val VALUED = CLASS_PATH + MAIN + setOf("-d", "--describe-module")
+        private val VALUED =
+            buildSet {
+                addAll(CLASS_PATH)
+                addAll(MAIN)
+                add("-d")
+                add("--describe-module")
+            }
     }
 }

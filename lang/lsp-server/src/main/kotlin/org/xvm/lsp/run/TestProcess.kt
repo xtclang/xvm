@@ -65,11 +65,7 @@ internal class TestProcess private constructor(
         ): List<String> =
             buildList {
                 add(
-                    ProcessHandle
-                        .current()
-                        .info()
-                        .command()
-                        .orElse("java"),
+                    currentJava(),
                 )
                 add("-Dfile.encoding=UTF-8")
                 addAll(jvmOptions)

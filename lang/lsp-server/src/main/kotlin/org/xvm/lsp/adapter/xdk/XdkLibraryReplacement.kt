@@ -64,7 +64,13 @@ internal object XdkLibraryReplacement {
         return modules.map { module ->
             val own = local[folderOf(module, folders)].orEmpty()
             val ecstasy = if (ECSTASY_MODULE in own && module.name != ECSTASY_MODULE) setOf(ECSTASY_MODULE) else emptySet()
-            module.withDependencies(module.dependencies - (replacing - own.toSet()) + ecstasy)
+            module.withDependencies(
+                buildSet {
+                    addAll(module.dependencies)
+                    removeAll(replacing - own.toSet())
+                    addAll(ecstasy)
+                },
+            )
         }
     }
 

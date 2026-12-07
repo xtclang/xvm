@@ -208,8 +208,11 @@ internal object XdkTypeMoves {
                 .groupBy({ it.key }, { it.value })
                 .mapValues { (_, changes) -> changes.flatten() }
         val edits =
-            (qualifications.entries + moves.flatMap { it.rename.edits.entries } + allImports.entries)
-                .groupBy({ it.key }, { it.value })
+            buildSet {
+                addAll(qualifications.entries)
+                moves.flatMapTo(this) { it.rename.edits.entries }
+                addAll(allImports.entries)
+            }.groupBy({ it.key }, { it.value })
                 .mapValues { (_, changes) -> changes.flatten().distinct().sortedWith(compareBy({ it.start }, { it.end })) }
         if (edits.values.any { !XdkRename.disjoint(it) }) return null
         val resources = moves.flatMap { it.files.resources.entries }.groupBy({ it.key }, { it.value })
