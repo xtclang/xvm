@@ -14,7 +14,7 @@ import com.intellij.psi.PsiFile
  * This allows users to run Ecstasy modules without manually creating run configurations.
  */
 class XtcRunConfigurationProducer : LazyRunConfigurationProducer<XtcRunConfiguration>() {
-    override fun getConfigurationFactory(): ConfigurationFactory = XtcRunConfigurationType.instance.configurationFactories.first()
+    override fun getConfigurationFactory(): ConfigurationFactory = xtcRunConfigurationType.configurationFactories.first()
 
     override fun setupConfigurationFromContext(
         configuration: XtcRunConfiguration,

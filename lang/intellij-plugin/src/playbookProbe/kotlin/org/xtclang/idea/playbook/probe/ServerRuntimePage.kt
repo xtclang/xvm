@@ -7,6 +7,7 @@ import com.intellij.openapi.project.Project
 import org.xtclang.idea.lsp.ExportServerLogsAction
 import org.xtclang.idea.lsp.MemoryPolicy
 import org.xtclang.idea.lsp.ServerRuntimeConfigurable
+import org.xtclang.idea.lsp.exportServerLogs
 import java.awt.Component
 import java.awt.Container
 import java.nio.file.Path
@@ -106,6 +107,6 @@ object ServerRuntimePage {
         destination: String,
     ) {
         // Driver calls this on a background thread. The bounded wait is for completion, not a delay.
-        ExportServerLogsAction.export(project, Path.of(destination)).get(HANG_SECONDS, SECONDS)
+        exportServerLogs(project, Path.of(destination)).get(HANG_SECONDS, SECONDS)
     }
 }

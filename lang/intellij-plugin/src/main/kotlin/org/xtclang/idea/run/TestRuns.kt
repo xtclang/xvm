@@ -185,20 +185,18 @@ internal class XtcRerunFailedTestsAction(
             ): RunProfileState? = (configuration.clone() as XtcRunConfiguration).apply { tests = own }.getState(executor, environment)
         }
     }
-
-    companion object {
-        /**
-         * The tests that the failed tests' [locations] name, each once, as test selectors by the module that the location
-         * names, empty where it names none, as in a run of one module's tests; none for another protocol's.
-         */
-        fun failedTests(locations: List<String?>): Map<String, List<TestSelector>> =
-            locations
-                .mapNotNull(XtcTestLocation::parse)
-                .filter { it.selector.isNotEmpty() }
-                .distinct()
-                .groupBy(XtcTestLocation::module) { TestSelector(it.selector) }
-    }
 }
+
+/**
+ * The tests that the failed tests' [locations] name, each once, as test selectors by the module that the location
+ * names, empty where it names none, as in a run of one module's tests; none for another protocol's.
+ */
+internal fun failedTests(locations: List<String?>): Map<String, List<TestSelector>> =
+    locations
+        .mapNotNull(XtcTestLocation::parse)
+        .filter { it.selector.isNotEmpty() }
+        .distinct()
+        .groupBy(XtcTestLocation::module) { TestSelector(it.selector) }
 
 /**
  * A test's location in the test console: its xunit [selector], and the [module] whose test it is, empty in a run of one

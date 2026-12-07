@@ -42,11 +42,9 @@ class XtcParserDefinition : ParserDefinition {
     override fun createElement(node: ASTNode): PsiElement = ASTWrapperPsiElement(node)
 
     override fun createFile(viewProvider: FileViewProvider): PsiFile = XtcPsiFile(viewProvider)
-
-    private companion object {
-        val FILE = IFileElementType(XtcIntelliJLanguage)
-    }
 }
+
+private val FILE = IFileElementType(XtcIntelliJLanguage)
 
 /** An Ecstasy file's PSI: its tokens, with no structure. */
 class XtcPsiFile(

@@ -62,7 +62,9 @@ class XtcImportOptimizer : SuspendableImportOptimizer {
             val synchronizer = wrapper.getOpenedDocument(wrapper.toUri(source))?.synchronizer ?: return Report(NO_SERVER)
             synchronizer.didOpenFuture.thenCompose { synchronizer.flushPendingChanges() }.await()
             val uri = wrapper.toUriString(source)
-            val action = action(server.textDocumentService.codeAction(params(uri)).await()) ?: return EmptyRunnable.getInstance()
+            val action =
+                organizeImportsAction(server.textDocumentService.codeAction(organizeImportsParams(uri)).await())
+                    ?: return EmptyRunnable.getInstance()
             // a lazy action's edit comes when it is resolved
             val edit =
                 action.edit
@@ -73,7 +75,7 @@ class XtcImportOptimizer : SuspendableImportOptimizer {
                             .edit
                     }
                     ?: return EmptyRunnable.getInstance()
-            Organize(document, stamp, edits(edit, uri))
+            Organize(document, stamp, organizeImportsEdits(edit, uri))
         } catch (failure: RuntimeException) {
             if (failure is CancellationException) throw failure
             Report("Optimize Imports failed: ${failure.message ?: failure.javaClass.simpleName}")
@@ -121,45 +123,45 @@ class XtcImportOptimizer : SuspendableImportOptimizer {
         const val OPTIMIZED = "Imports optimized"
 
         private const val NO_SERVER = "Optimize Imports needs the Ecstasy language server, which is not running for this file."
-
-        /**
-         * Asks for the document's `source.organizeImports` actions. Organize imports concerns the whole document, so
-         * an empty range at its start serves; a range over the whole document would have the compiler prove every
-         * range-bound refactoring in it, only for the server to leave them out by their kind.
-         */
-        fun params(uri: String): CodeActionParams =
-            CodeActionParams(
-                TextDocumentIdentifier(uri),
-                Range(Position(0, 0), Position(0, 0)),
-                CodeActionContext(emptyList(), listOf(CodeActionKind.SourceOrganizeImports)).apply {
-                    triggerKind = CodeActionTriggerKind.Invoked
-                },
-            )
-
-        /** The server's one organize-imports action among [results], or none when it offers none or several. */
-        fun action(results: List<Either<Command, CodeAction>>?): CodeAction? =
-            results
-                .orEmpty()
-                .mapNotNull { it.right }
-                .singleOrNull {
-                    it.kind == CodeActionKind.SourceOrganizeImports ||
-                        it.kind?.startsWith("${CodeActionKind.SourceOrganizeImports}.") == true
-                }
-
-        /** The text edits of [edit], which must change only the document at [uri] and move or create no file. */
-        fun edits(
-            edit: WorkspaceEdit,
-            uri: String,
-        ): List<TextEdit> {
-            val target = URI(uri)
-            val changes = edit.documentChanges
-            val documents =
-                changes?.map { change ->
-                    require(change.isLeft) { "it moves or creates a file" }
-                    change.left.textDocument.uri to ServerWorkspaceEdit.textEdits(change.left.edits)
-                } ?: edit.changes.orEmpty().map { (document, edits) -> document to edits }
-            require(documents.all { (document, _) -> URI(document) == target }) { "it changes another file" }
-            return documents.flatMap { it.second }
-        }
     }
+}
+
+/**
+ * Asks for the document's `source.organizeImports` actions. Organize imports concerns the whole document, so
+ * an empty range at its start serves; a range over the whole document would have the compiler prove every
+ * range-bound refactoring in it, only for the server to leave them out by their kind.
+ */
+internal fun organizeImportsParams(uri: String): CodeActionParams =
+    CodeActionParams(
+        TextDocumentIdentifier(uri),
+        Range(Position(0, 0), Position(0, 0)),
+        CodeActionContext(emptyList(), listOf(CodeActionKind.SourceOrganizeImports)).apply {
+            triggerKind = CodeActionTriggerKind.Invoked
+        },
+    )
+
+/** The server's one organize-imports action among [results], or none when it offers none or several. */
+internal fun organizeImportsAction(results: List<Either<Command, CodeAction>>?): CodeAction? =
+    results
+        .orEmpty()
+        .mapNotNull { it.right }
+        .singleOrNull {
+            it.kind == CodeActionKind.SourceOrganizeImports ||
+                it.kind?.startsWith("${CodeActionKind.SourceOrganizeImports}.") == true
+        }
+
+/** The text edits of [edit], which must change only the document at [uri] and move or create no file. */
+internal fun organizeImportsEdits(
+    edit: WorkspaceEdit,
+    uri: String,
+): List<TextEdit> {
+    val target = URI(uri)
+    val changes = edit.documentChanges
+    val documents =
+        changes?.map { change ->
+            require(change.isLeft) { "it moves or creates a file" }
+            change.left.textDocument.uri to ServerWorkspaceEdit.textEdits(change.left.edits)
+        } ?: edit.changes.orEmpty().map { (document, edits) -> document to edits }
+    require(documents.all { (document, _) -> URI(document) == target }) { "it changes another file" }
+    return documents.flatMap { it.second }
 }

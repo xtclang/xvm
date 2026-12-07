@@ -30,38 +30,36 @@ class XtcRunAllTestsAction :
 
     override fun actionPerformed(event: AnActionEvent) {
         val project = event.project ?: return
-        val settings = configuration(project)
+        val settings = runAllTestsConfiguration(project)
         RunManager.getInstance(project).selectedConfiguration = settings
         ProgramRunnerUtil.executeConfiguration(settings, DefaultRunExecutor.getRunExecutorInstance())
     }
+}
 
-    companion object {
-        /**
-         * Whether [context] is a folder that holds test modules, where the context's Run offers no Run All: what it
-         * offers is the existing configuration that it finds, or else the ones that rank first.
-         */
-        fun offered(context: ConfigurationContext): Boolean {
-            val directory = context.psiLocation as? PsiDirectory ?: return false
-            if (!XtcAllTestsConfigurationProducer.holdsTests(directory.virtualFile, directory.project.guessProjectDir())) return false
-            val shown =
-                context.findExisting()?.let(::listOf) ?: context.configurationsFromContext.orEmpty().map { it.configurationSettings }
-            return shown.none { (it.configuration as? XtcRunConfiguration)?.allTestModules == true }
-        }
+/**
+ * Whether [context] is a folder that holds test modules, where the context's Run offers no Run All: what it
+ * offers is the existing configuration that it finds, or else the ones that rank first.
+ */
+private fun offered(context: ConfigurationContext): Boolean {
+    val directory = context.psiLocation as? PsiDirectory ?: return false
+    if (!holdsTests(directory.virtualFile, directory.project.guessProjectDir())) return false
+    val shown =
+        context.findExisting()?.let(::listOf) ?: context.configurationsFromContext.orEmpty().map { it.configurationSettings }
+    return shown.none { (it.configuration as? XtcRunConfiguration)?.allTestModules == true }
+}
 
-        /** The project's Run All Ecstasy Tests, which the context's Run finds too, or else a new temporary one. */
-        fun configuration(project: Project): RunnerAndConfigurationSettings {
-            val runs = RunManager.getInstance(project)
-            val type = XtcRunConfigurationType.instance
-            val existing =
-                runs.getConfigurationSettingsList(type).firstOrNull {
-                    (it.configuration as? XtcRunConfiguration)?.allTestModules ==
-                        true
-                }
-            return existing
-                ?: runs.createConfiguration(XtcAllTestsConfigurationProducer.NAME, type.configurationFactories.first()).also {
-                    XtcAllTestsConfigurationProducer.runAll(it.configuration as XtcRunConfiguration)
-                    runs.setTemporaryConfiguration(it)
-                }
+/** The project's Run All Ecstasy Tests, which the context's Run finds too, or else a new temporary one. */
+fun runAllTestsConfiguration(project: Project): RunnerAndConfigurationSettings {
+    val runs = RunManager.getInstance(project)
+    val type = xtcRunConfigurationType
+    val existing =
+        runs.getConfigurationSettingsList(type).firstOrNull {
+            (it.configuration as? XtcRunConfiguration)?.allTestModules ==
+                true
         }
-    }
+    return existing
+        ?: runs.createConfiguration(XtcAllTestsConfigurationProducer.NAME, type.configurationFactories.first()).also {
+            makeRunAllTests(it.configuration as XtcRunConfiguration)
+            runs.setTemporaryConfiguration(it)
+        }
 }

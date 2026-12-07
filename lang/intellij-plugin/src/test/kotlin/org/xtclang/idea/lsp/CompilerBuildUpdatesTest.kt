@@ -13,10 +13,10 @@ class CompilerBuildUpdatesTest {
     fun `atomic report replacement and removal affect inputs but unrelated paths do not`() {
         val root = Path.of("/workspace/app")
         listOf(".gradle/xtc/lsp-model.json", ".gradle/xtc", ".gradle").forEach {
-            assertThat(CompilerBuildUpdates.affectsModel(root, root.resolve(it))).isTrue()
+            assertThat(affectsModel(root, root.resolve(it))).isTrue()
         }
         listOf("build.gradle.kts", ".gradle/xtc/temporary.json", "../other/.gradle/xtc/lsp-model.json").forEach {
-            assertThat(CompilerBuildUpdates.affectsModel(root, root.resolve(it))).isFalse()
+            assertThat(affectsModel(root, root.resolve(it))).isFalse()
         }
     }
 }

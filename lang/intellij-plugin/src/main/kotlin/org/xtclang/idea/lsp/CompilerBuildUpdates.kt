@@ -25,14 +25,12 @@ class CompilerBuildUpdates : ProjectActivity {
             },
         )
     }
-
-    companion object {
-        internal fun affectsModel(
-            root: Path,
-            changed: Path,
-        ): Boolean =
-            listOf(CompilerBuildModel.PATH, CompilerWorkspaceModels.PATH).any {
-                root.resolve(it).normalize().startsWith(changed.normalize())
-            }
-    }
 }
+
+internal fun affectsModel(
+    root: Path,
+    changed: Path,
+): Boolean =
+    listOf(CompilerBuildModel.PATH, CompilerWorkspaceModels.PATH).any {
+        root.resolve(it).normalize().startsWith(changed.normalize())
+    }

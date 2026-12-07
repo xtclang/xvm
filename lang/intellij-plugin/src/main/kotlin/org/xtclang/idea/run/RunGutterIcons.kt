@@ -97,7 +97,7 @@ internal object RunGutterIcons {
 
         override fun getClickAction(): AnAction =
             object : DumbAwareAction() {
-                override fun actionPerformed(event: AnActionEvent) = XtcRunModuleAction.run(project, module, uri)
+                override fun actionPerformed(event: AnActionEvent) = runModule(project, module, uri)
             }
 
         override fun equals(other: Any?): Boolean = other is RunIcon && other.module == module && other.uri == uri

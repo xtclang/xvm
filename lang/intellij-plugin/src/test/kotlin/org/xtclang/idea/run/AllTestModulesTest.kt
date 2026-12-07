@@ -152,13 +152,13 @@ class AllTestModulesTest {
             val tests = dirs.findOrCreateDir("project/src/test/x")
             val main = dirs.findOrCreateDir("project/src/main/x")
             val root = checkNotNull(tests.parent.parent.parent)
-            val holds = { dir: VirtualFile -> XtcAllTestsConfigurationProducer.holdsTests(dir, root) }
+            val holds = { dir: VirtualFile -> holdsTests(dir, root) }
 
             assertThat(listOf(root, tests.parent.parent, tests.parent, tests).map(holds)).containsOnly(true)
             assertThat(holds(main)).isFalse()
             assertThat(holds(main.parent)).isFalse()
             // a project without test sources has no Run All
-            assertThat(XtcAllTestsConfigurationProducer.holdsTests(main, main.parent.parent)).isFalse()
+            assertThat(holdsTests(main, main.parent.parent)).isFalse()
         }
     }
 
@@ -223,13 +223,13 @@ class AllTestModulesTest {
         try {
             // the context's Run made it first
             val first = runFrom("src/test/x")
-            assertThat(runInEdtAndGet { XtcRunAllTestsAction.configuration(project) }).isSameAs(first)
+            assertThat(runInEdtAndGet { runAllTestsConfiguration(project) }).isSameAs(first)
             runInEdtAndWait { runs.allSettings.forEach(runs::removeConfiguration) }
 
             // the action made it first
-            val made = runInEdtAndGet { XtcRunAllTestsAction.configuration(project) }
+            val made = runInEdtAndGet { runAllTestsConfiguration(project) }
             assertThat((made.configuration as XtcRunConfiguration).allTestModules).isTrue()
-            assertThat(runInEdtAndGet { XtcRunAllTestsAction.configuration(project) }).isSameAs(made)
+            assertThat(runInEdtAndGet { runAllTestsConfiguration(project) }).isSameAs(made)
             assertThat(runFrom("src/test/x")).isSameAs(made)
             assertThat(runs.allSettings.map { it.name }).containsExactly(XtcAllTestsConfigurationProducer.NAME)
         } finally {
@@ -353,7 +353,7 @@ class AllTestModulesTest {
     private fun converter(allModules: Boolean): Pair<XtcTestEventsConverter, Located> {
         val project = editor.fixture.project
         val configuration = XtcRunConfiguration(project, XtcRunConfigurationType().configurationFactories.first(), "")
-        if (allModules) XtcAllTestsConfigurationProducer.runAll(configuration)
+        if (allModules) makeRunAllTests(configuration)
         val converter =
             XtcTestEventsConverter(TEST_FRAMEWORK, XtcTestConsoleProperties(configuration, DefaultRunExecutor.getRunExecutorInstance()))
         val located = Located(project)

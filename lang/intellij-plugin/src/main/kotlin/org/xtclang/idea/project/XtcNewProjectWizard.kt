@@ -7,6 +7,7 @@ import com.intellij.ide.wizard.NewProjectWizardChainStep.Companion.nextStep
 import com.intellij.ide.wizard.NewProjectWizardStep
 import com.intellij.ide.wizard.RootNewProjectWizardStep
 import org.xtclang.idea.XtcIconProvider
+import org.xtclang.idea.xtcIcon
 import javax.swing.Icon
 
 /**
@@ -20,7 +21,7 @@ class XtcNewProjectWizard : GeneratorNewProjectWizard {
     override val id: String = "XTC"
     override val name: String = "Ecstasy"
     override val icon: Icon =
-        XtcIconProvider.xtcIcon ?: com.intellij.icons.AllIcons.FileTypes.Any_type
+        xtcIcon ?: com.intellij.icons.AllIcons.FileTypes.Any_type
     override val ordinal: Int = 1000
 
     override fun isEnabled(): Boolean = true

@@ -28,7 +28,7 @@ class XtcImportOptimizerTest {
 
     @Test
     fun `the request asks for organize imports only, from the document's start`() {
-        val params = XtcImportOptimizer.params(uri)
+        val params = organizeImportsParams(uri)
         assertThat(params.textDocument.uri).isEqualTo(uri)
         assertThat(params.context.only).containsExactly(CodeActionKind.SourceOrganizeImports)
         assertThat(params.context.diagnostics).isEmpty()
@@ -44,12 +44,12 @@ class XtcImportOptimizerTest {
                 Either.forLeft(Command("Organize", "organize")),
                 organize,
             )
-        assertThat(XtcImportOptimizer.action(results)).isSameAs(organize.right)
-        assertThat(XtcImportOptimizer.action(listOf(action("Sort", "${CodeActionKind.SourceOrganizeImports}.sort"))))
+        assertThat(organizeImportsAction(results)).isSameAs(organize.right)
+        assertThat(organizeImportsAction(listOf(action("Sort", "${CodeActionKind.SourceOrganizeImports}.sort"))))
             .isNotNull()
-        assertThat(XtcImportOptimizer.action(results.take(2))).isNull()
-        assertThat(XtcImportOptimizer.action(listOf(organize, organize))).isNull()
-        assertThat(XtcImportOptimizer.action(null)).isNull()
+        assertThat(organizeImportsAction(results.take(2))).isNull()
+        assertThat(organizeImportsAction(listOf(organize, organize))).isNull()
+        assertThat(organizeImportsAction(null)).isNull()
     }
 
     @Test
@@ -62,17 +62,17 @@ class XtcImportOptimizerTest {
                     ),
                 ),
             )
-        assertThat(XtcImportOptimizer.edits(versioned, uri)).containsExactly(removal)
-        assertThat(XtcImportOptimizer.edits(WorkspaceEdit(mapOf(uri to listOf(removal))), uri)).containsExactly(removal)
+        assertThat(organizeImportsEdits(versioned, uri)).containsExactly(removal)
+        assertThat(organizeImportsEdits(WorkspaceEdit(mapOf(uri to listOf(removal))), uri)).containsExactly(removal)
     }
 
     @Test
     fun `an edit of another file or of the file system is refused whole`() {
         assertThatIllegalArgumentException().isThrownBy {
-            XtcImportOptimizer.edits(WorkspaceEdit(mapOf(uri to listOf(removal), "file:///work/Other.x" to listOf(removal))), uri)
+            organizeImportsEdits(WorkspaceEdit(mapOf(uri to listOf(removal), "file:///work/Other.x" to listOf(removal))), uri)
         }
         assertThatIllegalArgumentException().isThrownBy {
-            XtcImportOptimizer.edits(
+            organizeImportsEdits(
                 WorkspaceEdit(listOf(Either.forRight<TextDocumentEdit, ResourceOperation>(CreateFile("file:///work/New.x")))),
                 uri,
             )

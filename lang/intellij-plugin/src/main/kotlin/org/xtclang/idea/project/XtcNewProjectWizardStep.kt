@@ -17,6 +17,7 @@ import org.xtclang.idea.PluginPaths
 import org.xtclang.idea.run.XtcRunConfiguration
 import org.xtclang.idea.run.XtcRunConfigurationType
 import org.xtclang.idea.run.XtcRunMode
+import org.xtclang.idea.run.xtcRunConfigurationType
 import org.xvm.tool.XtcProjectCreator
 import kotlin.io.path.Path
 
@@ -97,7 +98,7 @@ class XtcNewProjectWizardStep(
         runCatching {
             val moduleName = projectName.trim().trimEnd('.')
             val runManager = RunManager.getInstance(project)
-            val factory = XtcRunConfigurationType.instance.configurationFactories.first()
+            val factory = xtcRunConfigurationType.configurationFactories.first()
             val settings = runManager.createConfiguration("Run $moduleName", factory)
 
             (settings.configuration as XtcRunConfiguration).apply {

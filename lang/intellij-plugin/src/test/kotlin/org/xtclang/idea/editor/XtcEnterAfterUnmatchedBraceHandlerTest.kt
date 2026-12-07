@@ -2,7 +2,6 @@ package org.xtclang.idea.editor
 
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
-import org.xtclang.idea.editor.XtcEnterAfterUnmatchedBraceHandler.Companion.unclosed
 import org.xtclang.idea.editor.XtcEnterAfterUnmatchedBraceHandler.Token
 
 /** How many `}` Enter adds, from the braces of the tokens that are no string or comment. */

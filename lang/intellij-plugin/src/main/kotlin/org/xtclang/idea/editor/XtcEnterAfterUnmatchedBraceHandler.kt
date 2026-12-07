@@ -11,6 +11,7 @@ import com.intellij.psi.tree.IElementType
 import com.intellij.util.text.CharArrayUtil
 import org.jetbrains.plugins.textmate.language.syntax.lexer.TextMateElementType
 import org.xtclang.idea.XtcIntelliJLanguage
+import org.xtclang.idea.editor.XtcEnterAfterUnmatchedBraceHandler.Token
 
 /**
  * Closes the block that Enter opens after an unmatched `{` in an Ecstasy file: it adds a `}` for each `{` that the
@@ -50,40 +51,38 @@ class XtcEnterAfterUnmatchedBraceHandler : EnterAfterUnmatchedBraceHandler() {
         val end: Int,
         val literal: Boolean,
     )
-
-    internal companion object {
-        /**
-         * How many `}` Enter at [caretOffset] adds to [text]: none unless a `{` of the code, the [tokens] that are
-         * no string or comment, ends just before the caret, and then as many as the code has `{` more than `}`.
-         */
-        fun unclosed(
-            text: CharSequence,
-            tokens: Sequence<Token>,
-            caretOffset: Int,
-        ): Int {
-            val braces =
-                tokens
-                    .filterNot { it.literal }
-                    .flatMap { (it.start until it.end).asSequence() }
-                    .filter { text[it] == '{' || text[it] == '}' }
-                    .toList()
-            if (caretOffset - 1 !in braces || text[caretOffset - 1] != '{') return 0
-            val opened = braces.count { text[it] == '{' }
-            return (opened - (braces.size - opened)).coerceAtLeast(0)
-        }
-
-        private fun tokens(highlighter: EditorHighlighter): Sequence<Token> =
-            sequence {
-                val iterator = highlighter.createIterator(0)
-                while (!iterator.atEnd()) {
-                    yield(Token(iterator.start, iterator.end, literal(iterator.tokenType)))
-                    iterator.advance()
-                }
-            }
-
-        private fun literal(type: IElementType): Boolean =
-            generateSequence((type as? TextMateElementType)?.scope) { it.parent }
-                .mapNotNull { it.scopeName?.toString() }
-                .any { it.startsWith("string.") || it.startsWith("comment.") }
-    }
 }
+
+/**
+ * How many `}` Enter at [caretOffset] adds to [text]: none unless a `{` of the code, the [tokens] that are
+ * no string or comment, ends just before the caret, and then as many as the code has `{` more than `}`.
+ */
+internal fun unclosed(
+    text: CharSequence,
+    tokens: Sequence<Token>,
+    caretOffset: Int,
+): Int {
+    val braces =
+        tokens
+            .filterNot { it.literal }
+            .flatMap { (it.start until it.end).asSequence() }
+            .filter { text[it] == '{' || text[it] == '}' }
+            .toList()
+    if (caretOffset - 1 !in braces || text[caretOffset - 1] != '{') return 0
+    val opened = braces.count { text[it] == '{' }
+    return (opened - (braces.size - opened)).coerceAtLeast(0)
+}
+
+private fun tokens(highlighter: EditorHighlighter): Sequence<Token> =
+    sequence {
+        val iterator = highlighter.createIterator(0)
+        while (!iterator.atEnd()) {
+            yield(Token(iterator.start, iterator.end, literal(iterator.tokenType)))
+            iterator.advance()
+        }
+    }
+
+private fun literal(type: IElementType): Boolean =
+    generateSequence((type as? TextMateElementType)?.scope) { it.parent }
+        .mapNotNull { it.scopeName?.toString() }
+        .any { it.startsWith("string.") || it.startsWith("comment.") }

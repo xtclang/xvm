@@ -29,7 +29,7 @@ class ExportServerLogsAction : XtcProjectAction() {
                     ),
                     project,
                 ).save("ecstasy-server-logs.zip") ?: return
-        export(project, destination.file.toPath()).whenComplete { _, failure ->
+        exportServerLogs(project, destination.file.toPath()).whenComplete { _, failure ->
             ApplicationManager.getApplication().invokeLater {
                 if (!project.isDisposed) {
                     Notification(
@@ -48,18 +48,16 @@ class ExportServerLogsAction : XtcProjectAction() {
             }
         }
     }
+}
 
-    companion object {
-        fun export(
-            project: Project,
-            destination: Path,
-        ): CompletableFuture<Void> {
-            val wrapper =
-                XtcConnections.of(project).servers().firstOrNull()
-                    ?: return CompletableFuture.runAsync { project.getService(ServerSupportLogs::class.java).export(destination) }
-            return wrapper.initializedServer.thenCompose { (it as XtcServerProtocol).exportLogs() }.thenAcceptAsync { bundle ->
-                Files.write(destination, Base64.getDecoder().decode(requireNotNull(bundle["base64"])))
-            }
-        }
+fun exportServerLogs(
+    project: Project,
+    destination: Path,
+): CompletableFuture<Void> {
+    val wrapper =
+        XtcConnections.of(project).servers().firstOrNull()
+            ?: return CompletableFuture.runAsync { project.getService(ServerSupportLogs::class.java).export(destination) }
+    return wrapper.initializedServer.thenCompose { (it as XtcServerProtocol).exportLogs() }.thenAcceptAsync { bundle ->
+        Files.write(destination, Base64.getDecoder().decode(requireNotNull(bundle["base64"])))
     }
 }
