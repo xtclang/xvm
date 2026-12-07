@@ -295,6 +295,7 @@ public class StatementExpression
      * Create a custom statement expression context.
      */
     protected StatementExpressionContext enterStatementContext(Context ctx) {
+        // TODO CP - pass along the named left expression (if provided)
         return new StatementExpressionContext(ctx);
     }
 
@@ -326,13 +327,13 @@ public class StatementExpression
 
     @Override
     public String toString() {
-        // TODO CP
+        // TODO CP - include "left" expression and name if available
         return body.toString();
     }
 
     @Override
     public String toDumpString() {
-        // TODO CP
+        // TODO CP - include "left" expression and name if available
         return body.toDumpString();
     }
 

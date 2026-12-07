@@ -3365,7 +3365,9 @@ public final class Parser {
                 case L_PAREN:
                     // PipelineExpression: expr.(name){}
                     expect(Id.L_PAREN);
-                    tokName = expect(Id.IDENTIFIER);
+                    if ((tokName = match(Id.ANY)) == null) {
+                        tokName = expect(Id.IDENTIFIER);
+                    }
                     expect(Id.R_PAREN);
                     // fall through
                 case L_CURLY:
