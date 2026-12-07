@@ -128,7 +128,7 @@ class XtcFileMoveHandler : MoveHandlerDelegate() {
             if (!FileMoveTargets.valid(targets)) return
             // Resolve an existing target for the later VFS move; never create directories before
             // proof.
-            val wrapper = XtcFileOperations.server(project) ?: return
+            val item = XtcFileOperations.server(project) ?: return
             val requested = files.associateWith { targets.getValue(Path.of(it.path)) }
             val cancellation = CancellationSupport()
             val future =
@@ -143,7 +143,7 @@ class XtcFileMoveHandler : MoveHandlerDelegate() {
                         }
                     }.thenCompose {
                         cancellation.checkCanceled()
-                        cancellation.execute(XtcRenameEdit.requestFileMoves(wrapper, requested))
+                        cancellation.execute(XtcRenameEdit.requestFileMoves(item, requested))
                     }
             future.whenComplete { _, _ -> if (future.isCancelled) cancellation.cancel() }
             close(OK_EXIT_CODE)

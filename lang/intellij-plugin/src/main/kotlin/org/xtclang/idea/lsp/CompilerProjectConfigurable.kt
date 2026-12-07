@@ -386,7 +386,7 @@ class CompilerProjectConfigurable
             val settings = CompilerSettings.content(project)
             val serviceSettings = LanguageServiceSettings.effective(project)
             val started = XtcConnections.of(project)
-            val connections = started.servers().associateWith { it.languageServer }
+            val connections = started.servers().map { it.server }
             val description =
                 runCatching {
                     CompilerBuildModel.describe(project)
@@ -401,9 +401,7 @@ class CompilerProjectConfigurable
                         reportRevision.get() == revision &&
                         CompilerSettings.content(project) == settings &&
                         LanguageServiceSettings.effective(project) == serviceSettings &&
-                        connections.all { (wrapper, server) ->
-                            wrapper in started.servers() && wrapper.languageServer === server
-                        }
+                        connections.all(started::isStarted)
                     ) {
                         showReport(
                             description +
@@ -523,8 +521,8 @@ private fun effectiveModules(project: Project): CompletableFuture<List<SourceMod
         XtcConnections
             .of(project)
             .servers()
-            .map { wrapper ->
-                wrapper.initializedServer.thenCompose { server ->
+            .map { item ->
+                item.initializedServer.thenCompose { server ->
                     (server as? XtcServerProtocol)?.compilerSourceModules()
                         ?: CompletableFuture.completedFuture(emptyList())
                 }
@@ -543,8 +541,8 @@ private fun discoveredConsumers(
         XtcConnections
             .of(project)
             .servers()
-            .map { wrapper ->
-                wrapper.initializedServer.thenCompose { server ->
+            .map { item ->
+                item.initializedServer.thenCompose { server ->
                     (server as? XtcServerProtocol)?.discoverConsumers(DiscoverConsumersParams(roots))
                         ?: CompletableFuture.completedFuture(ConsumerDiscovery())
                 }

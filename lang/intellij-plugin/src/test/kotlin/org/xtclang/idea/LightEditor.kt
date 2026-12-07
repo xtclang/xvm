@@ -17,6 +17,7 @@ import com.intellij.testFramework.fixtures.impl.LightTempDirTestFixtureImpl
 import com.intellij.testFramework.runInEdtAndGet
 import com.intellij.testFramework.runInEdtAndWait
 import com.intellij.util.ui.UIUtil
+import com.redhat.devtools.lsp4ij.LanguageServerItem
 import com.redhat.devtools.lsp4ij.LanguageServerWrapper
 import com.redhat.devtools.lsp4ij.LanguageServiceAccessor
 import com.redhat.devtools.lsp4ij.server.definition.extension.ServerExtensionPointBean
@@ -25,6 +26,7 @@ import org.jetbrains.plugins.textmate.api.TextMateBundleProvider
 import org.junit.jupiter.api.extension.AfterEachCallback
 import org.junit.jupiter.api.extension.BeforeEachCallback
 import org.junit.jupiter.api.extension.ExtensionContext
+import org.xtclang.idea.lsp.XtcConnections
 import org.xvm.testing.awaitUntil
 import java.nio.file.Files
 import java.nio.file.Path
@@ -88,6 +90,9 @@ class LightEditor(
 
     /** The language server connection that LSP4IJ started for the project. */
     fun connection(): LanguageServerWrapper = LanguageServiceAccessor.getInstance(fixture.project).startedServers.single()
+
+    /** The language server that LSP4IJ started for the project, as the plugin's own code takes it. */
+    fun server(): LanguageServerItem = XtcConnections.of(fixture.project).servers().single()
 
     /**
      * A file at [path] in [directory] on disk, with [text], which the light project's in-memory files are not, so that

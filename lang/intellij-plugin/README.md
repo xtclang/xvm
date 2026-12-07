@@ -448,11 +448,9 @@ or module containers; a batch Move supports project Undo and Redo.
 
 `verifyPlugin` also runs `verifyPluginInternalApis`. Binary incompatibilities, invalid plugins
 and missing dependencies fail verification. Internal API usages are checked against
-[`verifier-lsp4ij-apis.txt`](verifier-lsp4ij-apis.txt), which records the exact LSP4IJ 0.30.2
-signatures the plugin uses for live connections and their documents. These remain
-unsupported upstream APIs; the list documents a compatibility risk, not a
-public-API guarantee. Other internal APIs, changed signatures and LSP4IJ version changes fail the
-check. Complete verifier reports are retained under `build/reports/pluginVerifier` and uploaded
+[`verifier-lsp4ij-apis.txt`](verifier-lsp4ij-apis.txt), which names the reviewed LSP4IJ version
+and accepts none: the JetBrains Marketplace approves the plugin only without internal API,
+LSP4IJ's included. Any internal API usage and an LSP4IJ version change fail the check. Complete verifier reports are retained under `build/reports/pluginVerifier` and uploaded
 by CI. Publishing requires both checks.
 
 ### Running the plugin in a development IDE
@@ -477,7 +475,7 @@ stale sandbox state, or missing artifacts:
 ```
 [runIde] ─── Version Matrix (gradle/libs.versions.toml) ───
 [runIde]   IntelliJ IDEA: 2026.2.3 (sinceBuild=262)
-[runIde]   LSP4IJ:        0.30.2
+[runIde]   LSP4IJ:        0.30.3
 [runIde]   XTC plugin:    0.4.4-SNAPSHOT
 [runIde] ─── Sandbox ───
 [runIde]   Path:      .../lang/.intellijPlatform/sandbox/intellij-plugin/IU-2026.2.3

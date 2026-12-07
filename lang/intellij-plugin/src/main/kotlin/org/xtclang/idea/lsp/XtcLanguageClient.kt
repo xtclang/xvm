@@ -65,7 +65,7 @@ class XtcLanguageClient(
                             val next = LanguageServiceSettings.validated(project)
                             val before = preferences.getAndSet(next)
                             if (next.requiresRestart(before)) {
-                                XtcConnections.of(project).servers().forEach { it.restart() }
+                                XtcConnections.of(project).restart()
                             } else {
                                 if (before.inlayHints != next.inlayHints) refreshInlayHints()
                                 if (before.referenceCodeLens != next.referenceCodeLens) refreshCodeLenses()
@@ -97,7 +97,7 @@ class XtcLanguageClient(
             EmbeddedRunSessions.getInstance(project).endAll("The Ecstasy language server stopped")
             // a project that never debugged has no sessions, and its service is not created while it closes
             project.getServiceIfCreated(DebugSessions::class.java)?.endAll("The Ecstasy language server stopped, ending the debug session")
-            // as LSP4IJ clears the problem files of the documents it held for the server
+            // as LSP4IJ takes the server's errors out of Project Errors
             project.getServiceIfCreated(ProjectErrors::class.java)?.disconnected()
             // the next server says again which libraries the project's modules replace, why the project builds with
             // Gradle, and its modules' Gradle projects

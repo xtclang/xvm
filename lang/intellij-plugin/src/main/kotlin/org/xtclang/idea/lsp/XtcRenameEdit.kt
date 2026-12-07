@@ -12,7 +12,7 @@ import com.intellij.openapi.vfs.VirtualFileManager
 import com.intellij.util.LocalTimeCounter
 import com.redhat.devtools.lsp4ij.DocumentContentSynchronizer
 import com.redhat.devtools.lsp4ij.LSPIJUtils
-import com.redhat.devtools.lsp4ij.LanguageServerWrapper
+import com.redhat.devtools.lsp4ij.LanguageServerItem
 import com.redhat.devtools.lsp4ij.OpenedDocument
 import com.redhat.devtools.lsp4ij.internal.CancellationSupport
 import org.eclipse.lsp4j.FileRename
@@ -47,7 +47,7 @@ class XtcRenameEdit
         /** Return false without changing any file when the request's documents have been retired. */
         fun apply(): Boolean {
             ApplicationManager.getApplication().assertIsDispatchThread()
-            val project = snapshot.wrapper.project
+            val project = snapshot.item.project
             if (project.isDisposed) return false
             return WriteCommandAction
                 .writeCommandAction(project)
@@ -86,7 +86,7 @@ class XtcRenameEdit
                         // Apply resource moves through VFS inside this same undo command.
                         // Scope the already approved physical operation so the VFS listener does
                         // not request another compiler edit while this write command holds the EDT.
-                        val preflighted = (snapshot.wrapper.clientFeatures as XtcClientFeatures).preflightedRenames
+                        val preflighted = (snapshot.item.clientFeatures as XtcClientFeatures).preflightedRenames
                         edit.documentChanges.orEmpty().forEach { change ->
                             if (change.isRight && change.right is RenameFile) {
                                 val move = change.right as RenameFile
@@ -170,7 +170,7 @@ class XtcRenameEdit
          * source that the proof read, and leaves it current.
          */
         private data class Snapshot(
-            val wrapper: LanguageServerWrapper,
+            val item: LanguageServerItem,
             val server: LanguageServer,
             val buffers: List<Buffer>,
             val asked: Long,
@@ -181,10 +181,9 @@ class XtcRenameEdit
             fun read(): Set<Document> = buffers.mapTo(hashSetOf()) { it.synchronizer.document }
 
             fun isCurrent(): Boolean {
-                val opened = wrapper.openedDocuments.toSet()
+                val opened = item.openedDocuments.toSet()
                 val captured = buffers.map { it.opened }.toSet()
-                return !wrapper.isDisposed &&
-                    wrapper.languageServer === server &&
+                return XtcConnections.of(item.project).isStarted(server) &&
                     // the counter's stamps wrap, and a stamp below the mark would then not be older
                     LocalTimeCounter.currentTime() > asked &&
                     opened.containsAll(captured) &&
@@ -222,10 +221,10 @@ class XtcRenameEdit
 
         companion object {
             /** Captures the request's sources, under the read action that the request takes. */
-            private fun capture(wrapper: LanguageServerWrapper): Snapshot {
+            private fun capture(item: LanguageServerItem): Snapshot {
                 val asked = LocalTimeCounter.currentTime()
                 val buffers =
-                    wrapper.openedDocuments.map { opened ->
+                    item.openedDocuments.map { opened ->
                         val synchronizer =
                             requireNotNull(opened.synchronizer) {
                                 "Rename source is no longer open"
@@ -245,12 +244,12 @@ class XtcRenameEdit
                         .unsavedDocuments
                         .filterNot { it in read }
                         .toSet()
-                return Snapshot(wrapper, requireNotNull(wrapper.languageServer), buffers, asked, unread)
+                return Snapshot(item, requireNotNull(item.server), buffers, asked, unread)
             }
 
             /** Rename is the single-source special case of a preflighted file operation. */
             fun requestFileRename(
-                wrapper: LanguageServerWrapper,
+                item: LanguageServerItem,
                 file: VirtualFile,
                 name: String,
             ): CompletableFuture<XtcRenameEdit?> {
@@ -260,7 +259,7 @@ class XtcRenameEdit
                     "Enter a single file or directory name"
                 }
                 return requestFileMoves(
-                    wrapper,
+                    item,
                     mapOf(file to Path.of(file.parent.path, name)),
                     "Rename",
                 )
@@ -268,7 +267,7 @@ class XtcRenameEdit
 
             /** Request before disk mutation; VFS before-events are already too late for LSP proof. */
             fun requestFileMoves(
-                wrapper: LanguageServerWrapper,
+                item: LanguageServerItem,
                 requested: Map<VirtualFile, Path>,
                 command: String = "Move",
             ): CompletableFuture<XtcRenameEdit?> =
@@ -276,7 +275,7 @@ class XtcRenameEdit
                     if (!FileMoveTargets.valid(requested.mapKeys { Path.of(it.key.path) })) {
                         return@computeBlocking CompletableFuture.completedFuture(null)
                     }
-                    val projectRoot = wrapper.project.basePath?.let(Path::of)
+                    val projectRoot = item.project.basePath?.let(Path::of)
                     if (projectRoot != null && requested.keys.any { projectRoot.startsWith(Path.of(it.path)) }) {
                         return@computeBlocking CompletableFuture.completedFuture(null)
                     }
@@ -284,11 +283,11 @@ class XtcRenameEdit
                         requested.map { (file, target) ->
                             FileMove(file, file.url, file.modificationStamp, target)
                         }
-                    val snapshot = capture(wrapper).copy(moves = moves)
+                    val snapshot = capture(item).copy(moves = moves)
                     val operations =
                         moves.map {
                             FileRename(
-                                wrapper.toUriString(it.file),
+                                item.uriString(it.file),
                                 it.target
                                     .toFile()
                                     .toURI()
@@ -296,7 +295,7 @@ class XtcRenameEdit
                             )
                         }
                     propose(
-                        wrapper,
+                        item,
                         snapshot,
                         xtc = { it.renameFilesProposal(RenameFilesParams(operations)) },
                         fallback = { server ->
@@ -334,25 +333,25 @@ class XtcRenameEdit
              */
             @JvmStatic
             fun request(
-                wrapper: LanguageServerWrapper,
+                item: LanguageServerItem,
                 file: VirtualFile,
                 offset: Int,
                 name: String,
             ): CompletableFuture<XtcRenameEdit?> =
                 ReadAction.computeBlocking<CompletableFuture<XtcRenameEdit?>, RuntimeException> {
                     val document = requireNotNull(LSPIJUtils.getDocument(file))
-                    requireNotNull(wrapper.getOpenedDocument(wrapper.toUri(file))) {
+                    requireNotNull(item.getOpenedDocument(file)) {
                         "Rename source is no longer open"
                     }
-                    val snapshot = capture(wrapper)
+                    val snapshot = capture(item)
                     val params =
                         RenameParams(
-                            TextDocumentIdentifier(wrapper.toUriString(file)),
+                            TextDocumentIdentifier(item.uriString(file)),
                             LSPIJUtils.toPosition(offset, document),
                             name,
                         )
                     propose(
-                        wrapper,
+                        item,
                         snapshot,
                         xtc = { it.renameProposal(params) },
                         fallback = { server ->
@@ -388,13 +387,13 @@ class XtcRenameEdit
              * the returned future cancels the server request.
              */
             private fun propose(
-                wrapper: LanguageServerWrapper,
+                item: LanguageServerItem,
                 snapshot: Snapshot,
                 xtc: (XtcServerProtocol) -> CompletableFuture<RenameProposal?>,
                 fallback: (LanguageServer) -> CompletableFuture<RenameProposal?>,
                 finish: (RenameProposal?, SourceGraphEdit.Snapshot) -> XtcRenameEdit?,
             ): CompletableFuture<XtcRenameEdit?> {
-                val graph = SourceGraphEdit.capture(wrapper.project, wrapper.serverDefinition.id)
+                val graph = SourceGraphEdit.capture(item.project, item.serverDefinition.id)
                 val cancellation = CancellationSupport()
                 val result =
                     snapshot

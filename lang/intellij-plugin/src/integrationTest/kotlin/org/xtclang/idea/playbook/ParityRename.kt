@@ -147,7 +147,12 @@ internal fun ParityWorkspace.renameTransaction(
         val pending =
             withContext(OnDispatcher.EDT, semantics = LockSemantics.READ_ACTION) {
                 utility(NativeRenameRequests::class)
-                    .request(server, document.editor.editor.getVirtualFile(), at, name)
+                    .request(
+                        new(StartedServerItem::class, server.getLanguageServer(), server),
+                        document.editor.editor.getVirtualFile(),
+                        at,
+                        name,
+                    )
             }
         awaitUi("native rename transaction", HANG_LIMIT) { pending.isDone() }
         requireNotNull(cast(pending, NativeRenameFuture::class).get())
@@ -229,12 +234,16 @@ internal fun ParityWorkspace.awaitRetired(
 @Remote("org.xtclang.idea.lsp.XtcRenameEdit", plugin = "org.xtclang.idea")
 interface NativeRenameRequests {
     fun request(
-        wrapper: StartedLanguageServer,
+        item: StartedServerItem,
         file: VirtualFile,
         offset: Int,
         name: String,
     ): ClientFuture
 }
+
+/** A started language server with its connection, as LSP4IJ gives its features one. */
+@Remote("com.redhat.devtools.lsp4ij.LanguageServerItem", plugin = "com.redhat.devtools.lsp4ij")
+interface StartedServerItem
 
 /** Keeps a workspace edit in the IDE process until the native transaction applies it. */
 @Remote("org.eclipse.lsp4j.WorkspaceEdit", plugin = "com.redhat.devtools.lsp4ij")

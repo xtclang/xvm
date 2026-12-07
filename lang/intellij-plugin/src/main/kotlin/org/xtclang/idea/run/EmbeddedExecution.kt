@@ -9,7 +9,6 @@ import com.intellij.openapi.project.Project
 import com.intellij.psi.PsiDocumentManager
 import com.redhat.devtools.lsp4ij.LanguageServerManager
 import org.xtclang.idea.lsp.CompilerSettings
-import org.xtclang.idea.lsp.connection
 import org.xtclang.idea.snapshot
 import org.xvm.lsp.protocol.BuildResponse
 import org.xvm.lsp.protocol.RunExitedParams
@@ -53,7 +52,6 @@ internal object EmbeddedExecution {
             .thenCompose { item ->
                 val synchronizers =
                     item
-                        ?.connection
                         ?.openedDocuments
                         .orEmpty()
                         .mapNotNull { it.synchronizer }

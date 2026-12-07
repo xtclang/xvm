@@ -74,8 +74,8 @@ internal object RunGutterIcons {
             XtcConnections
                 .of(project)
                 .servers()
-                .map { wrapper ->
-                    wrapper.initializedServer.thenCompose { server ->
+                .map { item ->
+                    item.initializedServer.thenCompose { server ->
                         (server as? XtcServerProtocol)?.runLenses(TextDocumentIdentifier(uri))
                             ?: CompletableFuture.completedFuture(emptyList())
                     }

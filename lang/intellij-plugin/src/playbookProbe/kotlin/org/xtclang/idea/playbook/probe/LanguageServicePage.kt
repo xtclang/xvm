@@ -80,7 +80,8 @@ object LanguageServicePage {
         val store = ProjectLanguageServerSettings.getInstance(project)
         val current = store.getLanguageServerSettings("xtcLanguageServer") ?: return
         val copy = XmlSerializerUtil.createCopy(current)
-        copy.configurationContent = content
+        // LSP4IJ keeps a stored configuration for a null one, and clears it for an empty one
+        copy.configurationContent = content ?: ""
         store.updateSettings("xtcLanguageServer", copy)
     }
 

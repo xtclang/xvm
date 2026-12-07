@@ -211,7 +211,7 @@ class RenameProofTest {
         val edits = mapOf(root to listOf(TextEdit(Range(Position(2, 8), Position(2, 16)), "declare"))) + others
         editor.server.renameEdit = { WorkspaceEdit(edits.mapKeys { (file, _) -> LSPIJUtils.toUriAsString(file) }) }
         editor.openConnected(root)
-        val request = XtcRenameEdit.request(editor.connection(), root, ROOT.indexOf("announce"), "declare")
+        val request = XtcRenameEdit.request(editor.server(), root, ROOT.indexOf("announce"), "declare")
         editor.await("the server proves the rename") { request.isDone }
         meanwhile()
         val applied = runInEdtAndGet { checkNotNull(request.get()).apply() }

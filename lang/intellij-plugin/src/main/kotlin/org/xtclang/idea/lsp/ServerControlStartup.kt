@@ -19,9 +19,10 @@ class ServerControlStartup : ProjectActivity {
                     { listOf(Path.of(requireNotNull(project.basePath)).toRealPath().toString()) },
                 ) {
                     check(!project.isDisposed) { "Project is closing" }
-                    val servers = XtcConnections.of(project).servers()
+                    val connections = XtcConnections.of(project)
+                    val servers = connections.servers()
                     check(servers.isNotEmpty()) { "Open an Ecstasy file in this project before restarting its server" }
-                    servers.forEach { it.restart() }
+                    connections.restart()
                     CompletableFuture.allOf(*servers.map { it.initializedServer }.toTypedArray())
                 }
             Disposer.register(XtcProjectDisposable.of(project)) { control.close() }

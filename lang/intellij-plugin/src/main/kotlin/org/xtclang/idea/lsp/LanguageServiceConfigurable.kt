@@ -118,18 +118,17 @@ open class LanguageServiceConfigurable(
                 gson.toJson(savedRuntime) + "\n\n"
         report.text = prefix + "Open an Ecstasy source file to start its language service."
         val owner = project ?: return
-        val wrapper =
+        val item =
             XtcConnections.of(owner).servers().firstOrNull() ?: return
-        val connection = wrapper.languageServer
-        wrapper.initializedServer
+        val connection = item.server
+        item.initializedServer
             .thenCompose { (it as XtcServerProtocol).languageServiceStatus() }
             .whenComplete { status, failure ->
                 ApplicationManager.getApplication().invokeLater {
                     if (!owner.isDisposed && reportRevision.get() == revision &&
                         LanguageServiceSettings.effective(owner) == savedPreferences &&
                         ServerRuntimeSettings.getInstance().state == savedRuntime &&
-                        wrapper in XtcConnections.of(owner).servers() &&
-                        wrapper.languageServer === connection
+                        XtcConnections.of(owner).isStarted(connection)
                     ) {
                         report.text =
                             prefix +

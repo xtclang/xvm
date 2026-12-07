@@ -108,7 +108,8 @@ object CompilerLibrariesPage {
         val store = ProjectLanguageServerSettings.getInstance(project)
         val current = store.getLanguageServerSettings(SERVER) ?: return
         val copy = XmlSerializerUtil.createCopy(current)
-        copy.configurationContent = content
+        // LSP4IJ keeps a stored configuration for a null one, and clears it for an empty one
+        copy.configurationContent = content ?: ""
         store.updateSettings(SERVER, copy)
     }
 }

@@ -93,7 +93,7 @@ lang-intellij-zip-signer = "0.1.45"
 # on the testRuntimeOnly classpath, IntelliJ platform tests fail with ClassNotFoundException
 # for org.junit.Test or org.junit.runners.BlockJUnit4ClassRunner.
 lang-intellij-junit4-compat = "4.13.2"
-lang-intellij-lsp4ij = "0.30.2"
+lang-intellij-lsp4ij = "0.30.3"
 # Test launcher libraries aligned with the Starter framework for the selected IDE.
 lang-intellij-kodein = "7.26.1"
 lang-intellij-coroutines = "1.10.2-intellij-2"

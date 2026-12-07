@@ -290,8 +290,8 @@ object CompilerBuildModel {
         XtcConnections
             .of(project)
             .servers()
-            .forEach { wrapper ->
-                wrapper.initializedServer.thenAccept { server ->
+            .forEach { item ->
+                item.initializedServer.thenAccept { server ->
                     if (!project.isDisposed) {
                         val current = CompilerSettings.store(project).getLanguageServerSettings(CompilerSettings.SERVER_ID)
                         server.workspaceService.didChangeConfiguration(
