@@ -436,6 +436,8 @@ class XtcLanguageServer internal constructor(
     private val buildInfo = loadBuildInfo()
     private val version = buildInfo.getProperty("lsp.version", "?")
     private val buildTime = buildInfo.getProperty("lsp.build.time", "?")
+    private val commit = buildInfo.getProperty("lsp.commit", "?")
+    private val branch = buildInfo.getProperty("lsp.branch", "?")
     private val semanticTokensEnabled =
         (
             System.getProperty(ServerProperties.SEMANTIC_TOKENS)
@@ -976,7 +978,7 @@ class XtcLanguageServer internal constructor(
         logger.info("initialize: ========================================")
         logger.info("initialize: Ecstasy Language Server v{} (pid={})", version, pid)
         logger.info("initialize: Backend: {}", adapter.displayName)
-        logger.info("initialize: Built: {}", buildTime)
+        logger.info("initialize: Built: {} from commit {} ({})", buildTime, commit, branch)
         logger.info("initialize: ========================================")
     }
 

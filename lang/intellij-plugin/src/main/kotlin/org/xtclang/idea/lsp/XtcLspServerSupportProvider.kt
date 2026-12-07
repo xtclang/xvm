@@ -22,6 +22,9 @@ import org.xtclang.idea.XtcFileType
 import org.xvm.lsp.protocol.ServerProperties
 import org.xvm.lsp.protocol.XtcServerProtocol
 import java.nio.file.Path
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Properties
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -49,8 +52,35 @@ private object LspBuildProperties {
     val buildTime: String
         get() = properties.getProperty("lsp.build.time", "?")
 
+    val commit: String
+        get() = properties.getProperty("lsp.commit", "?")
+
     val buildInfo: String
-        get() = "v$version built $buildTime"
+        get() = "v$version built $buildTime from $commit"
+}
+
+/** What git and the build say where they cannot name a branch: a detached HEAD, or a tree without a repository. */
+private val NO_BRANCH = setOf("HEAD", "detached-head", "unknown", "?")
+
+/**
+ * The startup notice's details of the server's build, from its lsp-version.properties: the version, which every snapshot
+ * shares, when it was built, in [zone], and the commit and branch it was built from, which tell one snapshot from the next.
+ */
+internal fun buildDetails(
+    properties: Properties,
+    zone: ZoneId = ZoneId.systemDefault(),
+): List<Pair<String, String>> {
+    val time = properties.getProperty("lsp.build.time", "?")
+    val built =
+        runCatching { DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(zone).format(Instant.parse(time)) }
+            .getOrDefault(time)
+    val commit = properties.getProperty("lsp.commit", "?").take(10)
+    val branch = properties.getProperty("lsp.branch", "?")
+    return listOf(
+        "Version" to properties.getProperty("lsp.version", "?"),
+        "Built" to built,
+        "Commit" to if (branch in NO_BRANCH) commit else "$commit ($branch)",
+    )
 }
 
 /**
@@ -220,20 +250,17 @@ class XtcLspConnectionProvider(
 
         if (startNotificationShown.compareAndSet(false, true)) {
             val labelColor = ColorUtil.toHtmlColor(JBUI.CurrentTheme.ContextHelp.FOREGROUND)
+
+            // one line of label and value pairs, which never breaks within one
+            fun line(details: List<Pair<String, String>>) =
+                details.joinToString(separator = "&nbsp;&nbsp;·&nbsp;&nbsp;") { (label, value) ->
+                    "<font color='$labelColor'>$label</font>&nbsp;${StringUtil.escapeXmlEntities(value)}"
+                }
             showNotification(
                 title = "Ecstasy Language Server Started",
                 content =
-                    listOf(
-                        "Version" to LspBuildProperties.version,
-                        "Adapter" to adapterName,
-                        "PID" to pid.toString(),
-                    ).joinToString(
-                        separator = "&nbsp;&nbsp;·&nbsp;&nbsp;",
-                        prefix = "<small>",
-                        postfix = "</small>",
-                    ) { (label, value) ->
-                        "<font color='$labelColor'>$label</font>&nbsp;${StringUtil.escapeXmlEntities(value)}"
-                    },
+                    "<small>" + line(buildDetails(LspBuildProperties.properties)) + "<br>" +
+                        line(listOf("Adapter" to adapterName, "PID" to pid.toString())) + "</small>",
                 type = NotificationType.INFORMATION,
             )
         }

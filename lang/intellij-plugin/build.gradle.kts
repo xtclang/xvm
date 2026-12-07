@@ -336,6 +336,18 @@ sourceSets.main {
     resources.srcDir(copyLspVersionProperties.map { layout.buildDirectory.dir("generated/resources/lsp") })
 }
 
+// As lsp-server does: the build time, commit and branch change with every commit and only name the build, so that a
+// commit that changes no source does not rerun the tests
+normalization {
+    runtimeClasspath {
+        properties("lsp-version.properties") {
+            ignoreProperty("lsp.build.time")
+            ignoreProperty("lsp.commit")
+            ignoreProperty("lsp.branch")
+        }
+    }
+}
+
 val processResources =
     tasks.named<ProcessResources>("processResources") {
         dependsOn(syncGradleWrapperResources)
