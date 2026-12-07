@@ -43,13 +43,13 @@ import static org.xvm.asm.ErrorListener.silent;
  *
  * <p>A StatementExpression with a "left" expression is called a PipelineExpression. Basically, it
  * uses the left expression to define a context, either an implicit "this" or an explicit name that
- * is available within the body of the StatementExpression. So whatever the value of the left
- * expression yields, that value is available within the StatementExpression. Any return(s) inside
- * the StatementExpression imply the type of the StatementExpression, but if no returns are present,
- * then the value passed into the StatementExpression is the value yielded by the
- * StatementExpression. This functionality was inspired by "pipeline operators" in languages like
- * OCaml, and also "scope functions" in Kotlin, and this design supports the equivalent of Kotlin's
- * with(), run(), apply(), let(), and also() functions.
+ * is available within the body of the StatementExpression. Using "_" for the name effectively makes
+ * the left expression unavailable inside the PipelineExpression, but otherwise does nothing. Any
+ * return(s) inside the StatementExpression imply the type of the StatementExpression, but if no
+ * returns are present, then the value passed into the StatementExpression is the value yielded by
+ * the StatementExpression. This functionality was inspired by "pipeline operators" in languages
+ * like OCaml, and also "scope functions" in Kotlin, and this design supports the equivalent of
+ * Kotlin's with(), run(), apply(), let(), and also() functions.
  */
 public class StatementExpression
         extends Expression {
@@ -70,13 +70,13 @@ public class StatementExpression
      * the passed expression.
      *
      * @param left  the expression to the left of the dot
-     * @param name  the optional local variable name for use within the body that represents the
-     *              object resulting from the passed expression; default is "this"
+     * @param name  the binding token for the left expression's value; null means implicit "this"
+     *              and "_" means no binding
      * @param body  the {@link StatementBlock} that contains the body of this StatementExpression
      */
     public StatementExpression(Expression left, Token name, StatementBlock body) {
         assert left != null;
-        assert name == null || name.getId() == Id.IDENTIFIER || name.getId() == Id.THIS;
+        assert name == null || name.getId() == Id.IDENTIFIER || name.getId() == Id.ANY;
         assert body != null;
 
         this.left = left;
@@ -327,14 +327,20 @@ public class StatementExpression
 
     @Override
     public String toString() {
-        // TODO CP - include "left" expression and name if available
-        return body.toString();
+        if (left == null) {
+            return body.toString();
+        }
+        return left + "." + (name == null ? "" : "(" + name.getValueText() + ")") + body;
     }
 
     @Override
     public String toDumpString() {
-        // TODO CP - include "left" expression and name if available
-        return body.toDumpString();
+        return left == null ? body.toDumpString() : super.toDumpString();
+    }
+
+    @Override
+    public String getDumpDesc() {
+        return name == null ? null : name.getValueText();
     }
 
     // ----- fields --------------------------------------------------------------------------------

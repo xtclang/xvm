@@ -3267,7 +3267,6 @@ public final class Parser {
     private Expression parsePostfixValue(boolean fExtended) {
         Expression expr = parsePrimaryExpression(fExtended);
         while (true) {
-            Token tokName = null;
             switch (peek().getId()) {
             case COND:
                 if (peek().hasLeadingWhitespace()) {
@@ -3318,10 +3317,6 @@ public final class Parser {
                         name = match(Id.NEW);
                         if (name == null) {
                             name = expect(Id.IDENTIFIER);
-                            if (noDeRef == null && match(Id.LAMBDA) != null) {
-                                expr = new StatementExpression(expr, name, parseStatementBlock());
-                                break;
-                            }
                         }
                     }
                     // a cursor at the name's start, right after the dot, completes the member too,
@@ -3363,17 +3358,18 @@ public final class Parser {
                 }
 
                 case L_PAREN:
-                    // PipelineExpression: expr.(name){}
-                    expect(Id.L_PAREN);
-                    if ((tokName = match(Id.ANY)) == null) {
-                        tokName = expect(Id.IDENTIFIER);
+                case L_CURLY: {
+                    Token binding = null;
+                    if (match(Id.L_PAREN) != null) {
+                        binding = match(Id.ANY);
+                        if (binding == null) {
+                            binding = expect(Id.IDENTIFIER);
+                        }
+                        expect(Id.R_PAREN);
                     }
-                    expect(Id.R_PAREN);
-                    // fall through
-                case L_CURLY:
-                    // PipelineExpression: expr.{}
-                    expr = new StatementExpression(expr, tokName, parseStatementBlock());
+                    expr = new StatementExpression(expr, binding, parseStatementBlock());
                     break;
+                }
 
                 default:
                     // unexpected token, so pretend we were looking for a name
