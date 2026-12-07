@@ -450,6 +450,15 @@ class OnTypeFormattingTest {
         }
 
         @Test
+        @DisplayName("Enter before an inline '*/' aligns the closing line instead of continuing it")
+        fun enterBeforeInlineClose() {
+            // Enter between " * existing line" and its "*/": the new line closes the comment (#876)
+            assertThat(formatEdits("/**\n * existing line\n */", line = 2, column = 0, ch = "\n")).isEmpty()
+            val edits = formatEdits("module myapp {\n    /**\n     * existing line\n*/\n}", line = 3, column = 0, ch = "\n")
+            assertThat(edits.map { it.newText }).containsExactly("     ")
+        }
+
+        @Test
         @DisplayName("Enter after '*/' does NOT insert continuation")
         fun noContAfterClosingComment() {
             val source = "/**\n * text\n */\n"
