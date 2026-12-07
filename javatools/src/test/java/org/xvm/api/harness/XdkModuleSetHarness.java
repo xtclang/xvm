@@ -39,6 +39,10 @@ import org.xvm.asm.ModuleRepository;
 
 import org.xvm.compiler.BuildRepository;
 
+import org.xvm.tool.Console;
+
+import org.xvm.util.Severity;
+
 /**
  * Compiles the XDK's libraries in one JVM through {@link EmbeddingSupport#compileModuleSet}, times
  * it, and checks what it wrote against what Gradle's build of the same sources wrote. Not a test:
@@ -56,7 +60,8 @@ import org.xvm.compiler.BuildRepository;
  * every module of the XDK from source, {@code ecstasy.xtclang.org} and {@code mack.xtclang.org}
  * together, with an empty core repository; {@code libraries} compiles the libraries alone, against
  * the {@code ecstasy.xtc} and {@code mack.xtc} that Gradle built. Each module is stamped with the
- * version and the time of Gradle's {@code ecstasy.xtc}.
+ * version and the time of Gradle's {@code ecstasy.xtc}. What it reports goes to the {@link Console}
+ * it is given, as the launcher's tools report: {@link #main} gives it the default one.
  */
 public final class XdkModuleSetHarness {
     private XdkModuleSetHarness() {}
@@ -68,6 +73,22 @@ public final class XdkModuleSetHarness {
     private record Library(File source, List<File> resources, File gradle) {}
 
     public static void main(String[] args) throws IOException {
+        if (!run(args, new Console() {})) {
+            System.exit(1);
+        }
+    }
+
+    /**
+     * Compile the XDK as {@code args} say, as many times as they say, write what the last compile
+     * wrote, and compare it with what Gradle wrote.
+     *
+     * @param args     the repository's root, a directory to write to, what to compile, and how
+     *                 many times
+     * @param console  where the harness reports
+     *
+     * @return true if every compile succeeded
+     */
+    static boolean run(String[] args, Console console) throws IOException {
         var root  = new File(args.length > 0 ? args[0] : ".").getCanonicalFile();
         var out   = new File(args.length > 1 ? args[1] : "build/module-set-harness");
         var all   = !(args.length > 2 && args[2].equals("libraries"));
@@ -84,8 +105,8 @@ public final class XdkModuleSetHarness {
                 ? new BuildRepository()
                 : new DirRepository(new File(root, "lib_ecstasy/build/xtc/main/lib"), true);
 
-        System.out.printf("%d modules, %s, version %s, %d times%n", libraries.size(),
-                all ? "all from source" : "libraries against Gradle's ecstasy.xtc", options.version().orElseThrow(), times);
+        console.out("%d modules, %s, version %s, %d times".formatted(libraries.size(),
+                all ? "all from source" : "libraries against Gradle's ecstasy.xtc", options.version().orElseThrow(), times));
         try (var support = new EmbeddingSupport(core)) {
             ModuleSetBuild last = null;
             for (int time = 1; time <= times; ++time) {
@@ -97,7 +118,7 @@ public final class XdkModuleSetHarness {
                             return SourceModule.of(library.source(), library.resources(), list);
                         })
                         .toList();
-                var timer   = new Timer(modules.size(), time == times ? XdkModuleSetHarness::histogram : () -> {});
+                var timer   = new Timer(modules.size(), time == times ? () -> histogram(console) : () -> {});
                 var pools   = ManagementFactory.getMemoryPoolMXBeans().stream()
                         .filter(pool -> pool.getType() == MemoryType.HEAP)
                         .toList();
@@ -110,32 +131,34 @@ public final class XdkModuleSetHarness {
                 var runtime = Runtime.getRuntime();
                 // the pools' peaks, summed: no more than that was in use at once, whatever the collector did
                 long peak = pools.stream().mapToLong(pool -> pool.getPeakUsage().getUsed()).sum();
-                System.out.printf("compile %d: %.1f s, %s, heap in use after %d MB, pools' peaks %d MB%n", time,
+                console.out("compile %d: %.1f s, %s, heap in use after %d MB, pools' peaks %d MB".formatted(time,
                         millis / 1000.0, last.succeeded() ? "succeeded" : "FAILED",
-                        (runtime.totalMemory() - runtime.freeMemory()) >> 20, peak >> 20);
-                System.out.println("  " + timer);
+                        (runtime.totalMemory() - runtime.freeMemory()) >> 20, peak >> 20));
+                console.out("  " + timer);
                 if (!last.succeeded()) {
                     errs.forEach((name, list) -> {
                         if (list.hasSeriousErrors()) {
-                            System.out.println("  " + name + ": " + list.getErrors());
+                            console.log(Severity.ERROR, "{}: {}", name, list.getErrors());
                         }
                     });
-                    System.exit(1);
+                    return false;
                 }
             }
 
             var written = last.write(out, ModuleSetBuild.Naming.SOURCE_FILE);
-            System.out.printf("wrote %d modules to %s%n", written.size(), out);
-            compare(last, libraries, out);
+            console.out("wrote %d modules to %s".formatted(written.size(), out));
+            compare(last, libraries, out, console);
         }
+        return true;
     }
 
     /**
      * Write the class histogram of the JVM's live objects, which {@code jcmd} takes after a full
      * collection, into the file that the system property {@code harness.histogram} names, if it
-     * names one: a figure of what a compile holds, not a test.
+     * names one: a figure of what a compile holds, not a test. What goes wrong goes to
+     * {@code console}.
      */
-    private static void histogram() {
+    private static void histogram(Console console) {
         var file = System.getProperty("harness.histogram");
         if (file == null) {
             return;
@@ -150,10 +173,10 @@ public final class XdkModuleSetHarness {
                     .start();
             if (!process.waitFor(5, TimeUnit.MINUTES)) {
                 process.destroyForcibly();
-                System.out.println("  the histogram took more than five minutes");
+                console.log(Severity.WARNING, "the histogram took more than five minutes");
             }
         } catch (IOException e) {
-            System.out.println("  no histogram: " + e);
+            console.log(Severity.WARNING, e, "no histogram");
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
@@ -192,9 +215,10 @@ public final class XdkModuleSetHarness {
 
     /**
      * Compare what the harness wrote with what Gradle wrote: byte for byte, and where the bytes
-     * differ, component by component.
+     * differ, component by component, to {@code console}.
      */
-    private static void compare(ModuleSetBuild build, List<Library> libraries, File out) throws IOException {
+    private static void compare(ModuleSetBuild build, List<Library> libraries, File out, Console console)
+            throws IOException {
         int same = 0;
         var differ = new ArrayList<String>();
         for (var library : libraries) {
@@ -211,9 +235,9 @@ public final class XdkModuleSetHarness {
                         + (structure.equals(expected) ? "the same" : "differs at " + firstDifference(structure, expected)) + ")");
             }
         }
-        System.out.printf("byte-identical to Gradle's: %d of %d%n", same, libraries.size());
-        differ.forEach(line -> System.out.println("  differs: " + line));
-        System.out.println("groups: " + build.outcomes().stream()
+        console.out("byte-identical to Gradle's: %d of %d".formatted(same, libraries.size()));
+        differ.forEach(line -> console.out("  differs: " + line));
+        console.out("groups: " + build.outcomes().stream()
                 .filter(outcome -> outcome.group().getFirst().equals(outcome.name()))
                 .map(outcome -> outcome.group().size() == 1 ? outcome.name() : outcome.group().toString())
                 .toList());

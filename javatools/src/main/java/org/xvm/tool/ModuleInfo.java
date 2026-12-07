@@ -485,6 +485,7 @@ public class ModuleInfo {
      *         names of the files
      */
     public String getDeclaredModuleName() {
+        // asked first: finding the name scans the source's header, which is what sets sourceContent
         String name = getQualifiedModuleName();
         return sourceContent == Content.Module ? name : null;
     }
