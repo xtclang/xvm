@@ -909,6 +909,7 @@ class XtcTextDocumentService(
      */
     private fun revise() {
         diagnosticRevision++
+        server.workspacePulls.changed()
         pendingQueries.values.filter { it.reportsOutOfSync && it.revisedBy == null }.forEach { it.revisedBy = activity ?: OVERTAKEN }
     }
 
@@ -1476,6 +1477,24 @@ class XtcTextDocumentService(
         // waits for; the pull reads the graph's own sources again itself. The check runs here, on the message thread,
         // as a watcher's event does, so that the pull starts after its refresh and in order with the documents' changes
         if (server.usesPullDiagnostics) (adapter as? XdkAdapter)?.unwatchedChanges()?.forEach(::refreshForFile)
+        // a client pulls again as soon as it has an answer, which reads every source again: one that has the reports
+        // already waits for a change of them, or a while
+        val held = server.workspacePulls.hold(known = params.previousResultIds.orEmpty().isNotEmpty())
+        if (held.isDone) return pullWorkspace(params)
+        // the client's cancellation of the answer ends the wait, or the pull that started after it
+        val answer = CompletableFuture<WorkspaceDiagnosticReport>()
+        held.thenRunAsync {
+            if (answer.isDone) return@thenRunAsync
+            val pull = pullWorkspace(params)
+            answer.whenComplete { _, _ -> if (answer.isCancelled) pull.cancel(true) }
+            pull.whenComplete { report, failure -> if (failure == null) answer.complete(report) else answer.completeExceptionally(failure) }
+        }
+        answer.whenComplete { _, _ -> if (answer.isCancelled) held.cancel(false) }
+        return answer
+    }
+
+    private fun pullWorkspace(params: WorkspaceDiagnosticParams): CompletableFuture<WorkspaceDiagnosticReport> {
+        val start = server.workspacePulls.start()
         return pullDiagnostics(
             "workspace/diagnostic",
             "",
@@ -1495,6 +1514,8 @@ class XtcTextDocumentService(
             // a module's tests are part of its root document's report, so that a client that lists them again as its
             // diagnostics change, as VS Code's Testing view does, follows a change to them in closed files too
             val current = diagnosticReports.record(results, (adapter as? XdkAdapter)?.testsByRoot().orEmpty())
+            // a pull that a change overtakes from here answers ContentModified, and the change makes the next pull start
+            server.workspacePulls.answered(start)
             diagnosticReports.workspace(
                 current,
                 params.previousResultIds.orEmpty().associate { it.uri to it.value },

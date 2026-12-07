@@ -43,6 +43,7 @@ import org.xvm.lsp.adapter.hookedAdapter
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.adapter.xdk.XdkLibrarySources
 import org.xvm.lsp.adapter.xdk.XdkSourceModule
+import org.xvm.lsp.run.RunWorkerProcess
 import org.xvm.lsp.util.ProcessDirectories
 import org.xvm.lsp.util.UserTemporary
 import org.xvm.testing.awaitUntil
@@ -489,6 +490,43 @@ class XdkPullDiagnosticsTest {
                     .left
             assertThat(fixed.items).isEmpty()
             assertThat(fixed.resultId).isNotEqualTo(first.resultId)
+        }
+    }
+
+    @Test
+    fun `a workspace pull of the reports the client has waits for a change of them, and its cancellation ends the wait`() {
+        val file = directory.resolve("Pull.x").toFile().apply { writeText(VALID) }
+        val uri = file.toURI().toString()
+        Session(pullSeconds = 3600).use { session ->
+            session.server.replaceCompilerSourceModules(listOf(XdkSourceModule("Pull", uri)))
+            val first = session.workspace().items.map { it.left }
+            assertThat(first.single().items).isEmpty()
+            val previous = first.map { PreviousResultId(it.uri, it.resultId) }
+            // as LSP4IJ pulls again a second after each answer: it waits, and its cancellation ends the wait
+            val cancelled = session.server.workspaceService.diagnostic(WorkspaceDiagnosticParams(previous))
+            assertThat(cancelled).isNotDone()
+            assertThat(session.server.workspacePulls.held).isEqualTo(1)
+            cancelled.cancel(true)
+            assertThat(session.server.workspacePulls.held).isZero()
+            val held = session.server.workspaceService.diagnostic(WorkspaceDiagnosticParams(previous))
+            assertThat(held).isNotDone()
+            // an editor's edit of the file is a change of the diagnostics, which starts the pull
+            session.open(uri, BROKEN, 1)
+            assertThat(
+                held
+                    .awaited()
+                    .items
+                    .single()
+                    .left.items,
+            ).isNotEmpty()
+            // a pull without the reports never waits
+            assertThat(
+                session
+                    .workspace()
+                    .items
+                    .single()
+                    .left.items,
+            ).isNotEmpty()
         }
     }
 
@@ -1322,8 +1360,10 @@ class XdkPullDiagnosticsTest {
         pull: Boolean = true,
         related: Boolean = true,
         val adapter: XdkAdapter = XdkAdapter(),
+        /** How long a workspace pull of reports the client has waits at most, as the test task sets none. */
+        pullSeconds: Long = 0,
     ) : AutoCloseable {
-        val server = XtcLanguageServer(adapter)
+        val server = XtcLanguageServer(adapter, workerLimits = RunWorkerProcess.Limits(), pullSeconds = pullSeconds)
         val published = CopyOnWriteArrayList<PublishDiagnosticsParams>()
         val refreshes = AtomicInteger()
         val capabilities: ServerCapabilities

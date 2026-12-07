@@ -155,6 +155,8 @@ class XtcLanguageServer internal constructor(
     private val rescans: (rescan: () -> Unit) -> Unit = { it() },
     /** The limits of the execution workers that run the server's programs; a test lifts them. */
     workerLimits: RunWorkerProcess.Limits,
+    /** How long, in seconds, a workspace diagnostic pull waits at most ([WorkspacePulls]); [PULL_INTERVAL_PROPERTY] sets it. */
+    pullSeconds: Long = System.getProperty(PULL_INTERVAL_PROPERTY)?.toLongOrNull() ?: DEFAULT_PULL_INTERVAL_SECONDS,
 ) : XtcServerProtocol,
     LanguageClientAware,
     AutoCloseable {
@@ -286,7 +288,13 @@ class XtcLanguageServer internal constructor(
     internal val supportsRelatedDiagnostics: Boolean
         get() = diagnosticCapabilities.get().related
 
-    internal fun refreshDiagnostics() = refresh.request(ClientRefresh.Feature.DIAGNOSTICS)
+    /** The workspace's diagnostic pulls, which wait while nothing changed since the last answer, as each reads every source. */
+    internal val workspacePulls = WorkspacePulls(SECONDS.toNanos(pullSeconds))
+
+    internal fun refreshDiagnostics() {
+        workspacePulls.changed()
+        refresh.request(ClientRefresh.Feature.DIAGNOSTICS)
+    }
 
     internal fun workspaceDiagnostics(params: WorkspaceDiagnosticParams): CompletableFuture<WorkspaceDiagnosticReport> =
         textDocumentService.workspaceDiagnostics(params)
@@ -421,6 +429,12 @@ class XtcLanguageServer internal constructor(
 
         /** Edits during a workspace walk make its result stale; give up after this many walks in a row. */
         private const val MAX_RESCANS = 5
+
+        /** The system property that sets how long, in seconds, a workspace diagnostic pull waits at most ([WorkspacePulls]). */
+        internal const val PULL_INTERVAL_PROPERTY = "xtc.lsp.workspacePullSeconds"
+
+        /** Twice a minute: a change that no watcher reports, which only a pull finds, shows within half a minute. */
+        private const val DEFAULT_PULL_INTERVAL_SECONDS = 30L
 
         private val logger = LoggerFactory.getLogger(XtcLanguageServer::class.java)
         private const val SEMANTIC_TOKENS_ENV = "XTC_LSP_SEMANTIC_TOKENS"

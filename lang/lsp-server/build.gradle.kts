@@ -506,6 +506,9 @@ fun Test.serverTestSettings() {
     // there is nothing to warn about, and the JDK classes it would share load from the image instead
     jvmArgs("-Xshare:off")
 
+    // a workspace diagnostic pull starts at once, as each test asks for its answer; WorkspacePullsTest tests the wait
+    systemProperty("xtc.lsp.workspacePullSeconds", "0")
+
     // Pass log level to logback: -Plog=DEBUG or XTC_LOG_LEVEL=DEBUG
     systemProperty("xtc.logLevel", logLevel)
     environment("XTC_LOG_LEVEL", logLevel)
