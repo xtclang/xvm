@@ -272,6 +272,13 @@ public class LambdaExpression
         // create the lambda body (the method structure), and that has to happen before we try to
         // spit out any code
         if (method == null) {
+            if (isValidated()) {
+                // a copy of an expression that was validated before it was copied: the lambda's
+                // method belongs to the original (see copyTree), and nothing validates the copy
+                // or its body again, so there is no code for either to emit
+                mgr.deferChildren();
+                return;
+            }
             mgr.requestRevisit();
             mgr.deferChildren();
             return;
