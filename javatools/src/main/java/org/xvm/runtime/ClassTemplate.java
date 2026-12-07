@@ -616,9 +616,7 @@ public abstract class ClassTemplate
                 };
 
             default:
-                // create a temporary frame with N registers; call invokeNativeNN into it
-                // and then convert the results into a Tuple
-                throw new UnsupportedOperationException();
+                return invokeNativeNNasTuple(frame, method, hTarget, ahArg, iReturn);
             }
         } else {
             return switch (method.getReturnCount()) {
@@ -646,12 +644,51 @@ public abstract class ClassTemplate
                         default             -> throw new IllegalStateException();
                     };
 
-                default ->
-                    // create a temporary frame with N registers; call invokeNativeNN into it
-                    // and then convert the results into a Tuple
-                    throw new UnsupportedOperationException();
+                default -> invokeNativeNNasTuple(frame, method, hTarget, ahArg, iReturn);
             };
         }
+    }
+
+    /**
+     * Collect the native results in a temporary frame before returning them as a tuple.
+     */
+    private int invokeNativeNNasTuple(Frame frame, MethodStructure method,
+                                      ObjectHandle hTarget, ObjectHandle[] ahArg, int iReturn) {
+        int            cReturns = method.getReturnCount();
+        int[]          aiReturn = new int[cReturns];
+        ObjectHandle[] ahReturn = new ObjectHandle[cReturns];
+
+        Op opInvoke = new Op() {
+            @Override
+            public int process(Frame frame, int iPC) {
+                return invokeNativeNN(frame, method, hTarget, ahArg, aiReturn);
+            }
+
+            @Override
+            public String toString() {
+                return method.getName();
+            }
+        };
+        Op opPack = new Op() {
+            @Override
+            public int process(Frame frame, int iPC) {
+                return frame.returnNativeTuple(method, ahReturn);
+            }
+
+            @Override
+            public String toString() {
+                return "ReturnTuple";
+            }
+        };
+
+        Frame frameNext = frame.createNativeFrame(
+                new Op[] {opInvoke, opPack}, ahReturn, Op.A_TUPLE, new int[] {iReturn});
+        TypeConstant typeObject = frame.poolContext().typeObject();
+        for (int i = 0; i < cReturns; i++) {
+            aiReturn[i] = i;
+            frameNext.f_aInfo[i] = frameNext.new VarInfo(typeObject, Frame.VAR_STANDARD);
+        }
+        return frame.call(frameNext);
     }
 
     /**
