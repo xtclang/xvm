@@ -143,7 +143,7 @@ Our CI system maintains a single, continuously updated snapshot release:
 
 - **Release Name**: `XDK Snapshot Builds`
 - **GitHub Tag**: `xdk-snapshots`
-- **Download URL**: `https://github.com/xtclang/xvm/releases/download/xdk-snapshots/xdk-<version>.zip`
+- **Download**: <https://github.com/xtclang/xvm/releases/tag/xdk-snapshots>, the file `xdk-<version>.zip`
 
 **Automatic Overwrite Process:**
 1. Every push to `master` triggers the CI pipeline
