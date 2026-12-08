@@ -1,5 +1,10 @@
 package org.xvm.runtime.template.collections;
 
+import java.nio.ByteBuffer;
+
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.StandardCharsets;
+
 import org.xvm.asm.ClassStructure;
 import org.xvm.asm.Constant;
 import org.xvm.asm.MethodStructure;
@@ -7,6 +12,7 @@ import org.xvm.asm.MethodStructure;
 import org.xvm.asm.constants.TypeConstant;
 import org.xvm.asm.constants.UInt8ArrayConstant;
 
+import org.xvm.runtime.CallChain;
 import org.xvm.runtime.ClassTemplate;
 import org.xvm.runtime.Container;
 import org.xvm.runtime.Frame;
@@ -15,10 +21,14 @@ import org.xvm.runtime.TypeComposition;
 
 import org.xvm.runtime.template.xException;
 
+import org.xvm.runtime.template.text.xString;
+import org.xvm.runtime.template.text.xString.StringHandle;
+
 import org.xvm.runtime.template._native.collections.arrays.ByteBasedDelegate.ByteArrayHandle;
 import org.xvm.runtime.template._native.collections.arrays.ByteView;
 import org.xvm.runtime.template._native.collections.arrays.xRTDelegate.DelegateHandle;
 import org.xvm.runtime.template._native.collections.arrays.xRTSlicingDelegate.SliceHandle;
+import org.xvm.runtime.template._native.collections.arrays.xRTUInt8Delegate;
 import org.xvm.runtime.template._native.collections.arrays.xRTViewFromByteToInt8;
 import org.xvm.runtime.template._native.collections.arrays.xRTViewFromByteToInt16;
 import org.xvm.runtime.template._native.collections.arrays.xRTViewFromByteToInt64;
@@ -43,10 +53,10 @@ public class xByteArray
     public void initNative() {
         ClassTemplate mixin = f_container.getTemplate("collections.arrays.ByteArray");
 
-        mixin.markNativeMethod("asByteArray", VOID, null);
-        mixin.markNativeMethod("asInt8Array", VOID, null);
-        mixin.markNativeMethod("asInt16Array", VOID, null);
-        mixin.markNativeMethod("asInt64Array", VOID, null);
+        mixin.markNativeMethod("asByteArray",    VOID, null);
+        mixin.markNativeMethod("asInt8Array",    VOID, null);
+        mixin.markNativeMethod("asInt16Array",   VOID, null);
+        mixin.markNativeMethod("asInt64Array",   VOID, null);
         mixin.markNativeMethod("asFloat64Array", VOID, null);
 
         invalidateTypeInfo();
@@ -64,6 +74,22 @@ public class xByteArray
         }
 
         return super.createConstHandle(frame, constant);
+    }
+
+    @Override
+    public int invoke1(Frame frame, CallChain chain, ObjectHandle hTarget,
+                       ObjectHandle[] ahVar, int iReturn) {
+        MethodStructure method = chain.getTop();
+        if (method != null && method.getName().equals("unpackUtf8")) {
+            // try to run the native optimization; any failure will fall back on the natural code
+            ArrayHandle  hArray = (ArrayHandle) hTarget;
+            StringHandle hText  = tryUnpackUtf8(hArray.m_hDelegate);
+            if (hText != null) {
+                return frame.assignValue(iReturn, hText);
+            }
+        }
+
+        return super.invoke1(frame, chain, hTarget, ahVar, iReturn);
     }
 
     @Override
@@ -133,6 +159,47 @@ public class xByteArray
         }
 
         return super.invokeNativeN(frame, method, hTarget, ahArg, iReturn);
+    }
+
+    /**
+     * Decode a packed byte range as UTF-8.
+     *
+     * @param hTarget  the delegate with the bytes to decode
+     *
+     * @return the decoded string, or {@code null} to use the Ecstasy decoder
+     */
+    private static StringHandle tryUnpackUtf8(DelegateHandle hTarget) {
+        DelegateHandle hSource  = hTarget;
+        long           ofStart  = 0;
+        long           cBytes   = hTarget.m_cSize;
+        boolean        fReverse = false;
+
+        if (hTarget instanceof SliceHandle hSlice) {
+            hSource  = hSlice.f_hSource;
+            ofStart  = hSlice.f_ofStart;
+            fReverse = hSlice.f_fReverse;
+        }
+
+        xRTUInt8Delegate template = xRTUInt8Delegate.INSTANCE;
+        if (hSource instanceof ByteArrayHandle hBytes && hBytes.getTemplate() == template
+                && ofStart >= 0 && cBytes >= 0 && ofStart <= hSource.m_cSize - cBytes) {
+            ByteBuffer buffer = template.wrap(hBytes, (int) ofStart, (int) cBytes);
+            if (fReverse) {
+                byte[] ab = new byte[(int) cBytes];
+                for (int i = 0, ofByte = buffer.limit() - 1; i < ab.length; ++i, --ofByte) {
+                    ab[i] = buffer.get(ofByte);
+                }
+                buffer = ByteBuffer.wrap(ab);
+            }
+
+            try {
+                String text = StandardCharsets.UTF_8.newDecoder().decode(buffer).toString();
+                return xString.makeHandle(text);
+            } catch (CharacterCodingException e) {
+                // the Ecstasy decoder handles legacy sequences and reports the failing offset
+            }
+        }
+        return null;
     }
 
     /**
