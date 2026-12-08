@@ -13,6 +13,7 @@ module TestLambda {
         testComplexCapture();
         testGenericMethodReference();
         testGenericFunctionReference();
+        testAnonymousClassLambdaArguments();
     }
 
     void testVoid() {
@@ -108,5 +109,29 @@ module TestLambda {
         String result = f(42);
         console.print("result=" + result);
         assert result == "Int 42";
+    }
+
+    /**
+     * A class whose value comes from the function it is constructed with.
+     */
+    class Computed(function Int() f) {
+        Int value() = f();
+    }
+
+    void testAnonymousClassLambdaArguments() {
+        console.print("\n** testAnonymousClassLambdaArguments()");
+
+        // an anonymous class's capture analysis validates a copy of the class, with copies of its
+        // already validated arguments (#874)
+        Int      n        = 1;
+        Computed plain    = new Computed(() -> 1) {};
+        Computed captures = new Computed(() -> n + 1) {};
+        Computed extended = new Computed(() -> n + 1) {
+            @Override
+            Int value() = super() * 2;
+        };
+        assert plain.value() == 1;
+        assert captures.value() == 2;
+        assert extended.value() == 4;
     }
 }
