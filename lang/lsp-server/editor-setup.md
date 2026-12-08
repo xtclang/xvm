@@ -28,7 +28,7 @@ The output jar is:
 lang/lsp-server/build/libs/lsp-server-<version>-all.jar
 ```
 
-For example: `lang/lsp-server/build/libs/lsp-server-0.4.4-SNAPSHOT-all.jar`
+where `<version>` is `xdk.version` in `version.properties`. The commands below use the same placeholder.
 
 ### Using the mock adapter
 
@@ -47,7 +47,7 @@ Run a quick smoke test by sending a raw LSP `initialize` request via stdin:
 
 ```bash
 echo -ne 'Content-Length: 73\r\n\r\n{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}' \
-  | java -jar lang/lsp-server/build/libs/lsp-server-0.4.4-SNAPSHOT-all.jar
+  | java -jar lang/lsp-server/build/libs/lsp-server-<version>-all.jar
 ```
 
 You should see a JSON-RPC response containing the server's capabilities. The
@@ -59,7 +59,7 @@ The LSP server communicates over **stdio** using the standard JSON-RPC protocol.
 Any editor with LSP support can use it by launching:
 
 ```bash
-java -jar /absolute/path/to/lsp-server-0.4.4-SNAPSHOT-all.jar
+java -jar /absolute/path/to/lsp-server-<version>-all.jar
 ```
 
 Replace the jar path with the actual absolute path on your system.
@@ -89,7 +89,7 @@ vim.api.nvim_create_autocmd('FileType', {
         'java',
         '-jar',
         -- UPDATE THIS PATH to match your build output:
-        '/absolute/path/to/lang/lsp-server/build/libs/lsp-server-0.4.4-SNAPSHOT-all.jar',
+        '/absolute/path/to/lang/lsp-server/build/libs/lsp-server-<version>-all.jar',
       },
       root_dir = vim.fs.dirname(
         vim.fs.find({ '.git', 'build.gradle.kts' }, { upward = true })[1]
@@ -121,7 +121,7 @@ Add the following to your Emacs configuration (`~/.emacs.d/init.el` or
                '(prog-mode . ("java"
                                "-jar"
                                ;; UPDATE THIS PATH to match your build output:
-                               "/absolute/path/to/lang/lsp-server/build/libs/lsp-server-0.4.4-SNAPSHOT-all.jar"))))
+                               "/absolute/path/to/lang/lsp-server/build/libs/lsp-server-<version>-all.jar"))))
 ```
 
 Then open a `.x` file and run `M-x eglot` to start the language server.
@@ -139,7 +139,7 @@ Then open a `.x` file and run `M-x eglot` to start the language server.
                    '("java"
                      "-jar"
                      ;; UPDATE THIS PATH:
-                     "/absolute/path/to/lang/lsp-server/build/libs/lsp-server-0.4.4-SNAPSHOT-all.jar"))
+                     "/absolute/path/to/lang/lsp-server/build/libs/lsp-server-<version>-all.jar"))
   :major-modes '(prog-mode)
   :server-id 'xtc-lsp))
 
@@ -181,7 +181,7 @@ Then install the `.vsix` from `lang/vscode-extension/build/distributions/`.
       "command": [
         "java",
         "-jar",
-        "/absolute/path/to/lang/lsp-server/build/libs/lsp-server-0.4.4-SNAPSHOT-all.jar"
+        "/absolute/path/to/lang/lsp-server/build/libs/lsp-server-<version>-all.jar"
       ],
       "selector": "source.x"
     }
@@ -500,7 +500,7 @@ falls back to the mock adapter and logs why. Either:
 If your default `java` is older than 25, point to the correct binary explicitly:
 
 ```bash
-/path/to/java-25/bin/java -jar lsp-server-0.4.4-SNAPSHOT-all.jar
+/path/to/java-25/bin/java -jar lsp-server-<version>-all.jar
 ```
 
 Update the editor configuration to use the full path to the Java 25+ binary

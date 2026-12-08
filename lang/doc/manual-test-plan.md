@@ -2687,7 +2687,7 @@ A self-contained QA runbook for verifying the **VS Code extension** against the 
     -PincludeBuildLang=true -PincludeBuildAttachLang=true
 
 # 2. Install (or upgrade) it
-code --install-extension lang/vscode-extension/xtc-language-0.4.4.vsix
+code --install-extension lang/vscode-extension/build/distributions/xtc-language-<version>.vsix
 
 # 3. Confirm the LSP server JAR is present (built as part of step 1)
 ls lang/lsp-server/build/libs/xtc-lsp-server-*-all.jar
@@ -3034,7 +3034,7 @@ For a repeatable real-project memory run, with the compiler server already built
 ```bash
 python3 lang/scripts/compiler-workload.py \
   --workspace ../platform \
-  --jar lang/lsp-server/build/libs/lsp-server-0.4.4-SNAPSHOT-all.jar \
+  --jar lang/lsp-server/build/libs/lsp-server-<version>-all.jar \
   --output lang/lsp-server/build/reports/platform-workload/memory-checkpoint \
   --cycles 400 --restarts 2 --sample-rss --gc-every 100 --heap-histograms
 ```
@@ -3056,12 +3056,12 @@ builds and compiler workloads:
 
 ```bash
 python3 lang/scripts/compiler-workload.py \
-  --jar lang/lsp-server/build/libs/lsp-server-0.4.4-SNAPSHOT-all.jar \
+  --jar lang/lsp-server/build/libs/lsp-server-<version>-all.jar \
   --output lang/lsp-server/build/reports/configuration-workload/generated \
   --configuration-documents 56 --cycles 3
 python3 lang/scripts/compiler-workload.py \
   --workspace ../platform \
-  --jar lang/lsp-server/build/libs/lsp-server-0.4.4-SNAPSHOT-all.jar \
+  --jar lang/lsp-server/build/libs/lsp-server-<version>-all.jar \
   --output lang/lsp-server/build/reports/configuration-workload/platform \
   --configuration-documents 56 --cycles 3
 ```

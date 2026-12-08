@@ -87,7 +87,7 @@ Also found:
 - [x] V7 VS Code: the staged manifest takes the version from `version.properties`; `package.json` and
   `package-lock.json` keep a placeholder.
 - [x] V8 `bin/gradle-upgrade.sh` and `bin/README.md` drop the `DEFAULT_GRADLE_VERSION` mirror.
-- [ ] V9 Documents stop naming the current version where a reader copies it, such as jar paths and plugin
+- [x] V9 Documents stop naming the current version where a reader copies it, such as jar paths and plugin
   coordinates: a glob or `<version>` instead, so no later bump touches them. `.github/github-release-process.md`
   and `.github/github-workflows.md` are left to R12 and C9, which replace them.
 - [x] V10 No extra rebuilds, shown by task outcomes:
