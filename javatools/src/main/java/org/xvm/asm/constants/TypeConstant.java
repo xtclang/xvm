@@ -4026,8 +4026,27 @@ public abstract class TypeConstant
                 // use "null" specifically to request that nothing be discarded from the "into"
                 infoInto = infoInto.asInto(null);
             }
+
+            // a superclass that exploded the property as another kind of reference (e.g. a
+            // read-only Ref under this Var) gave it accessors, which the "into" must go beneath
+            // when an accessor of this property calls super, so that the call reaches them (#875)
+            PropertyBody   head         = info.getHead();
+            MethodConstant idGetSuper   = info.getGetterId();
+            MethodConstant idSetSuper   = info.getSetterId();
+            MethodInfo     infoGetSuper = head.hasGetter() && !head.isGetterBlockingSuper()
+                    ? mapMethods.get(idGetSuper) : null;
+            MethodInfo     infoSetSuper = head.hasSetter() && !head.isSetterBlockingSuper()
+                    ? mapMethods.get(idSetSuper) : null;
+
             nestAndLayerOn(constId, idProp, mapProps, mapVirtProps, mapMethods, mapVirtMethods,
                            typeInto, infoInto, ContribSource.Regular, errs);
+
+            if (infoGetSuper != null) {
+                sinkInto(idGetSuper, infoGetSuper, mapMethods, mapVirtMethods);
+            }
+            if (infoSetSuper != null) {
+                sinkInto(idSetSuper, infoSetSuper, mapMethods, mapVirtMethods);
+            }
             PropertyInfo infoProp = mapProps.get(idProp);
             assert infoProp != null;
             infoProp.getHead().markExploded();
@@ -4129,6 +4148,30 @@ public abstract class TypeConstant
         }
 
         return fComplete;
+    }
+
+    /**
+     * Move the bodies that the "into" of an exploded property added to an accessor's method chain
+     * beneath the bodies that the chain had before.
+     *
+     * @param id              the accessor's identity
+     * @param infoBefore      the accessor's method chain before the "into" was layered on
+     * @param mapMethods      methods of the class
+     * @param mapVirtMethods  the virtual methods of the type, keyed by nested id
+     */
+    private void sinkInto(
+            MethodConstant                  id,
+            MethodInfo                      infoBefore,
+            Map<MethodConstant, MethodInfo> mapMethods,
+            Map<Object, MethodInfo>         mapVirtMethods) {
+        MethodInfo info = mapMethods.get(id);
+        if (info != null) {
+            MethodInfo infoSunk = info.sinkingNewBodies(infoBefore);
+            if (infoSunk != info) {
+                mapMethods.put(id, infoSunk);
+                mapVirtMethods.put(id.resolveNestedIdentity(getConstantPool(), null), infoSunk);
+            }
+        }
     }
 
     /**
