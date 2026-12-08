@@ -55,7 +55,7 @@ Also found:
 | # | Question | Recommendation | Status |
 |---|---|---|---|
 | D1 | The next release's number | 0.5.0, clear of every used version (0.4.8 until the same day). Master stays at 0.4.4-SNAPSHOT until the release, which names 0.5.0 | decided 2026-12-08 |
-| D2 | XDK Maven snapshots, Docker and Homebrew: on every master push, or nightly | nightly | open |
+| D2 | XDK Maven snapshots, Docker and Homebrew: on every master push, or nightly | every master push, as people expect; revisit later | decided 2026-12-08 |
 | D3 | Maven Central: publish automatically, or review the Portal deployment first | the dry run leaves deployments for review; a release publishes automatically | decided 2026-12-08 |
 | D4 | VS Code numbering, one version line for both channels | releases only on the Marketplace, numbered as the XDK; nightlies stay a VSIX on GitHub. One counter for both channels (master's commit count) if Marketplace nightlies are wanted later | decided 2026-12-08: releases only |
 | D5 | The stale tags v0.4.3 and v0.4.4 | leave them, never reuse them | open |
@@ -111,8 +111,8 @@ Also found:
 - [ ] N4 Job `lang`: the IntelliJ plugin's check and tests, and the Plugin Verifier on the catalog's pinned IDEs.
 - [ ] N5 Job `vscode`: the VS Code extension's tests and package.
 - [ ] N6 Every job restores with `cache-read-only`. The first run's log shows master's entries restored.
-- [ ] N7 Publish job, after every other job passed, only on master: IntelliJ `alpha`, the VS Code VSIX on the
-  snapshot release, and what D2 moves here.
+- [ ] N7 Publish job, after every other job passed, only on master: IntelliJ `alpha` and the VS Code VSIX on the
+  snapshot release. The XDK's snapshots stay on master pushes (D2).
 - [ ] N8 A failed scheduled nightly opens or updates one issue.
 - [ ] N9 Three nights by dispatch beside today's CI, before section 3 removes anything.
 - [ ] N10 Later: the editor playbooks, on our own runner when it is online.
@@ -126,7 +126,7 @@ Also found:
 - [ ] C4 Remove the publish inputs (`publish-snapshots`, `publish-` and `force-publish-intellij-plugin`, `publish-`
   and `force-publish-vscode-extension`), lang-plan's publish logic, and `trigger-publishing`.
 - [ ] C5 Remove the IntelliJ and VS Code "check passed" markers from lang-plan and `.github/scripts/ci-changes.py`.
-- [ ] C6 Remove `publish-snapshot.yml`, or what D2 leaves of it.
+- [ ] C6 `publish-snapshot.yml` keeps the XDK's snapshots (D2) and loses its IntelliJ and VS Code jobs to N7.
 - [ ] C7 #890 as D8 decides.
 - [ ] C8 Measure the master and PR wall clock, and the cache written per master push, against the table above.
 - [ ] C9 `.github/github-workflows.md` describes what remains, and only that.
