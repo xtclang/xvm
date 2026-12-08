@@ -1186,7 +1186,7 @@ public class NewExpression
         case CaptureAnalysis:
             // the current inner class composition statement MUST be the "actual" one
             assert m_purposeCurrent == AnonPurpose.Actual;
-            anon = (TypeCompositionStatement) adopt(anon.clone());
+            anon = adopt(anon.copyTree());
             anon.setComponent(m_clzActualBackup.replaceWithTemporary());
             break;
         }

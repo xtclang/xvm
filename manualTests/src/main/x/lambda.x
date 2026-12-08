@@ -13,6 +13,7 @@ module TestLambda {
         testComplexCapture();
         testGenericMethodReference();
         testGenericFunctionReference();
+        testLocalClassInLoopLambdaArgument();
     }
 
     void testVoid() {
@@ -108,5 +109,23 @@ module TestLambda {
         String result = f(42);
         console.print("result=" + result);
         assert result == "Int 42";
+    }
+
+    /**
+     * A class whose value comes from the function it is constructed with.
+     */
+    class Computed(function Int() f) {
+        Int value() = f();
+    }
+
+    void testLocalClassInLoopLambdaArgument() {
+        console.print("\n** testLocalClassInLoopLambdaArgument()");
+
+        // the loop validates a copy of its body and keeps it: the copy of the class must extend
+        // with its own arguments, not with those of the discarded original (#848)
+        for (Int i : 0 ..< 2) {
+            const Local extends Computed(() -> 3);
+            assert new Local().value() == 3;
+        }
     }
 }
