@@ -10,6 +10,7 @@ module TestGenerics {
         testGenericPropertyVariance();
         testTurtleType();
         testConditionalMixins();
+        testGenericResultArray();
     }
 
     void testArrayType() {
@@ -171,5 +172,39 @@ module TestGenerics {
         const Derived3<Value>(Value d3i)
                 extends Base2(1)
                 incorporates conditional Mix<Value extends Int>(d3i+1) {}
+    }
+
+    void testGenericResultArray() {
+        console.print("testGenericResultArray");
+
+        String[] words = ["a", "bb"];
+
+        Int[] sizes = each(words, s -> s.size);
+        assert sizes == [1, 2];
+
+        Int[] typed = each(words, (String s) -> s.size);
+        assert typed == [1, 2];
+
+        Holder holder = new Holder();
+        assert holder.sizes(words) == [1, 2];
+        assert holder.typedSizes(words) == [1, 2];
+    }
+
+    /**
+     * A function whose type parameter is named as Array's is, but stands for another type than the
+     * returned array's elements; a target type of Int[] used to resolve it to Int (#901).
+     */
+    static <Element, Result> Result[] each(Iterable<Element> items, function Result(Element) f) {
+        Result[] results = new Result[];
+        for (Element e : items) {
+            results.add(f(e));
+        }
+        return results;
+    }
+
+    class Holder {
+        Int[] sizes(String[] words) = each(words, s -> s.size);
+
+        Int[] typedSizes(String[] words) = each(words, (String s) -> s.size);
     }
 }

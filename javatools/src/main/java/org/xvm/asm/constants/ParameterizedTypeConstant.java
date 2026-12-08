@@ -6,6 +6,7 @@ import java.io.IOException;
 
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -628,13 +629,15 @@ public class ParameterizedTypeConstant
         ClassStructure   clzThis = (ClassStructure) idThis.getComponent();
         int              iParam  = clzThis.indexOfGenericParameter(sFormalName);
 
-        if (iParam >= 0) {
+        if (iParam >= 0 && refersToFormal(iParam, sFormalName)) {
             return idThis.equals(idThat)
                     ? typeActual.getParamType(iParam)
                     : typeActual.resolveGenericType(sFormalName);
         }
 
-        // the name is not known by this class; recurse over the parameter types
+        // the name is not known by this class, or is the name of a class's parameter that this
+        // type fills with another type, as Array<Result> fills Array's Element; recurse over the
+        // parameter types
         if (idThis.equals(idThat)) {
             TypeConstant[] atypeThis = this.m_atypeParams;
             TypeConstant[] atypeThat = that.m_atypeParams;
@@ -646,9 +649,13 @@ public class ParameterizedTypeConstant
                 }
             }
         } else {
-            // the formal type parameters could have different positions
+            // the formal type parameters could have different positions; a parameter that this
+            // type leaves out refers to no formal type
             iParam = 0;
             for (StringConstant constName : clzThis.getTypeParams().keySet()) {
+                if (iParam >= m_atypeParams.length) {
+                    break;
+                }
                 TypeConstant typeThat = typeActual.resolveGenericType(constName.getValue());
                 if (typeThat != null) {
                     TypeConstant typeThis   = m_atypeParams[iParam];
@@ -662,6 +669,22 @@ public class ParameterizedTypeConstant
         }
 
         return null;
+    }
+
+    /**
+     * @return true iff this type's parameter type at the specified index refers to the formal
+     *         type of the specified name, such as Element in Iterable<Element> or Element?
+     */
+    private boolean refersToFormal(int iParam, String sFormalName) {
+        if (iParam >= m_atypeParams.length) {
+            return false;
+        }
+
+        Set<TypeConstant> setFormal = new HashSet<>();
+        m_atypeParams[iParam].collectFormalTypes(true, setFormal);
+        return setFormal.stream().anyMatch(type ->
+                type.getDefiningConstant() instanceof FormalConstant constFormal
+                        && constFormal.getName().equals(sFormalName));
     }
 
     @Override
