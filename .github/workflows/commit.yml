@@ -1278,8 +1278,8 @@ jobs:
                   retention-days: 7
 
 
-    # The LSP server's own tests, both adapters', in parts side by side beside the lang job: three for the default
-    # tests, four for every test and case (pushes, and a dispatch with lsp-heavy-tests). The slow classes go to the parts
+    # The LSP server's own tests, both adapters', in parts side by side beside the lang job: two for the default tests,
+    # four for every test and case (pushes, and a dispatch with lsp-heavy-tests). The slow classes go to the parts
     # by how long they took in CI, the durations that .github/scripts/lsp-test-durations.py writes from a run's results,
     # and every other test method by a hash of its name (lsp-server's -PlspTestPart, its test sources' TestParts), so the
     # parts take about as long each. Each part builds the XDK and the server itself.
@@ -1301,7 +1301,7 @@ jobs:
             fail-fast: false
             matrix:
                 # as ORG_GRADLE_PROJECT_lspTests chooses the tier, which the env context can't tell a matrix
-                part: ${{ fromJSON((github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (github.event.inputs.lsp-heavy-tests == true || github.event.inputs.lsp-heavy-tests == 'true'))) && '[1, 2, 3, 4]' || '[1, 2, 3]') }}
+                part: ${{ fromJSON((github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (github.event.inputs.lsp-heavy-tests == true || github.event.inputs.lsp-heavy-tests == 'true'))) && '[1, 2, 3, 4]' || '[1, 2]') }}
         steps:
             - name: Fetch Sources
               uses: actions/checkout@v7

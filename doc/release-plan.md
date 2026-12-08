@@ -61,7 +61,7 @@ Also found:
 | D5 | The stale tags v0.4.3 and v0.4.4 | leave them, never reuse them | open |
 | D6 | Master's version after 0.5.0 | 0.5.1-SNAPSHOT or 0.6.0-SNAPSHOT | open |
 | D7 | Plugin breakage found only by the nightly | accept it; plugin PRs dispatch the nightly on their branch | open |
-| D8 | #890 | keep its race fix, the tracker split and the balancing; 2 parts in PRs, 4 in the nightly | open |
+| D8 | #890 | keep its race fix, the tracker split and the balancing; 2 parts for the default tests, 4 for every test | decided 2026-12-08: on this branch, #890 closed |
 
 ## Rules for every task
 
@@ -127,7 +127,7 @@ Also found:
   and `force-publish-vscode-extension`), lang-plan's publish logic, and `trigger-publishing`.
 - [ ] C5 Remove the IntelliJ and VS Code "check passed" markers from lang-plan and `.github/scripts/ci-changes.py`.
 - [ ] C6 `publish-snapshot.yml` keeps the XDK's snapshots (D2) and loses its IntelliJ and VS Code jobs to N7.
-- [ ] C7 #890 as D8 decides.
+- [x] C7 #890 as D8 decides: its three commits, and the default tests in 2 parts, are on this branch.
 - [ ] C8 Measure the master and PR wall clock, and the cache written per master push, against the table above.
 - [ ] C9 `.github/github-workflows.md` describes what remains, and only that.
 
