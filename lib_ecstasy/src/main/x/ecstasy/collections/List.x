@@ -356,7 +356,7 @@ interface List<Element>
      * @return True iff a match was found
      * @return the index at which the specified value was found
      */
-    conditional Int lastIndexOf(function Boolean(Element) match, Int startAt = 0) {
+    conditional Int lastIndexOf(function Boolean(Element) match, Int startAt = MaxValue) {
         if (indexed) {
             for (Int i = startAt.notGreaterThan(size-1); i >= 0; --i) {
                 if (match(this[i])) {
