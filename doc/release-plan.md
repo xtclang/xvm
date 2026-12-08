@@ -1,0 +1,160 @@
+# Releases, nightlies and CI: plan
+
+Work branch `lagergren/releases`, from master 31d83dc572 (2026-12-08). Each numbered section below becomes one
+PR cut from this branch. A task is checked off in the commit that finishes it, and that commit's message
+carries its validation.
+
+## Goals
+
+- A release is one dispatch, safe to run again, and needs no manual.
+- The per-commit CI verifies and publishes nothing. The editor plugins and the LSP server's full test set run
+  nightly, and the nightly publishes the snapshots.
+- Each version has one source: `version.properties` for the XDK, `gradle/wrapper/gradle-wrapper.properties` for
+  Gradle.
+- No change makes Gradle rebuild more, or writes more to the Actions cache.
+
+## Where we start (measured 2026-12-08)
+
+| | Now |
+|---|---|
+| PR run, wall clock | 10–15 min; the LSP test parts finish last |
+| Master push, wall clock | 20–34 min, median 27.5 (8 runs); one LSP part with every test ran up to 33 min |
+| Lang job (tree-sitter, LSP stdio, VS Code, IntelliJ) | 8–8.5 min, beside the LSP parts; the plugin tasks fill about its second half |
+| `commit.yml` | 1,804 lines, 9 jobs, 12 dispatch inputs; it also decides and dispatches publishing |
+| Workflows, and their two documents | 7 workflows; `.github/github-workflows.md` and `.github/github-release-process.md`, 1,677 lines |
+| `publish-snapshot.yml` since 2026-11-24 | 49 runs; 12 of 48 main jobs failed or were cancelled; one held the lane 6 hours |
+| Actions cache | 10.2 GB in 116 entries, at the 10 GB limit; about 1.3 GB of Gradle home per master push |
+| GitHub plan | Free: 20 concurrent standard jobs for the organization; minutes are free for a public repository |
+
+The release workflows have never run, and can't release as they are:
+
+- `promote-release.yml` closes and releases the staging repository on `oss.sonatype.org`. OSSRH was shut down on
+  2025-06-30. The build uploads to the Central Portal (vanniktech, `publishToMavenCentral(automaticRelease = false)`).
+- `prepare-release.yml` checks that the release and the branch don't exist yet, but not the tag.
+- Its release PR into master loses the tagged commit: master takes only squash and rebase merges.
+- The editor plugins have no stable release: IntelliJ always goes to `alpha`, VS Code to pre-release.
+
+Versions already used, so never to be used again:
+
+| Where | Versions |
+|---|---|
+| Tags | v0.0.0, v0.4.0–v0.4.4 (v0.4.3 and v0.4.4 from 2024, without a GitHub release) |
+| GitHub releases | v0.4.0–v0.4.2 (2022) |
+| Gradle Plugin Portal, `org.xtclang.xtc-plugin` | 0.4.4, 0.4.5 (2024-04-30) |
+| Maven Central, `org.xtclang:xdk` | 0.4.3 (2025-09-26) |
+| Snapshots (GitHub, GHCR, Homebrew) | 0.4.4-SNAPSHOT |
+
+Also found:
+
+- Homebrew's `Formula/xdk.rb` downloads from the release `xdk-latest-snapshot`, which doesn't exist (404).
+- Nothing is published on the VS Code Marketplace or Open VSX yet. The pre-release scheme there would be
+  `0.4.<commit.yml's run number>` (2528 today), above every release in the 0.4 line.
+
+## Decisions
+
+| # | Question | Recommendation | Status |
+|---|---|---|---|
+| D1 | The next release's number | 0.4.8, clear of every used version | decided 2026-12-08 |
+| D2 | XDK Maven snapshots, Docker and Homebrew: on every master push, or nightly | nightly | open |
+| D3 | Maven Central: publish automatically, or review the Portal deployment first | review for 0.4.8, automatic after | open |
+| D4 | VS Code numbering, one version line for both channels | one counter for both channels (master's commit count), or releases only on the Marketplace | open |
+| D5 | The stale tags v0.4.3 and v0.4.4 | leave them, never reuse them | open |
+| D6 | Master's version after 0.4.8 | 0.4.9-SNAPSHOT or 0.5.0-SNAPSHOT | open |
+| D7 | Plugin breakage found only by the nightly | accept it; plugin PRs dispatch the nightly on their branch | open |
+| D8 | #890 | keep its race fix, the tracker split and the balancing; 2 parts in PRs, 4 in the nightly | open |
+
+## Rules for every task
+
+- Generated files carry no timestamps. Values that change with every commit (commit, branch) are ignored by
+  runtime classpath normalization. A version goes into a generated resource, never into generated source.
+- Only master's per-commit CI writes the Actions cache. The nightly and the release run read-only.
+- Every IDE, plugin and library a step resolves is pinned in the catalog.
+- Every new job has `timeout-minutes`.
+
+## 1. Versions in one place, and 0.4.8
+
+- [ ] V1 `version.properties`: `xdk.version=0.4.8-SNAPSHOT`.
+- [ ] V2 javatools generates `org/xvm/tool/xtc-project.properties` (`xtc.version`, `gradle.version`) as a resource.
+- [ ] V3 The IntelliJ plugin generates the same resource for its copy of `XtcProjectCreator`.
+- [ ] V4 `XtcProjectCreator` reads `DEFAULT_XTC_VERSION` and `DEFAULT_GRADLE_VERSION` from that resource, with no
+  version literal, and fails with a clear message when the resource is missing.
+- [ ] V5 Tests: javatools' defaults equal `BuildInfo`'s version and the wrapper's Gradle version; the IntelliJ
+  plugin's copy loads its defaults.
+- [ ] V6 The built plugin ZIP holds `org/xvm/tool/xtc-project.properties` and `gradle-wrapper/`.
+- [ ] V7 VS Code: the staged manifest takes the version from `version.properties`; `package.json` and
+  `package-lock.json` keep a placeholder.
+- [ ] V8 `bin/gradle-upgrade.sh` and `bin/README.md` drop the `DEFAULT_GRADLE_VERSION` mirror.
+- [ ] V9 Documents that name the current version name 0.4.8.
+- [ ] V10 No extra rebuilds, shown by task outcomes:
+  - a rerun with no change executes nothing;
+  - a new commit reruns only the build-info tasks, and `compileXtc` stays UP-TO-DATE;
+  - a version change reruns only tasks that depend on the version;
+  - after `clean`, `compileXtc` comes FROM-CACHE, so the javatools jar is byte for byte the same.
+- [ ] V11 Gates: the affected javatools and IntelliJ plugin test classes, `:javatools:javadoc`,
+  `:lang:vscode-extension:packageExtension`, `spotlessCheck`, `:lang:spotlessCheck`, the configuration cache.
+
+## 2. Nightly workflow
+
+- [ ] N1 `nightly.yml`: a schedule, and `workflow_dispatch` with `publish` (default false) on any branch; one
+  concurrency group that queues; timeouts.
+- [ ] N2 A scheduled run skips when master's head is the head of the last successful nightly (asked through the
+  API, no cache entry).
+- [ ] N3 Job `lsp-tests`: the LSP server's full test set, in parts.
+- [ ] N4 Job `lang`: the IntelliJ plugin's check and tests, and the Plugin Verifier on the catalog's pinned IDEs.
+- [ ] N5 Job `vscode`: the VS Code extension's tests and package.
+- [ ] N6 Every job restores with `cache-read-only`. The first run's log shows master's entries restored.
+- [ ] N7 Publish job, after every other job passed, only on master: IntelliJ `alpha`, the VS Code VSIX on the
+  snapshot release, and what D2 moves here.
+- [ ] N8 A failed scheduled nightly opens or updates one issue.
+- [ ] N9 Three nights by dispatch beside today's CI, before section 3 removes anything.
+- [ ] N10 Later: the editor playbooks, on our own runner when it is online.
+
+## 3. Slimmer per-commit CI
+
+- [ ] C1 The lang job drops the IntelliJ plugin and VS Code tasks.
+- [ ] C2 Lang core (tree-sitter, dsl, LSP stdio) joins an LSP part, one cache entry less per master push, or
+  stays a small job.
+- [ ] C3 Master pushes run the default LSP tests, as PRs do; the full set runs nightly.
+- [ ] C4 Remove the publish inputs (`publish-snapshots`, `publish-` and `force-publish-intellij-plugin`, `publish-`
+  and `force-publish-vscode-extension`), lang-plan's publish logic, and `trigger-publishing`.
+- [ ] C5 Remove the IntelliJ and VS Code "check passed" markers from lang-plan and `.github/scripts/ci-changes.py`.
+- [ ] C6 Remove `publish-snapshot.yml`, or what D2 leaves of it.
+- [ ] C7 #890 as D8 decides.
+- [ ] C8 Measure the master and PR wall clock, and the cache written per master push, against the table above.
+- [ ] C9 `.github/github-workflows.md` describes what remains, and only that.
+
+## 4. Release workflow
+
+- [ ] R1 `release.yml`: `workflow_dispatch` with `version` (default: `version.properties` without `-SNAPSHOT`)
+  and `dry-run` (default true); one concurrency group.
+- [ ] R2 It stops first when the tag exists, when master's CI didn't pass on the commit, or when the version is
+  on Maven Central, the Plugin Portal or a Marketplace.
+- [ ] R3 It builds and tests once, with `--no-build-cache` and a read-only Actions cache.
+- [ ] R4 Maven Central through the Central Portal; published as D3 decides.
+- [ ] R5 Gradle Plugin Portal.
+- [ ] R6 GitHub release with the XDK distribution; a draft on a dry run.
+- [ ] R7 IntelliJ plugin to the Marketplace's stable channel. The Marketplace refuses internal API, LSP4IJ's
+  included (UP101).
+- [ ] R8 VS Code release, after section 5.
+- [ ] R9 Docker image tag and Homebrew formula for the release.
+- [ ] R10 Tag `v<version>` on the built commit, after every publish succeeded.
+- [ ] R11 Each publish step skips a version that is already there, so a failed release is run again, not
+  repaired by hand.
+- [ ] R12 Remove `prepare-release.yml`, `promote-release.yml` and what only they use; one page replaces
+  `.github/github-release-process.md`.
+
+## 5. VS Code Marketplace numbering
+
+- [ ] M1 Decide D4.
+- [ ] M2 Replace the run-number patch in `lang/vscode-extension/build.gradle.kts`.
+- [ ] M3 Publisher and trusted publishing (#710, #711).
+
+## 6. Homebrew
+
+- [ ] H1 `Formula/xdk.rb` in xtclang/homebrew-xvm points at a release that exists.
+
+## 7. The first release
+
+- [ ] F1 Dry run of 0.4.8: review the Portal deployment and the draft release.
+- [ ] F2 Release 0.4.8.
+- [ ] F3 Master's version as D6 decides, in a one-line PR.
