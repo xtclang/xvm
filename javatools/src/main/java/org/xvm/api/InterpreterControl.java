@@ -12,6 +12,10 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import org.xvm.api.EmbeddingSupport.ConsoleInput;
+import org.xvm.api.EmbeddingSupport.Control;
+import org.xvm.api.EmbeddingSupport.EntryPoint;
+
 import org.xvm.asm.ErrorListener;
 import org.xvm.asm.FileStructure;
 import org.xvm.asm.MethodStructure;
@@ -70,10 +74,9 @@ class InterpreterControl
      *                    replaced by {@link Debugger#NONE} when the run ends or is closed
      */
     static EmbeddingSupport.Control create(Connector connector, ModuleStructure module,
-                                           ModuleRepository repository,
-                                           EmbeddingSupport.EntryPoint entry, PrintWriter console,
-                                           EmbeddingSupport.ConsoleInput consoleIn, File rootDir,
-                                           Debugger debugger, ErrorListener errs) {
+                                           ModuleRepository repository, EntryPoint entry,
+                                           PrintWriter console, ConsoleInput consoleIn,
+                                           File rootDir, Debugger debugger, ErrorListener errs) {
         if (!(connector instanceof InterpreterConnector interpreter)) {
             throw new IllegalArgumentException("An InterpreterConnector is required");
         }
@@ -122,8 +125,8 @@ class InterpreterControl
             long taskId = ((JavaLong) hTaskId).getValue();
 
             CompletableFuture<Void> completion = new CompletableFuture<>();
-            InterpreterControl      control    = new InterpreterControl(interpreter, module, rootDir,
-                    errs, taskId, consoleId, debugger, started, completion);
+            InterpreterControl      control    = new InterpreterControl(interpreter, module, entry,
+                    rootDir, errs, taskId, consoleId, debugger, started, completion);
             if (debugger != null) {
                 // the runner's own code is not the program; breakpoints are in place before the
                 // program's first op
@@ -180,11 +183,12 @@ class InterpreterControl
     }
 
     private InterpreterControl(InterpreterConnector connector, ModuleStructure module,
-                               File rootDir, ErrorListener errs, long taskId, Long consoleId,
-                               Debugger debugger, Instant started,
+                               EntryPoint entry, File rootDir, ErrorListener errs, long taskId,
+                               Long consoleId, Debugger debugger, Instant started,
                                CompletableFuture<Void> completion) {
         this.connector  = connector;
         this.module     = module;
+        this.entry      = entry;
         this.rootDir    = rootDir;
         this.errs       = errs;
         this.taskId     = taskId;
@@ -227,6 +231,11 @@ class InterpreterControl
     }
 
     @Override
+    public EntryPoint entryPoint() {
+        return entry;
+    }
+
+    @Override
     public boolean running() {
         return running;
     }
@@ -256,7 +265,7 @@ class InterpreterControl
         if (!closed.compareAndSet(false, true)) {
             // another close stops and releases the run: return once it is done, not while the
             // run may still be going
-            released.join();
+            whenClosed.join();
             return;
         }
 
@@ -285,15 +294,16 @@ class InterpreterControl
                         xString.makeHandle(module.getSimpleName())).join();
             }
         } finally {
-            released.complete(null);
+            whenClosed.complete(null);
         }
     }
 
     /**
      * @return a future that completes once the first {@link #close()} is done
      */
-    CompletableFuture<Void> released() {
-        return released;
+    public Control runAfterClose(Runnable action) {
+        whenClosed.thenRun(action);
+        return this;
     }
 
     /**
@@ -307,6 +317,7 @@ class InterpreterControl
 
     private final InterpreterConnector    connector;
     private final ModuleStructure         module;
+    private final EntryPoint              entry;
     private final File                    rootDir;
     private final ErrorListener           errs;
     private final long                    taskId;
@@ -314,8 +325,8 @@ class InterpreterControl
     private final Debugger                debugger;
     private final Instant                 started;
     private final CompletableFuture<Void> completion;
-    private final AtomicBoolean           closed   = new AtomicBoolean();
-    private final CompletableFuture<Void> released = new CompletableFuture<>();
+    private final AtomicBoolean           closed     = new AtomicBoolean();
+    private final CompletableFuture<Void> whenClosed = new CompletableFuture<>();
 
     private volatile boolean running = true;
     private volatile Instant stopped;

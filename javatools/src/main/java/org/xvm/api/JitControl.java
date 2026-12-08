@@ -5,6 +5,9 @@ import java.io.PrintWriter;
 
 import java.time.Instant;
 
+import org.xvm.api.EmbeddingSupport.Control;
+import org.xvm.api.EmbeddingSupport.EntryPoint;
+
 import org.xvm.asm.ErrorListener;
 import org.xvm.asm.ModuleRepository;
 import org.xvm.asm.ModuleStructure;
@@ -21,6 +24,11 @@ class JitControl
     static EmbeddingSupport.Control create(Connector connector, ModuleStructure module,
                                            ModuleRepository repository, PrintWriter console,
                                            File rootDir, ErrorListener errs) {
+        throw unsupported();
+    }
+
+    @Override
+    public EntryPoint entryPoint() {
         throw unsupported();
     }
 
@@ -51,6 +59,11 @@ class JitControl
 
     @Override
     public void close() {
+        throw unsupported();
+    }
+
+    @Override
+    public Control runAfterClose(Runnable action) {
         throw unsupported();
     }
 

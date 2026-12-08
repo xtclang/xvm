@@ -284,7 +284,7 @@ public final class EmbeddingSupport
      * Under the lock: the runs that this instance started and that their hosts have not closed,
      * which closing the instance closes before it shuts its interpreter down.
      */
-    private final Set<InterpreterControl> runs = new HashSet<>();
+    private final Set<Control> pendingRuns = new HashSet<>();
 
     /**
      * Build a read-only repository over whichever of the given directories exist.
@@ -498,20 +498,20 @@ public final class EmbeddingSupport
      * Close this instance's runs and its interpreter, as {@link #close()} says.
      */
     private void closeRunsAndRuntime() {
-        List<InterpreterControl> open;
+        List<Control> requiresClose;
         synchronized (lock) {
             if (closed) {
                 return;
             }
             closed = true;
-            open = List.copyOf(runs);
+            requiresClose = List.copyOf(pendingRuns);
         }
         // a run's close waits for the run to end, without this instance's lock, which no new run
         // can take now: every run ends before its runtime shuts down, so none is left waiting
         RuntimeException failure = null;
-        for (var run : open) {
+        for (Control pendingRun : requiresClose) {
             try {
-                run.close();
+                pendingRun.close();
             } catch (RuntimeException e) {
                 if (failure == null) {
                     failure = e;
@@ -1338,6 +1338,11 @@ public final class EmbeddingSupport
     public interface Control
             extends AutoCloseable {
         /**
+         * @return the execution EntryPoint
+         */
+        EntryPoint entryPoint();
+
+        /**
          * @return true if the module is still running: until its entry method has returned and,
          *         as on the command line, its services have nothing left to do, none of them at
          *         work or waiting and nothing pending that keeps it alive, such as a "keepAlive"
@@ -1374,6 +1379,13 @@ public final class EmbeddingSupport
          */
         @Override
         void close();
+
+        /**
+         * @param action  the action to take upon the Control closing
+         *
+         * @return this Control
+         */
+        Control runAfterClose(Runnable action);
     }
 
     // ----- run support ---------------------------------------------------------------------------
@@ -1551,14 +1563,13 @@ public final class EmbeddingSupport
                 errs.error(ERR_CREATE_APP_CONTAINER, at(module), e, "Unable to start " + moduleName);
                 return null;
             }
-            if (control instanceof InterpreterControl run) {
-                runs.add(run);
-                run.released().thenRun(() -> {
-                    synchronized (lock) {
-                        runs.remove(run);
-                    }
-                });
-            }
+
+            pendingRuns.add(control);
+            control.runAfterClose(() -> {
+                synchronized (lock) {
+                    pendingRuns.remove(control);
+                }
+            });
             return control;
         }
     }
