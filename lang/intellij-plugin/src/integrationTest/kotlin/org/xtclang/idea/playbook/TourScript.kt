@@ -25,8 +25,10 @@
  *   inlineCompletionProvider                        check inline completion suggests a name in scope as it is typed
  *   definitionProvider                              steps Go to declaration, The XDK's sources, A named argument's parameter
  *   declarationProvider                             check LSP's Go to declaration goes to the method's declaration too
- *   typeDefinitionProvider                          step Go to type declaration
- *   implementationProvider                          step Go to implementation
+ *   typeDefinitionProvider                          step Go to type declaration, by IntelliJ's key; check LSP's type definition
+ *                                                   goes to the variable's type too
+ *   implementationProvider                          step Go to implementation, by IntelliJ's key; check LSP's implementations
+ *                                                   list them too
  *   referencesProvider                              step Find usages
  *   documentSymbolProvider                          steps File structure, The Structure window
  *   documentHighlightProvider                       step Highlight usages
@@ -606,7 +608,15 @@ private fun Tour.navigation() {
     ) {
         open(source("Eights.x"), 0)
         at("deck.shuffle()", delta = 2)
+        // the keys, as a user presses them in the editor: IntelliJ's Go to Type Declaration, not LSP4IJ's own action
+        focusedEditor()
+        editorShortcut("GotoTypeDeclaration")
+    }
+    verify("LSP's type definition goes to the variable's type too") {
+        open(source("Eights.x"), 0)
+        at("deck.shuffle()", delta = 2)
         action("LSP.GotoTypeDefinition")
+        expect(within(HANG) { editor()["file"].asString == "Deck.x" }) { "In ${editor()["file"]}" }
     }
     shot(
         "Go to implementation",
@@ -620,7 +630,16 @@ private fun Tour.navigation() {
     ) {
         open(source("PlayStrategy.x"), 0)
         at("choose(Hand", delta = 2)
+        // the keys, as a user presses them in the editor: IntelliJ's Go to Implementation, not LSP4IJ's own action
+        focusedEditor()
+        editorShortcut("GotoImplementation")
+    }
+    verify("LSP's implementations list them too") {
+        open(source("PlayStrategy.x"), 0)
+        at("choose(Hand", delta = 2)
         action("LSP.GotoImplementation")
+        expect(within(HANG) { popupText().let { "FirstMatch" in it && "SaveEights" in it } }) { "The implementations: ${popupText()}" }
+        dismiss()
     }
     shot(
         "Find usages",
