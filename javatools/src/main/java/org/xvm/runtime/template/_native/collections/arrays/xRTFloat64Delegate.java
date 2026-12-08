@@ -107,12 +107,7 @@ public class xRTFloat64Delegate
                                             long ofStart, long cSize, boolean fReverse) {
         DoubleArrayHandle hDelegate = (DoubleArrayHandle) hTarget;
 
-        double[] alValue;
-        if (ofStart == 0) {
-            alValue = Arrays.copyOfRange(hDelegate.m_adValue, (int) ofStart, (int) (ofStart + cSize));
-        } else {
-            throw new UnsupportedOperationException("TODO"); // copy one by one
-        }
+        double[] alValue = Arrays.copyOfRange(hDelegate.m_adValue, (int) ofStart, (int) (ofStart + cSize));
 
         if (fReverse) {
             alValue = reverse(alValue, (int) cSize);

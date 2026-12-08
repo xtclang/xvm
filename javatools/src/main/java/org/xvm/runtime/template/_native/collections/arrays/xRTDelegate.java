@@ -232,9 +232,20 @@ public class xRTDelegate
         case "reify": { // ArrayDelegate reify(Mutability? mutability = Null)
             DelegateHandle hDelegate  = (DelegateHandle) hTarget;
             Mutability     mutability = hArg == ObjectHandle.DEFAULT || hArg == xNullable.NULL
-                    ? hDelegate.getMutability()
+                    ? null
                     : Mutability.values()[((EnumHandle) hArg).getOrdinal()];
-            return frame.assignValue(iReturn, createCopy(hDelegate, mutability));
+
+            if (mutability == null) {
+                mutability = hDelegate.getMutability();
+            }
+
+            if (this instanceof xRTSlicingDelegate template) {
+                return template.invokeReify(frame, hDelegate, mutability, iReturn);
+            }
+
+            // a delegate that owns its storage is already reified; reuse it if the mutability matches
+            boolean fCopy = this instanceof xRTView || mutability != hDelegate.getMutability();
+            return frame.assignValue(iReturn, fCopy ? createCopy(hDelegate, mutability) : hDelegate);
         }
         }
 
