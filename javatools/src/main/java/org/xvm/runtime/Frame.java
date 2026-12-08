@@ -1993,6 +1993,18 @@ public class Frame
                 : f_hThis.getType();
     }
 
+    /**
+     * @return the resolver for the identity of a method that this frame calls: unlike this frame,
+     *         it keeps a type parameter that no frame of the call chain declares, such as one of
+     *         the called method's own, as the identities of the target class's methods keep it
+     */
+    public GenericTypeResolver getCallResolver() {
+        return constFormal -> constFormal instanceof TypeParameterConstant constParam
+                && findDeclaringFrame(constParam) == null
+                ? null
+                : resolveFormalType(constFormal);
+    }
+
     @Override
     public TypeConstant resolveFormalType(FormalConstant constFormal) {
         Frame frame = this;
@@ -2023,19 +2035,13 @@ public class Frame
         case TypeParameter: {
             // look for a match only amongst the method's formal type parameters
             TypeParameterConstant constParam = (TypeParameterConstant) constFormal;
-            MethodConstant        idMethod   = constParam.getMethod();
 
-            // there are some rare instances (e.g. lambdas), when this FTC refers to a register
-            // from a caller's frame, in which case we need to follow the call chain
-            do {
-                if (idMethod.equals(frame.f_function.getIdentityConstant())) {
-                    nRegister = constParam.getRegister();
-                    break FindRegister;
-                }
-                frame = frame.f_framePrev;
-            } while (frame != null && !frame.isNative());
-
-            return poolContext().typeObject();
+            frame = findDeclaringFrame(constParam);
+            if (frame == null) {
+                return poolContext().typeObject();
+            }
+            nRegister = constParam.getRegister();
+            break;
         }
 
         case DynamicFormal: {
@@ -2068,6 +2074,26 @@ public class Frame
         // type parameter's type must be of Type<DataType, OuterType>
         assert typeType.isTypeOfType() && typeType.getParamsCount() >= 1;
         return typeType.getParamType(0);
+    }
+
+    /**
+     * @return the frame of the call chain whose function declares the specified type parameter,
+     *         or null if none does
+     */
+    private Frame findDeclaringFrame(TypeParameterConstant constParam) {
+        MethodConstant idMethod = constParam.getMethod();
+        Frame          frame    = this;
+
+        // there are some rare instances (e.g. lambdas), when this FTC refers to a register
+        // from a caller's frame, in which case we need to follow the call chain
+        do {
+            if (idMethod.equals(frame.f_function.getIdentityConstant())) {
+                return frame;
+            }
+            frame = frame.f_framePrev;
+        } while (frame != null && !frame.isNative());
+
+        return null;
     }
 
     /**

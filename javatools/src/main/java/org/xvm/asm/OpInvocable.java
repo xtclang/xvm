@@ -178,8 +178,7 @@ public abstract class OpInvocable extends Op {
                 ? null
                 : checkPropertyAccessor(idMethod);
         if (idProp == null) {
-            Object nid = idMethod.resolveNestedIdentity(
-                    frame.poolContext(), frame.getGenericsResolver(true));
+            Object nid = idMethod.resolveNestedIdentity(frame.poolContext(), frame.getCallResolver());
 
             chain = clazz.getMethodCallChain(nid);
             if (chain.isEmpty()) {

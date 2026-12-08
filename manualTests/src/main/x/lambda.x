@@ -14,6 +14,7 @@ module TestLambda {
         testGenericMethodReference();
         testGenericFunctionReference();
         testLocalClassInLoopLambdaArgument();
+        testGenericClassLambdas();
     }
 
     void testVoid() {
@@ -127,5 +128,31 @@ module TestLambda {
             const Local extends Computed(() -> 3);
             assert new Local().value() == 3;
         }
+    }
+
+    void testGenericClassLambdas() {
+        console.print("\n** testGenericClassLambdas()");
+
+        Box<Int>   box   = new Box(5);
+        Box<Int>[] boxes = [new Box(5), new Box(6)];
+
+        assert box.filtered(boxes) == 2;
+        assert box.mapped(boxes) == 2;
+        assert box.reduced([1, 2, 3]) == 3;
+        assert box.nested(boxes) == 2;
+    }
+
+    /**
+     * The lambdas name the class's type parameter in their parameters' types alone, which the
+     * collections check against the types they were made for (#900).
+     */
+    class Box<Referent>(Referent value) {
+        Int filtered(Box<Referent>[] boxes) = boxes.filter(b -> True).size;
+
+        Int mapped(Box<Referent>[] boxes) = boxes.map(b -> 1).size;
+
+        Int reduced(Referent[] values) = values.reduce(0, (n, v) -> n + 1);
+
+        Int nested(Box<Referent>[] boxes) = boxes.filter(b -> boxes.filter(c -> True).size > 0).size;
     }
 }
