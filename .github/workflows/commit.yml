@@ -1007,7 +1007,6 @@ jobs:
                   VALIDATE_VSCODE: ${{ needs.lang-plan.outputs.validate-vscode }}
                   INTELLIJ_RELEASE: ${{ needs.lang-plan.outputs.effective }}
                   INTELLIJ_VERIFY: ${{ needs.lang-plan.outputs.verify-intellij }}
-                  VSCODE_MARKETPLACE_PUBLISH: ${{ vars.VSCODE_MARKETPLACE_PUBLISH }}
               run: |
                   GRADLE_OPTIONS="${{ steps.versions.outputs.gradle-options }}"
                   # This job alone includes and attaches the lang build.
@@ -1021,9 +1020,7 @@ jobs:
                   #   stdio; DSL tests, which also read the XDK corpus. The LSP server's tests run in
                   #   lsp-tests. A dispatch with tree-sitter-tests also validates the grammar and
                   #   parses the XDK corpus with it.
-                  # - VS Code extension: headless integration tests, then bundle and package the VSIX, and,
-                  #   only when the repository variable VSCODE_MARKETPLACE_PUBLISH is true, the
-                  #   Marketplace pre-release VSIX, whose patch is this workflow's run number
+                  # - VS Code extension: headless integration tests, then bundle and package the VSIX
                   LANG_TASKS=""
                   if [ "$VALIDATE_CORE" = "true" ]; then
                       if [ "$ORG_GRADLE_PROJECT_lspTreeSitterTests" = "true" ]; then
@@ -1046,9 +1043,6 @@ jobs:
                           sudo apt-get install -y -qq xvfb
                       fi
                       LANG_TASKS="$LANG_TASKS :lang:vscode-extension:testVscodeExtension :lang:vscode-extension:packageExtension"
-                      if [ "$VSCODE_MARKETPLACE_PUBLISH" = "true" ]; then
-                          LANG_TASKS="$LANG_TASKS :lang:vscode-extension:packageMarketplaceExtension -Pvscode.marketplace.build=${{ github.run_number }}"
-                      fi
                   fi
 
                   # The IntelliJ plugin's checks, in this same invocation: lang's own check, which the main build
@@ -1111,9 +1105,6 @@ jobs:
                   if [ "$VALIDATE_VSCODE" = "true" ]; then
                       echo "✅ VS Code extension tests: PASSED"
                       echo "✅ VS Code extension packaged: $(ls lang/vscode-extension/build/distributions/*.vsix)"
-                      if [ "$VSCODE_MARKETPLACE_PUBLISH" = "true" ]; then
-                          echo "✅ VS Code Marketplace pre-release packaged: $(ls lang/vscode-extension/build/marketplace/*.vsix)"
-                      fi
                   fi
                   echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
                   echo "🎉 ALL LANG CHECKS COMPLETE"
@@ -1154,18 +1145,6 @@ jobs:
               with:
                   name: vscode-extension-${{ env.ARTIFACT_SHA }}
                   path: lang/vscode-extension/build/distributions/*.vsix
-                  if-no-files-found: error
-                  retention-days: 14
-
-            - name: Upload VS Code Marketplace pre-release
-              if: |
-                  success() &&
-                  needs.lang-plan.outputs.validate-vscode == 'true' &&
-                  vars.VSCODE_MARKETPLACE_PUBLISH == 'true'
-              uses: actions/upload-artifact@v7
-              with:
-                  name: vscode-marketplace-${{ env.ARTIFACT_SHA }}
-                  path: lang/vscode-extension/build/marketplace/*.vsix
                   if-no-files-found: error
                   retention-days: 14
 
@@ -1702,8 +1681,7 @@ jobs:
                       echo "⏭️ IntelliJ plugin publish lane: DISABLED (effective-publish-intellij=false from build-and-test)"
                   fi
                   # Whenever the VS Code extension lane is effective, its checks ran and uploaded the
-                  # vscode-extension-<sha> VSIX, and the vscode-marketplace-<sha> VSIX only when the
-                  # repository variable VSCODE_MARKETPLACE_PUBLISH is true.
+                  # vscode-extension-<sha> VSIX.
                   if [ "${{ needs.build-and-test.outputs.effective-publish-vscode }}" = "true" ]; then
                       PUBLISH_VSCODE_EXTENSION=true
                       echo "🧩 VS Code extension publish lane: ENABLED (effective-publish-vscode=true from build-and-test)"

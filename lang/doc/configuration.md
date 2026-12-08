@@ -442,8 +442,7 @@ Gradle property with dots as underscores, the JVM system property, and the compo
 
 | Property | Default | What it does | Read at |
 |----------|---------|--------------|---------|
-| `vscode.version.suffix` | `""` | A pre-release suffix for the packaged version (letters, digits, dots, hyphens) (`providers`). | `lang/vscode-extension/build.gradle.kts:170` |
-| `vscode.marketplace.build` | `""`; required for a Marketplace package | The build number that replaces the patch version (`providers`). | `lang/vscode-extension/build.gradle.kts:187` |
+| `vscode.version.suffix` | `""` | A pre-release suffix for the packaged version (letters, digits, dots, hyphens) (`providers`). | `lang/vscode-extension/build.gradle.kts:187` |
 | `testFiles` | unset | Comma-separated patterns that limit `testTreeSitterParse` (`providers`). | `lang/tree-sitter/build.gradle.kts:872` |
 | `showTiming` | timing shown | `false` hides `testTreeSitterParse`'s timing (`providers`). | `lang/tree-sitter/build.gradle.kts:873` |
 

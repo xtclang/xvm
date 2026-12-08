@@ -57,7 +57,7 @@ Also found:
 | D1 | The next release's number | 0.5.0, clear of every used version (0.4.8 until the same day). Master stays at 0.4.4-SNAPSHOT until the release, which names 0.5.0 | decided 2026-12-08 |
 | D2 | XDK Maven snapshots, Docker and Homebrew: on every master push, or nightly | nightly | open |
 | D3 | Maven Central: publish automatically, or review the Portal deployment first | review for 0.5.0, automatic after | open |
-| D4 | VS Code numbering, one version line for both channels | one counter for both channels (master's commit count), or releases only on the Marketplace | open |
+| D4 | VS Code numbering, one version line for both channels | releases only on the Marketplace, numbered as the XDK; nightlies stay a VSIX on GitHub. One counter for both channels (master's commit count) if Marketplace nightlies are wanted later | decided 2026-12-08: releases only |
 | D5 | The stale tags v0.4.3 and v0.4.4 | leave them, never reuse them | open |
 | D6 | Master's version after 0.5.0 | 0.5.1-SNAPSHOT or 0.6.0-SNAPSHOT | open |
 | D7 | Plugin breakage found only by the nightly | accept it; plugin PRs dispatch the nightly on their branch | open |
@@ -143,7 +143,8 @@ Also found:
 - [ ] R6 GitHub release with the XDK distribution; a draft on a dry run.
 - [ ] R7 IntelliJ plugin to the Marketplace's stable channel. The Marketplace refuses internal API, LSP4IJ's
   included (UP101).
-- [ ] R8 VS Code release, after section 5.
+- [ ] R8 VS Code release: `packageExtension`'s VSIX, whose version is the XDK's, to the Marketplace with
+  `vsce publish --oidc`.
 - [ ] R9 Docker image tag and Homebrew formula for the release.
 - [ ] R10 Tag `v<version>` on the built commit, after every publish succeeded.
 - [ ] R11 Each publish step skips a version that is already there, so a failed release is run again, not
@@ -153,9 +154,12 @@ Also found:
 
 ## 5. VS Code Marketplace numbering
 
-- [ ] M1 Decide D4.
-- [ ] M2 Replace the run-number patch in `lang/vscode-extension/build.gradle.kts`.
-- [ ] M3 Publisher and trusted publishing (#710, #711).
+- [x] M1 Decide D4: releases only.
+- [x] M2 Remove the pre-release lane: the run-number version and `packageMarketplaceExtension` in
+  `lang/vscode-extension/build.gradle.kts`, `commit.yml`'s Marketplace VSIX, `publish-snapshot.yml`'s
+  `publish-vscode-marketplace` job; nothing reads the repository variable `VSCODE_MARKETPLACE_PUBLISH` any more.
+- [ ] M3 Publisher and trusted publishing (#710): the `xtclang` publisher's policy names `release.yml`, not
+  `publish-snapshot.yml`.
 
 ## 6. Homebrew
 
