@@ -148,6 +148,9 @@ class LanguageServerDebugProcessHandlerTest {
         handler.destroyProcess()
         assertThat(server.ended).containsExactly("session-1")
         assertThat(events.exitCode).isEqualTo(42)
+        // LSP4IJ writes its disconnect after the process ended, and the ended session takes no more messages
+        handler.write("""{"seq":6,"type":"request","command":"disconnect"}""")
+        assertThat(server.messages).isEmpty()
         // the session is gone: later messages go nowhere
         sessions.receive(DebugMessageParams("session-1", JsonObject()))
         assertThat(events.text(ProcessOutputTypes.STDOUT)).isEqualTo(DapFrames.frame(JsonParser.parseString(event).toString()))

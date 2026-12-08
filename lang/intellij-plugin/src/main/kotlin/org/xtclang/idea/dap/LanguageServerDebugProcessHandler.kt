@@ -100,10 +100,14 @@ internal class LanguageServerDebugProcessHandler(
     private fun send(message: JsonObject) {
         synchronized(lock) {
             val started = connection
-            if (started == null) {
-                waiting += message
-            } else {
-                started.server.debugMessage(DebugMessageParams(started.sessionId, message))
+            when {
+                // the session has ended: LSP4IJ writes its disconnect after IntelliJ ends the process, and the server
+                // has no session left to take it
+                finished.get() -> Unit
+
+                started == null -> waiting += message
+
+                else -> started.server.debugMessage(DebugMessageParams(started.sessionId, message))
             }
         }
     }

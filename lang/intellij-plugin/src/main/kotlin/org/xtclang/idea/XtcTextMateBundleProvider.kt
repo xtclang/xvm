@@ -17,7 +17,7 @@ class XtcTextMateBundleProvider : TextMateBundleProvider {
     private val logger = logger<XtcTextMateBundleProvider>()
 
     override fun getBundles(): List<TextMateBundleProvider.PluginBundle> {
-        logger.warn("XtcTextMateBundleProvider.getBundles() called")
+        logger.info("XtcTextMateBundleProvider.getBundles() called")
 
         val plugin = PluginPaths.selfDescriptor()
         if (plugin == null) {
@@ -25,11 +25,11 @@ class XtcTextMateBundleProvider : TextMateBundleProvider {
             return emptyList()
         }
 
-        logger.warn("Ecstasy plugin path: ${plugin.pluginPath}")
+        logger.info("Ecstasy plugin path: ${plugin.pluginPath}")
 
         val textmatePath = plugin.pluginPath.resolve("lib/textmate")
         val exists = textmatePath.exists()
-        logger.warn("TextMate bundle path: $textmatePath (exists=$exists)")
+        logger.info("TextMate bundle path: $textmatePath (exists=$exists)")
 
         if (!exists) {
             logger.warn("TextMate bundle not found at: $textmatePath")
@@ -42,10 +42,10 @@ class XtcTextMateBundleProvider : TextMateBundleProvider {
         }
 
         // List contents of textmate directory
-        logger.warn("Contents of textmate: ${textmatePath.toFile().listFiles()?.map { it.name }}")
+        logger.info("Contents of textmate: ${textmatePath.toFile().listFiles()?.map { it.name }}")
 
         val bundle = TextMateBundleProvider.PluginBundle("Ecstasy", textmatePath)
-        logger.warn("Registered TextMate bundle: Ecstasy at $textmatePath")
+        logger.info("Registered TextMate bundle: Ecstasy at $textmatePath")
         return listOf(bundle)
     }
 }

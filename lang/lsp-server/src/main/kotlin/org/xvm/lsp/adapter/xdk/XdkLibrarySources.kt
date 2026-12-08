@@ -231,25 +231,29 @@ internal object XdkLibrarySources {
     }
 
     /**
-     * The bundled libraries' types, methods and properties whose names contain [query], ignoring case, as Go to Symbol
-     * finds a name, but those of the libraries [excluded]: the declarations named [query] first, then those whose names
-     * start with it, then the rest, each by name and source, at most [limit]. Each is where Go to Definition opens it, in
-     * the read-only copy of its source, which this writes for each source it finds a declaration in.
+     * The bundled libraries' types, methods and properties that [query] asks for, as [SymbolQuery] matches a name or a
+     * qualified name, in its library, packages and types, but those of the libraries [excluded]: the declarations named
+     * as asked first, then those whose names start with it, then the rest, each by name and source, at most [limit].
+     * Each is where Go to Definition opens it, in the read-only copy of its source, which this writes for each source it
+     * finds a declaration in.
      */
     fun symbols(
         query: String,
         limit: Int,
         excluded: Set<String>,
-    ): List<SymbolInfo> =
-        symbols
-            .filter { it.module !in excluded && it.declaration.name.contains(query, ignoreCase = true) }
-            .sortedWith(compareBy({ matchRank(it.declaration.name, query) }, { it.declaration.name }, { it.path }))
+    ): List<SymbolInfo> {
+        val asked = SymbolQuery(query)
+        return symbols
+            .filter { (module, _, declaration) ->
+                module !in excluded && asked.matches(declaration.name) { listOf(module) + declaration.path.dropLast(1) }
+            }.sortedWith(compareBy({ matchRank(it.declaration.name, asked.name) }, { it.declaration.name }, { it.path }))
             .take(limit)
             .map { (module, path, declaration) ->
                 val entry = entries.getValue(path)
                 val source = sources.computeIfAbsent(path) { parse(module, path, entry) }
                 SymbolInfo.of(declaration.name, declaration.kind, declaration.range.location(source.uri))
             }
+    }
 
     /**
      * What hover shows of the artifact declaration whose name is at this source position, from the library's binary: its

@@ -99,6 +99,14 @@
             <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="ctrl alt X" second-keystroke="L"/>
             <add-to-group group-id="ToolsMenu" anchor="last"/>
         </action>
+        <!-- Go to Type Declaration's and Go to Implementation's keys in an Ecstasy editor, where IntelliJ's actions find
+             nothing in the flat PSI: LSP4IJ's Type Definition(s) and Implementation(s); see XtcLspNavigation -->
+        <action id="xtc.gotoTypeDeclaration" class="org.xtclang.idea.editor.XtcLspNavigation$TypeDeclaration"
+                text="Ecstasy Type Declaration" description="Go to the type of what is at the caret, as the language server finds it"
+                use-shortcut-of="GotoTypeDeclaration"/>
+        <action id="xtc.gotoImplementation" class="org.xtclang.idea.editor.XtcLspNavigation$Implementation"
+                text="Ecstasy Implementations" description="List the implementations of what is at the caret, as the language server finds them"
+                use-shortcut-of="GotoImplementation"/>
     </actions>
 
     <extensionPoints>
@@ -107,6 +115,16 @@
         <!-- IntelliJ's switch for applying .editorconfig files: the EditorConfig plugin's, by xtc-editorconfig.xml -->
         <extensionPoint name="editorConfigSwitch" interface="org.xtclang.idea.lsp.EditorConfigSwitch" dynamic="true"/>
     </extensionPoints>
+
+    <!-- idea.log keeps no record of the IDE's notifications, so XtcNotificationLog logs them: the IDE posts a project's
+         on that project's message bus alone and the others on the application's -->
+    <applicationListeners>
+        <listener class="org.xtclang.idea.XtcNotificationLog" topic="com.intellij.notification.Notifications"/>
+        <listener class="org.xtclang.idea.XtcSyntaxHighlighterFactory$Unloading" topic="com.intellij.ide.plugins.DynamicPluginListener"/>
+    </applicationListeners>
+    <projectListeners>
+        <listener class="org.xtclang.idea.XtcNotificationLog$ForProject" topic="com.intellij.notification.Notifications"/>
+    </projectListeners>
 
     <extensions defaultExtensionNs="com.intellij">
         <postStartupActivity implementation="org.xtclang.idea.lsp.ServerControlStartup"/>
@@ -157,9 +175,10 @@
                   language="Ecstasy"
                   extensions="x"/>
         <!-- Owning the file type bypasses TextMate's file-type registration. Reuse both its
-             grammar-backed lexer and its scope-aware editor token storage for Ecstasy. -->
+             grammar-backed lexer and its scope-aware editor token storage for Ecstasy. The lexer comes through
+             XtcSyntaxHighlighterFactory, which turns to plain text as the plugin unloads. -->
         <lang.syntaxHighlighterFactory language="Ecstasy"
-            implementationClass="org.jetbrains.plugins.textmate.language.syntax.highlighting.TextMateSyntaxHighlighterFactory"/>
+            implementationClass="org.xtclang.idea.XtcSyntaxHighlighterFactory"/>
         <editorHighlighterProvider filetype="Ecstasy"
             implementationClass="org.jetbrains.plugins.textmate.language.syntax.highlighting.TextMateEditorHighlighterProvider"/>
         <!-- A flat PSI of the Ecstasy language, so that what IntelliJ looks up by a file's language applies. -->
@@ -235,6 +254,8 @@
         <!-- Close the block that Enter opens after an unmatched { -->
         <enterHandlerDelegate id="xtcAfterUnmatchedBrace" order="before afterUnmatchedBrace"
                               implementation="org.xtclang.idea.editor.XtcEnterAfterUnmatchedBraceHandler"/>
+        <!-- Go to Type Declaration's and Go to Implementation's keys run the Ecstasy actions first -->
+        <actionPromoter implementation="org.xtclang.idea.editor.XtcLspNavigation$Promoter"/>
 
         <!-- Probe active editor delegates in the sandbox so we can verify registration -->
         <postStartupActivity implementation="org.xtclang.idea.editor.XtcEditorStartupActivity"/>

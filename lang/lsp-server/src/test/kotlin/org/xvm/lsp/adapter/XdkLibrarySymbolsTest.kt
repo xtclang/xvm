@@ -99,6 +99,41 @@ class XdkLibrarySymbolsTest {
         }
     }
 
+    @Test
+    fun `a qualified name finds the member of the type that it names, in the workspace and in the libraries`() {
+        CompilerTestSupport.configure()
+        val text =
+            "module App {\n    class Eights {\n        void reshuffle() {}\n    }\n" +
+                "    class Hand {\n        void reshuffle() {}\n    }\n}\n"
+        val app = directory.resolve("App.x").toFile().apply { writeText(text) }
+        val adapter = XdkAdapter()
+        XtcLanguageServer(adapter).use { server ->
+            server.connect(mock(LanguageClient::class.java))
+            server.initialize(editorInitializeParams()).awaited()
+            server.replaceCompilerSourceModules(listOf(XdkSourceModule("App", app.toURI().toString())))
+            assertThat(adapter.findWorkspaceSymbols("reshuffle")).hasSize(2)
+            // as Go to Symbol sends a qualified name, as typed
+            val found = adapter.findWorkspaceSymbols("Eights.reshuffle").single()
+            assertThat(listOf(found.name, found.location.startLine)).containsExactly("reshuffle", 2)
+            assertThat(
+                adapter
+                    .findWorkspaceSymbols("Hand.reshuffle")
+                    .single()
+                    .location.startLine,
+            ).isEqualTo(5)
+            assertThat(adapter.findWorkspaceSymbols("Deck.reshuffle")).isEmpty()
+        }
+        XdkAdapter().use { libraries ->
+            assertThat(
+                libraries
+                    .findLibrarySymbols("Map.getOrDefault")
+                    .single()
+                    .location.uri,
+            ).endsWith("/ecstasy/maps/Map.x")
+            assertThat(libraries.findLibrarySymbols("Set.getOrDefault")).isEmpty()
+        }
+    }
+
     /** The text at [symbol]'s range, in its document on disk. */
     private fun named(symbol: SymbolInfo): String {
         val location = symbol.location

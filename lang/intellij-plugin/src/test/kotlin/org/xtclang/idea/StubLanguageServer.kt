@@ -36,8 +36,11 @@ import org.eclipse.lsp4j.DocumentFormattingParams
 import org.eclipse.lsp4j.DocumentRangeFormattingParams
 import org.eclipse.lsp4j.Hover
 import org.eclipse.lsp4j.HoverParams
+import org.eclipse.lsp4j.ImplementationParams
 import org.eclipse.lsp4j.InitializeParams
 import org.eclipse.lsp4j.InitializeResult
+import org.eclipse.lsp4j.Location
+import org.eclipse.lsp4j.LocationLink
 import org.eclipse.lsp4j.Position
 import org.eclipse.lsp4j.Range
 import org.eclipse.lsp4j.RelatedFullDocumentDiagnosticReport
@@ -51,6 +54,7 @@ import org.eclipse.lsp4j.SymbolKind
 import org.eclipse.lsp4j.TextDocumentIdentifier
 import org.eclipse.lsp4j.TextDocumentSyncKind
 import org.eclipse.lsp4j.TextEdit
+import org.eclipse.lsp4j.TypeDefinitionParams
 import org.eclipse.lsp4j.WorkspaceDiagnosticParams
 import org.eclipse.lsp4j.WorkspaceDiagnosticReport
 import org.eclipse.lsp4j.WorkspaceDocumentDiagnosticReport
@@ -91,7 +95,8 @@ import java.util.concurrent.Future
  * server does, and offers none of its own: a test gives LSP4IJ the action that it resolves. With [hover] it has a hover
  * provider, which answers as [hovers] says. With [callHierarchy] it has a call hierarchy provider, which prepares the
  * word at the position as a method, and answers its callers as [incomingCalls] says. With [formatting] it formats a
- * whole document with [formats]' edits, and a range of one with none, as the real server formats both. With [xtc]
+ * whole document with [formats]' edits, and a range of one with none, as the real server formats both. With
+ * [navigation] it answers type definition and implementation with the start of the document asked about. With [xtc]
  * LSP4IJ's proxy of it is the Ecstasy server's, which asks it for a rename with xtc/rename, as the plugin asks the real
  * server, and it answers with [renameEdit]'s edit and the hash of each changed document's text as it read it, and for a
  * file's line ending with xtc/endOfLine, which it answers with [endOfLine]. The client it connects to is the [client]
@@ -109,6 +114,7 @@ class StubLanguageServer(
     val hover: Boolean = false,
     val callHierarchy: Boolean = false,
     val formatting: Boolean = false,
+    val navigation: Boolean = false,
     val xtc: Boolean = false,
     val client: (Project) -> LanguageClientImpl = ::LanguageClientImpl,
     val connecting: () -> Unit = {},
@@ -226,6 +232,10 @@ class StubLanguageServer(
                         setDocumentFormattingProvider(true)
                         setDocumentRangeFormattingProvider(true)
                     }
+                    if (navigation) {
+                        setTypeDefinitionProvider(true)
+                        setImplementationProvider(true)
+                    }
                 },
             ),
         )
@@ -279,6 +289,24 @@ class StubLanguageServer(
         requests += "textDocument/hover"
         return hovers(params)
     }
+
+    override fun typeDefinition(
+        params: TypeDefinitionParams,
+    ): CompletableFuture<Either<MutableList<out Location>, MutableList<out LocationLink>>> {
+        requests += "textDocument/typeDefinition"
+        return start(params.textDocument.uri)
+    }
+
+    override fun implementation(
+        params: ImplementationParams,
+    ): CompletableFuture<Either<MutableList<out Location>, MutableList<out LocationLink>>> {
+        requests += "textDocument/implementation"
+        return start(params.textDocument.uri)
+    }
+
+    /** The start of the document [uri], as a go-to's one location. */
+    private fun start(uri: String): CompletableFuture<Either<MutableList<out Location>, MutableList<out LocationLink>>> =
+        CompletableFuture.completedFuture(Either.forLeft(mutableListOf(Location(uri, Range(Position(0, 0), Position(0, 0))))))
 
     override fun prepareCallHierarchy(params: CallHierarchyPrepareParams): CompletableFuture<List<CallHierarchyItem>> {
         requests += "textDocument/prepareCallHierarchy"

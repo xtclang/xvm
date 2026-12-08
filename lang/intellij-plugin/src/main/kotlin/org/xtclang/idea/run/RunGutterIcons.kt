@@ -50,13 +50,15 @@ internal object RunGutterIcons {
         lenses: List<RunLens>,
         uri: String,
     ) {
+        // the project's own markup model keeps its icons: a document is the application's, and a project that opens it
+        // again after another closed has a markup model of its own, which cannot remove the other's
         val markup = DocumentMarkupModel.forDocument(document, project, true)
-        document
+        markup
             .getUserData(placed)
             .orEmpty()
             .filter { it.isValid }
             .forEach(markup::removeHighlighter)
-        document.putUserData(
+        markup.putUserData(
             placed,
             lenses.filter { it.line < document.lineCount }.map { lens ->
                 markup.addLineHighlighter(lens.line, HighlighterLayer.ADDITIONAL_SYNTAX, null).apply {

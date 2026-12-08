@@ -25,8 +25,10 @@
  *   inlineCompletionProvider                        check inline completion suggests a name in scope as it is typed
  *   definitionProvider                              steps Go to declaration, The XDK's sources, A named argument's parameter
  *   declarationProvider                             check LSP's Go to declaration goes to the method's declaration too
- *   typeDefinitionProvider                          step Go to type declaration
- *   implementationProvider                          step Go to implementation
+ *   typeDefinitionProvider                          step Go to type declaration, by IntelliJ's key; check LSP's type definition
+ *                                                   goes to the variable's type too
+ *   implementationProvider                          step Go to implementation, by IntelliJ's key; check LSP's implementations
+ *                                                   list them too
  *   referencesProvider                              step Find usages
  *   documentSymbolProvider                          steps File structure, The Structure window
  *   documentHighlightProvider                       step Highlight usages
@@ -606,7 +608,15 @@ private fun Tour.navigation() {
     ) {
         open(source("Eights.x"), 0)
         at("deck.shuffle()", delta = 2)
+        // the keys, as a user presses them in the editor: IntelliJ's Go to Type Declaration, not LSP4IJ's own action
+        focusedEditor()
+        editorShortcut("GotoTypeDeclaration")
+    }
+    verify("LSP's type definition goes to the variable's type too") {
+        open(source("Eights.x"), 0)
+        at("deck.shuffle()", delta = 2)
         action("LSP.GotoTypeDefinition")
+        expect(within(HANG) { editor()["file"].asString == "Deck.x" }) { "In ${editor()["file"]}" }
     }
     shot(
         "Go to implementation",
@@ -620,7 +630,16 @@ private fun Tour.navigation() {
     ) {
         open(source("PlayStrategy.x"), 0)
         at("choose(Hand", delta = 2)
+        // the keys, as a user presses them in the editor: IntelliJ's Go to Implementation, not LSP4IJ's own action
+        focusedEditor()
+        editorShortcut("GotoImplementation")
+    }
+    verify("LSP's implementations list them too") {
+        open(source("PlayStrategy.x"), 0)
+        at("choose(Hand", delta = 2)
         action("LSP.GotoImplementation")
+        expect(within(HANG) { popupText().let { "FirstMatch" in it && "SaveEights" in it } }) { "The implementations: ${popupText()}" }
+        dismiss()
     }
     shot(
         "Find usages",
@@ -683,11 +702,12 @@ private fun Tour.navigation() {
     }
     shot(
         "Go to symbol",
-        "Ctrl+Alt+Shift+N finds a class, method or property by name, in the project and the XDK.",
+        "Ctrl+Alt+Shift+N finds a class, method or property by name, or by its class's name and its own, in the project and the XDK.",
         feature = "workspace/symbol",
         focus = "popup",
-        until = { "reshuffle" in popupText() },
-        check = { popupText().let { expect("reshuffle" in it) { "The symbols: ${it.take(300)}" } } },
+        // the popup's text has the search field's too, the qualified name: the method's file is the result's
+        until = { "Eights.x" in popupText() },
+        check = { popupText().let { expect("Eights.x" in it) { "The symbols: ${it.take(300)}" } } },
         settle = 3.seconds,
         // the key reaches the popup through the window system, later: in one tour run the check's Go
         //  to symbol came first, while this popup still showed, and opened none
@@ -698,7 +718,7 @@ private fun Tour.navigation() {
     ) {
         action("GotoSymbol")
         // its search field takes the name once it has the focus
-        within(HANG) { runCatching { fill("reshuffle") }.isSuccess }
+        within(HANG) { runCatching { fill("Eights.reshuffle") }.isSuccess }
     }
     verify("Go to symbol finds the XDK's declarations too") {
         action("GotoSymbol")

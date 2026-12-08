@@ -23,7 +23,7 @@ class XtcEditorStartupActivity : ProjectActivity {
             EnterHandlerDelegate.EP_NAME.extensionList
                 .map { it.javaClass.name }
                 .sorted()
-        logger.warn(
+        logger.info(
             "EnterHandlerDelegate registry for project '${project.name}': " +
                 delegates.joinToString(", "),
         )
@@ -32,7 +32,7 @@ class XtcEditorStartupActivity : ProjectActivity {
         val fileTypeForExtension = FileTypeManager.getInstance().getFileTypeByExtension("x")
         val semanticTokensProperty = System.getProperty(ServerProperties.SEMANTIC_TOKENS)
         val semanticTokensEnv = System.getenv("XTC_LSP_SEMANTIC_TOKENS")
-        logger.warn(
+        logger.info(
             "Ecstasy editor diagnostics for project '${project.name}': " +
                 "globalColorScheme='$scheme', " +
                 "fileTypeByExtension('x')='${fileTypeForExtension.name}' (${fileTypeForExtension.javaClass.name}), " +
@@ -80,7 +80,7 @@ class XtcEditorStartupActivity : ProjectActivity {
             }
         val fileType = virtualFile.fileType
         val language = psiFile?.language
-        logger.warn(
+        logger.info(
             "Ecstasy file diagnostics ($phase): path='${virtualFile.path}', " +
                 "fileType='${fileType.name}' (${fileType.javaClass.name}), " +
                 "psiLanguage='${language?.id ?: "<none>"}' (${language?.javaClass?.name ?: "<none>"})",

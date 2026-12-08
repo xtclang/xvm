@@ -23,15 +23,26 @@ import java.util.concurrent.CopyOnWriteArrayList
  * dispatches, which runs the action that the keymap binds, as a user's key does, and checks that it ran Undo.
  */
 internal fun pressUndo(project: Project) {
+    assertThat(pressKey(project, IdeActions.ACTION_UNDO)).containsExactly(IdeActions.ACTION_UNDO)
+}
+
+/**
+ * Presses the active keymap's first one-stroke key of the action [id] in the selected editor, on the EDT, as [pressUndo]
+ * presses Undo's, and answers the ids of the actions that the key ran, in order.
+ */
+internal fun pressKey(
+    project: Project,
+    id: String,
+): List<String> {
     val stroke =
         checkNotNull(
             KeymapUtil
-                .getActiveKeymapShortcuts(IdeActions.ACTION_UNDO)
+                .getActiveKeymapShortcuts(id)
                 .shortcuts
                 .filterIsInstance<KeyboardShortcut>()
                 .firstOrNull { it.secondKeyStroke == null }
                 ?.firstKeyStroke,
-        ) { "No Undo key in the keymap ${KeymapManager.getInstance().activeKeymap.name}" }
+        ) { "No key of $id in the keymap ${KeymapManager.getInstance().activeKeymap.name}" }
     val textEditor = checkNotNull(FileEditorManager.getInstance(project).selectedTextEditor) { "No selected editor" }
     val performed = CopyOnWriteArrayList<String>()
     val connection = ApplicationManager.getApplication().messageBus.connect()
@@ -62,5 +73,5 @@ internal fun pressUndo(project: Project) {
     } finally {
         connection.disconnect()
     }
-    assertThat(performed).containsExactly(IdeActions.ACTION_UNDO)
+    return performed
 }
