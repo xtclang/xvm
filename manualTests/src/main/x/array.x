@@ -6,6 +6,7 @@ module TestArray {
         testStrBuf();
         testConstElement();
         testConstSlice();
+        testFreezeSlice();
         testSliceIdentity();
 
         testArrayList();
@@ -47,9 +48,9 @@ module TestArray {
 
         StringBuffer buf = new StringBuffer();
         buf.append("hello")
-          .append(' ')
-          .append("world")
-          .append('!');
+           .append(' ')
+           .append("world")
+           .append('!');
 
         console.print("buf=" + buf);
     }
@@ -69,6 +70,16 @@ module TestArray {
 
         String[] cruel2 = ["hello", "cruel", "world", "!"] [2..1];
         console.print("array[2..1]=" + cruel2);
+    }
+
+    void testFreezeSlice() {
+        Byte[] source = new Byte[](3);
+        source += #010203;
+
+        Byte[]           slice  = source[2..1];
+        immutable Byte[] frozen = slice.freeze(inPlace=True);
+        source[1] = 7;
+        assert frozen[0] == 3 && frozen[1] == 2;
     }
 
     void testSliceIdentity() {

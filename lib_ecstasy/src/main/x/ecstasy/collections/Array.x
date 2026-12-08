@@ -1162,13 +1162,15 @@ class Array<Element>
                 return new Array<Element>(Constant, this).as(immutable);
             }
 
-            loop: for (Element element : this) {
-                if (val notYetFrozen := requiresFreeze(element)) {
-                    this[loop.count] = notYetFrozen.freeze();
+            Array<Element> array = reify();
+            if (!Element.is(Type<Passable>)) {
+                loop: for (Element element : array) {
+                    if (val notYetFrozen := requiresFreeze(element)) {
+                        array[loop.count] = notYetFrozen.freeze();
+                    }
                 }
             }
-            mutability = Constant;
-            return makeImmutable();
+            return array.makeImmutable();
         }
     }
 }

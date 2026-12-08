@@ -9,6 +9,7 @@ import org.xvm.runtime.ClassTemplate;
 import org.xvm.runtime.Container;
 import org.xvm.runtime.Frame;
 import org.xvm.runtime.ObjectHandle;
+import org.xvm.runtime.ObjectHandle.ExceptionHandle;
 import org.xvm.runtime.TypeComposition;
 
 import org.xvm.runtime.template.xException;
@@ -95,8 +96,10 @@ public class xRTSlicingDelegate
         SliceHandle    hSlice  = (SliceHandle) hTarget;
         DelegateHandle hSource = hSlice.f_hSource;
 
+        long ofSource = cSize == 0 ? 0 : translateIndex(hSlice,
+                hSlice.f_fReverse ? ofStart + cSize - 1 : ofStart);
         return ((xRTDelegate) hSource.getTemplate()).createCopyImpl(hSource, mutability,
-                (int) translateIndex(hSlice, ofStart), cSize, hSlice.f_fReverse);
+                ofSource, cSize, fReverse ^ hSlice.f_fReverse);
     }
 
     @Override
@@ -122,6 +125,38 @@ public class xRTSlicingDelegate
         return hSlice.f_fReverse
                 ? hSlice.f_ofStart + hSlice.m_cSize - 1 - lIndex
                 : hSlice.f_ofStart + lIndex;
+    }
+
+    /**
+     * Materialize the slice into an independent storage with the requested mutability.
+     */
+    public int invokeReify(Frame frame, DelegateHandle hTarget, Mutability mutability, int iReturn) {
+        SliceHandle    hSlice  = (SliceHandle) hTarget;
+        DelegateHandle hSource = hSlice.f_hSource;
+        long           ofStart = hSlice.f_ofStart;
+        long           cSize   = hSlice.m_cSize;
+        long           cSource = hSource.m_cSize;
+
+        if (cSize > 0 && ofStart + cSize > cSource) {
+            long iMissing = hSlice.f_fReverse ? ofStart + cSize - 1 : Math.max(ofStart, cSource);
+            return frame.raiseException(xException.outOfBounds(frame, iMissing, cSource));
+        }
+
+        if (hSource.getTemplate() instanceof xRTView) {
+            // use logical element indexes for slices of views with a different element format
+            ObjectHandle[] ahValue;
+            try {
+                ahValue = toArray(frame, hSlice);
+            } catch (ExceptionHandle.WrapperException e) {
+                return frame.raiseException(e);
+            }
+
+            TypeConstant   typeEl = hSource.getType().getParamType(0);
+            DelegateHandle hCopy  = getArrayTemplate(typeEl).createDelegate(
+                    frame.f_context.f_container, typeEl, ahValue.length, ahValue, mutability);
+            return frame.assignValue(iReturn, hCopy);
+        }
+        return frame.assignValue(iReturn, createCopyImpl(hSlice, mutability, 0, cSize, false));
     }
 
     // ----- handle --------------------------------------------------------------------------------
