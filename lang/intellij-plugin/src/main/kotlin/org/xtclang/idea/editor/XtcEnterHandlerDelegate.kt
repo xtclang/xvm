@@ -33,7 +33,7 @@ class XtcEnterHandlerDelegate : EnterHandlerDelegateAdapter() {
         originalHandler: EditorActionHandler?,
     ): EnterHandlerDelegate.Result {
         if (isXtcFile(file)) {
-            logger.warn(
+            logger.debug(
                 "preprocessEnter: file=${file.virtualFile?.path} " +
                     "caretOffset=${caretOffset.get()} caretAdvance=${caretAdvance.get()}",
             )
@@ -54,7 +54,7 @@ class XtcEnterHandlerDelegate : EnterHandlerDelegateAdapter() {
         val document = editor.document
         val caretOffset = editor.caretModel.offset
         val currentLine = document.getLineNumber(caretOffset)
-        logger.warn(
+        logger.debug(
             "postProcessEnter: file=${file.virtualFile?.path} caretOffset=$caretOffset line=$currentLine " +
                 "prev='${safeLine(document, currentLine - 1)}' " +
                 "current='${safeLine(document, currentLine)}' " +
@@ -241,7 +241,7 @@ class XtcEnterHandlerDelegate : EnterHandlerDelegateAdapter() {
                 val currentLine = document.getLineNumber(editor.caretModel.offset)
                 val split = blockSplit(document, currentLine)
                 if (split == null) {
-                    logger.warn(
+                    logger.debug(
                         "deferredRepair: no fix at line=$currentLine " +
                             "prev='${safeLine(document, currentLine - 1)}' " +
                             "current='${safeLine(document, currentLine)}' " +
@@ -249,7 +249,7 @@ class XtcEnterHandlerDelegate : EnterHandlerDelegateAdapter() {
                     )
                     return@runWriteCommandAction
                 }
-                logger.warn("deferredRepair: ${repair(file, editor, split)}")
+                logger.debug("deferredRepair: ${repair(file, editor, split)}")
             }
         }
     }
