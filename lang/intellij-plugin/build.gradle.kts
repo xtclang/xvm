@@ -726,59 +726,61 @@ val buildSearchableOptions =
 // in any IntelliJ IDE. Log the output path and installation instructions.
 
 val buildPlugin =
-    tasks.named("buildPlugin") {
-        val distDir = layout.buildDirectory.dir("distributions")
+    tasks.named<Zip>("buildPlugin") {
+        // the zip this task made: a zip of an earlier version can still be in build/distributions, and checking it
+        // against this build's server jar failed the first build after every version change
+        val pluginZip = archiveFile
         val rootDir = project.rootDir
         // the zip is what an IDE installs, the playbook's among them: it must hold the server jar as it was built,
         // since a sandbox copy that another build was writing would otherwise stay in it as up to date
         val serverJar = layout.file(lspServerJar.elements.map { it.single().asFile })
         doLastTask {
-            distDir.get().asFile.listFiles { f -> f.extension == "zip" }.orEmpty().forEach { zip ->
-                requireArchivedCopy(zip, "intellij-plugin/bin/xtc-lsp-server.jar", serverJar.get().asFile, "The plugin's distribution zip")
-            }
+            requireArchivedCopy(
+                pluginZip.get().asFile,
+                "intellij-plugin/bin/xtc-lsp-server.jar",
+                serverJar.get().asFile,
+                "The plugin's distribution zip",
+            )
         }
         // the protocol it shares with the server is a jar of its own in lib/, on the plugin's classpath, which holds no
         // lsp4j, Gson or Kotlin: the plugin uses LSP4IJ's and the IDE's, and a copy of either beside them would clash
         doLastTask {
-            distDir.get().asFile.listFiles { f -> f.extension == "zip" }.orEmpty().forEach { zip ->
-                ZipFile(zip).use { archive ->
-                    val libs =
-                        archive
-                            .entries()
-                            .asSequence()
+            val zip = pluginZip.get().asFile
+            ZipFile(zip).use { archive ->
+                val libs =
+                    archive
+                        .entries()
+                        .asSequence()
+                        .map { it.name }
+                        .filter { it.startsWith("intellij-plugin/lib/") && it.endsWith(".jar") }
+                        .toList()
+                val protocol = libs.filter { it.substringAfterLast('/').startsWith("protocol-") }
+                val clashing =
+                    libs.filter { lib ->
+                        listOf("org.eclipse.lsp4j", "lsp4j", "gson", "kotlin-").any { lib.substringAfterLast('/').startsWith(it) }
+                    }
+                if (protocol.size != 1 || clashing.isNotEmpty()) {
+                    throw GradleException(
+                        "The plugin's distribution zip, $zip, must hold the protocol's jar in lib/, and no lsp4j, Gson or Kotlin: lib/ has $libs",
+                    )
+                }
+                val bundled =
+                    JarInputStream(archive.getInputStream(archive.getEntry(protocol.single()))).use { jar ->
+                        generateSequence { jar.nextJarEntry }
                             .map { it.name }
-                            .filter { it.startsWith("intellij-plugin/lib/") && it.endsWith(".jar") }
+                            .filter { name -> listOf("org/eclipse/lsp4j/", "com/google/gson/", "kotlin/").any { name.startsWith(it) } }
                             .toList()
-                    val protocol = libs.filter { it.substringAfterLast('/').startsWith("protocol-") }
-                    val clashing =
-                        libs.filter { lib ->
-                            listOf("org.eclipse.lsp4j", "lsp4j", "gson", "kotlin-").any { lib.substringAfterLast('/').startsWith(it) }
-                        }
-                    if (protocol.size != 1 || clashing.isNotEmpty()) {
-                        throw GradleException(
-                            "The plugin's distribution zip, $zip, must hold the protocol's jar in lib/, and no lsp4j, Gson or Kotlin: lib/ has $libs",
-                        )
                     }
-                    val bundled =
-                        JarInputStream(archive.getInputStream(archive.getEntry(protocol.single()))).use { jar ->
-                            generateSequence { jar.nextJarEntry }
-                                .map { it.name }
-                                .filter { name -> listOf("org/eclipse/lsp4j/", "com/google/gson/", "kotlin/").any { name.startsWith(it) } }
-                                .toList()
-                        }
-                    if (bundled.isNotEmpty()) {
-                        throw GradleException(
-                            "The protocol's jar in $zip, ${protocol.single()}, bundles lsp4j, Gson or Kotlin: ${bundled.take(5)}",
-                        )
-                    }
+                if (bundled.isNotEmpty()) {
+                    throw GradleException(
+                        "The protocol's jar in $zip, ${protocol.single()}, bundles lsp4j, Gson or Kotlin: ${bundled.take(5)}",
+                    )
                 }
             }
         }
         doLastTask {
-            val dir = distDir.get().asFile
-            val zipFiles = dir.listFiles { f -> f.extension == "zip" }.orEmpty()
-            if (zipFiles.isNotEmpty()) {
-                val zip = zipFiles.first()
+            val zip = pluginZip.get().asFile
+            if (zip.isFile) {
                 val relPath = zip.relativeTo(rootDir)
                 logger.info(
                     """
