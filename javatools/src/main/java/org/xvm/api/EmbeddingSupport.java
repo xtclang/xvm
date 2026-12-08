@@ -467,13 +467,16 @@ public final class EmbeddingSupport
      * that repository go on compiling one at a time. Closing again does nothing. Once closed,
      * compiling and running throw IllegalStateException.
      *
-     * @throws UnsupportedOperationException for the default instance, which lasts as long as the JVM
+     * @throws UnsupportedOperationException for the default instance, which lasts as long as the
+     *         JVM (i.e. as long as its Classloader)
      */
     @Override
     public void close() {
         if (this == Singleton.instance) {
-            throw new UnsupportedOperationException("The default EmbeddingSupport lasts as long as the JVM");
+            throw new UnsupportedOperationException(
+                    "close() is not permitted on the default instance of EmbeddingSupport");
         }
+
         ReentrantLock compiling;
         synchronized (lock) {
             compiling = compileLock;
