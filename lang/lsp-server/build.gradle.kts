@@ -72,6 +72,15 @@ val logLevel: String =
 
 logger.info("[lsp] LSP Server adapter: $lspAdapter, semanticTokens: $lspSemanticTokens, logLevel: $logLevel")
 
+/** What git says of the tree this is built from, or "unknown" where it says nothing, as outside a repository. */
+fun git(vararg arguments: String): Provider<String> =
+    providers
+        .exec {
+            commandLine("git", *arguments)
+            isIgnoreExitValue = true
+        }.standardOutput.asText
+        .map { it.trim().ifEmpty { "unknown" } }
+
 // Generate build info for version verification and adapter selection
 val generateBuildInfo =
     tasks.register("generateBuildInfo") {
@@ -83,12 +92,18 @@ val generateBuildInfo =
         val projectVersion = project.version.toString() // Capture at configuration time
         val adapter = lspAdapter // Capture at configuration time
         val semanticTokens = lspSemanticTokens // Capture at configuration time
+        // the commit and branch built, which the editors' startup notice names; a copy of the tree without .git, as the
+        // playbook container's, names them in XTC_COMMIT and XTC_BRANCH, as javatools' build-info.properties takes them
+        val commit = providers.environmentVariable("XTC_COMMIT").orElse(git("rev-parse", "HEAD"))
+        val branch = providers.environmentVariable("XTC_BRANCH").orElse(git("rev-parse", "--abbrev-ref", "HEAD"))
 
         // Declare inputs so task re-runs when adapter or feature flags change
         inputs.property("adapter", adapter)
         inputs.property("semanticTokens", semanticTokens)
         inputs.property("version", projectVersion)
         inputs.property("sourceDateEpoch", sourceDateEpoch.orElse(""))
+        inputs.property("commit", commit)
+        inputs.property("branch", branch)
         outputs.dir(outputDir)
 
         doLast {
@@ -102,6 +117,8 @@ val generateBuildInfo =
                 lsp.version=$projectVersion
                 lsp.adapter=$adapter
                 lsp.semanticTokens=$semanticTokens
+                lsp.commit=${commit.get()}
+                lsp.branch=${branch.get()}
                 """.trimIndent() + "\n",
             )
         }
@@ -109,6 +126,19 @@ val generateBuildInfo =
 
 sourceSets.main {
     resources.srcDir(generateBuildInfo)
+}
+
+// The build time, commit and branch in lsp-version.properties change with every commit and only name the build: compare
+// the classpath without them, so that a commit that changes no source does not rerun the tests, as javatools does for its
+// build-info.properties
+normalization {
+    runtimeClasspath {
+        properties("lsp-version.properties") {
+            ignoreProperty("lsp.build.time")
+            ignoreProperty("lsp.commit")
+            ignoreProperty("lsp.branch")
+        }
+    }
 }
 
 // JDK toolchain (and Kotlin's auto-inherited toolchain) is configured by the
@@ -475,6 +505,9 @@ fun Test.serverTestSettings() {
     // can share only boot classes and says so in a VM warning, once per test JVM; without class sharing
     // there is nothing to warn about, and the JDK classes it would share load from the image instead
     jvmArgs("-Xshare:off")
+
+    // a workspace diagnostic pull starts at once, as each test asks for its answer; WorkspacePullsTest tests the wait
+    systemProperty("xtc.lsp.workspacePullSeconds", "0")
 
     // Pass log level to logback: -Plog=DEBUG or XTC_LOG_LEVEL=DEBUG
     systemProperty("xtc.logLevel", logLevel)

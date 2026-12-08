@@ -17,6 +17,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Checks trace ownership across queued, nested and asynchronous operations. Cancellation must not pretend
@@ -110,6 +111,54 @@ class ExecutionTraceTest {
                     .asString,
             ).isEqualTo("cancelled")
         }
+    }
+
+    @Test
+    fun `work queued again as it runs stays queued, and runs as a job`() {
+        val queue = CompilerQueueTrace()
+        val result = CompletableFuture<Unit>()
+        val runs = AtomicInteger()
+        lateinit var work: CompilerQueueTrace.Work
+        work =
+            queue.task("project-DIAGNOSTICS", "file:///lib/ecstasy.x", result) {
+                if (runs.incrementAndGet() == 1) work.requeued() else result.complete(Unit)
+            }
+        work.ready().run()
+        assertThat(queue.snapshot()["queueSize"]).isEqualTo(1)
+        assertThat(queue.progressDescription()).isEqualTo("1 job queued")
+        work.run()
+        assertThat(result).isDone()
+        assertThat(queue.snapshot()["startedTotal"]).isEqualTo(2L)
+        assertThat(queue.progressDescription()).isNull()
+    }
+
+    @Test
+    fun `a project query's progress names the module that it compiles`() {
+        val queue = CompilerQueueTrace()
+        val result = CompletableFuture<Unit>()
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        lateinit var work: CompilerQueueTrace.Work
+        work =
+            queue.task("project-DIAGNOSTICS", "file:///lib/ecstasy.x", result) {
+                work.compiling("json.xtclang.org")
+                entered.countDown()
+                check(release.awaited())
+                work.compiling(null)
+                result.complete(Unit)
+            }
+        Executors.newSingleThreadExecutor().use { executor ->
+            val execution = executor.submit(work.ready())
+            try {
+                check(entered.awaited())
+                assertThat(queue.progressDescription())
+                    .isEqualTo("checking diagnostics in lib/ecstasy.x: compiling json.xtclang.org")
+            } finally {
+                release.countDown()
+            }
+            execution.awaited()
+        }
+        assertThat(queue.progressDescription()).isNull()
     }
 
     @Test

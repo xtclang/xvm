@@ -11,7 +11,7 @@ class RestartLanguageServerAction : XtcProjectAction() {
     override fun actionPerformed(event: AnActionEvent) {
         val project = event.project ?: return
         try {
-            if (!restartEcstasyServers(project)) {
+            if (!restartEcstasyServers(project, announced = true)) {
                 notify(
                     project,
                     NotificationType.INFORMATION,
@@ -32,9 +32,13 @@ class RestartLanguageServerAction : XtcProjectAction() {
 
 /**
  * Restarts [project]'s started Ecstasy language servers with the saved runtime settings, which it checks first, so that
- * invalid ones stop no working server; whether there was one to restart.
+ * invalid ones stop no working server; whether there was one to restart. A restart that a user asks for, [announced],
+ * shows the startup notice again.
  */
-internal fun restartEcstasyServers(project: Project): Boolean {
+internal fun restartEcstasyServers(
+    project: Project,
+    announced: Boolean = false,
+): Boolean {
     ServerRuntimeSettings.getInstance().launchArguments()
-    return XtcConnections.of(project).restart()
+    return XtcConnections.of(project).restart(announced)
 }

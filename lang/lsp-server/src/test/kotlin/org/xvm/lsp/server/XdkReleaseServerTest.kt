@@ -809,7 +809,7 @@ class XdkReleaseServerTest {
     fun `a closed file's query outlasts the release of its module's last open document, which has no query of its own`() {
         CompilerTestSupport.configure()
         directory = directory.toRealPath()
-        Session(directory).use { session ->
+        Session(directory, reuses = false).use { session ->
             // Lid's open with its file's text compiles Node0 again, which holds; Lid closes, and Node0 stays open
             session.hold.set(true)
             session.server.textDocumentService.didOpen(session.item("Node0/Lid"))
@@ -883,15 +883,16 @@ class XdkReleaseServerTest {
                 @Suppress("UNCHECKED_CAST")
                 (session.adapter.compilerQueueSnapshot()["queuedJobs"] as List<String>).any { " compile " in it && it.endsWith("/Node0.x") }
             }
-            // the graph's diagnostics, queued behind it, hold as they compile Consumer: the hierarchy, whose compile ends,
-            // queues its graph query behind them
+            // the graph's diagnostics, queued behind it, and the hierarchy's graph query, as its compile ends, which the
+            // diagnostics yield to: whichever compiles Consumer first holds as it does, and the hierarchy's query waits on it
             session.holdModule.set("Consumer")
             session.adapter.workspaceDiagnosticsAsync()
             session.release.countDown()
             assertThat(session.moduleEntered.awaited()).isTrue()
-            awaitUntil("the hierarchy queues its graph query behind the held diagnostics") {
+            awaitUntil("the hierarchy's graph query waits on the held compile of Consumer") {
+                val queue = session.adapter.compilerQueueSnapshot()
                 @Suppress("UNCHECKED_CAST")
-                (session.adapter.compilerQueueSnapshot()["queuedJobs"] as List<String>).any { "project-NAVIGATION" in it }
+                ((queue["queuedJobs"] as List<String>) + (queue["runningJobs"] as List<String>)).any { "project-NAVIGATION" in it }
             }
             // Part closes with its file's text, which keeps that compile for the hierarchy, and its file then changes
             session.close("Node0/Part")
@@ -1032,7 +1033,8 @@ class XdkReleaseServerTest {
     ) {
         CompilerTestSupport.configure()
         directory = directory.toRealPath()
-        Session(directory).use { session ->
+        // the open compiles the module again, as it does when the module's compile has not finished
+        Session(directory, reuses = false).use { session ->
             if (reopen) session.close(name)
             session.hold.set(true)
             session.server.textDocumentService.didOpen(session.item(name))
@@ -1122,11 +1124,13 @@ class XdkReleaseServerTest {
      * Other, a module outside the graph, as an earlier case's file that the editor still has open, both with their
      * text as the files have it; the next module compile after [hold] is set holds until [release]. [openLibrary] opens
      * [library], String's source, as VS Code does after Go to Definition on Other's String. [published] has the
-     * diagnostics that the server published, in order; a client that [pull]s them gets them so instead.
+     * diagnostics that the server published, in order; a client that [pull]s them gets them so instead. A member that
+     * opens with its file's text compiles its module again, rather than take its finished compile, unless it [reuses].
      */
     class Session(
         private val directory: Path,
         pull: Boolean = false,
+        reuses: Boolean = true,
     ) : AutoCloseable {
         val hold = AtomicBoolean()
         val entered = CountDownLatch(1)
@@ -1139,7 +1143,7 @@ class XdkReleaseServerTest {
         val progress = CopyOnWriteArrayList<ProgressParams>()
         val published = CopyOnWriteArrayList<PublishDiagnosticsParams>()
         val adapter =
-            hookedAdapter { module ->
+            hookedAdapter(reusesCompileOnOpen = reuses) { module ->
                 if (hold.compareAndSet(true, false)) {
                     entered.countDown()
                     check(release.awaited())

@@ -104,6 +104,11 @@ class XdkAdapter
          * coalesces does not depend on the machine's speed.
          */
         debounce: ((Runnable) -> Future<*>)? = null,
+        /**
+         * Whether a member that opens with its file's text takes its module's finished compile rather than compiling
+         * again ([adopted]); a test of the compile that such an open makes turns it off.
+         */
+        private val reusesCompileOnOpen: Boolean = true,
     ) : AbstractAdapter() {
         private val compiler = CompilerCalls(compileSource, compileTree, analyzeCursor)
         private val formattingPreferences = AtomicReference<FormattingConfig?>()
@@ -1101,11 +1106,13 @@ class XdkAdapter
                         requests[scope]?.takeIf {
                             XdkLibrarySources.isCopy(scope) && !it.result.isCancelled && !it.result.isCompletedExceptionally
                         }
-                    val submission = if (shared == null) submit(scope, uri, retire = !unchanged || project.scope(uri) == null) else null
+                    val retire = !unchanged || project.scope(uri) == null
+                    val submission = if (shared == null) submit(scope, uri, retire, adopt = !retire && reusesCompileOnOpen) else null
                     (shared ?: checkNotNull(submission).request) to submission
                 }
             submission?.retired?.forEach { it.result.cancel(false) }
             submission?.obsoleteQueries?.forEach { it.result.cancel(false) }
+            submission?.adopted?.let(request.result::complete)
             return if (XdkLibrarySources.isCopy(request.scope)) copyResult(request, uri) else request.result
         }
 
@@ -1203,6 +1210,7 @@ class XdkAdapter
             scope: String,
             uri: String,
             retire: Boolean,
+            adopt: Boolean = false,
         ): Submission {
             val sourceScopes = project.buildOrder(scope).mapTo(mutableSetOf(scope)) { it.uri }
             val overlayScopes = analysisScopes(overlays.keys)
@@ -1245,6 +1253,7 @@ class XdkAdapter
                     obsolete.forEach { it.result.cancel(false) }
                 }
             }
+            val replaced = requests[scope]
             val (retired, obsoleteQueries) =
                 if (retire) {
                     retireRequests(project.affected(scope))
@@ -1253,16 +1262,62 @@ class XdkAdapter
                     listOfNotNull(requests.remove(scope)?.also(::removeQueued)?.also { it.successor = request }) to emptyList()
                 }
             requests[scope] = request
+            if (adopt) {
+                adopted(request, replaced)?.let { adopted ->
+                    logger.info("compile: scope={} takes the compile it replaces, which read {} as it opens", scope, uri)
+                    return Submission(request, retired, obsoleteQueries, adopted)
+                }
+            }
             scheduled[request] =
                 schedule {
                     synchronized(lifecycle) {
                         if (scheduled.remove(request) != null && !isStale(request)) {
                             compiles.execute(request.task.ready())
                             if (!XdkLibrarySources.isCopy(scope)) yieldCopyCompiles()
+                            yieldBackground()
                         }
                     }
                 }
             return Submission(request = request, retired = retired, obsoleteQueries = obsoleteQueries)
+        }
+
+        /**
+         * Called under lifecycle, as [request] replaces [replaced] for a member that opens with its file's text: when
+         * [replaced] compiled the same graph and dependencies, and read that text and the module's other open documents as
+         * they are, [request] takes its analysis, with the URI the editor names the member by, and the result that the
+         * compile would give it, which the caller completes once it lets go of the lock; else null, and it compiles.
+         */
+        private fun adopted(
+            request: Request,
+            replaced: Request?,
+        ): CompilationResult? {
+            val uri = request.uri
+            val analysis = completed[request.scope] ?: return null
+            if (
+                replaced == null ||
+                replaced.result.let { !it.isDone || it.isCompletedExceptionally } ||
+                replaced.problem != null ||
+                replaced.project !== request.project ||
+                replaced.dependencies !== request.dependencies ||
+                replaced.duplicateOf != request.duplicateOf ||
+                uri in replaced.overlays ||
+                request.overlays - uri != replaced.overlays
+            ) {
+                return null
+            }
+            val file = XdkSources.file(uri) ?: return null
+            val inputs = analysis.sourceInputs ?: return null
+            if (inputs.text[file] != request.overlays[uri]) return null
+            val read = inputs.aliases[file] ?: file.toURI().toString()
+            val respelled = analysis.respelled(read, uri)
+            completed[request.scope] = respelled
+            request.sources = replaced.sources
+            return CompilationResult.withDiagnostics(
+                uri,
+                reported(uri, respelled.diagnostics),
+                respelled.document(uri)?.symbols.orEmpty(),
+                respelled.documentUris,
+            )
         }
 
         /**
@@ -1319,10 +1374,16 @@ class XdkAdapter
             val compilation: Request
         }
 
-        /** Project-wide query categories with separate scheduling and cancellation identities. */
-        private enum class ProjectQueryKind {
+        /**
+         * Project-wide query categories with separate scheduling and cancellation identities. A [background] kind's query,
+         * which the editor asks on its own, as the caret moves or the workspace changes, yields to the editor's other work
+         * ([yieldBackground]).
+         */
+        private enum class ProjectQueryKind(
+            val background: Boolean = false,
+        ) {
             REFERENCES,
-            CODE_LENSES,
+            CODE_LENSES(background = true),
             RENAME,
             RENAME_PROPOSAL,
 
@@ -1331,9 +1392,9 @@ class XdkAdapter
             FILE_RENAME,
             SYMBOLS,
             NAVIGATION,
-            CODE_ACTIONS,
+            CODE_ACTIONS(background = true),
             COMPLETION_IMPORTS,
-            DIAGNOSTICS,
+            DIAGNOSTICS(background = true),
         }
 
         /** Identity used to coalesce equivalent project queries without conflating distinct operations. */
@@ -1365,6 +1426,10 @@ class XdkAdapter
 
             /** Under lifecycle: how many requests wait for its answer; the last one's cancellation ends it ([share]). */
             var waiting = 0
+
+            /** Set, on a background query as it runs, by the editor's work that it must not keep waiting; see [yieldBackground]. */
+            @Volatile
+            var preempted = false
         }
 
         /** Cursor query and source position bound to one compilation request. */
@@ -1454,11 +1519,16 @@ class XdkAdapter
                         }?.let { return share(it) }
                     val request =
                         ProjectRequest(key, asks, project, dependencies, overlays.toMap(), queueTrace) { work: ProjectRequest<T> ->
-                            fun stale(): Boolean = projectQueries[key] !== work || work.result.isCancelled
+                            fun superseded(): Boolean = projectQueries[key] !== work || work.result.isCancelled
+
+                            // preempted, it stops, and runs again after the work that preempted it ([requeued])
+                            fun stale(): Boolean = superseded() || work.preempted
                             var queries: XdkProjectQueries? = null
+                            var yielded = false
                             val started = System.nanoTime()
                             val heapBefore = heapInUse()
                             try {
+                                synchronized(lifecycle) { runningProject = work }
                                 if (stale()) throw CancellationException()
                                 val settings = discovery.get()
                                 val result =
@@ -1479,22 +1549,26 @@ class XdkAdapter
                                                 actionCache = actionCache,
                                                 discoveryFolders = settings.folders,
                                                 composite = settings.composite,
+                                                compiling = work.task::compiling,
                                             ).also { queries = it },
                                         )
                                     } catch (_: IOException) {
                                         unavailable
                                     }
-                                synchronized(lifecycle) { if (stale()) throw CancellationException() }
+                                // a query that has finished answers, whatever work has come since to preempt it
+                                synchronized(lifecycle) { if (superseded()) throw CancellationException() }
                                 work.result.complete(result)
                             } catch (_: CancellationException) {
-                                work.result.cancel(false)
+                                yielded = requeued(work)
+                                if (!yielded) work.result.cancel(false)
                             } catch (failure: Exception) {
                                 work.result.completeExceptionally(failure)
                             } catch (failure: Error) {
                                 work.result.completeExceptionally(failure)
                                 throw failure
                             } finally {
-                                projectQueries.remove(key, work)
+                                synchronized(lifecycle) { if (runningProject === work) runningProject = null }
+                                if (!yielded) projectQueries.remove(key, work)
                                 // a code action request's line is the server's, which knows how the request ended
                                 val compiles = queries?.compiles ?: 0
                                 if (compiles > 0 && key.kind != ProjectQueryKind.CODE_ACTIONS) {
@@ -1504,6 +1578,7 @@ class XdkAdapter
                                         key.kind.name.lowercase(),
                                         key.uri.substringAfterLast('/'),
                                         when {
+                                            yielded -> "yielded"
                                             work.result.isCancelled -> "cancelled"
                                             work.result.isCompletedExceptionally -> "failed"
                                             else -> "completed"
@@ -1577,6 +1652,7 @@ class XdkAdapter
             previous?.let { compiles.remove(it.task) }
             compiles.execute(request.task.ready())
             if (request is QueryRequest && !XdkLibrarySources.isCopy(request.compilation.scope)) yieldCopyCompiles()
+            if (request is QueryRequest || (request is ProjectRequest<*> && !request.key.kind.background)) yieldBackground()
             return previous
         }
 
@@ -1596,6 +1672,41 @@ class XdkAdapter
                 .filter { XdkLibrarySources.isCopy(it.scope) && it.buildCancelled == null && compiles.remove(it.task) }
                 .forEach { compiles.execute(it.task) }
         }
+
+        /**
+         * Called under lifecycle, after queuing the editor's work: a document's compile, a query of it, or a project query
+         * that the user asked for. The background queries that the editor asks on its own, the workspace's diagnostics,
+         * code actions as the caret moves and code lenses, would keep it waiting for as long as a compile of the whole
+         * graph: one that runs stops at the compiler's next check for cancellation and runs again after it ([requeued]),
+         * with the module compiles it finished, which the query caches keep; one that waits moves behind it.
+         */
+        private fun yieldBackground() {
+            runningProject?.takeIf { it.key.kind.background && !it.preempted }?.let {
+                it.preempted = true
+                it.task.preempted()
+            }
+            projectQueries.values
+                .filter { it.key.kind.background && compiles.remove(it.task) }
+                .forEach { compiles.execute(it.task) }
+        }
+
+        /**
+         * Called on the compiler worker when [work] stopped: queues it again, behind the work that preempted it, when
+         * that is why it stopped, and says so; false when it is stale for good.
+         */
+        private fun requeued(work: ProjectRequest<*>): Boolean =
+            synchronized(lifecycle) {
+                if (!work.preempted || closed || projectQueries[work.key] !== work || work.result.isDone) return false
+                work.preempted = false
+                compiles.execute(work.task.requeued())
+                logger.info(
+                    "project query: kind={} uri={} yields to the editor's work, and runs after it",
+                    work.key.kind.name
+                        .lowercase(),
+                    work.key.uri.substringAfterLast('/'),
+                )
+                true
+            }
 
         /**
          * Called on the compiler worker when [request] stopped: queues it again, behind the work that preempted it, when
@@ -1790,6 +1901,8 @@ class XdkAdapter
             val request: Request,
             val retired: List<Request>,
             val obsoleteQueries: List<QueryWork>,
+            /** The result of a compile that the request took over rather than compiled again ([adopted]); its caller completes it. */
+            val adopted: CompilationResult? = null,
         )
 
         /** Says that other module files declare [request]'s module name, which keeps all of them out of the module graph. */
@@ -1842,6 +1955,45 @@ class XdkAdapter
                     entryMethods,
                     tests,
                 )
+
+            /**
+             * This analysis with the URI [from], as its compile spelled a document's, spelled [to], as an editor that opens
+             * the document with its file's text names it: a compile of the same text would differ in nothing else.
+             */
+            fun respelled(
+                from: String,
+                to: String,
+            ): ModuleAnalysis {
+                fun Location.spelled() = if (uri == from) copy(uri = to) else this
+
+                fun Diagnostic.spelled() = copy(location = location.spelled())
+
+                fun SymbolInfo.spelled(): SymbolInfo = copy(location = location.spelled(), children = children.map { it.spelled() })
+
+                fun XdkTest.spelled(): XdkTest = copy(location = location?.spelled(), children = children.map { it.spelled() })
+                return ModuleAnalysis(
+                    documents.entries.associate { (uri, analysis) ->
+                        (if (uri == from) to else uri) to
+                            analysis.copy(
+                                diagnostics = analysis.diagnostics.map { it.spelled() },
+                                symbols = analysis.symbols.map { it.spelled() },
+                            )
+                    },
+                    diagnostics.map { it.spelled() },
+                    dependencies,
+                    succeeded,
+                    dependencySources,
+                    inputs,
+                    artifact,
+                    documentUris.mapTo(linkedSetOf()) { if (it == from) to else it },
+                    sourceInputs?.let { inputs ->
+                        XdkSources.file(to)?.let { file -> inputs.copy(aliases = inputs.aliases + (file to to)) } ?: inputs
+                    },
+                    sourceTexts,
+                    entryMethods,
+                    tests?.spelled(),
+                )
+            }
 
             private val semanticViews =
                 documents
@@ -2557,7 +2709,7 @@ class XdkAdapter
                         XdkNavigationIndex.Build(
                             XdkNavigationIndex.Key(
                                 artifact.module,
-                                sources.inputs,
+                                sources.inputs.unaliased(),
                                 inputs.modules.mapValues { it.value.revision },
                             ),
                             navigation,
@@ -3756,6 +3908,9 @@ class XdkAdapter
 
         /** Under lifecycle: the XDK copy's compile that the worker runs now, if one does; see [yieldCopyCompiles]. */
         private var runningCopy: Request? = null
+
+        /** Under lifecycle: the project query that the worker runs now, if one does; see [yieldBackground]. */
+        private var runningProject: ProjectRequest<*>? = null
 
         /** Under lifecycle: whether [compilesLibraries] has logged that the heap is too small for a library's compile. */
         private var smallHeapLogged = false

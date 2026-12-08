@@ -4,6 +4,7 @@ import org.xvm.lsp.util.ExecutionTrace
 import org.xvm.lsp.util.ProgressLabels
 import java.util.Locale
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
 /** Observes the existing worker; no compiler work or future completion runs under this lock. */
@@ -14,6 +15,9 @@ internal class CompilerQueueTrace {
     private val enqueued = AtomicLong()
     private val started = AtomicLong()
     private val jobs = linkedMapOf<Long, Job>()
+
+    /** The module that each running job compiles now, by job ID, which a project query names as it compiles one. */
+    private val compiling = ConcurrentHashMap<Long, String>()
     private val readyOrder = linkedSetOf<Long>()
 
     /** Scheduling phase reported for a compiler request before and during execution. */
@@ -50,6 +54,11 @@ internal class CompilerQueueTrace {
 
             /** The job's ID, as the trace gives it. */
             val id: Long get() = span.id
+
+            /** Names the [module] that the job compiles now, which its progress shows, or none. */
+            fun compiling(module: String?) {
+                if (module == null) compiling.remove(span.id) else compiling[span.id] = module
+            }
 
             init {
                 synchronized(lock) {
@@ -137,8 +146,10 @@ internal class CompilerQueueTrace {
                 try {
                     ExecutionTrace.within(span, action)
                 } finally {
+                    compiling.remove(span.id)
                     synchronized(lock) {
-                        jobs.remove(span.id)
+                        // work that was queued again as it ran ([requeued]) stays a job, to run as one
+                        if (jobs[span.id]?.phase == Phase.RUNNING) jobs.remove(span.id)
                         val outcome =
                             when {
                                 result.isCancelled -> "cancelled"
@@ -207,7 +218,7 @@ internal class CompilerQueueTrace {
                         "checking $kind in"
                     }
                 }
-            return "$operation ${ProgressLabels.source(span.uri.orEmpty())}"
+            return "$operation ${ProgressLabels.source(span.uri.orEmpty())}" + (compiling[span.id]?.let { ": compiling $it" } ?: "")
         }
         return buildList {
             current.filter { it.phase == Phase.RUNNING }.forEach { add(it.label()) }
