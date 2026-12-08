@@ -56,7 +56,7 @@ Also found:
 |---|---|---|---|
 | D1 | The next release's number | 0.5.0, clear of every used version (0.4.8 until the same day). Master stays at 0.4.4-SNAPSHOT until the release, which names 0.5.0 | decided 2026-12-08 |
 | D2 | XDK Maven snapshots, Docker and Homebrew: on every master push, or nightly | nightly | open |
-| D3 | Maven Central: publish automatically, or review the Portal deployment first | review for 0.5.0, automatic after | open |
+| D3 | Maven Central: publish automatically, or review the Portal deployment first | the dry run leaves deployments for review; a release publishes automatically | decided 2026-12-08 |
 | D4 | VS Code numbering, one version line for both channels | releases only on the Marketplace, numbered as the XDK; nightlies stay a VSIX on GitHub. One counter for both channels (master's commit count) if Marketplace nightlies are wanted later | decided 2026-12-08: releases only |
 | D5 | The stale tags v0.4.3 and v0.4.4 | leave them, never reuse them | open |
 | D6 | Master's version after 0.5.0 | 0.5.1-SNAPSHOT or 0.6.0-SNAPSHOT | open |
@@ -133,21 +133,26 @@ Also found:
 
 ## 4. Release workflow
 
-- [ ] R1 `release.yml`: `workflow_dispatch` with `version` (default: `version.properties` without `-SNAPSHOT`)
-  and `dry-run` (default true); one concurrency group.
-- [ ] R2 It stops first when the tag exists, when master's CI didn't pass on the commit, or when the version is
-  on Maven Central, the Plugin Portal or a Marketplace.
-- [ ] R3 It builds and tests once, with `--no-build-cache` and a read-only Actions cache.
-- [ ] R4 Maven Central through the Central Portal; published as D3 decides.
-- [ ] R5 Gradle Plugin Portal.
-- [ ] R6 GitHub release with the XDK distribution; a draft on a dry run.
-- [ ] R7 IntelliJ plugin to the Marketplace's stable channel. The Marketplace refuses internal API, LSP4IJ's
-  included (UP101).
+Written and rehearsed locally; F1's dry run is the first run on GitHub.
+
+- [x] R1 `release.yml`: `workflow_dispatch` with `version` (default: `version.properties` without `-SNAPSHOT`)
+  and `dry-run` (default true); one concurrency group. The release commit sets `version.properties` and is on no
+  branch; the tag names it.
+- [x] R2 It stops first when the tag and its GitHub release exist, or when `commit.yml` didn't pass on the commit
+  (a dry run only warns). A version already on Maven Central, the Plugin Portal or the Marketplace is R11's.
+- [x] R3 It builds and tests once, with `--no-build-cache` and a read-only Actions cache.
+- [x] R4 Maven Central through the Central Portal; published as D3 decides, after Central validated it.
+- [x] R5 Gradle Plugin Portal; a dry run runs `publishPlugins --validate-only`.
+- [x] R6 GitHub release with the XDK distribution, the IntelliJ plugin's zip and the VS Code VSIX; a draft on a
+  dry run.
+- [x] R7 IntelliJ plugin to the Marketplace's stable channel. The Marketplace refuses internal API, LSP4IJ's
+  included (UP101); since #888 (LSP4IJ 0.30.3) the plugin uses none, and the alpha uploads pass review. The
+  plugin has never been listed (its page is a 404), so JetBrains reviews the first stable upload before listing it.
 - [ ] R8 VS Code release: `packageExtension`'s VSIX, whose version is the XDK's, to the Marketplace with
   `vsce publish --oidc`.
 - [ ] R9 Docker image tag and Homebrew formula for the release.
-- [ ] R10 Tag `v<version>` on the built commit, after every publish succeeded.
-- [ ] R11 Each publish step skips a version that is already there, so a failed release is run again, not
+- [x] R10 Tag `v<version>` on the built commit, after every publish succeeded.
+- [x] R11 Each publish step skips a version that is already there, so a failed release is run again, not
   repaired by hand.
 - [ ] R12 Remove `prepare-release.yml`, `promote-release.yml` and what only they use; one page replaces
   `.github/github-release-process.md`.
