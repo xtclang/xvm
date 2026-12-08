@@ -1,6 +1,7 @@
 package org.xtclang.idea.manifest
 
 import com.google.gson.Gson
+import com.intellij.ide.plugins.DynamicPluginListener
 import com.intellij.notification.Notifications
 import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.refactoring.move.MoveHandlerDelegate
@@ -12,6 +13,7 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import org.w3c.dom.Element
 import org.xtclang.idea.PluginPaths
+import org.xtclang.idea.XtcSyntaxHighlighterFactory
 import org.xtclang.idea.lsp.ECSTASY_PAGES
 import org.xtclang.idea.lsp.EcstasyConfigurable
 import org.xtclang.idea.lsp.HeapDumpReportAction
@@ -414,18 +416,33 @@ class PluginManifestTest {
     @ValueSource(strings = ["applicationListeners", "projectListeners"])
     @DisplayName("logs the IDE's notifications on the application's and on each project's message bus")
     fun notificationLogWiring(level: String) {
-        val listeners =
-            pluginXml
-                .getElementsByTagName(level)
-                .let { blocks -> (0 until blocks.length).map { blocks.item(it) as Element } }
-                .flatMap { block -> block.getElementsByTagName("listener").let { (0 until it.length).map(it::item) } }
-                .map { it as Element }
-                .filter { it.getAttribute("topic") == Notifications::class.java.name }
+        val listeners = listeners(level, Notifications::class.java)
         assertThat(listeners).hasSize(1)
         assertThat(Notifications::class.java.isAssignableFrom(Class.forName(listeners.single().getAttribute("class"))))
             .withFailMessage("%s's notification listener must implement Notifications", level)
             .isTrue
     }
+
+    @Test
+    @DisplayName("Ecstasy's syntax highlighter hears that the plugin unloads, before IntelliJ removes the plugin's extensions")
+    fun unloadingHighlighterWiring() {
+        assertThat(registrations(pluginXml, "Ecstasy"))
+            .contains("lang.syntaxHighlighterFactory" to XtcSyntaxHighlighterFactory::class.java.name)
+        assertThat(listeners("applicationListeners", DynamicPluginListener::class.java).map { it.getAttribute("class") })
+            .containsExactly(XtcSyntaxHighlighterFactory.Unloading::class.java.name)
+    }
+
+    /** The listeners that [level], applicationListeners or projectListeners, registers for [topic]. */
+    private fun listeners(
+        level: String,
+        topic: Class<*>,
+    ): List<Element> =
+        pluginXml
+            .getElementsByTagName(level)
+            .let { blocks -> (0 until blocks.length).map { blocks.item(it) as Element } }
+            .flatMap { block -> block.getElementsByTagName("listener").let { (0 until it.length).map(it::item) } }
+            .map { it as Element }
+            .filter { it.getAttribute("topic") == topic.name }
 
     private companion object {
         /** LSP4IJ's registrations for TEXT or TextMate, by tag, that an Ecstasy file needs none of, and why. */

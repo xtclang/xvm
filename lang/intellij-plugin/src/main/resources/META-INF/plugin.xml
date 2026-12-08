@@ -112,6 +112,7 @@
          on that project's message bus alone and the others on the application's -->
     <applicationListeners>
         <listener class="org.xtclang.idea.XtcNotificationLog" topic="com.intellij.notification.Notifications"/>
+        <listener class="org.xtclang.idea.XtcSyntaxHighlighterFactory$Unloading" topic="com.intellij.ide.plugins.DynamicPluginListener"/>
     </applicationListeners>
     <projectListeners>
         <listener class="org.xtclang.idea.XtcNotificationLog$ForProject" topic="com.intellij.notification.Notifications"/>
@@ -166,9 +167,10 @@
                   language="Ecstasy"
                   extensions="x"/>
         <!-- Owning the file type bypasses TextMate's file-type registration. Reuse both its
-             grammar-backed lexer and its scope-aware editor token storage for Ecstasy. -->
+             grammar-backed lexer and its scope-aware editor token storage for Ecstasy. The lexer comes through
+             XtcSyntaxHighlighterFactory, which turns to plain text as the plugin unloads. -->
         <lang.syntaxHighlighterFactory language="Ecstasy"
-            implementationClass="org.jetbrains.plugins.textmate.language.syntax.highlighting.TextMateSyntaxHighlighterFactory"/>
+            implementationClass="org.xtclang.idea.XtcSyntaxHighlighterFactory"/>
         <editorHighlighterProvider filetype="Ecstasy"
             implementationClass="org.jetbrains.plugins.textmate.language.syntax.highlighting.TextMateEditorHighlighterProvider"/>
         <!-- A flat PSI of the Ecstasy language, so that what IntelliJ looks up by a file's language applies. -->

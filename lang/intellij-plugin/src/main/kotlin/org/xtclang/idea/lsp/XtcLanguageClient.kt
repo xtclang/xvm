@@ -94,7 +94,9 @@ class XtcLanguageClient(
     override fun dispose() {
         settingsStores.forEach { it.removeSettingsListener(settingsListener) }
         if (!project.isDisposed) {
-            EmbeddedRunSessions.getInstance(project).endAll("The Ecstasy language server stopped")
+            // a project that never ran has no runs; while the plugin unloads, its services are gone, which getService
+            // reports by failing
+            project.getServiceIfCreated(EmbeddedRunSessions::class.java)?.endAll("The Ecstasy language server stopped")
             // a project that never debugged has no sessions, and its service is not created while it closes
             project.getServiceIfCreated(DebugSessions::class.java)?.endAll("The Ecstasy language server stopped, ending the debug session")
             // as LSP4IJ takes the server's errors out of Project Errors
