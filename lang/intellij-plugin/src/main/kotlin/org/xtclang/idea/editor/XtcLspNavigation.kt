@@ -10,6 +10,11 @@ import com.intellij.openapi.actionSystem.CommonDataKeys
 import com.intellij.openapi.actionSystem.DataContext
 import org.xtclang.idea.XtcFileType
 
+// TODO LSP4IJ: UP102 — LSP4IJ means IntelliJ's own actions to ask the server through LSPTargetElementEvaluator, but
+// registers it for language="", and IntelliJ looks up an evaluator by the file's language only, so it is never used
+// (redhat-developer/lsp4ij#2537). Drop these actions once a release fixes that, or register the evaluator for Ecstasy
+// instead if LSP4IJ makes it public API.
+
 /**
  * The keys of IntelliJ's Go to Type Declaration and Go to Implementation, Ctrl+Shift+B and Ctrl+Alt+B (Cmd+Shift+B and
  * Cmd+Alt+B on macOS), in an Ecstasy editor. IntelliJ's actions look for what is at the caret in the file's PSI, which
