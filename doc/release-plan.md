@@ -54,12 +54,12 @@ Also found:
 
 | # | Question | Recommendation | Status |
 |---|---|---|---|
-| D1 | The next release's number | 0.4.8, clear of every used version | decided 2026-12-08 |
+| D1 | The next release's number | 0.5.0, clear of every used version (0.4.8 until the same day). Master stays at 0.4.4-SNAPSHOT until the release, which names 0.5.0 | decided 2026-12-08 |
 | D2 | XDK Maven snapshots, Docker and Homebrew: on every master push, or nightly | nightly | open |
-| D3 | Maven Central: publish automatically, or review the Portal deployment first | review for 0.4.8, automatic after | open |
+| D3 | Maven Central: publish automatically, or review the Portal deployment first | review for 0.5.0, automatic after | open |
 | D4 | VS Code numbering, one version line for both channels | one counter for both channels (master's commit count), or releases only on the Marketplace | open |
 | D5 | The stale tags v0.4.3 and v0.4.4 | leave them, never reuse them | open |
-| D6 | Master's version after 0.4.8 | 0.4.9-SNAPSHOT or 0.5.0-SNAPSHOT | open |
+| D6 | Master's version after 0.5.0 | 0.5.1-SNAPSHOT or 0.6.0-SNAPSHOT | open |
 | D7 | Plugin breakage found only by the nightly | accept it; plugin PRs dispatch the nightly on their branch | open |
 | D8 | #890 | keep its race fix, the tracker split and the balancing; 2 parts in PRs, 4 in the nightly | open |
 
@@ -71,27 +71,35 @@ Also found:
 - Every IDE, plugin and library a step resolves is pinned in the catalog.
 - Every new job has `timeout-minutes`.
 
-## 1. Versions in one place, and 0.4.8
+## 1. Versions in one place
 
-- [ ] V1 `version.properties`: `xdk.version=0.4.8-SNAPSHOT`.
-- [ ] V2 javatools generates `org/xvm/tool/xtc-project.properties` (`xtc.version`, `gradle.version`) as a resource.
-- [ ] V3 The IntelliJ plugin generates the same resource for its copy of `XtcProjectCreator`.
-- [ ] V4 `XtcProjectCreator` reads `DEFAULT_XTC_VERSION` and `DEFAULT_GRADLE_VERSION` from that resource, with no
+- [x] V1 `version.properties` keeps master's `xdk.version=0.4.4-SNAPSHOT` until the release. `platform`, `examples`
+  and `xtc-app-template` pin that snapshot, and the snapshot download's name holds it, so nobody sees a change
+  while the release is tested. The dry run and the release take `-f version=0.5.0`; F3 moves master and those
+  three repositories together.
+- [x] V2 javatools generates `org/xvm/tool/xtc-project.properties` (`xtc.version`, `gradle.version`) as a resource.
+- [x] V3 The IntelliJ plugin generates the same resource for its copy of `XtcProjectCreator`.
+- [x] V4 `XtcProjectCreator` reads `DEFAULT_XTC_VERSION` and `DEFAULT_GRADLE_VERSION` from that resource, with no
   version literal, and fails with a clear message when the resource is missing.
-- [ ] V5 Tests: javatools' defaults equal `BuildInfo`'s version and the wrapper's Gradle version; the IntelliJ
+- [x] V5 Tests: javatools' defaults equal `BuildInfo`'s version and the wrapper's Gradle version; the IntelliJ
   plugin's copy loads its defaults.
-- [ ] V6 The built plugin ZIP holds `org/xvm/tool/xtc-project.properties` and `gradle-wrapper/`.
-- [ ] V7 VS Code: the staged manifest takes the version from `version.properties`; `package.json` and
+- [x] V6 The built plugin ZIP holds `org/xvm/tool/xtc-project.properties` and `gradle-wrapper/`.
+- [x] V7 VS Code: the staged manifest takes the version from `version.properties`; `package.json` and
   `package-lock.json` keep a placeholder.
-- [ ] V8 `bin/gradle-upgrade.sh` and `bin/README.md` drop the `DEFAULT_GRADLE_VERSION` mirror.
-- [ ] V9 Documents that name the current version name 0.4.8.
-- [ ] V10 No extra rebuilds, shown by task outcomes:
+- [x] V8 `bin/gradle-upgrade.sh` and `bin/README.md` drop the `DEFAULT_GRADLE_VERSION` mirror.
+- [ ] V9 Documents stop naming the current version where a reader copies it, such as jar paths and plugin
+  coordinates: a glob or `<version>` instead, so no later bump touches them. `.github/github-release-process.md`
+  and `.github/github-workflows.md` are left to R12 and C9, which replace them.
+- [x] V10 No extra rebuilds, shown by task outcomes:
   - a rerun with no change executes nothing;
   - a new commit reruns only the build-info tasks, and `compileXtc` stays UP-TO-DATE;
   - a version change reruns only tasks that depend on the version;
   - after `clean`, `compileXtc` comes FROM-CACHE, so the javatools jar is byte for byte the same.
-- [ ] V11 Gates: the affected javatools and IntelliJ plugin test classes, `:javatools:javadoc`,
+- [x] V11 Gates: the affected javatools and IntelliJ plugin test classes, `:javatools:javadoc`,
   `:lang:vscode-extension:packageExtension`, `spotlessCheck`, `:lang:spotlessCheck`, the configuration cache.
+- [x] V12 `buildPlugin`'s checks read the zip it made, not every zip in `build/distributions`. A zip of the
+  previous version stayed there, failed the check against the new server jar, and was deleted: the first plugin
+  build after every version change failed. On master as #898.
 
 ## 2. Nightly workflow
 
@@ -155,6 +163,8 @@ Also found:
 
 ## 7. The first release
 
-- [ ] F1 Dry run of 0.4.8: review the Portal deployment and the draft release.
-- [ ] F2 Release 0.4.8.
-- [ ] F3 Master's version as D6 decides, in a one-line PR.
+- [ ] F1 Dry run of 0.5.0 (`-f version=0.5.0`): review the Portal deployments and the draft release, then drop
+  the deployments.
+- [ ] F2 Release 0.5.0 (`-f version=0.5.0 -f dry-run=false`).
+- [ ] F3 Master's version as D6 decides, in a one-line PR; `platform`, `examples` and `xtc-app-template` move to it
+  at the same time.

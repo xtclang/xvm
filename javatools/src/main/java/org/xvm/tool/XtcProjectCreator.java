@@ -2,9 +2,11 @@ package org.xvm.tool;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.Properties;
 import java.util.regex.Pattern;
 
 import org.jetbrains.annotations.NotNull;
@@ -25,18 +27,24 @@ import org.jetbrains.annotations.Nullable;
 public class XtcProjectCreator {
 
     /**
-     * Default XTC plugin version to use if none specified.
+     * The bundled Gradle wrapper's properties, which a new project gets a copy of.
      */
-    public static final String DEFAULT_XTC_VERSION = "0.4.4";
+    private static final String WRAPPER_PROPERTIES = "/gradle-wrapper/gradle/wrapper/gradle-wrapper.properties";
 
     /**
-     * Compile-time fallback Gradle version, used only to generate a wrapper from scratch when the
-     * composite build's gradle-wrapper.properties is not bundled as a resource (see
-     * {@link #copyWrapperFromResources()}, which otherwise copies that file verbatim). In normal
-     * IDE/CLI builds the bundled wrapper is the single source of truth, so this constant is rarely
-     * hit; keep it roughly in sync with the repo wrapper anyway.
+     * Default XTC plugin version to use if none specified: the version of the build that bundled
+     * this class, from its {@code xtc-project.properties} resource. javatools and the IntelliJ
+     * plugin, which compiles its own copy of this class, each generate that resource from
+     * {@code version.properties}, so no version is written here.
      */
-    public static final String DEFAULT_GRADLE_VERSION = "9.9.3";
+    public static final String DEFAULT_XTC_VERSION = bundledXtcVersion();
+
+    /**
+     * The Gradle version of the wrapper bundled with this class, which
+     * {@link #copyWrapperFromResources()} copies verbatim, or {@code null} if no wrapper is
+     * bundled. Without one, a wrapper is generated only for a caller that names a Gradle version.
+     */
+    public static final @Nullable String DEFAULT_GRADLE_VERSION = bundledGradleVersion();
 
     /**
      * Strict pattern for a resolvable XTC version coordinate written into a generated
@@ -101,7 +109,7 @@ public class XtcProjectCreator {
     private final ProjectType type;
     private final boolean multiModule;
     private final String xtcVersion;
-    private final String gradleVersion;
+    private final @Nullable String gradleVersion;
     private final boolean useLocalAndSnapshotRepos;
 
     /**
@@ -177,6 +185,40 @@ public class XtcProjectCreator {
         }
         var matcher = XTC_VERSION_PATTERN.matcher(version.trim());
         return matcher.lookingAt() ? matcher.group() : DEFAULT_XTC_VERSION;
+    }
+
+    private static String bundledXtcVersion() {
+        var version = bundled("xtc-project.properties").getProperty("xtc.version");
+        if (version == null) {
+            throw new IllegalStateException(XtcProjectCreator.class.getName() +
+                " has no xtc.version in a bundled xtc-project.properties");
+        }
+        return version;
+    }
+
+    private static @Nullable String bundledGradleVersion() {
+        var url = bundled(WRAPPER_PROPERTIES).getProperty("distributionUrl");
+        if (url == null) {
+            return null;
+        }
+        var matcher = Pattern.compile("/gradle-([^/]+)-(bin|all)\\.zip$").matcher(url);
+        if (!matcher.find()) {
+            throw new IllegalStateException("The bundled " + WRAPPER_PROPERTIES +
+                " names no Gradle version in its distributionUrl: " + url);
+        }
+        return matcher.group(1);
+    }
+
+    private static Properties bundled(String resource) {
+        var properties = new Properties();
+        try (InputStream in = XtcProjectCreator.class.getResourceAsStream(resource)) {
+            if (in != null) {
+                properties.load(in);
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return properties;
     }
 
     /**
@@ -740,6 +782,10 @@ public class XtcProjectCreator {
     }
 
     private String generateWrapperProperties() {
+        if (gradleVersion == null) {
+            throw new IllegalStateException(
+                "No Gradle wrapper is bundled with XtcProjectCreator, and no Gradle version was given");
+        }
         return """
             distributionBase=GRADLE_USER_HOME
             distributionPath=wrapper/dists

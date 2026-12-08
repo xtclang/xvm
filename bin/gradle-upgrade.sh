@@ -4,8 +4,8 @@
 # optionally, the sibling xtclang repos.
 #
 # This script intentionally owns more than gradle/wrapper/gradle-wrapper.properties:
-# historical Gradle upgrade PRs have also needed regenerated wrapper artifacts,
-# XtcProjectCreator's fallback Gradle version, and embedded-Kotlin comments.
+# historical Gradle upgrade PRs have also needed regenerated wrapper artifacts
+# and embedded-Kotlin comments.
 
 set -euo pipefail
 
@@ -37,11 +37,10 @@ What upgrade mode does:
   4. Rewrites gradle-wrapper.properties using each wrapper's existing policy:
      services.gradle.org, -bin distribution, timeout, retries, URL validation,
      and writes that checksum as distributionSha256Sum.
-  5. Updates XtcProjectCreator.DEFAULT_GRADLE_VERSION when present.
-  6. Updates the build-logic comment that records Gradle's embedded Kotlin
+  5. Updates the build-logic comment that records Gradle's embedded Kotlin
      when present.
-  7. Fails if old exact Gradle versions remain in tracked files.
-  8. Runs focused validation unless --skip-build-validation is used.
+  6. Fails if old exact Gradle versions remain in tracked files.
+  7. Runs focused validation unless --skip-build-validation is used.
 
 What --all-xtclang-repos does:
   Includes the current xvm checkout plus sibling checkouts named platform,
@@ -482,7 +481,7 @@ create_upgrade_branch() {
 
 check_repo_consistency() {
     local repo="$1"
-    local props version versions wrapper_count version_count project_creator template_version
+    local props version versions wrapper_count version_count
     local settings_plugin_build expected_line exact_matches unexpected_matches line file
 
     versions=""
@@ -512,15 +511,6 @@ check_repo_consistency() {
     fi
     version=$(printf '%s\n' "$versions" | head -1)
 
-    project_creator="$repo/javatools/src/main/java/org/xvm/tool/XtcProjectCreator.java"
-    if [[ -f "$project_creator" ]]; then
-        template_version=$(sed -n 's|.*DEFAULT_GRADLE_VERSION = "\([^"]*\)".*|\1|p' "$project_creator" | tail -1)
-        [[ -n "$template_version" ]] || fail "Could not read DEFAULT_GRADLE_VERSION from $(repo_relative "$repo" "$project_creator")"
-        if [[ "$version" != "$template_version" ]]; then
-            fail "$(repo_name "$repo") wrapper version ($version) does not match XtcProjectCreator.DEFAULT_GRADLE_VERSION ($template_version)"
-        fi
-    fi
-
     settings_plugin_build="$repo/build-logic/settings-plugins/build.gradle.kts"
     if [[ -f "$settings_plugin_build" ]]; then
         expected_line=$(gradle_line_for_version "$version")
@@ -539,9 +529,6 @@ check_repo_consistency() {
             continue
         fi
         if [[ "$file" == "gradle/wrapper/gradle-wrapper.properties" ]]; then
-            continue
-        fi
-        if [[ "$file" == "javatools/src/main/java/org/xvm/tool/XtcProjectCreator.java" ]]; then
             continue
         fi
         unexpected_matches="${unexpected_matches}${line}"$'\n'
@@ -679,18 +666,6 @@ upgrade_wrapper_root() {
     refresh_daemon_jvm_properties "$repo" "$gradle_root"
 }
 
-update_project_creator_version() {
-    local repo="$1"
-    local resolved_version="$2"
-    local project_creator="$repo/javatools/src/main/java/org/xvm/tool/XtcProjectCreator.java"
-
-    [[ -f "$project_creator" ]] || return 0
-
-    DEFAULT_GRADLE_VERSION="$resolved_version" perl -0pi -e \
-        's/public static final String DEFAULT_GRADLE_VERSION = "[^"]+";/public static final String DEFAULT_GRADLE_VERSION = "$ENV{DEFAULT_GRADLE_VERSION}";/' \
-        "$project_creator"
-}
-
 embedded_kotlin_version() {
     local repo="$1"
     (
@@ -791,7 +766,6 @@ upgrade_repo() {
         upgrade_wrapper_root "$repo" "$props" "$target"
     done < <(discover_wrapper_props "$repo")
 
-    update_project_creator_version "$repo" "$target"
     update_embedded_kotlin_comment "$repo" "$target"
 
     while IFS= read -r old_version; do
@@ -828,7 +802,6 @@ stage_gradle_upgrade_changes() {
     done < <(discover_wrapper_props "$repo")
 
     for candidate in \
-        "$repo/javatools/src/main/java/org/xvm/tool/XtcProjectCreator.java" \
         "$repo/build-logic/settings-plugins/build.gradle.kts" \
         "$repo/gradle/gradle-daemon-jvm.properties"
     do

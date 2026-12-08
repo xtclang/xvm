@@ -307,9 +307,21 @@ val syncGradleWrapperResources =
         into(syncedResourcesDir.map { it.dir("gradle-wrapper") })
     }
 
+// The XTC version that the copy of XtcProjectCreator gives new projects, as javatools writes it for its own. A
+// resource, not a source: a version change reruns this task and the jar, but compiles nothing.
+val xtcProjectDefaultsDir: Provider<Directory> = layout.buildDirectory.dir("generated/resources/xtc-project")
+
+val writeXtcProjectDefaults =
+    tasks.register<WriteProperties>("writeXtcProjectDefaults") {
+        description = "Write the XTC version that XtcProjectCreator gives new projects"
+        destinationFile.set(xtcProjectDefaultsDir.map { it.file("org/xvm/tool/xtc-project.properties") })
+        property("xtc.version", xdkVersion)
+    }
+
 sourceSets.main {
     java.srcDir(syncedJavaSourceDir)
     resources.srcDir(syncedResourcesDir)
+    resources.srcDir(files(xtcProjectDefaultsDir).builtBy(writeXtcProjectDefaults))
 }
 
 val compileJava =

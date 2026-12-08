@@ -4,6 +4,7 @@ import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
 import java.io.ByteArrayOutputStream
 import java.io.OutputStream
+import java.util.Properties
 
 // Build-classpath security constraint: node-gradle 7.1.0 drags Jackson 2.14.2 onto this
 // project's build classpath. The Jackson BOM raises it to at least the patched version.
@@ -167,15 +168,26 @@ val npmBundle =
         outputs.file(bundledExtension)
     }
 
+// The extension's version is the XDK's, from version.properties, without -SNAPSHOT. package.json's version is
+// only a placeholder: the staged manifest takes this one, so a version change never touches package.json, and
+// reruns only the staging and packaging tasks.
+val xdkReleaseVersion: Provider<String> =
+    providers
+        .fileContents(
+            layout.projectDirectory.file(
+                File(XdkPropertiesService.compositeRootDirectory(projectDir), "version.properties").path,
+            ),
+        ).asText
+        .map { text ->
+            val version = Properties().apply { load(text.reader()) }.getProperty("xdk.version")
+            requireNotNull(version) { "version.properties has no xdk.version" }.removeSuffix("-SNAPSHOT")
+        }
+
 // A suffix affects only the staged manifest and resulting artifact, never the source package.json.
 val vscodeVersionSuffix = providers.gradleProperty("vscode.version.suffix").orElse("")
 val extensionVersion =
-    providers
-        .fileContents(layout.projectDirectory.file("package.json"))
-        .asText
-        .zip(vscodeVersionSuffix) { content, suffix ->
-            val manifest = JsonSlurper().parseText(content) as Map<*, *>
-            val version = manifest["version"] as String
+    xdkReleaseVersion
+        .zip(vscodeVersionSuffix) { version, suffix ->
             require(suffix.isEmpty() || Regex("[0-9A-Za-z.-]+").matches(suffix)) {
                 "vscode.version.suffix must contain only letters, digits, dots and hyphens"
             }
@@ -187,15 +199,12 @@ val extensionVersion =
 // changes only the staged manifest and resulting artifact.
 val marketplaceBuild = providers.gradleProperty("vscode.marketplace.build").orElse("")
 val marketplaceVersion =
-    providers
-        .fileContents(layout.projectDirectory.file("package.json"))
-        .asText
-        .zip(marketplaceBuild) { content, build ->
+    xdkReleaseVersion
+        .zip(marketplaceBuild) { version, build ->
             require(build.isNotEmpty()) { "A Marketplace package requires -Pvscode.marketplace.build=<build number>" }
-            val version = (JsonSlurper().parseText(content) as Map<*, *>)["version"] as String
             val (major, minor, patch) =
                 requireNotNull(Regex("(\\d+)\\.(\\d+)\\.(\\d+)").matchEntire(version)) {
-                    "The package.json version $version is not major.minor.patch"
+                    "The XDK version $version is not major.minor.patch"
                 }.destructured
             val number = build.toIntOrNull()
             // above the patch, so that a pre-release never takes the version of a release
