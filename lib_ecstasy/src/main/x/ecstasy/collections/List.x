@@ -105,7 +105,7 @@ interface List<Element>
         }
 
         if (indexed, Int size := knownSize()) {
-            return True, this[size-1];
+            return True, this[size - 1];
         }
 
         Iterator<Element> iter = iterator();
@@ -184,7 +184,7 @@ interface List<Element>
         Int offset = thisSize - thatSize;
         if (this.indexed && that.indexed) {
             for (Int i : 0 ..< thatSize) {
-                if (this[offset+i] != that[i]) {
+                if (this[offset + i] != that[i]) {
                     return False;
                 }
             }
@@ -218,7 +218,7 @@ interface List<Element>
     conditional Int indexOf(Element value, Int startAt = 0) {
         if (Orderer? order := ordered(), order != Null) {
             if (Int index := binarySearch(value, order)) {
-                while (index > startAt && this[index-1] == value) {
+                while (index > startAt && this[index - 1] == value) {
                     --index;
                 }
                 return True, index;
@@ -314,8 +314,8 @@ interface List<Element>
     conditional Int lastIndexOf(Element value, Int startAt = MaxValue) {
         if (Orderer? order := ordered(), order != Null) {
             if (Int index := binarySearch(value, order)) {
-                Int stop = startAt.notGreaterThan(size-1);
-                while (index < stop && this[index+1] == value) {
+                Int stop = startAt.notGreaterThan(size - 1);
+                while (index < stop && this[index + 1] == value) {
                     ++index;
                 }
                 return True, index;
@@ -325,7 +325,7 @@ interface List<Element>
         }
 
         if (indexed) {
-            for (Int i = startAt.notGreaterThan(size-1); i >= 0; --i) {
+            for (Int i = startAt.notGreaterThan(size - 1); i >= 0; --i) {
                 if (this[i] == value) {
                     return True, i;
                 }
@@ -356,9 +356,9 @@ interface List<Element>
      * @return True iff a match was found
      * @return the index at which the specified value was found
      */
-    conditional Int lastIndexOf(function Boolean(Element) match, Int startAt = 0) {
+    conditional Int lastIndexOf(function Boolean(Element) match, Int startAt = MaxValue) {
         if (indexed) {
-            for (Int i = startAt.notGreaterThan(size-1); i >= 0; --i) {
+            for (Int i = startAt.notGreaterThan(size - 1); i >= 0; --i) {
                 if (match(this[i])) {
                     return True, i;
                 }
@@ -392,7 +392,7 @@ interface List<Element>
      */
     conditional Int lastIndexOf(List! that, Int startAt = MaxValue) {
         Int length = that.size;
-        startAt = startAt.notGreaterThan(this.size-length);
+        startAt = startAt.notGreaterThan(this.size - length);
         if (length == 0) {
             return startAt < 0 ? False : (True, startAt);
         }
@@ -583,7 +583,7 @@ interface List<Element>
         assert:arg size > 0;
         Result[] results = new Result[];
         for (Int i = 0, Int thisSize = this.size; i < thisSize; i += size) {
-            results.add(process(this[i ..< (i+size).notGreaterThan(thisSize)]));
+            results.add(process(this[i ..< (i + size).notGreaterThan(thisSize)]));
         }
         return results;
     }
@@ -609,7 +609,7 @@ interface List<Element>
         Int      thisSize = this.size;
         Int      stop     = thisSize - (partial ? 1 : size);
         for (Int i = 0; i <= stop; i += step) {
-            results.add(process(this[i ..< (i+size).notGreaterThan(thisSize)]));
+            results.add(process(this[i ..< (i + size).notGreaterThan(thisSize)]));
         }
         return results;
     }
@@ -1366,11 +1366,11 @@ interface List<Element>
             sorted = True;
 
             Element bubble = this[last];
-            for (Int i = last-1; i >= first; --i) {
+            for (Int i = last - 1; i >= first; --i) {
                 Element prev = this[i];
                 if (order(prev, bubble) == Greater) {
                     this[i  ] = bubble;
-                    this[i+1] = prev;
+                    this[i + 1] = prev;
                     sorted    = False;
                 } else {
                     bubble = prev;

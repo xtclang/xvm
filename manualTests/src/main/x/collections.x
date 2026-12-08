@@ -5,6 +5,7 @@ module TestCollections {
         console.print("Collection tests");
 
         testLinkedList();
+        testLastIndexOf();
     }
 
     class Phone(String desc, String number) {
@@ -106,5 +107,24 @@ module TestCollections {
         Loop: for (Phone p : george1.phoneNumbers) {
             console.print($"[{Loop.count}] {p}");
         }
+    }
+
+    void testLastIndexOf() {
+        console.print("lastIndexOf(match)");
+
+        // an indexed list
+        Int[] values = [1, 0, 1, 0];
+        assert Int index := values.lastIndexOf(v -> v == 1), index == 2;
+        assert index := values.lastIndexOf(v -> v == 1, 1), index == 0;
+        assert !values.lastIndexOf(v -> v == 5);
+
+        // a list that isn't indexed
+        Phone       first  = new Phone("home", "555-1212");
+        List<Phone> phones = first.list;
+        phones.add(new Phone("work", "555-3456"));
+        phones.add(new Phone("cell", "555-9876"));
+        assert !phones.indexed;
+        assert index := phones.lastIndexOf(p -> p.desc != "cell"), index == 1;
+        assert index := phones.lastIndexOf(p -> p.desc != "cell", 0), index == 0;
     }
 }
