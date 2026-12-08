@@ -25,9 +25,19 @@ internal class XdkWorkspaceNavigation(
 
     private fun sourceUri(uri: String): String = if (uri in views) uri else sourceUris[XdkSources.file(uri)] ?: uri
 
-    fun symbols(query: String): List<SymbolInfo> =
-        views
+    /**
+     * The workspace's types, methods, properties, modules and packages that [query] asks for, as [SymbolQuery] matches a
+     * name or a qualified name: a declaration is in the types whose declarations span its name.
+     */
+    fun symbols(query: String): List<SymbolInfo> {
+        val asked = SymbolQuery(query)
+        return views
             .flatMap { (uri, model) ->
+                val types =
+                    model.typeDeclarations.values
+                        .filter { it.location.sourceName == model.sourceName }
+                        .sortedBy { it.location.range.start }
+                val names = model.symbols.associate { it.id to it.name }
                 model.symbols
                     .filter { symbol ->
                         symbol.declarationSource == model.sourceName &&
@@ -40,7 +50,15 @@ internal class XdkWorkspaceNavigation(
                                 SemanticModel.SymbolKind.MODULE,
                                 SemanticModel.SymbolKind.PACKAGE,
                             ) &&
-                            (query.isBlank() || symbol.name.contains(query, ignoreCase = true))
+                            (
+                                query.isBlank() ||
+                                    asked.matches(symbol.name) {
+                                        val at = requireNotNull(symbol.declaration).start
+                                        types
+                                            .filter { it.symbol != symbol.id && at in it.location.range }
+                                            .mapNotNull { names[it.symbol] }
+                                    }
+                            )
                     }.map { symbol ->
                         val range = requireNotNull(symbol.declaration)
                         SymbolInfo.of(
@@ -63,6 +81,7 @@ internal class XdkWorkspaceNavigation(
                     }
             }.distinctBy { it.location }
             .sortedBy { it.name }
+    }
 
     /**
      * A reference list promises graph closure; partial navigation must not weaken rename callers.

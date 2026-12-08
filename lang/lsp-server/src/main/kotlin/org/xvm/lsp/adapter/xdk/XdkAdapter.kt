@@ -3050,10 +3050,12 @@ class XdkAdapter
         override fun findWorkspaceSymbols(query: String): List<SymbolInfo> {
             val root = synchronized(lifecycle) { project.buildOrder().firstOrNull()?.uri }
             return if (root == null) {
+                val asked = SymbolQuery(query)
                 completed.values
                     .flatMap { it.documents.values }
-                    .flatMap { flatten(it.symbols) }
-                    .filter { query.isBlank() || it.name.contains(query, ignoreCase = true) }
+                    .flatMap { contained(it.symbols, emptyList()) }
+                    .filter { (symbol, containers) -> query.isBlank() || asked.matches(symbol.name) { containers } }
+                    .map { it.first }
             } else {
                 projectQuery(ProjectQueryKey(root, ProjectQueryKind.SYMBOLS), emptyList(), asks = query) {
                     it.symbols(query)
@@ -3071,12 +3073,13 @@ class XdkAdapter
         override fun findLibrarySymbols(query: String): List<SymbolInfo> {
             if (query.length < XdkLibrarySources.SYMBOL_QUERY) return emptyList()
             val (replaced, artifacts) = synchronized(lifecycle) { project.replaced to dependencies.modules.values.toList() }
+            val asked = SymbolQuery(query)
             val attached =
                 artifacts
                     .asSequence()
                     .flatMap { it.symbols }
-                    .filter { it.name.contains(query, ignoreCase = true) }
-                    .sortedWith(compareBy({ matchRank(it.name, query) }, { it.name }, { it.location.uri }))
+                    .filter { symbol -> asked.matches(symbol.name) { symbol.qualifiedName.split('.').dropLast(1) } }
+                    .sortedWith(compareBy({ matchRank(it.name, asked.name) }, { it.name }, { it.location.uri }))
                     .take(XdkLibrarySources.SYMBOL_LIMIT)
                     .toList()
             return attached + XdkLibrarySources.symbols(query, XdkLibrarySources.SYMBOL_LIMIT - attached.size, replaced)
@@ -3119,9 +3122,13 @@ class XdkAdapter
             }
         }
 
-        private fun flatten(symbols: List<SymbolInfo>): List<SymbolInfo> =
+        /** Each of [symbols] and of their children, with the names of the symbols that it is in, outermost first. */
+        private fun contained(
+            symbols: List<SymbolInfo>,
+            containers: List<String>,
+        ): List<Pair<SymbolInfo, List<String>>> =
             symbols.flatMap {
-                listOf(it) + flatten(it.children)
+                listOf(it to containers) + contained(it.children, containers + it.name)
             }
 
         // ----- what the name resolved to -------------------------------------------------------------

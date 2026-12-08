@@ -64,7 +64,9 @@ class XdkDependency
          */
         internal val symbols: List<SymbolInfo> by lazy {
             documents.flatMap { (uri, document) ->
-                symbolic(libraryDeclarations(document.text, "")).map { SymbolInfo.of(it.name, it.kind, it.range.location(uri)) }
+                symbolic(libraryDeclarations(document.text, "")).map {
+                    SymbolInfo(it.name, it.path.joinToString("."), it.kind, it.range.location(uri))
+                }
             }
         }
 

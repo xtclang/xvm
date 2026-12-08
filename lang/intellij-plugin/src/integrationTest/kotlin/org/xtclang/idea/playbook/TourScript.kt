@@ -702,11 +702,12 @@ private fun Tour.navigation() {
     }
     shot(
         "Go to symbol",
-        "Ctrl+Alt+Shift+N finds a class, method or property by name, in the project and the XDK.",
+        "Ctrl+Alt+Shift+N finds a class, method or property by name, or by its class's name and its own, in the project and the XDK.",
         feature = "workspace/symbol",
         focus = "popup",
-        until = { "reshuffle" in popupText() },
-        check = { popupText().let { expect("reshuffle" in it) { "The symbols: ${it.take(300)}" } } },
+        // the popup's text has the search field's too, the qualified name: the method's file is the result's
+        until = { "Eights.x" in popupText() },
+        check = { popupText().let { expect("Eights.x" in it) { "The symbols: ${it.take(300)}" } } },
         settle = 3.seconds,
         // the key reaches the popup through the window system, later: in one tour run the check's Go
         //  to symbol came first, while this popup still showed, and opened none
@@ -717,7 +718,7 @@ private fun Tour.navigation() {
     ) {
         action("GotoSymbol")
         // its search field takes the name once it has the focus
-        within(HANG) { runCatching { fill("reshuffle") }.isSuccess }
+        within(HANG) { runCatching { fill("Eights.reshuffle") }.isSuccess }
     }
     verify("Go to symbol finds the XDK's declarations too") {
         action("GotoSymbol")
