@@ -1,520 +1,71 @@
 # Release Process
 
-This document describes the current release workflow for the XVM project.
+One workflow, `.github/workflows/release.yml`, releases the XDK, the XTC Gradle plugin and the IntelliJ plugin
+from master. It runs only when dispatched.
 
-## Quick Reference
+## What a release publishes
 
-### Normal Release (4 Steps)
+| Where | What |
+|---|---|
+| Maven Central | `org.xtclang:xdk`, and the Gradle plugin as `org.xtclang:xtc-plugin` |
+| Gradle Plugin Portal | the plugin `org.xtclang.xtc-plugin` |
+| JetBrains Marketplace, stable channel | the IntelliJ plugin, listed once JetBrains has reviewed the upload |
+| GitHub | the release `v<version>`: the XDK zip, the IntelliJ plugin's zip and the VS Code extension's VSIX |
 
-```bash
-# 1. Prepare (creates PR with staged artifacts)
-# Version is automatically computed from version.properties on master
-gh workflow run prepare-release.yml
+The release commit is master's commit with `version.properties` set to the release version. It is on no branch: the
+tag `v<version>` names it, so the tag builds exactly what was released.
 
-# 2. Review staged artifacts (Maven Central, GitHub draft release)
+## Releasing
 
-# 3. Merge PR (moves master to next snapshot)
-gh pr merge <PR-NUMBER>
+1. Check that `commit.yml` passed on master's head. A release stops when it didn't.
+2. Dry run, the default:
 
-# 4. Promote staged release manually
-gh workflow run promote-release.yml --field release-version=0.4.4
-```
-
-### Manual Re-promotion
-
-```bash
-# Re-promote after failure (selective targets)
-gh workflow run promote-release.yml \
-  --field release-version=0.4.4 \
-  --field promote-maven-central=false \
-  --field publish-github-release=true \
-  --field publish-gradle-plugin-portal=false
-```
-
-### Key URLs
-
-- **Maven Central Staging:** https://oss.sonatype.org/#stagingRepositories
-- **GitHub Releases:** https://github.com/xtclang/xvm/releases
-- **Plugin Portal:** https://plugins.gradle.org/plugin/org.xtclang.xtc-plugin
-
----
-
-## Overview
-
-The release process is **two-phase**:
-1. **Prepare Phase**: Stage artifacts for review
-2. **Promote Phase**: Publish staged artifacts to production (manual workflow_dispatch)
-
-### Understanding "Staging"
-
-Not all publishing targets support staging equally:
-
-| Target | Staging Support | Prepare Phase | Promote Phase |
-|--------|----------------|---------------|---------------|
-| **GitHub Packages** (Maven) | ❌ None | Published immediately | Already live |
-| **Maven Central** | ✅ Full staging | Artifacts in staging repo | Close & release to production |
-| **GitHub Release** (zip) | ✅ Draft releases | Uploaded as DRAFT | Publish draft → public |
-| **Gradle Plugin Portal** | ❌ None | Credentials validated only | Published immediately if enabled during promotion |
-
-**Important**: GitHub Packages artifacts are **immediately public** when prepare-release runs. This is acceptable because:
-- Few users consume artifacts from GitHub Packages (most use Maven Central)
-- The PR approval gate still controls Maven Central publication
-- GitHub Packages versions can be manually deleted if needed (unlike Maven Central)
-
-## Why This Approach?
-
-| Feature | Benefit |
-|---------|---------|
-| **Automatic version computation** | No manual version entry - reads from version.properties |
-| **Release branches** | Isolates release work from ongoing development |
-| **Automatic version bumps** | Next snapshot version computed automatically |
-| **Staging before production** | Review artifacts before they go live |
-| **PR-based release prep** | Clear approval gate with full audit trail |
-| **Manual promotion** | Explicit production release step |
-
-## Complete Release Flow
-
-```
-┌─────────────────────────────────────────────────────────────────┐
-│ 1. Prepare Release (Manual Trigger)                             │
-├─────────────────────────────────────────────────────────────────┤
-│ • Read version from master (e.g., 0.4.4-SNAPSHOT)              │
-│ • Compute release version (0.4.4)                              │
-│ • Compute next snapshot (0.4.5-SNAPSHOT)                       │
-│ • Create release/0.4.4 branch                                   │
-│ • Commit version 0.4.4                                          │
-│ • Tag v0.4.4                                                    │
-│ • Commit version 0.4.5-SNAPSHOT                                 │
-│ • Build and stage artifacts:                                    │
-│   - Maven Central → Staging repository                          │
-│   - GitHub Release → Draft                                      │
-│   - Gradle Plugin Portal → Validate credentials only            │
-│ • Create PR to master                                           │
-└────────────────────────┬────────────────────────────────────────┘
-                         │
-                         ▼
-┌─────────────────────────────────────────────────────────────────┐
-│ 2. Review Staged Artifacts (Manual)                             │
-├─────────────────────────────────────────────────────────────────┤
-│ • Check Maven Central staging repository                        │
-│ • Review GitHub draft release                                   │
-│ • Test staged artifacts                                         │
-│ • Update release notes                                          │
-│ • Complete PR checklist                                         │
-└────────────────────────┬────────────────────────────────────────┘
-                         │
-                         ▼
-┌─────────────────────────────────────────────────────────────────┐
-│ 3. Merge PR to Master                                           │
-├─────────────────────────────────────────────────────────────────┤
-│ • Master updated to 0.4.5-SNAPSHOT                              │
-│ • v0.4.4 tag points to release commit                           │
-└────────────────────────┬────────────────────────────────────────┘
-                         │
-                         ▼
-┌─────────────────────────────────────────────────────────────────┐
-│ 4. Promote Release (Manual workflow_dispatch)                   │
-├─────────────────────────────────────────────────────────────────┤
-│ • Maven Central staging → Released                              │
-│ • GitHub draft → Published                                      │
-│ • Gradle Plugin Portal → Published if enabled                   │
-└─────────────────────────────────────────────────────────────────┘
-```
-
-## Step-by-Step Instructions
-
-### Prerequisites
-
-#### GitHub Repository Secrets (CI/CD)
-
-Configure these secrets in **GitHub repository settings** (Settings → Secrets and variables → Actions):
-
-**GitHub Packages** (required for all publishing):
-- `GITHUB_TOKEN` - ✅ Automatic (provided by GitHub Actions)
-- `GITHUB_ACTOR` - ✅ Automatic (provided by GitHub Actions)
-
-**Maven Central** (required):
-- `ORG_XTCLANG_MAVEN_CENTRAL_USERNAME` - Sonatype OSSRH username
-- `ORG_XTCLANG_MAVEN_CENTRAL_PASSWORD` - Sonatype OSSRH password/token
-
-**Signing** (required for Maven Central):
-- `ORG_XTCLANG_SIGNING_KEY_ID` - GPG key ID (8-char short or full fingerprint)
-- `ORG_XTCLANG_SIGNING_PASSWORD` - GPG key password
-- `ORG_XTCLANG_SIGNING_KEY` - GPG private key (ASCII-armored with escaped `\n`)
-
-**Gradle Plugin Portal** (optional during manual promotion):
-- `ORG_XTCLANG_GRADLE_PLUGIN_PORTAL_PUBLISH_KEY` - API key
-- `ORG_XTCLANG_GRADLE_PLUGIN_PORTAL_PUBLISH_SECRET` - API secret
-
-**Note**: Workflows automatically convert these secrets to Gradle properties using `ORG_GRADLE_PROJECT_*` prefix.
-
-#### Local Development Properties (Optional)
-
-For local testing, add to `~/.gradle/gradle.properties`:
-
-```properties
-# GitHub Packages
-githubUsername=your-github-username
-githubPassword=ghp_YourPersonalAccessToken
-
-# Maven Central
-mavenCentralUsername=your-sonatype-username
-mavenCentralPassword=your-sonatype-password
-
-# Signing
-signing.keyId=YOUR_KEY_ID
-signing.password=your-key-password
-signing.secretKeyRingFile=/path/to/secring.gpg
-# Or for in-memory signing:
-# signing.key=-----BEGIN PGP PRIVATE KEY BLOCK-----\n...\n-----END PGP PRIVATE KEY BLOCK-----
-
-# Gradle Plugin Portal
-gradle.publish.key=your-api-key
-gradle.publish.secret=your-api-secret
-```
-
-### 1. Prepare Release
-
-Trigger the prepare-release workflow:
-
-```bash
-# Simple - version computed from master
-gh workflow run prepare-release.yml
-
-# Test from a feature branch
-gh workflow run prepare-release.yml --field branch=lagergren/release-stage
-```
-
-**What happens:**
-- ✅ Reads current version from `version.properties` (e.g., `0.4.4-SNAPSHOT`)
-- ✅ Computes release version (`0.4.4`) and next snapshot (`0.4.5-SNAPSHOT`)
-- ✅ Creates `release/0.4.4` branch
-- ✅ Updates `version.properties` to `0.4.4` and commits
-- ✅ Creates tag `v0.4.4`
-- ✅ Updates `version.properties` to `0.4.5-SNAPSHOT` and commits
-- ✅ Pushes branch and tag
-- ✅ Builds from tag `v0.4.4`
-- ✅ **Publishes Maven artifacts** (runs `./gradlew publish`):
-  - **GitHub Packages**: ⚠️ **Published immediately to `maven.pkg.github.com`** (no staging)
-  - **Maven Central**: Staged in `orgxtclang-XXXX` repository (not live yet)
-- ✅ Creates **GitHub Release** draft with XDK zip (not live yet)
-- ✅ Validates Gradle Plugin Portal credentials (doesn't publish)
-- ✅ Creates PR to `master`
-
-**Time:** ~10-15 minutes
-
-### 2. Review Staged Artifacts
-
-The PR will contain a checklist. Complete each item:
-
-#### Check Maven Central Staging
-
-1. Go to https://oss.sonatype.org/
-2. Log in with Sonatype credentials
-3. Navigate to "Staging Repositories"
-4. Find `orgxtclang-XXXX`
-5. Verify:
-   - [ ] All artifacts present (xdk, javatools, plugin)
-   - [ ] POM files are correct
-   - [ ] Signatures (`.asc`) are valid
-   - [ ] Checksums (`.md5`, `.sha1`) are correct
-
-#### Review GitHub Draft Release
-
-1. Go to https://github.com/xtclang/xvm/releases
-2. Find draft release `vX.Y.Z`
-3. Verify:
-   - [ ] XDK distribution ZIP is attached
-   - [ ] Update release notes with actual changes
-   - [ ] Tag points to correct commit
-
-#### Test Staged Artifacts
-
-**Finding Your Staging Repository ID:**
-
-1. Log in to https://oss.sonatype.org/
-2. Click "Staging Repositories" (left sidebar)
-3. Find repository starting with `orgxtclang-` (e.g., `orgxtclang-1234`)
-4. The number at the end is your staging repo ID
-
-**Download URLs (replace `1234` with your actual staging repo ID):**
-
-```bash
-# XDK JAR
-curl -O https://oss.sonatype.org/service/local/repositories/orgxtclang-1234/content/org/xtclang/xdk/0.4.4/xdk-0.4.4.jar
-
-# XDK POM
-curl -O https://oss.sonatype.org/service/local/repositories/orgxtclang-1234/content/org/xtclang/xdk/0.4.4/xdk-0.4.4.pom
-
-# Plugin JAR
-curl -O https://oss.sonatype.org/service/local/repositories/orgxtclang-1234/content/org/xtclang/xtc-plugin/0.4.4/xtc-plugin-0.4.4.jar
-
-# Verify signatures
-curl -O https://oss.sonatype.org/service/local/repositories/orgxtclang-1234/content/org/xtclang/xdk/0.4.4/xdk-0.4.4.jar.asc
-gpg --verify xdk-0.4.4.jar.asc xdk-0.4.4.jar
-```
-
-### 3. Merge PR
-
-When all checks pass and artifacts are verified:
-
-```bash
-gh pr merge <PR_NUMBER>
-```
-
-Or click "Merge pull request" in the GitHub UI.
-
-**⚠️ IMPORTANT: This makes the release PUBLIC!**
-
-**What happens on merge:**
-- ✅ PR merged to `master`
-- ✅ Master is now at `0.4.5-SNAPSHOT`
-- ❌ release promotion does not happen automatically
-- ✅ **GitHub Packages**: No action needed (already published in prepare phase)
-
-### 4. Promote Release
-
-```bash
-gh workflow run promote-release.yml \
-  --field release-version=0.4.4 \
-  --field promote-maven-central=true \
-  --field publish-github-release=true \
-  --field publish-gradle-plugin-portal=false
-```
-
-If you explicitly want Gradle Plugin Portal publication too:
-
-```bash
-gh workflow run promote-release.yml \
-  --field release-version=0.4.4 \
-  --field promote-maven-central=true \
-  --field publish-github-release=true \
-  --field publish-gradle-plugin-portal=true
-```
-
-### 5. Post-Release
-
-After merge completes:
-
-1. **Wait for Maven Central sync** (10-30 minutes)
-   - Check: https://central.sonatype.com/artifact/org.xtclang/xdk/0.4.4
-
-2. **Verify published artifacts**:
    ```bash
-   # Maven Central
-   curl -I https://repo1.maven.org/maven2/org/xtclang/xdk/0.4.4/xdk-0.4.4.jar
-
-   # GitHub Release
-   curl -I https://github.com/xtclang/xvm/releases/download/v0.4.4/xdk-0.4.4.zip
-
-   # Gradle Plugin Portal
-   curl -I https://plugins.gradle.org/m2/org/xtclang/xtc-plugin/0.4.4/xtc-plugin-0.4.4.jar
+   gh workflow run release.yml --ref master
    ```
 
-3. **Announce the release**
-   - Update documentation
-   - Post to social media
-   - Notify users
+   It builds and tests the release and stages it without publishing anything. Maven Central's deployments wait for
+   review at <https://central.sonatype.com/publishing/deployments>; the Plugin Portal checks the Gradle plugin; the
+   draft GitHub release shows the notes and files. It pushes no tag. After the review, drop the deployments in the
+   Central Portal.
+3. Release:
 
-## Rollback
+   ```bash
+   gh workflow run release.yml --ref master -f dry-run=false
+   ```
 
-### Before PR Merge (Manual Cleanup)
+   The version is `version.properties`' without `-SNAPSHOT`; `-f version=<major.minor.patch>` names another.
+   Master stays at `0.4.4-SNAPSHOT` until 0.5.0 is out, and 0.4.4 is taken, so the dry run and the release of
+   0.5.0 both pass `-f version=0.5.0`.
+4. Move master to the next version: a PR that sets `xdk.version` in `version.properties` to the next
+   `-SNAPSHOT` version.
 
-If you need to abort a prepared release before merging the PR:
+## When a release fails
 
-```bash
-# Close the PR without merging
-gh pr close <PR_NUMBER>
+Run it again with the same version. Each step skips what is already published: it asks Maven Central and the
+Plugin Portal first, and takes the JetBrains Marketplace's refusal of a version it has as done. Once the tag is
+pushed, a run builds the tagged commit. A run stops at once when the tag and its GitHub release both exist.
 
-# Drop Maven Central staging repository manually
-# Log into https://oss.sonatype.org/, find your staging repo, and click "Drop"
+Maven Central and the Plugin Portal never take a version twice, so a release can't be replaced, only followed by a
+new version.
 
-# Delete draft release
-gh release delete v0.4.4 --yes
+## Credentials
 
-# Delete tag
-git push origin :v0.4.4
+| Secret | For |
+|---|---|
+| `ORG_XTCLANG_MAVEN_CENTRAL_USERNAME`, `ORG_XTCLANG_MAVEN_CENTRAL_PASSWORD` | the Central Portal's user token |
+| `ORG_XTCLANG_SIGNING_KEY`, `ORG_XTCLANG_SIGNING_KEY_ID`, `ORG_XTCLANG_SIGNING_PASSWORD` | signing what goes to Maven Central |
+| `ORG_XTCLANG_GRADLE_PLUGIN_PORTAL_PUBLISH_KEY`, `ORG_XTCLANG_GRADLE_PLUGIN_PORTAL_PUBLISH_SECRET` | the Gradle Plugin Portal |
+| `JETBRAINS_TOKEN` (organization) | the JetBrains Marketplace |
 
-# Delete branch
-git push origin :release/0.4.4
-```
+The run's own `GITHUB_TOKEN` pushes the tag and creates the GitHub release.
 
-**Note:** GitHub Packages artifacts cannot be automatically deleted but can be removed manually if needed.
+## Versions already used
 
-### After PR Merge (Difficult)
+Never release these again:
 
-Once promoted to production:
-- ❌ **Maven Central**: Cannot delete (can only mark as deprecated)
-- ❌ **Gradle Plugin Portal**: Cannot delete or unpublish
-- ✅ **GitHub Release**: Can be deleted or marked as pre-release
-
-**Best practice**: Only merge when you're 100% certain.
-
-## Key Design Decisions
-
-### Why Automatic Version Computation
-
-**Problem**: Manual version entry is error-prone and requires remembering the next version.
-
-**Solution**:
-- Read current version from `version.properties` on master
-- Compute release version by stripping `-SNAPSHOT`
-- Compute next version by incrementing patch and adding `-SNAPSHOT`
-
-This ensures:
-- ✅ Single source of truth (`version.properties`)
-- ✅ No manual version entry errors
-- ✅ Consistent version incrementing
-
-### Why Gradle Plugin Portal Is Not Assumed
-
-Current workflow behavior is:
-
-- credentials are validated during prepare
-- publication is controlled explicitly during manual promotion
-
-### Why Release Branch Has Two Commits
-
-**Commit 1**: Release version (`0.4.4`)
-- This is what gets built and released
-- Tag `v0.4.4` points here
-
-**Commit 2**: Next snapshot (`0.4.5-SNAPSHOT`)
-- This is what master becomes after merge
-- Ensures master is always ready for development
-
-**Benefits**:
-- ✅ Release commit is clean (only release version)
-- ✅ Master is automatically bumped after release
-- ✅ No manual version editing needed
-
-### Why Automatic Promotion on PR Merge
-
-**Alternative approaches:**
-1. ❌ Manual button after PR merge → Extra step, easy to forget
-2. ❌ Separate workflow trigger → Requires remembering run-id
-3. ✅ **Auto-promote on merge** → One action = complete release
-
-**Safety**: The PR review process is the approval gate. If you merge, you're committing to release.
-
-## Advanced Topics
-
-### Releasing from a Feature Branch
-
-The workflow supports releasing from any branch (not just master):
-
-```bash
-# Prepare release from feature branch
-gh workflow run prepare-release.yml --field branch=feature/my-hotfix
-```
-
-**Use cases:**
-- Testing the release workflow on a feature branch
-- Creating hotfix releases from maintenance branches
-- Preparing releases for different product versions
-
-### Manual Promotion After Failures
-
-For selective re-promotion after partial failures:
-
-```bash
-# Re-promote specific targets
-gh workflow run promote-release.yml \
-  --field release-version=0.4.4 \
-  --field promote-maven-central=false \
-  --field publish-github-release=true \
-  --field publish-gradle-plugin-portal=false
-```
-
-**Scenarios:**
-
-**Maven Central Succeeded, GitHub Release Failed:**
-```bash
-gh workflow run promote-release.yml \
-  --field release-version=0.4.4 \
-  --field promote-maven-central=false \
-  --field publish-github-release=true \
-  --field publish-gradle-plugin-portal=false
-```
-
-**Only Publish Plugin Portal:**
-```bash
-gh workflow run promote-release.yml \
-  --field release-version=0.4.4 \
-  --field promote-maven-central=false \
-  --field publish-github-release=false \
-  --field publish-gradle-plugin-portal=true
-```
-
-## Troubleshooting
-
-### "Staging repository not found" during promotion
-
-**Cause**: Maven Central staging was dropped or already released.
-
-**Solution**:
-1. Check https://oss.sonatype.org/ manually
-2. If dropped: Re-run prepare-release workflow
-3. If already released: Skip Maven Central promotion
-
-### "Draft release not found" during promotion
-
-**Cause**: Draft was manually deleted or already published.
-
-**Solution**:
-1. Check https://github.com/xtclang/xvm/releases
-2. If published: Skip GitHub release promotion
-3. If deleted: Manually create release from tag
-
-### Gradle Plugin Portal credentials invalid
-
-**Cause**: Credentials expired or incorrect.
-
-**Solution**:
-1. Get new credentials from https://plugins.gradle.org/
-2. Update secrets in GitHub repository settings
-3. Re-run prepare-release workflow
-
-### Tests fail during prepare
-
-**Cause**: Code issues on source branch.
-
-**Solution**:
-1. Fix tests on the branch first
-2. Don't create release from broken code
-
-## FAQ
-
-**Q: Can I release from a branch other than master?**
-A: Yes, use `--field branch=your-branch-name`. The PR will still target master.
-
-**Q: How do I know what version will be released?**
-A: The workflow reads `version.properties` from your branch and strips `-SNAPSHOT`. For example, `0.4.4-SNAPSHOT` → `0.4.4`.
-
-**Q: What if I want to release 0.5.0 instead of 0.4.5?**
-A: Update `version.properties` to `0.5.0-SNAPSHOT` on master first, then run prepare-release. The auto-bump will create `0.5.1-SNAPSHOT`.
-
-**Q: Can I skip Gradle Plugin Portal for a release?**
-A: Yes. The current `promote-release.yml` inputs allow that.
-
-**Q: How do I do a hotfix release?**
-A: Either use a maintenance branch with the appropriate snapshot version, or create from a release tag and update `version.properties` to the hotfix version (e.g., `0.4.4-hotfix.1-SNAPSHOT`).
-
-**Q: Can I have multiple releases in progress?**
-A: No, one release at a time per branch. Each release creates a PR that must be merged or closed before the next.
-
-## Summary
-
-**Modern release workflow with:**
-- ✅ Full automation (version computation, bumps, staging, promotion)
-- ✅ Single source of truth (version.properties)
-- ✅ Safety (review before production via PR approval)
-- ✅ Simplicity (one merge = complete release)
-- ✅ Audit trail (PR + workflow logs)
-- ✅ Industry best practices (staging, signed artifacts, semantic versioning)
-
-**The manual steps are:**
-1. Trigger prepare-release workflow (version computed automatically)
-2. Review staged artifacts
-3. Merge PR
-4. Trigger promote-release workflow
+| Where | Versions |
+|---|---|
+| Tags | v0.0.0, v0.4.0 to v0.4.4 |
+| Gradle Plugin Portal | 0.4.4, 0.4.5 |
+| Maven Central, `org.xtclang:xdk` | 0.4.3 |

@@ -154,8 +154,8 @@ Written and rehearsed locally; F1's dry run is the first run on GitHub.
 - [x] R10 Tag `v<version>` on the built commit, after every publish succeeded.
 - [x] R11 Each publish step skips a version that is already there, so a failed release is run again, not
   repaired by hand.
-- [ ] R12 Remove `prepare-release.yml`, `promote-release.yml` and what only they use; one page replaces
-  `.github/github-release-process.md`.
+- [x] R12 Remove `prepare-release.yml`, `promote-release.yml` and what only they use (the release mode of
+  `publish-github-release`, `commit.yml`'s release-merge check); one page replaces `.github/github-release-process.md`.
 
 ## 5. VS Code Marketplace numbering
 

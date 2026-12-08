@@ -1600,10 +1600,10 @@ jobs:
 
     # Trigger publishing workflows for snapshots
     # Runs when:
-    # 1. Push to master (automatic snapshot publishing) - BUT NOT for release merges or Dependabot merges
+    # 1. Push to master (automatic snapshot publishing) - BUT NOT for Dependabot merges
     # 2. Manual trigger with publish-snapshots=true and/or a plugin publish input set
     #
-    # Release merges are handled by promote-release.yml workflow instead
+    # Releases are release.yml's: their commit is on no branch, so no push here is a release
     # Dependabot merges are skipped to avoid permission issues
     trigger-publishing:
         name: Trigger snapshot publishing workflows
@@ -1636,30 +1636,7 @@ jobs:
             )
 
         steps:
-            - name: Checkout repository
-              uses: actions/checkout@v7
-              with:
-                  fetch-depth: 10  # Need history to check for release tags
-
-            - name: Check if this is a release merge
-              id: check-release
-              run: |
-                  # Check if current commit has a release tag (v*.*.*)
-                  # Release merges should use promote-release.yml, not snapshot publishing
-                  RELEASE_TAG=$(git tag --points-at HEAD | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' || true)
-
-                  if [ -n "$RELEASE_TAG" ]; then
-                      echo "is-release=true" >> $GITHUB_OUTPUT
-                      echo "release-tag=$RELEASE_TAG" >> $GITHUB_OUTPUT
-                      echo "🏷️  Detected release tag: $RELEASE_TAG"
-                      echo "⏭️  Skipping snapshot publishing (will be handled by promote-release.yml)"
-                  else
-                      echo "is-release=false" >> $GITHUB_OUTPUT
-                      echo "✅ No release tag detected - proceeding with snapshot publishing"
-                  fi
-
             - name: Trigger snapshot publishing
-              if: steps.check-release.outputs.is-release != 'true'
               env:
                   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
               run: |
@@ -1708,13 +1685,10 @@ jobs:
 
             - name: Trigger Docker publishing
               if: |
-                  steps.check-release.outputs.is-release != 'true' &&
-                  (
-                      (github.ref == 'refs/heads/master' && github.event_name == 'push')
-                      ||
-                      (github.event_name == 'workflow_dispatch' &&
-                       (github.event.inputs.publish-snapshots == true || github.event.inputs.publish-snapshots == 'true'))
-                  )
+                  (github.ref == 'refs/heads/master' && github.event_name == 'push')
+                  ||
+                  (github.event_name == 'workflow_dispatch' &&
+                   (github.event.inputs.publish-snapshots == true || github.event.inputs.publish-snapshots == 'true'))
               env:
                   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
               run: |
@@ -1724,13 +1698,10 @@ jobs:
 
             - name: Trigger Homebrew update
               if: |
-                  steps.check-release.outputs.is-release != 'true' &&
-                  (
-                      (github.ref == 'refs/heads/master' && github.event_name == 'push')
-                      ||
-                      (github.event_name == 'workflow_dispatch' &&
-                       (github.event.inputs.publish-snapshots == true || github.event.inputs.publish-snapshots == 'true'))
-                  )
+                  (github.ref == 'refs/heads/master' && github.event_name == 'push')
+                  ||
+                  (github.event_name == 'workflow_dispatch' &&
+                   (github.event.inputs.publish-snapshots == true || github.event.inputs.publish-snapshots == 'true'))
               env:
                   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
               run: |
@@ -1739,7 +1710,6 @@ jobs:
                   echo "✅ Homebrew update triggered"
 
             - name: Summary - Snapshots Triggered
-              if: steps.check-release.outputs.is-release != 'true'
               run: |
                   echo "### 🚀 Publishing Workflows Triggered" >> $GITHUB_STEP_SUMMARY
                   echo "" >> $GITHUB_STEP_SUMMARY
@@ -1769,14 +1739,3 @@ jobs:
                   fi
                   echo "" >> $GITHUB_STEP_SUMMARY
                   echo "Check the [Actions tab](https://github.com/${{ github.repository }}/actions) for workflow status." >> $GITHUB_STEP_SUMMARY
-
-            - name: Summary - Release Detected
-              if: steps.check-release.outputs.is-release == 'true'
-              run: |
-                  echo "### 🏷️ Release Merge Detected" >> $GITHUB_STEP_SUMMARY
-                  echo "" >> $GITHUB_STEP_SUMMARY
-                  echo "**Release Tag:** ${{ steps.check-release.outputs.release-tag }}" >> $GITHUB_STEP_SUMMARY
-                  echo "" >> $GITHUB_STEP_SUMMARY
-                  echo "Snapshot publishing skipped - release promotion will be handled by promote-release.yml workflow." >> $GITHUB_STEP_SUMMARY
-                  echo "" >> $GITHUB_STEP_SUMMARY
-                  echo "Check the [Actions tab](https://github.com/${{ github.repository }}/actions) for promote-release workflow status." >> $GITHUB_STEP_SUMMARY

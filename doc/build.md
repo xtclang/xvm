@@ -322,10 +322,10 @@ For more information about the XTC DSL, please see the README.md file in the "pl
 
 ## Releasing and Publishing
 
-Releases go through two workflows: `prepare-release.yml` builds and stages the artifacts, and
-`promote-release.yml` publishes them to Maven Central, GitHub Releases and the Gradle Plugin Portal.
-[The release process](../.github/github-release-process.md) describes them. Snapshots are published on
-every push to master.
+Releases go through one workflow, `release.yml`, which builds a release from master and publishes it to Maven
+Central, the Gradle Plugin Portal, the JetBrains Marketplace and GitHub Releases.
+[The release process](../.github/github-release-process.md) describes it. Snapshots are published on every push
+to master.
 
 To use a build of your own in an Ecstasy project, publish it to your local Maven repository with
 `./gradlew publishLocal`, and add that repository to the project:

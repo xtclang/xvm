@@ -80,10 +80,9 @@ The XVM CI/CD pipeline follows a clear separation between internal build artifac
    - `publish-snapshot.yml` - Publishes Maven + GitHub snapshot release, and can optionally publish installable IntelliJ plugin ZIP and VS Code extension VSIX snapshots
    - Each workflow receives `ci-run-id` to download artifacts from CI run
 
-3. **Manual Release** (two-phase process):
-   - `prepare-release.yml` - Creates release branch, stages artifacts, creates PR
-   - `promote-release.yml` - Promotes staged artifacts to production (manual workflow_dispatch)
-   - See [github-release-process.md](github-release-process.md) for complete documentation
+3. **Manual Release**:
+   - `release.yml` - Releases the XDK, the Gradle plugin and the IntelliJ plugin from master; a dry run by default
+   - See [github-release-process.md](github-release-process.md)
 
 ---
 
@@ -267,7 +266,7 @@ The lang checks run only on `ubuntu-latest`. The `Validate lang` step passes `-P
 | **VS Code extension snapshot VSIX** | per the table above (`effective-publish-vscode=true`) | GitHub Releases (`vscode-extension-snapshots` prerelease) |
 | **IntelliJ plugin, JetBrains Marketplace** | with the IntelliJ plugin snapshot ZIP | JetBrains Marketplace, in the channel `xdk.intellij.release.channel` in `version.properties` names (currently `alpha`), as a timestamped version (`0.4.4-SNAPSHOT.<yyyyMMddHHmmss>`) |
 
-Note on Marketplace: the snapshot pipeline (`publish-snapshot.yml`) is the only workflow that uploads to JetBrains Marketplace; `promote-release.yml` does not publish the IntelliJ plugin. Each snapshot gets its own timestamped version because Marketplace versions are immutable.
+Note on Marketplace: the snapshot pipeline (`publish-snapshot.yml`) uploads to JetBrains Marketplace's `alpha` channel; `release.yml` uploads releases to its stable channel. Each snapshot gets its own timestamped version because Marketplace versions are immutable.
 No workflow publishes the VS Code extension to the VS Code Marketplace yet. It is to get releases only, numbered as the
 XDK; the extension's snapshots are the VSIX on the `vscode-extension-snapshots` release.
 
@@ -491,66 +490,17 @@ brew reinstall xdk-latest               # Alternative: always gets latest
 
 ---
 
-### Release Workflows (prepare-release.yml & promote-release.yml)
+### Release Workflow (release.yml)
 
-**Purpose**: Two-phase automated release process for XDK releases
+**Purpose**: Releases the XDK, the XTC Gradle plugin and the IntelliJ plugin from master, when dispatched
 
-**Architecture**:
-- **Phase 1: Prepare** (`prepare-release.yml`) - Build and stage artifacts
-- **Phase 2: Promote** (`promote-release.yml`) - Promote staged artifacts to production
+- A dry run (the default) builds and tests the release, leaves Maven Central deployments for review in the Central
+  Portal, checks the Gradle plugin with the Plugin Portal, and creates a draft GitHub release; it publishes nothing
+- A release run publishes to Maven Central and the Gradle Plugin Portal, uploads the IntelliJ plugin to the
+  JetBrains Marketplace's stable channel, tags the release commit `v<version>` and creates the GitHub release
+- Each step skips what is already published, so a failed release is run again
 
-**Understanding Artifact Publishing**:
-
-| Artifact Type | Prepare Phase | Promote Phase |
-|---------------|---------------|---------------|
-| **GitHub Packages** (Maven) | Published immediately | No action (already live) |
-| **Maven Central** | Staged in `orgxtclang-XXXX` | Close & release to production |
-| **GitHub Release** (zip) | Uploaded as DRAFT | Publish draft → public |
-| **Gradle Plugin Portal** | Credentials validated | Published immediately |
-
-**Note**: GitHub Packages artifacts are **immediately public** when prepare-release runs, before PR approval. Most users consume from Maven Central, which remains staged until promotion.
-
-**For complete release workflow documentation, see:**
-**[github-release-process.md](github-release-process.md)**
-
-**Quick Summary**:
-
-1. **Prepare Release** (Manual trigger):
-   ```bash
-   gh workflow run prepare-release.yml --field release-version=0.4.4
-   ```
-   - Creates `release/X.Y.Z` branch
-   - Tags `vX.Y.Z`
-   - Runs `./gradlew publish` (publishes to GitHub Packages + stages to Maven Central)
-   - Uploads XDK zip as GitHub draft release
-   - Validates Gradle Plugin Portal credentials
-   - Creates PR to master with next snapshot version
-
-2. **Review Staged Artifacts** (Manual):
-   - Verify Maven Central staging repository at oss.sonatype.org
-   - Review GitHub draft release
-   - Test staged artifacts
-   - Complete PR checklist
-
-3. **Promote Release** (Automatic on PR merge):
-   - Maven Central: Close & release staging → production (via Nexus API)
-   - GitHub Release: Publish draft → public (via gh CLI)
-   - Gradle Plugin Portal: Run `./gradlew :plugin:publishPlugins` (if enabled)
-   - GitHub Packages: No action (already published in prepare)
-
-**Key Features**:
-- Automatic version bumps (no manual editing)
-- Staging before production (reversible)
-- PR-based approval gate
-- Single merge = complete release
-- Selective publishing via PR labels
-
-**See [github-release-process.md](github-release-process.md) for**:
-- Complete step-by-step instructions
-- Selective publishing control
-- Manual re-promotion
-- Troubleshooting
-- Rollback procedures
+See [github-release-process.md](github-release-process.md).
 
 ---
 
@@ -703,7 +653,6 @@ This command will:
 **Trigger Mechanism**:
 - On master push or manual trigger with `publish-snapshots=true`, commit.yml completes its build
 - At the end of commit.yml, a `trigger-publishing` job runs that:
-  - Checks if this is a release merge (has release tag) - skips if true
   - Directly triggers each publishing workflow via `gh workflow run`
   - Passes `ci-run-id` field so workflows can download artifacts from the CI run
 - Each publishing workflow receives the `ci-run-id` and downloads artifacts directly

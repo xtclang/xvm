@@ -281,7 +281,6 @@ jobs:
                   commit: ${{ steps.commit.outputs.commit }}
                   repo: ${{ github.repository }}
                   github-token: ${{ secrets.GITHUB_TOKEN }}
-                  release-type: snapshot
 
             - name: Summary
               if: success()
