@@ -1,6 +1,7 @@
 package org.xtclang.idea.manifest
 
 import com.google.gson.Gson
+import com.intellij.notification.Notifications
 import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.refactoring.move.MoveHandlerDelegate
 import org.assertj.core.api.Assertions.assertThat
@@ -407,6 +408,23 @@ class PluginManifestTest {
         assertThat(fileType.getAttribute("extensions").split(';'))
             .withFailMessage("Ecstasy file type must claim the x extension.")
             .contains("x")
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = ["applicationListeners", "projectListeners"])
+    @DisplayName("logs the IDE's notifications on the application's and on each project's message bus")
+    fun notificationLogWiring(level: String) {
+        val listeners =
+            pluginXml
+                .getElementsByTagName(level)
+                .let { blocks -> (0 until blocks.length).map { blocks.item(it) as Element } }
+                .flatMap { block -> block.getElementsByTagName("listener").let { (0 until it.length).map(it::item) } }
+                .map { it as Element }
+                .filter { it.getAttribute("topic") == Notifications::class.java.name }
+        assertThat(listeners).hasSize(1)
+        assertThat(Notifications::class.java.isAssignableFrom(Class.forName(listeners.single().getAttribute("class"))))
+            .withFailMessage("%s's notification listener must implement Notifications", level)
+            .isTrue
     }
 
     private companion object {

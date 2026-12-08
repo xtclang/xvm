@@ -108,6 +108,15 @@
         <extensionPoint name="editorConfigSwitch" interface="org.xtclang.idea.lsp.EditorConfigSwitch" dynamic="true"/>
     </extensionPoints>
 
+    <!-- idea.log keeps no record of the IDE's notifications, so XtcNotificationLog logs them: the IDE posts a project's
+         on that project's message bus alone and the others on the application's -->
+    <applicationListeners>
+        <listener class="org.xtclang.idea.XtcNotificationLog" topic="com.intellij.notification.Notifications"/>
+    </applicationListeners>
+    <projectListeners>
+        <listener class="org.xtclang.idea.XtcNotificationLog$ForProject" topic="com.intellij.notification.Notifications"/>
+    </projectListeners>
+
     <extensions defaultExtensionNs="com.intellij">
         <postStartupActivity implementation="org.xtclang.idea.lsp.ServerControlStartup"/>
         <postStartupActivity implementation="org.xtclang.idea.lsp.CompilerBuildUpdates"/>
