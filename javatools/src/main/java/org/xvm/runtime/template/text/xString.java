@@ -1,5 +1,11 @@
 package org.xvm.runtime.template.text;
 
+import java.nio.ByteBuffer;
+import java.nio.CharBuffer;
+
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.StandardCharsets;
+
 import org.xvm.asm.ClassStructure;
 import org.xvm.asm.Constant;
 import org.xvm.asm.ConstantPool;
@@ -9,6 +15,7 @@ import org.xvm.asm.Op;
 import org.xvm.asm.constants.StringConstant;
 import org.xvm.asm.constants.TypeConstant;
 
+import org.xvm.runtime.CallChain;
 import org.xvm.runtime.Container;
 import org.xvm.runtime.Frame;
 import org.xvm.runtime.ObjectHandle;
@@ -74,9 +81,9 @@ public class xString
                                     new String[]{"Boolean", "numbers.Int64"});
         markNativeMethod("indexOf", new String[]{"text.String", "numbers.Int64"},
                                     new String[]{"Boolean", "numbers.Int64"});
-        markNativeMethod("hashCode",  null, INT);
-        markNativeMethod("equals",    null, BOOLEAN);
-        markNativeMethod("compare",   null, null);
+        markNativeMethod("hashCode", null, INT);
+        markNativeMethod("equals",   null, BOOLEAN);
+        markNativeMethod("compare",  null, null);
 
         invalidateTypeInfo();
     }
@@ -104,6 +111,21 @@ public class xString
 
         return frame.assignValue(iReturn,
                 makeHandle(getChars((ArrayHandle) ahVar[0])));
+    }
+
+    @Override
+    public int invoke1(Frame frame, CallChain chain, ObjectHandle hTarget,
+                       ObjectHandle[] ahVar, int iReturn) {
+        MethodStructure method = chain.getTop();
+        if (method != null && method.getName().equals("utf8")) {
+            // try to run the native optimization; any failure will fall back on the natural code
+            ArrayHandle hBytes = tryPackUtf8((StringHandle) hTarget);
+            if (hBytes != null) {
+                return frame.assignValue(iReturn, hBytes);
+            }
+        }
+
+        return super.invoke1(frame, chain, hTarget, ahVar, iReturn);
     }
 
     @Override
@@ -265,6 +287,31 @@ public class xString
 
         return new StringHandle(INSTANCE.getCanonicalClass(),
                 h1.f_sValue + h2.f_sValue, c1 + c2);
+    }
+
+    /**
+     * Encode a string as immutable UTF-8 bytes, or return null for the Ecstasy encoder.
+     */
+    private static ArrayHandle tryPackUtf8(StringHandle hString) {
+        String sValue  = hString.f_sValue;
+        int[]  anChars = hString.m_anCodePoints;
+
+        // preserve adjacent surrogate characters supplied as separate code points
+        if (anChars != null && anChars.length != sValue.codePointCount(0, sValue.length())) {
+            return null;
+        }
+
+        ByteBuffer buffer;
+        try {
+            buffer = StandardCharsets.UTF_8.newEncoder().encode(CharBuffer.wrap(sValue));
+        } catch (CharacterCodingException e) {
+            // the Ecstasy encoder handles unpaired surrogates
+            return null;
+        }
+
+        byte[] ab = new byte[buffer.remaining()];
+        buffer.get(ab);
+        return xArray.makeByteArrayHandle(ab, Mutability.Constant);
     }
 
     /**
