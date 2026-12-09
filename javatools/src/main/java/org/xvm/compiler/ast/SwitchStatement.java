@@ -629,9 +629,7 @@ public class SwitchStatement
     private transient List<Break> m_listContinues;
 
     /**
-     * This collects the assignment information that comes from each "break" statement. Each
-     * validation starts its own, so that a copy of this statement, which the compiler may validate on
-     * trial and drop, never adds to the breaks of another.
+     * This collects the assignment information that comes from each "break" statement.
      */
     private transient List<Map<String, Assignment>> m_listBreaks;
 
