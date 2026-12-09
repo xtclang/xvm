@@ -8,6 +8,7 @@ import java.nio.charset.StandardCharsets;
 import org.xvm.asm.ClassStructure;
 import org.xvm.asm.Constant;
 import org.xvm.asm.MethodStructure;
+import org.xvm.asm.Op;
 
 import org.xvm.asm.constants.TypeConstant;
 import org.xvm.asm.constants.UInt8ArrayConstant;
@@ -80,13 +81,29 @@ public class xByteArray
     public int invoke1(Frame frame, CallChain chain, ObjectHandle hTarget,
                        ObjectHandle[] ahVar, int iReturn) {
         MethodStructure method = chain.getTop();
-        if (method != null && method.getName().equals("unpackUtf8")) {
-            // try to run the native optimization; any failure will fall back on the natural code
-            ArrayHandle  hArray = (ArrayHandle) hTarget;
-            StringHandle hText  = tryUnpackUtf8(hArray.m_hDelegate);
+        if (method == null) {
+            return super.invoke1(frame, chain, hTarget, ahVar, iReturn);
+        }
+
+        ArrayHandle hArray = (ArrayHandle) hTarget;
+
+        // try to run native optimizations; any failure will fall back on the natural code
+        switch (method.getName()) {
+        case "unpackUtf8":
+            StringHandle hText = tryUnpackUtf8(hArray.m_hDelegate);
             if (hText != null) {
                 return frame.assignValue(iReturn, hText);
             }
+            break;
+
+        case "addAll":
+            if (ahVar[0] instanceof ArrayHandle hSource) {
+                int iResult = xRTUInt8Delegate.invokeAppendBytes(frame, hArray, hSource, iReturn);
+                if (iResult != Op.R_FALLBACK) {
+                    return iResult;
+                }
+            }
+            break;
         }
 
         return super.invoke1(frame, chain, hTarget, ahVar, iReturn);

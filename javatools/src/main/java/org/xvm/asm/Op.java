@@ -2014,6 +2014,12 @@ public abstract class Op {
      */
     public static final int R_RESET            = -10;
 
+    /**
+     * Result used by native fast path optimizations: indicates that caller must use the regular
+     * implementation before returning to the interpreter.
+     */
+    public static final int R_FALLBACK         = -11;
+
     // ----- other constants -----------------------------------------------------------------------
 
     /**

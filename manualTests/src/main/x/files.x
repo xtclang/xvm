@@ -96,16 +96,16 @@ module TestFiles {
             @Override
             Boolean onEvent(Event event, Directory dir) {
                 console.print($|[{this:service}]: Directory event: \"{event}\" {dir.name}\
-                                 | after {timer.elapsed.seconds} sec
-                                );
+                               | after {timer.elapsed.seconds} sec
+                              );
                 return False;
             }
 
             @Override
             Boolean onEvent(Event event, File file) {
                 console.print($|[{this:service}]: File event: \"{event}\" {file.name}\
-                                 | after {timer.elapsed.seconds} sec
-                                );
+                               | after {timer.elapsed.seconds} sec
+                             );
                 return False;
             }
         }.makeImmutable();

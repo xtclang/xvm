@@ -32,6 +32,8 @@ import org.xvm.runtime.template.xNullable;
 import org.xvm.runtime.template.collections.xArray;
 import org.xvm.runtime.template.collections.xArray.Mutability;
 
+import org.xvm.runtime.template._native.collections.arrays.xRTSlicingDelegate.SliceHandle;
+
 import org.xvm.runtime.template.numbers.xInt64;
 
 /**
@@ -431,11 +433,12 @@ public class xRTDelegate
 
     /**
      * "indexOf(Array that, Int startAt)" implementation.
+     *
+     * @return an interpreter result, or {@link Op#R_FALLBACK} to use the List implementation
      */
     public int invokeIndexOf(Frame frame, DelegateHandle hTarget, DelegateHandle hThat,
                                 int ofStart, int[] aiReturn) {
-        // a bit of a hack - overriding methods return Op.R_NEXT, Op.R_CALL or Op.R_EXCEPTION
-        return 0;
+        return Op.R_FALLBACK;
     }
 
     // ----- RTDelegate API ------------------------------------------------------------------------
@@ -753,6 +756,22 @@ public class xRTDelegate
 
         // resize (TODO: we should be much smarter here)
         return cDesired + Math.max(cDesired >> 2, 16);
+    }
+
+    /**
+     * Return the backing delegate if the entire logical range can be read from it.
+     */
+    protected static DelegateHandle getReadableSource(DelegateHandle hTarget) {
+        if (hTarget instanceof SliceHandle hSlice) {
+            DelegateHandle hSource = hSlice.f_hSource;
+            long           ofStart = hSlice.f_ofStart;
+            long           cSize   = hSlice.m_cSize;
+
+            return ofStart >= 0 && cSize >= 0 && ofStart <= hSource.m_cSize - cSize
+                    ? hSource
+                    : null;
+        }
+        return hTarget;
     }
 
     // ----- helper classes ------------------------------------------------------------------------
