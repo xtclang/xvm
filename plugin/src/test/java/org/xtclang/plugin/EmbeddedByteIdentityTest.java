@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import org.gradle.testkit.runner.BuildResult;
@@ -28,14 +29,16 @@ import org.junit.jupiter.api.io.TempDir;
  * and the same file names for every module: ecstasy and mack from this repository's sources, then an import chain of
  * three modules, one with a resource directory and a stamped version, one whose task asks for a qualified output name,
  * which both modes give, as the command line's --qualify does, a module compiled with assertions off, a module whose
- * task gives the compiler's JVM a system property, which compiles forked under EMBEDDED, and a module that does not
- * compile with its importer, which both modes refuse alike. The XDK-wide comparison is bin/compare-embedded-xdk.sh, not
- * this test.
+ * task gives the compiler's JVM a stack size and a system property, which EMBEDDED does not take, two modules of one
+ * task, one importing the other, which a forked compile compiles in one pass and EMBEDDED one after the other, and a
+ * module that does not compile with its importer, which both modes refuse alike. The XDK-wide comparison is
+ * bin/compare-embedded-xdk.sh, not this test.
  */
 @EnabledIfEnvironmentVariable(named = "RUN_INTEGRATION_TESTS", matches = "true",
     disabledReason = "Runs TestKit Gradle builds; enable with RUN_INTEGRATION_TESTS=true")
 class EmbeddedByteIdentityTest {
-    private static final List<String> PROJECTS = List.of("ecstasy", "alpha", "beta", "gamma", "delta", "epsilon", "broken");
+    private static final List<String> PROJECTS = List.of("ecstasy", "alpha", "beta", "gamma", "delta", "epsilon", "zeta",
+        "broken");
 
     @TempDir
     Path project;
@@ -48,7 +51,8 @@ class EmbeddedByteIdentityTest {
         final var forked = modules();
         assertFalse(forked.isEmpty());
         assertTrue(forked.keySet().containsAll(List.of("ecstasy/ecstasy.xtc", "ecstasy/mack.xtc", "alpha/Alpha.xtc",
-            "beta/beta.examples.org.xtc", "gamma/Gamma.xtc", "delta/Delta.xtc", "epsilon/Epsilon.xtc")),
+            "beta/beta.examples.org.xtc", "gamma/Gamma.xtc", "delta/Delta.xtc", "epsilon/Epsilon.xtc", "zeta/Zeta.xtc",
+            "zeta/ZetaUser.xtc")),
             forked.keySet().toString());
         assertTrue(attached.getOutput().contains(":broken:compileXtc FAILED"), attached.getOutput());
 
@@ -56,10 +60,11 @@ class EmbeddedByteIdentityTest {
             deleteTree(project.resolve(dir).resolve("build/xtc/main/lib"));
         }
         final var embedded = build("EMBEDDED");
-        // epsilon's -D argument can change what the compiler writes, so it compiles forked; nothing else does
-        final var fallback = "EMBEDDED compiles run ATTACHED instead: its JVM options [-Dxtc.debug=true]";
-        assertTrue(embedded.getOutput().contains(fallback), embedded.getOutput());
-        assertEquals(1, embedded.getOutput().split("run ATTACHED instead", -1).length - 1, embedded.getOutput());
+        // every task compiles in the daemon, epsilon's too, whose jvmArgs only a forked compile takes, and which the
+        // build names once
+        assertFalse(embedded.getOutput().contains("run ATTACHED instead"), embedded.getOutput());
+        final var notTaken = "which does not take a task's jvmArgs [-Xss4m, -Dxtc.debug=true]";
+        assertEquals(1, embedded.getOutput().split(Pattern.quote(notTaken), -1).length - 1, embedded.getOutput());
         assertTrue(embedded.getOutput().contains(":broken:compileXtc FAILED"), embedded.getOutput());
         assertTrue(embedded.getOutput().contains("Broken: failed"), embedded.getOutput());
         assertTrue(embedded.getOutput().contains("BrokenUser: skipped, needs Broken"), embedded.getOutput());
@@ -193,16 +198,37 @@ class EmbeddedByteIdentityTest {
             }
             """);
 
-        // a system property, which the daemon cannot give a compile, and which can change what it writes
+        // a stack size and a system property for a forked compile's JVM, which neither changes what the compiler writes
         project("epsilon", javatools, List.of("ecstasy"), """
             xtcCompile {
-                jvmArgs("-Dxtc.debug=true")
+                jvmArgs("-Xss4m", "-Dxtc.debug=true")
             }
             """);
         write("epsilon/src/main/x/Epsilon.x", """
             module Epsilon {
                 String name() {
                     return "epsilon";
+                }
+            }
+            """);
+
+        // two modules of one task, one importing the other: a forked compile compiles them in one pass, EMBEDDED the
+        // imported one first, and the other against what it compiled to
+        project("zeta", javatools, List.of("ecstasy"), "");
+        write("zeta/src/main/x/Zeta.x", """
+            module Zeta {
+                const Point(Int x, Int y) {
+                    Point twice() = new Point(x * 2, y * 2);
+                }
+            }
+            """);
+        write("zeta/src/main/x/ZetaUser.x", """
+            module ZetaUser {
+                package zeta import Zeta;
+
+                Int sum() {
+                    zeta.Point p = new zeta.Point(1, 2).twice();
+                    return p.x + p.y;
                 }
             }
             """);

@@ -91,47 +91,45 @@ The plugin runs every XTC tool (the compiler, the runner and the test runner) th
 
 4. **`EMBEDDED`**, for compile tasks only: in the Gradle daemon, through the embedding API's module-set call
    - Byte-identical to `ATTACHED`'s output on the same Java with the same `enableAssertions`, which `EMBEDDED`
-     applies to its compile-only class loader. JVM options that could change the output, the plugin's own or the
-     task's `jvmArgs`, and the compiler's system properties in the daemon make the compile run `ATTACHED` (see
-     below); options that only size or observe the JVM (`-Xmx`, `-XX` sizing and collector flags, `-Xlog`) do not
-     apply in the daemon, which the build says once, and `-Xss` gives the compile's thread its stack
+     applies to its compile-only class loader. A task's `jvmArgs` configure a forked compile's JVM: `EMBEDDED` does
+     not take them, which the build says once, and none of them changes what the compiler writes, as it reads no
+     system property (`-ea` and `-da` belong in `enableAssertions`). `rebuild = false` applies to forked compiles
+     only: `EMBEDDED` compiles every module of a task that runs, which the build also says once
    - Each module's file is written as its group finishes, and a task that fails names each module that did not
      compile and why
    - Compiles in a class loader that never runs a program, so no interpreter state is ever set in the daemon. A run
      or test task set to `EMBEDDED` runs as `ATTACHED`
    - The libraries that every compile links (ecstasy, mack and `_native`, or an extracted XDK's directory) are
-     loaded once per build and shared by the compile tasks; each task's other dependencies are shared by content.
-     Compiles that share them take turns; two such pools per core let two compile at once. A compile that throws
-     closes the pool member it used
+     shared by the compile tasks through a pool for them, of at most two members (one below 1 GiB of heap), each of
+     which loads them once, so two compiles that link them run at once and a third waits; each task's other
+     dependencies are shared by content. A compile that throws closes the pool member it used
    - **Private copies:** the compile-only class loader reads a copy of the javatools jar, and the shared libraries
      are read from a copy, both under the Gradle user home in `caches/xtc-embedded`, one per content, made once and
      never written. So a clean, or a project that extracts another XDK, never changes what the daemon reads, and on
-     Windows never meets a jar the daemon holds open. When a copy is made, the 3 most recently used javatools copies
-     (18 MB each) and 6 core copies stay, and none unused for 7 days; a copy that a daemon is reading, which holds a
-     file lock on a marker of it, is never removed, and one that a daemon held until it crashed is. A copy is moved
-     away before it is deleted, and one not marked complete is made again
+     Windows never meets a jar the daemon holds open. When a copy is made, its kind keeps its most recently used
+     copies, 3 of javatools (18 MB each) or 6 of cores, and none unused for 7 days; a copy that a daemon is reading,
+     which holds a file lock on a marker of it, is never removed, and one that a daemon held until it crashed is. A
+     copy is moved away before it is deleted, and one not marked complete is made again
    - On a warm daemon, the XDK's own libraries compile in about 16.5 s, against 36 s `ATTACHED` and 19.5 s `DIRECT`;
      platform's 11 modules in about 6 s, against 12 to 16 s for either
    - **Memory:** at least 512 MiB of configured maximum daemon heap, Gradle's default; 1 GiB or more for the XDK's
-     own libraries, and for two compiles at once per pool (below 1 GiB, one)
-   - **Falls back to `ATTACHED`**, with one line in the build's output saying why, where the daemon cannot compile:
-     the plugin's own JVM options or the task's `jvmArgs` hold one that could change what the compiler writes (`-D`
-     properties, `-ea`, `-da` and their variants, agents, `--enable-preview`, or anything not known to only size or
-     observe the JVM), the daemon has a system property that the compiler reads (an `xtc.` one, as
-     `org.gradle.jvmargs=-Dxtc.debug=false` or `systemProp.xtc.debug=false` give it), which a forked compile would
-     not have, the daemon's Java is older than the one javatools needs (the toolchain's Java then runs the compile),
-     its javatools jar has no module-set call (an older XDK), or its configured maximum heap is below 512 MiB
-   - **Keeping state between builds** (opt-in): `-PxtcEmbeddedKeepBetweenBuilds=true` keeps the compile-only
-     loader and each core's libraries in the daemon for the next build, which saves reloading them and warming the
-     compiler again: platform's modules compile in about 3.3 s instead of 6 s, the XDK's libraries in 12 s instead of
-     16.5 s. The daemon then holds a few tens of MB more after a build, up to about 200 MB after many changes to the
-     XDK's own libraries. It needs a maximum heap of 1 GiB, or keeps nothing and says so. What it keeps is bounded (4
-     cores per javatools, 2 javatools), and closed when its javatools change, when another plugin version in the
-     daemon keeps state in a later build, and at the end of any build of the same plugin version in which no compile
-     asks to keep, even one that runs no `EMBEDDED` compile, as all of its tasks are up to date or `ATTACHED`. A
-     build of another plugin version that keeps nothing closes it only if one of that build's `EMBEDDED` compiles
-     ran, which tells the build apart from the one that kept. In a composite build whose included builds have plugin
-     class loaders of their own, the first to keep keeps for the build, and the others' compiles are build-scoped
+     own libraries, and for a pool's two members (below 1 GiB, one)
+   - **Falls back to `ATTACHED`**, with one line in the build's output saying why, only where the daemon cannot run
+     the compile: the daemon's Java is older than the one javatools needs, or javatools uses preview features that
+     the daemon has not enabled (the toolchain's Java then runs the compile), its javatools jar has no module-set
+     call (an older XDK), or its configured maximum heap is below 512 MiB
+   - **Keeping state between builds** (opt-in): `-PxtcEmbeddedKeepBetweenBuilds=true` keeps the compile-only loader
+     and each core's libraries in the daemon for the next build, which saves reloading them and warming the compiler
+     again: platform's modules compile in about 3.3 s instead of 6 s, the XDK's libraries in 12 s instead of 16.5 s.
+     The daemon then holds a few tens of MB more after a build, up to about 200 MB after many changes to the XDK's
+     own libraries. It needs a maximum heap of 1 GiB, or keeps nothing and says so. What it keeps is bounded (2
+     compile-only runtimes, one per javatools and `enableAssertions`, each with 4 cores), and closed when its
+     javatools change, when another plugin version in the daemon keeps state in a later build, and at the end of any
+     build of the same plugin version in which no compile asks to keep, even one that runs no `EMBEDDED` compile, as
+     all of its tasks are up to date or `ATTACHED`. A build of another plugin version that keeps nothing closes it
+     only if one of that build's `EMBEDDED` compiles ran, which tells the build apart from the one that kept. In a
+     composite build whose included builds have plugin class loaders of their own, the first to keep keeps for the
+     build, and the others' compiles are build-scoped
 
 **`DIRECT`'s future.** `EMBEDDED` replaces `DIRECT`'s compiles, and `DIRECT`'s in-daemon runs and tests are retired:
 user code in the daemon has no isolation, and the interpreter allows one runtime per class loader. The plan is:

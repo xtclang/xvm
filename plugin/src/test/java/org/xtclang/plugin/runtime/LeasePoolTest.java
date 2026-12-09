@@ -1,9 +1,14 @@
 package org.xtclang.plugin.runtime;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
@@ -42,10 +47,33 @@ class LeasePoolTest {
             }
         });
         waiting.start();
+        // until it waits in acquire, or has ended, as it does in a pool that does not wait
+        while (waiting.getState() != Thread.State.WAITING && waiting.isAlive()) {
+            Thread.onSpinWait();
+        }
+        assertTrue(waiting.isAlive());
+        assertNull(third.get());
         pool.release(first);
-        waiting.join();
+        // a bound only against a hang: the release wakes it at once
+        waiting.join(Duration.ofMinutes(1));
+        assertFalse(waiting.isAlive());
         assertSame(first, third.get());
         assertEquals(2, made.size());
+    }
+
+    @Test
+    void aMemberGivenBackTwiceIsLeasedToOneCompileAtATime() throws Exception {
+        final var pool = pool(2);
+        final var first = pool.acquire();
+        pool.release(first);
+        pool.release(first);
+        assertSame(first, pool.acquire());
+        assertNotSame(first, pool.acquire());
+    }
+
+    @Test
+    void aPoolOfNoMembersIsRefused() {
+        assertThrows(IllegalArgumentException.class, () -> pool(0));
     }
 
     @Test

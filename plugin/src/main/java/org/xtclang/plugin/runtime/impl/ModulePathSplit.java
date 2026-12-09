@@ -24,7 +24,8 @@ import org.xvm.asm.FileStructure;
 import org.xtclang.plugin.runtime.ContentStore;
 
 /**
- * A compile's module path, split into its core, which the compiles of a build share one embedding instance over, and
+ * A compile's module path, split into its core, which the compiles of a build share a pool of embedding instances over
+ * ({@link EmbeddedCompilers}), and
  * its input, the compile's own dependencies, which each compile gets as {@code ModuleSet.input}.
  *
  * <p>An entry is core when it holds a module that the compiler links into every compile, ecstasy, mack or _native, and
@@ -33,12 +34,12 @@ import org.xtclang.plugin.runtime.ContentStore;
  * which every later task links as they are and no later task changes. Every other entry is input, among them each
  * library that this build builds for a later task, such as json for jsondb: it is read as the task finds it.
  *
- * <p>Compiles whose cores have the same content share an instance, so an XDK that each project extracted into a
+ * <p>Compiles whose cores have the same content share a pool, so an XDK that each project extracted into a
  * directory of its own is one core. The key is the content's digest, and the instances read a private copy of that
  * content ({@link #copiedTo}), never a project's own files, which a later task may change.
  *
  * @param core  the core entries, in module path order
- * @param key   what the compiles that share an instance have in common: the core's content
+ * @param key   what the compiles that share a pool have in common: the core's content
  * @param input the other entries, in module path order
  */
 record ModulePathSplit(List<File> core, String key, List<File> input) {

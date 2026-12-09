@@ -52,15 +52,16 @@ import static org.xtclang.plugin.XtcPluginUtils.failure;
  * same isolated classloader when they truly target the same runtime, while still
  * separating builds or runtime changes cleanly.
  *
- * <p>EMBEDDED compiles get a compile-only runtime of their own for each such key, in a
+ * <p>EMBEDDED compiles get a compile-only runtime of their own for each javatools content and
+ * {@code enableAssertions}, so that projects that extracted the same XDK share one, in a
  * loader that never runs a program, apart from the DIRECT runtime, whose runs and tests set
  * the interpreter's JVM-wide state in their loader. A compile-only runtime is build-scoped
  * as well, unless {@code xtcEmbeddedKeepBetweenBuilds} keeps it for the daemon's later
  * builds ({@link KeptCompileRuntimes}). A loader that has run a program never outlives its
  * build.
  *
- * <p>The plugin registers the service for task completion events ({@link #register}), which it
- * ignores, so that every build that applies the plugin has one, and closes it at its end: a
+ * <p>The plugin registers the service ({@link #register}) and listens with it for task
+ * completion events, which it ignores, so that every build that applies the plugin has one, and closes it at its end: a
  * build whose tasks are all up to date, from the cache or ATTACHED still ends what earlier
  * builds kept, as {@link KeptCompileRuntimes} says.
  */
@@ -209,15 +210,15 @@ public abstract class DirectRuntimeBuildService
         final var started = (Boolean) invoke(entry.startedInterpreterMethod(), entry.compilers());
         if (started == null) {
             if (interpreterCheckSkipped.compareAndSet(false, true)) {
-                logger.warn("[plugin] [EMBEDDED] Cannot check that EMBEDDED compiles start no interpreter: this javatools"
-                    + " has not the fields that the check reads; the check is skipped");
+                logger.warn("[plugin] [EMBEDDED] Cannot check that EMBEDDED compiles start no interpreter: this" +
+                    " javatools has not the fields that the check reads; the check is skipped");
             }
             return;
         }
         if (started) {
             evict(entry);
-            throw failure("An EMBEDDED compile started an interpreter in the compile-only runtime '{}', which is no"
-                + " longer used", runtime.source());
+            throw failure("An EMBEDDED compile started an interpreter in the compile-only runtime '{}', which is no" +
+                " longer used", runtime.source());
         }
     }
 
@@ -293,8 +294,8 @@ public abstract class DirectRuntimeBuildService
         }
         final var entry = (CompileRuntimeEntry) kept.get();
         if (keptRuntimes.add(entry) && entry.compiles().get() > 0) {
-            logger.info("[plugin] [EMBEDDED] Reusing the compile-only runtime '{}' kept from an earlier build, after {}"
-                + " compile(s)", runtime.source(), entry.compiles().get());
+            logger.info("[plugin] [EMBEDDED] Reusing the compile-only runtime '{}' kept from an earlier build, after" +
+                " {} compile(s)", runtime.source(), entry.compiles().get());
         }
         return entry;
     }
@@ -322,8 +323,9 @@ public abstract class DirectRuntimeBuildService
             return true;
         }
         if (keepRefusalLogged.compareAndSet(false, true)) {
-            logger.lifecycle("[plugin] EMBEDDED compiles keep nothing between builds: the daemon's maximum heap is {} MiB,"
-                + " below the {} MiB that xtcEmbeddedKeepBetweenBuilds needs", maxHeap >> 20, KEEP_MIN_HEAP >> 20);
+            logger.lifecycle("[plugin] EMBEDDED compiles keep nothing between builds: the daemon's maximum heap is" +
+                " {} MiB, below the {} MiB that xtcEmbeddedKeepBetweenBuilds needs", maxHeap >> 20,
+                KEEP_MIN_HEAP >> 20);
         }
         return false;
     }
@@ -343,7 +345,9 @@ public abstract class DirectRuntimeBuildService
                 scope, runtime.source(), runtimeUrls.length, options.enableAssertions() ? "enabled" : "disabled");
             final var loader = new PluginRuntimeClassLoader(runtimeUrls, getClass().getClassLoader());
             // before any class of it loads: a forked compile runs with -ea as enableAssertions says, and the compiler's
-            // output still depends on it (#825)
+            // output still depends on it (#825); the daemon's own -ea: and -da: options for packages and classes would
+            // otherwise take precedence in this loader, and a forked compile does not get them
+            loader.clearAssertionStatus();
             loader.setDefaultAssertionStatus(options.enableAssertions());
             return loadCompileRuntimeEntry(loader, copies);
         } catch (final Exception | LinkageError e) {
@@ -492,8 +496,8 @@ public abstract class DirectRuntimeBuildService
 
     @Override
     public void close() {
-        LOG.info("[plugin] [DIRECT] Closing build-scoped runtime service with {} cached runtime(s) and {} compile-only"
-            + " runtime(s), {} evicted; {} kept compile-only runtime(s) used; build {}", runtimes.size(),
+        LOG.info("[plugin] [DIRECT] Closing build-scoped runtime service with {} cached runtime(s) and {}" +
+            " compile-only runtime(s), {} evicted; {} kept compile-only runtime(s) used; build {}", runtimes.size(),
             compileRuntimes.size(), evicted.size(), keptRuntimes.size(), build.get() == KeptCompileRuntimes.UNKNOWN
                 ? "unknown" : build.get());
         if (LOG.isDebugEnabled()) {
@@ -510,8 +514,8 @@ public abstract class DirectRuntimeBuildService
                 // that one kept in this build
                 final int closed = KeptCompileRuntimes.instance().endBuildWithoutKeeping(server, build.get(), made);
                 if (closed > 0) {
-                    LOG.info("[plugin] [EMBEDDED] Closed {} kept compile-only runtime(s): no compile of this build asked"
-                        + " to keep them", closed);
+                    LOG.info("[plugin] [EMBEDDED] Closed {} kept compile-only runtime(s): no compile of this build" +
+                        " asked to keep them", closed);
                 }
             }
         } finally {
