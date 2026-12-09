@@ -301,12 +301,12 @@ public abstract class Constant
     /**
      * Create a clone of this Constant so that it can be adopted by a different ConstantPool.
      *
-     * <p>The clone is shallow: each of its fields refers to what the original's does, mutable
-     * objects included, and the original may belong to a pool that other compilations copy as
-     * well. So a subclass whose clone must own some of its state, such as a cache, a counter, or
-     * a map that its use fills, gives the clone its own in {@link #setContaining}, which adoption
-     * calls on the clone, and which nothing else calls on a constant. Override that, not this
-     * method, so that every adoption makes the same kind of copy.
+     * <p>Since clones are shallow, a clone may still hold references back to the structures that
+     * the original was part of. If the clone is being used in a different context, such as being
+     * placed into a different pool or structure, those references need to be updated to point to
+     * information in the new context, and other data (like caches or counters) may need to be reset
+     * or cleared; implement those in the {@link #setContaining} method, which is called as part of
+     * adoption.
      *
      * @param pool  the pool that will hold the clone of this Constant
      *
