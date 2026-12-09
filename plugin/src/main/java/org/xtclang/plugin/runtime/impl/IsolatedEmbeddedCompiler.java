@@ -4,7 +4,6 @@ import static org.xvm.tool.LauncherOptions.CompilerOptions.TIMESTAMP_NOW;
 
 import java.io.File;
 import java.io.IOException;
-import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -171,14 +170,8 @@ public final class IsolatedEmbeddedCompiler {
         }
         final var resourceDir = request.resourceDir();
         final List<File> resources = resourceDir != null && resourceDir.isDirectory() ? List.of(resourceDir) : List.of();
-        // each module's listener asks to stop once the compile is cancelled, which cancels the call
         final List<SourceModule> modules = request.sourceFiles().stream()
-            .map(source -> SourceModule.of(source, resources, new ErrorList(DEFAULT_ERROR_LIMIT) {
-                @Override
-                public boolean isAbortDesired() {
-                    return isCancelled(cancelled) || super.isAbortDesired();
-                }
-            }))
+            .map(source -> SourceModule.of(source, resources, new ErrorList(DEFAULT_ERROR_LIMIT)))
             .toList();
         // as the command line names a module's file in an output directory: after its qualified name under --qualify,
         // which qualifiedOutputName gives a forked compile, and after its source file otherwise
@@ -232,44 +225,6 @@ public final class IsolatedEmbeddedCompiler {
      */
     public static List<Integer> counts(final EmbeddedCompilers compilers) {
         return List.of(compilers.cores(), compilers.instances().size());
-    }
-
-    /**
-     * Tells whether anything of this runtime started an interpreter: whether the embedding's one-runtime claim is
-     * owned, or any of the instances has a connector. Neither has a public accessor, so this reads them reflectively.
-     *
-     * @param compilers what {@link #newCompilers(long)} returned
-     * @return true if an interpreter was started in this runtime; null if this javatools has not the fields to tell
-     */
-    public static Boolean startedInterpreter(final EmbeddedCompilers compilers) {
-        return startedInterpreter(compilers, "RUNTIME_OWNER", "connector");
-    }
-
-    /**
-     * As {@link #startedInterpreter(EmbeddedCompilers)}, with the fields named, for tests.
-     */
-    static Boolean startedInterpreter(final EmbeddedCompilers compilers, final String ownerField,
-            final String connectorField) {
-        try {
-            final Field owner = EmbeddingSupport.class.getDeclaredField(ownerField);
-            owner.setAccessible(true);
-            if (((AtomicReference<?>) owner.get(null)).get() != null) {
-                return true;
-            }
-            final Field connector = EmbeddingSupport.class.getDeclaredField(connectorField);
-            connector.setAccessible(true);
-            for (final var instance : compilers.instances()) {
-                if (connector.get(instance) != null) {
-                    return true;
-                }
-            }
-            return false;
-        } catch (final NoSuchFieldException | ClassCastException e) {
-            // a javatools whose fields are named or typed otherwise: the caller skips the check, and says so
-            return null;
-        } catch (final IllegalAccessException e) {
-            throw new IllegalStateException("Cannot read EmbeddingSupport's fields: " + e.getMessage(), e);
-        }
     }
 
     static Options options(final DirectCompileRequest request) {
@@ -327,6 +282,12 @@ public final class IsolatedEmbeddedCompiler {
         @Override
         public Plan plan(final Turn turn) {
             return Plan.COMPILE;
+        }
+
+        // the task's cancel cancels the call: the group that compiles stops, and no other is planned
+        @Override
+        public boolean cancelled() {
+            return isCancelled(cancelled);
         }
 
         @Override
