@@ -70,8 +70,8 @@ public final class IsolatedEmbeddedCompiler {
     public static EmbeddedCompilers newCompilers(final long maxHeap) {
         // a parent that saw javatools would share its classes, and their JVM-wide state, with every other loader
         if (EmbeddingSupport.class.getClassLoader() != IsolatedEmbeddedCompiler.class.getClassLoader()) {
-            throw new IllegalStateException("The compile-only runtime does not load javatools itself: "
-                + EmbeddingSupport.class.getClassLoader());
+            throw new IllegalStateException("The compile-only runtime does not load javatools itself: " +
+                EmbeddingSupport.class.getClassLoader());
         }
         return new EmbeddedCompilers(poolSize(maxHeap));
     }
@@ -122,7 +122,7 @@ public final class IsolatedEmbeddedCompiler {
             } catch (final Throwable e) {
                 thrown.set(e);
             }
-        }, "xtc-embedded-compile", options.threadStackSize());
+        }, "xtc-embedded-compile");
         thread.start();
         try {
             thread.join();
@@ -202,12 +202,12 @@ public final class IsolatedEmbeddedCompiler {
             if (writer.internalError()) {
                 lease.failed();
             }
-            log.add(LogLevel.INFO, "[plugin] [EMBEDDED] Compiled " + modules.size() + " module(s) in "
-                + (System.nanoTime() - leased) / 1_000_000 + " ms, after " + (leased - start) / 1_000_000
-                + " ms waiting for an instance, against " + split.core().size() + " core and " + split.input().size()
-                + " input entries; input module files " + (lease.inputs().fileReads() - reads) + " read, "
-                + (lease.inputs().reuses() - reuses) + " reused; " + compilers.instances().size()
-                + " embedding instance(s)");
+            log.add(LogLevel.INFO, "[plugin] [EMBEDDED] Compiled " + modules.size() + " module(s) in " +
+                (System.nanoTime() - leased) / 1_000_000 + " ms, after " + (leased - start) / 1_000_000 +
+                " ms waiting for an instance, against " + split.core().size() + " core and " + split.input().size() +
+                " input entries; input module files " + (lease.inputs().fileReads() - reads) + " read, " +
+                (lease.inputs().reuses() - reuses) + " reused; " + compilers.instances().size() +
+                " embedding instance(s)");
         } catch (final InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("Interrupted while waiting for an embedding instance", e);
@@ -264,9 +264,11 @@ public final class IsolatedEmbeddedCompiler {
                 }
             }
             return false;
-        } catch (final ReflectiveOperationException | RuntimeException e) {
-            // a javatools whose fields are named otherwise: the caller skips the check, and says so
+        } catch (final NoSuchFieldException | ClassCastException e) {
+            // a javatools whose fields are named or typed otherwise: the caller skips the check, and says so
             return null;
+        } catch (final IllegalAccessException e) {
+            throw new IllegalStateException("Cannot read EmbeddingSupport's fields: " + e.getMessage(), e);
         }
     }
 

@@ -17,9 +17,9 @@ import org.xtclang.plugin.runtime.LeasePool;
  * The embedding instances of a compile-only runtime: for each core ({@link ModulePathSplit}), a pool of members, each
  * an instance over a core repository of its own with the input modules that its compiles read. A compile leases a
  * member for its whole call, so a member's compiles run one at a time, and the compiles of different members, whose
- * repositories share no object, may run at the same time. A member whose compile failed is closed, not reused. Each
- * pool holds its core's private copy, which its members read, until it is closed. No instance runs a program, so none
- * starts an interpreter, and nothing of this sets the runtime's JVM-wide state.
+ * repositories share no object, may run at the same time. A member whose compile threw or hit an internal error is
+ * closed, not reused. Each pool holds its core's private copy, which its members read, until it is closed. No instance
+ * runs a program, so none starts an interpreter, and nothing of this sets the runtime's JVM-wide state.
  */
 final class EmbeddedCompilers implements AutoCloseable {
     private final Map<String, CorePool> pools = new ConcurrentHashMap<>();

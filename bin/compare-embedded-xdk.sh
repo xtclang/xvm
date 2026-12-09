@@ -34,7 +34,14 @@ for file in $(modules); do
 done
 
 echo "Compiling the XDK's libraries EMBEDDED..."
-./gradlew "${TASKS[@]}" -PxtcDefaultExecutionMode=EMBEDDED --no-build-cache "$@"
+EMBEDDED_LOG="$ATTACHED_DIR/embedded.log"
+./gradlew "${TASKS[@]}" -PxtcDefaultExecutionMode=EMBEDDED --no-build-cache "$@" 2>&1 | tee "$EMBEDDED_LOG"
+# a compile that ran ATTACHED instead, as a daemon property or a task's jvmArgs make it, would compare ATTACHED with
+# itself
+if grep -q "run ATTACHED instead" "$EMBEDDED_LOG"; then
+    echo "Some EMBEDDED compiles ran ATTACHED instead, so the comparison would prove nothing"
+    exit 1
+fi
 
 total=0
 different=0

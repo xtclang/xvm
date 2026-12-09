@@ -41,14 +41,12 @@ import org.jetbrains.annotations.NotNull;
 
 import org.xtclang.plugin.XtcCompilerExtension;
 import org.xtclang.plugin.XtcProjectDelegate;
-import org.xtclang.plugin.internal.XtcLauncherDefaults;
 import org.xtclang.plugin.launchers.AttachedStrategy;
 import org.xtclang.plugin.launchers.DirectStrategy;
 import org.xtclang.plugin.launchers.EmbeddedFallback;
 import org.xtclang.plugin.launchers.EmbeddedStrategy;
 import org.xtclang.plugin.launchers.ExecutionMode;
 import org.xtclang.plugin.launchers.ExecutionStrategy;
-import org.xtclang.plugin.runtime.DaemonHeap;
 import org.xtclang.plugin.runtime.EmbeddedCompileOptions;
 
 @CacheableTask
@@ -386,28 +384,29 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
     }
 
     /**
-     * EMBEDDED, or ATTACHED where the daemon cannot compile ({@link EmbeddedFallback}), which the build logs once.
+     * EMBEDDED, or ATTACHED where the daemon cannot run the compile ({@link EmbeddedFallback}); the build says once
+     * why, and once each setting of a task for a forked compile that an EMBEDDED compile does not take.
      */
     private ExecutionStrategy createEmbeddedStrategy() {
         final var service = getDirectRuntimeService().get();
-        final var jvmArgs = getJvmArgs().get();
-        // as a forked compile gets them, but -ea, which enableAssertions gives
-        final var options = XtcLauncherDefaults.jvmOptions();
-        final var reason = EmbeddedFallback.reason(resolveLauncherRuntime().launcherJar(), Runtime.version().feature(),
-            toolchainJavaVersion.getOrElse(0), DaemonHeap.maximum(), options, jvmArgs, System.getProperties());
+        final var reason = EmbeddedFallback.reason(resolveLauncherRuntime().launcherJar(),
+            EmbeddedFallback.Daemon.current(), toolchainJavaVersion.getOrElse(0));
         if (reason.isPresent()) {
             service.logEmbeddedOnce("EMBEDDED compiles run ATTACHED instead: " + reason.get(), logger);
             return new AttachedStrategy<>(logger, resolveJavaExecutable());
         }
-        final var notApplied = EmbeddedFallback.notApplied(options, jvmArgs);
-        if (!notApplied.isEmpty()) {
-            service.logEmbeddedOnce("EMBEDDED compiles run in the daemon, where the JVM options " + notApplied
-                + " of a forked compile do not apply", logger);
+        final var jvmArgs = getJvmArgs().get();
+        if (!jvmArgs.isEmpty()) {
+            service.logEmbeddedOnce("EMBEDDED compiles run in the daemon, which does not take a task's jvmArgs " +
+                jvmArgs + ": they configure a forked compile's JVM", logger);
+        }
+        if (!getRebuild().get()) {
+            service.logEmbeddedOnce("EMBEDDED compiles every module of a task that runs: rebuild = false applies to" +
+                " forked compiles only", logger);
         }
         return new EmbeddedStrategy(logger, getDirectRuntimeService(), new EmbeddedCompileOptions(
-            getEnableAssertions().get(),
-            EmbeddedCompileOptions.threadStackSize(EmbeddedFallback.launched(options, jvmArgs)), embeddedCopies,
-            embeddedKeepBetweenBuilds.get(), getBuildInvocation().getBuildStartedTime()));
+            getEnableAssertions().get(), embeddedCopies, embeddedKeepBetweenBuilds.get(),
+            getBuildInvocation().getBuildStartedTime()));
     }
 
     private String resolveJavaExecutable() {
