@@ -4,8 +4,7 @@ import org.xvm.asm.constants.TypeConstant;
 
 import org.xvm.javajit.Ctx;
 
-public class RangeᐸInt64ᐳ
-        extends nLongRange {
+public class RangeᐸInt64ᐳ extends nLongRange {
 
     private RangeᐸInt64ᐳ(Ctx ctx, long first, long last, boolean firstExclusive, boolean lastExclusive) {
         super(ctx, first, last, firstExclusive, lastExclusive);

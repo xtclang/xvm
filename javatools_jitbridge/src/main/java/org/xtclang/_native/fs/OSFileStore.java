@@ -13,6 +13,7 @@ import org.xtclang.ecstasy.nObject;
 import org.xtclang.ecstasy.Object;
 
 import org.xtclang.ecstasy.fs.AccessDenied;
+import org.xtclang.ecstasy.fs.File;
 import org.xtclang.ecstasy.fs.FileAlreadyExists;
 import org.xtclang.ecstasy.fs.FileNotFound;
 import org.xtclang.ecstasy.fs.Path;
@@ -23,8 +24,8 @@ import org.xtclang.ecstasy.text.String;
 
 import org.xvm.javajit.Ctx;
 
-import org.xvm.javajit.annotations.JitFromNatural;
 import org.xvm.javajit.annotations.JitGenerated;
+import org.xvm.javajit.annotations.JitName;
 
 import org.xvm.util.Files;
 
@@ -44,7 +45,7 @@ public class OSFileStore
      * The primitive constructor
      * {@code construct(OSStorage storage, Boolean readOnly)}
      */
-    @JitFromNatural
+    @JitGenerated
     public static OSFileStore $new$p(Ctx ctx, OSStorage storage, boolean readOnly) {
         // this method is declared so that other native code can call the constructor
         // the JIT will generate the code for this method from the natural code in
@@ -55,7 +56,7 @@ public class OSFileStore
     /**
      * The native implementation of {@code @Lazy Directory root.calc()}.
      */
-    @JitFromNatural
+    @JitGenerated
     public Directory root$get(Ctx ctx) {
         // this method is declared so that other native code can access the root directory property
         // the JIT will generate the code for this method from the natural code in
@@ -84,9 +85,34 @@ public class OSFileStore
         return Files.freeSpace();
     }
 
+    @Override
+    @JitGenerated
+    public boolean find$p(Ctx ctx, Path path) {
+        return false;
+    }
+
+    @Override
+    @JitGenerated
+    public Object copy(Ctx ctx, Path source, Path dest) {
+        return null;
+    }
+
+    @Override
+    @JitGenerated
+    public Object move(Ctx ctx, Path source, Path dest) {
+        return null;
+    }
+
+    @Override
+    @JitGenerated
+    public FileStore ensureReadOnly(Ctx ctx) {
+        return null;
+    }
+
     /**
      * The native implementation of {@code Directory dirFor(Path path);}.
      */
+    @Override
     public Directory dirFor(Ctx ctx, Path path) {
         return dirFor(ctx, path.toString(ctx));
     }
@@ -94,6 +120,7 @@ public class OSFileStore
     /**
      * The native implementation of {@code Directory dirFor(Path path);}.
      */
+    @JitName
     public OSDirectory dirFor(Ctx ctx, String pathString) {
         java.nio.file.Path path = OSFileNode.$toOsPath(ctx, pathString);
         return new OSDirectory(ctx, this, path);
@@ -102,6 +129,15 @@ public class OSFileStore
     /**
      * The native implementation of {@code File fileFor(Path path);}.
      */
+    @Override
+    public File fileFor(Ctx ctx, Path path) {
+        return fileFor(ctx, path.toString(ctx));
+    }
+
+    /**
+     * The native implementation of {@code File fileFor(Path path);}.
+     */
+    @JitName
     public OSFile fileFor(Ctx ctx, String pathString) {
         java.nio.file.Path path = OSFileNode.$toOsPath(ctx, pathString);
         return new OSFile(ctx, this, path);
@@ -112,6 +148,7 @@ public class OSFileStore
      * {@code OSDirectory|OSFile copyOrMove(Path sourcePath, String sourceStr, Path destPath,
      *                                      String destStr, Int operation)}.
      */
+    @JitName
     public Object copyOrMove$p(Ctx ctx, Path sourcePath, String sourceStr, Path destPath,
                                String destStr, long operation) {
         try {
@@ -134,11 +171,18 @@ public class OSFileStore
         }
     }
 
+    @JitName
+    @JitGenerated
+    public boolean linkAsFile$p(Ctx ctx, OSFileNode pathString) {
+        return false;
+    }
+
     /**
      * The native implementation of the OSFileStore.x method:
      * {@code conditional OSFile linkAsFile(String pathString)}.
      */
-    public boolean linkFileAs$p(Ctx ctx, String pathString) {
+    @JitName
+    public boolean linkAsFile$p(Ctx ctx, String pathString) {
         java.nio.file.Path pathSrc = OSFileNode.$toOsPath(ctx, pathString);
         // TODO implement native support for link files
         return false;

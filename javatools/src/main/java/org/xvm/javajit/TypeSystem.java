@@ -20,6 +20,8 @@ import org.xvm.asm.Constant;
 import org.xvm.asm.ConstantPool;
 import org.xvm.asm.ModuleStructure;
 
+import org.xvm.asm.constants.IdentityConstant;
+import org.xvm.asm.constants.MethodConstant;
 import org.xvm.asm.constants.ModuleConstant;
 import org.xvm.asm.constants.PropertyClassTypeConstant;
 import org.xvm.asm.constants.PropertyInfo;
@@ -268,7 +270,7 @@ public class TypeSystem {
     public ModuleLoader findOwnerLoader(TypeConstant type) {
         ModuleConstant id = type.peekJitModuleOwner();
         if (id == null) {
-            // no peek'd module owner, which means there may be more than one module involved
+            // no peeked module owner, which means there may be more than one module involved
             Set<ModuleConstant> ids = type.collectJitModuleOwners(new HashSet<>());
             switch (ids.size()) {
             case 0:
@@ -525,11 +527,11 @@ public class TypeSystem {
         if (art.shape() == ClassfileShape.Pure) {
             return type.isVirtualChildClass()
                     ? new PureVirtualChildBuilder(this, art)
-                    : new PureBuilder(this, art);
+                    : new PureBuilder(this, art, false);
         }
 
         if (Builder.isEmbedded(type.getExplicitClassFormat())) {
-            return new PureBuilder(this, art);
+            return new PureBuilder(this, art, true);
         }
 
         if (type.isJitAnnotatedRef(this)) {
@@ -579,6 +581,27 @@ public class TypeSystem {
         return type.isVirtualChildClass()
                 ? new VirtualChildBuilder(this, art)
                 : new CommonBuilder(this, art);
+    }
+
+    /**
+     * @return the name reserved by the JIT for the specified method or {@code null} if the JIT
+     *         has no reserved name for the method
+     */
+    public String findReservedJitName(MethodConstant methodId) {
+        IdentityConstant classId   = methodId.getNamespace();
+        TypeConstant     classType = classId.getType();
+
+        return classType.isSingleUnderlyingClass(true)
+                ? findOwnerLoader(classType).findReservedJitName(classId, methodId)
+                : null;
+    }
+
+    /**
+     * @return the name reserved by the JIT for the specified method on {@code className} or
+     *         {@code null} if no name is reserved
+     */
+    public String findReservedJitName(String className, TypeConstant type, MethodConstant methodId) {
+        return null;
     }
 
     /**

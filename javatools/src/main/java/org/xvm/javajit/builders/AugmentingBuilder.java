@@ -1,10 +1,7 @@
 package org.xvm.javajit.builders;
 
 import java.lang.classfile.Annotation;
-import java.lang.classfile.AnnotationElement;
 import java.lang.classfile.AnnotationValue;
-import java.lang.classfile.AttributedElement;
-import java.lang.classfile.Attributes;
 import java.lang.classfile.ClassBuilder;
 import java.lang.classfile.ClassElement;
 import java.lang.classfile.ClassFile;
@@ -14,8 +11,6 @@ import java.lang.classfile.CodeBuilder;
 import java.lang.classfile.FieldModel;
 import java.lang.classfile.Label;
 import java.lang.classfile.MethodModel;
-
-import java.lang.classfile.attribute.RuntimeVisibleAnnotationsAttribute;
 
 import java.lang.classfile.instruction.ReturnInstruction;
 
@@ -28,11 +23,12 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.xvm.asm.Component;
 import org.xvm.asm.constants.MethodInfo;
 import org.xvm.asm.constants.PropertyInfo;
 import org.xvm.asm.constants.TypeConstant;
 
-import org.xvm.javajit.annotations.JitFromNatural;
+import org.xvm.javajit.annotations.JitAnnotation;
 import org.xvm.javajit.annotations.JitGenerated;
 import org.xvm.javajit.annotations.JitGenerated.Generator;
 
@@ -60,7 +56,7 @@ public class AugmentingBuilder extends CommonBuilder {
         super(typeSystem, art);
 
         this.model          = model;
-        this.isJitGenerated = isAnnotated(model, CD_JitGenerated);
+        this.isJitGenerated = JitAnnotation.isAnnotated(model, CD_JitGenerated);
     }
 
     /**
@@ -80,7 +76,7 @@ public class AugmentingBuilder extends CommonBuilder {
     private final Map<NativeKey, Boolean> nativeElements = new HashMap<>();
 
     private static final ClassDesc CD_JitGenerated = ClassDesc.of(JitGenerated.class.getName());
-    private static final ClassDesc CD_JitFromNatural = ClassDesc.of(JitFromNatural.class.getName());
+    private static final ClassDesc CD_NaturalCode  = ClassDesc.of(JitGenerated.NaturalCode.class.getName());
 
     protected NativeTypeSystem getTypeSystem() {
         return (NativeTypeSystem) typeSystem;
@@ -220,7 +216,7 @@ public class AugmentingBuilder extends CommonBuilder {
         String        jitName = prop.ensureGetterJitMethodName(typeSystem);
         JitMethodDesc jmd     = prop.getGetterJitDesc(this, thisType);
 
-        if (jmd.isOptimized && findMethod(jitName + OPT, jmd.optimizedMD) != null) {
+        if (jmd.isOptimized && isNativeMethod(jitName + OPT, jmd.optimizedMD)) {
             // the native optimized getter still needs its boxed entry point
             if (!isNativeMethod(jitName, jmd.standardMD)) {
                 assembleMethodWrapper(classBuilder, jitName, jmd);
@@ -347,6 +343,11 @@ public class AugmentingBuilder extends CommonBuilder {
         }
     }
 
+    @Override
+    protected boolean isInterface() {
+        return super.isInterface() || classStruct.getFormat() == Component.Format.MIXIN;
+    }
+
     /**
      * Apply any custom processing to the {@link ClassFileElement}.
      *
@@ -355,18 +356,17 @@ public class AugmentingBuilder extends CommonBuilder {
      */
     public void processElement(ClassElement element, ClassBuilder classBuilder) {
         if (isJitGenerated) {
-            if (isAnnotated(element, CD_JitFromNatural)) {
-                // the element is annotated with JitFromNatural, let the JIT compile it
-                return;
-            }
-
-            Annotation generated = findAnnotation(element, CD_JitGenerated);
+            Annotation generated = JitAnnotation.findAnnotation(element, CD_JitGenerated);
             if (generated != null) {
-                // element has a JitGenerated annotation; execute its generator
                 ClassDesc genCD = getGeneratorClass(generated);
+                if (CD_NaturalCode.equals(genCD)) {
+                    // skip the Java stub; the JIT compiles the Ecstasy body
+                    return;
+                }
+
+                // element has a JitGenerated annotation; execute its generator
+                var clz = Builder.toClass(genCD, Generator.class);
                 try {
-                    var className   = genCD.packageName() + "." + genCD.displayName();
-                    var clz         = (Class<Generator>) Class.forName(className);
                     var constructor = clz.getDeclaredConstructor();
                     var generator   = constructor.newInstance();
                     generator.generate(this, element, classBuilder);
@@ -405,9 +405,10 @@ public class AugmentingBuilder extends CommonBuilder {
             return method;
         }
 
-        ClassModel declaringModel = model;
+        ClassModel       declaringModel = model;
+        NativeTypeSystem typeSystem     = getTypeSystem();
         while (declaringModel.superclass().isPresent()) {
-            declaringModel = getTypeSystem().getNativeClassModel(
+            declaringModel = typeSystem.getNativeClassModel(
                     declaringModel.superclass().orElseThrow().asSymbol());
             if (declaringModel == null) {
                 return null;
@@ -468,12 +469,11 @@ public class AugmentingBuilder extends CommonBuilder {
      * Determine whether the specified element is coded natively.
      * <ul>
      *   <li>If the element is {@code null} it is not native.
-     *   <li>If the element is annotated with {@link JitFromNatural} it is not native.
-     *   <li>If the element is annotated with {@link JitGenerated} then the annotation's generator
-     *       class is checked. If the generator class is {@link JitGenerated.NaturalCode}, then the
-     *       element is not native, otherwise for all other generator classes the element is native.
-     *   <li>Otherwise if the element is not {@code null} and has neither {@link JitFromNatural} nor
-     *       {@link JitGenerated} annotations then it is native.
+     *   <li>If the element uses the default {@link JitGenerated.NaturalCode} generator,
+     *       it is not native.
+     *   <li>If the element specifies a custom generator via {@link JitGenerated}, the element
+     *       is treated as native because that generator supplies its implementation.
+     *   <li>If an existing element has no {@link JitGenerated} annotation, it is native.
      * </ul>
      *
      * @param element  the {@link ClassFileElement} to test
@@ -484,60 +484,16 @@ public class AugmentingBuilder extends CommonBuilder {
         if (element == null) {
             return false;
         }
-        if (isAnnotated(element, CD_JitFromNatural)) {
-            return false;
-        }
-        Annotation an = findAnnotation(element, CD_JitGenerated);
-        if (an != null) {
-            ClassDesc cd = getGeneratorClass(an);
-            return !CD_JitFromNatural.equals(cd);
-        }
-        return true;
+        Annotation an = JitAnnotation.findAnnotation(element, CD_JitGenerated);
+        return an == null || !CD_NaturalCode.equals(getGeneratorClass(an));
     }
 
     /**
-     * @return the {@link Generator} class for the specified {@link JitGenerated} annotation.
+     * @return the explicit {@link Generator} class, or {@link JitGenerated.NaturalCode} if omitted
      */
     protected ClassDesc getGeneratorClass(Annotation annotation) {
-        List<AnnotationElement> elements = annotation.elements();
-        if (elements.isEmpty()) {
-            return CD_JitFromNatural;
-        }
-
-        for (AnnotationElement annotationElement : elements) {
-            if (annotationElement.name().equalsString("value")) {
-                return ((AnnotationValue.OfClass) annotationElement.value()).classSymbol();
-            }
-        }
-        throw new IllegalStateException("generator value not found");
-    }
-
-    /**
-     * @return {@code true} if the specified element is annotated with the specified annotation
-     */
-    public static boolean isAnnotated(ClassFileElement element, ClassDesc annotation) {
-        return findAnnotation(element, annotation) != null;
-    }
-
-    /**
-     * @return if the element is annotated with the specified annotation, then return it, otherwise
-     *         return {@code null}
-     */
-    public static Annotation findAnnotation(ClassFileElement element, ClassDesc annotation) {
-        if (element instanceof AttributedElement attributedElement) {
-            List<Annotation> annotations = attributedElement
-                    .findAttribute(Attributes.runtimeVisibleAnnotations())
-                    .map(RuntimeVisibleAnnotationsAttribute::annotations)
-                    .orElse(null);
-
-            if (annotations != null) {
-                return annotations.stream()
-                        .filter(ann -> ann.classSymbol().equals(annotation))
-                        .findFirst()
-                        .orElse(null);
-            }
-        }
-        return null;
+        AnnotationValue value = JitAnnotation.findValue(annotation);
+        return value == null ? CD_NaturalCode : ((AnnotationValue.OfClass) value).classSymbol();
     }
 
     // ----- inner record: NativeKey ---------------------------------------------------------------

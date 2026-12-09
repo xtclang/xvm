@@ -25,7 +25,10 @@ import java.util.function.Predicate;
 import org.xvm.asm.Constant;
 import org.xvm.asm.ModuleStructure;
 
+import org.xvm.asm.constants.IdentityConstant;
+import org.xvm.asm.constants.MethodConstant;
 import org.xvm.asm.constants.ModuleConstant;
+import org.xvm.asm.constants.TypeConstant;
 
 import static java.util.Collections.unmodifiableSet;
 import static org.xvm.javajit.TypeSystem.getJitSuffix;
@@ -177,6 +180,24 @@ public class ModuleLoader
         return set;
     }
 
+    /**
+     * Look up a method name reserved by the JIT using the class name qualified by this loader's
+     * module prefix.
+     *
+     * @param classId   the identity of the method's containing class
+     * @param methodId  the identity of the method to look up
+     *
+     * @return the reserved JIT name, or {@code null} if no name is reserved
+     */
+    public String findReservedJitName(IdentityConstant classId, MethodConstant methodId) {
+        TypeConstant type = classId.getType();
+        if (type.isSingleUnderlyingClass(true) && !type.isInnerChildClass()) {
+            String className = prefix + classId.getClassJitName(typeSystem);
+            return typeSystem.findReservedJitName(className, classId.getType(), methodId);
+        }
+        return null;
+    }
+
     // ----- debugging -----------------------------------------------------------------------------
 
     public void dump(File dir, Predicate<String> filter) {
@@ -215,22 +236,22 @@ public class ModuleLoader
                     if (!interfaces.isEmpty()) {
                         out.println("Implements:");
                         interfaces.stream()
-                                .map(iface -> "  " + iface.asInternalName().replace('/', '.'))
-                                .forEach(out::println);
+                                  .map(iface -> "  " + iface.asInternalName().replace('/', '.'))
+                                  .forEach(out::println);
                     }
 
                     out.println("Fields:");
                     model.fields()
-                            .stream()
-                            .map(f -> "  " + f.fieldName() + " " + f.fieldTypeSymbol().descriptorString() +
-                                    (f.flags().has(AccessFlag.STATIC) ? " static" : ""))
-                            .forEach(out::println);
+                         .stream()
+                         .map(f -> "  " + f.fieldName() + " " + f.fieldTypeSymbol().descriptorString() +
+                                (f.flags().has(AccessFlag.STATIC) ? " static" : ""))
+                         .forEach(out::println);
 
                     out.println("Methods:");
                     model.methods().stream().map(m -> "  " + m.methodName() +
-                                    m.methodTypeSymbol().displayDescriptor() +
-                                    (m.flags().has(AccessFlag.STATIC) ? " static" : "") +
-                                    (m.code().isPresent() ? "\n" + render(m.code().get().toDebugString()) : "")).
+                                m.methodTypeSymbol().displayDescriptor() +
+                                (m.flags().has(AccessFlag.STATIC) ? " static" : "") +
+                                (m.code().isPresent() ? "\n" + render(m.code().get().toDebugString()) : "")).
                             forEach(out::println);
                 } catch (FileNotFoundException e) {
                     System.err.println(e.getMessage());
