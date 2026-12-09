@@ -87,7 +87,8 @@ public record ModuleSet(List<SourceModule> modules, @Nullable ModuleRepository i
      * it, and once more when the module's group comes to compile, when it loads the module again,
      * and drops it once the host has heard the group's outcomes. A module that does not load the
      * first time, or that its group's turn skips, reuses or cancels, is not asked again. So only
-     * the compiling group's source trees are held at a time. Each answer must be a fresh ModuleInfo
+     * the compiling group's source trees are held at a time, and those of the modules that did not
+     * load, for their outcomes' compilations. Each answer must be a fresh ModuleInfo
      * of the same sources, which no other source module answers and whose sources have not been
      * loaded; the call refuses any other with IllegalArgumentException. A module whose sources,
      * loaded at its turn, have another name or other imports than they had when the set was
@@ -388,7 +389,8 @@ public record ModuleSet(List<SourceModule> modules, @Nullable ModuleRepository i
      *                     logs to as well: it delivers to the source module's listener what the
      *                     warnings option lets through, and answers for what the compile delivered
      *                     too. What the source module's listener throws as the host logs to it
-     *                     after the call has told it of the module is the host's: it propagates
+     *                     once the call tells it of the module, in {@link Planner#finished} or
+     *                     after, is the host's: it propagates to the host's call of the listener
      */
     public record Done(ModuleSetBuild.Outcome outcome, @Nullable Compilation compilation, ErrorListener errs) {
         public Done {
@@ -404,9 +406,10 @@ public record ModuleSet(List<SourceModule> modules, @Nullable ModuleRepository i
      * {@link #finished} has been told of every module of the set that it needs outside its own
      * group, which is planned whole before any of it is finished, and no two calls of these
      * methods run at the same time. The thread they run on is not specified; today it is the
-     * caller's. Modules are taken group by group: a group compiles when one of its modules is
-     * to be compiled, and is skipped when one is to be skipped; it is reused only when all of them
-     * are. An exception that a method throws ends the call and propagates to its caller.
+     * caller's. Modules are taken group by group: a group is skipped when any of its modules is to
+     * be skipped, reused when all of them are to be reused, and compiled otherwise, the modules to
+     * be reused with it. An exception that a method throws ends the call and propagates to its
+     * caller.
      */
     public interface Planner {
         /**
@@ -433,10 +436,11 @@ public record ModuleSet(List<SourceModule> modules, @Nullable ModuleRepository i
         Plan plan(Turn turn);
 
         /**
-         * Hear a module's outcome, as soon as its group is done. Once this returns, the call holds
-         * nothing of the module's sources or of its compilation, the ModuleInfo it was given
-         * included: only its file, in its outcome, and the module it compiled to, read back, as
-         * long as a group after it imports it. What the host keeps, such as the compilation, with
+         * Hear a module's outcome, as soon as its group is done. Once this returns for every module
+         * of the group, the call holds nothing of the module's sources or of its compilation, the
+         * ModuleInfo it was given included: only its file, in its outcome, and the module it
+         * compiled to, read back, as long as a later group needs it, directly or through the
+         * modules it imports. What the host keeps, such as the compilation, with
          * its source trees and the structures they link to, is the host's to keep.
          *
          * @param done  the module's outcome, its compilation, and the listener its compile used

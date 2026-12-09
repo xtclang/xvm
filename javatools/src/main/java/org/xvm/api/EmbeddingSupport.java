@@ -1137,7 +1137,7 @@ public final class EmbeddingSupport
      *
      * @param set  the modules, each with the listener for its diagnostics, and the options
      *
-     * @return each module's outcome, and the modules that compiled
+     * @return each module's outcome, with the file of each module that compiled or was reused
      *
      * @see #compileModuleSet(ModuleSet, ModuleSet.Planner)
      */
@@ -1150,16 +1150,18 @@ public final class EmbeddingSupport
      * given, against the configured core repository.
      *
      * <p>Every module's sources are loaded first, which names the modules each one imports, and
-     * dropped again, as {@link ModuleSet.SourceModule} says. The modules then compile group by group,
-     * each group from its sources loaded again as its turn comes: each group is the modules that import each other, or a
-     * single module, and compiles after the groups it imports, in an attempt of its own, against
+     * dropped again, as {@link ModuleSet.SourceModule} says. The modules then compile group by
+     * group, each group from its sources loaded again as its turn comes: each group is the modules
+     * that import each other, or a single module, and compiles after the groups it imports, in an
+     * attempt of its own, against
      * what they compiled to. A module of the set comes before a module of the same name in the
      * input or core repository. As on the command line, a group stops at the end of the first
      * compiler stage after which one of its modules has an error. Unlike the command line, which
      * writes nothing when any module fails, the other groups go on: those that import a failed
      * module are skipped, and the others compile. Each module that compiles is stamped as the
      * options say and read back from the bytes it compiled to, which is the module that later
-     * groups link against, kept only while a later group imports it; the outcome holds the bytes,
+     * groups link against, kept only while a later group needs it, directly or through the modules
+     * it imports; the outcome holds the bytes,
      * as its file.
      *
      * <p>A module's diagnostics go to its own listener; a module that does not compile has heard
@@ -1168,9 +1170,9 @@ public final class EmbeddingSupport
      * {@link ErrorListener#isAbortDesired()} cancels its module, and its group with it, before or
      * while the group compiles: the module ends {@link ModuleSetBuild.Status#CANCELLED} and hears
      * nothing more, and the modules that need it hear that it was cancelled. So a host cancels the
-     * call by making every module's listener ask to stop; it is not asked to plan a group whose
-     * listeners all do. The call runs as one of the compilations that the instances over the core
-     * repository object run one at a time.
+     * call by making every module's listener ask to stop; it is not asked to plan a group any of
+     * whose listeners does. The call runs as one of the compilations that the instances over the
+     * core repository object run one at a time.
      *
      * <p>The planner hears as {@link ModuleSet.Planner} says: a module is planned only after the
      * planner has been told of every module of the set that it needs outside its own group of
@@ -1181,7 +1183,8 @@ public final class EmbeddingSupport
      * @param planner  what the host decides of each module before it compiles, and hears of it
      *                 after
      *
-     * @return each module's outcome, in build order, and the modules that compiled
+     * @return each module's outcome, in build order, with the file of each module that compiled or
+     *         was reused
      *
      * @throws IllegalStateException if this instance is closed or not configured
      */
