@@ -182,39 +182,57 @@ public abstract class ByteBasedDelegate
     }
 
     @Override
-    public int invokeIndexOf(Frame frame, DelegateHandle hTarget, DelegateHandle hThat,
-                             int ofStart, int[] aiReturn) {
-        // direct port of List.x implementation
-        byte[] abThis = ((ByteArrayHandle) hTarget).m_abValue;
-        byte[] abThat = ((ByteArrayHandle) hThat)  .m_abValue;
-        int    cbThis = abThis.length;
-        int    cbThat = abThat.length;
-
-        ofStart = Math.max(ofStart, 0);
-
-        if (cbThat == 0) {
-            return ofStart > cbThis
-                ? frame.assignValue(aiReturn[0], xBoolean.FALSE)
-                : frame.assignValues(aiReturn, xBoolean.TRUE, xInt64.makeHandle(ofStart));
+    public int invokeIndexOfElement(Frame frame, DelegateHandle hTarget, ObjectHandle hValue,
+                                    long ofFrom, int[] aiReturn) {
+        ByteArrayHandle hBytes = getSearchSource(hTarget);
+        if (hBytes == null) {
+            return Op.R_FALLBACK;
         }
-        if (ofStart > cbThis - cbThat) {
+
+        byte bValue = (byte) ((JavaLong) hValue).getValue();
+        int  nStep  = hTarget.step();
+        int  of     = indexOfByte(hBytes.m_abValue, hTarget.firstIndex(), nStep,
+                        (int) hTarget.m_cSize, bValue, ofFrom);
+        return assignIndex(frame, of, aiReturn);
+    }
+
+    @Override
+    public int invokeIndexOf(Frame frame, DelegateHandle hTarget, DelegateHandle hNeedle,
+                             long ofFrom, int[] aiReturn) {
+        ByteArrayHandle hBytes = getSearchSource(hTarget);
+        ByteArrayHandle hMatch = getSearchSource(hNeedle);
+        if (hBytes == null || hMatch == null) {
+            return Op.R_FALLBACK;
+        }
+
+        int cb      = (int) hTarget.m_cSize;
+        int cbMatch = (int) hNeedle.m_cSize;
+
+        ofFrom = Math.max(ofFrom, 0);
+        if (ofFrom > cb - cbMatch) {
             return frame.assignValue(aiReturn[0], xBoolean.FALSE);
         }
-
-        byte bFirstMatch = abThat[0];
-        Next:
-        for (int of = ofStart, stopAt = cbThis - cbThat; of <= stopAt; ++of) {
-            if (abThis[of] == bFirstMatch) {
-                for (int i = 1; i < cbThat; ++i) {
-                    if (abThis[of + i] != abThat[i]) {
-                        continue Next;
-                    }
-                }
-                return frame.assignValues(aiReturn, xBoolean.TRUE, xInt64.makeHandle(of));
-            }
+        if (cbMatch == 0) {
+            return frame.assignValues(aiReturn, xBoolean.TRUE, xInt64.makeHandle(ofFrom));
         }
-        return frame.assignValue(aiReturn[0], xBoolean.FALSE);
-}
+
+        byte[] ab       = hBytes.m_abValue;
+        byte[] abMatch  = hMatch.m_abValue;
+        int    nStep    = hTarget.step();
+        int    nMatch   = hNeedle.step();
+        int    ofFirst  = hTarget.firstIndex();
+        int    ofNeedle = hNeedle.firstIndex();
+
+        if (cbMatch == 1) {
+            return assignIndex(frame, indexOfByte(ab, ofFirst, nStep, cb, abMatch[ofNeedle], ofFrom),
+                    aiReturn);
+        }
+
+        int of = cbMatch <= MAX_SHORT_NEEDLE_LENGTH
+                ? indexOfShort(ab, ofFirst, nStep, cb, abMatch, ofNeedle, nMatch, cbMatch, (int) ofFrom)
+                : indexOfLong(ab, ofFirst, nStep, cb, abMatch, ofNeedle, nMatch, cbMatch, (int) ofFrom);
+        return assignIndex(frame, of, aiReturn);
+    }
 
     // ----- ByteView implementation ---------------------------------------------------------------
 
@@ -365,12 +383,111 @@ public abstract class ByteBasedDelegate
         return abValue;
     }
 
+    /**
+     * Allocate a larger backing array and copy the existing bytes into it.
+     *
+     * @param abValue  the current backing array
+     * @param cSize    the required capacity in bytes, greater than the current array length
+     *
+     * @return the new backing array with room for additional growth
+     */
     protected static byte[] grow(byte[] abValue, int cSize) {
         int cCapacity = calculateCapacity(abValue.length, cSize);
 
         byte[] abNew = new byte[cCapacity];
         System.arraycopy(abValue, 0, abNew, 0, abValue.length);
         return abNew;
+    }
+
+    /**
+     * Resolve a fully readable range that stores one element per byte in this delegate's format.
+     *
+     * @return the backing handle, or {@code null} to use the List implementation
+     */
+    private ByteArrayHandle getSearchSource(DelegateHandle hTarget) {
+        return getReadableSource(hTarget) instanceof ByteArrayHandle hBytes
+                && hBytes.getTemplate() == this
+                ? hBytes
+                : null;
+    }
+
+    /**
+     * Scan the range in logical order for a single byte.
+     *
+     * @return the first matching logical index, or {@code -1} if the byte is absent
+     */
+    private static int indexOfByte(byte[] ab, int ofFirst, int nStep, int cb, byte bValue, long ofFrom) {
+        int of = Math.clamp(ofFrom, 0, cb);
+        for (int ofByte = ofFirst + of * nStep; of < cb; ++of, ofByte += nStep) {
+            if (ab[ofByte] == bValue) {
+                return of;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * Search for a short sequence, with independent directions for the target and the needle.
+     *
+     * @return the first matching logical index, or {@code -1} if the sequence is absent
+     */
+    private static int indexOfShort(byte[] ab, int ofFirst, int nStep, int cb,
+                                    byte[] abMatch, int ofNeedle, int nMatch, int cbMatch, int ofFrom) {
+        // for short needles, check both ends before comparing the interior
+        int  nLast  = cbMatch - 1;
+        byte bFirst = abMatch[ofNeedle];
+        byte bLast  = abMatch[ofNeedle + nLast * nMatch];
+
+        Next:
+        for (int of = ofFrom, ofEnd = cb - nLast; of < ofEnd; ++of) {
+            int ofByte = ofFirst + of * nStep;
+            if (ab[ofByte + nLast * nStep] == bLast && ab[ofByte] == bFirst) {
+                for (int i = 1; i < nLast; ++i) {
+                    if (ab[ofByte + i * nStep] != abMatch[ofNeedle + i * nMatch]) {
+                        continue Next;
+                    }
+                }
+                return of;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * Search for a longer sequence in linear time using Knuth-Morris-Pratt.
+     *
+     * @return the first matching logical index, or {@code -1} if the sequence is absent
+     */
+    private static int indexOfLong(byte[] ab, int ofFirst, int nStep, int cb,
+                                   byte[] abMatch, int ofNeedle, int nMatch, int cbMatch, int ofFrom) {
+        // Knuth-Morris-Pratt keeps repeated prefixes from making the search quadratic
+        int[] anPrefix = new int[cbMatch];
+        for (int i = 1, cMatch = 0; i < cbMatch; ++i) {
+            cMatch = matchPrefix(abMatch, ofNeedle, nMatch, anPrefix, cMatch,
+                    abMatch[ofNeedle + i * nMatch]);
+            anPrefix[i] = cMatch;
+        }
+
+        for (int of = ofFrom, cMatch = 0; of < cb; ++of) {
+            cMatch = matchPrefix(abMatch, ofNeedle, nMatch, anPrefix, cMatch,
+                    ab[ofFirst + of * nStep]);
+            if (cMatch == cbMatch) {
+                return of + 1 - cMatch;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * Extend the current prefix match by one byte, using the prefix table to shorten it on a mismatch.
+     *
+     * @return the length of the matched prefix after consuming the byte
+     */
+    private static int matchPrefix(byte[] ab, int of, int nStep, int[] anPrefix, int cMatch, byte b) {
+        while (cMatch > 0 && b != ab[of + cMatch * nStep]) {
+            cMatch = anPrefix[cMatch - 1];
+        }
+        return b == ab[of + cMatch * nStep] ? cMatch + 1 : cMatch;
     }
 
     // ----- ObjectHandle --------------------------------------------------------------------------
