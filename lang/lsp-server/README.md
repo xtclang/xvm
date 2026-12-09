@@ -390,9 +390,10 @@ graph and showing an error. Identical graphs preserve current analyses; an empty
 configured graph and disables discovery. Setting `sourceModules` to `null` restores discovery.
 No Gradle process is started by analysis or edits.
 
-Each module may supply ordered `resourceRoots` using the same URI rules. Explicit roots replace
-conventions; an empty array disables resource lookup, and omitted/null uses compiler layout
-deduction (including conventional `src/main/resources`). The evaluated Gradle model
+Each module may supply ordered `resourceRoots` using the same URI rules. Explicit roots come
+before the compiler's layout deduction (the module's source directory and conventional
+`src/main/resources`), as the command line's `-r` does; an empty array disables resource lookup,
+and omitted/null uses the deduction alone. The evaluated Gradle model
 can supply custom source sets and processed resource roots. IntelliJ exposes these
 paths in **Languages & Frameworks > Ecstasy > Compiler**, and VS Code uses the workspace schema.
 Resource contents and root changes invalidate the owning module and its consumers, including
