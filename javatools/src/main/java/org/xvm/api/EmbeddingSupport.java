@@ -416,10 +416,10 @@ public final class EmbeddingSupport
                 synchronized (RUNTIME_LOCK) {
                     var owner = RUNTIME_OWNER.get();
                     if (owner != null && owner != this) {
-                        throw new IllegalStateException("Another EmbeddingSupport, over "
-                                + owner.getConfiguredRepository() + ", runs modules in this JVM: an"
-                                + " interpreter's runtime state is JVM-wide, so only one instance may"
-                                + " run modules until that one is closed");
+                        throw new IllegalStateException("Another EmbeddingSupport, over " +
+                                owner.getConfiguredRepository() + ", runs modules in this JVM: an" +
+                                " interpreter's runtime state is JVM-wide, so only one instance" +
+                                " may run modules until that one is closed");
                     }
                     RUNTIME_OWNER.set(this);
                     try {
@@ -510,18 +510,23 @@ public final class EmbeddingSupport
         // a run's close waits for the run to end, without this instance's lock, which no new run
         // can take now: every run ends before its runtime shuts down, so none is left waiting
         RuntimeException failure = null;
-        for (Control pendingRun : requiresClose) {
-            try {
-                pendingRun.close();
-            } catch (RuntimeException e) {
-                if (failure == null) {
-                    failure = e;
-                } else {
-                    failure.addSuppressed(e);
+        try {
+            for (Control pendingRun : requiresClose) {
+                try {
+                    pendingRun.close();
+                } catch (RuntimeException e) {
+                    if (failure == null) {
+                        failure = e;
+                    } else {
+                        failure.addSuppressed(e);
+                    }
                 }
             }
+        } finally {
+            // even after an Error from a run's close: this instance is closed, and a close again
+            // returns at once, so only this shutdown frees the runtime for another instance
+            shutdown();
         }
-        shutdown();
         if (failure != null) {
             throw failure;
         }
