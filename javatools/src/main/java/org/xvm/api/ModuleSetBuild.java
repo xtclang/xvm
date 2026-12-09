@@ -143,8 +143,9 @@ public final class ModuleSetBuild {
          */
         SKIPPED,
         /**
-         * Its listener asked to stop ({@link org.xvm.asm.ErrorListener#isAbortDesired()}), before its
-         * group compiled or while it did; it heard nothing more of the call.
+         * The host cancelled the call ({@link ModuleSet.Planner#cancelled()}) before its group
+         * compiled or while it did, and it heard no error of its own; it heard nothing more of the
+         * call.
          */
         CANCELLED;
 

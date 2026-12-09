@@ -29,8 +29,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+
+import java.util.function.BooleanSupplier;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -444,7 +447,7 @@ class ModuleSetTest {
     }
 
     /**
-     * The importer heard EMB-16 alone, naming both modules.
+     * The importer heard EMB-15 alone, naming both modules.
      */
     private static void assertNotVisible(ErrorList heard, String importer, String imported) {
         assertEquals(List.of(EmbeddingSupport.ERR_NOT_VISIBLE), codes(heard));
@@ -886,13 +889,16 @@ class ModuleSetTest {
     }
 
     @Test
-    void aListenerThatAsksToStopCancelsItsModuleWhichHearsNothing() throws IOException {
-        var heard = new ErrorList(25);
+    void aListenerThatAsksToStopWithoutAnErrorFailsItsModuleAndCancelsNothing() throws IOException {
+        // only the planner cancels: a listener's request to stop ends its own module's compile
+        var heard = new ArrayList<String>();
         var build = support.compileModuleSet(new ModuleSet(List.of(
-                sourceModule("Library", LIBRARY, ErrorListener.cancellable(heard, () -> true)))));
-        assertEquals(Status.CANCELLED, build.outcomes().getFirst().status());
-        assertFalse(build.succeeded());
-        assertEquals(List.of(), codes(heard));
+                sourceModule("Library", LIBRARY, ErrorListener.cancellable(new ErrorList(25), () -> true)),
+                sourceModule("Ping", "module Ping { Int ping() = 1; }\n", new ErrorList(25)))),
+                planner(Map.of(), heard));
+
+        assertEquals(Status.FAILED, build.outcome("Library").orElseThrow().status(), build.outcomes()::toString);
+        assertEquals(Status.COMPILED, build.outcome("Ping").orElseThrow().status(), build.outcomes()::toString);
     }
 
     @Test
@@ -910,33 +916,43 @@ class ModuleSetTest {
     }
 
     @Test
-    void aModuleThatNeedsACancelledModuleHearsThatItWasCancelled() throws IOException {
-        var importer = new ErrorList(25);
-        var build    = support.compileModuleSet(new ModuleSet(List.of(
-                sourceModule("Importer", IMPORTER, importer),
-                sourceModule("Library", LIBRARY, ErrorListener.cancellable(new ErrorList(25), () -> true)))));
-
-        assertEquals(Status.CANCELLED, build.outcome("Library").orElseThrow().status());
-        assertEquals(Status.SKIPPED, build.outcome("Importer").orElseThrow().status());
-        assertEquals(Set.of("Library"), build.outcome("Importer").orElseThrow().failedDependencies());
-        assertEquals(List.of(EmbeddingSupport.ERR_DEPENDENCY_CANCELLED), codes(importer));
-    }
-
-    @Test
-    void aSetWhoseListenersAllAskToStopIsNotPlannedAndHearsNothing() throws IOException {
+    void aCancelledCallPlansNothingAndItsModulesHearNothing() throws IOException {
         var heard = new ArrayList<String>();
         var errs  = new HashMap<String, ErrorList>();
-        var stop  = new ArrayList<SourceModule>();
-        for (var name : List.of("Importer", "Library")) {
-            var list = errs.computeIfAbsent(name, _ -> new ErrorList(25));
-            stop.add(sourceModule(name, name.equals("Importer") ? IMPORTER : LIBRARY, ErrorListener.cancellable(list, () -> true)));
-        }
-        var build = support.compileModuleSet(new ModuleSet(stop), planner(Map.of(), heard));
+        var build = support.compileModuleSet(new ModuleSet(List.of(
+                sourceModule("Importer", IMPORTER, errs),
+                sourceModule("Library", LIBRARY, errs))), planner(Map.of(), heard, () -> true));
 
         assertTrue(build.outcomes().stream().allMatch(outcome -> outcome.status() == Status.CANCELLED), build.outcomes()::toString);
+        assertFalse(build.succeeded());
         // no plan: only the outcomes, in the order given, as modules that did not load have no imports
         assertEquals(List.of("finished Importer CANCELLED without", "finished Library CANCELLED without"), heard);
         assertTrue(errs.values().stream().allMatch(list -> list.getErrors().isEmpty()), errs::toString);
+    }
+
+    @Test
+    void aCancelKeepsWhatCompiledBeforeItCancelsTheRestAndIsNotAskedAgain() throws IOException {
+        var heard   = new ArrayList<String>();
+        var errs    = new HashMap<String, ErrorList>();
+        var cancel  = new AtomicBoolean();
+        var answers = new AtomicInteger();
+        var build   = support.compileModuleSet(new ModuleSet(List.of(
+                sourceModule("Importer", IMPORTER, errs),
+                sourceModule("Library", LIBRARY, errs))), planner(Map.of(), heard, () -> {
+                    // the host cancels as it hears that Library compiled
+                    boolean cancelled = cancel.get() || heard.contains("finished Library COMPILED with");
+                    cancel.set(cancelled);
+                    if (cancelled) {
+                        answers.incrementAndGet();
+                    }
+                    return cancelled;
+                }));
+
+        assertEquals(Status.COMPILED, build.outcome("Library").orElseThrow().status(), build.outcomes()::toString);
+        assertEquals(Status.CANCELLED, build.outcome("Importer").orElseThrow().status(), build.outcomes()::toString);
+        assertEquals(List.of("plan Library", "finished Library COMPILED with", "finished Importer CANCELLED without"), heard);
+        assertTrue(errs.values().stream().allMatch(list -> list.getErrors().isEmpty()), errs::toString);
+        assertEquals(1, answers.get());
     }
 
     @Test
@@ -1047,6 +1063,14 @@ class ModuleSetTest {
     }
 
     private ModuleSet.Planner planner(Map<String, Plan> plans, List<String> heard) {
+        return planner(plans, heard, () -> false);
+    }
+
+    /**
+     * A planner that says what it heard, as {@link #planner(Map, List)}, and whose host cancels
+     * the call once {@code cancelled} answers true.
+     */
+    private ModuleSet.Planner planner(Map<String, Plan> plans, List<String> heard, BooleanSupplier cancelled) {
         return new ModuleSet.Planner() {
             @Override
             public Plan plan(ModuleSet.Turn turn) {
@@ -1058,6 +1082,11 @@ class ModuleSetTest {
             public void finished(ModuleSet.Done done) {
                 var outcome = done.outcome();
                 heard.add("finished " + outcome.name() + " " + outcome.status() + (done.compilation() == null ? " without" : " with"));
+            }
+
+            @Override
+            public boolean cancelled() {
+                return cancelled.getAsBoolean();
             }
         };
     }
