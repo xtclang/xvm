@@ -15,10 +15,10 @@ import org.xtclang.plugin.runtime.DaemonHeap;
  * call, as an older XDK's does; or the daemon's heap is smaller than a compile needs.
  *
  * <p>Nothing of a task makes it fork. Its {@code jvmArgs} configure a forked compile's JVM, which an EMBEDDED compile
- * does not have, and none of them changes what the compiler writes: it reads no system property, and its output
- * depends on assertions only as {@code enableAssertions} sets them, which EMBEDDED applies (#825). Its
- * {@code rebuild = false} keeps, in a forked compile, a module whose file is newer than its sources; EMBEDDED compiles
- * every module of a task that runs, as Gradle runs only a task whose inputs changed.
+ * does not have, and none of them changes what the compiler writes: it reads no system property, and assertions,
+ * enabled or not, do not change its output (#825). Its {@code rebuild = false} keeps, in a forked compile, a module
+ * whose file is newer than its sources; EMBEDDED compiles every module of a task that runs, as Gradle runs only a task
+ * whose inputs changed.
  */
 public final class EmbeddedFallback {
     /**
