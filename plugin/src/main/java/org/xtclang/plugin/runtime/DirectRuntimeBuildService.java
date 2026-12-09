@@ -268,7 +268,7 @@ public abstract class DirectRuntimeBuildService
     }
 
     // by javatools' content, wherever it is, so that projects that each extracted the same XDK share one, and by whether
-    // assertions are enabled, which the compiler's output still depends on
+    // assertions are enabled, which a loader settles before it loads its first class
     private static String compileRuntimeKey(final XtcLauncherRuntime runtime, final boolean enableAssertions) {
         return DirectRuntimeFingerprint.from(runtime, codeSourceUrl()).content() + "|assertions=" + enableAssertions;
     }
@@ -335,9 +335,10 @@ public abstract class DirectRuntimeBuildService
             logger.info("[plugin] [EMBEDDED] Creating {} compile-only runtime '{}' with {} entries, assertions {}",
                 scope, runtime.source(), runtimeUrls.length, options.enableAssertions() ? "enabled" : "disabled");
             final var loader = new PluginRuntimeClassLoader(runtimeUrls, getClass().getClassLoader());
-            // before any class of it loads: a forked compile runs with -ea as enableAssertions says, and the compiler's
-            // output still depends on it (#825); the daemon's own -ea: and -da: options for packages and classes would
-            // otherwise take precedence in this loader, and a forked compile does not get them
+            // before any class of it loads: a forked compile runs with -ea as enableAssertions says, so that a compiler
+            // assertion that fails a forked compile fails this one too; the daemon's own -ea: and -da: options for
+            // packages and classes would otherwise take precedence in this loader, and a forked compile does not get
+            // them
             loader.clearAssertionStatus();
             loader.setDefaultAssertionStatus(options.enableAssertions());
             return loadCompileRuntimeEntry(loader, copies);
