@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -243,25 +242,6 @@ class EmbeddedCompileRuntimeTest {
     }
 
     @Test
-    void aJavatoolsWithoutTheFieldsThatTheInterpreterCheckReadsSkipsTheCheck() throws Exception {
-        final var runtime = runtime();
-        final var service = newService();
-        try {
-            assertEquals(List.of(), service.executeEmbeddedCompile(runtime, helloRequest(dir.resolve("out")),
-                options(true), LOGGER));
-            final var compile = service.findCompileRuntime(runtime, true).orElseThrow();
-            final var check = compile.startedInterpreterMethod().getDeclaringClass().getDeclaredMethod(
-                "startedInterpreter", compile.compilers().getClass(), String.class, String.class);
-            check.setAccessible(true);
-            assertNull(check.invoke(null, compile.compilers(), "NO_SUCH_FIELD", "connector"));
-            assertEquals(Boolean.FALSE, check.invoke(null, compile.compilers(), "RUNTIME_OWNER", "connector"));
-        } finally {
-            service.close();
-        }
-    }
-
-    @Test
-    @SuppressWarnings("unchecked")
     void aRuntimeInWhichAnInterpreterStartedIsNotUsedAgain() throws Exception {
         final var runtime = runtime();
         final var service = newService();
@@ -269,11 +249,8 @@ class EmbeddedCompileRuntimeTest {
             assertEquals(List.of(), service.executeEmbeddedCompile(runtime, helloRequest(dir.resolve("a")),
                 options(true), LOGGER));
             final var tainted = service.findCompileRuntime(runtime, true).orElseThrow();
-            // as an interpreter would: the embedding's one-runtime claim taken in the compile-only loader
-            final var owner = tainted.classLoader().loadClass("org.xvm.api.EmbeddingSupport")
-                .getDeclaredField("RUNTIME_OWNER");
-            owner.setAccessible(true);
-            ((AtomicReference<Object>) owner.get(null)).set(new Object());
+            // as an interpreter does: its container's class loaded in the compile-only loader
+            tainted.classLoader().loadClass(DirectRuntimeBuildService.INTERPRETER_CLASS);
             assertThrows(RuntimeException.class, () -> service.executeEmbeddedCompile(runtime,
                 helloRequest(dir.resolve("b")), options(true), LOGGER));
             assertTrue(service.findCompileRuntime(runtime, true).isEmpty());
@@ -398,7 +375,6 @@ class EmbeddedCompileRuntimeTest {
     }
 
     @Test
-    @SuppressWarnings("unchecked")
     void aKeptRuntimeInWhichAnInterpreterStartedIsNotKept() throws Exception {
         final var runtime = runtime();
         final var kept = KeptCompileRuntimes.instance();
@@ -409,10 +385,7 @@ class EmbeddedCompileRuntimeTest {
                 2L << 30, LOGGER));
             final var tainted = (DirectRuntimeBuildService.CompileRuntimeEntry)
                 kept.find(DirectRuntimeBuildService.fingerprint(runtime), true).orElseThrow();
-            final var owner = tainted.classLoader().loadClass("org.xvm.api.EmbeddingSupport")
-                .getDeclaredField("RUNTIME_OWNER");
-            owner.setAccessible(true);
-            ((AtomicReference<Object>) owner.get(null)).set(new Object());
+            tainted.classLoader().loadClass(DirectRuntimeBuildService.INTERPRETER_CLASS);
             assertThrows(RuntimeException.class, () -> service.executeEmbeddedCompile(runtime,
                 helloRequest(dir.resolve("b")), keeping(), 2L << 30, LOGGER));
             assertTrue(kept.find(DirectRuntimeBuildService.fingerprint(runtime), true).isEmpty());
@@ -575,8 +548,6 @@ class EmbeddedCompileRuntimeTest {
         final var loader = compile.classLoader();
         assertFalse(loader.hasLoaded(DirectRuntimeBuildService.INTERPRETER_CLASS));
         assertFalse(loader.hasLoaded("org.xvm.api.InterpreterConnector"));
-        assertNull(((AtomicReference<?>) staticField(loader, "org.xvm.api.EmbeddingSupport", "RUNTIME_OWNER")).get());
-        assertFalse((Boolean) compile.startedInterpreterMethod().invoke(null, compile.compilers()));
     }
 
     private static Object staticField(final ClassLoader loader, final String className, final String fieldName)
