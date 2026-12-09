@@ -858,6 +858,34 @@ class ModuleSetTest {
     }
 
     @Test
+    void whatAListenerThrowsAsTheHostLogsToItOnHearingOfItsModuleReachesTheHost() throws IOException {
+        var throwing = ErrorListener.collecting(err -> {
+            throw new IllegalStateException("thrown for " + err.getCode());
+        });
+        var caught   = new ArrayList<String>();
+        var set      = new ModuleSet(List.of(sourceModule("Library", LIBRARY, throwing)));
+        var build    = support.compileModuleSet(set, new ModuleSet.Planner() {
+            @Override
+            public Plan plan(ModuleSet.Turn turn) {
+                return Plan.COMPILE;
+            }
+
+            @Override
+            public void finished(ModuleSet.Done done) {
+                // as a host's analysis of the module's structures logs to the module's listener
+                try {
+                    done.errs().log(new ErrorListener.ErrorInfo(Severity.ERROR, "HOST-01", new Object[0], null));
+                } catch (IllegalStateException e) {
+                    caught.add(e.getMessage());
+                }
+            }
+        });
+
+        assertEquals(List.of("thrown for HOST-01"), caught);
+        assertEquals(Status.COMPILED, build.outcome("Library").orElseThrow().status());
+    }
+
+    @Test
     void aListenerThatAsksToStopCancelsItsModuleWhichHearsNothing() throws IOException {
         var heard = new ErrorList(25);
         var build = support.compileModuleSet(new ModuleSet(List.of(

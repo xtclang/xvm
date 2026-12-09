@@ -98,7 +98,7 @@ import static org.xvm.asm.ErrorListener.NOWHERE;
  * holds nothing of the group's modules: not the ModuleInfo that each source module's supplier
  * answered, nor its source trees, compilers or structures, which link to the group's copies of its
  * dependencies, ecstasy among them; only each module's file, in its outcome, and the module read
- * back, as long as a later group imports it. One instance compiles one set once, on the calling
+ * back, as long as a later group needs it, directly or through the modules it imports. One instance compiles one set once, on the calling
  * thread.
  */
 final class ModuleSetCompiler {
@@ -264,12 +264,22 @@ final class ModuleSetCompiler {
             // a module read back is kept only for the groups to come that need it
             int at = turn;
             outputs.keySet().removeIf(name -> lastUse.getOrDefault(name, -1) <= at);
-            // the host hears each module only once the whole group is done, so that what it hears
-            // of a module never changes after it heard it
-            done.forEach(result -> planner.finished(
-                    new ModuleSet.Done(result.outcome(), result.compilation(), result.unit().errs())));
-            // a host that logs to a module's listener after its turn hears what its listener throws
+            // the group's turn is over: a host that logs to a module's listener from now on, as its
+            // later phase does when it hears of the module, hears what its listener throws
             group.forEach(unit -> unit.diagnostics().end());
+            try {
+                // the host hears each module only once the whole group is done, so that what it
+                // hears of a module never changes after it heard it
+                done.forEach(result -> planner.finished(
+                        new ModuleSet.Done(result.outcome(), result.compilation(), result.unit().errs())));
+            } catch (RuntimeException | Error e) {
+                // what a listener threw in the turn is not lost under what the host threw
+                group.stream()
+                        .map(unit -> unit.diagnostics().thrown())
+                        .filter(Objects::nonNull)
+                        .forEach(e::addSuppressed);
+                throw e;
+            }
             throwWhatListenersThrew(group);
         }
         return new ModuleSetBuild(outcomes);
@@ -467,10 +477,10 @@ final class ModuleSetCompiler {
             var added   = loaded.imports().stream().filter(name -> !unit.imports().contains(name)).toList();
             var removed = unit.imports().stream().filter(name -> !loaded.imports().contains(name)).toList();
             change = Stream.of(
-                            added.isEmpty() ? null : "it imports " + String.join(", ", added)
-                                    + " now, which it did not when the set was ordered",
-                            removed.isEmpty() ? null : "it no longer imports " + String.join(", ", removed)
-                                    + ", which it did when the set was ordered")
+                            added.isEmpty() ? null : "it imports " + String.join(", ", added) +
+                                    " now, which it did not when the set was ordered",
+                            removed.isEmpty() ? null : "it no longer imports " + String.join(", ", removed) +
+                                    ", which it did when the set was ordered")
                     .filter(Objects::nonNull)
                     .collect(joining("; "));
         } else {
@@ -563,8 +573,8 @@ final class ModuleSetCompiler {
     private static ModuleInfo sources(SourceModule sourceModule) {
         var info = requireNonNull(sourceModule.sources().get(), "A source module's supplier answered no sources");
         if (info.isSourceTreeLoaded()) {
-            throw new IllegalArgumentException("The sources " + info.getFileSpec() + " were loaded before, by another"
-                    + " source module or an earlier call: a source module's supplier must answer a fresh ModuleInfo");
+            throw new IllegalArgumentException("The sources " + info.getFileSpec() + " were" +
+                    " loaded before, by another source module or an earlier call: a source module's supplier must answer a fresh ModuleInfo");
         }
         return info;
     }

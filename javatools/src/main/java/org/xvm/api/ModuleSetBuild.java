@@ -132,7 +132,9 @@ public final class ModuleSetBuild {
          */
         REUSED,
         /**
-         * Its sources did not load or its group did not compile; its listener heard why.
+         * Its sources did not load, another module of the set has its name, it imports a module
+         * that it may not see, the bytes given to reuse did not read as it, its group did not
+         * compile, or what it compiled to could not be read back; its listener heard why.
          */
         FAILED,
         /**
@@ -189,8 +191,8 @@ public final class ModuleSetBuild {
             requireNonNull(source, "source");
             requireNonNull(status, "status");
             if (status.hasModule() != (file != null)) {
-                throw new IllegalArgumentException("A " + status + " outcome "
-                        + (file == null ? "needs" : "has no") + " file: " + source);
+                throw new IllegalArgumentException("A " + status + " outcome " +
+                        (file == null ? "needs" : "has no") + " file: " + source);
             }
             if (status.hasModule() && name == null) {
                 throw new IllegalArgumentException("A " + status + " outcome needs a name: " + source);

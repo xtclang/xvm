@@ -231,8 +231,8 @@ public final class XdkModuleSetHarness {
             } else {
                 var structure = structure(new FileStructure(ours, false));
                 var expected  = structure(new FileStructure(library.gradle(), false));
-                differ.add(name + " (" + mine.length + " against " + them.length + " bytes; structure "
-                        + (structure.equals(expected) ? "the same" : "differs at " + firstDifference(structure, expected)) + ")");
+                differ.add(name + " (" + mine.length + " against " + them.length + " bytes; structure " +
+                        (structure.equals(expected) ? "the same" : "differs at " + firstDifference(structure, expected)) + ")");
             }
         }
         console.out("byte-identical to Gradle's: %d of %d".formatted(same, libraries.size()));
@@ -268,8 +268,9 @@ public final class XdkModuleSetHarness {
     }
 
     /**
-     * Each group's time, from the end of the one before it to its own end, which includes its
-     * modules' loading only for the first.
+     * Each group's time, from the end of the one before it to its own end, which includes loading
+     * its modules again at its turn; the first load of every module, which orders them, is the
+     * entry before the first group's.
      */
     private static final class Timer
             implements ModuleSet.Planner {
