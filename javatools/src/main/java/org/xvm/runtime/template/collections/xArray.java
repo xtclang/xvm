@@ -539,7 +539,7 @@ public class xArray
                                 : (int) ((JavaLong) hStart).getValue();
                         int iResult = templateThis.invokeIndexOf(
                                 frame, hDelegateThis, hDelegateThat, ofStart, aiReturn);
-                        if (iResult < 0) {
+                        if (iResult != Op.R_FALLBACK) {
                             return iResult;
                         }
                     }
