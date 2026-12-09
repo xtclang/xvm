@@ -834,7 +834,9 @@ export XTC_LOG_LEVEL=DEBUG
 
 ## Logging
 
-The LSP server logs to both stderr (for IntelliJ's Language Servers panel) and a file.
+The LSP server logs to a file, and its warnings and errors also to stderr, which IntelliJ shows in LSP4IJ's
+Language Servers window and VS Code in the server's output channel. Stderr also gets the startup banner, which
+names the file. `-Dxtc.logs.stderrLevel=INFO` or `XTC_LSP_STDERR_LEVEL=INFO` puts the rest on stderr as well.
 
 ### Log File Location
 

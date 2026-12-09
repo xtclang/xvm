@@ -110,7 +110,7 @@ LSP4IJ's settings for the server `xtcLanguageServer`, global or per project
 | Use application language-service defaults | boolean, on for a new project; project page only | Removes the project's `xtc.languageService` | `idea/lsp/LanguageServiceConfigurable.kt:32`, `:187` |
 | Language adapter (`adapter`) | `default`, `compiler` or `treesitter`; `default` | `-Dxtc.lsp.adapter=<value>`, left out for `default`; a change restarts the server | `idea/lsp/LanguageAdapter.kt:13`, `idea/lsp/XtcLspServerSupportProvider.kt:167`, restart `idea/lsp/XtcLanguageClient.kt:67` |
 | Text synchronization (`textSynchronization`) | `full` or `incremental`; `full` | `xtcDocumentSync.incremental` initialization option; a change restarts the server | `idea/lsp/LanguageServiceConfiguration.kt:35` |
-| Save formatting owner (`saveFormatting`) | `editor` or `server`; `editor` | `xtcDocumentSync.formatOnSave` initialization option: `true` for `server` while **Actions on Save** doesn't reformat Ecstasy files; a change restarts the server | `idea/lsp/LanguageServiceConfigurable.kt:78`, `idea/lsp/LanguageServiceConfiguration.kt:36`, `idea/lsp/XtcLspServerSupportProvider.kt:206` |
+| Save formatting owner (`saveFormatting`) | `editor` or `server`; `editor` | `xtcDocumentSync.formatOnSave` initialization option: `true` for `server` while **Actions on Save** doesn't reformat Ecstasy files; a change restarts the server | `idea/lsp/LanguageServiceConfigurable.kt:78`, `idea/lsp/LanguageServiceConfiguration.kt:36`, `idea/lsp/XtcLspServerSupportProvider.kt:207` |
 | Show Ecstasy inlay hints (`inlayHints`) | boolean, `true` | Not sent; the client skips the request | `idea/lsp/XtcClientFeatures.kt:99` |
 | Show Ecstasy reference counts (`referenceCodeLens`) | boolean, `true` | `xtc.codeLens` section, field `references` | `idea/lsp/XtcLanguageClient.kt:234` |
 
@@ -163,7 +163,7 @@ adds the debug options (`idea/lsp/XtcLspServerSupportProvider.kt:156`).
 | `XTC_LOG_LEVEL` | Environment of the VS Code extension host | Passed as `-Dxtc.logLevel=<value>`, `INFO` when unset | `vsc/lsp-client.ts:160`, `vsc/java.ts:292` |
 | `xtc.logLevel`, else `XTC_LOG_LEVEL` | IntelliJ's JVM or environment; `runIde` sets both from `-Plog` | Passed as `-Dxtc.logLevel=<value>`, `INFO` when unset | `idea/lsp/XtcLspServerSupportProvider.kt:146` |
 | `xtc.lsp.semanticTokens`, else `XTC_LSP_SEMANTIC_TOKENS` | IntelliJ's JVM or environment; `runIde` sets both from `-Pxtc.intellij.semanticTokens` | Always passed as `-Dxtc.lsp.semanticTokens=<value>`, `true` when unset, so the jar's built-in default never applies under IntelliJ | `idea/lsp/XtcLspServerSupportProvider.kt:150` |
-| `xtc.trace.directory`, `xtc.trace.level`, `xtc.trace.totalSizeMb`, `xtc.logs.directory`, `xtc.lsp.test.holdReferences` | IntelliJ's JVM | Each one that is set is passed on as the same `-D` option | `idea/lsp/XtcLspServerSupportProvider.kt:175` |
+| `xtc.trace.directory`, `xtc.trace.level`, `xtc.trace.totalSizeMb`, `xtc.logs.directory`, `xtc.logs.stderrLevel`, `xtc.lsp.test.holdReferences` | IntelliJ's JVM | Each one that is set is passed on as the same `-D` option | `idea/lsp/XtcLspServerSupportProvider.kt:175` |
 
 VS Code starts the server without its own environment map, so the server inherits the extension
 host's environment, including `XTC_SOURCE_ROOTS`, `XTC_LSP_LOG_DIR` and the other variables of
@@ -174,10 +174,10 @@ section 2.3.
 ### 2.1 Command line
 
 The server is `java [JVM options] -jar xtc-lsp-server.jar` and speaks LSP over stdin and stdout
-only (`lsp/server/XtcLanguageServerLauncher.kt:194`). It takes no program arguments: `main` ignores
-them (`lsp/server/XtcLanguageServerLauncher.kt:144`). The main class is
+only (`lsp/server/XtcLanguageServerLauncher.kt:199`). It takes no program arguments: `main` ignores
+them (`lsp/server/XtcLanguageServerLauncher.kt:147`). The main class is
 `org.xvm.lsp.server.XtcLanguageServerLauncherKt` (`lang/lsp-server/build.gradle.kts:556`). The
-adapter is chosen before anything else (`lsp/server/XtcLanguageServerLauncher.kt:152`), and old log
+adapter is chosen before anything else (`lsp/server/XtcLanguageServerLauncher.kt:155`), and old log
 sessions are pruned at startup (`:161`).
 
 | Option | Added by | Read at |
@@ -192,20 +192,21 @@ sessions are pruned at startup (`:161`).
 
 | Property | Type, default | What it does | Read at |
 |----------|---------------|--------------|---------|
-| `xtc.lsp.adapter` | string, the jar's `lsp.adapter` (`compiler`) | The backend: `compiler` (also `xtc`, `full`), `treesitter` (also `tree-sitter`) or `mock`. Another value fails the start. Tree-sitter falls back to mock when its native library does not load, and the editor is told. | `lsp/server/XtcLanguageServerLauncher.kt:152`, values `:74` |
+| `xtc.lsp.adapter` | string, the jar's `lsp.adapter` (`compiler`) | The backend: `compiler` (also `xtc`, `full`), `treesitter` (also `tree-sitter`) or `mock`. Another value fails the start. Tree-sitter falls back to mock when its native library does not load, and the editor is told. | `lsp/server/XtcLanguageServerLauncher.kt:155`, values `:74` |
 | `xtc.lsp.semanticTokens` | boolean, else `XTC_LSP_SEMANTIC_TOKENS`, else the jar's `lsp.semanticTokens` (`true`) | Whether the server offers semantic tokens. | `lsp/server/XtcLanguageServer.kt:439` |
 | `xtc.lsp.compileLibraries` | boolean, `true` | Compile an opened XDK source's read-only copy with its whole library (section 4). Only the exact value `false` turns it off. It also needs a maximum heap of 1 GB less 64 MB; with less, each XDK source compiles alone and a warning is logged once. | `lsp/adapter/xdk/XdkLibrarySources.kt:80`, heap `:95`, `lsp/adapter/xdk/XdkAdapter.kt:887` |
 | `xtc.lsp.replaceLibraries` | boolean, `true` | A workspace module named as a bundled library, such as `json.xtclang.org`, replaces it: the server analyzes it from the workspace's sources, every module that imports it compiles against them, and Go to Definition opens them. The XVM repository's `lib_*` folders replace every library, and a replaced `ecstasy.xtclang.org` is a dependency of every other module. `mack.xtclang.org` and `_native.xtclang.org` are never replaced. The rule holds for discovered modules, Gradle's model and explicit `sourceModules` alike. `false`, or a maximum heap under 1 GB less 64 MB in a workspace with ecstasy's sources, keeps every library bundled and leaves such modules out. A replacement reaches only the modules of the workspace folder that holds the replacing module; other folders' modules import the bundled libraries. The modules built against a replaced library have no embedded builds or runs, which run the bundled XDK, nor have the modules of a project whose Gradle build has another XDK (section 2.6's `buildModels`), nor the modules that depend on either; the XVM repository's `manualTests`, which builds with the XDK that the repository's own `:xdk` makes, is such a module also with this property `false`. The server tells the editors which libraries it replaces, the folders of all those modules and, by folder, why, a replaced library before another XDK, as a refused build does too, as `builds with XDK 0.5.0, not the bundled XDK 0.4.4` or `replaces the bundled libraries json.xtclang.org with its own modules` (`xtc/replacedLibraries`, with `libraries`, `folders` and `reasons`), again when the workspace's folders change, and both then build, run and debug those folders with Gradle whatever the chosen mode, saying why; IntelliJ, with one server per project, takes the whole project, and VS Code, for a run of no folder, as a multi-root workspace's own launch configuration, takes Gradle when one folder has it. `xtc/languageServiceStatus` lists them as `replacedLibraries`, `replacedFolders`, the folders of the modules built against a replaced library, and `gradleFolders`, every such folder with its reason. | `lsp/adapter/xdk/XdkLibraryReplacement.kt:54`, discovery `lsp/adapter/xdk/XdkWorkspaceDiscovery.kt:139`, Gradle's model `lsp/adapter/xdk/XdkBuildModel.kt:209`, explicit `lsp/server/CompilerConfiguration.kt:104`, the modules `lsp/adapter/xdk/XdkSourceModule.kt:131`, their reason `:150`, builds `lsp/adapter/xdk/XdkAdapter.kt:614`, the folders `:164`, the notice `lsp/server/XtcLanguageServer.kt:509` |
 | `xtc.sourceRoots` | path list split on the platform's path separator, none | Extra source roots, merged with `xtcSourceRoots` and `XTC_SOURCE_ROOTS`. | `lsp/server/SourceRootResolver.kt:42` |
-| `xtc.logLevel` | `TRACE`, `DEBUG`, `INFO`, `WARN` or `ERROR`; else `XTC_LOG_LEVEL`, else `INFO` | Level of the `org.xvm.lsp` loggers. Other loggers stay at `WARN`, LSP4J's at `ERROR`. | `lang/lsp-server/src/main/resources/logback.xml:43` |
+| `xtc.logLevel` | `TRACE`, `DEBUG`, `INFO`, `WARN` or `ERROR`; else `XTC_LOG_LEVEL`, else `INFO` | Level of the `org.xvm.lsp` loggers, which `server.log` gets. Other loggers stay at `WARN`, LSP4J's at `ERROR`. Stderr gets only what `xtc.logs.stderrLevel` lets through. | `lang/lsp-server/src/main/resources/logback.xml:54` |
 | `xtc.logs.directory` | path, else `XTC_LSP_LOG_DIR`, else `~/.xtc/logs/lsp` | Root of the log sessions (section 4). | `lsp/util/ServerLogs.kt:356` |
-| `xtc.logs.historyDays` | integer 1 to 90, `7` | Days of rolled logs kept, and the age after which closed sessions are pruned. | `lsp/util/ServerLogs.kt:54`, `logback.xml:30` |
-| `xtc.logs.maxFileMb` | integer 1 to 100, `10` | Size at which `server.log` and the trace file roll. | `lsp/util/ServerLogs.kt:54`, `logback.xml:29` |
-| `xtc.logs.totalSizeMb` | integer, from `maxFileMb` to 1000, `50` | Cap on each stream's rolled archives. | `lsp/util/ServerLogs.kt:54`, `logback.xml:32` |
+| `xtc.logs.historyDays` | integer 1 to 90, `7` | Days of rolled logs kept, and the age after which closed sessions are pruned. | `lsp/util/ServerLogs.kt:54`, `logback.xml:41` |
+| `xtc.logs.maxFileMb` | integer 1 to 100, `10` | Size at which `server.log` and the trace file roll. | `lsp/util/ServerLogs.kt:54`, `logback.xml:40` |
+| `xtc.logs.totalSizeMb` | integer, from `maxFileMb` to 1000, `50` | Cap on each stream's rolled archives. | `lsp/util/ServerLogs.kt:54`, `logback.xml:43` |
 | `xtc.logs.retainedSessions` | integer 1 to 20, `5` | Closed sessions kept by pruning. | `lsp/util/ServerLogs.kt:54` |
-| `xtc.trace.directory` | path, else `XTC_LSP_TRACE_DIR`, else the session directory | Where the execution trace (`lsp-trace-*.jsonl`) is written. | `lsp/util/ServerLogs.kt:365`, `logback.xml:50` |
-| `xtc.trace.level` | logback level, else `XTC_LSP_TRACE_LEVEL`, else `INFO` | Level of the execution trace; `OFF` turns it off. `DEBUG`, which the IntelliJ playbook sets, adds each query's phases as events, what each query answered, once while a document's answer repeats, and each source discovery's parses one by one. | `logback.xml:64` |
-| `xtc.trace.totalSizeMb` | integer, else `xtc.logs.totalSizeMb` | Cap on the execution trace's rolled archives. | `logback.xml:58` |
+| `xtc.logs.stderrLevel` | logback level, else `XTC_LSP_STDERR_LEVEL`, else `WARN` | The lowest level that the server logs to stderr, which IntelliJ shows in LSP4IJ's Language Servers window and VS Code in the server's output channel; `server.log` has the rest at `xtc.logLevel`. The startup banner, which names `server.log`, is on stderr at any level. | `logback.xml:20`, `:79` |
+| `xtc.trace.directory` | path, else `XTC_LSP_TRACE_DIR`, else the session directory | Where the execution trace (`lsp-trace-*.jsonl`) is written. | `lsp/util/ServerLogs.kt:365`, `logback.xml:61` |
+| `xtc.trace.level` | logback level, else `XTC_LSP_TRACE_LEVEL`, else `INFO` | Level of the execution trace; `OFF` turns it off. `DEBUG`, which the IntelliJ playbook sets, adds each query's phases as events, what each query answered, once while a document's answer repeats, and each source discovery's parses one by one. | `logback.xml:75` |
+| `xtc.trace.totalSizeMb` | integer, else `xtc.logs.totalSizeMb` | Cap on the execution trace's rolled archives. | `logback.xml:69` |
 | `xtc.lsp.test.holdReferences` | file name, unset | Test seam: reference searches in the file of that name wait until canceled. The IntelliJ playbook's X145 sets it. | `lsp/server/XtcTextDocumentService.kt:176`, `:1800` |
 
 Non-integer `xtc.logs.*` values fall back to the default (`lsp/util/ServerLogs.kt:53`); values out of
@@ -218,10 +219,11 @@ the server. The JDK's `java.io.tmpdir` and `user.home` place the files of sectio
 |----------|---------|--------------|---------|
 | `XTC_LSP_SEMANTIC_TOKENS` | unset | As `xtc.lsp.semanticTokens`, which wins over it. | `lsp/server/XtcLanguageServer.kt:442` |
 | `XTC_SOURCE_ROOTS` | unset | As `xtc.sourceRoots`; all three sources are merged. | `lsp/server/SourceRootResolver.kt:43` |
-| `XTC_LOG_LEVEL` | unset | As `xtc.logLevel`, which wins over it. | `logback.xml:43` |
+| `XTC_LOG_LEVEL` | unset | As `xtc.logLevel`, which wins over it. | `logback.xml:54` |
 | `XTC_LSP_LOG_DIR` | unset | As `xtc.logs.directory`, which wins over it. | `lsp/util/ServerLogs.kt:358` |
-| `XTC_LSP_TRACE_DIR` | unset | As `xtc.trace.directory`, which wins over it. | `lsp/util/ServerLogs.kt:365`, `logback.xml:50` |
-| `XTC_LSP_TRACE_LEVEL` | unset | As `xtc.trace.level`, which wins over it. | `logback.xml:64` |
+| `XTC_LSP_TRACE_DIR` | unset | As `xtc.trace.directory`, which wins over it. | `lsp/util/ServerLogs.kt:365`, `logback.xml:61` |
+| `XTC_LSP_TRACE_LEVEL` | unset | As `xtc.trace.level`, which wins over it. | `logback.xml:75` |
+| `XTC_LSP_STDERR_LEVEL` | unset | As `xtc.logs.stderrLevel`, which wins over it. | `logback.xml:20` |
 
 ### 2.4 Defaults built into the jar
 
@@ -230,7 +232,7 @@ says how to set its inputs.
 
 | Key | Default | Used for | Read at |
 |-----|---------|----------|---------|
-| `lsp.adapter` | `compiler` | The backend when `-Dxtc.lsp.adapter` is absent | `lsp/server/XtcLanguageServerLauncher.kt:152` |
+| `lsp.adapter` | `compiler` | The backend when `-Dxtc.lsp.adapter` is absent | `lsp/server/XtcLanguageServerLauncher.kt:155` |
 | `lsp.semanticTokens` | `true` | Semantic tokens when neither override is set | `lsp/server/XtcLanguageServer.kt:443` |
 | `lsp.version` | the project version | The startup banner and the service status | `lsp/server/XtcLanguageServer.kt:437` |
 | `lsp.build.time` | the build's time, or `sourceDateEpoch` | The startup banner | `lsp/server/XtcLanguageServer.kt:438` |
@@ -349,8 +351,8 @@ The server's own instance uses the defaults (`lsp/server/XtcLanguageServer.kt:16
 |------|------------------|----------|---------------|------|
 | Log root | `~/.xtc/logs/lsp` | Kept | `-Dxtc.logs.directory`, `XTC_LSP_LOG_DIR` | `lsp/util/ServerLogs.kt:354` |
 | Session directory | `<log root>/server-<pid>-<start millis>/` | Pruned at a later server's start, when closed and beyond `retainedSessions` or older than `historyDays`; a directory with unknown files or symbolic links is kept | The log root | `lsp/util/ServerLogs.kt:360`, `:398`, `lsp/util/TraceProcessId.kt` |
-| Server log | `<session>/server.log`, rolled to `server.<date>.<n>.log` | Rolled by `xtc.logs.*` | The log root | `lang/lsp-server/src/main/resources/logback.xml:26` |
-| Execution trace | `<session>/lsp-trace-<pid>-<start>.jsonl`, rolled the same way | As the log | `xtc.trace.directory`, `XTC_LSP_TRACE_DIR` | `logback.xml:52`, `lsp/util/ServerLogs.kt:365` |
+| Server log | `<session>/server.log`, rolled to `server.<date>.<n>.log` | Rolled by `xtc.logs.*` | The log root | `lang/lsp-server/src/main/resources/logback.xml:37` |
+| Execution trace | `<session>/lsp-trace-<pid>-<start>.jsonl`, rolled the same way | As the log | `xtc.trace.directory`, `XTC_LSP_TRACE_DIR` | `logback.xml:63`, `lsp/util/ServerLogs.kt:365` |
 | Session lock | `<session>/server.lock` | OS lock held while the server runs; pruning keeps a locked session | The log root | `lsp/util/ServerLogs.kt:363` |
 | Pruning lock | `<log root>/.retention.lock` | Kept | The log root | `lsp/util/ServerLogs.kt:405` |
 | Temporary root | `<base>/xtc-lsp-<user.name>/`, where the base is, on Linux, `$XDG_RUNTIME_DIR`, else `~/.cache`, each where it is a directory of the user's that no one else can write, else `java.io.tmpdir`, which is the only base elsewhere; a base that anyone can write without the sticky bit is refused. The root is made for its owner alone (`rwx------`, or an owner-only ACL on Windows), and at each use must be a directory, not a link, of the server's user, that its group and others cannot write (by its mode, whose group bits are a Linux ACL's mask, or by its ACL entries); else, as when another user made it first in a shared `/tmp`, or again after a cleaner of old files deleted it, the server says why in its log and uses `<base>/xtc-lsp-<user.name>-<random>/` of its own from then on. Deletes and writes there never follow a link, and touch only the user's files in the root as it is then | Shared by the user's servers and kept; a server's own is deleted when its JVM exits | `XDG_RUNTIME_DIR`, `user.home`, `java.io.tmpdir` | `lsp/util/UserTemporary.kt:65`, `:77`, `:101`, `:234` |
@@ -457,7 +459,7 @@ The test tasks set these JVM properties for the test code.
 | Property | Set from | Read at |
 |----------|----------|---------|
 | `xtc.lsp.parameterizedCases` | `-PlspTests`: `first` for `default`, else `all` (`lang/lsp-server/build.gradle.kts:444`) | `lspTest/ParameterizedCases.kt:40` |
-| `xtc.lsp.treeSitterTests` | `-PlspTreeSitterTests`, for `compilerStdioTest` (`lang/lsp-server/build.gradle.kts:587`); unset, as in an IDE run, the Tree-sitter cases run | `lspTest/server/LspProcessLifecycleTest.kt:155` |
+| `xtc.lsp.treeSitterTests` | `-PlspTreeSitterTests`, for `compilerStdioTest` (`lang/lsp-server/build.gradle.kts:587`); unset, as in an IDE run, the Tree-sitter cases run | `lspTest/server/LspProcessLifecycleTest.kt:169` |
 | `xtc.lsp.retentionCycles` | `-Plsp.retentionCycles` (`:446`) | `lspTest/adapter/XdkRetentionTest.kt:226` |
 | `xtc.lsp.soakRounds` | `-Plsp.soakRounds` (`:450`) | `lspTest/run/EmbeddedExecutionTest.kt:2730` |
 | `xtc.composite.root` | The directory with `version.properties` above lsp-server (`:486`) | `lspTest/server/LspIntegrationTest.kt:146` |

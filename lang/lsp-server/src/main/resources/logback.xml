@@ -12,8 +12,19 @@
     <!-- Suppress logback's own status messages -->
     <statusListener class="ch.qos.logback.core.status.NopStatusListener"/>
 
-    <!-- Log to stderr for LSP4IJ's Language Servers panel -->
+    <!-- Log to stderr for LSP4IJ's Language Servers panel and VS Code's output channel: warnings and errors, unless
+         xtc.logs.stderrLevel or XTC_LSP_STDERR_LEVEL gives a lower level; server.log has the rest -->
     <appender name="STDERR" class="ch.qos.logback.core.ConsoleAppender">
+        <target>System.err</target>
+        <filter class="ch.qos.logback.classic.filter.ThresholdFilter">
+            <level>${xtc.logs.stderrLevel:-${XTC_LSP_STDERR_LEVEL:-WARN}}</level>
+        </filter>
+        <encoder>
+            <pattern>%d{HH:mm:ss} %-5level %logger{0} - %msg%n</pattern>
+        </encoder>
+    </appender>
+    <!-- The startup banner, which names server.log, on stderr at any threshold -->
+    <appender name="STDERR_STARTUP" class="ch.qos.logback.core.ConsoleAppender">
         <target>System.err</target>
         <encoder>
             <pattern>%d{HH:mm:ss} %-5level %logger{0} - %msg%n</pattern>
@@ -65,6 +76,10 @@
         <appender-ref ref="EXECUTION_TRACE"/>
     </logger>
 
+    <logger name="org.xvm.lsp.startup" level="INFO" additivity="false">
+        <appender-ref ref="STDERR_STARTUP"/>
+        <appender-ref ref="FILE"/>
+    </logger>
     <!-- Eclipse LSP4J - only errors -->
     <logger name="org.eclipse.lsp4j" level="ERROR"/>
 
