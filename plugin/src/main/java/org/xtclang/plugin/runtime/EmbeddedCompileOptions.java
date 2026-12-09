@@ -6,7 +6,8 @@ import java.io.File;
  * What an EMBEDDED compile takes from its task besides the compile request.
  *
  * @param enableAssertions whether the compiler runs with assertions enabled, as the task's {@code enableAssertions}
- *                         gives a forked compile {@code -ea}; the compiler's output still depends on it (#825)
+ *                         gives a forked compile {@code -ea}; they check the compiler's work and do not change its
+ *                         output (#825)
  * @param copies           where the private copies of javatools and of the core modules go ({@link ContentStore})
  * @param keepBetweenBuilds whether the compile-only runtime is kept for the daemon's later builds, as
  *                         {@code xtcEmbeddedKeepBetweenBuilds} asks, if the daemon's heap allows it
