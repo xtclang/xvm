@@ -16,15 +16,18 @@ import java.lang.reflect.Field;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 import org.gradle.api.logging.Logger;
 import org.gradle.api.logging.Logging;
@@ -186,18 +189,22 @@ class EmbeddedCompileRuntimeTest {
             });
             try {
                 task.start();
-                started.await();
+                // bounds only against a hang: each wait ends at once unless the cancel is broken
+                assertTrue(started.await(1, TimeUnit.MINUTES));
                 if (!held.get()) {
-                    task.join();
+                    task.join(Duration.ofMinutes(1));
                     fail("The call ended before the hook held its compile", thrown.get());
                 }
                 // as Gradle interrupts a task's thread when the build is cancelled
                 task.interrupt();
-                task.join();
+                task.join(Duration.ofMinutes(1));
+                assertFalse(task.isAlive(), "The call did not end when its thread was interrupted");
             } finally {
                 hook.set(null, null);
             }
-            assertNotNull(thrown.get());
+            // the cancel, not another failure of the call
+            assertTrue(causes(thrown.get()).anyMatch(e -> String.valueOf(e.getMessage())
+                .contains("Interrupted while compiling: the compile was cancelled")), String.valueOf(thrown.get()));
             // the compile ended, and gave its lease back, before the call returned, and wrote nothing
             assertFalse(Thread.getAllStackTraces().keySet().stream()
                 .anyMatch(thread -> thread.getName().equals("xtc-embedded-compile") && thread.isAlive()));
@@ -217,15 +224,22 @@ class EmbeddedCompileRuntimeTest {
         return hook;
     }
 
+    // at most a minute, only against a hang: the compile's thread, which is not a daemon thread, would keep the test's
+    // JVM from ending if its cancel never came
     private static void awaitUninterruptibly(final CountDownLatch latch) {
+        final long deadline = System.nanoTime() + TimeUnit.MINUTES.toNanos(1);
         while (true) {
             try {
-                latch.await();
+                latch.await(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
                 return;
             } catch (final InterruptedException e) {
                 // the compile's thread is never interrupted: its task's thread is
             }
         }
+    }
+
+    private static Stream<Throwable> causes(final Throwable thrown) {
+        return Stream.iterate(thrown, Objects::nonNull, Throwable::getCause);
     }
 
     @Test
@@ -538,11 +552,11 @@ class EmbeddedCompileRuntimeTest {
     }
 
     private EmbeddedCompileOptions options(final boolean enableAssertions) {
-        return new EmbeddedCompileOptions(enableAssertions, 0, dir.resolve("copies").toFile(), false, BUILDS.get());
+        return new EmbeddedCompileOptions(enableAssertions, dir.resolve("copies").toFile(), false, BUILDS.get());
     }
 
     private EmbeddedCompileOptions keeping() {
-        return new EmbeddedCompileOptions(true, 0, dir.resolve("copies").toFile(), true, BUILDS.get());
+        return new EmbeddedCompileOptions(true, dir.resolve("copies").toFile(), true, BUILDS.get());
     }
 
     private static int inputReuses(final DirectRuntimeBuildService.CompileRuntimeEntry compile) throws Exception {

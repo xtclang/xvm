@@ -197,11 +197,25 @@ class ContentStoreTest {
         make(store, ONE, "a");
         // as another class loader of this daemon holds one: opening it would release that loader's lock
         final var marker = Files.write(Files.createDirectories(markers("a"))
-            .resolve(ProcessHandle.current().pid() + "-other-loader"), new byte[0]);
+            .resolve(ContentStore.PROCESS + "-other-loader"), new byte[0]);
         assertTrue(ContentStore.isLocked(marker));
         age("a", Duration.ofHours(1));
         make(store, ONE, "b");
         assertEquals(List.of("a", "b"), names(dir.resolve("test")));
+    }
+
+    @Test
+    void anUnlockedMarkerOfAnEarlierProcessWithThisPidHoldsNothing() throws IOException {
+        final var store = new ContentStore(dir);
+        make(store, ONE, "a");
+        // as a container's daemon that crashed left it, and the next daemon has its pid
+        final var marker = Files.write(Files.createDirectories(markers("a"))
+            .resolve(ProcessHandle.current().pid() + "-0-other-loader"), new byte[0]);
+        assertFalse(ContentStore.isLocked(marker));
+        age("a", Duration.ofHours(1));
+        make(store, ONE, "b");
+        assertEquals(List.of("b"), names(dir.resolve("test")));
+        assertFalse(Files.exists(marker));
     }
 
     @Test

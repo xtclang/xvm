@@ -10,8 +10,9 @@ import java.util.function.UnaryOperator;
 
 /**
  * Members that compiles lease, each to one compile at a time: made on demand up to a size, an idle member given out
- * before a new one is made, the one given back last first, whose caches are the warmest. A member whose compile failed
- * is closed instead of given back, so that whatever the failure left behind serves no later compile.
+ * before a new one is made, the one given back last first, whose caches are the warmest. A member whose compile threw,
+ * or hit an internal error, is closed instead of given back, so that whatever the failure left behind serves no later
+ * compile.
  *
  * <p>The compile-only runtime's loader uses this from the plugin's loader, so it holds JDK types and its members only.
  *
@@ -30,6 +31,9 @@ public final class LeasePool<M> {
      * @param closer  closes a member
      */
     public LeasePool(final int size, final Supplier<M> factory, final Consumer<M> closer) {
+        if (size <= 0) {
+            throw new IllegalArgumentException("A pool of " + size + " members leases none");
+        }
         this.size = size;
         this.factory = factory;
         this.closer = closer;
@@ -55,20 +59,20 @@ public final class LeasePool<M> {
 
     /**
      * Gives a leased member back, for the next lease; one that {@link #closeAll()} closed while it was leased is not
-     * leased again.
+     * leased again, and one given back already is not given back twice, which would lease it to two compiles.
      *
      * @param member the member
      */
     public synchronized void release(final M member) {
-        if (members.contains(member)) {
+        if (members.contains(member) && !idle.contains(member)) {
             idle.push(member);
         }
         notifyAll();
     }
 
     /**
-     * Closes a leased member whose compile failed, instead of giving it back; a later lease makes a new one. One that
-     * {@link #closeAll()} closed while it was leased is not closed again.
+     * Closes a leased member whose compile threw or hit an internal error, instead of giving it back; a later lease
+     * makes a new one. One that {@link #closeAll()} closed while it was leased is not closed again.
      *
      * @param member the member
      */
