@@ -299,7 +299,12 @@ class InterpreterControl
     }
 
     /**
-     * @return a future that completes once the first {@link #close()} is done
+     * Run an action once the first {@link #close()} is done: on the thread that closed, or at
+     * once, on this thread, if that close is done already.
+     *
+     * @param action  the action
+     *
+     * @return this control
      */
     public Control runAfterClose(Runnable action) {
         whenClosed.thenRun(action);
