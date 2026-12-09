@@ -18,6 +18,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 
 import java.util.stream.IntStream;
@@ -67,7 +68,6 @@ import static java.util.stream.Collectors.groupingBy;
 import static java.util.stream.Collectors.joining;
 import static java.util.stream.Collectors.toCollection;
 
-import static org.xvm.api.EmbeddingSupport.ERR_DEPENDENCY_CANCELLED;
 import static org.xvm.api.EmbeddingSupport.ERR_DEPENDENCY_FAILED;
 import static org.xvm.api.EmbeddingSupport.ERR_DUPLICATE_MODULE;
 import static org.xvm.api.EmbeddingSupport.ERR_INTERNAL;
@@ -138,6 +138,11 @@ final class ModuleSetCompiler {
      * with a module, if either has one.
      */
     private final Map<String, Outcome> outcomesByName = new HashMap<>();
+
+    /**
+     * True once the planner said that the host cancelled the call, which then stays cancelled.
+     */
+    private volatile boolean cancelled;
 
     /**
      * @param core     the core repository of the EmbeddingSupport
@@ -404,15 +409,6 @@ final class ModuleSetCompiler {
             return diagnostics.worst().isAtLeast(Severity.ERROR);
         }
 
-        /**
-         * @return true if its host's listener asks to stop, which cancels the module, unless the
-         *         module heard an error of its own, for which a listener such as an ErrorList asks
-         *         to stop as well: the module failed
-         */
-        boolean cancelled() {
-            return sourceModule.errs().isAbortDesired() && !failedOnItsOwn();
-        }
-
         Unit failed() {
             return failedAs(known);
         }
@@ -446,9 +442,10 @@ final class ModuleSetCompiler {
      * them now, and keeps its failed attempt.
      */
     private Unit order(SourceModule sourceModule) {
-        var diagnostics = new Diagnostics(sourceModule.errs(), set.options().warnings());
+        var diagnostics = new Diagnostics(sourceModule.errs(), set.options().warnings(), this::isCancelled);
         var held        = new ArrayList<ErrorInfo>();
-        var errs        = ErrorListener.cancellable(ErrorListener.collecting(held::add), sourceModule.errs()::isAbortDesired);
+        var errs        = ErrorListener.cancellable(ErrorListener.collecting(held::add),
+                () -> sourceModule.errs().isAbortDesired() || isCancelled());
         var unit        = load(sourceModule, diagnostics, sources(sourceModule), errs);
         if (!unit.loaded()) {
             held.forEach(diagnostics.listener()::log);
@@ -743,20 +740,24 @@ final class ModuleSetCompiler {
     private record Result(Unit unit, Outcome outcome, @Nullable Compilation compilation) {}
 
     /**
-     * Decide and do what a group needs, in the order of the cases: a module that did not load
-     * fails; a group with a failed dependency is skipped; the host's plans then skip, reuse or
-     * compile it.
+     * Decide and do what a group needs, in the order of the cases: once the call is cancelled, the
+     * group is; a module that did not load fails; a group with a failed dependency is skipped; the
+     * host's plans then skip, reuse or compile it.
      */
     private List<Result> compileGroup(List<Unit> group, Map<String, Status> done) {
         var names = group.stream().map(Unit::name).toList();
-        if (group.stream().anyMatch(unit -> !unit.loaded())) {
-            // a module whose listener asked to stop as it loaded is cancelled, not failed
-            boolean onlyCancelled = group.stream().filter(unit -> !unit.loaded()).allMatch(Unit::cancelled);
-            return group.stream().map(unit -> unit.cancelled()
+        if (isCancelled()) {
+            // the host is not asked what to do with the group, and a module that failed on its own
+            // as the set was ordered still failed
+            return group.stream().map(unit -> isCancelled(unit)
                     ? cancelled(unit, names, null)
-                    : unit.loaded()
-                            ? skipped(unit, names, notLoaded(group), onlyCancelled)
-                            : new Result(unit, outcome(unit, Status.FAILED, null, names, Set.of()), unit.compilation(null)))
+                    : new Result(unit, outcome(unit, Status.FAILED, null, names, Set.of()), unit.compilation(null)))
+                    .toList();
+        }
+        if (group.stream().anyMatch(unit -> !unit.loaded())) {
+            return group.stream().map(unit -> unit.loaded()
+                    ? skipped(unit, names, notLoaded(group))
+                    : new Result(unit, outcome(unit, Status.FAILED, null, names, Set.of()), unit.compilation(null)))
                     .toList();
         }
 
@@ -765,12 +766,9 @@ final class ModuleSetCompiler {
         if (group.stream().anyMatch(unit -> !unseen(unit).isEmpty())) {
             var blind = group.stream().filter(unit -> !unseen(unit).isEmpty()).map(Unit::name).collect(toCollection(TreeSet::new));
             return group.stream().map(unit -> {
-                if (unit.cancelled()) {
-                    return cancelled(unit, names, null);
-                }
                 var unseen = unseen(unit);
                 if (unseen.isEmpty()) {
-                    return skipped(unit, names, blind, false);
+                    return skipped(unit, names, blind);
                 }
                 unseen.forEach(name -> unit.errs().error(ERR_NOT_VISIBLE, NOWHERE, unit.name(), name));
                 return new Result(unit, outcome(unit, Status.FAILED, null, names, Set.of()), unit.compilation(null));
@@ -782,19 +780,7 @@ final class ModuleSetCompiler {
                 .filter(name -> !names.contains(name) && done.containsKey(name) && !done.get(name).hasModule())
                 .collect(toCollection(TreeSet::new));
         if (!failed.isEmpty()) {
-            boolean onlyCancelled = causesOf(failed).stream().allMatch(name -> done.get(name) == Status.CANCELLED);
-            return group.stream()
-                    .map(unit -> unit.cancelled() ? cancelled(unit, names, null) : skipped(unit, names, failed, onlyCancelled))
-                    .toList();
-        }
-
-        // a module whose listener asks to stop is cancelled, and hears nothing more; so is its
-        // group, whose host is not asked what to do with it
-        var cancelled = group.stream().filter(Unit::cancelled).map(Unit::name).collect(toCollection(TreeSet::new));
-        if (!cancelled.isEmpty()) {
-            return group.stream()
-                    .map(unit -> unit.cancelled() ? cancelled(unit, names, null) : skipped(unit, names, cancelled, true))
-                    .toList();
+            return group.stream().map(unit -> skipped(unit, names, failed)).toList();
         }
 
         var plans = group.stream()
@@ -808,7 +794,7 @@ final class ModuleSetCompiler {
                     .collect(toCollection(TreeSet::new));
             return group.stream().map(unit -> skippedByHost.contains(unit.name())
                     ? new Result(unit, outcome(unit, Status.SKIPPED, null, names, Set.of()), null)
-                    : skipped(unit, names, skippedByHost, false)).toList();
+                    : skipped(unit, names, skippedByHost)).toList();
         }
         if (plans.stream().allMatch(plan -> plan instanceof Plan.Reuse)) {
             return reused(group, names, plans.stream().map(Plan.Reuse.class::cast).toList());
@@ -818,10 +804,10 @@ final class ModuleSetCompiler {
         var loaded = group.stream().map(this::reload).toList();
         if (loaded.stream().anyMatch(unit -> !unit.loaded())) {
             var unloaded = loaded.stream().filter(unit -> !unit.loaded()).map(Unit::name).collect(toCollection(TreeSet::new));
-            return loaded.stream().map(unit -> unit.cancelled()
+            return loaded.stream().map(unit -> isCancelled(unit)
                     ? cancelled(unit, names, unit.loaded() ? null : unit.compilation(null))
                     : unit.loaded()
-                            ? skipped(unit, names, unloaded, false)
+                            ? skipped(unit, names, unloaded)
                             : new Result(unit, outcome(unit, Status.FAILED, null, names, Set.of()), unit.compilation(null)))
                     .toList();
         }
@@ -898,7 +884,7 @@ final class ModuleSetCompiler {
         var name = new TreeSet<>(Set.of(failed.name()));
         return group.stream().map(unit -> unit == failed
                 ? new Result(unit, outcome(unit, Status.FAILED, null, names, Set.of()), unit.compilation(null))
-                : skipped(unit, names, name, false)).toList();
+                : skipped(unit, names, name)).toList();
     }
 
     /**
@@ -955,18 +941,17 @@ final class ModuleSetCompiler {
 
     /**
      * The outcomes of a group that did not compile, each decided by what its own module's listener
-     * heard, so that no module ends without hearing why: a module whose listener asked to stop is
-     * cancelled; one that heard an error failed; one whose warning stopped the group in strict mode
-     * hears so; one that heard nothing of the kind is skipped for the modules of the group that
-     * failed, or else for those that were cancelled, and, if there are none, hears the failure of
-     * the compile itself.
+     * heard, so that no module ends without hearing why: one that heard an error failed; once the
+     * call is cancelled, the others are; one whose warning stopped the group in strict mode hears
+     * so; one that heard nothing of the kind is skipped for the modules of the group that failed,
+     * and, if there are none, hears the failure of the compile itself.
      *
      * @param failure  what ended the group's compile, if anything did
      */
     private List<Result> notCompiled(List<Unit> group, List<String> names, @Nullable Throwable failure) {
         // decided before anything below is logged, which raises what a module heard
         boolean strict = set.options().warnings() == ModuleSet.Warnings.AS_ERRORS;
-        var stopped = group.stream().filter(Unit::cancelled).toList();
+        var stopped = group.stream().filter(this::isCancelled).toList();
         var warned = group.stream()
                 .filter(unit -> strict && !stopped.contains(unit) && !unit.failedOnItsOwn()
                         && unit.diagnostics().worst() == Severity.WARNING)
@@ -975,7 +960,6 @@ final class ModuleSetCompiler {
                 .filter(unit -> !stopped.contains(unit) && (unit.failedOnItsOwn() || warned.contains(unit)))
                 .map(Unit::name)
                 .collect(toCollection(TreeSet::new));
-        var cancelled = stopped.stream().map(Unit::name).collect(toCollection(TreeSet::new));
         return group.stream().map(unit -> {
             if (stopped.contains(unit)) {
                 return cancelled(unit, names, unit.compilation(null));
@@ -984,10 +968,7 @@ final class ModuleSetCompiler {
                 unit.errs().error(ERR_WARNINGS_AS_ERRORS, NOWHERE, unit.name());
             } else if (!unit.failedOnItsOwn()) {
                 if (!failed.isEmpty()) {
-                    return skipped(unit, names, failed, false);
-                }
-                if (!cancelled.isEmpty()) {
-                    return skipped(unit, names, cancelled, true);
+                    return skipped(unit, names, failed);
                 }
                 unit.errs().error(ERR_INTERNAL, NOWHERE, failure, "Compilation failed");
             }
@@ -996,7 +977,26 @@ final class ModuleSetCompiler {
     }
 
     /**
-     * A module whose listener asked to stop; it hears nothing more.
+     * @return true once the planner says that the host cancelled the call; it is asked until it
+     *         does, and not again
+     */
+    private boolean isCancelled() {
+        if (!cancelled && planner.cancelled()) {
+            cancelled = true;
+        }
+        return cancelled;
+    }
+
+    /**
+     * @return true if the call is cancelled and the module heard no error of its own, which fails
+     *         it instead
+     */
+    private boolean isCancelled(Unit unit) {
+        return isCancelled() && !unit.failedOnItsOwn();
+    }
+
+    /**
+     * A module of a cancelled call that did not fail on its own; it hears nothing more.
      *
      * @param compilation  what its attempt produced, if its group got as far as compiling
      */
@@ -1015,17 +1015,12 @@ final class ModuleSetCompiler {
      * A module that is not compiled because modules it needs did not compile; its listener hears so,
      * and, if their failure began elsewhere, where it began.
      *
-     * @param failed     the modules it needs that did not compile
-     * @param cancelled  true if each of them was cancelled, which its listener hears instead
+     * @param failed  the modules it needs that did not compile
      */
-    private Result skipped(Unit unit, List<String> names, Set<String> failed, boolean cancelled) {
-        if (cancelled) {
-            unit.errs().error(ERR_DEPENDENCY_CANCELLED, NOWHERE, unit.name(), String.join(", ", failed));
-        } else {
-            var began = causesOf(failed);
-            unit.errs().error(ERR_DEPENDENCY_FAILED, NOWHERE, unit.name(), String.join(", ", failed),
-                    began.equals(failed) ? "" : " because " + String.join(", ", began) + " did not");
-        }
+    private Result skipped(Unit unit, List<String> names, Set<String> failed) {
+        var began = causesOf(failed);
+        unit.errs().error(ERR_DEPENDENCY_FAILED, NOWHERE, unit.name(), String.join(", ", failed),
+                began.equals(failed) ? "" : " because " + String.join(", ", began) + " did not");
         return new Result(unit, outcome(unit, Status.SKIPPED, null, names, failed), null);
     }
 
@@ -1074,10 +1069,17 @@ final class ModuleSetCompiler {
          */
         private volatile boolean ended;
 
-        Diagnostics(ErrorListener host, ModuleSet.Warnings warnings) {
+        /**
+         * @param host       the module's own listener, which hears what the module's compile logs
+         * @param warnings   whether warnings count as errors
+         * @param cancelled  true once the host cancelled the call, which stops the compile as the
+         *                   host listener's own request to stop does
+         */
+        Diagnostics(ErrorListener host, ModuleSet.Warnings warnings, BooleanSupplier cancelled) {
             this.host     = host;
             this.warnings = warnings;
-            this.listener = ErrorListener.cancellable(ErrorListener.collecting(this::deliver), host::isAbortDesired);
+            this.listener = ErrorListener.cancellable(ErrorListener.collecting(this::deliver),
+                    () -> host.isAbortDesired() || cancelled.getAsBoolean());
         }
 
         /**

@@ -446,5 +446,21 @@ public record ModuleSet(List<SourceModule> modules, @Nullable ModuleRepository i
          * @param done  the module's outcome, its compilation, and the listener its compile used
          */
         void finished(Done done);
+
+        /**
+         * Say whether the host has cancelled the call. The call asks as it goes, also at the
+         * compiler's checks while a group compiles, and not again once this answered true: the
+         * call is cancelled then, and the modules that have not compiled end
+         * {@link ModuleSetBuild.Status#CANCELLED}, unless they failed on their own or were
+         * skipped. So it must be cheap, and it runs on the call's thread, as the other methods
+         * do, while a host cancels from another: it reads what that thread sets safely, such as
+         * a volatile flag or a future's state. A planner that is never cancelled answers false,
+         * which is the default.
+         *
+         * @return true once the host has cancelled the call
+         */
+        default boolean cancelled() {
+            return false;
+        }
     }
 }

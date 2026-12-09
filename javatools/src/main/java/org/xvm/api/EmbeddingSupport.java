@@ -1166,12 +1166,13 @@ public final class EmbeddingSupport
      *
      * <p>A module's diagnostics go to its own listener; a module that does not compile has heard
      * why, including one that is skipped for a module it needs, except one that the host's plan
-     * skips, of which the host knows why, and one that is cancelled. The listener's
-     * {@link ErrorListener#isAbortDesired()} cancels its module, and its group with it, before or
-     * while the group compiles: the module ends {@link ModuleSetBuild.Status#CANCELLED} and hears
-     * nothing more, and the modules that need it hear that it was cancelled. So a host cancels the
-     * call by making every module's listener ask to stop; it is not asked to plan a group any of
-     * whose listeners does. The call runs as one of the compilations that the instances over the
+     * skips, of which the host knows why, and one that is cancelled. A host cancels the call
+     * through {@link ModuleSet.Planner#cancelled()}: once it answers true, the group that compiles
+     * stops at its next check, and the call plans no more groups; every module that has not
+     * compiled, failed on its own or been skipped ends {@link ModuleSetBuild.Status#CANCELLED}
+     * and hears nothing more. A listener's own {@link ErrorListener#isAbortDesired()}, such as an
+     * {@link ErrorList}'s once it heard as many errors as it holds, stops its module's compile,
+     * which then fails. The call runs as one of the compilations that the instances over the
      * core repository object run one at a time.
      *
      * <p>The planner hears as {@link ModuleSet.Planner} says: a module is planned only after the
@@ -1775,23 +1776,18 @@ public final class EmbeddingSupport
      */
     public static final String ERR_SOURCE_MISSING       = "EMB-12";
     /**
-     * "%1" - name of the module of a module set that was not compiled
-     * "%2" - the modules of the set that it needs and whose compilation was cancelled
-     */
-    public static final String ERR_DEPENDENCY_CANCELLED = "EMB-13";
-    /**
      * "%1" - name of the module of a module set that the host's plan reuses
      * "%2" - the name of the module that the plan gave to reuse
      */
-    public static final String ERR_REUSED_NAME          = "EMB-14";
+    public static final String ERR_REUSED_NAME          = "EMB-13";
     /**
      * "%1" - name of the module of a module set whose sources changed during the call
      * "%2" - how they changed: what the module imports, or its name, now and when the set was ordered
      */
-    public static final String ERR_SOURCES_CHANGED      = "EMB-15";
+    public static final String ERR_SOURCES_CHANGED      = "EMB-14";
     /**
      * "%1" - name of the module of a module set that imports a module it may not see
      * "%2" - the module it imports, which the set or the input repository holds
      */
-    public static final String ERR_NOT_VISIBLE          = "EMB-16";
+    public static final String ERR_NOT_VISIBLE          = "EMB-15";
 }
