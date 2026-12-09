@@ -86,7 +86,6 @@ public abstract class DirectRuntimeBuildService
     private final Map<String, CompileRuntimeEntry> compileRuntimes = new ConcurrentHashMap<>();
     // compile-only runtimes no longer handed out, as one in which an interpreter started, closed with the build
     private final List<CompileRuntimeEntry> evicted = new CopyOnWriteArrayList<>();
-    private final AtomicBoolean interpreterCheckSkipped = new AtomicBoolean();
 
     // the kept compile-only runtimes that this build used, which its end trims, and whether any compile asked to keep
     private final Set<CompileRuntimeEntry> keptRuntimes = ConcurrentHashMap.newKeySet();
@@ -197,25 +196,17 @@ public abstract class DirectRuntimeBuildService
             : getOrCreateCompileRuntime(runtime, options, logger);
         final var failures = (List<String>) invoke(entry.compileMethod(), request, logger, entry.compilers(), options);
         entry.compiles().incrementAndGet();
-        checkNoInterpreter(entry, runtime, logger);
-        logger.info("[plugin] [EMBEDDED] Compile-only runtime: no interpreter started; {} loaded: {}",
-            INTERPRETER_CLASS, entry.classLoader().hasLoaded(INTERPRETER_CLASS));
+        checkNoInterpreter(entry, runtime);
+        logger.info("[plugin] [EMBEDDED] Compile-only runtime: no interpreter started");
         return failures;
     }
 
     // compiles never start an interpreter; one that did would leave its JVM-wide state in a loader that later compiles,
-    // and later builds, use: it is handed out no more, and closed with the build
-    private void checkNoInterpreter(final CompileRuntimeEntry entry, final XtcLauncherRuntime runtime,
-            final Logger logger) {
-        final var started = (Boolean) invoke(entry.startedInterpreterMethod(), entry.compilers());
-        if (started == null) {
-            if (interpreterCheckSkipped.compareAndSet(false, true)) {
-                logger.warn("[plugin] [EMBEDDED] Cannot check that EMBEDDED compiles start no interpreter: this" +
-                    " javatools has not the fields that the check reads; the check is skipped");
-            }
-            return;
-        }
-        if (started) {
+    // and later builds, use: it is handed out no more, and closed with the build. An interpreter's NativeContainer
+    // constructs the templates that set that state, so a loader that never loaded the class holds none of it, also of
+    // an interpreter that was closed again
+    private void checkNoInterpreter(final CompileRuntimeEntry entry, final XtcLauncherRuntime runtime) {
+        if (entry.classLoader().hasLoaded(INTERPRETER_CLASS)) {
             evict(entry);
             throw failure("An EMBEDDED compile started an interpreter in the compile-only runtime '{}', which is no" +
                 " longer used", runtime.source());
@@ -365,7 +356,6 @@ public abstract class DirectRuntimeBuildService
                 loader,
                 compilerType.getMethod("executeCompile", DirectCompileRequest.class, Logger.class, compilers.getClass(),
                     EmbeddedCompileOptions.class),
-                compilerType.getMethod("startedInterpreter", compilers.getClass()),
                 compilerType.getMethod("endBuild", compilers.getClass(), int.class),
                 (AutoCloseable) compilers,
                 copies,
@@ -589,7 +579,6 @@ public abstract class DirectRuntimeBuildService
     record CompileRuntimeEntry(
             PluginRuntimeClassLoader classLoader,
             Method compileMethod,
-            Method startedInterpreterMethod,
             Method endBuildMethod,
             AutoCloseable compilers,
             List<ContentStore.Hold> copies,
