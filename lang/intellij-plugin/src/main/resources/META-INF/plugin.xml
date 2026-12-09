@@ -100,7 +100,7 @@
             <add-to-group group-id="ToolsMenu" anchor="last"/>
         </action>
         <!-- Go to Type Declaration's and Go to Implementation's keys in an Ecstasy editor, where IntelliJ's actions find
-             nothing in the flat PSI: LSP4IJ's Type Definition(s) and Implementation(s); see XtcLspNavigation -->
+             nothing in the flat PSI: LSP4IJ's Type Definition(s) and Implementation(s); see XtcLspNavigation (TODO LSP4IJ: UP102) -->
         <action id="xtc.gotoTypeDeclaration" class="org.xtclang.idea.editor.XtcLspNavigation$TypeDeclaration"
                 text="Ecstasy Type Declaration" description="Go to the type of what is at the caret, as the language server finds it"
                 use-shortcut-of="GotoTypeDeclaration"/>
