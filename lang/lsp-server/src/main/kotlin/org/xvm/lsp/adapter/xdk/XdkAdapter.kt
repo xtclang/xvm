@@ -2525,13 +2525,12 @@ class XdkAdapter
                 order.mapNotNull { module ->
                     captured.getValue(module).getOrNull()?.let { sources ->
                         val heard = ErrorList()
-                        val errs = ErrorListener.cancellable(heard) { isStale(request) }
                         // the call asks for a fresh replay of the captured sources, which it owns and drops with the module's
                         // group, and the server keeps the captured sources, from which it answers, and the compilation it is
                         // handed; each module sees the project modules of its configured closure, as Gradle's build of it
                         // does, and the binary dependencies
                         val visible = request.project.buildOrder(module.uri).mapTo(hashSetOf()) { it.name } + binaryNames
-                        ModuleSet.SourceModule({ sources.freshCompilationInput() }, errs, ModuleSet.Visibility.only(visible)).also {
+                        ModuleSet.SourceModule({ sources.freshCompilationInput() }, heard, ModuleSet.Visibility.only(visible)).also {
                             turns[it] = BuildTurn(module, sources, heard)
                         }
                     }
@@ -2552,6 +2551,9 @@ class XdkAdapter
                     request.scope,
                     ModuleSet(sourceModules, binaries.repository, ModuleSet.Options.DEFAULT),
                     object : ModuleSet.Planner {
+                        // a newer request cancels the call, whose modules that have not compiled then end CANCELLED
+                        override fun cancelled() = isStale(request)
+
                         override fun plan(turn: ModuleSet.Turn): ModuleSet.Plan {
                             if (isStale(request)) throw CancellationException()
                             val state = turns.getValue(turn.sourceModule())

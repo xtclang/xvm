@@ -21,7 +21,6 @@ import org.slf4j.LoggerFactory
 import org.xvm.api.EmbeddingSupport
 import org.xvm.asm.DirRepository
 import org.xvm.asm.ErrorList
-import org.xvm.asm.ErrorListener
 import org.xvm.debug.ProgramEvents
 import org.xvm.lsp.Heavy
 import org.xvm.lsp.Slow
@@ -768,21 +767,22 @@ class EmbeddedExecutionTest {
         debounce: ((Runnable) -> Future<*>)? = null,
     ): XdkAdapter {
         val support = EmbeddingSupport.instance()
-        val hold = { sources: ModuleInfo, errors: ErrorListener ->
+        // the editor's compile hears a cancel through its listener, and a build's module set through its planner
+        val hold = { sources: ModuleInfo, cancelled: () -> Boolean ->
             if (sources.simpleModuleName == module && compiling.complete(Unit)) {
-                awaitUntil("the stop's cancellation reaches the compile") { errors.isAbortDesired }
+                awaitUntil("the stop's cancellation reaches the compile") { cancelled() }
                 aborted.complete(Unit)
             }
         }
         return XdkAdapter(
             { source, repository, errors -> support.compileModule(source, repository, errors) },
             { sources, repository, errors ->
-                hold(sources, errors)
+                hold(sources, errors::isAbortDesired)
                 support.compileModule(sources, repository, errors)
             },
             { source, _, cursor, repository, errors -> support.analyzeIncomplete(source, cursor, repository, errors) },
             debounce,
-            compileSet = hookedSet(support) { hold(it.sources.get(), it.errs) },
+            compileSet = hookedSet(support) { module, cancelled -> hold(module.sources.get(), cancelled) },
         )
     }
 

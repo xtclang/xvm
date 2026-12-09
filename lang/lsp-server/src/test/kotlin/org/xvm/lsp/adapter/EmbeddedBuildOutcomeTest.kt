@@ -181,7 +181,7 @@ class EmbeddedBuildOutcomeTest {
          * The embedding's "imports a module that it may not see": the server knows that the module is in the build, where
          * Gradle's own build can only say "Cannot find a module", COMPILER-24, as the module is not on its module path.
          */
-        const val NOT_VISIBLE = "EMB-16"
+        const val NOT_VISIBLE = "EMB-15"
 
         const val LIBRARY = "module Library { static Int value() = 1; }\n"
 
