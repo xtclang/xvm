@@ -1955,8 +1955,8 @@ public abstract class TypeConstant
                                 if (m_cRecursiveDepth.getAndIncrement() > 2) {
                                     // an infinite loop
                                     throw new IllegalStateException(
-                                            "Infinite loop while " + "producing a TypeInfo for "
-                                            + this + "; deferred type=" + typeDeferred);
+                                            "Infinite loop while producing a TypeInfo for " +
+                                            this + "; deferred type=" + typeDeferred);
                                 }
 
                                 infoDeferred = typeDeferred.buildTypeInfo(errsTemp);
