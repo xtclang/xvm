@@ -117,8 +117,8 @@ import static org.xvm.util.Severity.ERROR;
  * {@code xObject.CLASS}; there are about 280 such assignments in the {@code org.xvm.runtime}
  * classes. A second interpreter in the same JVM would overwrite them underneath the first. So,
  * while any number of instances may compile, only one instance in a JVM may run modules: a run of
- * another one throws IllegalStateException, and closing the first is what lets another one start
- * its interpreter. The command-line runner's connectors are not counted. The restriction could be
+ * another one does not start, and reports why, and closing the first is what lets another one
+ * start its interpreter. The command-line runner's connectors are not counted. The restriction could be
  * removed by
  * making the static runtime state belong to the runtime that creates it: the templates and class
  * compositions that are now in static fields would be held by the NativeContainer, which already
@@ -464,8 +464,9 @@ public final class EmbeddingSupport
      * interpreter, if it started one, so that its runtime can be collected and another instance
      * can run modules. Once it returns, nothing of this instance reads its core repository any
      * more, except what a host still does with a compilation it got; the other instances over
-     * that repository go on compiling one at a time. Closing again does nothing. Once closed,
-     * compiling and running throw IllegalStateException.
+     * that repository go on compiling one at a time. Closing again does nothing more, though it
+     * waits, as the first close does, for a compilation in progress over the core repository.
+     * Once closed, compiling and running throw IllegalStateException.
      *
      * @throws UnsupportedOperationException for the default instance, which lasts as long as the
      *         JVM (i.e. as long as its Classloader)
@@ -1381,6 +1382,9 @@ public final class EmbeddingSupport
         void close();
 
         /**
+         * Run an action once the first {@link #close()} of this control is done: on the thread
+         * that closed it, or at once, on this thread, if that close is done already.
+         *
          * @param action  the action to take upon the Control closing
          *
          * @return this Control
