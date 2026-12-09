@@ -141,8 +141,8 @@ final class KeptCompileRuntimes implements AutoCloseable {
             if (keeper != null && keeper != this) {
                 if (keptIn.get() == build) {
                     refusedIn = build;
-                    LOG.lifecycle("[plugin] [EMBEDDED] Another plugin class loader keeps compile-only runtimes in this"
-                        + " build; this one's compiles are build-scoped");
+                    LOG.lifecycle("[plugin] [EMBEDDED] Another plugin class loader keeps compile-only runtimes in" +
+                        " this build; this one's compiles are build-scoped");
                     return false;
                 }
                 closeOther(keeper);
@@ -237,14 +237,14 @@ final class KeptCompileRuntimes implements AutoCloseable {
                 return (Map<String, Object>) shared;
             }
             if (KEEPS_ITS_OWN.compareAndSet(false, true)) {
-                LOG.warn("[plugin] [EMBEDDED] The daemon's kept compile-only runtimes are registered in another shape;"
-                    + " this plugin class loader keeps its own");
+                LOG.warn("[plugin] [EMBEDDED] The daemon's kept compile-only runtimes are registered in another" +
+                    " shape; this plugin class loader keeps its own");
             }
             return LOCAL;
         } catch (final JMException | InvalidTargetObjectTypeException | RuntimeException e) {
             if (KEEPS_ITS_OWN.compareAndSet(false, true)) {
-                LOG.warn("[plugin] [EMBEDDED] Cannot reach the daemon's kept compile-only runtimes; this plugin class"
-                    + " loader keeps its own", e);
+                LOG.warn("[plugin] [EMBEDDED] Cannot reach the daemon's kept compile-only runtimes; this plugin class" +
+                    " loader keeps its own", e);
             }
             return LOCAL;
         }
@@ -337,8 +337,8 @@ final class KeptCompileRuntimes implements AutoCloseable {
     synchronized int endBuild(final List<KeptRuntime> used) {
         int closed = 0;
         for (final var runtime : retired) {
-            LOG.lifecycle("[plugin] [EMBEDDED] Closing a compile-only runtime kept from an earlier build: its javatools"
-                + " changed");
+            LOG.lifecycle("[plugin] [EMBEDDED] Closing a compile-only runtime kept from an earlier build: its" +
+                " javatools changed");
             close(runtime);
             closed++;
         }
