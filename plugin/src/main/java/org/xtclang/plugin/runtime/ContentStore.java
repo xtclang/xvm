@@ -6,6 +6,7 @@ import static java.nio.file.StandardOpenOption.WRITE;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.lang.management.ManagementFactory;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.channels.OverlappingFileLockException;
@@ -34,18 +35,19 @@ import java.util.stream.Stream;
  * Windows could not delete a jar that a loader holds open, reaches a runtime. A copy without its completeness marker is
  * made again.
  *
- * <p>How many copies stay: when a copy is made, each kind keeps its {@link Kind#mostRecent()} most recently used
+ * <p>How many copies stay: when a copy is made, its kind keeps its {@link Kind#mostRecent()} most recently used
  * copies, and none unused for {@link #UNUSED}; it removes the others, except those held, by moving each to a temporary
  * name first, so that no copy is ever seen half removed. A copy is held while a class loader or an embedding instance
  * reads it ({@link Hold}): its holder, a process and this class's loader, keeps a shared file lock on a marker file
  * under {@code held/<kind>/<key>/}. The system releases the lock when the holder's process ends, however it ends, so
  * a marker that can be locked exclusively holds nothing, whatever the pids, clocks or pid namespaces of the processes
- * that share the Gradle user home. Copies are made and removed under the store's lock.
+ * that share the Gradle user home. Only a marker of this process, named by its pid and its JVM's start time, is taken
+ * as held without a lock, as one of its class loaders may hold it. Copies are made and removed under the store's lock.
  */
 public final class ContentStore {
     /**
-     * How long a copy stays without use, whatever its kind's bound. Kept runtimes use theirs on every compile, and an
-     * idle daemon stops long before.
+     * How long a copy stays without use, whatever its kind's bound. Kept runtimes hold their javatools copies, and
+     * hold their cores' copies again on every compile; an idle daemon stops long before.
      */
     static final Duration UNUSED = Duration.ofDays(7);
 
@@ -65,9 +67,12 @@ public final class ContentStore {
     private static final String HELD = "held";
     private static final String LOCK = ".lock";
     private static final String TEMPORARY = ".tmp-";
-    private static final String PID = String.valueOf(ProcessHandle.current().pid());
+    // this process, by its pid and its JVM's start time: a later process with the same pid, as a container's daemon
+    // often has, is another one, and the markers it left are not this process's
+    static final String PROCESS = ProcessHandle.current().pid() + "-" +
+        ManagementFactory.getRuntimeMXBean().getStartTime();
     // this process and this class's loader: two plugin class loaders of one daemon hold apart
-    private static final String HOLDER = PID + '-' + UUID.randomUUID();
+    private static final String HOLDER = PROCESS + '-' + UUID.randomUUID();
     // the holds of this class's loader, by marker: one channel and lock per marker, as a JVM may lock a file once
     private static final Map<Path, Marker> HOLDS = new HashMap<>();
 
@@ -207,15 +212,21 @@ public final class ContentStore {
                     remove(dir);
                     make(dir, key, writer, checker);
                 }
-                final var hold = acquire(dir, held(kind, key).resolve(HOLDER));
                 Files.setLastModifiedTime(dir, FileTime.from(Instant.now()));
+                final var hold = acquire(dir, held(kind, key).resolve(HOLDER));
                 if (make) {
-                    prune(kind);
+                    try {
+                        prune(kind);
+                    } catch (final RuntimeException e) {
+                        // a hold that is not handed out would keep its copy held for as long as this process runs
+                        hold.close();
+                        throw e;
+                    }
                 }
                 return hold;
             });
         } catch (final IOException e) {
-            throw new UncheckedIOException("Cannot make the private copy " + dir, e);
+            throw new UncheckedIOException("Cannot make or hold the private copy " + dir, e);
         }
     }
 
@@ -249,8 +260,14 @@ public final class ContentStore {
             // last: a copy that has it is complete
             Files.write(temporary.resolve(COMPLETE), new byte[0]);
             move(temporary, dir);
-        } finally {
-            deleteTree(temporary);
+        } catch (final Throwable e) {
+            // the copy's own failure is the one to report, not one of removing what it left
+            try {
+                deleteTree(temporary);
+            } catch (final IOException suppressed) {
+                e.addSuppressed(suppressed);
+            }
+            throw e;
         }
     }
 
@@ -387,15 +404,16 @@ public final class ContentStore {
     }
 
     /**
-     * Tells whether a holder holds a marker: whether another process has it locked. A marker of this process, which
-     * one of its class loaders may hold, is held, and never opened here: closing a channel to a file releases every
-     * lock that the process has on it. A marker that cannot be locked, as on a file system without locks, is held.
+     * Tells whether a holder holds a marker: whether another process has it locked. A marker of this process, by its
+     * pid and start time, which one of its class loaders may hold, is held, and never opened here: closing a channel to
+     * a file releases every lock that the process has on it. One of an earlier process with the same pid is locked as
+     * any other's is. A marker that cannot be locked, as on a file system without locks, is held.
      *
      * @param marker the marker
      * @return true if it holds its copy
      */
     static boolean isLocked(final Path marker) {
-        if (marker.getFileName().toString().startsWith(PID + '-')) {
+        if (marker.getFileName().toString().startsWith(PROCESS + '-')) {
             return true;
         }
         try (var channel = FileChannel.open(marker, WRITE)) {
