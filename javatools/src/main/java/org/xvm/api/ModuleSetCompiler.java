@@ -404,7 +404,16 @@ final class ModuleSetCompiler {
         }
 
         Unit failed() {
-            return new Unit(sourceModule, diagnostics, known, source, sourceFile, imports, false, null, ast, sourceTrees,
+            return failedAs(known);
+        }
+
+        /**
+         * @param name  the name it fails under
+         *
+         * @return this unit, failed, under that name
+         */
+        Unit failedAs(@Nullable String name) {
+            return new Unit(sourceModule, diagnostics, name, source, sourceFile, imports, false, null, ast, sourceTrees,
                     bindings);
         }
 
@@ -441,11 +450,16 @@ final class ModuleSetCompiler {
     /**
      * Load a module of a group whose turn has come, which must give the name and the imports by
      * which the set was ordered; a module whose sources changed, so that it does not, fails, and
-     * hears how they changed, as it would compile out of its order.
+     * hears how they changed, as it would compile out of its order. A module that fails here fails
+     * under the name by which the set was ordered, which is the name that its importers know it by,
+     * so that they are skipped.
      */
     private Unit reload(Unit unit) {
         var loaded = load(unit.sourceModule(), unit.diagnostics(), sources(unit.sourceModule()), unit.errs());
-        if (!loaded.loaded() || Objects.equals(loaded.known(), unit.known()) && loaded.imports().equals(unit.imports())) {
+        if (!loaded.loaded()) {
+            return loaded.failedAs(unit.known());
+        }
+        if (Objects.equals(loaded.known(), unit.known()) && loaded.imports().equals(unit.imports())) {
             return loaded;
         }
         String change;
@@ -463,7 +477,7 @@ final class ModuleSetCompiler {
             change = "it is named " + loaded.known() + " now, and was named " + unit.known() + " when the set was ordered";
         }
         unit.errs().error(ERR_SOURCES_CHANGED, NOWHERE, unit.name(), change);
-        return loaded.failed();
+        return loaded.failedAs(unit.known());
     }
 
     /**

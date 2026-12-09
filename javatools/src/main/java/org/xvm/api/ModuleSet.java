@@ -1,7 +1,5 @@
 package org.xvm.api;
 
-import static java.util.Objects.requireNonNull;
-
 import java.io.File;
 
 import java.time.Instant;
@@ -27,6 +25,8 @@ import org.xvm.asm.Version;
 
 import org.xvm.tool.ModuleInfo;
 
+import static java.util.Objects.requireNonNull;
+
 /**
  * Source modules to compile in one call of {@link EmbeddingSupport#compileModuleSet}, with what the
  * command-line compiler's options say for all of them.
@@ -34,13 +34,18 @@ import org.xvm.tool.ModuleInfo;
  * <p>The call orders the modules by their imports: each one compiles after the modules of the set
  * that it imports, against what they compiled to, and modules that import each other, such as
  * {@code ecstasy.xtclang.org} and {@code mack.xtclang.org}, compile together, as one group. Where
- * the imports leave the order free, it is the order given. A module that the set does not hold
+ * the imports leave the order free, the modules come in the order given, depth first: each one
+ * right after the modules it imports that have not come yet. A module that the set does not hold
  * comes from the input repository, and then from the core repository of the EmbeddingSupport.
  *
  * @param modules  the source modules, each with the listener for its own diagnostics; a source
  *                 module may not be in the set twice
  * @param input    the repository of compiled modules that the sources may import, searched after
- *                 the set's own modules and before the core repository; null for none
+ *                 the set's own modules and before the core repository; null for none. Its
+ *                 modules are linked against, and only the compilations over one core repository
+ *                 run one at a time, so compilations that may run at the same time, as on
+ *                 instances over other core repositories, each need an input repository of
+ *                 their own
  * @param options  the options for all the modules
  */
 public record ModuleSet(List<SourceModule> modules, @Nullable ModuleRepository input, Options options) {
@@ -97,7 +102,9 @@ public record ModuleSet(List<SourceModule> modules, @Nullable ModuleRepository i
      * that it may not see fails with {@link EmbeddingSupport#ERR_NOT_VISIBLE}, which names both and
      * says that a dependency on the imported one is missing, also when that module failed; it is
      * not skipped for it. A module that imports a module that is nowhere hears the compiler's
-     * "Cannot find a module". Its group links only the modules that its modules may see.
+     * "Cannot find a module". Its group links only the modules that its modules may see, so, as a
+     * module path does, the visible modules include the ones that they import in turn: a visible
+     * module whose own import is not visible fails the group's link with "Cannot find a module".
      *
      * @param sources  supplies the module's sources, when the call asks for them
      * @param errs     the listener for this module's diagnostics
@@ -394,9 +401,10 @@ public record ModuleSet(List<SourceModule> modules, @Nullable ModuleRepository i
      * What a host decides of each module of a set before it compiles, and hears of it after.
      *
      * <p>Of the order, the call promises this much: {@link #plan} is asked of a module only after
-     * {@link #finished} has been told of every module of the set that it needs, and no two calls
-     * of these methods run at the same time. The thread they run on is not specified; today it is
-     * the caller's. Modules are taken group by group: a group compiles when one of its modules is
+     * {@link #finished} has been told of every module of the set that it needs outside its own
+     * group, which is planned whole before any of it is finished, and no two calls of these
+     * methods run at the same time. The thread they run on is not specified; today it is the
+     * caller's. Modules are taken group by group: a group compiles when one of its modules is
      * to be compiled, and is skipped when one is to be skipped; it is reused only when all of them
      * are. An exception that a method throws ends the call and propagates to its caller.
      */

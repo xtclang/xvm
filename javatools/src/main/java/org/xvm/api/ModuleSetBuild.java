@@ -1,7 +1,5 @@
 package org.xvm.api;
 
-import static java.util.Objects.requireNonNull;
-
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
@@ -21,6 +19,8 @@ import org.jetbrains.annotations.Nullable;
 
 import org.xvm.asm.FileStructure;
 import org.xvm.asm.ModuleStructure;
+
+import static java.util.Objects.requireNonNull;
 
 /**
  * What {@link EmbeddingSupport#compileModuleSet} made of a {@link ModuleSet}: the outcome of each of

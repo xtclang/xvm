@@ -805,6 +805,30 @@ class ModuleSetTest {
     }
 
     @Test
+    void aModuleThatNoLongerLoadsAsOrderedFailsUnderItsOrderedNameAndItsImportersAreSkipped() throws IOException {
+        // renamed at its turn, and then no longer a module at all
+        for (var turn : List.of(LIBRARY.replace("module Library", "module Renamed"), "not a module\n")) {
+            var before  = write("Library", LIBRARY);
+            var after   = write("Library", turn);
+            var answers = new AtomicInteger();
+            var heard   = new ErrorList(25);
+            var errs    = new HashMap<String, ErrorList>();
+            var build   = support.compileModuleSet(new ModuleSet(List.of(
+                    new SourceModule(() -> new ModuleInfo(answers.getAndIncrement() == 0 ? before : after, false), heard),
+                    sourceModule("Importer", IMPORTER, errs))));
+
+            var library  = build.outcome("Library").orElseThrow(() -> new AssertionError(names(build)));
+            var importer = build.outcome("Importer").orElseThrow();
+            assertAll(turn,
+                    () -> assertEquals(Status.FAILED, library.status()),
+                    () -> assertTrue(heard.hasSeriousErrors(), heard::toString),
+                    () -> assertEquals(Status.SKIPPED, importer.status()),
+                    () -> assertEquals(Set.of("Library"), importer.failedDependencies()),
+                    () -> assertEquals(List.of(EmbeddingSupport.ERR_DEPENDENCY_FAILED), codes(errs.get("Importer"))));
+        }
+    }
+
+    @Test
     void aSupplierThatThrowsOrAnswersNothingEndsTheCall() throws IOException {
         var thrown = new IllegalStateException("no sources");
         var throwing = new ModuleSet(List.of(sourceModule("Library", LIBRARY, new HashMap<>()), new SourceModule(() -> {
