@@ -200,6 +200,7 @@ class XtcLspConnectionProvider(
                     "xtc.trace.level",
                     "xtc.trace.totalSizeMb",
                     ServerProperties.LOGS_DIRECTORY,
+                    ServerProperties.STDERR_LEVEL,
                     ServerProperties.HOLD_REFERENCES,
                 ).mapNotNullTo(this) { key ->
                     System.getProperty(key)?.let { "-D$key=$it" }

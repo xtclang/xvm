@@ -17,6 +17,9 @@ object ServerProperties {
     /** Where the server writes its logs, a session directory for each process. */
     const val LOGS_DIRECTORY: String = "xtc.logs.directory"
 
+    /** The lowest level of what the server logs to stderr, which an editor shows as its console; `WARN` without it. */
+    const val STDERR_LEVEL: String = "xtc.logs.stderrLevel"
+
     /** Where the server writes its protocol and execution traces; its session's log directory without it. */
     const val TRACE_DIRECTORY: String = "xtc.trace.directory"
 

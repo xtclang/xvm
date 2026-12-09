@@ -213,7 +213,9 @@ internal class XdkBuildModel private constructor(
                         module.name,
                         module.uri,
                         module.dependencies.intersect(allowed(owner)),
-                        owner.resources,
+                        // a source set without resource roots compiles without -r, so the compiler deduces them; an
+                        // empty list would turn them off
+                        owner.resources.ifEmpty { null },
                     )
                 },
             )

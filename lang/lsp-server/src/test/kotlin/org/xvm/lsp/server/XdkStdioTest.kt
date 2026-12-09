@@ -482,8 +482,10 @@ class XdkStdioTest {
 
     @Test
     fun `configured resource roots and resource-only changes round trip through packaged diagnostics`() {
+        // a folder of its own: the module's folder is one of its resource roots, as the compiler searches it, and the
+        // server, whose home this directory is, writes its logs here
         val source =
-            directory.resolve("Assets.x").toFile().apply {
+            Files.createDirectories(directory.resolve("src")).resolve("Assets.x").toFile().apply {
                 writeText("module Assets { static String text() = $./data.txt; }")
             }
         val root = directory.resolve("custom-resources").toFile().apply { mkdirs() }

@@ -35,28 +35,43 @@ internal data class XdkResources
         fun directory(): ResourceDir = object : ResourceDir(null, "", roots.filter(File::exists)) {}
 
         companion object {
-            /** The module's resource roots: [configured], or those the compiler [deduces][deduce] from [root]. */
+            /**
+             * The module's resource roots, in the order the compiler searches them when a build gives it [configured]
+             * with `-r`: those first, then the ones it [deduces][deduce] from [root], the module's source directory and
+             * its `resources` directory, so that a path to a file beside the sources resolves as it does in the build.
+             * Without [configured], the deduced ones; with an empty list, which a host gives to turn resources off,
+             * none.
+             */
             fun roots(
                 root: File,
                 configured: List<File>?,
                 deduce: (File) -> List<File> = { ResourceDir.forSource(it, true).locations },
             ): List<File> =
-                configured
-                    ?: if (root.parentFile.isDirectory) {
-                        try {
-                            deduce(root).map { it.canonicalFile }
-                        } catch (failure: IllegalArgumentException) {
-                            // The container moved away after the check above, as when a move is undone and
-                            // redone at once; the compiler's own check of it then throws.
-                            if (root.parentFile.isDirectory) throw failure
-                            listOf(root.parentFile.canonicalFile)
-                        }
-                    } else {
-                        // A moved/deleted module container has no ModuleInfo yet. Retain its source
-                        // directory as a missing input until discovery or host configuration replaces
-                        // it.
+                when {
+                    configured == null -> deduced(root, deduce)
+                    configured.isEmpty() -> configured
+                    else -> (configured + deduced(root, deduce)).distinctBy { it.canonicalFile }
+                }
+
+            private fun deduced(
+                root: File,
+                deduce: (File) -> List<File>,
+            ): List<File> =
+                if (root.parentFile.isDirectory) {
+                    try {
+                        deduce(root).map { it.canonicalFile }
+                    } catch (failure: IllegalArgumentException) {
+                        // The container moved away after the check above, as when a move is undone and
+                        // redone at once; the compiler's own check of it then throws.
+                        if (root.parentFile.isDirectory) throw failure
                         listOf(root.parentFile.canonicalFile)
                     }
+                } else {
+                    // A moved/deleted module container has no ModuleInfo yet. Retain its source
+                    // directory as a missing input until discovery or host configuration replaces
+                    // it.
+                    listOf(root.parentFile.canonicalFile)
+                }
 
             fun capture(
                 root: File,

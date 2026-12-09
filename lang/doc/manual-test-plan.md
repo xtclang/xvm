@@ -2748,7 +2748,7 @@ Code's actions; the numbers match the checks there.
 | 5 | Find References | `Shift+F12` on a symbol | "References" peek view | §5 covers both same-file and cross-file expectations. |
 | 6 | Outline | View → Outline (or Cmd+Shift+O for symbols-in-file) | Outline panel populates | §6 — module / class / method hierarchy. |
 | 7 | Diagnostics | Save a `.x` file with a known syntax error | Problems panel (Cmd+Shift+M) + red squigglies | §7. The compiler's errors and warnings, with its codes. |
-| 7a | Compiler adapter specifics | Watch the server output channel | Problems panel + the `compile:` lines in the log | §7a — bundled-library startup without `XDK_HOME`, cold vs steady timing, queue depth and superseded edits. |
+| 7a | Compiler adapter specifics | Watch the server output channel, with `XTC_LSP_STDERR_LEVEL=INFO` in the environment, or `server.log` | Problems panel + the `compile:` lines in the log | §7a — bundled-library startup without `XDK_HOME`, cold vs steady timing, queue depth and superseded edits. |
 | 8 | Document highlight | Click on an identifier | Other same-name occurrences in file get a subtle highlight box | §8. |
 | 9 | Selection ranges | Place cursor in expression → `Shift+Opt+Cmd+→` (macOS) or `Shift+Alt+→` | Selection expands outward through AST nodes | §9. |
 | 10 | Folding ranges | Click the gutter triangles or `Cmd+Opt+[` | Block / method / class folds | §10 — verify all listed scopes fold correctly. |

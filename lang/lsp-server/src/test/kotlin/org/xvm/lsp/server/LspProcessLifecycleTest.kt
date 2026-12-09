@@ -139,6 +139,20 @@ class LspProcessLifecycleTest {
             assertThat(process.exitValue()).isEqualTo(if (shutdown) 0 else 1)
             assertThat(Files.readString(stderr)).doesNotContain("falling back to mock")
             assertThat(Files.readString(stderr)).contains("backend: ${AdapterBackend.fromSetting(backend).displayName}")
+            // stderr, the editor's console, has the banner but no INFO of what the server does; server.log, which the
+            // banner names, has that
+            if (termination != Termination.EOF_BEFORE_INITIALIZE) {
+                val log =
+                    Path.of(
+                        Files
+                            .readString(stderr)
+                            .substringAfter("log file: ")
+                            .substringBefore('\n')
+                            .trim(),
+                    )
+                assertThat(Files.readString(stderr)).doesNotContain(INITIALIZED)
+                assertThat(Files.readString(log)).contains(INITIALIZED)
+            }
         } finally {
             // Only after the exit assertion: never count forcibly reaping a leaked child as
             // success.
@@ -153,6 +167,9 @@ class LspProcessLifecycleTest {
     companion object {
         /** The Tree-sitter backend's cases, which compilerStdioTest leaves out unless -PlspTreeSitterTests=true. */
         private val TREE_SITTER_CASES = System.getProperty("xtc.lsp.treeSitterTests") != "false"
+
+        /** What the server logs at INFO once it has initialized. */
+        private const val INITIALIZED = "initialize: Ecstasy Language Server initialized"
 
         @JvmStatic
         fun terminations(): List<Arguments> =

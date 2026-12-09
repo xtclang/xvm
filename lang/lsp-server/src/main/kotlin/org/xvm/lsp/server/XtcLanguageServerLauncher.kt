@@ -31,10 +31,13 @@ import kotlin.system.exitProcess
  * - Use 'compiler' for real diagnostics from the Ecstasy compiler and its bundled XDK libraries
  * - Use 'mock' for regex-based features (no native dependencies)
  *
- * Important: This LSP server uses stdio for communication. All logging goes to stderr to keep
- * stdout clean for the JSON-RPC protocol.
+ * Important: This LSP server uses stdio for communication. No logging goes to stdout, which carries
+ * the JSON-RPC protocol: stderr gets warnings, errors and the startup banner, and server.log the rest.
  */
 private val logger = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass())
+
+/** The logger of the startup banner, which logback.xml sends to stderr at any threshold. */
+private const val STARTUP_LOGGER = "org.xvm.lsp.startup"
 
 // Static initializer runs before any SLF4J initialization to suppress
 // SLF4J's informational messages that would otherwise go to stdout and
@@ -156,11 +159,13 @@ fun main() {
     // Log startup banner prominently
     val logFile = ServerLogs.directory.resolve("server.log").toString()
     runCatching { ServerLogs.prune() }.onFailure { logger.warn("Could not prune inactive Ecstasy log sessions", it) }
-    logger.info("========================================")
-    logger.info("Ecstasy Language Server v$version")
-    logger.info("backend: ${backend.displayName}")
-    logger.info("log file: $logFile")
-    logger.info("========================================")
+    // on stderr also where it shows only warnings and errors, so that the editor's console says where the rest is
+    val startup = LoggerFactory.getLogger(STARTUP_LOGGER)
+    startup.info("========================================")
+    startup.info("Ecstasy Language Server v$version")
+    startup.info("backend: ${backend.displayName}")
+    startup.info("log file: $logFile")
+    startup.info("========================================")
 
     when (backend) {
         AdapterBackend.TREE_SITTER -> {

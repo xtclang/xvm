@@ -100,9 +100,15 @@ class XdkBuildModelTest {
         XdkAdapter().use { adapter ->
             adapter.replaceBuildInputs(inputs)
             assertThat(adapter.workspaceDiagnosticsAsync().awaited()).allMatch { it.success }
+            // the processed resources first, then the directory of the sources, as the compiler searches them with -r
             assertThat(
-                adapter.effectiveSourceModules().single { it.name == "Assets" }.resourceRoots,
-            ).containsExactly(processed.toURI().toString())
+                adapter
+                    .effectiveSourceModules()
+                    .single { it.name == "Assets" }
+                    .resourceRoots
+                    .orEmpty()
+                    .map { Path.of(URI(it)).toFile().canonicalFile },
+            ).containsExactly(processed.canonicalFile, directory.resolve("library/code").toFile().canonicalFile)
             adapter.replaceBuildInputs(
                 model(entry("library", "main", listOf(library), resources = emptyList())).resolve(),
             )
@@ -116,6 +122,52 @@ class XdkBuildModelTest {
             ).isFalse()
             adapter.replaceBuildInputs(inputs)
             assertThat(adapter.workspaceDiagnosticsAsync().awaited()).allMatch { it.success }
+        }
+    }
+
+    @Test
+    fun `files beside a module's sources resolve with the processed resource roots of its build, as in the build`() {
+        CompilerTestSupport.configure()
+        val root = source("lib/src/main/x/App.x", "module App {}")
+        val generator =
+            source(
+                "lib/src/main/x/App/tools/Generator.x",
+                "class Generator {\n    String template = $./templates/_module.txt;\n}\n",
+            )
+        source("lib/src/main/x/App/tools/templates/_module.txt", "module %s {}")
+        val files = source("tests/src/main/x/files.x", "module TestFiles {\n    Byte[] bytes = #/files.x;\n}\n")
+        val bare = source("bare/src/main/x/Bare.x", "module Bare { String text = $./data.txt; }")
+        source("bare/src/main/x/data.txt", "beside the source")
+
+        fun processed(project: String) =
+            directory
+                .resolve("$project/build/xtc/main/resources")
+                .toFile()
+                .apply { mkdirs() }
+                .toURI()
+                .toString()
+        val inputs =
+            model(
+                entry("lib", "main", listOf(root, generator), resources = listOf(processed("lib")))
+                    .with(mapOf("moduleRoots" to listOf(root))),
+                entry("tests", "main", listOf(files), resources = listOf(processed("tests"))),
+                // a source set without resource roots, which compiles without -r
+                entry("bare", "main", listOf(bare)),
+            ).resolve()
+        XdkAdapter().use { adapter ->
+            adapter.replaceBuildInputs(inputs)
+            val reports = adapter.workspaceDiagnosticsAsync().awaited()
+            assertThat(reports.flatMap { report -> report.diagnostics.map { "${report.uri}: ${it.message}" } }).isEmpty()
+            assertThat(reports).hasSize(3).allMatch { it.success }
+            // what the compiler deduces, as without -r
+            assertThat(
+                adapter
+                    .effectiveSourceModules()
+                    .single { it.name == "Bare" }
+                    .resourceRoots
+                    .orEmpty()
+                    .map { Path.of(URI(it)).toFile().canonicalFile },
+            ).containsExactly(directory.resolve("bare/src/main/x").toFile().canonicalFile)
         }
     }
 
