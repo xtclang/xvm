@@ -1948,17 +1948,22 @@ public abstract class TypeConstant
                             // infinite recursion, so be very careful about what can allow a
                             // TypeInfo to be built "incomplete" (it needs to be impossible to
                             // rebuild a TypeInfo and have it be incomplete for the second time)
-                            if (m_cRecursiveDepth.getAndIncrement() > 2) {
-                                // an infinite loop
-                                throw new IllegalStateException("Infinite loop while producing a " +
-                                        "TypeInfo for " + this + "; deferred type=" + typeDeferred);
-                            }
-
                             // merge the errors only after the completed "buildTypeInfo" run
                             ErrorListener errsTemp = errs.branch(null);
+                            try {
+                                if (m_cRecursiveDepth.getAndIncrement() > 2) {
+                                    // an infinite loop
+                                    throw new IllegalStateException("Infinite loop while " +
+                                            "producing a TypeInfo for " + this +
+                                            "; deferred type=" + typeDeferred);
+                                }
 
-                            infoDeferred = typeDeferred.buildTypeInfo(errsTemp);
-                            m_cRecursiveDepth.getAndDecrement();
+                                infoDeferred = typeDeferred.buildTypeInfo(errsTemp);
+                            } finally {
+                                // also when the build throws: a count left behind would refuse
+                                // every later rebuild of this type
+                                m_cRecursiveDepth.getAndDecrement();
+                            }
 
                             if (isComplete(infoDeferred)) {
                                 if (errsTemp.hasSeriousErrors()) {
@@ -8347,6 +8352,11 @@ public abstract class TypeConstant
         m_mapRelations   = null;
         m_handle         = null;
         m_typeNormalized = null;
+
+        // the clone that adoption makes is shallow: the mutable state must be this copy's own
+        m_cRecursiveDepth = new AtomicInteger();
+        m_mapConsumes     = null;
+        m_mapProduces     = null;
     }
 
     @Override
@@ -8643,7 +8653,13 @@ public abstract class TypeConstant
     private transient volatile TypeInfo m_typeinfo;
     private static final AtomicReferenceFieldUpdater<TypeConstant, TypeInfo> s_typeinfo =
             AtomicReferenceFieldUpdater.newUpdater(TypeConstant.class, TypeInfo.class, "m_typeinfo");
-    private final transient AtomicInteger m_cRecursiveDepth = new AtomicInteger();
+
+    /**
+     * How deep the rebuilding of deferred TypeInfos for this type is nested. A copy adopted by
+     * another pool gets a counter of its own: a shared one would count the rebuilds of every
+     * compilation that has a copy of this type, so concurrent compilations would see each other's.
+     */
+    private transient AtomicInteger m_cRecursiveDepth = new AtomicInteger();
 
     /**
      * The diagnostics produced while this type's TypeInfo was built, replayed to later callers
