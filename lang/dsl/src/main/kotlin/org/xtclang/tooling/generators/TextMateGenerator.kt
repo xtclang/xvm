@@ -25,6 +25,12 @@ class TextMateGenerator(
 ) {
     companion object {
         private val json = Json { prettyPrint = true }
+
+        /**
+         * A line that continues a multiline string: one that starts with `|` after whitespace, as the compiler's
+         * lexer finds it, which also passes over blank lines.
+         */
+        private const val MULTILINE_CONTINUED = "^\\s*(?:\\||$)"
     }
 
     fun generate(): String {
@@ -109,6 +115,33 @@ class TextMateGenerator(
                                         }
                                     }
                                 }
+                            }
+                            // Multiline template strings: from $| to the end of the line, and on each next line
+                            // that continues them with |; a quote in them is text, and \" is an escape
+                            addJsonObject {
+                                put("name", "string.interpolated.xtc")
+                                put("begin", "\\$\\|")
+                                put("while", MULTILINE_CONTINUED)
+                                putJsonArray("patterns") {
+                                    addJsonObject {
+                                        put("name", "constant.character.escape.xtc")
+                                        put("match", "\\\\.")
+                                    }
+                                    addJsonObject {
+                                        put("name", "variable.other.interpolated.xtc")
+                                        put("begin", "\\{")
+                                        put("end", "\\}")
+                                        putJsonArray("patterns") {
+                                            addJsonObject { put("include", "#expression") }
+                                        }
+                                    }
+                                }
+                            }
+                            // Multiline strings: from \| on the same lines, with neither escapes nor expressions
+                            addJsonObject {
+                                put("name", "string.unquoted.xtc")
+                                put("begin", "\\\\\\|")
+                                put("while", MULTILINE_CONTINUED)
                             }
                             // Regular strings
                             addJsonObject {

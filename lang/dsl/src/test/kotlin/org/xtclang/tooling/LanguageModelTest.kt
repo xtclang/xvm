@@ -188,6 +188,7 @@ class LanguageModelTest {
 
         assertTrue(grammar.contains("string.quoted.double.xtc"))
         assertTrue(grammar.contains("string.interpolated.xtc"))
+        assertTrue(grammar.contains("string.unquoted.xtc"))
     }
 
     // =========================================================================

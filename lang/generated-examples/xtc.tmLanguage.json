@@ -70,6 +70,32 @@
                     ]
                 },
                 {
+                    "name": "string.interpolated.xtc",
+                    "begin": "\\$\\|",
+                    "while": "^\\s*(?:\\||$)",
+                    "patterns": [
+                        {
+                            "name": "constant.character.escape.xtc",
+                            "match": "\\\\."
+                        },
+                        {
+                            "name": "variable.other.interpolated.xtc",
+                            "begin": "\\{",
+                            "end": "\\}",
+                            "patterns": [
+                                {
+                                    "include": "#expression"
+                                }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "name": "string.unquoted.xtc",
+                    "begin": "\\\\\\|",
+                    "while": "^\\s*(?:\\||$)"
+                },
+                {
                     "name": "string.quoted.double.xtc",
                     "begin": "\"",
                     "end": "\"",
