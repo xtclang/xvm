@@ -1563,6 +1563,11 @@ public final class EmbeddingSupport
                 errs.error(ERR_CREATE_APP_CONTAINER, at(module), e, "Unable to start " + moduleName);
                 return null;
             }
+            if (control == null) {
+                // the control has reported why the module did not start, such as a missing entry
+                // method, and there is no run to close
+                return null;
+            }
 
             pendingRuns.add(control);
             control.runAfterClose(() -> {

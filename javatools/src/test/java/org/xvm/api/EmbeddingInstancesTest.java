@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -273,6 +274,21 @@ class EmbeddingInstancesTest {
         assertTrue(support.isClosed());
         assertFalse(control.running());
         assertThrows(IllegalStateException.class, () -> support.run(module, console(new CountDownLatch(1)), null, null, errs));
+    }
+
+    @Test
+    void aRunWhoseEntryMethodIsMissingIsRefusedAndLeavesNoRunForTheCloseToStop() throws Exception {
+        var support = new EmbeddingSupport(new DirRepository(modules(), true));
+        var module  = spins(support);
+        var errs    = new ErrorList(25);
+        Control control = support.runMethod(new InstantRepository(module), module.getName(), null,
+                new EntryPoint("missing", List.of()), console(new CountDownLatch(1)), ConsoleInput.NONE, null, errs);
+
+        assertNull(control);
+        assertTrue(errs.getErrors().stream().anyMatch(err -> err.getCode().equals(EmbeddingSupport.ERR_ENTRY_METHOD)),
+                errs::toString);
+        Await.run("the instance's close", support::close);
+        assertTrue(support.isClosed());
     }
 
     private static ModuleStructure spins(EmbeddingSupport support) {
