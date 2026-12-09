@@ -26,6 +26,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import java.util.concurrent.locks.ReentrantLock;
 
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 import java.util.stream.Stream;
@@ -119,11 +120,10 @@ import static org.xvm.util.Severity.ERROR;
  * while any number of instances may compile, only one instance in a JVM may run modules: a run of
  * another one does not start, and reports why, and closing the first is what lets another one
  * start its interpreter. The command-line runner's connectors are not counted. The restriction could be
- * removed by
- * making the static runtime state belong to the runtime that creates it: the templates and class
- * compositions that are now in static fields would be held by the NativeContainer, which already
- * maps types to their templates, and reached through the container that each template already
- * refers to.
+ * removed by making the static runtime state belong to the runtime that creates it: the templates
+ * and class compositions that are now in static fields would be held by the NativeContainer, which
+ * already maps types to their templates, and reached through the container that each template
+ * already refers to.
  */
 public final class EmbeddingSupport
         implements AutoCloseable {
@@ -1385,16 +1385,6 @@ public final class EmbeddingSupport
          */
         @Override
         void close();
-
-        /**
-         * Run an action once the first {@link #close()} of this control is done: on the thread
-         * that closed it, or at once, on this thread, if that close is done already.
-         *
-         * @param action  the action to take upon the Control closing
-         *
-         * @return this Control
-         */
-        Control runAfterClose(Runnable action);
     }
 
     // ----- run support ---------------------------------------------------------------------------
@@ -1560,10 +1550,17 @@ public final class EmbeddingSupport
             Control control;
             try {
                 Connector connector = ensureConnector();
+                // a run that is closed, by its host or by this instance's close, is no longer
+                // one for this instance's close to stop
+                Consumer<Control> onClose = run -> {
+                    synchronized (lock) {
+                        pendingRuns.remove(run);
+                    }
+                };
                 control = useJit()
                         ? JitControl.create(connector, module, repository, console, rootDir, errs)
                         : InterpreterControl.create(connector, module, repository, entry, console,
-                                consoleIn, rootDir, debugger, errs);
+                                consoleIn, rootDir, debugger, errs, onClose);
             } catch (RuntimeException | AssertionError e) {
                 // an AssertionError is an Error, so the RuntimeException guard alone let a tripped
                 // assertion in the structure code past this report and out to the host. Errors are
@@ -1579,11 +1576,6 @@ public final class EmbeddingSupport
             }
 
             pendingRuns.add(control);
-            control.runAfterClose(() -> {
-                synchronized (lock) {
-                    pendingRuns.remove(control);
-                }
-            });
             return control;
         }
     }
