@@ -99,7 +99,7 @@ public abstract class ByteBasedDelegate
 
         byte[] abValue = Arrays.copyOfRange(hDelegate.m_abValue, (int) ofStart, (int) (ofStart + cSize));
         if (fReverse) {
-            abValue = reverseBytes(abValue, (int) cSize);
+            abValue = reverseBytesInPlace(abValue);
         }
 
         return new ByteArrayHandle(hDelegate.getComposition(), abValue, cSize, mutability);
@@ -230,7 +230,7 @@ public abstract class ByteBasedDelegate
         }
 
         ab = Arrays.copyOfRange(ab, (int) ofStart, (int) (ofStart + cBytes));
-        return fReverse ? reverseBytes(ab, (int) cBytes) : ab;
+        return fReverse ? reverseBytesInPlace(ab) : ab;
     }
 
     @Override
@@ -350,17 +350,19 @@ public abstract class ByteBasedDelegate
     }
 
     /**
-     * Reverse the array of bites represented by the specified array.
+     * Reverse the specified byte array in place.
      *
      * @param abValue the byte array
-     * @param cSize   the actual number of bytes held by the array
+     *
+     * @return the same byte array
      */
-    public static byte[] reverseBytes(byte[] abValue, int cSize) {
-        byte[] abValueR = new byte[cSize];
-        for (int i = 0; i < cSize; i++) {
-            abValueR[i] = abValue[cSize - 1 - i];
+    private static byte[] reverseBytesInPlace(byte[] abValue) {
+        for (int lo = 0, hi = abValue.length - 1; lo < hi; ++lo, --hi) {
+            byte b      = abValue[lo];
+            abValue[lo] = abValue[hi];
+            abValue[hi] = b;
         }
-        return abValueR;
+        return abValue;
     }
 
     protected static byte[] grow(byte[] abValue, int cSize) {
