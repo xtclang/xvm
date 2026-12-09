@@ -62,11 +62,6 @@ class JitControl
         throw unsupported();
     }
 
-    @Override
-    public Control runAfterClose(Runnable action) {
-        throw unsupported();
-    }
-
     private static UnsupportedOperationException unsupported() {
         return new UnsupportedOperationException("JIT run control is not implemented");
     }

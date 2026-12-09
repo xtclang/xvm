@@ -12,6 +12,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import java.util.function.Consumer;
+
 import org.xvm.api.EmbeddingSupport.ConsoleInput;
 import org.xvm.api.EmbeddingSupport.Control;
 import org.xvm.api.EmbeddingSupport.EntryPoint;
@@ -72,11 +74,14 @@ class InterpreterControl
      *                    used only with a console
      * @param debugger    the run's debugger, or null; it is set before the task starts and
      *                    replaced by {@link Debugger#NONE} when the run ends or is closed
+     * @param onClose     told of the control once its first {@link #close()} has released the
+     *                    run, on the thread that closed it, before another close returns
      */
     static EmbeddingSupport.Control create(Connector connector, ModuleStructure module,
                                            ModuleRepository repository, EntryPoint entry,
                                            PrintWriter console, ConsoleInput consoleIn,
-                                           File rootDir, Debugger debugger, ErrorListener errs) {
+                                           File rootDir, Debugger debugger, ErrorListener errs,
+                                           Consumer<Control> onClose) {
         if (!(connector instanceof InterpreterConnector interpreter)) {
             throw new IllegalArgumentException("An InterpreterConnector is required");
         }
@@ -126,7 +131,7 @@ class InterpreterControl
 
             CompletableFuture<Void> completion = new CompletableFuture<>();
             InterpreterControl      control    = new InterpreterControl(interpreter, module, entry,
-                    rootDir, errs, taskId, consoleId, debugger, started, completion);
+                    rootDir, errs, taskId, consoleId, debugger, started, completion, onClose);
             if (debugger != null) {
                 // the runner's own code is not the program; breakpoints are in place before the
                 // program's first op
@@ -185,7 +190,7 @@ class InterpreterControl
     private InterpreterControl(InterpreterConnector connector, ModuleStructure module,
                                EntryPoint entry, File rootDir, ErrorListener errs, long taskId,
                                Long consoleId, Debugger debugger, Instant started,
-                               CompletableFuture<Void> completion) {
+                               CompletableFuture<Void> completion, Consumer<Control> onClose) {
         this.connector  = connector;
         this.module     = module;
         this.entry      = entry;
@@ -196,6 +201,7 @@ class InterpreterControl
         this.debugger   = debugger;
         this.started    = started;
         this.completion = completion;
+        this.onClose    = onClose;
     }
 
     /**
@@ -294,21 +300,12 @@ class InterpreterControl
                         xString.makeHandle(module.getSimpleName())).join();
             }
         } finally {
-            whenClosed.complete(null);
+            try {
+                onClose.accept(this);
+            } finally {
+                whenClosed.complete(null);
+            }
         }
-    }
-
-    /**
-     * Run an action once the first {@link #close()} is done: on the thread that closed, or at
-     * once, on this thread, if that close is done already.
-     *
-     * @param action  the action
-     *
-     * @return this control
-     */
-    public Control runAfterClose(Runnable action) {
-        whenClosed.thenRun(action);
-        return this;
     }
 
     /**
@@ -330,6 +327,7 @@ class InterpreterControl
     private final Debugger                debugger;
     private final Instant                 started;
     private final CompletableFuture<Void> completion;
+    private final Consumer<Control>       onClose;
     private final AtomicBoolean           closed     = new AtomicBoolean();
     private final CompletableFuture<Void> whenClosed = new CompletableFuture<>();
 
