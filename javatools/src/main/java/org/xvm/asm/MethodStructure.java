@@ -1819,7 +1819,7 @@ public final class MethodStructure
         that.m_structFinally = null;
 
         if (this.m_source != null) {
-            that.m_source = this.m_source.clone();
+            that.m_source = this.m_source.cloneOnto(that);
         }
 
         return that;
@@ -2760,8 +2760,7 @@ public final class MethodStructure
     /**
      * The Source class represents the source code that was used to compile the method code.
      */
-    protected class Source
-            implements Cloneable {
+    protected class Source {
         // ----- constructors -----------------------------------------------------------------
 
         /**
@@ -2966,16 +2965,20 @@ public final class MethodStructure
         }
 
         /**
-         * Create a clone of this source.
+         * Create a clone of this source that will exist on the specified method structure, as
+         * {@code Code.cloneOnto} does for the code. A clone that {@link Object#clone()} made
+         * would still belong to this method, as an inner object does, and {@link #normalize()}
+         * would intern its lines in this method's pool, which another compilation may be reading.
+         *
+         * @param method  the method structure to graft a clone onto
          *
          * @return the new Source clone
          */
-        protected Source clone() {
-            try {
-                return (Source) super.clone();
-            } catch (CloneNotSupportedException e) {
-                throw new IllegalStateException();
-            }
+        protected Source cloneOnto(MethodStructure method) {
+            Source that = method.new Source(m_iFirstLine, m_sSrc);
+            that.m_aconstSrc = m_aconstSrc;
+            that.m_anIndents = m_anIndents;
+            return that;
         }
 
         protected void disassemble(DataInput in)

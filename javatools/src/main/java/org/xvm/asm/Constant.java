@@ -301,6 +301,13 @@ public abstract class Constant
     /**
      * Create a clone of this Constant so that it can be adopted by a different ConstantPool.
      *
+     * <p>Since clones are shallow, a clone may still hold references back to the structures that
+     * the original was part of. If the clone is being used in a different context, such as being
+     * placed into a different pool or structure, those references need to be updated to point to
+     * information in the new context, and other data (like caches or counters) may need to be reset
+     * or cleared; implement those in the {@link #setContaining} method, which is called as part of
+     * adoption.
+     *
      * @param pool  the pool that will hold the clone of this Constant
      *
      * @return the new Constant

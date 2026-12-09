@@ -110,7 +110,12 @@ public abstract class XvmStructure
     }
 
     /**
-     * Modify the containing XVM structure.
+     * Store the parent reference for this XVM structure.
+     *
+     * <p>This is also called as part of the clone adoption process. Since clones are shallow, a
+     * clone may still hold references back to the structures that the original was part of. This
+     * method gives the clone a chance to clean up residual data (like caches or counters) so that
+     * they are fresh within the new context.
      *
      * @param xsParent  the XvmStructure that will contain this XvmStructure
      */

@@ -1944,21 +1944,27 @@ public abstract class TypeConstant
 
                         TypeInfo infoDeferred = typeDeferred.getTypeInfo();
                         if (!isComplete(infoDeferred)) {
+                            // merge the errors only after the completed "buildTypeInfo" run
+                            ErrorListener errsTemp = errs.branch(null);
+
                             // if there's something wrong with this logic, we'll end up with
                             // infinite recursion, so be very careful about what can allow a
                             // TypeInfo to be built "incomplete" (it needs to be impossible to
                             // rebuild a TypeInfo and have it be incomplete for the second time)
-                            if (m_cRecursiveDepth.getAndIncrement() > 2) {
-                                // an infinite loop
-                                throw new IllegalStateException("Infinite loop while producing a " +
-                                        "TypeInfo for " + this + "; deferred type=" + typeDeferred);
+                            try {
+                                if (m_cRecursiveDepth.getAndIncrement() > 2) {
+                                    // an infinite loop
+                                    throw new IllegalStateException(
+                                            "Infinite loop while producing a TypeInfo for " +
+                                            this + "; deferred type=" + typeDeferred);
+                                }
+
+                                infoDeferred = typeDeferred.buildTypeInfo(errsTemp);
+                            } finally {
+                                // also when the build throws: a count left behind would refuse
+                                // every later rebuild of this type
+                                m_cRecursiveDepth.getAndDecrement();
                             }
-
-                            // merge the errors only after the completed "buildTypeInfo" run
-                            ErrorListener errsTemp = errs.branch(null);
-
-                            infoDeferred = typeDeferred.buildTypeInfo(errsTemp);
-                            m_cRecursiveDepth.getAndDecrement();
 
                             if (isComplete(infoDeferred)) {
                                 if (errsTemp.hasSeriousErrors()) {
@@ -8342,11 +8348,14 @@ public abstract class TypeConstant
         super.setContaining(pool);
 
         // clear any cached constants
-        m_cInvalidations = 0;
-        m_typeinfo       = null;
-        m_mapRelations   = null;
-        m_handle         = null;
-        m_typeNormalized = null;
+        m_cInvalidations  = 0;
+        m_typeinfo        = null;
+        m_mapRelations    = null;
+        m_handle          = null;
+        m_typeNormalized  = null;
+        m_cRecursiveDepth = new AtomicInteger();
+        m_mapConsumes     = null;
+        m_mapProduces     = null;
     }
 
     @Override
@@ -8643,7 +8652,11 @@ public abstract class TypeConstant
     private transient volatile TypeInfo m_typeinfo;
     private static final AtomicReferenceFieldUpdater<TypeConstant, TypeInfo> s_typeinfo =
             AtomicReferenceFieldUpdater.newUpdater(TypeConstant.class, TypeInfo.class, "m_typeinfo");
-    private final transient AtomicInteger m_cRecursiveDepth = new AtomicInteger();
+
+    /**
+     * The nested depth of the rebuilding of deferred TypeInfos for this type.
+     */
+    private transient AtomicInteger m_cRecursiveDepth = new AtomicInteger();
 
     /**
      * The diagnostics produced while this type's TypeInfo was built, replayed to later callers
