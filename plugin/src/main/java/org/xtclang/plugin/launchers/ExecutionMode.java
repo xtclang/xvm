@@ -27,9 +27,9 @@ public enum ExecutionMode {
     /**
      * Compile tasks only: compiles in the Gradle daemon through the embedding API's module-set call, in a compile-only
      * isolated class loader that never runs a program, with output byte-identical to {@link #ATTACHED}'s on the same
-     * Java with the same {@code enableAssertions}. Where the daemon cannot compile (JVM options that could change the
-     * output, such as {@code -D} or {@code -ea}, an {@code xtc.} system property in the daemon, an older Java than
-     * javatools needs, a javatools without the call, or less than 512 MiB of heap), a compile runs ATTACHED and the
+     * Java, with assertions enabled or not. Where the daemon cannot run the compile (its Java is older than the one
+     * javatools needs, or has not enabled the preview features that javatools uses; the javatools jar has no module-set
+     * call, as an older XDK's has not; or the daemon's maximum heap is below 512 MiB), a compile runs ATTACHED and the
      * build says why. Run and test tasks run as in {@code ATTACHED}.
      */
     EMBEDDED

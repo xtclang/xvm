@@ -90,11 +90,12 @@ The plugin runs every XTC tool (the compiler, the runner and the test runner) th
    - Returns immediately without waiting
 
 4. **`EMBEDDED`**, for compile tasks only: in the Gradle daemon, through the embedding API's module-set call
-   - Byte-identical to `ATTACHED`'s output on the same Java with the same `enableAssertions`, which `EMBEDDED`
-     applies to its compile-only class loader. A task's `jvmArgs` configure a forked compile's JVM: `EMBEDDED` does
-     not take them, which the build says once, and none of them changes what the compiler writes, as it reads no
-     system property (`-ea` and `-da` belong in `enableAssertions`). `rebuild = false` applies to forked compiles
-     only: `EMBEDDED` compiles every module of a task that runs, which the build also says once
+   - Byte-identical to `ATTACHED`'s output on the same Java, with assertions enabled or not. `EMBEDDED` applies
+     `enableAssertions` to its compile-only class loader, so a compiler assertion that fails a forked compile fails
+     it too. A task's `jvmArgs` configure a forked compile's JVM: `EMBEDDED` does not take them, which the build says
+     once, and none of them changes what the compiler writes, as it reads no system property (`-ea` and `-da` belong
+     in `enableAssertions`). `rebuild = false` applies to forked compiles only: `EMBEDDED` compiles every module of a
+     task that runs, which the build also says once
    - Each module's file is written as its group finishes, and a task that fails names each module that did not
      compile and why
    - Compiles in a class loader that never runs a program, so no interpreter state is ever set in the daemon. A run
