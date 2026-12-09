@@ -232,6 +232,18 @@ public abstract class BitBasedDelegate
         hDelegate.m_cSize -= cDelete;
     }
 
+    @Override
+    public int invokeIndexOfElement(Frame frame, DelegateHandle hTarget, ObjectHandle hValue,
+                                    long ofFrom, int[] aiReturn) {
+        return Op.R_FALLBACK;
+    }
+
+    @Override
+    public int invokeIndexOf(Frame frame, DelegateHandle hTarget, DelegateHandle hNeedle,
+                             long ofFrom, int[] aiReturn) {
+        return Op.R_FALLBACK;
+    }
+
     // ----- BitView implementation ----------------------------------------------------------------
 
     @Override

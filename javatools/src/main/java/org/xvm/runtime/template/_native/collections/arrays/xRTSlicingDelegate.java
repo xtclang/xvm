@@ -70,6 +70,26 @@ public class xRTSlicingDelegate
     }
 
     @Override
+    public int invokeIndexOfElement(Frame frame, DelegateHandle hTarget, ObjectHandle hValue,
+                                    long ofStart, int[] aiReturn) {
+        SliceHandle hSlice   = (SliceHandle) hTarget;
+        xRTDelegate template = (xRTDelegate) hSlice.f_hSource.getTemplate();
+        return template == this
+                ? Op.R_FALLBACK
+                : template.invokeIndexOfElement(frame, hSlice, hValue, ofStart, aiReturn);
+    }
+
+    @Override
+    public int invokeIndexOf(Frame frame, DelegateHandle hTarget, DelegateHandle hThat,
+                             long ofStart, int[] aiReturn) {
+        SliceHandle hSlice   = (SliceHandle) hTarget;
+        xRTDelegate template = (xRTDelegate) hSlice.f_hSource.getTemplate();
+        return template == this
+                ? Op.R_FALLBACK
+                : template.invokeIndexOf(frame, hSlice, hThat, ofStart, aiReturn);
+    }
+
+    @Override
     public DelegateHandle fill(DelegateHandle hTarget, int cSize, ObjectHandle hValue) {
         return null;
     }
@@ -189,6 +209,16 @@ public class xRTSlicingDelegate
             f_ofStart  = ofStart;
             f_fReverse = fReverse;
             m_cSize    = cSize;
+        }
+
+        @Override
+        public int step() {
+            return f_fReverse ? -1 : 1;
+        }
+
+        @Override
+        public int firstIndex() {
+            return (int) translateIndex(this, 0);
         }
 
         @Override

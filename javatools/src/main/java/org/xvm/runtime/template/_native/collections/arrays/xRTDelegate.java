@@ -432,12 +432,22 @@ public class xRTDelegate
     }
 
     /**
-     * "indexOf(Array that, Int startAt)" implementation.
+     * "conditional Int indexOf(Element value, Int startAt)" implementation.
+     *
+     * @return an interpreter result, or {@link Op#R_FALLBACK} to use the List implementation
+     */
+    public int invokeIndexOfElement(Frame frame, DelegateHandle hTarget, ObjectHandle hValue,
+                                    long ofStart, int[] aiReturn) {
+        return Op.R_FALLBACK;
+    }
+
+    /**
+     * "conditional Int indexOf(List! that, Int startAt)" implementation.
      *
      * @return an interpreter result, or {@link Op#R_FALLBACK} to use the List implementation
      */
     public int invokeIndexOf(Frame frame, DelegateHandle hTarget, DelegateHandle hThat,
-                                int ofStart, int[] aiReturn) {
+                             long ofStart, int[] aiReturn) {
         return Op.R_FALLBACK;
     }
 
@@ -774,6 +784,15 @@ public class xRTDelegate
         return hTarget;
     }
 
+    /**
+     * Assign the conditional search result, using a negative index to indicate a miss.
+     */
+    protected static int assignIndex(Frame frame, int of, int[] aiReturn) {
+        return of < 0
+                ? frame.assignValue(aiReturn[0], xBoolean.FALSE)
+                : frame.assignValues(aiReturn, xBoolean.TRUE, xInt64.makeHandle(of));
+    }
+
     // ----- helper classes ------------------------------------------------------------------------
 
     /**
@@ -943,6 +962,20 @@ public class xRTDelegate
             m_mutability = mutability;
         }
 
+        /**
+         * Return the change in physical index for each step forward in logical order.
+         */
+        public int step() {
+            return 1;
+        }
+
+        /**
+         * Return the physical index of the first logical element in a nonempty range.
+         */
+        public int firstIndex() {
+            return 0;
+        }
+
         public TypeConstant getElementType() {
             return getType().resolveGenericType("Element");
         }
@@ -967,6 +1000,8 @@ public class xRTDelegate
     }
 
     // ----- constants -----------------------------------------------------------------------------
+
+    protected static final int MAX_SHORT_NEEDLE_LENGTH = 8;
 
     protected static final String[] ELEMENT_TYPE = new String[] {"Element"};
 

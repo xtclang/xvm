@@ -288,53 +288,59 @@ public class xRTCharDelegate
     }
 
     @Override
-    public int invokeIndexOf(Frame frame, DelegateHandle hTarget, DelegateHandle hThat,
-                             int ofStart, int[] aiReturn) {
-        // direct port of List.x implementation
-        int[] anThis  = ((CharArrayHandle) hTarget).m_anValue;
-        int[] anThat  = ((CharArrayHandle) hThat)  .m_anValue;
-        int   cchThis = anThis.length;
-        int   cchThat = anThat.length;
-
-        ofStart = Math.max(ofStart, 0);
-
-        if (cchThat == 0) {
-            return ofStart > cchThis
-                ? frame.assignValue(aiReturn[0], xBoolean.FALSE)
-                : frame.assignValues(aiReturn, xBoolean.TRUE, xInt64.makeHandle(ofStart));
+    public int invokeIndexOfElement(Frame frame, DelegateHandle hTarget, ObjectHandle hValue,
+                                    long ofFrom, int[] aiReturn) {
+        CharArrayHandle hChars = getSearchSource(hTarget);
+        if (hChars == null) {
+            return Op.R_FALLBACK;
         }
-        if (ofStart > cchThis - cchThat) {
+
+        int chValue = (int) ((JavaLong) hValue).getValue();
+        int nStep   = hTarget.step();
+        int of      = indexOfChar(hChars.m_anValue, hTarget.firstIndex(), nStep,
+                        (int) hTarget.m_cSize, chValue, ofFrom);
+        return assignIndex(frame, of, aiReturn);
+    }
+
+    @Override
+    public int invokeIndexOf(Frame frame, DelegateHandle hTarget, DelegateHandle hNeedle,
+                             long ofFrom, int[] aiReturn) {
+        CharArrayHandle hChars = getSearchSource(hTarget);
+        CharArrayHandle hMatch = getSearchSource(hNeedle);
+        if (hChars == null || hMatch == null) {
+            return Op.R_FALLBACK;
+        }
+
+        int cch      = (int) hTarget.m_cSize;
+        int cchMatch = (int) hNeedle.m_cSize;
+
+        ofFrom = Math.max(ofFrom, 0);
+        if (ofFrom > cch - cchMatch) {
             return frame.assignValue(aiReturn[0], xBoolean.FALSE);
         }
-
-        int chFirstMatch = anThat[0];
-        Next:
-        for (int of = ofStart, stopAt = cchThis - cchThat; of <= stopAt; ++of) {
-            if (anThis[of] == chFirstMatch) {
-                for (int i = 1; i < cchThat; ++i) {
-                    if (anThis[of + i] != anThat[i]) {
-                        continue Next;
-                    }
-                }
-                return frame.assignValues(aiReturn, xBoolean.TRUE, xInt64.makeHandle(of));
-            }
+        if (cchMatch == 0) {
+            return frame.assignValues(aiReturn, xBoolean.TRUE, xInt64.makeHandle(ofFrom));
         }
-        return frame.assignValue(aiReturn[0], xBoolean.FALSE);
-}
+
+        int[] an       = hChars.m_anValue;
+        int[] anMatch  = hMatch.m_anValue;
+        int   nStep    = hTarget.step();
+        int   nMatch   = hNeedle.step();
+        int   ofFirst  = hTarget.firstIndex();
+        int   ofNeedle = hNeedle.firstIndex();
+
+        if (cchMatch == 1) {
+            return assignIndex(frame, indexOfChar(an, ofFirst, nStep, cch, anMatch[ofNeedle], ofFrom),
+                    aiReturn);
+        }
+
+        int of = cchMatch <= MAX_SHORT_NEEDLE_LENGTH
+                ? indexOfShort(an, ofFirst, nStep, cch, anMatch, ofNeedle, nMatch, cchMatch, (int) ofFrom)
+                : indexOfLong(an, ofFirst, nStep, cch, anMatch, ofNeedle, nMatch, cchMatch, (int) ofFrom);
+        return assignIndex(frame, of, aiReturn);
+    }
 
     // ----- helper methods ------------------------------------------------------------------------
-
-    public static int[] getChars(CharArrayHandle hChars, int ofStart, int cChars, boolean fReverse) {
-        int[] an = hChars.m_anValue;
-
-        if (hChars.getMutability() == Mutability.Constant &&
-                ofStart == 0 && cChars == an.length && !fReverse) {
-            return an;
-        }
-
-        an = Arrays.copyOfRange(an, ofStart, ofStart + cChars);
-        return fReverse ? reverse(an, cChars) : an;
-    }
 
     private static int[] reverse(int[] anValue, int cSize) {
         int[] anValueR = new int[cSize];
@@ -351,6 +357,111 @@ public class xRTCharDelegate
         System.arraycopy(anValue, 0, anNew, 0, anValue.length);
         return anNew;
     }
+
+    /**
+     * Resolve a fully readable range backed by character storage in this delegate.
+     *
+     * @return the backing handle, or {@code null} to use the List implementation
+     */
+    private CharArrayHandle getSearchSource(DelegateHandle hTarget) {
+        return getReadableSource(hTarget) instanceof CharArrayHandle hChars
+                && hChars.getTemplate() == this
+                ? hChars
+                : null;
+    }
+
+    /**
+     * Scan the range in logical order for a single code point.
+     *
+     * @return the first matching logical index, or {@code -1} if the code point is absent
+     */
+    private static int indexOfChar(int[] an, int ofFirst, int nStep, int cch, int chValue, long ofFrom) {
+        int of = Math.clamp(ofFrom, 0, cch);
+        for (int ofChar = ofFirst + of * nStep; of < cch; ++of, ofChar += nStep) {
+            if (an[ofChar] == chValue) {
+                return of;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * Search for a short sequence, with independent directions for the target and the needle.
+     *
+     * @return the first matching logical index, or {@code -1} if the sequence is absent
+     */
+    private static int indexOfShort(int[] an, int ofFirst, int nStep, int cch,
+                                    int[] anMatch, int ofNeedle, int nMatch, int cchMatch, int ofFrom) {
+        // for short needles, check both ends before comparing the interior
+        int nLast   = cchMatch - 1;
+        int chFirst = anMatch[ofNeedle];
+        int chLast  = anMatch[ofNeedle + nLast * nMatch];
+
+        Next:
+        for (int of = ofFrom, ofEnd = cch - nLast; of < ofEnd; ++of) {
+            int ofChar = ofFirst + of * nStep;
+            if (an[ofChar + nLast * nStep] == chLast && an[ofChar] == chFirst) {
+                for (int i = 1; i < nLast; ++i) {
+                    if (an[ofChar + i * nStep] != anMatch[ofNeedle + i * nMatch]) {
+                        continue Next;
+                    }
+                }
+                return of;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * Search for a longer sequence in linear time using Knuth-Morris-Pratt.
+     *
+     * @return the first matching logical index, or {@code -1} if the sequence is absent
+     */
+    private static int indexOfLong(int[] an, int ofFirst, int nStep, int cch,
+                                   int[] anMatch, int ofNeedle, int nMatch, int cchMatch, int ofFrom) {
+        // Knuth-Morris-Pratt keeps repeated prefixes from making the search quadratic
+        int[] anPrefix = new int[cchMatch];
+        for (int i = 1, cMatch = 0; i < cchMatch; ++i) {
+            cMatch = matchPrefix(anMatch, ofNeedle, nMatch, anPrefix, cMatch,
+                    anMatch[ofNeedle + i * nMatch]);
+            anPrefix[i] = cMatch;
+        }
+
+        for (int of = ofFrom, cMatch = 0; of < cch; ++of) {
+            cMatch = matchPrefix(anMatch, ofNeedle, nMatch, anPrefix, cMatch,
+                    an[ofFirst + of * nStep]);
+            if (cMatch == cchMatch) {
+                return of + 1 - cMatch;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * Extend the current prefix match by one code point, using the prefix table on a mismatch.
+     *
+     * @return the length of the matched prefix after consuming the code point
+     */
+    private static int matchPrefix(int[] an, int of, int nStep, int[] anPrefix, int cMatch, int ch) {
+        while (cMatch > 0 && ch != an[of + cMatch * nStep]) {
+            cMatch = anPrefix[cMatch - 1];
+        }
+        return ch == an[of + cMatch * nStep] ? cMatch + 1 : cMatch;
+    }
+
+    public static int[] getChars(CharArrayHandle hChars, int ofStart, int cChars, boolean fReverse) {
+        int[] an = hChars.m_anValue;
+
+        if (hChars.getMutability() == Mutability.Constant &&
+                ofStart == 0 && cChars == an.length && !fReverse) {
+            return an;
+        }
+
+        an = Arrays.copyOfRange(an, ofStart, ofStart + cChars);
+        return fReverse ? reverse(an, cChars) : an;
+    }
+
+    // ----- DelegateHandle ------------------------------------------------------------------------
 
     public static class CharArrayHandle
             extends DelegateHandle {

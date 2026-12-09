@@ -26,6 +26,7 @@ module TestArray {
         testComparable();
         testAggregation();
         testDeleteRange();
+        testIndexOfWithSpareCapacity();
         testIndexBounds();
 
         testIterators();
@@ -470,6 +471,18 @@ module TestArray {
         // a range reaching the end
         assert new Array<Int8>  (Mutable, [1, 2, 3, 4, 5]).deleteAll(3..4) == [1, 2, 3];
         assert new Array<String>(Mutable, ["a", "b", "c", "d", "e"]).deleteAll(3..4) == ["a", "b", "c"];
+    }
+
+    void testIndexOfWithSpareCapacity() {
+        console.print("\n** testIndexOfWithSpareCapacity()");
+
+        Byte[] needle = new Byte[](16);
+        needle.add(0x42);
+        needle.add(0x43);
+        assert needle.capacity > needle.size;
+
+        assert Int index := #41424344.indexOf(needle);
+        assert index == 1;
     }
 
     void testIndexBounds() {

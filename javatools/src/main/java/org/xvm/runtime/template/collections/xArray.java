@@ -135,8 +135,10 @@ public class xArray
         BYTE_ARRAY_CLZ    = f_container.resolveClass(pool.typeByteArray());
 
         ClassStructure clzList = f_container.getTemplate("collections.List").getStructure();
-        LIST_INDEX_OF = clzList.findMethod("indexOf", m ->
-                        m.getParamCount() == 2 && m.getParam(0).getType().isA(pool.typeList()));
+        LIST_INDEX_OF_SEQUENCE = clzList.findMethod("indexOf", m ->
+                m.getParamCount() == 2 && m.getParam(0).getType().isA(pool.typeList()));
+        LIST_INDEX_OF_ELEMENT = clzList.findMethod("indexOf",
+                m -> m.getParamCount() == 2 && m.getParam(0).getType().isFormalType());
 
         ClassStructure clzHashable = f_container.getTemplate("collections.Array.HashableArray").getStructure();
         ((PropertyStructure) clzHashable.getChild("cachedHash")).markNative();
@@ -152,8 +154,11 @@ public class xArray
         markNativeMethod("elementAt",  INT,  null);
         markNativeMethod("slice",      null, THIS);
         markNativeMethod("deleteAll",  null, THIS);
-        markNativeMethod("indexOf",    new String[]{"collections.List", "numbers.Int64"},
-                                       new String[]{"Boolean", "numbers.Int64"});
+
+        // this will create synthetic native overrides on Array, leaving the natural List defaults
+        // as fallbacks
+        markNativeMethod("indexOf", new String[]{"collections.List", "numbers.Int64"}, null);
+        markNativeMethod("indexOf", new String[]{"Element", "numbers.Int64"}, null);
 
         ClassTemplate mixinNumber = f_container.getTemplate("collections.arrays.NumberArray");
         mixinNumber.markNativeMethod("asBitArray" , VOID, null);
@@ -525,27 +530,36 @@ public class xArray
         case 2:
             switch (method.getName()) {
             case "indexOf": {
-                ArrayHandle hThis = (ArrayHandle) hTarget;
+                ArrayHandle    hThis     = (ArrayHandle) hTarget;
+                DelegateHandle hDelegate = hThis.m_hDelegate;
+                ObjectHandle   hStart    = ahArg[1];
+                long           ofStart   = hStart == ObjectHandle.DEFAULT ? 0 : ((JavaLong) hStart).getValue();
 
-                if (ahArg[0] instanceof ArrayHandle hThat) {
-                    DelegateHandle hDelegateThis = hThis.m_hDelegate;
-                    DelegateHandle hDelegateThat = hThat.m_hDelegate;
-                    if (hDelegateThis.getTemplate() instanceof xRTDelegate templateThis &&
-                        hDelegateThat.getTemplate() instanceof xRTDelegate templateThat &&
-                            templateThis == templateThat) {
-                        ObjectHandle hStart = ahArg[1];
-                        int ofStart = hStart == ObjectHandle.DEFAULT
-                                ? 0
-                                : (int) ((JavaLong) hStart).getValue();
-                        int iResult = templateThis.invokeIndexOf(
-                                frame, hDelegateThis, hDelegateThat, ofStart, aiReturn);
+                MethodStructure methodIndexOf;
+                if (method.getParam(0).getType().isFormalType()) {
+                    // conditional Int indexOf(Element value, Int startAt = 0)
+                    if (hDelegate.getTemplate() instanceof xRTDelegate template) {
+                        int iResult = template.invokeIndexOfElement(
+                                frame, hDelegate, ahArg[0], ofStart, aiReturn);
                         if (iResult != Op.R_FALLBACK) {
                             return iResult;
                         }
                     }
+                    methodIndexOf = LIST_INDEX_OF_ELEMENT;
+                } else {
+                    // conditional Int indexOf(List! that, Int startAt = 0)
+                    if (ahArg[0] instanceof ArrayHandle hThat
+                            && hDelegate.getTemplate() instanceof xRTDelegate template) {
+                        int iResult = template.invokeIndexOf(
+                                frame, hDelegate, hThat.m_hDelegate, ofStart, aiReturn);
+                        if (iResult != Op.R_FALLBACK) {
+                            return iResult;
+                        }
+                    }
+                    methodIndexOf = LIST_INDEX_OF_SEQUENCE;
                 }
-                return frame.callN(LIST_INDEX_OF, hTarget,
-                    Utils.ensureSize(ahArg, LIST_INDEX_OF.getMaxVars()), aiReturn);
+                return frame.callN(methodIndexOf, hTarget,
+                        Utils.ensureSize(ahArg, methodIndexOf.getMaxVars()), aiReturn);
             }}
         }
 
@@ -1048,7 +1062,8 @@ public class xArray
 
     private static MethodStructure CREATE_LIST_SET;
     private static MethodStructure FILL_FROM_ITERABLE;
-    private static MethodStructure LIST_INDEX_OF;
+    private static MethodStructure LIST_INDEX_OF_SEQUENCE;
+    private static MethodStructure LIST_INDEX_OF_ELEMENT;
     private static MethodStructure CALCULATE_HASH;
 
     private static Map<TypeConstant, xArray> ARRAY_TEMPLATES;
