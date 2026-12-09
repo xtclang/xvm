@@ -16,6 +16,7 @@ import java.util.Collection;
 
 import java.util.function.Consumer;
 
+import org.xvm.asm.ClassStructure;
 import org.xvm.asm.Component.Contribution;
 import org.xvm.asm.Component.Format;
 import org.xvm.asm.Constant;
@@ -1366,7 +1367,13 @@ public abstract class Builder {
     public PropertyInfo loadProperty(CodeBuilder code, TypeConstant typeContainer,
                                      PropertyConstant propId, boolean allowUnboxing, int ctxSlot) {
         TypeConstant typeReceiver = typeContainer;
-        if (typeContainer.containsFormalType(true)) {
+        // TODO GG REVIEW
+        // keep a formal receiver on its callable class; resolving constraints could select a
+        // concrete variant's getter, which the formal receiver cannot invoke
+        if (typeContainer.containsFormalType(true) &&
+                (!typeContainer.isSingleUnderlyingClass(true) ||
+                 !TypeSystem.isL2Enabled((ClassStructure) typeContainer.getSingleUnderlyingClass(true)
+                         .getComponent()))) {
             typeContainer = typeContainer.resolveConstraints().ensureAccess(Access.PRIVATE);
         }
 

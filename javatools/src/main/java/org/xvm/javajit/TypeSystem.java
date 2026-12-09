@@ -605,6 +605,18 @@ public class TypeSystem {
     }
 
     /**
+     * Temporarily limit layer-two class generation to the dedicated test package.
+     * TODO remove eventually
+     */
+    public static boolean isL2Enabled(ClassStructure clz) {
+        return clz.getIdentityConstant().getParentConstant() != null
+                && clz.getIdentityConstant().getModuleConstant().getName()
+                        .equals("jit_tests.examples.org")
+                && clz.getIdentityConstant().getParentConstant().getName().equals("longArmTests")
+                && clz.getFormalType().isJitL2Specializable();
+    }
+
+    /**
      * Jit class shapes.
      */
     public enum ClassfileShape {

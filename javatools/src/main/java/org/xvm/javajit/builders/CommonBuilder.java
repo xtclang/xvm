@@ -607,6 +607,38 @@ public class CommonBuilder
                 : super.getSuperType();
     }
 
+    // TODO GG REVIEW
+    @Override
+    public ClassDesc getSuperCD() {
+        return isInitialSpecialization() && !thisType.containsFormalType(true)
+                ? getCCDesc(classStruct.getIdentityConstant().getType())
+                : super.getSuperCD();
+    }
+
+    private boolean isInitialSpecialization() {
+        if (isInterface() || !TypeSystem.isL2Enabled(classStruct)) {
+            return false;
+        }
+
+        TypeConstant superType = getSuperType();
+        if (superType == null || !superType.isSingleUnderlyingClass(true)) {
+            return true;
+        }
+
+        ClassStructure superClass = (ClassStructure) superType.getSingleUnderlyingClass(true)
+                .getComponent();
+        return !TypeSystem.isL2Enabled(superClass);
+    }
+
+    private boolean isCentralClass() {
+        return isInitialSpecialization() && thisType.containsFormalType(true);
+    }
+
+    private boolean isCentralShapeDependentField(PropertyInfo prop) {
+        return isCentralClass() && prop.hasField() && prop.getType().containsFormalType(true);
+    }
+    // TODO GG end
+
     @Override
     public boolean shouldGenerate(IdentityConstant id) {
         return (annotated == null || !annotated.isInherited(id)) && super.shouldGenerate(id);
@@ -766,6 +798,9 @@ public class CommonBuilder
         switch (format) {
             case CLASS, CONST, SERVICE, ENUMVALUE, MODULE, PACKAGE:
                 flags |= ClassFile.ACC_SUPER; // see JLS 4.1
+                if (isCentralClass()) {
+                    flags |= ClassFile.ACC_ABSTRACT;
+                }
                 classBuilder.withSuperclass(getSuperCD());
                 break;
 
@@ -794,6 +829,10 @@ public class CommonBuilder
      */
     protected void assembleInterfaces(ClassBuilder classBuilder) {
         List<ClassDesc> interfaces = new ArrayList<>();
+
+        if (isCentralClass()) {
+            interfaces.add(getPureImplDesc(thisType));
+        }
 
 //        // REVIEW: specialized interfaces always extend canonical ones (e.g. List<Int> extends List)
 //        if (isSpecialized && classStruct.getFormat() == Format.INTERFACE) {
@@ -834,6 +873,10 @@ public class CommonBuilder
         }
 
         for (PropertyInfo prop : structInfo.getProperties().values()) {
+            if (isCentralShapeDependentField(prop)) {
+                continue;
+            }
+
             MethodConstant initializer = prop.getInitializer();
             if (!prop.hasField() && !prop.isInjected() && !prop.isJitInflated() &&
                     // initializers for static properties still need to be generated
@@ -1718,6 +1761,16 @@ public class CommonBuilder
      * Assemble the property accessors for the "Impl" shape.
      */
     protected void assembleProperty(ClassBuilder classBuilder, PropertyInfo prop) {
+        if (isCentralShapeDependentField(prop)) {
+            addAbstractMethod(classBuilder, prop.ensureGetterJitMethodName(typeSystem),
+                    prop.getGetterJitDesc(this, thisType));
+            if (prop.isVar()) {
+                addAbstractMethod(classBuilder, prop.ensureSetterJitMethodName(typeSystem),
+                        prop.getSetterJitDesc(this, thisType));
+            }
+            return;
+        }
+
         if (isContainerScoped(prop)) {
             // reads go directly through Ctx.getStatic(); no property getter is required
             return;
@@ -2446,6 +2499,10 @@ public class CommonBuilder
      * Assemble the method(s) for the "Impl" shape of the specified Ecstasy method.
      */
     protected void assembleMethod(ClassBuilder classBuilder, MethodInfo method) {
+        if (isCentralClass() && method.isConstructorOnly()) {
+            return;
+        }
+
         if (method.isCapped()) {
             MethodInfo targetMethod = typeInfo.getNarrowingMethod(method);
             assert targetMethod != null;
@@ -2472,7 +2529,7 @@ public class CommonBuilder
                 assembleMethod(classBuilder, method, jitName, jmDesc);
             }
 
-            if (!typeInfo.isAbstract() && method.isConstructorOnly() ||
+            if (!typeInfo.isAbstract() && !isCentralClass() && method.isConstructorOnly() ||
                     isInterface() && method.isVirtualConstructor()) {
                 String        newName = jitName.replace("construct", typeInfo.isSingleton() ? INIT : NEW);
                 JitMethodDesc newDesc = Builder.convertConstructToNew(

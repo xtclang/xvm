@@ -839,7 +839,7 @@ public class ParameterizedTypeConstant
                 && !type.isFunction() && !type.isMethod()
                 && !type.getSingleUnderlyingClass(true).equals(getConstantPool().clzClass())
                 && type.ensureTypeInfo().isNewable(false, silent(PROBE));
-        return new JitInfo(this, loader, type, fNewable);
+        return new JitInfo(loader, type, fNewable);
     }
 
     private TypeConstant buildJitCCType(TypeSystem ts) {
@@ -888,7 +888,8 @@ public class ParameterizedTypeConstant
         }
 
         TypeConstant typeResolved = typeOrig.getJitType(ts);
-        boolean      fTrivial     = true;
+        // TODO GG a formal parameterization keeps its unspecialized callable class
+        boolean      fTrivial     = !TypeSystem.isL2Enabled(clz) || containsFormalType(true);
 
         // we need to normalize the parameters, since omitted defaults must produce the same JCC as
         // the normalized type; take for example MapCollector's declaration:
