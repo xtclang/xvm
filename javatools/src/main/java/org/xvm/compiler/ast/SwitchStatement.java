@@ -96,6 +96,7 @@ public class SwitchStatement
         }
 
         m_listGroups = new ArrayList<>();
+        m_listBreaks = new ArrayList<>();
         m_casemgr    = mgr;
 
         // create a new context in case there are short-circuiting conditions that result in
@@ -630,7 +631,7 @@ public class SwitchStatement
     /**
      * This collects the assignment information that comes from each "break" statement.
      */
-    private final transient List<Map<String, Assignment>> m_listBreaks = new ArrayList<>();
+    private transient List<Map<String, Assignment>> m_listBreaks;
 
     private static final Field[] CHILD_FIELDS = fieldsForNames(SwitchStatement.class, "conds", "block");
 }

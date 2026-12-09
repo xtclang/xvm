@@ -319,6 +319,49 @@ public class TypeCompositionStatement
     // ---- AstNode methods ------------------------------------------------------------------------
 
     @Override
+    public TypeCompositionStatement copyTree() {
+        TypeCompositionStatement that = (TypeCompositionStatement) super.copyTree();
+        // the contributions' arguments are this tree's expressions; the copy takes its own
+        that.m_mapContribArgs = new ListMap<>(2);
+        m_mapContribArgs.forEach((contrib, args) ->
+                that.m_mapContribArgs.put(contrib, that.copyArgs(this, args)));
+        return that;
+    }
+
+    /**
+     * @param original  the statement that this one is a copy of
+     * @param args      the arguments of a contribution of the original
+     *
+     * @return this copy's arguments that correspond to them: those of its own composition, or
+     *         copies of the ones that the original made for an implicit contribution
+     */
+    private List<Expression> copyArgs(TypeCompositionStatement original, List<Expression> args) {
+        if (args == null) {
+            return null;
+        }
+        List<CompositionNode> listOrig = original.compositions;
+        for (int i = 0, c = listOrig == null ? 0 : listOrig.size(); i < c; ++i) {
+            if (argsOf(listOrig.get(i)) == args) {
+                return argsOf(compositions.get(i));
+            }
+        }
+        return args.stream()
+                .map(arg -> adopt(arg.copyTree()))
+                .collect(Collectors.toCollection(ArrayList::new));
+    }
+
+    /**
+     * @return the arguments of an "extends" or "incorporates" composition; otherwise null
+     */
+    private static List<Expression> argsOf(CompositionNode composition) {
+        return switch (composition) {
+            case CompositionNode.Extends      node -> node.args;
+            case CompositionNode.Incorporates node -> node.args;
+            default                                -> null;
+        };
+    }
+
+    @Override
     public boolean isAutoNarrowingAllowed(TypeExpression type) {
         // auto-narrowing is only allowed for constructor type parameters
         if (constructorParams == null) {
@@ -385,7 +428,7 @@ public class TypeCompositionStatement
      * Vast majority of classes don't incorporate, so this map holds just one Extends contribution;
      * 99% of the rest have just one Incorporates, so initial size of two seems reasonable.
      */
-    private final transient Map<Contribution, List<Expression>> m_mapContribArgs = new ListMap<>(2);
+    private transient Map<Contribution, List<Expression>> m_mapContribArgs = new ListMap<>(2);
 
     @Override
     protected void registerStructures(StageMgr mgr, ErrorListener errs) {
