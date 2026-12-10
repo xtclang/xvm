@@ -22,8 +22,9 @@
 
 ## Install the IntelliJ plugin
 
-Releases are on the JetBrains Marketplace: in **Settings | Plugins**, search the **Marketplace** tab for **Ecstasy
-Language Support**, install it and restart IntelliJ. The [plugin README](../../intellij-plugin/README.md#installation)
+Releases are on the JetBrains Marketplace, with nothing to set up: in IntelliJ IDEA 2026.2 or later, open **Settings
+| Plugins**, search the **Marketplace** tab for **Ecstasy** or **XTC**, install **Ecstasy Language Support** and
+restart IntelliJ. The [plugin README](../../intellij-plugin/README.md#installation)
 also covers the Marketplace's alpha channel, which has builds of `master`.
 
 To install a ZIP instead, such as a build of `master`:
@@ -38,17 +39,18 @@ To install a ZIP instead, such as a build of `master`:
 
 ## Install the VS Code extension
 
-Releases are on the Visual Studio Marketplace: in the Extensions view, search for **Ecstasy Language Support**
-(`xtclang.xtc-language`) and select **Install**, or run `code --install-extension xtclang.xtc-language`.
+Releases are on the Visual Studio Marketplace, with nothing to set up: in the Extensions view, search for
+**Ecstasy**, **XTC** or **xtclang**, and select **Install** on **Ecstasy Language Support** (`xtclang.xtc-language`),
+or run `code --install-extension xtclang.xtc-language`.
 
-To install a VSIX instead, such as a build of `master`:
+The latest build of `master` is on the Marketplace too, as a pre-release: on the extension's page, select
+**Switch to Pre-Release Version**, or **Install Pre-Release Version** from **Install**'s menu, or run
+`code --install-extension xtclang.xtc-language --pre-release`. VS Code then keeps it up to date with `master`, and
+**Switch to Release Version** goes back to the releases.
 
-1. Download `xtc-language-<version>.vsix` from the
-   [VS Code extension snapshot release](https://github.com/xtclang/xvm/releases/tag/vscode-extension-snapshots),
-   or build it (see [Building from source](../../vscode-extension/README.md#building-from-source)).
-2. In the Extensions view, open the **...** menu and choose **Install from VSIX...**, or run
-   `code --install-extension xtc-language-<version>.vsix`.
-3. Reload VS Code when it asks.
+To install a VSIX instead, such as the one on the
+[VS Code extension snapshot release](https://github.com/xtclang/xvm/releases/tag/vscode-extension-snapshots) or one
+you built, see the [extension's README](../../vscode-extension/README.md#from-a-vsix).
 
 VS Code's **Welcome** page then has a **Get Started with Ecstasy** walkthrough, which goes through
 creating a project, building and running it, the build modes and the server's log.

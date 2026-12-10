@@ -57,7 +57,7 @@ Also found:
 | D1 | The next release's number | 0.5.0, clear of every used version (0.4.8 until the same day). Master stays at 0.4.4-SNAPSHOT until the release, which names 0.5.0 | decided 2026-12-08 |
 | D2 | XDK Maven snapshots, Docker and Homebrew: on every master push, or nightly | every master push, as people expect; revisit later | decided 2026-12-08 |
 | D3 | Maven Central: publish automatically, or review the Portal deployment first | the dry run leaves deployments for review; a release publishes automatically | decided 2026-12-08 |
-| D4 | VS Code numbering, one version line for both channels | releases only on the Marketplace, numbered as the XDK; nightlies stay a VSIX on GitHub. One counter for both channels (master's commit count) if Marketplace nightlies are wanted later | decided 2026-12-08: releases only |
+| D4 | VS Code numbering, one version line for both channels | releases only on the Marketplace, numbered as the XDK; nightlies stay a VSIX on GitHub. One counter for both channels (master's commit count) if Marketplace nightlies are wanted later | decided 2026-12-08: releases only; 2026-12-10: master's builds as pre-releases too, master's commit count as the patch (#934) |
 | D5 | The stale tags v0.4.3 and v0.4.4 | leave them, never reuse them | open |
 | D6 | Master's version after 0.5.0 | 0.5.1-SNAPSHOT, and `platform`, `examples` and `xtc-app-template` follow it | decided 2026-12-10 |
 | D7 | Plugin breakage found only by the nightly | accept it; plugin PRs dispatch the nightly on their branch | open |
@@ -170,6 +170,11 @@ Written and rehearsed locally; F1's dry run is the first run on GitHub.
   by email to VSMarketplace@microsoft.com: global PATs, which `vsce delete-publisher` needs, were retired on
   2026-12-01. The policy works (0.5.0 published through it), and the email went on 2026-12-10; open until
   Microsoft deletes `xtclang-org`. Cam's remaining steps are in #928.
+- [ ] M4 Master's builds as Marketplace pre-releases (#934): `commit.yml` packages them with the XDK's major.minor and
+  master's commit count as the patch (`0.5.9686`), and `publish-snapshot.yml` publishes a commit on master with
+  `vsce publish --oidc --pre-release`. The second Trusted Publishing policy on `xtclang`, "Snapshot Release" (owner
+  `xtclang`, repository `xvm`, workflow `publish-snapshot.yml`, no environment), was saved on 2026-12-10; merging
+  #934 publishes the first pre-release, as it changes the extension's build.
 
 ## 6. Homebrew
 

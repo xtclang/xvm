@@ -6,7 +6,9 @@
     <description><![CDATA[
         IntelliJ IDEA support for the Ecstasy programming language (also known
         by its file extension and informal short-form, XTC). Source files use
-        the <code>.x</code> extension.
+        the <code>.x</code> extension. Ecstasy is developed by the xtclang
+        project: <a href="https://xtclang.org">xtclang.org</a> and
+        <a href="https://github.com/xtclang/xvm">github.com/xtclang/xvm</a>.
 
         Features:
         <ul>

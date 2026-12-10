@@ -74,17 +74,44 @@ interface-valued delegates are not resolved.
 ### From the Marketplace
 
 Releases, from 0.5.0 on, are on the Visual Studio Marketplace as **Ecstasy Language Support**
-(`xtclang.xtc-language`), with the XDK's version. In VS Code's Extensions view, search for it and select **Install**,
-or run `code --install-extension xtclang.xtc-language` in a terminal.
+(`xtclang.xtc-language`), with the XDK's version, and nothing needs setting up for them. In VS Code's Extensions
+view, search for **Ecstasy**, **XTC** or **xtclang** and select **Install**, or run
+`code --install-extension xtclang.xtc-language` in a terminal. VS Code updates it when a release comes out.
+
+### Pre-releases: the latest build of master
+
+Each push to master that changes the extension publishes it to the Marketplace as a pre-release too. VS Code offers
+pre-releases only to those who ask for them: on the extension's page in the Extensions view, select **Switch to
+Pre-Release Version**, or **Install Pre-Release Version** from **Install**'s menu if it isn't installed yet, or run
+`code --install-extension xtclang.xtc-language --pre-release` in a terminal. VS Code then updates it to each new
+pre-release, and to a release whenever one is newer; **Switch to Release Version** goes back to the releases.
+
+A pre-release has the next release's major.minor and master's commit count as its patch, such as `0.5.9686`: the
+Marketplace takes only major.minor.patch, from one version line for releases and pre-releases, and that patch is far
+above any release's.
 
 ### From a VSIX
 
-Builds of master are not on the Marketplace; they are VSIX files.
+The same builds of master are also a VSIX, for a VS Code that can't reach the Marketplace, on the
+[VS Code extension snapshots release](https://github.com/xtclang/xvm/releases/tag/vscode-extension-snapshots),
+which keeps only the newest; its notes name the commit and the date it was built from.
 
-1. Download `xtc-language-<version>.vsix` from the [VS Code extension snapshots release](https://github.com/xtclang/xvm/releases/tag/vscode-extension-snapshots), or build it locally (see [Building](#building-from-source)).
-2. In VS Code: open the Extensions view → `···` menu → **Install from VSIX…** → select the file,
-   or run `code --install-extension xtc-language-<version>.vsix` in a terminal.
+1. Download `xtc-language-<version>.vsix` from that release, or build it locally (see
+   [Building](#building-from-source)). With the GitHub CLI:
+
+   ```bash
+   gh release download vscode-extension-snapshots --repo xtclang/xvm --pattern '*.vsix' --clobber
+   ```
+
+2. In VS Code: open the Extensions view → `···` menu → **Install from VSIX…** → select the file, or run
+   `code --install-extension xtc-language-<version>.vsix --force` in a terminal. `--force` replaces an installed
+   build with the same version.
 3. Reload VS Code when prompted.
+
+A VSIX doesn't update itself: install the next build the same way. A build of master has the version of the release
+it leads up to (`0.5.1` after 0.5.0, as VS Code allows no `-SNAPSHOT`), so the Marketplace never offers that
+release over it. To go back to the Marketplace's release, uninstall the extension and install it from the
+Marketplace again.
 
 ### Building from Source
 

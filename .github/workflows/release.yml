@@ -2,20 +2,22 @@
 # and the XDK's Homebrew formula and Docker image. .github/github-release-process.md describes how to release.
 #
 # The release commit is master's commit with version.properties set to the release version. It is on no branch;
-# the tag v<version> names it once everything is published, so the tag rebuilds exactly what was released, and
-# master moves to its next -SNAPSHOT version by an ordinary PR.
+# the tag v<version> names it once everything is published, so the tag rebuilds exactly what was released. The
+# release then opens the PR that moves master to its next -SNAPSHOT version: next-version, by default the next patch.
 #
 # A dry run, the default, builds and tests the release and stages it for review without publishing anything: Maven
 # Central deployments, which Central validates and the dry run then drops, a check of the Gradle plugin with the
 # Plugin Portal, a check that the VS Code Marketplace trusts this workflow, a draft GitHub release, and a list of the
-# Homebrew and Docker runs a release would start. It pushes no tag. Every release follows a passing dry run.
+# Homebrew and Docker runs a release would start, and the version a release would move master to. It pushes no tag.
+# Every release follows a passing dry run.
 #
 # A release run publishes to Maven Central and the Gradle Plugin Portal, uploads the IntelliJ plugin to the
 # JetBrains Marketplace's stable channel (JetBrains reviews each upload before it is listed), publishes the VS Code
 # extension to the VS Code Marketplace, tags the release commit, creates the GitHub release, and runs
-# homebrew-update.yml and publish-docker.yml for the formula xdk and the image ghcr.io/xtclang/xvm:<version>. Every
-# step skips what is already published, so a release that fails part of the way is finished by running it again; a
-# run after a pushed tag builds the tagged commit.
+# homebrew-update.yml and publish-docker.yml for the formula xdk and the image ghcr.io/xtclang/xvm:<version>. Last, it
+# opens a PR that moves master to the next snapshot and merges once approved and CI passed. Every step skips what is
+# already done, so a release that fails part of the way is finished by running it again; a run after a pushed tag
+# builds the tagged commit.
 
 name: Release
 
@@ -24,6 +26,10 @@ on:
         inputs:
             version:
                 description: 'Version to release; empty takes version.properties without -SNAPSHOT'
+                required: false
+                default: ''
+            next-version:
+                description: 'Version master moves to next, major.minor.patch (-SNAPSHOT is added); empty takes the next patch'
                 required: false
                 default: ''
             dry-run:
@@ -49,9 +55,12 @@ jobs:
         runs-on: ubuntu-latest
         timeout-minutes: 150
         permissions:
-            # write, to start homebrew-update.yml and publish-docker.yml for the release
+            # write, to start homebrew-update.yml and publish-docker.yml for the release, and commit.yml on the PR
+            # that moves master
             actions: write
             contents: write
+            # write, to open the PR that moves master to the next snapshot
+            pull-requests: write
             # the VS Code Marketplace's trusted publishing takes the job's OIDC token instead of a stored one
             id-token: write
 
@@ -74,12 +83,28 @@ jobs:
                   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
                   DRY_RUN: ${{ inputs.dry-run }}
                   INPUT_VERSION: ${{ inputs.version }}
+                  INPUT_NEXT_VERSION: ${{ inputs.next-version }}
                   DEFAULT_VERSION: ${{ steps.versions.outputs.xdk-version-release }}
               run: |
                   VERSION="${INPUT_VERSION:-$DEFAULT_VERSION}"
                   TAG="v$VERSION"
                   if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
                       echo "::error::The version must be major.minor.patch; was '$VERSION'"
+                      exit 1
+                  fi
+                  # the snapshot master moves to after the release; checked here, before anything is published
+                  newest() { printf '%s\n' "$@" | sort -V | tail -n 1; }
+                  NEXT="${INPUT_NEXT_VERSION%-SNAPSHOT}"
+                  if [ -z "$NEXT" ]; then
+                      IFS=. read -r MAJOR MINOR PATCH <<< "$VERSION"
+                      NEXT="$MAJOR.$MINOR.$((PATCH + 1))"
+                  fi
+                  if [[ ! "$NEXT" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+                      echo "::error::The next version must be major.minor.patch, -SNAPSHOT optional; was '$INPUT_NEXT_VERSION'"
+                      exit 1
+                  fi
+                  if [ "$NEXT" = "$VERSION" ] || [ "$(newest "$VERSION" "$NEXT")" != "$NEXT" ]; then
+                      echo "::error::The next version must come after $VERSION; was $NEXT"
                       exit 1
                   fi
                   if [ "$DRY_RUN" != "true" ] && [ "$GITHUB_REF" != "refs/heads/master" ]; then
@@ -122,8 +147,9 @@ jobs:
                       echo "tag=$TAG"
                       echo "base-sha=$BASE_SHA"
                       echo "tag-exists=$TAG_EXISTS"
+                      echo "next-version=$NEXT-SNAPSHOT"
                   } >> "$GITHUB_OUTPUT"
-                  echo "📦 Version $VERSION from $BASE_SHA, dry run: $DRY_RUN"
+                  echo "📦 Version $VERSION from $BASE_SHA, then master at $NEXT-SNAPSHOT, dry run: $DRY_RUN"
 
             - name: Make the release commit
               id: commit
@@ -505,11 +531,79 @@ jobs:
                   done
                   echo "✅ The Homebrew formula xdk and ghcr.io/xtclang/xvm:$VERSION are published"
 
+            # Master is protected, so it moves by a PR, which merges itself once it is approved and CI passed on it. A
+            # PR opened with GITHUB_TOKEN starts no workflow, so this starts commit.yml on the PR's branch: that run's
+            # "All builds complete" is the check master requires. Master at or past the next version is left alone.
+            # The release is complete without this step, so its failure doesn't fail the run: the summary says master
+            # wasn't moved, and it moves by hand.
+            - name: Move master to the next snapshot version
+              id: next
+              continue-on-error: true
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  DRY_RUN: ${{ inputs.dry-run }}
+                  VERSION: ${{ steps.plan.outputs.version }}
+                  NEXT: ${{ steps.plan.outputs.next-version }}
+              run: |
+                  git fetch --quiet --depth 1 origin master
+                  MASTER_VERSION=$(git show FETCH_HEAD:version.properties | sed -n -E 's/^xdk\.version=//p')
+                  if [ -z "$MASTER_VERSION" ]; then
+                      echo "::error::master's version.properties has no xdk.version"
+                      exit 1
+                  fi
+                  newest() { printf '%s\n' "$@" | sort -V | tail -n 1; }
+                  MASTER_BASE="${MASTER_VERSION%-SNAPSHOT}"
+                  if [ "$(newest "$MASTER_BASE" "${NEXT%-SNAPSHOT}")" = "$MASTER_BASE" ]; then
+                      echo "⏭️ master is at $MASTER_VERSION, at or past $NEXT"
+                      exit 0
+                  fi
+                  if [ "$DRY_RUN" = "true" ]; then
+                      echo "⏭️ Dry run: a release opens a PR that moves master from $MASTER_VERSION to $NEXT"
+                      exit 0
+                  fi
+
+                  BRANCH="release/next-$NEXT"
+                  PR=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$BRANCH" --state open \
+                      --json url --jq '.[0].url // empty')
+                  if [ -n "$PR" ]; then
+                      echo "⏭️ $PR moves master to $NEXT"
+                      echo "pr=$PR" >> "$GITHUB_OUTPUT"
+                      exit 0
+                  fi
+                  # set here too: a run after a pushed tag makes no release commit, which sets it
+                  git config user.name "github-actions[bot]"
+                  git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+                  git checkout --quiet -B "$BRANCH" FETCH_HEAD
+                  sed -i -E "s/^xdk\.version=.*/xdk.version=$NEXT/" version.properties
+                  git commit --quiet --all --message "Move master to $NEXT now that $VERSION is released"
+                  git push --quiet --force origin "HEAD:refs/heads/$BRANCH"
+                  BODY="$RUNNER_TEMP/next-version.md"
+                  cat > "$BODY" << EOF
+                  $VERSION is released ($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID). This moves
+                  master from $MASTER_VERSION to $NEXT: \`xdk.version\` in \`version.properties\`.
+
+                  It merges itself, squashed, once it is approved and "All builds complete" passed. A PR the release
+                  opens starts no CI by itself, so the release started commit.yml on this branch; if its checks don't
+                  show, close and reopen the PR to start them.
+
+                  Once master has published $NEXT, \`platform\`, \`examples\` and \`xtc-app-template\` follow it,
+                  each with a PR that sets \`xtc\` in \`gradle/libs.versions.toml\`.
+                  EOF
+                  PR=$(gh pr create --repo "$GITHUB_REPOSITORY" --base master --head "$BRANCH" \
+                      --title "Move master to $NEXT now that $VERSION is released" --body-file "$BODY")
+                  gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --auto --squash
+                  gh workflow run commit.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"
+                  echo "pr=$PR" >> "$GITHUB_OUTPUT"
+                  echo "🔀 $PR moves master from $MASTER_VERSION to $NEXT, and merges once approved and CI passed"
+
             - name: Summary
               if: ${{ always() }}
               env:
                   DRY_RUN: ${{ inputs.dry-run }}
                   VERSION: ${{ steps.plan.outputs.version }}
+                  NEXT: ${{ steps.plan.outputs.next-version }}
+                  NEXT_PR: ${{ steps.next.outputs.pr }}
+                  NEXT_OUTCOME: ${{ steps.next.outcome }}
                   OUTCOME: ${{ job.status }}
               run: |
                   {
@@ -522,6 +616,11 @@ jobs:
                           echo "- VS Code Marketplace: checked that it trusts this workflow, nothing published"
                           echo "- GitHub: a draft release, and no tag"
                           echo "- Homebrew and Docker: nothing published"
+                          if [ "$NEXT_OUTCOME" = "failure" ]; then
+                              echo "- master: its step failed (see the log); a release completes without it"
+                          else
+                              echo "- master: a release opens a PR that moves it to $NEXT, unless it is there already"
+                          fi
                       else
                           echo "### Release of $VERSION: $OUTCOME"
                           echo ""
@@ -531,6 +630,13 @@ jobs:
                           echo "- VS Code Marketplace: https://marketplace.visualstudio.com/items?itemName=xtclang.xtc-language"
                           echo "- GitHub: https://github.com/$GITHUB_REPOSITORY/releases/tag/v$VERSION"
                           echo "- Homebrew: \`brew install xtclang/xvm/xdk\`; Docker: ghcr.io/xtclang/xvm:$VERSION"
+                          if [ "$NEXT_OUTCOME" = "failure" ]; then
+                              echo "- master: not moved, its PR failed (see the log); move it to $NEXT by hand"
+                          elif [ -n "$NEXT_PR" ]; then
+                              echo "- master: $NEXT_PR moves it to $NEXT once approved and CI passed"
+                          else
+                              echo "- master: at or past $NEXT already"
+                          fi
                           echo ""
                           echo "A failed release is finished by running it again; each step skips what is already published."
                       fi

@@ -142,8 +142,9 @@ see **[tree-sitter/README.md → Native Library Build](./tree-sitter/README.md#n
 
 ## IntelliJ Plugin
 
-The [plugin's README](./intellij-plugin/README.md) says how to install it, from the JetBrains Marketplace's
-alpha channel or from a ZIP, how to build and run it in a development IDE, and how it is published.
+The [plugin's README](./intellij-plugin/README.md) says how to install it, from the JetBrains Marketplace (a
+release, or master's builds on its alpha channel) or from a ZIP, how to build and run it in a development IDE, and
+how it is published.
 
 ## Generating Editor Support
 

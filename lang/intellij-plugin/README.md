@@ -39,16 +39,24 @@ The [configuration reference](../doc/configuration.md) lists the plugin's settin
 ### From the JetBrains Marketplace
 
 Releases of the plugin, **Ecstasy Language Support**, from 0.5.0 on, are on the Marketplace's stable channel
-([web page](https://plugins.jetbrains.com/plugin/31202-xtc-language-support)), listed once JetBrains has reviewed
-each upload. In IntelliJ IDEA 2026.2 or later, search the **Marketplace** tab of **Settings → Plugins** for
-**Ecstasy Language Support**, install it and restart the IDE.
+([web page](https://plugins.jetbrains.com/plugin/31202-ecstasy-language-support)), listed once JetBrains has
+reviewed each upload. The stable channel is the Marketplace IntelliJ searches, so there is nothing to set up: in
+IntelliJ IDEA 2026.2 or later, search the **Marketplace** tab of **Settings → Plugins** for **Ecstasy** or **XTC**,
+install **Ecstasy Language Support** and restart the IDE. Earlier IDEs don't list it, since it needs 2026.2.
 
 Builds of master are on the Marketplace's **alpha channel**, which the Marketplace's search and plugin page leave
 out. To install them and get their updates:
 
 1. Open **Settings → Plugins → ⚙ → Manage Plugin Repositories…**.
-2. Add `https://plugins.jetbrains.com/plugins/alpha/list` and close the dialog.
+2. Add `https://plugins.jetbrains.com/plugins/alpha/31202`, the plugin's alpha channel, and close the dialog. (The
+   channel's list of every plugin, `https://plugins.jetbrains.com/plugins/alpha/list`, offers an old build of
+   this one, which the stable release outranks.)
 3. Search the **Marketplace** tab for **Ecstasy Language Support**, install it and restart the IDE.
+
+IntelliJ installs the newest version any of its repositories has. A build of master is numbered after the release it
+follows (`0.5.1-SNAPSHOT.<timestamp>` after 0.5.0), so with the alpha channel added, the IDE updates to master's
+builds. Removing the channel again keeps the installed build until a release newer than it comes out; to go back to
+the release at once, uninstall the plugin and install it again.
 
 The Plugin Verifier checks the builds against the IDEs the plugin supports.
 

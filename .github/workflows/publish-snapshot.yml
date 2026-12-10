@@ -6,6 +6,7 @@
 # - Maven Central Snapshots
 # - GitHub Releases (XDK snapshot release)
 # - GitHub Releases (optional IntelliJ plugin snapshot ZIP)
+# - GitHub Releases and the VS Code Marketplace (optional VS Code extension snapshot VSIX, and a pre-release of it)
 #
 # Triggered by verify_commit workflow when:
 # - Running on master branch (automatic)
@@ -40,7 +41,11 @@ on:
                 required: false
                 default: 'false'
             publish-vscode-extension:
-                description: 'Also publish the VS Code extension snapshot VSIX'
+                description: 'Also publish the VS Code snapshot VSIX, and from master a Marketplace pre-release'
+                required: false
+                default: 'false'
+            check-vscode-pre-release:
+                description: 'Only check that the VS Code Marketplace trusts this workflow; publishes nothing'
                 required: false
                 default: 'false'
             extra-gradle-options:
@@ -743,3 +748,143 @@ jobs:
                   echo "**Assets:**" >> $GITHUB_STEP_SUMMARY
                   echo "- \`${{ steps.prepare.outputs.asset-name }}\`" >> $GITHUB_STEP_SUMMARY
                   echo "- \`${{ steps.prepare.outputs.checksum-name }}\`" >> $GITHUB_STEP_SUMMARY
+
+    # The VSIX that CI packaged as a Marketplace pre-release, whose patch is master's commit count. Only a commit on
+    # master is published, as a Marketplace version is permanent; for any other commit, and with
+    # check-vscode-pre-release alone, this job checks only that the Marketplace trusts this workflow: the xtclang
+    # publisher's Trusted Publishing policy for publish-snapshot.yml, beside release.yml's.
+    publish-vscode-extension-pre-release:
+        name: Publish VS Code extension pre-release to the VS Code Marketplace
+        if: |
+            github.event.inputs.publish-vscode-extension == 'true' ||
+            github.event.inputs.check-vscode-pre-release == 'true'
+        runs-on: ubuntu-latest
+        timeout-minutes: 20
+        permissions:
+            actions: read
+            contents: read
+            id-token: write
+
+        steps:
+            - name: Determine source CI run and commit
+              id: commit
+              shell: bash
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  INPUT_COMMIT: ${{ inputs.commit }}
+                  RUN_ID: ${{ inputs.ci-run-id }}
+                  CHECK_VSCODE: ${{ inputs.check-vscode-pre-release }}
+                  PUBLISH_VSCODE: ${{ inputs.publish-vscode-extension }}
+              run: |
+                  if [ "$CHECK_VSCODE" = "true" ] && [ "$PUBLISH_VSCODE" != "true" ]; then
+                      echo "🔎 Check only: nothing is published"
+                      echo "commit=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+                      echo "publish=false" >> "$GITHUB_OUTPUT"
+                      exit 0
+                  fi
+                  if [ -z "$RUN_ID" ]; then
+                      echo "::error::ci-run-id is required: this job publishes the VSIX that CI packaged"
+                      exit 1
+                  fi
+                  GH_COMMIT=$(gh api "/repos/${{ github.repository }}/actions/runs/$RUN_ID" --jq '.head_sha')
+                  if [[ "$GH_COMMIT" != "$INPUT_COMMIT"* ]]; then
+                      echo "::error::The run is named for $INPUT_COMMIT, but CI run $RUN_ID built $GH_COMMIT"
+                      exit 1
+                  fi
+                  # identical or behind master: the commit is on master
+                  STATUS=$(gh api "/repos/${{ github.repository }}/compare/master...$GH_COMMIT" --jq '.status')
+                  case "$STATUS" in
+                      identical | behind) PUBLISH=true ;;
+                      *) PUBLISH=false ;;
+                  esac
+                  echo "📌 CI run $RUN_ID built $GH_COMMIT, which is on master, so it is published: $PUBLISH"
+                  {
+                      echo "run-id=$RUN_ID"
+                      echo "commit=$GH_COMMIT"
+                      echo "publish=$PUBLISH"
+                  } >> "$GITHUB_OUTPUT"
+
+            - name: Check out the build's Node and vsce versions
+              uses: actions/checkout@v7
+              with:
+                  ref: ${{ steps.commit.outputs.commit }}
+                  persist-credentials: false
+                  sparse-checkout-cone-mode: false
+                  sparse-checkout: |
+                      gradle/libs.versions.toml
+                      lang/vscode-extension/package-lock.json
+
+            - name: Read the versions
+              id: versions
+              shell: bash
+              run: |
+                  NODE_VERSION=$(sed -n 's/^lang-node = "\(.*\)"$/\1/p' gradle/libs.versions.toml)
+                  VSCE_VERSION=$(jq -r '.packages["node_modules/@vscode/vsce"].version // empty' \
+                      lang/vscode-extension/package-lock.json)
+                  if [ -z "$NODE_VERSION" ] || [ -z "$VSCE_VERSION" ]; then
+                      echo "::error::No lang-node in libs.versions.toml ('$NODE_VERSION') or vsce in package-lock.json"
+                      exit 1
+                  fi
+                  echo "node=$NODE_VERSION" >> "$GITHUB_OUTPUT"
+                  echo "vsce=$VSCE_VERSION" >> "$GITHUB_OUTPUT"
+
+            - name: Set up Node
+              uses: actions/setup-node@v7
+              with:
+                  node-version: ${{ steps.versions.outputs.node }}
+
+            - name: Install vsce
+              shell: bash
+              env:
+                  VSCE_VERSION: ${{ steps.versions.outputs.vsce }}
+              run: npm install --prefix "$RUNNER_TEMP/vsce" --no-audit --no-fund "@vscode/vsce@$VSCE_VERSION"
+
+            - name: Check that the VS Code Marketplace trusts this workflow
+              if: steps.commit.outputs.publish != 'true'
+              shell: bash
+              run: |
+                  if ! node -e 'require(process.argv[1]).getOIDCCredential("xtclang")' \
+                      "$RUNNER_TEMP/vsce/node_modules/@vscode/vsce/out/oidc.js"; then
+                      echo "::error::The VS Code Marketplace refused this run; xtclang must trust publish-snapshot.yml"
+                      exit 1
+                  fi
+                  echo "✅ The VS Code Marketplace trusts this workflow; nothing is published for this run"
+
+            - name: Download VS Code extension pre-release from CI
+              if: steps.commit.outputs.publish == 'true'
+              uses: actions/download-artifact@v8
+              with:
+                  name: vscode-pre-release-${{ steps.commit.outputs.commit }}
+                  path: ./artifacts/vscode-pre-release
+                  github-token: ${{ secrets.GITHUB_TOKEN }}
+                  repository: ${{ github.repository }}
+                  run-id: ${{ steps.commit.outputs.run-id }}
+
+            - name: Publish the pre-release
+              if: steps.commit.outputs.publish == 'true'
+              id: publish
+              shell: bash
+              run: |
+                  VSIX_FILES=(artifacts/vscode-pre-release/*.vsix)
+                  if [ "${#VSIX_FILES[@]}" -ne 1 ] || [ ! -f "${VSIX_FILES[0]}" ]; then
+                      echo "::error::Expected exactly one .vsix in the CI artifact, found: ${VSIX_FILES[*]}"
+                      exit 1
+                  fi
+                  VERSION=$(unzip -p "${VSIX_FILES[0]}" extension/package.json | jq -r '.version')
+                  echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+                  # a rerun finds the version published already, and --skip-duplicate makes that a success
+                  "$RUNNER_TEMP/vsce/node_modules/.bin/vsce" publish --oidc --pre-release --skip-duplicate \
+                      --packagePath "${VSIX_FILES[0]}"
+                  echo "✅ xtclang.xtc-language $VERSION is a pre-release on the VS Code Marketplace"
+
+            - name: Summary
+              if: success() && steps.commit.outputs.publish == 'true'
+              shell: bash
+              run: |
+                  {
+                      echo "### ✅ VS Code Extension Pre-release Published to the VS Code Marketplace"
+                      echo ""
+                      echo "- **Extension version:** ${{ steps.publish.outputs.version }}"
+                      echo "- **Commit:** ${{ steps.commit.outputs.commit }}"
+                      echo "- **Marketplace:** https://marketplace.visualstudio.com/items?itemName=xtclang.xtc-language"
+                  } >> "$GITHUB_STEP_SUMMARY"

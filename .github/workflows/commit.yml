@@ -1020,7 +1020,8 @@ jobs:
                   #   stdio; DSL tests, which also read the XDK corpus. The LSP server's tests run in
                   #   lsp-tests. A dispatch with tree-sitter-tests also validates the grammar and
                   #   parses the XDK corpus with it.
-                  # - VS Code extension: headless integration tests, then bundle and package the VSIX
+                  # - VS Code extension: headless integration tests, then bundle and package the VSIX, and the
+                  #   Marketplace pre-release VSIX, whose patch is the commit count (this checkout has the full history)
                   LANG_TASKS=""
                   if [ "$VALIDATE_CORE" = "true" ]; then
                       if [ "$ORG_GRADLE_PROJECT_lspTreeSitterTests" = "true" ]; then
@@ -1043,6 +1044,8 @@ jobs:
                           sudo apt-get install -y -qq xvfb
                       fi
                       LANG_TASKS="$LANG_TASKS :lang:vscode-extension:testVscodeExtension :lang:vscode-extension:packageExtension"
+                      LANG_TASKS="$LANG_TASKS :lang:vscode-extension:packagePreReleaseExtension"
+                      LANG_TASKS="$LANG_TASKS -Pvscode.prerelease.patch=$(git rev-list --count HEAD)"
                   fi
 
                   # The IntelliJ plugin's checks, in this same invocation: lang's own check, which the main build
@@ -1145,6 +1148,19 @@ jobs:
               with:
                   name: vscode-extension-${{ env.ARTIFACT_SHA }}
                   path: lang/vscode-extension/build/distributions/*.vsix
+                  if-no-files-found: error
+                  retention-days: 14
+
+            # publish-snapshot.yml publishes it to the VS Code Marketplace, only when it publishes the snapshot VSIX
+            - name: Upload VS Code extension pre-release
+              if: |
+                  success() &&
+                  needs.lang-plan.outputs.validate-vscode == 'true' &&
+                  needs.lang-plan.outputs.effective-vscode == 'true'
+              uses: actions/upload-artifact@v7
+              with:
+                  name: vscode-pre-release-${{ env.ARTIFACT_SHA }}
+                  path: lang/vscode-extension/build/pre-release/*.vsix
                   if-no-files-found: error
                   retention-days: 14
 
