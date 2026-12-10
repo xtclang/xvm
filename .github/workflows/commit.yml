@@ -1679,6 +1679,7 @@ jobs:
                     --repo ${{ github.repository }} \
                     --ref ${{ github.ref_name }} \
                     --field ci-run-id=${{ github.run_id }} \
+                    --field commit="${GITHUB_SHA::10}" \
                     --field publish-xdk-snapshots=$PUBLISH_XDK_SNAPSHOTS \
                     --field publish-intellij-plugin=$PUBLISH_INTELLIJ_PLUGIN \
                     --field publish-vscode-extension=$PUBLISH_VSCODE_EXTENSION \
@@ -1695,7 +1696,8 @@ jobs:
                   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
               run: |
                   echo "🚀 Triggering Publish Docker Images workflow..."
-                  gh workflow run publish-docker.yml --repo ${{ github.repository }} --ref ${{ github.ref_name }} --field ci-run-id=${{ github.run_id }}
+                  gh workflow run publish-docker.yml --repo ${{ github.repository }} --ref ${{ github.ref_name }} \
+                      --field ci-run-id=${{ github.run_id }} --field commit="${GITHUB_SHA::10}"
                   echo "✅ Docker publishing triggered"
 
             - name: Trigger Homebrew update
@@ -1708,7 +1710,8 @@ jobs:
                   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
               run: |
                   echo "🚀 Triggering Update Homebrew workflow..."
-                  gh workflow run homebrew-update.yml --repo ${{ github.repository }} --ref ${{ github.ref_name }} --field ci-run-id=${{ github.run_id }}
+                  gh workflow run homebrew-update.yml --repo ${{ github.repository }} --ref ${{ github.ref_name }} \
+                      --field ci-run-id=${{ github.run_id }} --field commit="${GITHUB_SHA::10}"
                   echo "✅ Homebrew update triggered"
 
             - name: Summary - Snapshots Triggered

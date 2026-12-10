@@ -13,6 +13,7 @@
 # Can also be triggered manually via workflow_dispatch for testing.
 #
 name: Publish Snapshots
+run-name: ${{ inputs.commit && format('Publish Snapshots of {0}', inputs.commit) || 'Publish Snapshots' }}
 
 permissions:
     contents: write
@@ -26,6 +27,9 @@ on:
         inputs:
             ci-run-id:
                 description: 'CI run ID to download artifact from (leave empty to skip artifact download)'
+                required: false
+            commit:
+                description: 'The commit ci-run-id built, full or short: names the run, and a mismatch fails it'
                 required: false
             publish-xdk-snapshots:
                 description: 'Publish Maven and XDK GitHub snapshot artifacts'
@@ -93,6 +97,7 @@ jobs:
               shell: bash
               env:
                   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  INPUT_COMMIT: ${{ inputs.commit }}
               run: |
                   # Use CI run ID from input if provided
                   if [ -n "${{ github.event.inputs.ci-run-id }}" ]; then
@@ -100,6 +105,10 @@ jobs:
                       # Get commit from the specified run
                       GH_COMMIT=$(gh api /repos/${{ github.repository }}/actions/runs/$RUN_ID --jq '.head_sha')
                       echo "📌 Using CI run from input: $RUN_ID (commit: $GH_COMMIT)"
+                      if [[ "$GH_COMMIT" != "$INPUT_COMMIT"* ]]; then
+                          echo "::error::The run is named for $INPUT_COMMIT, but CI run $RUN_ID built $GH_COMMIT"
+                          exit 1
+                      fi
                       echo "has-artifact=true" >> $GITHUB_OUTPUT
                   # Manual trigger without run-id
                   else
@@ -322,11 +331,16 @@ jobs:
               shell: bash
               env:
                   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  INPUT_COMMIT: ${{ inputs.commit }}
               run: |
                   if [ -n "${{ github.event.inputs.ci-run-id }}" ]; then
                       RUN_ID="${{ github.event.inputs.ci-run-id }}"
                       GH_COMMIT=$(gh api /repos/${{ github.repository }}/actions/runs/$RUN_ID --jq '.head_sha')
                       echo "📌 Using CI run from input: $RUN_ID (commit: $GH_COMMIT)"
+                      if [[ "$GH_COMMIT" != "$INPUT_COMMIT"* ]]; then
+                          echo "::error::The run is named for $INPUT_COMMIT, but CI run $RUN_ID built $GH_COMMIT"
+                          exit 1
+                      fi
                   else
                       echo "❌ ERROR: ci-run-id is required for IntelliJ plugin snapshot publication"
                       echo "This workflow now promotes the CI-built plugin artifact instead of rebuilding from source."
@@ -609,6 +623,7 @@ jobs:
               shell: bash
               env:
                   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  INPUT_COMMIT: ${{ inputs.commit }}
               run: |
                   if [ -z "${{ github.event.inputs.ci-run-id }}" ]; then
                       echo "❌ ERROR: ci-run-id is required for VS Code extension snapshot publication"
@@ -618,6 +633,10 @@ jobs:
                   RUN_ID="${{ github.event.inputs.ci-run-id }}"
                   GH_COMMIT=$(gh api /repos/${{ github.repository }}/actions/runs/$RUN_ID --jq '.head_sha')
                   echo "📌 Using CI run from input: $RUN_ID (commit: $GH_COMMIT)"
+                  if [[ "$GH_COMMIT" != "$INPUT_COMMIT"* ]]; then
+                      echo "::error::The run is named for $INPUT_COMMIT, but CI run $RUN_ID built $GH_COMMIT"
+                      exit 1
+                  fi
                   echo "run-id=$RUN_ID" >> $GITHUB_OUTPUT
                   echo "commit=$GH_COMMIT" >> $GITHUB_OUTPUT
 
