@@ -68,6 +68,8 @@ public final class XtcPluginConstants {
     public static final String PROPERTY_SKIP_TESTS = "skipTests";
     public static final String PROPERTY_SKIP_ALL_TESTS = "skipAllTests";
     public static final String PROPERTY_DEFAULT_EXECUTION_MODE = "xtcDefaultExecutionMode";
+    // EMBEDDED compiles keep their compile-only runtime, and the cores it loaded, for the daemon's later builds
+    public static final String PROPERTY_EMBEDDED_KEEP_BETWEEN_BUILDS = "xtcEmbeddedKeepBetweenBuilds";
     public static final String PROPERTY_DEBUG = "xtcDebug";
     public static final String PROPERTY_DEBUG_AGENT = "xtcDebugAgent";
     public static final ExecutionMode DEFAULT_EXECUTION_MODE = ExecutionMode.ATTACHED;
