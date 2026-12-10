@@ -178,8 +178,13 @@ jobs:
                           exit 1
                       fi
                   done
-                  # the Marketplace takes the version from the plugin.xml inside the zip
-                  INNER_JAR=$(unzip -Z1 "$PLUGIN_ZIP" | grep -E '^intellij-plugin/lib/intellij-plugin-[^/]*\.jar$')
+                  # the Marketplace takes the version from the plugin.xml in the zip, in the plugin's own jar, beside
+                  # which a build that indexes the settings pages puts intellij-plugin-<version>-searchableOptions.jar
+                  INNER_JAR="intellij-plugin/lib/intellij-plugin-$VERSION.jar"
+                  if ! unzip -Z1 "$PLUGIN_ZIP" | grep -x -F "$INNER_JAR" > /dev/null; then
+                      echo "::error::The IntelliJ plugin's zip has no $INNER_JAR"
+                      exit 1
+                  fi
                   unzip -p "$PLUGIN_ZIP" "$INNER_JAR" > "$RUNNER_TEMP/plugin.jar"
                   PLUGIN_XML_VERSION=$(unzip -p "$RUNNER_TEMP/plugin.jar" META-INF/plugin.xml | sed -n 's|.*<version>\([^<]*\)</version>.*|\1|p' | head -1)
                   if [ "$PLUGIN_XML_VERSION" != "$VERSION" ]; then
