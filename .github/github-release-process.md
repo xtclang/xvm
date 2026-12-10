@@ -36,8 +36,6 @@ tag `v<version>` names it, so the tag builds exactly what was released.
    ```
 
    The version is `version.properties`' without `-SNAPSHOT`; `-f version=<major.minor.patch>` names another.
-   Master stays at `0.4.4-SNAPSHOT` until 0.5.0 is out, and 0.4.4 is taken, so the dry run and the release of
-   0.5.0 both pass `-f version=0.5.0`.
 4. Move master to the next version: a PR that sets `xdk.version` in `version.properties` to the next
    `-SNAPSHOT` version.
 
@@ -72,6 +70,9 @@ Never release these again:
 
 | Where | Versions |
 |---|---|
-| Tags | v0.0.0, v0.4.0 to v0.4.4 |
-| Gradle Plugin Portal | 0.4.4, 0.4.5 |
-| Maven Central, `org.xtclang:xdk` | 0.4.3 |
+| Tags | v0.0.0, v0.4.0 to v0.4.4, v0.5.0 |
+| Gradle Plugin Portal | 0.4.4, 0.4.5, 0.5.0 |
+| Maven Central, `org.xtclang:xdk` | 0.4.3, 0.5.0 |
+| Maven Central, `org.xtclang:xtc-plugin` | 0.5.0 |
+| VS Code Marketplace | 0.5.0 |
+| JetBrains Marketplace | 0.5.0 |
