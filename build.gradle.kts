@@ -120,12 +120,6 @@ val installDist = tasks.register("installDist") {
     dependsOn(xdk.task(":$name"))
 }
 
-val installWithNativeLaunchersDist = tasks.register("installWithNativeLaunchersDist") {
-    group = DISTRIBUTION_TASK_GROUP
-    description = "Install the XDK distribution with native launchers in the xdk/build/install directory."
-    dependsOn(xdk.task(":$name"))
-}
-
 private val xdk = gradle.includedBuild("xdk")
 private val plugin = gradle.includedBuild("plugin")
 private val publishedBuilds = listOf(xdk, plugin)

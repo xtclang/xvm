@@ -1,6 +1,5 @@
 import org.gradle.api.Project
 import org.gradle.api.Task
-import org.gradle.internal.os.OperatingSystem
 import java.io.File
 
 /**
@@ -9,8 +8,7 @@ import java.io.File
  */
 class XdkDistribution(
     val distributionName: String,
-    val distributionVersion: String,
-    private val targetArch: String
+    val distributionVersion: String
 ) {
     companion object {
         const val DISTRIBUTION_TASK_GROUP = "distribution"
@@ -24,16 +22,10 @@ class XdkDistribution(
         const val XDK_ARTIFACT_NAME_JAVATOOLS_JAR = "javatools-jar"
         const val XDK_ARTIFACT_NAME_MACK_DIR = "mack-dir"
 
-        // These need to be computed at execution time to be configuration cache compatible
-        val currentOs: OperatingSystem = OperatingSystem.current()
-        fun getCurrentArch(project: Project): String = normalizeArchitecture(project.providers.systemProperty("os.arch").get())
         val distributionTasks = listOf(
             "distTar",
-            "distZip",
-            "withNativeLaunchersDistTar",
-            "withNativeLaunchersDistZip"
+            "distZip"
         )
-        val binaryLauncherNames = listOf("xcc", "xec", "xtc")
 
         /**
          * Helper to create XdkDistribution for distribution tasks.
@@ -41,8 +33,7 @@ class XdkDistribution(
          */
         fun create(project: Project) = XdkDistribution(
             distributionName = project.name,
-            distributionVersion = project.version.toString(),
-            targetArch = getCurrentArch(project)
+            distributionVersion = project.version.toString()
         )
 
         fun isDistributionArchiveTask(task: Task): Boolean {
@@ -55,14 +46,6 @@ class XdkDistribution(
             "aarch64", "arm64" -> "arm64"
             "arm" -> "arm"
             else -> arch.lowercase()
-        }
-
-        // Get OS name in consistent format
-        fun getOsName(): String = when {
-            currentOs.isMacOsX -> "macos"
-            currentOs.isLinux -> "linux"
-            currentOs.isWindows -> "windows"
-            else -> throw UnsupportedOperationException("Unsupported OS: $currentOs")
         }
 
         /**
@@ -269,13 +252,6 @@ class XdkDistribution(
             }
         }
     }
-
-    fun launcherFileName(os: String = getOsName(), arch: String = targetArch): String {
-        val extension = if (os == "windows") ".exe" else ""
-        return "${os}_launcher_$arch$extension"
-    }
-
-    fun osClassifier(os: String = getOsName(), arch: String = targetArch): String = "${os}_$arch"
 
     override fun toString(): String = "$distributionName-$distributionVersion"
 

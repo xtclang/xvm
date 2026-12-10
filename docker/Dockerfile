@@ -15,7 +15,7 @@ FROM alpine:latest AS java-version-validator
 ARG JAVA_VERSION=MISSING
 RUN if [ "$JAVA_VERSION" = "MISSING" ]; then \
         echo "ERROR: JAVA_VERSION build argument is required but not provided"; \
-        echo "Usage: docker build --build-arg JAVA_VERSION=21 ..."; \
+        echo "Usage: docker build --build-arg JAVA_VERSION=25 ..."; \
         exit 1; \
     fi
 
