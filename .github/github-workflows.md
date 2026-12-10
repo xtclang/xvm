@@ -542,6 +542,10 @@ dispatched
   JetBrains Marketplace's stable channel, publishes the VS Code extension to the VS Code Marketplace, tags the
   release commit `v<version>`, creates the GitHub release, and runs `homebrew-update.yml` and `publish-docker.yml`
   for the formula `xdk` and the image `ghcr.io/xtclang/xvm:<version>`
+- Last, a release opens a PR that moves master to the next snapshot, with auto-merge on, and starts `commit.yml` on
+  its branch for the required check (a PR opened with `GITHUB_TOKEN` starts no workflow); a dry run names the version
+- Inputs: `version` (default: `version.properties` without `-SNAPSHOT`), `next-version` (default: the next patch;
+  `-SNAPSHOT` is added), `dry-run` (default: true)
 - Each step skips what is already published, so a failed release is run again
 
 See [github-release-process.md](github-release-process.md).
@@ -954,7 +958,8 @@ The only test `check` runs there is the `xunit_demo` xunit module, via `testXtc`
 ### Release Workflow Validation
 
 **release.yml** takes `version.properties`' version without `-SNAPSHOT`, or its `version` input, and accepts only
-`major.minor.patch`:
+`major.minor.patch`. The same step checks `next-version`, the version master moves to (by default the next patch):
+`major.minor.patch`, with or without `-SNAPSHOT`, and after the released version:
 
 ```yaml
 - name: Decide the version and the commit
