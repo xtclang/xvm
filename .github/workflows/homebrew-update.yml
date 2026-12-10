@@ -10,7 +10,7 @@
 # Can also be triggered manually via workflow_dispatch for testing.
 #
 name: Update Homebrew
-run-name: ${{ inputs.release-version && format('Update Homebrew for release {0}', inputs.release-version) || 'Update Homebrew' }}
+run-name: ${{ inputs.release-version && format('Update Homebrew for release {0}', inputs.release-version) || inputs.commit && format('Update Homebrew to {0}', inputs.commit) || 'Update Homebrew' }}
 
 permissions:
     contents: read
@@ -23,6 +23,9 @@ on:
         inputs:
             ci-run-id:
                 description: 'CI run ID to download artifact from (required for a snapshot)'
+                required: false
+            commit:
+                description: 'The commit ci-run-id built, full or short: names the run, and a mismatch fails it'
                 required: false
             release-version:
                 description: 'A released version, such as 0.5.0: updates the xdk formula from its GitHub release'
@@ -77,6 +80,7 @@ jobs:
               shell: bash
               env:
                   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  INPUT_COMMIT: ${{ inputs.commit }}
               run: |
                   RUN_ID="${{ github.event.inputs.ci-run-id }}"
                   if [ -z "$RUN_ID" ]; then
@@ -86,6 +90,10 @@ jobs:
                   # Get commit from the specified run
                   GH_COMMIT=$(gh api /repos/${{ github.repository }}/actions/runs/$RUN_ID --jq '.head_sha')
                   echo "📌 Using CI run from input: $RUN_ID (commit: $GH_COMMIT)"
+                  if [[ "$GH_COMMIT" != "$INPUT_COMMIT"* ]]; then
+                      echo "::error::The run is named for $INPUT_COMMIT, but CI run $RUN_ID built $GH_COMMIT"
+                      exit 1
+                  fi
                   echo "commit=$GH_COMMIT" >> $GITHUB_OUTPUT
                   echo "run-id=$RUN_ID" >> $GITHUB_OUTPUT
 

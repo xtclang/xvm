@@ -163,7 +163,7 @@ xdk.version=0.5.1-SNAPSHOT
    ├─ Build arm64 image → push to GHCR
    ├─ Create multi-platform manifests
    ├─ Test images
-   └─ Clean up old images (keep 10)
+   └─ Delete old images (the 10 newest stay; a release's image and latest are never deleted)
    ```
 
    **homebrew-update.yml**:
@@ -350,7 +350,8 @@ gh workflow run commit.yml \
 **Key Steps**:
 1. Setup XVM project
 2. **Validate version contains -SNAPSHOT** (fails if not)
-3. Determine commit and run-id
+3. Determine commit and run-id (a `commit` input, which `commit.yml` passes, must be the CI run's commit; it names
+   the run)
 4. Download build artifact from CI run
 5. Publish Maven snapshots to GitHub Packages + Maven Central Snapshots
 6. Clean up old Maven packages:
@@ -395,6 +396,8 @@ gh workflow run publish-snapshot.yml --ref master
 1. **Compute tags** (separate job):
    - Master: `latest`, `{VERSION}`, `{COMMIT}`
    - Branch: `{BRANCH}`, `{COMMIT}`
+   - `{COMMIT}` is the commit the CI run built. A dispatched run starts on the branch's head, which can be a later
+     commit when another merge landed while CI ran; the tags and the image's revision label don't use it
    - Release (`release-version`, from `release.yml`): `{VERSION}` only; `latest` stays master's snapshot
 2. **Build per architecture** (matrix job):
    - Download build artifact from CI run (a release: the release's `xdk-{VERSION}.zip`)
@@ -406,12 +409,20 @@ gh workflow run publish-snapshot.yml --ref master
    - Links `{tag}-amd64` and `{tag}-arm64`
 4. **Test images**:
    - Run `xec --version`, `xcc --version`, `xtc --version`
-5. **Clean up** (optional):
-   - Delete old Docker package versions (keep 10)
+5. **Clean up** (optional), by `.github/scripts/ghcr-cleanup.sh`:
+   - Never deletes a version tagged `latest*` or with a version number (a release such as `0.5.0`, its `-amd64` and
+     `-arm64` images, and `{VERSION}` of the snapshot), nor an image a kept index names
+   - Of the other images, keeps the 10 newest tagged ones and deletes the rest, untagged ones included (those whose
+     tags a newer image took)
+   - GHCR names a container version by its digest, so a pattern for `actions/delete-package-versions`' `ignore-versions`
+     never matches a tag: that action deleted the 0.5.0 images
+   - `DRY_RUN=true .github/scripts/ghcr-cleanup.sh xtclang xvm` lists what it would delete
 
 **Manual Trigger Inputs**:
 - `ci-run-id`: The `commit.yml` run whose `xdk-dist-{COMMIT}` artifact to build from (required for a snapshot;
   `commit.yml` passes it)
+- `commit`: The commit `ci-run-id` built, full or abbreviated (`commit.yml` passes it); names the run, which fails
+  when it is not that commit
 - `release-version`: Build the image of that release, tagged with its version only
 - `skip-tests`: Skip Docker image tests (default: false)
 - `cleanup`: Run cleanup after build (default: true)
@@ -420,6 +431,7 @@ gh workflow run publish-snapshot.yml --ref master
 ```bash
 gh workflow run publish-docker.yml \
   --ref master \
+  -f ci-run-id=<commit.yml run id> \
   -f skip-tests=false \
   -f cleanup=true
 ```
@@ -460,7 +472,8 @@ with `conflicts_with`
 **Key Steps**:
 1. Setup XVM project (metadata only, no build)
 2. Determine XDK version (from version.properties or input)
-3. Determine commit and run-id
+3. Determine commit and run-id (a `commit` input, which `commit.yml` passes, must be the CI run's commit; it names
+   the run)
 4. Download build artifact from CI run (a release: the release's `xdk-{VERSION}.zip`)
 5. Calculate SHA256 from artifact
 6. Build release URL pointing to GitHub snapshot release
@@ -483,6 +496,8 @@ with `conflicts_with`
 **Manual Trigger Inputs**:
 - `ci-run-id`: The `commit.yml` run whose `xdk-dist-{COMMIT}` artifact to use (required for a snapshot;
   `commit.yml` passes it)
+- `commit`: The commit `ci-run-id` built, full or abbreviated (`commit.yml` passes it); names the run, which fails
+  when it is not that commit
 - `release-version`: Write the formula `xdk` for that release, from its GitHub release
 - `xdk-version`: Override version (default: use version.properties)
 
