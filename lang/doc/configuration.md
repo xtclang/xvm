@@ -442,7 +442,8 @@ Gradle property with dots as underscores, the JVM system property, and the compo
 
 | Property | Default | What it does | Read at |
 |----------|---------|--------------|---------|
-| `vscode.version.suffix` | `""` | A pre-release suffix for the packaged version (letters, digits, dots, hyphens) (`providers`). | `lang/vscode-extension/build.gradle.kts:187` |
+| `vscode.version.suffix` | `""` | A suffix for the packaged version, such as `alpha.1` for `0.5.1-alpha.1` (letters, digits, dots, hyphens), for a VSIX outside the Marketplace, which takes only major.minor.patch. Marketplace pre-releases use `vscode.prerelease.patch` (`providers`). | `lang/vscode-extension/build.gradle.kts:187` |
+| `vscode.prerelease.patch` | unset; `packagePreReleaseExtension` requires it | The patch of a Marketplace pre-release, which keeps the XDK's major.minor: CI passes master's commit count, so `0.5.9686`. It must be above the release's patch (`providers`). | `lang/vscode-extension/build.gradle.kts:200` |
 | `testFiles` | unset | Comma-separated patterns that limit `testTreeSitterParse` (`providers`). | `lang/tree-sitter/build.gradle.kts:872` |
 | `showTiming` | timing shown | `false` hides `testTreeSitterParse`'s timing (`providers`). | `lang/tree-sitter/build.gradle.kts:873` |
 
@@ -486,8 +487,8 @@ properties of the Starter test JVM. All are `providers` properties.
 | `lsp.adapter` | `xtc.playbook.adapter` | `compiler` | The adapter the playbook expects; `treesitter` only for the settings-persistence session. | `ideaIt/CompilerPlaybookTest.kt:31` |
 | `lsp4ijPlugin`, `lsp4ijVersion`, `lsp4ijChannel` | `xtc.playbook.lsp4ijPlugin`, `xtc.playbook.lsp4ijVersion`, `xtc.playbook.lsp4ijChannel` | the release | The LSP4IJ the test IDE installs. | `ideaIt/PlaybookIde.kt:40`, `:43`, `:44` |
 | none | `xtc.playbook.scenarios`, `xtc.playbook.manual`, `xtc.playbook.reports`, `allure.results.directory` | from the build | `lang/test-fixtures/compiler-playbook/scenarios.json`, `lang/doc/manual-test-plan.md`, and `build/reports/compiler-playbook` | `ideaIt/CompilerPlaybookTest.kt:35`, `:38`, `:41` |
-| `playbookRetainedRuns` | none | `5` | Completed run directories kept under `build/reports/compiler-playbook`; also for VS Code's reports. | `lang/intellij-plugin/build.gradle.kts:1153`, `lang/vscode-extension/build.gradle.kts:339` |
-| `playbookRetainedFailedRuns` | none | `10` | The newest failed runs, which keep their payloads and traces also when they are not among the `playbookRetainedRuns` newest; older failed runs keep their results only. Also for VS Code's reports. | `lang/intellij-plugin/build.gradle.kts:1154`, `lang/vscode-extension/build.gradle.kts:340` |
+| `playbookRetainedRuns` | none | `5` | Completed run directories kept under `build/reports/compiler-playbook`; also for VS Code's reports. | `lang/intellij-plugin/build.gradle.kts:1153`, `lang/vscode-extension/build.gradle.kts:356` |
+| `playbookRetainedFailedRuns` | none | `10` | The newest failed runs, which keep their payloads and traces also when they are not among the `playbookRetainedRuns` newest; older failed runs keep their results only. Also for VS Code's reports. | `lang/intellij-plugin/build.gradle.kts:1154`, `lang/vscode-extension/build.gradle.kts:357` |
 | `playbookReports` | none | `build/reports/compiler-playbook` | The directory of runs that `pruneCompilerPlaybookReports` prunes; the playbook container passes its copies'. | `lang/intellij-plugin/build.gradle.kts:1150`, `lang/intellij-plugin/container/in-container.sh:197` |
 
 | Name | Kind | What it does | Read at |
@@ -502,7 +503,7 @@ After the run, compose its captures with the IntelliJ narration using the comman
 ### 6.3 VS Code tests
 
 `testCompilerPlaybook` passes its Gradle properties to `npm run test:playbook` or `test:tour`
-(`lang/vscode-extension/build.gradle.kts:386`); all are `providers` properties.
+(`lang/vscode-extension/build.gradle.kts:394`); all are `providers` properties.
 
 | Gradle property | Runner argument | Default | What it does |
 |-----------------|-----------------|---------|--------------|
