@@ -78,12 +78,21 @@ Releases, from 0.5.0 on, are on the Visual Studio Marketplace as **Ecstasy Langu
 view, search for **Ecstasy**, **XTC** or **xtclang** and select **Install**, or run
 `code --install-extension xtclang.xtc-language` in a terminal. VS Code updates it when a release comes out.
 
-The Marketplace has releases only. It has a pre-release channel too (an extension's **Switch to Pre-Release
-Version** button), but this extension doesn't use it, so the Marketplace has no builds of master.
+### Pre-releases: the latest build of master
 
-### From a VSIX: the latest build of master
+Each push to master that changes the extension publishes it to the Marketplace as a pre-release too. VS Code offers
+pre-releases only to those who ask for them: on the extension's page in the Extensions view, select **Switch to
+Pre-Release Version**, or **Install Pre-Release Version** from **Install**'s menu if it isn't installed yet, or run
+`code --install-extension xtclang.xtc-language --pre-release` in a terminal. VS Code then updates it to each new
+pre-release, and to a release whenever one is newer; **Switch to Release Version** goes back to the releases.
 
-Each push to master that changes the extension publishes a VSIX to the
+A pre-release has the next release's major.minor and master's commit count as its patch, such as `0.5.9686`: the
+Marketplace takes only major.minor.patch, from one version line for releases and pre-releases, and that patch is far
+above any release's.
+
+### From a VSIX
+
+The same builds of master are also a VSIX, for a VS Code that can't reach the Marketplace, on the
 [VS Code extension snapshots release](https://github.com/xtclang/xvm/releases/tag/vscode-extension-snapshots),
 which keeps only the newest; its notes name the commit and the date it was built from.
 

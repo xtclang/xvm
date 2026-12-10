@@ -43,18 +43,14 @@ Releases are on the Visual Studio Marketplace, with nothing to set up: in the Ex
 **Ecstasy**, **XTC** or **xtclang**, and select **Install** on **Ecstasy Language Support** (`xtclang.xtc-language`),
 or run `code --install-extension xtclang.xtc-language`.
 
-The Marketplace has releases only. The latest build of `master` is a VSIX file instead:
+The latest build of `master` is on the Marketplace too, as a pre-release: on the extension's page, select
+**Switch to Pre-Release Version**, or **Install Pre-Release Version** from **Install**'s menu, or run
+`code --install-extension xtclang.xtc-language --pre-release`. VS Code then keeps it up to date with `master`, and
+**Switch to Release Version** goes back to the releases.
 
-1. Download `xtc-language-<version>.vsix` from the
-   [VS Code extension snapshot release](https://github.com/xtclang/xvm/releases/tag/vscode-extension-snapshots),
-   or build it (see [Building from source](../../vscode-extension/README.md#building-from-source)).
-2. In the Extensions view, open the **...** menu and choose **Install from VSIX...**, or run
-   `code --install-extension xtc-language-<version>.vsix --force`.
-3. Reload VS Code when it asks.
-
-A VSIX doesn't update itself, and the Marketplace doesn't replace it with the release of the same version; the
-[extension's README](../../vscode-extension/README.md#from-a-vsix-the-latest-build-of-master) says how to update it
-and how to go back to the release.
+To install a VSIX instead, such as the one on the
+[VS Code extension snapshot release](https://github.com/xtclang/xvm/releases/tag/vscode-extension-snapshots) or one
+you built, see the [extension's README](../../vscode-extension/README.md#from-a-vsix).
 
 VS Code's **Welcome** page then has a **Get Started with Ecstasy** walkthrough, which goes through
 creating a project, building and running it, the build modes and the server's log.

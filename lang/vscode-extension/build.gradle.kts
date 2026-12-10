@@ -194,6 +194,26 @@ val extensionVersion =
             if (suffix.isEmpty()) version else "${version.substringBefore("-")}-$suffix"
         }
 
+// A Marketplace pre-release, of a build of master. The Marketplace takes only major.minor.patch, from one version line
+// for releases and pre-releases, so a pre-release keeps the XDK's major.minor and takes master's commit count as its
+// patch, which CI passes: the same for every build of a commit, rising with every merge, and far above any release's.
+val preReleasePatch = providers.gradleProperty("vscode.prerelease.patch").orElse("")
+val preReleaseVersion =
+    xdkReleaseVersion
+        .zip(preReleasePatch) { version, patch ->
+            require(patch.isNotEmpty()) { "A pre-release requires -Pvscode.prerelease.patch=<master's commit count>" }
+            val (major, minor, releasePatch) =
+                requireNotNull(Regex("(\\d+)\\.(\\d+)\\.(\\d+)").matchEntire(version)) {
+                    "The XDK version $version is not major.minor.patch"
+                }.destructured
+            val number = patch.toIntOrNull()
+            // above the next release's patch, so that a pre-release never takes a release's version
+            require(number != null && number > releasePatch.toInt()) {
+                "vscode.prerelease.patch must be an integer above $releasePatch, the patch of $version; was $patch"
+            }
+            "$major.$minor.$number"
+        }
+
 // vsce resolves the README's relative links against the repository root, but the README is in this
 // directory, so links such as ../doc/manual-test-plan.md need it as their base
 val readmeBaseUrls =
@@ -235,52 +255,87 @@ val stagePackage =
         }
     }
 
-val extensionArchive = layout.buildDirectory.file(extensionVersion.map { "distributions/xtc-language-$it.vsix" })
-val packageExtension =
-    tasks.register<NodeTask>("packageExtension") {
-        description = "Package the staged VS Code extension"
-        dependsOn(npmInstall)
-        script.set(layout.projectDirectory.file("node_modules/@vscode/vsce/vsce"))
-        @Suppress("UnstableApiUsage")
-        workingDir.set(stagePackage.flatMap { it.destinationDirectory })
-        val archive = extensionArchive
-        val baseUrls = readmeBaseUrls
-        args.set(archive.map { listOf("package", "--no-dependencies") + baseUrls + listOf("--out", it.asFile.absolutePath) })
-        inputs.files(stagePackage)
-        inputs.file(layout.projectDirectory.file("package-lock.json"))
-        outputs.file(archive)
-        // vsce prints a tree of every packaged file on stdout and has no option to omit it, so its
-        // stdout shows with --info only; its warnings and errors go to stderr and still show, except
-        // under GitHub Actions, where vsce writes them to stdout as ::warning:: and ::error:: commands
-        execOverrides {
-            val log = Logging.getLogger(NodeTask::class.java)
-            standardOutput =
-                object : OutputStream() {
-                    private val line = ByteArrayOutputStream()
+// The Marketplace pre-release's package: the extension's, with the pre-release's version
+val preReleasePackageDirectory = layout.buildDirectory.dir("pre-release/package")
+val stagePreReleasePackage =
+    tasks.register<Sync>("stagePreReleasePackage") {
+        description = "Stage the extension's package with the Marketplace pre-release's version"
+        from(stagePackage)
+        into(preReleasePackageDirectory)
 
-                    override fun write(b: Int) {
-                        if (b == '\n'.code) flushLine() else line.write(b)
-                    }
-
-                    override fun close() = flushLine()
-
-                    private fun flushLine() {
-                        val text = line.toString(Charsets.UTF_8).trimEnd('\r')
-                        when {
-                            text.startsWith("::") -> log.lifecycle(text)
-                            text.isNotEmpty() -> log.info(text)
-                        }
-                        line.reset()
-                    }
-                }
-        }
-        doFirst {
-            archive
-                .get()
-                .asFile.parentFile
-                .mkdirs()
+        val stagedManifest = preReleasePackageDirectory.map { it.file("package.json") }
+        val packagedVersion = preReleaseVersion
+        inputs.property("preReleaseVersion", packagedVersion)
+        doLast {
+            val manifestFile = stagedManifest.get().asFile
+            val manifest = (JsonSlurper().parse(manifestFile) as Map<*, *>).toMutableMap()
+            manifest["version"] = packagedVersion.get()
+            manifestFile.writeText(JsonOutput.prettyPrint(JsonOutput.toJson(manifest)) + "\n")
         }
     }
+
+// vsce packages a staged package into a VSIX
+fun registerPackage(
+    name: String,
+    taskDescription: String,
+    stage: TaskProvider<Sync>,
+    archive: Provider<RegularFile>,
+    vsceOptions: List<String>,
+) = tasks.register<NodeTask>(name) {
+    description = taskDescription
+    dependsOn(npmInstall)
+    script.set(layout.projectDirectory.file("node_modules/@vscode/vsce/vsce"))
+    @Suppress("UnstableApiUsage")
+    workingDir.set(stage.flatMap { it.destinationDirectory })
+    args.set(archive.map { listOf("package", "--no-dependencies") + vsceOptions + listOf("--out", it.asFile.absolutePath) })
+    inputs.files(stage)
+    inputs.file(layout.projectDirectory.file("package-lock.json"))
+    outputs.file(archive)
+    // vsce prints a tree of every packaged file on stdout and has no option to omit it, so its
+    // stdout shows with --info only; its warnings and errors go to stderr and still show, except
+    // under GitHub Actions, where vsce writes them to stdout as ::warning:: and ::error:: commands
+    execOverrides {
+        val log = Logging.getLogger(NodeTask::class.java)
+        standardOutput =
+            object : OutputStream() {
+                private val line = ByteArrayOutputStream()
+
+                override fun write(b: Int) {
+                    if (b == '\n'.code) flushLine() else line.write(b)
+                }
+
+                override fun close() = flushLine()
+
+                private fun flushLine() {
+                    val text = line.toString(Charsets.UTF_8).trimEnd('\r')
+                    when {
+                        text.startsWith("::") -> log.lifecycle(text)
+                        text.isNotEmpty() -> log.info(text)
+                    }
+                    line.reset()
+                }
+            }
+    }
+    doFirst {
+        archive
+            .get()
+            .asFile.parentFile
+            .mkdirs()
+    }
+}
+
+val extensionArchive = layout.buildDirectory.file(extensionVersion.map { "distributions/xtc-language-$it.vsix" })
+val packageExtension =
+    registerPackage("packageExtension", "Package the staged VS Code extension", stagePackage, extensionArchive, readmeBaseUrls)
+
+val preReleaseArchive = layout.buildDirectory.file(preReleaseVersion.map { "pre-release/xtc-language-$it.vsix" })
+registerPackage(
+    "packagePreReleaseExtension",
+    "Package the extension as a Marketplace pre-release (requires -Pvscode.prerelease.patch)",
+    stagePreReleasePackage,
+    preReleaseArchive,
+    readmeBaseUrls + "--pre-release",
+)
 
 // Headless integration test: launches VS Code via @vscode/test-electron with
 // the extension loaded from the build tree, opens src/test/fixtures/hello.x,

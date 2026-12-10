@@ -265,11 +265,14 @@ The lang checks run only on `ubuntu-latest`. The `Validate lang` step passes `-P
 | XDK GitHub release (snapshot) | always on `push` to `master` | GitHub Releases |
 | **IntelliJ plugin snapshot ZIP** | per the table above (`effective-publish-intellij=true`) | GitHub Releases (`intellij-plugin-snapshots` prerelease) |
 | **VS Code extension snapshot VSIX** | per the table above (`effective-publish-vscode=true`) | GitHub Releases (`vscode-extension-snapshots` prerelease) |
+| **VS Code extension, VS Code Marketplace** | with the VS Code extension snapshot VSIX, for a commit on `master` only | VS Code Marketplace, as a pre-release whose patch is master's commit count (`0.5.9686`) |
 | **IntelliJ plugin, JetBrains Marketplace** | with the IntelliJ plugin snapshot ZIP | JetBrains Marketplace, in the channel `xdk.intellij.release.channel` in `version.properties` names (currently `alpha`), as a timestamped version (`0.4.4-SNAPSHOT.<yyyyMMddHHmmss>`) |
 
 Note on Marketplace: the snapshot pipeline (`publish-snapshot.yml`) uploads to JetBrains Marketplace's `alpha` channel; `release.yml` uploads releases to its stable channel. Each snapshot gets its own timestamped version because Marketplace versions are immutable.
-The VS Code Marketplace gets releases only: `release.yml` publishes them, numbered as the XDK. The extension's snapshots
-are the VSIX on the `vscode-extension-snapshots` release.
+The VS Code Marketplace takes only major.minor.patch, from one version line for releases and pre-releases: `release.yml`
+publishes releases, numbered as the XDK, and `publish-snapshot.yml` each build of master as a pre-release, with the
+XDK's major.minor and master's commit count as its patch, far above any release's. VS Code offers pre-releases only to
+those who switched to them.
 
 ---
 
@@ -372,6 +375,15 @@ gh workflow run commit.yml \
 - Release tag: `vscode-extension-snapshots` (prerelease)
 - Assets: `xtc-language-{VERSION}.vsix` and its `.sha256`
 - Like `intellij-plugin-snapshots` (and `xdk-snapshots`), the release is recreated on each publish so its tag follows the build commit; download URLs are keyed by tag and stay stable
+
+**VS Code extension pre-release** (the same `publish-vscode-extension=true`):
+- Downloads the CI-built `vscode-pre-release-{commit}` artifact, which `commit.yml`'s lang job packages with
+  `packagePreReleaseExtension -Pvscode.prerelease.patch=<commit count>`; it does not rebuild the extension
+- Publishes only a commit on `master`, with `vsce publish --oidc --pre-release --skip-duplicate`, as a Marketplace
+  version is permanent; for another commit it checks only that the Marketplace trusts the workflow
+- `-f check-vscode-pre-release=true -f publish-xdk-snapshots=false` runs only that check, on any branch, and
+  publishes nothing
+- The `xtclang` publisher's Trusted Publishing policies name `publish-snapshot.yml` beside `release.yml`
 
 **Manual Trigger**:
 ```bash
