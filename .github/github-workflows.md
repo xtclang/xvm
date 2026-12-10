@@ -81,7 +81,8 @@ The XVM CI/CD pipeline follows a clear separation between internal build artifac
    - Each workflow receives `ci-run-id` to download artifacts from CI run
 
 3. **Manual Release**:
-   - `release.yml` - Releases the XDK, the Gradle plugin and the IntelliJ plugin from master; a dry run by default
+   - `release.yml` - Releases the XDK, the Gradle plugin, the IntelliJ plugin and the VS Code extension from master;
+     a dry run by default
    - See [github-release-process.md](github-release-process.md)
 
 ---
@@ -267,8 +268,8 @@ The lang checks run only on `ubuntu-latest`. The `Validate lang` step passes `-P
 | **IntelliJ plugin, JetBrains Marketplace** | with the IntelliJ plugin snapshot ZIP | JetBrains Marketplace, in the channel `xdk.intellij.release.channel` in `version.properties` names (currently `alpha`), as a timestamped version (`0.4.4-SNAPSHOT.<yyyyMMddHHmmss>`) |
 
 Note on Marketplace: the snapshot pipeline (`publish-snapshot.yml`) uploads to JetBrains Marketplace's `alpha` channel; `release.yml` uploads releases to its stable channel. Each snapshot gets its own timestamped version because Marketplace versions are immutable.
-No workflow publishes the VS Code extension to the VS Code Marketplace yet. It is to get releases only, numbered as the
-XDK; the extension's snapshots are the VSIX on the `vscode-extension-snapshots` release.
+The VS Code Marketplace gets releases only: `release.yml` publishes them, numbered as the XDK. The extension's snapshots
+are the VSIX on the `vscode-extension-snapshots` release.
 
 ---
 
@@ -492,12 +493,15 @@ brew reinstall xdk-latest               # Alternative: always gets latest
 
 ### Release Workflow (release.yml)
 
-**Purpose**: Releases the XDK, the XTC Gradle plugin and the IntelliJ plugin from master, when dispatched
+**Purpose**: Releases the XDK, the XTC Gradle plugin, the IntelliJ plugin and the VS Code extension from master, when
+dispatched
 
 - A dry run (the default) builds and tests the release, leaves Maven Central deployments for review in the Central
-  Portal, checks the Gradle plugin with the Plugin Portal, and creates a draft GitHub release; it publishes nothing
+  Portal, checks the Gradle plugin with the Plugin Portal, checks that the VS Code Marketplace trusts the workflow,
+  and creates a draft GitHub release; it publishes nothing
 - A release run publishes to Maven Central and the Gradle Plugin Portal, uploads the IntelliJ plugin to the
-  JetBrains Marketplace's stable channel, tags the release commit `v<version>` and creates the GitHub release
+  JetBrains Marketplace's stable channel, publishes the VS Code extension to the VS Code Marketplace, tags the
+  release commit `v<version>` and creates the GitHub release
 - Each step skips what is already published, so a failed release is run again
 
 See [github-release-process.md](github-release-process.md).

@@ -323,7 +323,7 @@ For more information about the XTC DSL, please see the README.md file in the "pl
 ## Releasing and Publishing
 
 Releases go through one workflow, `release.yml`, which builds a release from master and publishes it to Maven
-Central, the Gradle Plugin Portal, the JetBrains Marketplace and GitHub Releases.
+Central, the Gradle Plugin Portal, the JetBrains Marketplace, the VS Code Marketplace and GitHub Releases.
 [The release process](../.github/github-release-process.md) describes it. Snapshots are published on every push
 to master.
 

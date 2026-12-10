@@ -1,4 +1,4 @@
-# Releases the XDK, the XTC Gradle plugin and the IntelliJ plugin, from one dispatch on master.
+# Releases the XDK, the XTC Gradle plugin, the IntelliJ plugin and the VS Code extension, from one dispatch on master.
 #
 # The release commit is master's commit with version.properties set to the release version. It is on no branch;
 # the tag v<version> names it once everything is published, so the tag rebuilds exactly what was released, and
@@ -6,12 +6,14 @@
 #
 # A dry run, the default, builds and tests the release and stages it for review without publishing anything:
 # Maven Central deployments that wait in the Central Portal (drop them there after the review), a check of the
-# Gradle plugin with the Plugin Portal, and a draft GitHub release. It pushes no tag.
+# Gradle plugin with the Plugin Portal, a check that the VS Code Marketplace trusts this workflow, and a draft
+# GitHub release. It pushes no tag.
 #
 # A release run publishes to Maven Central and the Gradle Plugin Portal, uploads the IntelliJ plugin to the
-# JetBrains Marketplace's stable channel (JetBrains reviews each upload before it is listed), tags the release
-# commit and creates the GitHub release. Every step skips what is already published, so a release that fails
-# part of the way is finished by running it again; a run after a pushed tag builds the tagged commit.
+# JetBrains Marketplace's stable channel (JetBrains reviews each upload before it is listed), publishes the VS Code
+# extension to the VS Code Marketplace, tags the release commit and creates the GitHub release. Every step skips
+# what is already published, so a release that fails part of the way is finished by running it again; a run after
+# a pushed tag builds the tagged commit.
 
 name: Release
 
@@ -47,6 +49,8 @@ jobs:
         permissions:
             actions: read
             contents: write
+            # the VS Code Marketplace's trusted publishing takes the job's OIDC token instead of a stored one
+            id-token: write
 
         steps:
             - name: Checkout
@@ -182,6 +186,12 @@ jobs:
                       echo "::error::The IntelliJ plugin's plugin.xml says version '$PLUGIN_XML_VERSION', not $VERSION"
                       exit 1
                   fi
+                  # the VS Code Marketplace takes the extension's ID and version from the package.json inside the VSIX
+                  VSIX_ID=$(unzip -p "$VSIX" extension/package.json | jq -r '"\(.publisher).\(.name) \(.version)"')
+                  if [ "$VSIX_ID" != "xtclang.xtc-language $VERSION" ]; then
+                      echo "::error::The VSIX's package.json says '$VSIX_ID', not 'xtclang.xtc-language $VERSION'"
+                      exit 1
+                  fi
                   {
                       echo "xdk-zip=$XDK_ZIP"
                       echo "plugin-zip=$PLUGIN_ZIP"
@@ -284,6 +294,38 @@ jobs:
                       fi
                   fi
 
+            # Trusted publishing: the xtclang publisher's policy on the VS Code Marketplace names this repository and
+            # this workflow, and vsce trades the job's OIDC token for a Marketplace credential, so no token is stored.
+            # Node and vsce are the build's: the catalog's Node, which packageExtension downloaded, and the vsce of
+            # package-lock.json, which packaged the VSIX. A dry run makes the trade through vsce's own code and
+            # uploads nothing; a release's first upload creates the extension's page on the Marketplace.
+            - name: Publish the VS Code extension to the VS Code Marketplace
+              env:
+                  DRY_RUN: ${{ inputs.dry-run }}
+                  VERSION: ${{ steps.plan.outputs.version }}
+                  VSIX: ${{ steps.files.outputs.vsix }}
+              run: |
+                  NODE_VERSION=$(sed -n 's/^lang-node = "\(.*\)"$/\1/p' gradle/libs.versions.toml)
+                  NODES=(lang/vscode-extension/.gradle/nodejs/node-v"$NODE_VERSION"-*/bin/node)
+                  VSCE=lang/vscode-extension/node_modules/@vscode/vsce
+                  if [ "${#NODES[@]}" -ne 1 ] || [ ! -x "${NODES[0]}" ] || [ ! -f "$VSCE/vsce" ]; then
+                      echo "::error::No Node $NODE_VERSION and vsce from the build: found '${NODES[*]}' and $VSCE"
+                      exit 1
+                  fi
+                  NODE=${NODES[0]}
+                  if [ "$DRY_RUN" = "true" ]; then
+                      if ! "$NODE" -e 'require(process.argv[1]).getOIDCCredential("xtclang")' "$PWD/$VSCE/out/oidc.js"
+                      then
+                          echo "::error::The VS Code Marketplace refused this run; its xtclang publisher must trust release.yml"
+                          exit 1
+                      fi
+                      echo "⏭️ Dry run: the VS Code Marketplace trusts this workflow; a release publishes $VSIX"
+                      exit 0
+                  fi
+                  # a version that is on the Marketplace already is skipped, so a failed release is run again
+                  "$NODE" "$VSCE/vsce" publish --oidc --skip-duplicate --packagePath "$VSIX"
+                  echo "✅ xtclang.xtc-language $VERSION is on the VS Code Marketplace"
+
             - name: Tag the release commit
               if: ${{ !inputs.dry-run }}
               env:
@@ -318,7 +360,7 @@ jobs:
                   - XDK: \`$(basename "$XDK_ZIP")\` below, and \`org.xtclang:xdk:$VERSION\` on Maven Central
                   - Gradle plugin: \`id("org.xtclang.xtc-plugin") version "$VERSION"\`, from the Gradle Plugin Portal
                   - IntelliJ plugin: Ecstasy Language Support on the JetBrains Marketplace, and \`$(basename "$PLUGIN_ZIP")\` below
-                  - VS Code extension: \`$(basename "$VSIX")\` below; install it with Extensions: Install from VSIX
+                  - VS Code extension: Ecstasy Language Support on the VS Code Marketplace, and \`$(basename "$VSIX")\` below
 
                   Built from master's $BASE_SHA, with version.properties at $VERSION ($RELEASE_SHA).
                   EOF
@@ -350,6 +392,7 @@ jobs:
                           echo "- Maven Central: deployments wait for review at https://central.sonatype.com/publishing/deployments; drop them there"
                           echo "- Gradle Plugin Portal: checked, not published"
                           echo "- JetBrains Marketplace: nothing uploaded"
+                          echo "- VS Code Marketplace: checked that it trusts this workflow, nothing published"
                           echo "- GitHub: a draft release, and no tag"
                       else
                           echo "### Release of $VERSION: $OUTCOME"
@@ -357,6 +400,7 @@ jobs:
                           echo "- Maven Central: https://central.sonatype.com/artifact/org.xtclang/xdk/$VERSION, searchable within about 30 minutes"
                           echo "- Gradle Plugin Portal: https://plugins.gradle.org/plugin/org.xtclang.xtc-plugin/$VERSION"
                           echo "- JetBrains Marketplace: listed once JetBrains has reviewed the upload"
+                          echo "- VS Code Marketplace: https://marketplace.visualstudio.com/items?itemName=xtclang.xtc-language"
                           echo "- GitHub: https://github.com/$GITHUB_REPOSITORY/releases/tag/v$VERSION"
                           echo ""
                           echo "A failed release is finished by running it again; each step skips what is already published."

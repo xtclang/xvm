@@ -148,8 +148,9 @@ Written and rehearsed locally; F1's dry run is the first run on GitHub.
 - [x] R7 IntelliJ plugin to the Marketplace's stable channel. The Marketplace refuses internal API, LSP4IJ's
   included (UP101); since #888 (LSP4IJ 0.30.3) the plugin uses none, and the alpha uploads pass review. The
   plugin has never been listed (its page is a 404), so JetBrains reviews the first stable upload before listing it.
-- [ ] R8 VS Code release: `packageExtension`'s VSIX, whose version is the XDK's, to the Marketplace with
-  `vsce publish --oidc`.
+- [x] R8 VS Code release: `packageExtension`'s VSIX, whose version is the XDK's, to the Marketplace with
+  `vsce publish --oidc`, by the build's Node and package-lock.json's vsce (4.1.1, which has the token exchange's
+  fix). A dry run makes the token exchange and uploads nothing, so F1 shows whether M3 is done.
 - [ ] R9 Docker image tag and Homebrew formula for the release.
 - [x] R10 Tag `v<version>` on the built commit, after every publish succeeded.
 - [x] R11 Each publish step skips a version that is already there, so a failed release is run again, not
@@ -163,8 +164,10 @@ Written and rehearsed locally; F1's dry run is the first run on GitHub.
 - [x] M2 Remove the pre-release lane: the run-number version and `packageMarketplaceExtension` in
   `lang/vscode-extension/build.gradle.kts`, `commit.yml`'s Marketplace VSIX, `publish-snapshot.yml`'s
   `publish-vscode-marketplace` job; nothing reads the repository variable `VSCODE_MARKETPLACE_PUBLISH` any more.
-- [ ] M3 Publisher and trusted publishing (#710): the `xtclang` publisher's policy names `release.yml`, not
-  `publish-snapshot.yml`.
+- [ ] M3 Publisher and trusted publishing (#710): the `xtclang` publisher's Trusted Publishing policy names
+  repository owner `xtclang`, repository `xvm` and workflow `release.yml`, with no environment. Delete `xtclang-org`
+  by email to VSMarketplace@microsoft.com: global PATs, which `vsce delete-publisher` needs, were retired on
+  2026-12-01.
 
 ## 6. Homebrew
 

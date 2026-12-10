@@ -1,7 +1,7 @@
 # Release Process
 
-One workflow, `.github/workflows/release.yml`, releases the XDK, the XTC Gradle plugin and the IntelliJ plugin
-from master. It runs only when dispatched.
+One workflow, `.github/workflows/release.yml`, releases the XDK, the XTC Gradle plugin, the IntelliJ plugin and the
+VS Code extension from master. It runs only when dispatched.
 
 ## What a release publishes
 
@@ -10,6 +10,7 @@ from master. It runs only when dispatched.
 | Maven Central | `org.xtclang:xdk`, and the Gradle plugin as `org.xtclang:xtc-plugin` |
 | Gradle Plugin Portal | the plugin `org.xtclang.xtc-plugin` |
 | JetBrains Marketplace, stable channel | the IntelliJ plugin, listed once JetBrains has reviewed the upload |
+| VS Code Marketplace | the VS Code extension `xtclang.xtc-language` |
 | GitHub | the release `v<version>`: the XDK zip, the IntelliJ plugin's zip and the VS Code extension's VSIX |
 
 The release commit is master's commit with `version.properties` set to the release version. It is on no branch: the
@@ -26,8 +27,8 @@ tag `v<version>` names it, so the tag builds exactly what was released.
 
    It builds and tests the release and stages it without publishing anything. Maven Central's deployments wait for
    review at <https://central.sonatype.com/publishing/deployments>; the Plugin Portal checks the Gradle plugin; the
-   draft GitHub release shows the notes and files. It pushes no tag. After the review, drop the deployments in the
-   Central Portal.
+   VS Code Marketplace checks that it trusts the workflow; the draft GitHub release shows the notes and files. It
+   pushes no tag. After the review, drop the deployments in the Central Portal.
 3. Release:
 
    ```bash
@@ -42,9 +43,10 @@ tag `v<version>` names it, so the tag builds exactly what was released.
 
 ## When a release fails
 
-Run it again with the same version. Each step skips what is already published: it asks Maven Central and the
-Plugin Portal first, and takes the JetBrains Marketplace's refusal of a version it has as done. Once the tag is
-pushed, a run builds the tagged commit. A run stops at once when the tag and its GitHub release both exist.
+Run it again with the same version. Each step skips what is already published: it asks Maven Central and the Plugin
+Portal first, takes the JetBrains Marketplace's refusal of a version it has as done, and skips a version the VS Code
+Marketplace has. Once the tag is pushed, a run builds the tagged commit. A run stops at once when the tag and its
+GitHub release both exist.
 
 Maven Central and the Plugin Portal never take a version twice, so a release can't be replaced, only followed by a
 new version.
@@ -59,6 +61,10 @@ new version.
 | `JETBRAINS_TOKEN` (organization) | the JetBrains Marketplace |
 
 The run's own `GITHUB_TOKEN` pushes the tag and creates the GitHub release.
+
+The VS Code Marketplace needs no secret: it trusts the workflow's OIDC token. That takes a Trusted Publishing policy on
+the `xtclang` publisher's management page, set once by an Owner of the publisher: repository owner `xtclang`,
+repository `xvm`, workflow `release.yml`, no environment (#710).
 
 ## Versions already used
 

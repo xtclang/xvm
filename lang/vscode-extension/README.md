@@ -71,9 +71,15 @@ interface-valued delegates are not resolved.
 
 ## Installation
 
-The extension is not on the Visual Studio Marketplace yet, so it is installed from a VSIX file.
+### From the Marketplace
+
+Releases, from 0.5.0 on, are on the Visual Studio Marketplace as **Ecstasy Language Support**
+(`xtclang.xtc-language`), with the XDK's version. In VS Code's Extensions view, search for it and select **Install**,
+or run `code --install-extension xtclang.xtc-language` in a terminal.
 
 ### From a VSIX
+
+Builds of master are not on the Marketplace; they are VSIX files.
 
 1. Download `xtc-language-<version>.vsix` from the [VS Code extension snapshots release](https://github.com/xtclang/xvm/releases/tag/vscode-extension-snapshots), or build it locally (see [Building](#building-from-source)).
 2. In VS Code: open the Extensions view → `···` menu → **Install from VSIX…** → select the file,
