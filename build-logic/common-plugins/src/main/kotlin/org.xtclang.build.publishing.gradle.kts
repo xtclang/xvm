@@ -117,6 +117,13 @@ extensions.configure<MavenPublishBaseExtension> {
                 email.set("noreply@xtclang.org")
             }
         }
+
+        // Maven Central fails a deployment whose POM has no SCM URL
+        scm {
+            connection.set("scm:git:https://github.com/xtclang/xvm.git")
+            developerConnection.set("scm:git:ssh://git@github.com/xtclang/xvm.git")
+            url.set("https://github.com/xtclang/xvm")
+        }
     }
 }
 
