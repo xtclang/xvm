@@ -404,16 +404,12 @@ public abstract class Builder {
     }
 
     /**
-     * Generate a load of the specified TypeConstant, without performing any formal type resolution.
-     * In other words, if this Builder is building {@code List<Int>} and this method is told to load
-     * the TypeConstant for {@code Array<Element>}, then it will load the TypeConstant
-     * {@code Array<Element>}.
+     * Load a raw {@link TypeConstant} or {@link IdentityConstant} from the module's
+     * constant pool.
      *
      * <p>This method never resolves formal types.
-     *
-     * <p>Out: TypeConstant on Java stack
      */
-    public void loadTypeConstant(CodeBuilder code, TypeConstant type) {
+    public void loadPoolConstant(CodeBuilder code, Constant constant) {
         throw new UnsupportedOperationException();
     }
 
@@ -430,7 +426,7 @@ public abstract class Builder {
      */
     protected void loadTypeConstant(BuildContext bctx, CodeBuilder code, TypeConstant type) {
         if (bctx == null) {
-            loadTypeConstant(code, type);
+            loadPoolConstant(code, type);
         } else {
             bctx.loadTypeConstant(code, type);
         }
@@ -441,7 +437,7 @@ public abstract class Builder {
      */
     public CodeBuilder loadType(CodeBuilder code, TypeConstant type) {
         loadCtx(code);
-        loadTypeConstant(code, type);
+        loadPoolConstant(code, type);
         return code.invokestatic(CD_nType, "$ensureType", MD_EnsureType);
     }
 
@@ -3028,7 +3024,9 @@ public abstract class Builder {
     public static final ClassDesc CD_ConstantPool        = ClassDesc.of(ConstantPool.class.getName());
     public static final ClassDesc CD_Ctx                 = ClassDesc.of(Ctx.class.getName());
     public static final ClassDesc CD_CtorCtx             = ClassDesc.of(Ctx.CtorCtx.class.getName());
+    public static final ClassDesc CD_FormalConstant      = ClassDesc.of(FormalConstant.class.getName());
     public static final ClassDesc CD_GenericTypeResolver = ClassDesc.of(GenericTypeResolver.class.getName());
+    public static final ClassDesc CD_IdentityConstant    = ClassDesc.of(IdentityConstant.class.getName());
     public static final ClassDesc CD_TypeConstant        = ClassDesc.of(TypeConstant.class.getName());
 
     public static final ClassDesc CD_JavaSystem          = ClassDesc.of(java.lang.System.class.getName());

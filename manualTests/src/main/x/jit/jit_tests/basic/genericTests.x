@@ -34,6 +34,7 @@ package genericTests {
 
         testFormalComparison();
         testFormalType();
+        testResolveMethodTypeParameter();
         testErasedLambdaParameter();
         testGenericLocalClassName();
         testEscapedClassName();
@@ -55,6 +56,13 @@ package genericTests {
     void testFormalType() {
         Iterator<String> iterator = ["alpha"].iterator();
         assert iterator.Element.is(Type<Orderable>);
+    }
+
+    void testResolveMethodTypeParameter() {
+        static <Element> Type arrayType(Element value) = Array<Element>;
+
+        Type expected = Array<String>;
+        assert arrayType("alpha") == expected;
     }
 
     void testErasedLambdaParameter() {

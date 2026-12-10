@@ -44,7 +44,7 @@ public class StaticPropertyRefBuilder extends RefBuilder {
         code.aload(0)
             .aload(code.parameterSlot(0))
             .aconst_null();
-        loadTypeConstant(code, prop.getType());
+        loadPoolConstant(code, prop.getType());
         loadBoolean(code, prop.isVar());
         code.invokespecial(CD_nRef, INIT_NAME, mdx(CD_void, CD_nObject, CD_TypeConstant, CD_boolean));
     }
