@@ -634,7 +634,8 @@ public class PropertyDeclarationStatement
             if (clzAnno.isParameterized() && cParams > 0) {
                 ListMap<String, TypeConstant> mapResolved = new ListMap<>();
                 for (Map.Entry<StringConstant, TypeConstant> entry : clzAnno.getTypeParamsAsList()) {
-                    String sFormal = entry.getKey().getValue();
+                    String           sFormal = entry.getKey().getValue();
+                    PropertyConstant idParam = ((PropertyStructure) clzAnno.getChild(sFormal)).getIdentityConstant();
 
                     mapResolved.put(sFormal, entry.getValue()); // prime with the constraint type
 
@@ -645,7 +646,7 @@ public class PropertyDeclarationStatement
                         }
                         TypeConstant typeFormal   = ctor.getParam(iP).getType();
                         TypeConstant typeActual   = constParam.getType();
-                        TypeConstant typeResolved = typeFormal.resolveTypeParameter(typeActual, sFormal);
+                        TypeConstant typeResolved = typeFormal.resolveTypeParameter(typeActual, idParam);
                         if (typeResolved != null) {
                             mapResolved.put(sFormal, typeResolved);
                         }

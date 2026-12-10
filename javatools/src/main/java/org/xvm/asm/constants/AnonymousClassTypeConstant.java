@@ -178,7 +178,7 @@ public class AnonymousClassTypeConstant
                 constParam.getParentConstant().equals(idMethod)) {
             TypeConstant typeFormal   = idMethod.getType();
             TypeConstant typeActual   = getParentType();
-            TypeConstant typeResolved = typeFormal.resolveTypeParameter(typeActual, constParam.getName());
+            TypeConstant typeResolved = typeFormal.resolveTypeParameter(typeActual, constParam);
             if (typeResolved != null) {
                 return typeResolved;
             }

@@ -16,6 +16,7 @@ import org.xvm.asm.GenericTypeResolver;
 import org.xvm.asm.MethodStructure;
 import org.xvm.asm.MethodStructure.Code;
 import org.xvm.asm.Op;
+import org.xvm.asm.PropertyStructure;
 import org.xvm.asm.Register;
 
 import org.xvm.asm.constants.ConditionalConstant;
@@ -685,12 +686,13 @@ public abstract class Expression
 
         Map<String, TypeConstant> mapResolve = new HashMap<>();
         for (Map.Entry<StringConstant, TypeConstant> entry : clz.getTypeParamsAsList()) {
-            String sName = entry.getKey().getValue();
+            String           sName   = entry.getKey().getValue();
+            PropertyConstant idParam = ((PropertyStructure) clz.getChild(sName)).getIdentityConstant();
             for (int i = 0; i < cArgs; i++) {
                 TypeConstant typeActual = listExpr.get(i).getImplicitType(ctx);
                 if (typeActual != null) {
                     TypeConstant typeResolved = atypeParam[i].
-                            resolveTypeParameter(typeActual, sName);
+                            resolveTypeParameter(typeActual, idParam);
                     if (typeResolved != null) {
                         // if the expression's type is an enum value, widen it to its parent
                         // Enumeration; for example, if the argument is Null, widen the type to
