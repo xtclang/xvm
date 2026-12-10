@@ -475,10 +475,14 @@ gh workflow run homebrew-update.yml --ref master
 
 **Homebrew Tap Repository**: `github.com/xtclang/homebrew-xvm`
 
-**User Installation**:
+**User Installation**: the release is the formula `xdk`, the latest snapshot `xdk-latest`. Both install `xec`, `xcc`
+and `xtc`, so each declares the other with `conflicts_with` and only one can be installed at a time. Since Homebrew 6,
+a third-party formula loads only when trusted: installing by the full name trusts that formula, and
+`brew trust --formula xtclang/xvm/<formula>` or `brew trust xtclang/xvm` trust it ahead of a short-name install;
+`brew tap` alone trusts nothing. The tap's README gives the details.
 ```bash
-brew tap xtclang/xvm
-brew install xdk-latest
+brew install xtclang/xvm/xdk           # the latest release
+brew install xtclang/xvm/xdk-latest    # or the latest snapshot
 
 # Upgrade to latest snapshot (choose one):
 brew update && brew upgrade xdk-latest  # Standard: refresh tap first
@@ -982,7 +986,7 @@ gh run view {run-id} --json event --jq '.event.workflow_run.head_sha'
 
 ### Homebrew Formula Invalid
 
-**Symptom**: `brew install xdk-latest` fails
+**Symptom**: `brew install xtclang/xvm/xdk-latest` fails
 
 **Causes**:
 1. Invalid SHA256
