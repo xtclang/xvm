@@ -202,9 +202,9 @@ public abstract class AbstractDependantTypeConstant
     }
 
     @Override
-    public TypeConstant resolveTypeParameter(TypeConstant typeActual, String sFormalName) {
+    public TypeConstant resolveTypeParameter(TypeConstant typeActual, FormalConstant constFormal) {
         return typeActual.isVirtualChild() || typeActual.isAnonymousClass()
-                ? getParentType().resolveTypeParameter(typeActual.getParentType(), sFormalName)
+                ? getParentType().resolveTypeParameter(typeActual.getParentType(), constFormal)
                 : null;
     }
 

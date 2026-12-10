@@ -177,6 +177,17 @@ module TestGenerics {
     void testGenericResultArray() {
         console.print("testGenericResultArray");
 
+        // a function whose type parameter is named as Array's is, but stands for another type
+        // than the returned array's elements; a target type of Int[] used to resolve it to Int
+        // (#901)
+        static <Element, Result> Result[] each(Iterable<Element> items, function Result(Element) f) {
+            Result[] results = new Result[];
+            for (Element e : items) {
+                results.add(f(e));
+            }
+            return results;
+        }
+
         String[] words = ["a", "bb"];
 
         Int[] sizes = each(words, s -> s.size);
@@ -185,26 +196,10 @@ module TestGenerics {
         Int[] typed = each(words, (String s) -> s.size);
         assert typed == [1, 2];
 
-        Holder holder = new Holder();
-        assert holder.sizes(words) == [1, 2];
-        assert holder.typedSizes(words) == [1, 2];
-    }
+        Int[] sizesOf(String[] words) = each(words, s -> s.size);
+        assert sizesOf(words) == [1, 2];
 
-    /**
-     * A function whose type parameter is named as Array's is, but stands for another type than the
-     * returned array's elements; a target type of Int[] used to resolve it to Int (#901).
-     */
-    static <Element, Result> Result[] each(Iterable<Element> items, function Result(Element) f) {
-        Result[] results = new Result[];
-        for (Element e : items) {
-            results.add(f(e));
-        }
-        return results;
-    }
-
-    class Holder {
-        Int[] sizes(String[] words) = each(words, s -> s.size);
-
-        Int[] typedSizes(String[] words) = each(words, (String s) -> s.size);
+        Int[] typedSizesOf(String[] words) = each(words, (String s) -> s.size);
+        assert typedSizesOf(words) == [1, 2];
     }
 }
