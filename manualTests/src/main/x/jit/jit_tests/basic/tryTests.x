@@ -24,6 +24,7 @@ package tryTests {
         testUsing();
         testTryWithIntResource();
         testBreakScope();
+        testNullableReturnThroughFinally();
     }
 
     void testTry1() {
@@ -150,4 +151,20 @@ package tryTests {
 
         assert loopCount == 0 as $"loopCount={loopCount}";
     }
+
+    void testNullableReturnThroughFinally() {
+        (Int first, Int? second) = pair(7);
+        assert first == 1 && second == 7;
+        (first, second) = pair(Null);
+        assert first == 1 && second == Null;
+
+        (Int, Int?) pair(Int? value) {
+            try {
+                return 1, value;
+            } finally {
+                assert value != -1;
+            }
+        }
+    }
+
 }
