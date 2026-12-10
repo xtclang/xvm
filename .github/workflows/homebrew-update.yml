@@ -190,6 +190,10 @@ jobs:
 
             - name: Summary
               if: success()
+              env:
+                  FORMULA: ${{ inputs.release-version && 'xdk' || 'xdk-latest' }}
+                  OTHER: ${{ inputs.release-version && 'xdk-latest' || 'xdk' }}
+                  KIND: ${{ inputs.release-version && 'release' || 'snapshot' }}
               run: |
                   echo "### ✅ Homebrew Tap Updated" >> $GITHUB_STEP_SUMMARY
                   echo "" >> $GITHUB_STEP_SUMMARY
@@ -198,17 +202,18 @@ jobs:
                   echo "- **Commit:** ${{ steps.commit.outputs.commit || steps.release.outputs.commit }}" >> $GITHUB_STEP_SUMMARY
                   echo "- **Source:** ${{ steps.commit.outputs.run-id && format('CI run {0}', steps.commit.outputs.run-id) || format('release v{0}', inputs.release-version) }}" >> $GITHUB_STEP_SUMMARY
                   echo "" >> $GITHUB_STEP_SUMMARY
-                  echo "**Installation:**" >> $GITHUB_STEP_SUMMARY
-                  echo '```bash' >> $GITHUB_STEP_SUMMARY
-                  echo "brew tap xtclang/xvm" >> $GITHUB_STEP_SUMMARY
-                  echo "brew install xdk-latest" >> $GITHUB_STEP_SUMMARY
-                  echo '```' >> $GITHUB_STEP_SUMMARY
-                  echo "" >> $GITHUB_STEP_SUMMARY
-                  echo "**Upgrade to latest snapshot:**" >> $GITHUB_STEP_SUMMARY
-                  echo '```bash' >> $GITHUB_STEP_SUMMARY
-                  echo "# Option 1: Standard upgrade (refresh tap first)" >> $GITHUB_STEP_SUMMARY
-                  echo "brew update && brew upgrade xdk-latest" >> $GITHUB_STEP_SUMMARY
-                  echo "" >> $GITHUB_STEP_SUMMARY
-                  echo "# Option 2: Force install latest (always works)" >> $GITHUB_STEP_SUMMARY
-                  echo "brew reinstall xdk-latest" >> $GITHUB_STEP_SUMMARY
-                  echo '```' >> $GITHUB_STEP_SUMMARY
+                  # by the full name: since Homebrew 6, that is what trusts a third-party tap's formula
+                  {
+                      echo "**Install the latest $KIND:**"
+                      echo '```bash'
+                      echo "brew install xtclang/xvm/$FORMULA"
+                      echo '```'
+                      echo ""
+                      echo "**Upgrade to the latest $KIND:**"
+                      echo '```bash'
+                      echo "brew update && brew upgrade $FORMULA"
+                      echo '```'
+                      echo ""
+                      echo "\`$FORMULA\` and \`$OTHER\` install the same commands, so only one can be installed at a"
+                      echo "time; see https://github.com/xtclang/homebrew-xvm#readme."
+                  } >> "$GITHUB_STEP_SUMMARY"
