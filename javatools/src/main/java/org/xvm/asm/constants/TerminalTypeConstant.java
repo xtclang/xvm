@@ -19,8 +19,6 @@ import org.xvm.asm.Constant;
 import org.xvm.asm.ConstantPool;
 import org.xvm.asm.ErrorListener;
 import org.xvm.asm.GenericTypeResolver;
-import org.xvm.asm.MethodStructure;
-import org.xvm.asm.Parameter;
 import org.xvm.asm.Register;
 
 import org.xvm.javajit.Builder;
@@ -843,59 +841,56 @@ public class TerminalTypeConstant
     }
 
     @Override
-    public TypeConstant resolveTypeParameter(TypeConstant typeActual, String sFormalName) {
-        Constant constant = getDefiningConstant();
+    public TypeConstant resolveTypeParameter(TypeConstant typeActual, FormalConstant constFormal) {
+        String   sFormalName = constFormal.getName();
+        Constant constant    = getDefiningConstant();
         switch (constant.getFormat()) {
         case TypeParameter: {
             TypeParameterConstant idTypeParam = (TypeParameterConstant) constant;
-            MethodConstant        idMethod    = idTypeParam.getMethod();
-            MethodStructure       method      = (MethodStructure) idMethod.getComponent();
-            if (method != null) {
-                Parameter param = method.getParam(idTypeParam.getRegister());
-                if (param.getName().equals(sFormalName)) {
-                    if (typeActual.isFormalType()) {
-                        // the only thing we could validate is that the "source" constraint (this)
-                        // is know to fit the "destination" constraint (actual). However, there
-                        // could be some context-specific knowledge that narrows the actual
-                        // formal type, making this check too restrictive;
-                        // let's leave the final assignability determination to the caller
-                        return typeActual;
-                    }
-
-                    // The constraint type itself could be formal, for example (Array.x)
-                    //   static <CompileType extends Hasher> Int hashCode(CompileType array)
-                    // so trying to resolve a call, such as
-                    //   Int[] array = ...
-                    //   Int   hash = Array<Int>.hashCode(array);
-                    // requires having the actual type of "Array<Int>" to resolve the type
-                    // parameter "CompileType" with the constraint type Hasher<Element>
-                    // to the resolved type of "Hasher<Int>"
-                    //
-                    // To do that, first let's pretend that the types match and resolve
-                    // the constraint type using that knowledge and only then validate
-                    // the actual type against the resolved constraint.
-
-                    ConstantPool pool           = getConstantPool();
-                    TypeConstant typeConstraint = idTypeParam.getConstraintType().
-                        resolveConstraints().
-                        resolveGenerics(pool,
-                            constFormal -> sFormalName.equals(constFormal.getName()) ? typeActual : null);
-                    return typeActual.isA(typeConstraint)
-                            ? typeActual
-                            : null;
+            if (idTypeParam.equals(constFormal)) {
+                if (typeActual.isFormalType()) {
+                    // the only thing we could validate is that the "source" constraint (this)
+                    // is know to fit the "destination" constraint (actual). However, there
+                    // could be some context-specific knowledge that narrows the actual
+                    // formal type, making this check too restrictive;
+                    // let's leave the final assignability determination to the caller
+                    return typeActual;
                 }
+
+                // The constraint type itself could be formal, for example (Array.x)
+                //   static <CompileType extends Hasher> Int hashCode(CompileType array)
+                // so trying to resolve a call, such as
+                //   Int[] array = ...
+                //   Int   hash = Array<Int>.hashCode(array);
+                // requires having the actual type of "Array<Int>" to resolve the type
+                // parameter "CompileType" with the constraint type Hasher<Element>
+                // to the resolved type of "Hasher<Int>"
+                //
+                // To do that, first let's pretend that the types match and resolve
+                // the constraint type using that knowledge and only then validate
+                // the actual type against the resolved constraint.
+
+                ConstantPool pool           = getConstantPool();
+                TypeConstant typeConstraint = idTypeParam.getConstraintType().
+                    resolveConstraints().
+                    resolveGenerics(pool,
+                        constOther -> sFormalName.equals(constOther.getName()) ? typeActual : null);
+                return typeActual.isA(typeConstraint)
+                        ? typeActual
+                        : null;
             }
             break;
         }
 
         case Property: {
+            // a class's type parameter doesn't stand for a method's type parameter of its name
             PropertyConstant idProp = (PropertyConstant) constant;
-            if (idProp.getName().equals(sFormalName)) {
+            if (!(constFormal instanceof TypeParameterConstant) && idProp.getName().equals(sFormalName)) {
                 ConstantPool pool = getConstantPool();
                 TypeConstant typeConstraint = idProp.getConstraintType().
                     resolveConstraints().
                     resolveGenerics(pool,
-                        constFormal -> sFormalName.equals(constFormal.getName()) ? typeActual : null);
+                        constOther -> sFormalName.equals(constOther.getName()) ? typeActual : null);
                 return typeActual.isA(typeConstraint)
                         ? typeActual
                         : null;
