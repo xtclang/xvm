@@ -24,6 +24,7 @@ import org.xvm.asm.Component.Contribution;
 import org.xvm.asm.Constant;
 import org.xvm.asm.ConstantPool;
 import org.xvm.asm.Constants.Access;
+import org.xvm.asm.ErrorList;
 import org.xvm.asm.FileStructure;
 import org.xvm.asm.MethodStructure;
 import org.xvm.asm.ModuleRepository;
@@ -229,7 +230,7 @@ class AnnotationParamsTest {
         ModuleRepository repoLib;
 
         HashingCompiler(CompilerOptions options, String module, boolean hash) {
-            super(options, new Console() {}, null);
+            super(options, new Console() {}, new ErrorList());
             this.module = module;
             this.hash   = hash;
         }
