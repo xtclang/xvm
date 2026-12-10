@@ -1,7 +1,8 @@
 #
 # GitHub workflow for updating Homebrew tap
 #
-# This workflow updates the Homebrew formula with the latest XDK snapshot release.
+# This workflow updates the Homebrew formula with the latest XDK snapshot release, xdk-latest, or, given a
+# release-version, the release formula, xdk, with that release's XDK from its GitHub release.
 #
 # Triggered by verify_commit workflow when:
 # - Running on master branch (automatic)
@@ -9,6 +10,7 @@
 # Can also be triggered manually via workflow_dispatch for testing.
 #
 name: Update Homebrew
+run-name: ${{ inputs.release-version && format('Update Homebrew for release {0}', inputs.release-version) || 'Update Homebrew' }}
 
 permissions:
     contents: read
@@ -20,8 +22,11 @@ on:
     workflow_dispatch:
         inputs:
             ci-run-id:
-                description: 'CI run ID to download artifact from (required for manual trigger)'
-                required: true
+                description: 'CI run ID to download artifact from (required for a snapshot)'
+                required: false
+            release-version:
+                description: 'A released version, such as 0.5.0: updates the xdk formula from its GitHub release'
+                required: false
             xdk-version:
                 description: 'XDK version to publish (leave empty to use latest from version.properties)'
                 required: false
@@ -54,7 +59,10 @@ jobs:
               id: version
               shell: bash
               run: |
-                  if [ -n "${{ github.event.inputs.xdk-version }}" ]; then
+                  if [ -n "${{ inputs.release-version }}" ]; then
+                      VERSION="${{ inputs.release-version }}"
+                      echo "Using the release: $VERSION"
+                  elif [ -n "${{ github.event.inputs.xdk-version }}" ]; then
                       VERSION="${{ github.event.inputs.xdk-version }}"
                       echo "Using manual version: $VERSION"
                   else
@@ -65,11 +73,16 @@ jobs:
 
             - name: Determine commit and run ID
               id: commit
+              if: ${{ !inputs.release-version }}
               shell: bash
               env:
                   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
               run: |
                   RUN_ID="${{ github.event.inputs.ci-run-id }}"
+                  if [ -z "$RUN_ID" ]; then
+                      echo "::error::A snapshot needs ci-run-id, the CI run whose XDK it publishes"
+                      exit 1
+                  fi
                   # Get commit from the specified run
                   GH_COMMIT=$(gh api /repos/${{ github.repository }}/actions/runs/$RUN_ID --jq '.head_sha')
                   echo "📌 Using CI run from input: $RUN_ID (commit: $GH_COMMIT)"
@@ -78,6 +91,7 @@ jobs:
 
             - name: Download XDK build artifact
               id: artifact
+              if: ${{ !inputs.release-version }}
               uses: ./.github/actions/download-ci-artifact
               with:
                   run-id: ${{ steps.commit.outputs.run-id }}
@@ -85,6 +99,18 @@ jobs:
                   github-token: ${{ secrets.GITHUB_TOKEN }}
                   repository: ${{ github.repository }}
                   output-path: ./artifacts
+
+            - name: Download the release's XDK
+              id: release
+              if: ${{ inputs.release-version }}
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  VERSION: ${{ inputs.release-version }}
+              run: |
+                  gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" --pattern "xdk-$VERSION.zip" \
+                      --dir ./artifacts
+                  echo "artifact-path=./artifacts/xdk-$VERSION.zip" >> "$GITHUB_OUTPUT"
+                  echo "commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/v$VERSION" --jq .sha)" >> "$GITHUB_OUTPUT"
 
             - name: Update Homebrew formula
               env:
@@ -99,20 +125,32 @@ jobs:
                   fi
 
                   # Get SHA256 from build artifact (artifact already validated by download-ci-artifact action)
-                  XDK_ZIP="${{ steps.artifact.outputs.artifact-path }}"
+                  XDK_ZIP="${{ steps.artifact.outputs.artifact-path || steps.release.outputs.artifact-path }}"
                   SHA256=$(sha256sum "$XDK_ZIP" | cut -d' ' -f1)
 
                   # Build release URL and dynamic version
                   VERSION="${{ steps.version.outputs.xdk-version }}"
                   RELEASE_NAME="xdk-${VERSION}.zip"
-                  RELEASE_URL="https://github.com/${{ github.repository }}/releases/download/xdk-snapshots/$RELEASE_NAME"
-
-                  # Use timestamp for dynamic versioning - ensures brew upgrade works correctly
-                  BUILD_TIMESTAMP=$(date -u +%Y%m%d%H%M%S)
-                  DYNAMIC_VERSION="$VERSION.$BUILD_TIMESTAMP"
-                  GH_COMMIT="${{ steps.commit.outputs.commit }}"
+                  if [ -n "${{ inputs.release-version }}" ]; then
+                      # the release formula, xdk, installs the release's own zip, under the release's own version
+                      FORMULA=xdk
+                      CLASS_NAME=Xdk
+                      CONFLICTS_WITH=xtclang/xvm/xdk-latest
+                      RELEASE_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/v$VERSION/$RELEASE_NAME"
+                      DYNAMIC_VERSION="$VERSION"
+                  else
+                      FORMULA=xdk-latest
+                      CLASS_NAME=XdkLatest
+                      CONFLICTS_WITH=xtclang/xvm/xdk
+                      RELEASE_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/xdk-snapshots/$RELEASE_NAME"
+                      # Use timestamp for dynamic versioning - ensures brew upgrade works correctly
+                      BUILD_TIMESTAMP=$(date -u +%Y%m%d%H%M%S)
+                      DYNAMIC_VERSION="$VERSION.$BUILD_TIMESTAMP"
+                  fi
+                  GH_COMMIT="${{ steps.commit.outputs.commit || steps.release.outputs.commit }}"
 
                   echo "Formula details:"
+                  echo "  Formula:  $FORMULA"
                   echo "  Version:  $VERSION"
                   echo "  Dynamic:  $DYNAMIC_VERSION"
                   echo "  Commit:   $GH_COMMIT"
@@ -124,23 +162,29 @@ jobs:
                   cd homebrew-tap
 
                   # Update formula using template
-                  cp ../.github/scripts/xdk-latest.rb.template Formula/xdk-latest.rb
+                  cp ../.github/scripts/xdk-latest.rb.template "Formula/$FORMULA.rb"
                   sed -i.bak \
+                      -e "s|{{CLASS_NAME}}|$CLASS_NAME|g" \
+                      -e "s|{{CONFLICTS_WITH}}|$CONFLICTS_WITH|g" \
                       -e "s|{{RELEASE_URL}}|$RELEASE_URL|g" \
                       -e "s|{{DYNAMIC_VERSION}}|$DYNAMIC_VERSION|g" \
                       -e "s|{{SHA256}}|$SHA256|g" \
                       -e "s|{{JAVA_VERSION}}|${{ steps.versions.outputs.java-version }}|g" \
-                      Formula/xdk-latest.rb
-                  rm Formula/xdk-latest.rb.bak
+                      "Formula/$FORMULA.rb"
+                  rm "Formula/$FORMULA.rb.bak"
                   echo "Wrote new brew formula:"
-                  cat Formula/xdk-latest.rb
+                  cat "Formula/$FORMULA.rb"
 
+                  if git diff --quiet -- "Formula/$FORMULA.rb"; then
+                      echo "✅ The $FORMULA formula is already at $DYNAMIC_VERSION"
+                      exit 0
+                  fi
                   # Commit and push
                   echo "Committing and pushing changes to homebrew tap repo..."
                   git config user.name "GitHub Actions"
                   git config user.email "actions@github.com"
-                  git add Formula/xdk-latest.rb
-                  git commit -m "Update XDK to $DYNAMIC_VERSION (commit: $GH_COMMIT)"
+                  git add "Formula/$FORMULA.rb"
+                  git commit -m "Update $FORMULA to $DYNAMIC_VERSION (commit: $GH_COMMIT)"
                   git push
                   echo "✅ Homebrew tap updated to $DYNAMIC_VERSION"
 
@@ -149,10 +193,10 @@ jobs:
               run: |
                   echo "### ✅ Homebrew Tap Updated" >> $GITHUB_STEP_SUMMARY
                   echo "" >> $GITHUB_STEP_SUMMARY
-                  echo "- **Formula:** xdk-latest" >> $GITHUB_STEP_SUMMARY
+                  echo "- **Formula:** ${{ inputs.release-version && 'xdk' || 'xdk-latest' }}" >> $GITHUB_STEP_SUMMARY
                   echo "- **Version:** ${{ steps.version.outputs.xdk-version }}" >> $GITHUB_STEP_SUMMARY
-                  echo "- **Commit:** ${{ steps.commit.outputs.commit }}" >> $GITHUB_STEP_SUMMARY
-                  echo "- **Source CI Run:** ${{ steps.commit.outputs.run-id }}" >> $GITHUB_STEP_SUMMARY
+                  echo "- **Commit:** ${{ steps.commit.outputs.commit || steps.release.outputs.commit }}" >> $GITHUB_STEP_SUMMARY
+                  echo "- **Source:** ${{ steps.commit.outputs.run-id && format('CI run {0}', steps.commit.outputs.run-id) || format('release v{0}', inputs.release-version) }}" >> $GITHUB_STEP_SUMMARY
                   echo "" >> $GITHUB_STEP_SUMMARY
                   echo "**Installation:**" >> $GITHUB_STEP_SUMMARY
                   echo '```bash' >> $GITHUB_STEP_SUMMARY

@@ -47,7 +47,8 @@ jobs:
         runs-on: ubuntu-latest
         timeout-minutes: 150
         permissions:
-            actions: read
+            # write, to start homebrew-update.yml and publish-docker.yml for the release
+            actions: write
             contents: write
             # the VS Code Marketplace's trusted publishing takes the job's OIDC token instead of a stored one
             id-token: write
@@ -444,6 +445,64 @@ jobs:
                       echo "✅ Released $TAG"
                   fi
 
+            - name: Publish the Homebrew formula and the Docker image
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  DRY_RUN: ${{ inputs.dry-run }}
+                  VERSION: ${{ steps.plan.outputs.version }}
+              run: |
+                  # both take the XDK from the GitHub release: homebrew-update.yml writes the tap's xdk formula, and
+                  # publish-docker.yml pushes ghcr.io/xtclang/xvm:<version>; latest stays master's snapshot
+                  FORMULA_URL=https://raw.githubusercontent.com/xtclang/homebrew-xvm/HEAD/Formula/xdk.rb
+                  STARTS=()
+                  if grep -q -x -F "  version \"$VERSION\"" <<< "$(curl --silent --fail "$FORMULA_URL")"; then
+                      echo "⏭️ The Homebrew formula xdk is at $VERSION"
+                  else
+                      STARTS+=("homebrew-update.yml:Update Homebrew for release $VERSION")
+                  fi
+                  if docker manifest inspect "ghcr.io/xtclang/xvm:$VERSION" > /dev/null 2>&1; then
+                      echo "⏭️ ghcr.io/xtclang/xvm:$VERSION exists"
+                  else
+                      STARTS+=("publish-docker.yml:Publish Docker Images for release $VERSION")
+                  fi
+                  if [ "$DRY_RUN" = "true" ]; then
+                      for start in "${STARTS[@]}"; do
+                          echo "⏭️ Dry run: a release runs ${start%%:*} with release-version $VERSION"
+                      done
+                      exit 0
+                  fi
+
+                  SINCE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+                  RUNS=()
+                  for start in "${STARTS[@]}"; do
+                      gh workflow run "${start%%:*}" --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" \
+                          -f release-version="$VERSION"
+                  done
+                  for start in "${STARTS[@]}"; do
+                      # the workflows name a release's run, so its id is found among the runs started since
+                      filter="[.[] | select(.displayTitle == \"${start#*:}\" and .createdAt >= \"$SINCE\")]"
+                      run=null
+                      for _ in $(seq 30); do
+                          sleep 10
+                          run=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow "${start%%:*}" --limit 20 \
+                              --json databaseId,displayTitle,createdAt --jq "${filter}[0].databaseId")
+                          [ "$run" != null ] && break
+                      done
+                      if [ "$run" = null ]; then
+                          echo "::error::No run of ${start%%:*} for $VERSION appeared"
+                          exit 1
+                      fi
+                      RUNS+=("$run")
+                      echo "🚀 ${start%%:*}: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run"
+                  done
+                  for run in "${RUNS[@]}"; do
+                      if ! gh run watch "$run" --repo "$GITHUB_REPOSITORY" --exit-status --interval 30 > /dev/null; then
+                          echo "::error::$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run failed"
+                          exit 1
+                      fi
+                  done
+                  echo "✅ The Homebrew formula xdk and ghcr.io/xtclang/xvm:$VERSION are published"
+
             - name: Summary
               if: ${{ always() }}
               env:
@@ -455,11 +514,12 @@ jobs:
                       if [ "$DRY_RUN" = "true" ]; then
                           echo "### Dry run of the release of $VERSION: $OUTCOME"
                           echo ""
-                          echo "- Maven Central: deployments wait for review at https://central.sonatype.com/publishing/deployments; drop them there"
+                          echo "- Maven Central: Central validated the deployments, and the dry run dropped them"
                           echo "- Gradle Plugin Portal: checked, not published"
                           echo "- JetBrains Marketplace: nothing uploaded"
                           echo "- VS Code Marketplace: checked that it trusts this workflow, nothing published"
                           echo "- GitHub: a draft release, and no tag"
+                          echo "- Homebrew and Docker: nothing published"
                       else
                           echo "### Release of $VERSION: $OUTCOME"
                           echo ""
@@ -468,6 +528,7 @@ jobs:
                           echo "- JetBrains Marketplace: listed once JetBrains has reviewed the upload"
                           echo "- VS Code Marketplace: https://marketplace.visualstudio.com/items?itemName=xtclang.xtc-language"
                           echo "- GitHub: https://github.com/$GITHUB_REPOSITORY/releases/tag/v$VERSION"
+                          echo "- Homebrew: \`brew install xtclang/xvm/xdk\`; Docker: ghcr.io/xtclang/xvm:$VERSION"
                           echo ""
                           echo "A failed release is finished by running it again; each step skips what is already published."
                       fi

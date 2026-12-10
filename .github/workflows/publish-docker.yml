@@ -1,7 +1,8 @@
 #
 # GitHub workflow for building and publishing Docker images
 #
-# This workflow builds multi-platform Docker images (amd64/arm64) and pushes them to GHCR.
+# This workflow builds multi-platform Docker images (amd64/arm64) and pushes them to GHCR. Given a release-version,
+# it builds the image of that release's XDK, from its GitHub release, tagged with the version alone.
 #
 # Triggered by verify_commit workflow when:
 # - Running on master branch (automatic)
@@ -9,6 +10,7 @@
 # Can also be triggered manually via workflow_dispatch for testing.
 #
 name: Publish Docker Images
+run-name: ${{ inputs.release-version && format('Publish Docker Images for release {0}', inputs.release-version) || 'Publish Docker Images' }}
 
 permissions:
     contents: read
@@ -21,8 +23,11 @@ on:
     workflow_dispatch:
         inputs:
             ci-run-id:
-                description: 'CI run ID to download artifact from (required for manual trigger)'
-                required: true
+                description: 'CI run ID to download artifact from (required for a snapshot)'
+                required: false
+            release-version:
+                description: 'A released version, such as 0.5.0: builds its image from its GitHub release'
+                required: false
             skip-tests:
                 description: 'Skip Docker image tests'
                 type: boolean
@@ -51,10 +56,11 @@ jobs:
         name: Compute Docker tags
         runs-on: ubuntu-latest
         outputs:
-            version: ${{ steps.versions.outputs.xdk-version }}
+            version: ${{ steps.compute.outputs.version }}
             branch-tag: ${{ steps.compute.outputs.branch-tag }}
             tags-json: ${{ steps.compute.outputs.tags-json }}
             is-master: ${{ steps.compute.outputs.is-master }}
+            test-tag: ${{ steps.compute.outputs.test-tag }}
 
         steps:
             - name: Fetch Sources
@@ -80,12 +86,20 @@ jobs:
                   echo "is-master=$IS_MASTER" >> $GITHUB_OUTPUT
                   echo "branch-tag=$BRANCH_TAG" >> $GITHUB_OUTPUT
 
-                  if [ "$IS_MASTER" = "true" ]; then
+                  TEST_TAG="${{ github.sha }}"
+                  if [ -n "${{ inputs.release-version }}" ]; then
+                      # a release's image carries its version alone; latest stays master's snapshot
+                      VERSION="${{ inputs.release-version }}"
+                      TAGS='["'$VERSION'"]'
+                      TEST_TAG="$VERSION"
+                  elif [ "$IS_MASTER" = "true" ]; then
                       TAGS='["latest","'$VERSION'","'${{ github.sha }}'"]'
                   else
                       TAGS='["'$BRANCH_TAG'","'${{ github.sha }}'"]'
                   fi
 
+                  echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+                  echo "test-tag=$TEST_TAG" >> "$GITHUB_OUTPUT"
                   echo "tags-json=$TAGS" >> $GITHUB_OUTPUT
 
                   echo "🏷️ Computed Docker metadata:"
@@ -135,11 +149,16 @@ jobs:
 
             - name: Determine commit and run ID
               id: commit
+              if: ${{ !inputs.release-version }}
               shell: bash
               env:
                   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
               run: |
                   RUN_ID="${{ github.event.inputs.ci-run-id }}"
+                  if [ -z "$RUN_ID" ]; then
+                      echo "::error::A snapshot needs ci-run-id, the CI run whose XDK it publishes"
+                      exit 1
+                  fi
                   # Get commit from the specified run
                   GH_COMMIT=$(gh api /repos/${{ github.repository }}/actions/runs/$RUN_ID --jq '.head_sha')
                   echo "📌 Using CI run from input: $RUN_ID (commit: $GH_COMMIT)"
@@ -148,6 +167,7 @@ jobs:
 
             - name: Download XDK build artifact
               id: artifact
+              if: ${{ !inputs.release-version }}
               uses: ./.github/actions/download-ci-artifact
               with:
                   run-id: ${{ steps.commit.outputs.run-id }}
@@ -155,6 +175,18 @@ jobs:
                   github-token: ${{ secrets.GITHUB_TOKEN }}
                   repository: ${{ github.repository }}
                   output-path: ./docker/artifacts
+
+            - name: Download the release's XDK
+              id: release
+              if: ${{ inputs.release-version }}
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  VERSION: ${{ inputs.release-version }}
+              run: |
+                  gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" --pattern "xdk-$VERSION.zip" \
+                      --dir ./docker/artifacts
+                  echo "artifact-path=$PWD/docker/artifacts/xdk-$VERSION.zip" >> "$GITHUB_OUTPUT"
+                  echo "commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/v$VERSION" --jq .sha)" >> "$GITHUB_OUTPUT"
 
             - name: Build and push Docker image (${{ matrix.arch }})
               shell: bash
@@ -176,7 +208,7 @@ jobs:
                   echo "$TAGS"
 
                   # Rename artifact to expected name in Docker context
-                  DIST_ZIP_FILE="${{ steps.artifact.outputs.artifact-path }}"
+                  DIST_ZIP_FILE="${{ steps.artifact.outputs.artifact-path || steps.release.outputs.artifact-path }}"
                   cp "$DIST_ZIP_FILE" xdk-dist.zip
                   echo "📦 Copied: $DIST_ZIP_FILE → xdk-dist.zip"
 
@@ -188,9 +220,9 @@ jobs:
                       --build-arg JAVA_VERSION=${{ steps.versions.outputs.java-version }} \
                       --build-arg DIST_ZIP_URL="xdk-dist.zip" \
                       --label org.opencontainers.image.created=$(date -u +"%Y-%m-%dT%H:%M:%SZ") \
-                      --label org.opencontainers.image.revision=${{ github.sha }} \
+                      --label org.opencontainers.image.revision=${{ steps.release.outputs.commit || github.sha }} \
                       --label org.opencontainers.image.version="$VERSION" \
-                      --label org.opencontainers.image.source=https://github.com/${{ github.repository }}/tree/${{ github.ref_name }} \
+                      --label org.opencontainers.image.source=https://github.com/${{ github.repository }}/tree/${{ inputs.release-version && format('v{0}', inputs.release-version) || github.ref_name }} \
                       --cache-from type=gha,scope=${{ matrix.arch }} \
                       --cache-to type=gha,mode=max,scope=${{ matrix.arch }} \
                       --provenance=false \
@@ -291,7 +323,7 @@ jobs:
             - name: Test Docker image
               shell: bash
               run: |
-                  IMAGE="${{ env.DOCKER_BASE_IMAGE }}:${{ github.sha }}"
+                  IMAGE="${{ env.DOCKER_BASE_IMAGE }}:${{ needs.compute-tags.outputs.test-tag }}"
                   echo "🧪 Testing Docker image: $IMAGE"
 
                   # Test basic functionality
@@ -305,7 +337,7 @@ jobs:
               if: success()
               shell: bash
               run: |
-                  IMAGE="${{ env.DOCKER_BASE_IMAGE }}:${{ github.sha }}"
+                  IMAGE="${{ env.DOCKER_BASE_IMAGE }}:${{ needs.compute-tags.outputs.test-tag }}"
 
                   echo "### ✅ Docker Image Tests Passed" >> $GITHUB_STEP_SUMMARY
                   echo "" >> $GITHUB_STEP_SUMMARY
@@ -346,18 +378,15 @@ jobs:
                   echo "### 🐳 Docker Images Published" >> $GITHUB_STEP_SUMMARY
                   echo "" >> $GITHUB_STEP_SUMMARY
                   echo "- **Version:** ${{ needs.compute-tags.outputs.version }}" >> $GITHUB_STEP_SUMMARY
-                  echo "- **Commit:** ${{ github.sha }}" >> $GITHUB_STEP_SUMMARY
+                  echo "- **Commit:** ${{ inputs.release-version && format('release v{0}', inputs.release-version) || github.sha }}" >> $GITHUB_STEP_SUMMARY
                   echo "- **Branch:** ${{ github.ref_name }}" >> $GITHUB_STEP_SUMMARY
                   echo "- **Platforms:** linux/amd64, linux/arm64" >> $GITHUB_STEP_SUMMARY
                   echo "- **Registry:** ghcr.io" >> $GITHUB_STEP_SUMMARY
                   echo "" >> $GITHUB_STEP_SUMMARY
                   echo "**Multi-platform manifests published:**" >> $GITHUB_STEP_SUMMARY
                   echo '```' >> $GITHUB_STEP_SUMMARY
-                  echo "${{ env.DOCKER_BASE_IMAGE }}:${{ needs.compute-tags.outputs.version }}" >> $GITHUB_STEP_SUMMARY
-                  echo "${{ env.DOCKER_BASE_IMAGE }}:${{ github.sha }}" >> $GITHUB_STEP_SUMMARY
-                  if [ "${{ needs.compute-tags.outputs.is-master }}" = "true" ]; then
-                      echo "${{ env.DOCKER_BASE_IMAGE }}:latest" >> $GITHUB_STEP_SUMMARY
-                  fi
+                  echo '${{ needs.compute-tags.outputs.tags-json }}' \
+                      | jq -r --arg base "${{ env.DOCKER_BASE_IMAGE }}" '.[] | $base + ":" + .' >> "$GITHUB_STEP_SUMMARY"
                   echo '```' >> $GITHUB_STEP_SUMMARY
                   echo "" >> $GITHUB_STEP_SUMMARY
                   echo "**Usage:**" >> $GITHUB_STEP_SUMMARY
