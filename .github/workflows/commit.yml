@@ -188,6 +188,9 @@ jobs:
             core-fingerprint: ${{ steps.classify.outputs.core-fingerprint }}
             intellij-fingerprint: ${{ steps.classify.outputs.intellij-fingerprint }}
             vscode-fingerprint: ${{ steps.classify.outputs.vscode-fingerprint }}
+            lang-runner: ${{ steps.runner.outputs.lang-runner }}
+        env:
+            PICKER_KEY_SET: ${{ secrets.XVM_RUNNER_APP_KEY != '' }}
         steps:
             - name: Fetch Sources
               uses: actions/checkout@v7
@@ -205,6 +208,43 @@ jobs:
                       *) BASE=$(git merge-base origin/master HEAD) ;;
                   esac
                   python3 .github/scripts/ci-changes.py "$BASE" HEAD | tee -a "$GITHUB_OUTPUT"
+
+            # Where lang and lsp-tests run: on our own runners (.github/runner/runners.sh, labeled xvm-self-hosted) when
+            # one is online, else on GitHub's. They use no secrets; build-and-test, whose build gets the signing key and
+            # Maven Central's credentials, stays on GitHub's, and so does a lang job that builds a plugin for publishing
+            # (its runs-on says why). Listing runners needs "Administration: read", which GITHUB_TOKEN can't have: the
+            # organization's XVM Runner Picker app, installed on this repository with only that permission, mints a
+            # token for it (its client ID in the XVM_RUNNER_APP_CLIENT_ID variable, its private key in the
+            # XVM_RUNNER_APP_KEY secret). A pull request from a fork gets no secrets, and Dependabot's only
+            # Dependabot's, so their code runs on GitHub's runners only. Without a token, or if minting one fails, lang
+            # runs on GitHub's runners too.
+            - name: Mint a token to list our runners
+              id: picker-token
+              if: env.PICKER_KEY_SET == 'true' && vars.XVM_RUNNER_APP_CLIENT_ID != ''
+              continue-on-error: true
+              uses: actions/create-github-app-token@v3
+              with:
+                  client-id: ${{ vars.XVM_RUNNER_APP_CLIENT_ID }}
+                  private-key: ${{ secrets.XVM_RUNNER_APP_KEY }}
+                  permission-administration: read
+
+            - name: Choose lang's runner
+              id: runner
+              shell: bash
+              env:
+                  GH_TOKEN: ${{ steps.picker-token.outputs.token }}
+                  OWN_BRANCH: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+              run: |
+                  runner='"ubuntu-latest"'
+                  online=0
+                  if [ "$OWN_BRANCH" = true ] && [ -n "$GH_TOKEN" ]; then
+                      online=$(gh api "repos/$GITHUB_REPOSITORY/actions/runners?per_page=100" --jq \
+                          '[.runners[] | select(.status == "online" and any(.labels[]; .name == "xvm-self-hosted"))] | length' \
+                          || echo 0)
+                  fi
+                  if [ "${online:-0}" -gt 0 ]; then runner='["self-hosted", "xvm-self-hosted"]'; fi
+                  echo "lang-runner=$runner" >> "$GITHUB_OUTPUT"
+                  echo "lang and lsp-tests run on $runner ($online xvm-self-hosted runners online)"
 
     # Which lang checks this run needs, and whether it publishes the editor plugins: the lang job runs them
     # beside build-and-test, and both read the flags from here.
@@ -961,7 +1001,13 @@ jobs:
                 needs.lang-plan.outputs.verify-intellij == 'true' ||
                 needs.lang-plan.outputs.effective == 'true'
             )
-        runs-on: ubuntu-latest
+        # where the changes job chose, but on GitHub's runners when it builds a plugin that publish-snapshot.yml then
+        # publishes (the IntelliJ plugin to its Marketplace; the VSIX as a snapshot release and to the VS Code
+        # Marketplace as a pre-release): on our own, a slot's Gradle home and the build cache in it are shared by every
+        # job the slot takes, pull requests' too
+        runs-on: >-
+            ${{ (needs.lang-plan.outputs.effective == 'true' || needs.lang-plan.outputs.effective-vscode == 'true')
+            && 'ubuntu-latest' || fromJSON(needs.changes.outputs.lang-runner) }}
         # a lost runner or a hung step fails the job at its limit, not GitHub's six hours (normal: about 15 to 25 minutes)
         timeout-minutes: 40
         steps:
@@ -1310,7 +1356,7 @@ jobs:
                 needs.lang-plan.outputs.verify-intellij == 'true' ||
                 needs.lang-plan.outputs.effective == 'true'
             )
-        runs-on: ubuntu-latest
+        runs-on: ${{ fromJSON(needs.changes.outputs.lang-runner) }}
         # as the lang job's (normal: about 15 minutes)
         timeout-minutes: 40
         strategy:

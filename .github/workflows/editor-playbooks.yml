@@ -1,0 +1,116 @@
+# The IntelliJ and VS Code compiler playbooks, on a virtual display, on a runner of their own for each editor: on
+# GitHub's, in the playbook container (lang/intellij-plugin/container/playbook.sh), or on our own (.github/runner,
+# labeled xvm-self-hosted), whose image is the playbook container's, so that in-container.sh runs there directly. No push or
+# pull request runs them; only a manual dispatch does, for a branch and the cases it names:
+#
+#   gh workflow run editor-playbooks.yml --ref <branch> -f editors=both -f cases=X259,X324 -f runner=self-hosted
+#   gh api repos/xtclang/xvm/actions/workflows/editor-playbooks.yml/dispatches \
+#       -f ref=<branch> -f 'inputs[editors]=intellij' -f 'inputs[cases]=all' -f 'inputs[runner]=hosted'
+#
+# Each job uploads the run directories, which the playbook's report tools read as they read a local run's, and the
+# container's log, whether the cases pass or not.
+name: Editor playbooks
+
+permissions:
+    contents: read
+
+on:
+    workflow_dispatch:
+        inputs:
+            editors:
+                description: 'The playbooks to run: both, intellij or vscode'
+                type: choice
+                options: [both, intellij, vscode]
+                default: both
+            cases:
+                description: 'Case ids, comma-separated (X259,X324), or all'
+                type: string
+                default: all
+            runner:
+                description: "Where they run: GitHub's runners (hosted) or ours (self-hosted), waiting for one online"
+                type: choice
+                options: [hosted, self-hosted]
+                default: hosted
+
+jobs:
+    playbook:
+        name: ${{ matrix.editor }} playbook
+        runs-on: ${{ inputs.runner == 'self-hosted' && fromJSON('["self-hosted", "xvm-self-hosted"]') || 'ubuntu-latest' }}
+        # a whole catalog's time on a hosted runner is not known yet; GitHub ends a job at 360 minutes
+        timeout-minutes: 330
+        strategy:
+            fail-fast: false
+            matrix:
+                editor: >-
+                    ${{ fromJSON(inputs.editors == 'both' && '["intellij", "vscode"]'
+                    || format('["{0}"]', inputs.editors)) }}
+        env:
+            CASES: ${{ inputs.cases }}
+            EDITOR: ${{ matrix.editor }}
+            # on GitHub's runners: one run, with the docker they have; playbook.sh gives the container 14g, which the
+            # IntelliJ playbook needs, or what the runner has short of 1 GiB
+            XTC_CONTAINER_COMMAND: docker
+            XTC_CONTAINER_SLOTS: '1'
+        steps:
+            - name: Check out
+              uses: actions/checkout@v7
+
+            - name: Check the case ids
+              run: |
+                  if ! [[ "$CASES" =~ ^(all|[A-Za-z0-9.]+(,[A-Za-z0-9.]+)*)$ ]]; then
+                      echo "::error::cases is all or case ids separated by commas, such as X259,X324, not: $CASES"
+                      exit 1
+                  fi
+
+            - name: Build the image
+              if: inputs.runner == 'hosted'
+              run: lang/intellij-plugin/container/playbook.sh image
+
+            - name: Run the playbook
+              if: inputs.runner == 'hosted'
+              run: |
+                  mode=playbook
+                  if [ "$EDITOR" = vscode ]; then mode=vscode; fi
+                  lang/intellij-plugin/container/playbook.sh "$mode" "$CASES"
+
+            # in-container.sh, as playbook.sh's container runs it: from this checkout at /src, into the runner's own
+            # /work and /out, with the slot's Gradle home at /gradle. A fresh runner has no XDK yet, so the commit
+            # stands for the fingerprint of the XDK's sources, and the run builds it
+            - name: Run the playbook on our runner
+              if: inputs.runner == 'self-hosted'
+              env:
+                  XTC_XDK_FINGERPRINT: ${{ github.sha }}
+                  XTC_COMMIT: ${{ github.sha }}
+                  XTC_BRANCH: ${{ github.ref_name }}
+              run: |
+                  sudo ln -sfn "$GITHUB_WORKSPACE" /src
+                  if [ "$EDITOR" = vscode ]; then
+                      args=(gradle :lang:vscode-extension:testCompilerPlaybook)
+                      if [ "$CASES" != all ]; then args+=("-PcompilerPlaybookCases=$CASES"); fi
+                  else
+                      args=(playbook "$CASES")
+                  fi
+                  bash lang/intellij-plugin/container/in-container.sh "${args[@]}"
+
+            - name: Upload the reports
+              if: always() && inputs.runner == 'hosted'
+              uses: actions/upload-artifact@v7
+              with:
+                  name: ${{ matrix.editor }}-playbook-reports
+                  path: |
+                      lang/intellij-plugin/build/reports/compiler-playbook
+                      lang/vscode-extension/build/reports
+                      lang/intellij-plugin/build/container/out/*.log
+                  if-no-files-found: warn
+                  retention-days: 14
+
+            - name: Upload the reports of our runner
+              if: always() && inputs.runner == 'self-hosted'
+              uses: actions/upload-artifact@v7
+              with:
+                  name: ${{ matrix.editor }}-playbook-reports
+                  path: |
+                      /out/runs
+                      /out/vscode-reports
+                  if-no-files-found: warn
+                  retention-days: 14
