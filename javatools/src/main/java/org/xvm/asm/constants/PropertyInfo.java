@@ -42,7 +42,7 @@ import static org.xvm.javajit.JitMethodDesc.JMD_VIRTUAL;
  * Represents the compile time and runtime information (aggregated across all contributions and
  * virtual levels) about a single property as it appears in a particular type.
  */
-public final class PropertyInfo
+public class PropertyInfo
         implements Constants {
     /**
      * Create a PropertyInfo.
@@ -1516,36 +1516,12 @@ public final class PropertyInfo
     }
 
     /**
-     * @return the JitMethodDesc for the property getter
-     */
-    public JitMethodDesc getGetterJitDesc(Builder builder) {
-        JitMethodDesc jmd = m_jmdGetter;
-        if (jmd == null) {
-            TypeConstant typeTarget = getIdentity().getClassIdentity().getType();
-            m_jmdGetter = jmd = getGetterJitDesc(builder, typeTarget);
-        }
-        return jmd;
-    }
-
-    /**
      * @return the JitMethodDesc for the property getter on the specified target type
      */
     public JitMethodDesc getGetterJitDesc(Builder builder, TypeConstant typeTarget) {
         return JitMethodDesc.of(builder, typeTarget,
                 this.isConstant() ? JMD_STATIC : JMD_VIRTUAL,
                 TypeConstant.NO_TYPES, new TypeConstant[] {getType()}, 0);
-    }
-
-    /**
-     * @return the JitMethodDesc for the property setter
-     */
-    public JitMethodDesc getSetterJitDesc(Builder builder) {
-        JitMethodDesc jmd = m_jmdSetter;
-        if (jmd == null) {
-            TypeConstant typeTarget = getIdentity().getClassIdentity().getType();
-            m_jmdSetter = jmd = getSetterJitDesc(builder, typeTarget);
-        }
-        return jmd;
     }
 
     /**
@@ -1685,14 +1661,4 @@ public final class PropertyInfo
      * Cached setter id.
      */
     private MethodConstant m_idSetter;
-
-    /**
-     * Cached JitMethodDesc for getter.
-     */
-    private transient JitMethodDesc m_jmdGetter;
-
-    /**
-     * Cached JitMethodDesc for setter.
-     */
-    private transient JitMethodDesc m_jmdSetter;
 }

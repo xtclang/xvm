@@ -5,7 +5,6 @@ import java.lang.classfile.ClassFile;
 import java.lang.classfile.CodeBuilder;
 
 import java.lang.constant.ClassDesc;
-import java.lang.constant.MethodTypeDesc;
 
 import org.xvm.asm.ClassStructure;
 
@@ -116,6 +115,8 @@ public interface EnumValueBuilderSupport {
 
     /**
      * Assemble the properties for the enum value.
+     *
+     * <p>The generated "name" and "ordinal" getters implement the boxed {@code Enum} signatures.
      */
     default void assembleEnumValueProperties(CommonBuilder builder, ClassBuilder classBuilder) {
         // public static final String $name;
@@ -135,7 +136,7 @@ public interface EnumValueBuilderSupport {
     private void assembleOrdinalProp(CommonBuilder builder, ClassBuilder classBuilder) {
         PropertyInfo  prop       = builder.typeInfo.findProperty("ordinal");
         String        getterName = prop.ensureGetterJitMethodName(builder.typeSystem) + OPT;
-        JitMethodDesc jmDesc     = prop.getGetterJitDesc(builder);
+        JitMethodDesc jmDesc     = prop.getGetterJitDesc(builder, builder.pool().typeEnum());
         int           flags      = ClassFile.ACC_PUBLIC;
 
         if (!builder.isNativeMethod(getterName, jmDesc.optimizedMD)) {
@@ -151,7 +152,7 @@ public interface EnumValueBuilderSupport {
     private void assembleNameProp(CommonBuilder builder, ClassBuilder classBuilder) {
         PropertyInfo  prop       = builder.typeInfo.findProperty("name");
         String        getterName = prop.ensureGetterJitMethodName(builder.typeSystem);
-        JitMethodDesc jmDesc     = prop.getGetterJitDesc(builder);
+        JitMethodDesc jmDesc     = prop.getGetterJitDesc(builder, builder.pool().typeEnum());
         int           flags      = ClassFile.ACC_PUBLIC;
 
         if (!builder.isNativeMethod(getterName, jmDesc.optimizedMD)) {
