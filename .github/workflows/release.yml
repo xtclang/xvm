@@ -239,34 +239,94 @@ jobs:
                       CENTRAL_TASK=publishAndReleaseToMavenCentral
                   fi
 
-                  TASKS=""
+                  CENTRAL_TASKS=""
                   for artifact in xdk:xdk xtc-plugin:plugin; do
                       name=${artifact%%:*}
                       build=${artifact##*:}
                       if on_central "$name"; then
                           echo "⏭️ org.xtclang:$name:$VERSION is on Maven Central"
                       else
-                          TASKS="$TASKS :$build:$CENTRAL_TASK"
+                          CENTRAL_TASKS="$CENTRAL_TASKS :$build:$CENTRAL_TASK"
                       fi
                   done
                   PORTAL_POM="https://plugins.gradle.org/m2/org/xtclang/xtc-plugin/org.xtclang.xtc-plugin.gradle.plugin/$VERSION/org.xtclang.xtc-plugin.gradle.plugin-$VERSION.pom"
                   # the Portal answers a POM it has with 200, and one it does not have with 303, to Maven Central
+                  PORTAL_TASKS=""
                   if [ "$(curl --silent --output /dev/null --write-out '%{http_code}' "$PORTAL_POM")" = 200 ]; then
                       echo "⏭️ org.xtclang.xtc-plugin $VERSION is on the Gradle Plugin Portal"
                   elif [ "$DRY_RUN" = "true" ]; then
-                      TASKS="$TASKS :plugin:publishPlugins --validate-only"
+                      PORTAL_TASKS=":plugin:publishPlugins --validate-only"
                   else
-                      TASKS="$TASKS :plugin:publishPlugins"
+                      PORTAL_TASKS=":plugin:publishPlugins"
                   fi
 
-                  if [ -z "$TASKS" ]; then
+                  if [ -z "$CENTRAL_TASKS$PORTAL_TASKS" ]; then
                       echo "✅ Nothing left to publish"
                       exit 0
                   fi
-                  echo "🚀 $TASKS"
-                  # shellcheck disable=SC2086 # TASKS is a list of tasks and options
-                  ./gradlew ${{ steps.versions.outputs.gradle-options }} --no-build-cache \
-                      -Porg.xtclang.allowRelease=true -PmavenCentralDeploymentValidation=VALIDATED $TASKS
+                  publish() {
+                      echo "🚀 $*"
+                      ./gradlew ${{ steps.versions.outputs.gradle-options }} --no-build-cache \
+                          -Porg.xtclang.allowRelease=true -PmavenCentralDeploymentValidation=VALIDATED "$@"
+                  }
+
+                  # Maven Central goes first, on its own, so that a deployment it fails stops the release before the
+                  # Plugin Portal has the plugin; a release waits for Central to validate its deployments
+                  if [ -n "$CENTRAL_TASKS" ]; then
+                      # shellcheck disable=SC2086 # CENTRAL_TASKS is a list of tasks
+                      publish $CENTRAL_TASKS 2>&1 | tee "$RUNNER_TEMP/central.log"
+                  fi
+                  if [ -n "$CENTRAL_TASKS" ] && [ "$DRY_RUN" = "true" ]; then
+                      # a dry run releases nothing, so nothing waits for Central's validation: ask Central for its
+                      # verdict on each deployment here, then drop the deployment
+                      IDS=$(grep -o -E 'deployment id: [0-9a-f-]{36}' "$RUNNER_TEMP/central.log" | cut -d' ' -f3 || true)
+                      # shellcheck disable=SC2086 # CENTRAL_TASKS is a list of tasks
+                      set -- $CENTRAL_TASKS
+                      if [ "$(echo "$IDS" | grep -c .)" != $# ]; then
+                          echo "::error::Expected $# Central deployment ids in the Gradle output, found: ${IDS:-none}"
+                          exit 1
+                      fi
+                      API=https://central.sonatype.com/api/v1/publisher
+                      central() {
+                          curl --silent --show-error --fail-with-body -H "Authorization: Bearer $CENTRAL_TOKEN" "$@"
+                      }
+                      FAILED=0
+                      for id in $IDS; do
+                          for _ in $(seq 60); do
+                              answer=$(central -X POST "$API/status?id=$id")
+                              state=$(jq -r '.deploymentState' <<< "$answer")
+                              case "$state" in
+                                  PENDING|VALIDATING) sleep 10 ;;
+                                  *) break ;;
+                              esac
+                          done
+                          name=$(jq -r '.deploymentName' <<< "$answer")
+                          case "$state" in
+                              VALIDATED)
+                                  echo "✅ Maven Central validated $name, deployment $id" ;;
+                              FAILED)
+                                  FAILED=1
+                                  echo "::error::Maven Central failed $name, deployment $id"
+                                  jq -r '.errors // {} | to_entries[] | "  \(.key): \(.value | join("; "))"' \
+                                      <<< "$answer" ;;
+                              *)
+                                  FAILED=1
+                                  echo "::error::Maven Central left $name, deployment $id, $state after 10 minutes" ;;
+                          esac
+                          if central -X DELETE "$API/deployment/$id" > /dev/null; then
+                              echo "🗑️ Dropped the dry run's deployment $id"
+                          else
+                              echo "::warning::Drop the dry run's deployment $id in the Central Portal"
+                          fi
+                      done
+                      if [ "$FAILED" = 1 ]; then
+                          exit 1
+                      fi
+                  fi
+                  if [ -n "$PORTAL_TASKS" ]; then
+                      # shellcheck disable=SC2086 # PORTAL_TASKS is a task and its options
+                      publish $PORTAL_TASKS
+                  fi
 
             - name: Upload the IntelliJ plugin to the JetBrains Marketplace
               env:
