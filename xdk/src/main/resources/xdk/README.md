@@ -13,25 +13,24 @@ necessary tools to build and run Ecstasy applications.
 
 ## Configuring
 
-From the terminal or command window, execute the appropriate script for
-your operating system. The shell or command file is used to generate the
-various command line tools and to add the `xdk/bin` directory to the path
-(but just within the current terminal or command window):
+Add the `xdk/bin` directory, which holds the `xtc`, `xcc` and `xec`
+commands (`xtc.bat`, `xcc.bat` and `xec.bat` on Windows), to the path of
+the current terminal or command window:
 
-* Mac: `. ~/xdk/bin/cfg_macos.sh`
+* macOS and Linux: `export PATH="$HOME/xdk/bin:$PATH"`
 
-* Windows: `"c:\program files\xdk\bin\cfg_windows.cmd"`
+* Windows: `set PATH=%ProgramFiles%\xdk\bin;%PATH%`
 
-* Linux: (_coming soon_)
+(The above assumes that the XDK was unzipped to `xdk` under the user home
+directory on macOS or Linux, or under the "Program Files" directory on
+Windows. The zip unpacks to a directory named after its version, such as
+`xdk-0.5.0`; rename it, or adjust the command accordingly.)
 
-(The above instructions assume that the XDK was unzipped under the user
-home directory on macOS or Linux, or unzipped under the "Program Files"
-directory on Windows. If you installed to a different location, adjust
-the command line accordingly.)
+To avoid this step in each new terminal or command window, add the
+`xdk/bin` directory to your operating system's permanent path.
 
-You can use the above shell or command file each time that you open a
-command or terminal window to work with Ecstasy. To avoid this step, add
-the `xdk/bin` directory to your operating system's permanent path.
+On macOS and Linux, Homebrew installs the XDK with its commands on the
+path: `brew install xtclang/xvm/xdk`.
 
 ## Compiling
 
@@ -68,7 +67,7 @@ For more information, run: `xec -help`
 ## Miscellaneous command line information
 
 The command line tools rely on Java to be already installed and available.
-The required version is Java 17 (or later).
+The required version is Java 25 (or later).
 
 Each of the above tools supports the `--help` and `-v`/`--verbose` options.
 

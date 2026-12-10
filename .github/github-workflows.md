@@ -122,13 +122,13 @@ The XVM CI/CD pipeline follows a clear separation between internal build artifac
 
 **Types**:
 - **Snapshot**: Overwrites single file in `xdk-snapshots` prerelease
-- **Release**: Creates new tagged release `v{VERSION}` as DRAFT
+- **Release**: `release.yml` creates the release `v{VERSION}`; its dry run leaves a draft and no tag
 
 **Download**: Public HTTPS URL
 
 **Example URLs**:
-- Snapshot: `https://github.com/xtclang/xvm/releases/download/xdk-snapshots/xdk-0.4.4-SNAPSHOT.zip`
-- Release: `https://github.com/xtclang/xvm/releases/download/v0.4.4/xdk-0.4.4.zip`
+- Snapshot: `https://github.com/xtclang/xvm/releases/download/xdk-snapshots/xdk-0.5.1-SNAPSHOT.zip`
+- Release: `https://github.com/xtclang/xvm/releases/download/v0.5.0/xdk-0.5.0.zip`
 
 ---
 
@@ -140,7 +140,7 @@ When you push to master with `version.properties` containing a `-SNAPSHOT` versi
 
 ```bash
 # Example: version.properties
-xdk.version=0.4.4-SNAPSHOT
+xdk.version=0.5.1-SNAPSHOT
 ```
 
 **Sequence**:
@@ -358,7 +358,7 @@ gh workflow run commit.yml \
 
 **GitHub Release Behavior**:
 - Release tag: `xdk-snapshots` (prerelease)
-- Asset name: `xdk-{VERSION}.zip` (e.g., `xdk-0.4.4-SNAPSHOT.zip`)
+- Asset name: `xdk-{VERSION}.zip` (e.g., `xdk-0.5.1-SNAPSHOT.zip`)
 - Overwrites previous snapshot (always latest)
 - Includes commit SHA in release notes
 
@@ -391,8 +391,9 @@ gh workflow run publish-snapshot.yml --ref master
 1. **Compute tags** (separate job):
    - Master: `latest`, `{VERSION}`, `{COMMIT}`
    - Branch: `{BRANCH}`, `{COMMIT}`
+   - Release (`release-version`, from `release.yml`): `{VERSION}` only; `latest` stays master's snapshot
 2. **Build per architecture** (matrix job):
-   - Download build artifact from CI run
+   - Download build artifact from CI run (a release: the release's `xdk-{VERSION}.zip`)
    - Copy to Docker context
    - Build image for platform
    - Push to GHCR with architecture-specific tags
@@ -405,6 +406,7 @@ gh workflow run publish-snapshot.yml --ref master
    - Delete old Docker package versions (keep 10)
 
 **Manual Trigger Inputs**:
+- `release-version`: Build the image of that release, tagged with its version only
 - `skip-tests`: Skip Docker image tests (default: false)
 - `cleanup`: Run cleanup after build (default: true)
 
@@ -420,15 +422,18 @@ gh workflow run publish-docker.yml \
 - Registry: `ghcr.io/xtclang/xvm`
 - Tags (master):
   - `ghcr.io/xtclang/xvm:latest`
-  - `ghcr.io/xtclang/xvm:0.4.4-SNAPSHOT`
+  - `ghcr.io/xtclang/xvm:0.5.1-SNAPSHOT`
   - `ghcr.io/xtclang/xvm:abc123def...`
+- Tags (release):
+  - `ghcr.io/xtclang/xvm:0.5.0`
 - Tags (branch):
   - `ghcr.io/xtclang/xvm:branch-name`
   - `ghcr.io/xtclang/xvm:abc123def...`
 
 **Usage**:
 ```bash
-docker pull ghcr.io/xtclang/xvm:latest
+docker pull ghcr.io/xtclang/xvm:latest     # master's latest snapshot
+docker pull ghcr.io/xtclang/xvm:0.5.0      # a release
 docker run --rm ghcr.io/xtclang/xvm:latest xec --version
 ```
 
@@ -440,24 +445,28 @@ docker run --rm ghcr.io/xtclang/xvm:latest xec --version
 - Automatic: After commit.yml completes on master
 - Manual: Any branch via workflow_dispatch
 
-**Purpose**: Update Homebrew tap with latest snapshot
+**Purpose**: Update the Homebrew tap: the formula `xdk-latest` with master's latest snapshot, or, given
+`release-version` (as `release.yml` does), the formula `xdk` with that release
 
-**Formula**: `xdk-latest.rb` (class `XdkLatest`)
+**Formula**: `xdk-latest.rb` (class `XdkLatest`), or `xdk.rb` (class `Xdk`) for a release; each declares the other
+with `conflicts_with`
 
 **Key Steps**:
 1. Setup XVM project (metadata only, no build)
 2. Determine XDK version (from version.properties or input)
 3. Determine commit and run-id
-4. Download build artifact from CI run
+4. Download build artifact from CI run (a release: the release's `xdk-{VERSION}.zip`)
 5. Calculate SHA256 from artifact
 6. Build release URL pointing to GitHub snapshot release
 7. Generate dynamic version with timestamp:
-   - Format: `{VERSION}.{YYYYMMDDHHMMSS}`
-   - Example: `0.4.4-SNAPSHOT.20250413120530`
+   - Format: `{VERSION}.{YYYYMMDDHHMMSS}`; a release keeps its plain version
+   - Example: `0.5.1-SNAPSHOT.20261210162929`
    - Ensures `brew upgrade` works correctly
 8. Clone homebrew-xvm tap repository
 9. Copy template `.github/scripts/xdk-latest.rb.template`
 10. Replace placeholders with `sed`:
+    - `{{CLASS_NAME}}` → `XdkLatest`, or `Xdk` for a release
+    - `{{CONFLICTS_WITH}}` → the other formula
     - `{{RELEASE_URL}}` → GitHub Release URL
     - `{{DYNAMIC_VERSION}}` → Timestamped version
     - `{{SHA256}}` → Calculated hash
@@ -466,6 +475,7 @@ docker run --rm ghcr.io/xtclang/xvm:latest xec --version
 12. Generate summary
 
 **Manual Trigger Inputs**:
+- `release-version`: Write the formula `xdk` for that release, from its GitHub release
 - `xdk-version`: Override version (default: use version.properties)
 
 **Example Manual Trigger**:
@@ -484,12 +494,13 @@ a third-party formula loads only when trusted: installing by the full name trust
 brew install xtclang/xvm/xdk           # the latest release
 brew install xtclang/xvm/xdk-latest    # or the latest snapshot
 
-# Upgrade to latest snapshot (choose one):
-brew update && brew upgrade xdk-latest  # Standard: refresh tap first
-brew reinstall xdk-latest               # Alternative: always gets latest
+# Upgrade
+brew update && brew upgrade xdk          # to a new release
+brew update && brew upgrade xdk-latest   # to the latest snapshot
 ```
 
-**Important**: Homebrew caches tap metadata locally. You must run `brew update` to refresh the tap before `brew upgrade` will detect new snapshot versions. Alternatively, use `brew reinstall xdk-latest` to always get the latest snapshot.
+**Important**: Homebrew caches tap metadata locally. You must run `brew update` to refresh the tap before
+`brew upgrade` will detect new versions.
 
 **Dependencies**: `openjdk@{version}` (from version.properties)
 
@@ -986,7 +997,7 @@ gh run view {run-id} --json event --jq '.event.workflow_run.head_sha'
 
 ### Homebrew Formula Invalid
 
-**Symptom**: `brew install xtclang/xvm/xdk-latest` fails
+**Symptom**: `brew install xtclang/xvm/xdk-latest` (or `xtclang/xvm/xdk`) fails
 
 **Causes**:
 1. Invalid SHA256
@@ -999,7 +1010,7 @@ gh run view {run-id} --json event --jq '.event.workflow_run.head_sha'
 brew audit --strict --online xtclang/xvm/xdk-latest
 
 # Verify download URL
-curl -I https://github.com/xtclang/xvm/releases/download/xdk-snapshots/xdk-0.4.4-SNAPSHOT.zip
+curl -I https://github.com/xtclang/xvm/releases/download/xdk-snapshots/xdk-0.5.1-SNAPSHOT.zip
 
 # Check SHA256
 curl -sL {URL} | sha256sum

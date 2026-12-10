@@ -90,6 +90,13 @@ Multi-platform manifests:
 - `ghcr.io/xtclang/xvm:VERSION` - Versioned multi-platform manifest
 - `ghcr.io/xtclang/xvm:COMMIT_SHA` - Commit-specific multi-platform manifest
 
+### Release Images
+A release (`release.yml`, which runs `publish-docker.yml` with `release-version`) creates these tags; `latest` stays
+master's latest snapshot:
+- `ghcr.io/xtclang/xvm:VERSION` - the release's multi-platform manifest, such as `0.5.0`
+- `ghcr.io/xtclang/xvm:VERSION-amd64` - the release's AMD64 build
+- `ghcr.io/xtclang/xvm:VERSION-arm64` - the release's ARM64 build
+
 ### Branch-Specific Images  
 **Single Package Model**: All branches use the same package with branch-based tags.
 
@@ -225,7 +232,8 @@ docker buildx build --target launcher-export --platform linux/arm64 -o . .
 
 ## Using Pre-built Images
 
-Pre-built Docker images are automatically published to GitHub Container Registry from the latest master branch.
+Pre-built Docker images are published to GitHub Container Registry: master's latest snapshot on every push to master,
+and each release under its version.
 
 ### Quick Start (No Authentication Required)
 
@@ -247,17 +255,16 @@ docker run -v $(pwd):/workspace -w /workspace --rm ghcr.io/xtclang/xvm:latest xe
 All images are multi-platform and work on AMD64 and ARM64:
 
 ```bash
-# Latest build from master branch
+# Latest snapshot, from master
 ghcr.io/xtclang/xvm:latest
 
-# Specific version tags
+# A release, such as 0.5.0, or master's snapshot version, such as 0.5.1-SNAPSHOT
 ghcr.io/xtclang/xvm:<version>
 
 # Commit-specific builds  
 ghcr.io/xtclang/xvm:abc1234567890abcdef1234567890abcdef12  # Full commit hash
 
 # Branch-specific builds
-ghcr.io/xtclang/xvm:master                              # Branch name
 ghcr.io/xtclang/xvm:feature-branch                     # Feature branch
 
 # Platform-specific (if needed)
