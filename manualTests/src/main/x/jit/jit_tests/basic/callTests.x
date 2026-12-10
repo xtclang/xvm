@@ -44,6 +44,7 @@ package callTests {
         testWidenedReturns();
         testNullableWidenedReturns();
         testBoxedNullableReturns();
+        testNullableUnion();
 
         assert testWidenedWithDefault("hi") == 2;
         assert testWidenedWithDefault(7)    == 7;
@@ -274,6 +275,14 @@ package callTests {
 
             (Int128?, Int128?) pair128(Int128? value1, Int128? value2) = (value1, value2);
         }
+    }
+
+    void testNullableUnion() {
+        Int estimateLength(Int? value) = value.estimateStringLength();
+        Int estimateWideLength(Int128? value) = value.estimateStringLength();
+
+        assert estimateLength(123) == 3 && estimateLength(Null) == 4;
+        assert estimateWideLength(18446744073709551619) == 20 && estimateWideLength(Null) == 4;
     }
 
     Int testWidenedWithDefault(String|Int si = 42) = si.is(Int) ? si : si.size;

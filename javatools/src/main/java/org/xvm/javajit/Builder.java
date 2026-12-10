@@ -1946,8 +1946,9 @@ public abstract class Builder {
      * @param reg  the RegisterInfo for the unboxed value
      */
     public static CodeBuilder box(CodeBuilder code, RegisterInfo reg) {
-        box(code, reg.type());
-        return code;
+        return reg.flavor().isNullablePrimitive()
+                ? boxNullable(code, reg.type())
+                : box(code, reg.type());
     }
 
     /**

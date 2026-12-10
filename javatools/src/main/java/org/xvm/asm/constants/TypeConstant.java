@@ -7759,7 +7759,7 @@ public abstract class TypeConstant
      * @return true iff this type's JCC is a Java interface
      */
     public boolean isJitCCInterface(TypeSystem ts) {
-        return ensureJitInfo(ts).jccInterface();
+        return ensureJitInfo(ts).isJccInterface();
     }
 
     /**

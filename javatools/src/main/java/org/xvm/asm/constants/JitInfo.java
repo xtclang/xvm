@@ -169,7 +169,7 @@ public final class JitInfo {
     /**
      * @return true iff the JCC is an interface, indicating the use of the "invokeinterface" op
      */
-    public boolean jccInterface() {
+    public boolean isJccInterface() {
         return jitType instanceof PropertyClassTypeConstant property
                 ? property.getRefType().isJitCCInterface(typeSystem())
                 : jitType.isDerivedVirtualChildClass() || jitType.isJitImplInterfaceType();

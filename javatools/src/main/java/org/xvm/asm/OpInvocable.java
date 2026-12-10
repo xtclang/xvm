@@ -396,6 +396,11 @@ public abstract class OpInvocable extends Op {
                 typeTarget = typeCast.getUnderlyingType();
             }
             if (typeTarget instanceof UnionTypeConstant typeUnion) {
+                if (regTarget.flavor().isOptimized) {
+                    // union dispatch tests the boxed value, including the nullable extension flag
+                    Builder.box(code, regTarget);
+                    cdTarget = Builder.CD_Object;
+                }
                 int   slotTarget = bctx.storeTempValue(code, cdTarget);
                 Label labelEnd   = code.newLabel();
 
