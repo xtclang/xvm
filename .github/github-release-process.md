@@ -20,6 +20,11 @@ tag `v<version>` names it, so the tag builds exactly what was released.
 
 ## Releasing
 
+**Policy: every release follows a passing dry run of the same master commit, checked as in step 3.** A dry run
+publishes nothing and can be repeated as often as needed. A release can't be taken back, only followed by a new
+version, so anything a dry run can show goes wrong there first. If master moves between the dry run and the release,
+dry run again.
+
 1. Check that `commit.yml` passed on master's head. A release stops when it didn't.
 2. Dry run, the default:
 
@@ -31,14 +36,25 @@ tag `v<version>` names it, so the tag builds exactly what was released.
    deployments, and the dry run prints Central's verdict and drops them; the Plugin Portal checks the Gradle plugin;
    the VS Code Marketplace checks that it trusts the workflow; the draft GitHub release shows the notes and files;
    its log lists the Homebrew and Docker runs a release would start. It pushes no tag.
-3. Release:
+3. Check the dry run. Its summary heads "Dry run of the release of `<version>`: success", and its log shows:
+   - "✅ Maven Central validated ..." for each deployment, then "🗑️ Dropped the dry run's deployment ...". A
+     deployment Central fails prints Central's errors and fails the run;
+   - the Plugin Portal's `publishPlugins --validate-only` passing;
+   - "⏭️ Dry run: the VS Code Marketplace trusts this workflow; a release publishes ...";
+   - "⏭️ Dry run: a release uploads ... to the stable channel" for the IntelliJ plugin;
+   - "⏭️ Dry run: a release runs homebrew-update.yml ..." and "... publish-docker.yml ...", or that the formula or
+     the image is already at the version.
+
+   Then open the draft release on <https://github.com/xtclang/xvm/releases>: its notes, and its three files (the XDK
+   zip, the IntelliJ plugin's zip and the VS Code VSIX). The release replaces the draft.
+4. Release:
 
    ```bash
    gh workflow run release.yml --ref master -f dry-run=false
    ```
 
    The version is `version.properties`' without `-SNAPSHOT`; `-f version=<major.minor.patch>` names another.
-4. Move master to the next version: a PR that sets `xdk.version` in `version.properties` to the next
+5. Move master to the next version: a PR that sets `xdk.version` in `version.properties` to the next
    `-SNAPSHOT` version. Once master has published that snapshot, `platform`, `examples` and `xtc-app-template`
    follow it, each with a PR that sets `xtc` in `gradle/libs.versions.toml`.
 

@@ -1,19 +1,21 @@
-# Releases the XDK, the XTC Gradle plugin, the IntelliJ plugin and the VS Code extension, from one dispatch on master.
+# Releases the XDK, the XTC Gradle plugin, the IntelliJ plugin and the VS Code extension, from one dispatch on master,
+# and the XDK's Homebrew formula and Docker image. .github/github-release-process.md describes how to release.
 #
 # The release commit is master's commit with version.properties set to the release version. It is on no branch;
 # the tag v<version> names it once everything is published, so the tag rebuilds exactly what was released, and
 # master moves to its next -SNAPSHOT version by an ordinary PR.
 #
-# A dry run, the default, builds and tests the release and stages it for review without publishing anything:
-# Maven Central deployments that wait in the Central Portal (drop them there after the review), a check of the
-# Gradle plugin with the Plugin Portal, a check that the VS Code Marketplace trusts this workflow, and a draft
-# GitHub release. It pushes no tag.
+# A dry run, the default, builds and tests the release and stages it for review without publishing anything: Maven
+# Central deployments, which Central validates and the dry run then drops, a check of the Gradle plugin with the
+# Plugin Portal, a check that the VS Code Marketplace trusts this workflow, a draft GitHub release, and a list of the
+# Homebrew and Docker runs a release would start. It pushes no tag. Every release follows a passing dry run.
 #
 # A release run publishes to Maven Central and the Gradle Plugin Portal, uploads the IntelliJ plugin to the
 # JetBrains Marketplace's stable channel (JetBrains reviews each upload before it is listed), publishes the VS Code
-# extension to the VS Code Marketplace, tags the release commit and creates the GitHub release. Every step skips
-# what is already published, so a release that fails part of the way is finished by running it again; a run after
-# a pushed tag builds the tagged commit.
+# extension to the VS Code Marketplace, tags the release commit, creates the GitHub release, and runs
+# homebrew-update.yml and publish-docker.yml for the formula xdk and the image ghcr.io/xtclang/xvm:<version>. Every
+# step skips what is already published, so a release that fails part of the way is finished by running it again; a
+# run after a pushed tag builds the tagged commit.
 
 name: Release
 
@@ -206,7 +208,7 @@ jobs:
                   ls -l "$XDK_ZIP" "$PLUGIN_ZIP" "$VSIX"
 
             # Central validates each deployment (signatures, POM, files) before the step ends, and fails it when
-            # Central refuses it. A dry run leaves the deployments for review in the Central Portal; a release
+            # Central refuses it. A dry run asks Central for its verdict and then drops the deployments; a release
             # publishes them. The Plugin Portal checks the Gradle plugin; only a release publishes it.
             - name: Publish to Maven Central and the Gradle Plugin Portal
               env:
