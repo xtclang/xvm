@@ -7512,43 +7512,22 @@ public abstract class TypeConstant
      * Compute this type's callable Java name for caching by its JitInfo.
      */
     protected String computeJccName(JitInfo jitInfo) {
-        TypeConstant jitType = jitInfo.jitType();
-        if (jitType instanceof PropertyClassTypeConstant property) {        // TODO subclass
-            return property.isNativeRebase()
-                    ? jitInfo.jicName()
-                    : property.getRefType().getJitCCName(jitInfo.typeSystem());
-        }
-
-        String name = jitType.removeAnnotations().buildJitName(jitInfo.typeSystem());
-        return jitType.isDerivedVirtualChildClass() ? TypeSystem.pureInterface(name) : name;
+        String name = removeAnnotations().buildJitName(jitInfo.typeSystem());
+        return isDerivedVirtualChildClass() ? TypeSystem.pureInterface(name) : name;
     }
 
     /**
      * Compute this type's instantiable Java class name for caching by its JitInfo.
      */
     protected String computeJicName(JitInfo jitInfo) {
-        TypeConstant jitType = jitInfo.jitType();
-        return jitType instanceof PropertyClassTypeConstant property        // TODO subclass
-                ? buildPropertyClassName(jitInfo.loader(), property)
-                : jitType.buildJitName(jitInfo.typeSystem());
+        return buildJitName(jitInfo.typeSystem());
     }
 
     /**
      * Compute this type's implementation Java name for caching by its JitInfo.
      */
     protected String computeJImplName(JitInfo jitInfo) {
-        TypeConstant jitType = jitInfo.jitType();
-        return jitType instanceof PropertyClassTypeConstant                 // TODO subclass
-                ? jitInfo.jicName()
-                : jitType.buildJitName(jitInfo.typeSystem());
-    }
-
-    private static String buildPropertyClassName(
-            ModuleLoader loader, PropertyClassTypeConstant property) {
-        TypeConstant  type = loader.module.getConstantPool().register(property.asStandardRef());
-        StringBuilder name = new StringBuilder(property.getProperty().getClassJitName(loader.typeSystem));
-        TypeSystem.appendJitSuffix(name, type.getPosition());
-        return loader.prefix + TypeSystem.escapeJitName(name.toString(), true);
+        return buildJitName(jitInfo.typeSystem());
     }
 
     private String buildJitName(TypeSystem ts) {

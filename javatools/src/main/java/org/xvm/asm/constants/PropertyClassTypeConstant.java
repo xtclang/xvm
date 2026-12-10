@@ -484,6 +484,27 @@ public class PropertyClassTypeConstant
     }
 
     @Override
+    protected String computeJccName(JitInfo jitInfo) {
+        return isNativeRebase()
+                ? jitInfo.jicName()
+                : getRefType().getJitCCName(jitInfo.typeSystem());
+    }
+
+    @Override
+    protected String computeJicName(JitInfo jitInfo) {
+        ModuleLoader  loader = jitInfo.loader();
+        TypeConstant  type   = loader.module.getConstantPool().register(asStandardRef());
+        StringBuilder name   = new StringBuilder(getProperty().getClassJitName(loader.typeSystem));
+        TypeSystem.appendJitSuffix(name, type.getPosition());
+        return loader.prefix + TypeSystem.escapeJitName(name.toString(), true);
+    }
+
+    @Override
+    protected String computeJImplName(JitInfo jitInfo) {
+        return jitInfo.jicName();
+    }
+
+    @Override
     public boolean isJitL2Specialized(TypeSystem ts) {
         return getRefType().isJitL2Specialized(ts);
     }
