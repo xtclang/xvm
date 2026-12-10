@@ -162,6 +162,7 @@ package innerOuterTests {
             // direct construction also uses the base constructor contract, then narrows its result
             ParentDerived.Child child = new ParentDerived().new Child();
             assert child.report() == "Derived.Child";
+            assert child.inheritedValue() == 42;
         }
 
         void testInheritedChild() {
@@ -196,12 +197,17 @@ package innerOuterTests {
             assert &outer == &genericParent;
         }
 
+        interface DefaultValue {
+            Int inheritedValue() = 42;
+        }
+
         class ParentBase {
             String childReport() = new Child().report();
 
             Child createChild() = new Child();
 
-            class Child {
+            class Child
+                    implements DefaultValue {
                 String report() = "Base.Child";
             }
         }

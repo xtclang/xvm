@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import org.xvm.asm.constants.MethodBody;
 import org.xvm.asm.constants.MethodConstant;
 import org.xvm.asm.constants.MethodInfo;
 import org.xvm.asm.constants.PropertyConstant;
@@ -76,8 +77,18 @@ public class PureBuilder extends CommonBuilder {
             if (assembleFunctions && shouldGenerate(method.getIdentity())) {
                 super.assembleMethod(classBuilder, method);
             }
-        } else if (!method.isCtorOrValidator() &&
-                method.isVirtual() && !method.isCapped()) {
+            return;
+        }
+
+        // omit abstract declarations for:
+        // - functions, which are handled above and may be emitted as static methods
+        // - constructors and validators, which run during construction
+        // - non-virtual methods, such as private methods, which have no virtual dispatch contract
+        // - capped methods, which forward calls to a narrowing method
+        // - inherited defaults, whose superinterface implementations would be hidden
+        if (!method.isCtorOrValidator() && method.isVirtual() && !method.isCapped()
+                && (method.getHead().getImplementation() != MethodBody.Implementation.Default
+                    || shouldGenerate(method.getIdentity()))) {
             addAbstractMethod(classBuilder, method.ensureJitMethodName(typeSystem),
                     method.getJitDesc(this));
         }
@@ -87,6 +98,11 @@ public class PureBuilder extends CommonBuilder {
     protected void assembleProperties(ClassBuilder classBuilder) {
         for (Map.Entry<PropertyConstant, PropertyInfo> entry : typeInfo.getProperties().entrySet()) {
             PropertyInfo prop = entry.getValue();
+
+            // omit abstract accessors for:
+            // - nested properties, which belong to their enclosing member
+            // - constant properties, which are static
+            // - formal type properties, which represent type parameters
             if (entry.getKey().isTopLevel() && !prop.isConstant() && !prop.isFormalType()) {
                 addAbstractMethod(classBuilder, prop.ensureGetterJitMethodName(typeSystem),
                         prop.getGetterJitDesc(this, thisType));

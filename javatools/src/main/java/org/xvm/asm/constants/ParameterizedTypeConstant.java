@@ -887,8 +887,8 @@ public class ParameterizedTypeConstant
                     : this;
         }
 
-        TypeConstant typeResolved = typeOrig.getJitType(ts);
         // TODO GG a formal parameterization keeps its unspecialized callable class
+        TypeConstant typeResolved = typeOrig.getJitType(ts);
         boolean      fTrivial     = !TypeSystem.isL2Enabled(clz) || containsFormalType(true);
 
         // we need to normalize the parameters, since omitted defaults must produce the same JCC as
