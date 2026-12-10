@@ -4,6 +4,7 @@ import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
 import java.io.ByteArrayOutputStream
 import java.io.OutputStream
+import java.util.Properties
 
 // Build-classpath security constraint: node-gradle 7.1.0 drags Jackson 2.14.2 onto this
 // project's build classpath. The Jackson BOM raises it to at least the patched version.
@@ -167,42 +168,30 @@ val npmBundle =
         outputs.file(bundledExtension)
     }
 
+// The extension's version is the XDK's, from version.properties, without -SNAPSHOT. package.json's version is
+// only a placeholder: the staged manifest takes this one, so a version change never touches package.json, and
+// reruns only the staging and packaging tasks.
+val xdkReleaseVersion: Provider<String> =
+    providers
+        .fileContents(
+            layout.projectDirectory.file(
+                File(XdkPropertiesService.compositeRootDirectory(projectDir), "version.properties").path,
+            ),
+        ).asText
+        .map { text ->
+            val version = Properties().apply { load(text.reader()) }.getProperty("xdk.version")
+            requireNotNull(version) { "version.properties has no xdk.version" }.removeSuffix("-SNAPSHOT")
+        }
+
 // A suffix affects only the staged manifest and resulting artifact, never the source package.json.
 val vscodeVersionSuffix = providers.gradleProperty("vscode.version.suffix").orElse("")
 val extensionVersion =
-    providers
-        .fileContents(layout.projectDirectory.file("package.json"))
-        .asText
-        .zip(vscodeVersionSuffix) { content, suffix ->
-            val manifest = JsonSlurper().parseText(content) as Map<*, *>
-            val version = manifest["version"] as String
+    xdkReleaseVersion
+        .zip(vscodeVersionSuffix) { version, suffix ->
             require(suffix.isEmpty() || Regex("[0-9A-Za-z.-]+").matches(suffix)) {
                 "vscode.version.suffix must contain only letters, digits, dots and hyphens"
             }
             if (suffix.isEmpty()) version else "${version.substringBefore("-")}-$suffix"
-        }
-
-// The Marketplace takes only major.minor.patch, and every upload needs a new version, so a Marketplace
-// pre-release replaces the patch with a build number, such as CI's run number. Like the suffix, this
-// changes only the staged manifest and resulting artifact.
-val marketplaceBuild = providers.gradleProperty("vscode.marketplace.build").orElse("")
-val marketplaceVersion =
-    providers
-        .fileContents(layout.projectDirectory.file("package.json"))
-        .asText
-        .zip(marketplaceBuild) { content, build ->
-            require(build.isNotEmpty()) { "A Marketplace package requires -Pvscode.marketplace.build=<build number>" }
-            val version = (JsonSlurper().parseText(content) as Map<*, *>)["version"] as String
-            val (major, minor, patch) =
-                requireNotNull(Regex("(\\d+)\\.(\\d+)\\.(\\d+)").matchEntire(version)) {
-                    "The package.json version $version is not major.minor.patch"
-                }.destructured
-            val number = build.toIntOrNull()
-            // above the patch, so that a pre-release never takes the version of a release
-            require(number != null && number > patch.toInt()) {
-                "vscode.marketplace.build must be an integer above $patch, the patch of $version; was $build"
-            }
-            "$major.$minor.$number"
         }
 
 // vsce resolves the README's relative links against the repository root, but the README is in this
@@ -215,111 +204,83 @@ val readmeBaseUrls =
         "https://github.com/xtclang/xvm/raw/master/lang/vscode-extension",
     )
 
-fun registerStagePackage(
-    name: String,
-    directory: Provider<Directory>,
-    version: Provider<String>,
-) = tasks.register<Sync>(name) {
-    description = "Stage extension files and versioned metadata without modifying sources"
-    dependsOn(npmCompile)
-    from(layout.projectDirectory) {
-        include("package.json", ".vscodeignore", "README.md", "snippets/**", "walkthrough/**")
-    }
-    from(copyLicense, copyLanguageConfig)
-    from(copyCompilerModelImport) { into("resources") }
-    from(copyTextMateGrammar) { into("syntaxes") }
-    from(copyLspServer) { into("server") }
-    from(generateIcons) { into("icons") }
-    from(npmBundle) { into("out") }
-    from(rootProject.layout.projectDirectory.file("scripts/xtc-lsp")) { into("bin") }
-    into(directory)
-
-    val stagedManifest = directory.map { it.file("package.json") }
-    inputs.property("extensionVersion", version)
-    doLast {
-        val manifestFile = stagedManifest.get().asFile
-        val manifest = (JsonSlurper().parse(manifestFile) as Map<*, *>).toMutableMap()
-        manifest["version"] = version.get()
-        // Gradle already built the icons and bundle; vsce must not run the source-tree npm hook.
-        val scripts = manifest["scripts"] as? Map<*, *>
-        if (scripts != null) manifest["scripts"] = scripts.filterKeys { it != "vscode:prepublish" }
-        manifestFile.writeText(JsonOutput.prettyPrint(JsonOutput.toJson(manifest)) + "\n")
-    }
-}
-
-fun registerPackage(
-    name: String,
-    taskDescription: String,
-    stage: TaskProvider<Sync>,
-    archive: Provider<RegularFile>,
-    vsceOptions: List<String>,
-) = tasks.register<NodeTask>(name) {
-    description = taskDescription
-    dependsOn(npmInstall)
-    script.set(layout.projectDirectory.file("node_modules/@vscode/vsce/vsce"))
-    @Suppress("UnstableApiUsage")
-    workingDir.set(stage.flatMap { it.destinationDirectory })
-    args.set(archive.map { listOf("package", "--no-dependencies") + vsceOptions + listOf("--out", it.asFile.absolutePath) })
-    inputs.files(stage)
-    inputs.file(layout.projectDirectory.file("package-lock.json"))
-    outputs.file(archive)
-    // vsce prints a tree of every packaged file on stdout and has no option to omit it, so its
-    // stdout shows with --info only; its warnings and errors go to stderr and still show, except
-    // under GitHub Actions, where vsce writes them to stdout as ::warning:: and ::error:: commands
-    execOverrides {
-        val log = Logging.getLogger(NodeTask::class.java)
-        standardOutput =
-            object : OutputStream() {
-                private val line = ByteArrayOutputStream()
-
-                override fun write(b: Int) {
-                    if (b == '\n'.code) flushLine() else line.write(b)
-                }
-
-                override fun close() = flushLine()
-
-                private fun flushLine() {
-                    val text = line.toString(Charsets.UTF_8).trimEnd('\r')
-                    when {
-                        text.startsWith("::") -> log.lifecycle(text)
-                        text.isNotEmpty() -> log.info(text)
-                    }
-                    line.reset()
-                }
-            }
-    }
-    doFirst {
-        archive
-            .get()
-            .asFile.parentFile
-            .mkdirs()
-    }
-}
-
 val packageDirectory = layout.buildDirectory.dir("package")
-val stagePackage = registerStagePackage("stagePackage", packageDirectory, extensionVersion)
+val stagePackage =
+    tasks.register<Sync>("stagePackage") {
+        description = "Stage extension files and versioned metadata without modifying sources"
+        dependsOn(npmCompile)
+        from(layout.projectDirectory) {
+            include("package.json", ".vscodeignore", "README.md", "snippets/**", "walkthrough/**")
+        }
+        from(copyLicense, copyLanguageConfig)
+        from(copyCompilerModelImport) { into("resources") }
+        from(copyTextMateGrammar) { into("syntaxes") }
+        from(copyLspServer) { into("server") }
+        from(generateIcons) { into("icons") }
+        from(npmBundle) { into("out") }
+        from(rootProject.layout.projectDirectory.file("scripts/xtc-lsp")) { into("bin") }
+        into(packageDirectory)
+
+        val stagedManifest = packageDirectory.map { it.file("package.json") }
+        val packagedVersion = extensionVersion
+        inputs.property("extensionVersion", packagedVersion)
+        doLast {
+            val manifestFile = stagedManifest.get().asFile
+            val manifest = (JsonSlurper().parse(manifestFile) as Map<*, *>).toMutableMap()
+            manifest["version"] = packagedVersion.get()
+            // Gradle already built the icons and bundle; vsce must not run the source-tree npm hook.
+            val scripts = manifest["scripts"] as? Map<*, *>
+            if (scripts != null) manifest["scripts"] = scripts.filterKeys { it != "vscode:prepublish" }
+            manifestFile.writeText(JsonOutput.prettyPrint(JsonOutput.toJson(manifest)) + "\n")
+        }
+    }
+
 val extensionArchive = layout.buildDirectory.file(extensionVersion.map { "distributions/xtc-language-$it.vsix" })
 val packageExtension =
-    registerPackage(
-        "packageExtension",
-        "Package the staged VS Code extension",
-        stagePackage,
-        extensionArchive,
-        readmeBaseUrls,
-    )
+    tasks.register<NodeTask>("packageExtension") {
+        description = "Package the staged VS Code extension"
+        dependsOn(npmInstall)
+        script.set(layout.projectDirectory.file("node_modules/@vscode/vsce/vsce"))
+        @Suppress("UnstableApiUsage")
+        workingDir.set(stagePackage.flatMap { it.destinationDirectory })
+        val archive = extensionArchive
+        val baseUrls = readmeBaseUrls
+        args.set(archive.map { listOf("package", "--no-dependencies") + baseUrls + listOf("--out", it.asFile.absolutePath) })
+        inputs.files(stagePackage)
+        inputs.file(layout.projectDirectory.file("package-lock.json"))
+        outputs.file(archive)
+        // vsce prints a tree of every packaged file on stdout and has no option to omit it, so its
+        // stdout shows with --info only; its warnings and errors go to stderr and still show, except
+        // under GitHub Actions, where vsce writes them to stdout as ::warning:: and ::error:: commands
+        execOverrides {
+            val log = Logging.getLogger(NodeTask::class.java)
+            standardOutput =
+                object : OutputStream() {
+                    private val line = ByteArrayOutputStream()
 
-// A package of its own, so the extension's VSIX keeps the extension's version
-val marketplacePackageDirectory = layout.buildDirectory.dir("marketplace/package")
-val stageMarketplacePackage = registerStagePackage("stageMarketplacePackage", marketplacePackageDirectory, marketplaceVersion)
-val marketplaceArchive = layout.buildDirectory.file(marketplaceVersion.map { "marketplace/xtc-language-$it.vsix" })
-val packageMarketplaceExtension =
-    registerPackage(
-        "packageMarketplaceExtension",
-        "Package the staged VS Code extension as a Marketplace pre-release (requires -Pvscode.marketplace.build)",
-        stageMarketplacePackage,
-        marketplaceArchive,
-        readmeBaseUrls + "--pre-release",
-    )
+                    override fun write(b: Int) {
+                        if (b == '\n'.code) flushLine() else line.write(b)
+                    }
+
+                    override fun close() = flushLine()
+
+                    private fun flushLine() {
+                        val text = line.toString(Charsets.UTF_8).trimEnd('\r')
+                        when {
+                            text.startsWith("::") -> log.lifecycle(text)
+                            text.isNotEmpty() -> log.info(text)
+                        }
+                        line.reset()
+                    }
+                }
+        }
+        doFirst {
+            archive
+                .get()
+                .asFile.parentFile
+                .mkdirs()
+        }
+    }
 
 // Headless integration test: launches VS Code via @vscode/test-electron with
 // the extension loaded from the build tree, opens src/test/fixtures/hello.x,

@@ -14,7 +14,7 @@ debugging, versioning, and publishing.
 ```kotlin
 // In your build.gradle.kts
 plugins {
-    id("org.xtclang.xtc-plugin") version "0.4.4-SNAPSHOT"
+    id("org.xtclang.xtc-plugin") version "<version>"
 }
 ```
 
@@ -46,7 +46,7 @@ credentials above.
 ```kotlin
 // No special repositories needed - fetched from Gradle Plugin Portal
 plugins {
-    id("org.xtclang.xtc-plugin") version "0.4.4-SNAPSHOT"
+    id("org.xtclang.xtc-plugin") version "<version>"
 }
 ```
 
@@ -106,9 +106,9 @@ The project provides two main distribution variants:
 
 The archive tasks produce the same XDK installation content as their corresponding installation tasks, but package them as ZIP and tar.gz files in the `xdk/build/distributions/` directory. These archives are suitable for distribution and deployment to other systems.
 
-**Example archive filenames** (for version `0.4.4-SNAPSHOT`):
-- `xdk-0.4.4-SNAPSHOT.zip` - **Default**: Cross-platform script launchers
-- `xdk-0.4.4-SNAPSHOT-native-macos_arm64.zip` - macOS ARM64 native launchers
+**Archive filenames**, with `<version>` the XDK's version:
+- `xdk-<version>.zip` - **Default**: Cross-platform script launchers
+- `xdk-<version>-native-macos_arm64.zip` - macOS ARM64 native launchers
 
 ### Quick Development Setup
 
@@ -322,10 +322,10 @@ For more information about the XTC DSL, please see the README.md file in the "pl
 
 ## Releasing and Publishing
 
-Releases go through two workflows: `prepare-release.yml` builds and stages the artifacts, and
-`promote-release.yml` publishes them to Maven Central, GitHub Releases and the Gradle Plugin Portal.
-[The release process](../.github/github-release-process.md) describes them. Snapshots are published on
-every push to master.
+Releases go through one workflow, `release.yml`, which builds a release from master and publishes it to Maven
+Central, the Gradle Plugin Portal, the JetBrains Marketplace, the VS Code Marketplace and GitHub Releases.
+[The release process](../.github/github-release-process.md) describes it. Snapshots are published on every push
+to master.
 
 To use a build of your own in an Ecstasy project, publish it to your local Maven repository with
 `./gradlew publishLocal`, and add that repository to the project:

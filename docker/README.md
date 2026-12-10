@@ -251,7 +251,7 @@ All images are multi-platform and work on AMD64 and ARM64:
 ghcr.io/xtclang/xvm:latest
 
 # Specific version tags
-ghcr.io/xtclang/xvm:0.4.4-SNAPSHOT
+ghcr.io/xtclang/xvm:<version>
 
 # Commit-specific builds  
 ghcr.io/xtclang/xvm:abc1234567890abcdef1234567890abcdef12  # Full commit hash
@@ -409,7 +409,7 @@ After successful builds, these tags are published:
 ghcr.io/xtclang/xvm:latest
 ghcr.io/xtclang/xvm:latest-amd64
 ghcr.io/xtclang/xvm:latest-arm64
-ghcr.io/xtclang/xvm:0.4.4-SNAPSHOT
+ghcr.io/xtclang/xvm:<version>
 ghcr.io/xtclang/xvm:abc1234567890abcdef1234567890abcdef12  # Full commit hash
 ghcr.io/xtclang/xvm:master                              # Branch name
 ```

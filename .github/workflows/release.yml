@@ -1,0 +1,408 @@
+# Releases the XDK, the XTC Gradle plugin, the IntelliJ plugin and the VS Code extension, from one dispatch on master.
+#
+# The release commit is master's commit with version.properties set to the release version. It is on no branch;
+# the tag v<version> names it once everything is published, so the tag rebuilds exactly what was released, and
+# master moves to its next -SNAPSHOT version by an ordinary PR.
+#
+# A dry run, the default, builds and tests the release and stages it for review without publishing anything:
+# Maven Central deployments that wait in the Central Portal (drop them there after the review), a check of the
+# Gradle plugin with the Plugin Portal, a check that the VS Code Marketplace trusts this workflow, and a draft
+# GitHub release. It pushes no tag.
+#
+# A release run publishes to Maven Central and the Gradle Plugin Portal, uploads the IntelliJ plugin to the
+# JetBrains Marketplace's stable channel (JetBrains reviews each upload before it is listed), publishes the VS Code
+# extension to the VS Code Marketplace, tags the release commit and creates the GitHub release. Every step skips
+# what is already published, so a release that fails part of the way is finished by running it again; a run after
+# a pushed tag builds the tagged commit.
+
+name: Release
+
+on:
+    workflow_dispatch:
+        inputs:
+            version:
+                description: 'Version to release; empty takes version.properties without -SNAPSHOT'
+                required: false
+                default: ''
+            dry-run:
+                description: 'Stage for review only: publish nothing, push no tag'
+                type: boolean
+                required: false
+                default: true
+
+concurrency:
+    group: release
+    cancel-in-progress: false
+
+permissions:
+    contents: read
+
+defaults:
+    run:
+        shell: bash
+
+jobs:
+    release:
+        name: ${{ inputs.dry-run && 'Dry run of the release' || 'Release' }}
+        runs-on: ubuntu-latest
+        timeout-minutes: 150
+        permissions:
+            actions: read
+            contents: write
+            # the VS Code Marketplace's trusted publishing takes the job's OIDC token instead of a stored one
+            id-token: write
+
+        steps:
+            - name: Checkout
+              uses: actions/checkout@v7
+              with:
+                  fetch-depth: 1
+
+            - name: Setup XVM Project
+              id: versions
+              uses: ./.github/actions/setup-xvm-project
+              with:
+                  setup-build: true
+                  cache-read-only: true
+
+            - name: Decide the version and the commit
+              id: plan
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  DRY_RUN: ${{ inputs.dry-run }}
+                  INPUT_VERSION: ${{ inputs.version }}
+                  DEFAULT_VERSION: ${{ steps.versions.outputs.xdk-version-release }}
+              run: |
+                  VERSION="${INPUT_VERSION:-$DEFAULT_VERSION}"
+                  TAG="v$VERSION"
+                  if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+                      echo "::error::The version must be major.minor.patch; was '$VERSION'"
+                      exit 1
+                  fi
+                  if [ "$DRY_RUN" != "true" ] && [ "$GITHUB_REF" != "refs/heads/master" ]; then
+                      echo "::error::A release runs on master only; this run is on $GITHUB_REF. A dry run can run on any branch."
+                      exit 1
+                  fi
+
+                  if git ls-remote --exit-code --tags origin "refs/tags/$TAG" > /dev/null; then
+                      if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft 2> /dev/null)" = "false" ]; then
+                          echo "::error::$VERSION is released: the tag $TAG and its GitHub release exist"
+                          exit 1
+                      fi
+                      # an earlier run published part of the release and pushed the tag: finish it from the tagged commit
+                      git fetch --quiet --depth 2 origin "refs/tags/$TAG:refs/tags/$TAG"
+                      git checkout --quiet "$TAG"
+                      if ! grep -qx "xdk.version=$VERSION" version.properties; then
+                          echo "::error::The tag $TAG names a commit whose version.properties is not $VERSION"
+                          exit 1
+                      fi
+                      BASE_SHA=$(git rev-parse HEAD^)
+                      TAG_EXISTS=true
+                      echo "🏷️ $TAG exists without a GitHub release: finishing the release from its commit"
+                  else
+                      BASE_SHA=$GITHUB_SHA
+                      TAG_EXISTS=false
+                  fi
+
+                  PASSED=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/commit.yml/runs?head_sha=$BASE_SHA&status=success&per_page=1" --jq .total_count)
+                  if [ "$PASSED" = "0" ]; then
+                      if [ "$DRY_RUN" = "true" ]; then
+                          echo "::warning::No successful commit.yml run for $BASE_SHA; a release run would stop here"
+                      else
+                          echo "::error::No successful commit.yml run for $BASE_SHA: release only a commit that passed CI"
+                          exit 1
+                      fi
+                  fi
+
+                  {
+                      echo "version=$VERSION"
+                      echo "tag=$TAG"
+                      echo "base-sha=$BASE_SHA"
+                      echo "tag-exists=$TAG_EXISTS"
+                  } >> "$GITHUB_OUTPUT"
+                  echo "📦 Version $VERSION from $BASE_SHA, dry run: $DRY_RUN"
+
+            - name: Make the release commit
+              id: commit
+              env:
+                  VERSION: ${{ steps.plan.outputs.version }}
+                  TAG_EXISTS: ${{ steps.plan.outputs.tag-exists }}
+              run: |
+                  if [ "$TAG_EXISTS" != "true" ]; then
+                      git config user.name "github-actions[bot]"
+                      git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+                      sed -i -E "s/^xdk\.version=.*/xdk.version=$VERSION/" version.properties
+                      if ! grep -qx "xdk.version=$VERSION" version.properties; then
+                          echo "::error::version.properties has no xdk.version line to set"
+                          exit 1
+                      fi
+                      git commit --quiet --all --message "Release $VERSION"
+                  fi
+                  echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+                  git log -1 --format='📌 %h %s'
+
+            # Built from source: no build cache, and the Actions cache read-only. The tests already passed in CI on
+            # the base commit; these run them again at the release version. The LSP server's tests are CI's alone.
+            - name: Build and test the XDK and the Gradle plugin
+              env:
+                  GRADLE_OPTS: ${{ steps.versions.outputs.gradle-jvm-opts }}
+              run: |
+                  ./gradlew ${{ steps.versions.outputs.gradle-options }} --no-build-cache distZip check :plugin:validatePlugins
+                  ./gradlew --stop
+                  df -h / | awk 'NR == 2 {print "💾 " $4 " free on the runner"}'
+
+            # One invocation, as in CI: another would build the plugin's zip again with its own properties.
+            - name: Build and verify the IntelliJ plugin and the VS Code extension
+              env:
+                  GRADLE_OPTS: ${{ steps.versions.outputs.gradle-jvm-opts }}
+              run: |
+                  ./gradlew ${{ steps.versions.outputs.gradle-options }} --no-build-cache \
+                      -PincludeBuildLang=true -PincludeBuildAttachLang=true \
+                      -PenablePublish=true -Plsp.buildSearchableOptions=true \
+                      :lang:intellij-plugin:buildSearchableOptions :lang:intellij-plugin:buildPlugin \
+                      :lang:intellij-plugin:verifyPlugin :lang:vscode-extension:packageExtension
+                  ./gradlew --stop
+                  df -h / | awk 'NR == 2 {print "💾 " $4 " free on the runner"}'
+
+            - name: Check the release's files
+              id: files
+              env:
+                  VERSION: ${{ steps.plan.outputs.version }}
+              run: |
+                  XDK_ZIP="xdk/build/distributions/xdk-$VERSION.zip"
+                  PLUGIN_ZIP="lang/intellij-plugin/build/distributions/intellij-plugin-$VERSION.zip"
+                  VSIX="lang/vscode-extension/build/distributions/xtc-language-$VERSION.vsix"
+                  for file in "$XDK_ZIP" "$PLUGIN_ZIP" "$VSIX"; do
+                      if [ ! -f "$file" ]; then
+                          echo "::error::The build made no $file"
+                          exit 1
+                      fi
+                  done
+                  # the Marketplace takes the version from the plugin.xml inside the zip
+                  INNER_JAR=$(unzip -Z1 "$PLUGIN_ZIP" | grep -E '^intellij-plugin/lib/intellij-plugin-[^/]*\.jar$')
+                  unzip -p "$PLUGIN_ZIP" "$INNER_JAR" > "$RUNNER_TEMP/plugin.jar"
+                  PLUGIN_XML_VERSION=$(unzip -p "$RUNNER_TEMP/plugin.jar" META-INF/plugin.xml | sed -n 's|.*<version>\([^<]*\)</version>.*|\1|p' | head -1)
+                  if [ "$PLUGIN_XML_VERSION" != "$VERSION" ]; then
+                      echo "::error::The IntelliJ plugin's plugin.xml says version '$PLUGIN_XML_VERSION', not $VERSION"
+                      exit 1
+                  fi
+                  # the VS Code Marketplace takes the extension's ID and version from the package.json inside the VSIX
+                  VSIX_ID=$(unzip -p "$VSIX" extension/package.json | jq -r '"\(.publisher).\(.name) \(.version)"')
+                  if [ "$VSIX_ID" != "xtclang.xtc-language $VERSION" ]; then
+                      echo "::error::The VSIX's package.json says '$VSIX_ID', not 'xtclang.xtc-language $VERSION'"
+                      exit 1
+                  fi
+                  {
+                      echo "xdk-zip=$XDK_ZIP"
+                      echo "plugin-zip=$PLUGIN_ZIP"
+                      echo "vsix=$VSIX"
+                  } >> "$GITHUB_OUTPUT"
+                  ls -l "$XDK_ZIP" "$PLUGIN_ZIP" "$VSIX"
+
+            # Central validates each deployment (signatures, POM, files) before the step ends, and fails it when
+            # Central refuses it. A dry run leaves the deployments for review in the Central Portal; a release
+            # publishes them. The Plugin Portal checks the Gradle plugin; only a release publishes it.
+            - name: Publish to Maven Central and the Gradle Plugin Portal
+              env:
+                  DRY_RUN: ${{ inputs.dry-run }}
+                  VERSION: ${{ steps.plan.outputs.version }}
+                  GRADLE_OPTS: ${{ steps.versions.outputs.gradle-jvm-opts }}
+                  ORG_GRADLE_PROJECT_githubUsername: ${{ github.actor }}
+                  ORG_GRADLE_PROJECT_githubPassword: ${{ secrets.GITHUB_TOKEN }}
+                  ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.ORG_XTCLANG_MAVEN_CENTRAL_USERNAME }}
+                  ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.ORG_XTCLANG_MAVEN_CENTRAL_PASSWORD }}
+                  ORG_GRADLE_PROJECT_signing_keyId: ${{ secrets.ORG_XTCLANG_SIGNING_KEY_ID }}
+                  ORG_GRADLE_PROJECT_signing_password: ${{ secrets.ORG_XTCLANG_SIGNING_PASSWORD }}
+                  ORG_GRADLE_PROJECT_signing_key: ${{ secrets.ORG_XTCLANG_SIGNING_KEY }}
+                  GRADLE_PUBLISH_KEY: ${{ secrets.ORG_XTCLANG_GRADLE_PLUGIN_PORTAL_PUBLISH_KEY }}
+                  GRADLE_PUBLISH_SECRET: ${{ secrets.ORG_XTCLANG_GRADLE_PLUGIN_PORTAL_PUBLISH_SECRET }}
+              run: |
+                  CENTRAL_TOKEN=$(printf '%s:%s' "$ORG_GRADLE_PROJECT_mavenCentralUsername" "$ORG_GRADLE_PROJECT_mavenCentralPassword" | base64 -w0)
+                  on_central() {
+                      local answer
+                      answer=$(curl --silent --show-error --fail-with-body -H "Authorization: Bearer $CENTRAL_TOKEN" \
+                          "https://central.sonatype.com/api/v1/publisher/published?namespace=org.xtclang&name=$1&version=$VERSION")
+                      case "$(jq -r '.published' <<< "$answer")" in
+                          true) return 0 ;;
+                          false) return 1 ;;
+                          *) echo "::error::The Central Portal's answer for org.xtclang:$1:$VERSION has no published state: $answer"; exit 1 ;;
+                      esac
+                  }
+                  if [ "$DRY_RUN" = "true" ]; then
+                      CENTRAL_TASK=publishToMavenCentral
+                  else
+                      CENTRAL_TASK=publishAndReleaseToMavenCentral
+                  fi
+
+                  TASKS=""
+                  for artifact in xdk:xdk xtc-plugin:plugin; do
+                      name=${artifact%%:*}
+                      build=${artifact##*:}
+                      if on_central "$name"; then
+                          echo "⏭️ org.xtclang:$name:$VERSION is on Maven Central"
+                      else
+                          TASKS="$TASKS :$build:$CENTRAL_TASK"
+                      fi
+                  done
+                  PORTAL_POM="https://plugins.gradle.org/m2/org/xtclang/xtc-plugin/org.xtclang.xtc-plugin.gradle.plugin/$VERSION/org.xtclang.xtc-plugin.gradle.plugin-$VERSION.pom"
+                  if curl --silent --fail --output /dev/null "$PORTAL_POM"; then
+                      echo "⏭️ org.xtclang.xtc-plugin $VERSION is on the Gradle Plugin Portal"
+                  elif [ "$DRY_RUN" = "true" ]; then
+                      TASKS="$TASKS :plugin:publishPlugins --validate-only"
+                  else
+                      TASKS="$TASKS :plugin:publishPlugins"
+                  fi
+
+                  if [ -z "$TASKS" ]; then
+                      echo "✅ Nothing left to publish"
+                      exit 0
+                  fi
+                  echo "🚀 $TASKS"
+                  # shellcheck disable=SC2086 # TASKS is a list of tasks and options
+                  ./gradlew ${{ steps.versions.outputs.gradle-options }} --no-build-cache \
+                      -Porg.xtclang.allowRelease=true -PmavenCentralDeploymentValidation=VALIDATED $TASKS
+
+            - name: Upload the IntelliJ plugin to the JetBrains Marketplace
+              env:
+                  DRY_RUN: ${{ inputs.dry-run }}
+                  VERSION: ${{ steps.plan.outputs.version }}
+                  PLUGIN_ZIP: ${{ steps.files.outputs.plugin-zip }}
+                  JETBRAINS_TOKEN: ${{ secrets.JETBRAINS_TOKEN }}
+              run: |
+                  if [ -z "$JETBRAINS_TOKEN" ]; then
+                      echo "::error::The secret JETBRAINS_TOKEN is not available"
+                      exit 1
+                  fi
+                  if [ "$DRY_RUN" = "true" ]; then
+                      echo "⏭️ Dry run: a release uploads $PLUGIN_ZIP to the stable channel"
+                      exit 0
+                  fi
+                  # no channel field: the stable channel
+                  RESPONSE_FILE="$RUNNER_TEMP/jetbrains-upload-response.json"
+                  if curl --silent --show-error --fail-with-body -H "Authorization: Bearer $JETBRAINS_TOKEN" \
+                      -F "xmlId=org.xtclang.idea" -F "file=@$PLUGIN_ZIP" \
+                      https://plugins.jetbrains.com/api/updates/upload > "$RESPONSE_FILE"; then
+                      echo "✅ Uploaded $VERSION; it is listed once JetBrains has reviewed it"
+                  else
+                      STATUS=$?
+                      RESPONSE=$(cat "$RESPONSE_FILE")
+                      if [[ "$RESPONSE" == *"already contains version"*"$VERSION"* ]]; then
+                          echo "⏭️ The Marketplace has $VERSION"
+                      else
+                          echo "::error::The JetBrains Marketplace refused the upload: $RESPONSE"
+                          exit "$STATUS"
+                      fi
+                  fi
+
+            # Trusted publishing: the xtclang publisher's policy on the VS Code Marketplace names this repository and
+            # this workflow, and vsce trades the job's OIDC token for a Marketplace credential, so no token is stored.
+            # Node and vsce are the build's: the catalog's Node, which packageExtension downloaded, and the vsce of
+            # package-lock.json, which packaged the VSIX. A dry run makes the trade through vsce's own code and
+            # uploads nothing; a release's first upload creates the extension's page on the Marketplace.
+            - name: Publish the VS Code extension to the VS Code Marketplace
+              env:
+                  DRY_RUN: ${{ inputs.dry-run }}
+                  VERSION: ${{ steps.plan.outputs.version }}
+                  VSIX: ${{ steps.files.outputs.vsix }}
+              run: |
+                  NODE_VERSION=$(sed -n 's/^lang-node = "\(.*\)"$/\1/p' gradle/libs.versions.toml)
+                  NODES=(lang/vscode-extension/.gradle/nodejs/node-v"$NODE_VERSION"-*/bin/node)
+                  VSCE=lang/vscode-extension/node_modules/@vscode/vsce
+                  if [ "${#NODES[@]}" -ne 1 ] || [ ! -x "${NODES[0]}" ] || [ ! -f "$VSCE/vsce" ]; then
+                      echo "::error::No Node $NODE_VERSION and vsce from the build: found '${NODES[*]}' and $VSCE"
+                      exit 1
+                  fi
+                  NODE=${NODES[0]}
+                  if [ "$DRY_RUN" = "true" ]; then
+                      if ! "$NODE" -e 'require(process.argv[1]).getOIDCCredential("xtclang")' "$PWD/$VSCE/out/oidc.js"
+                      then
+                          echo "::error::The VS Code Marketplace refused this run; its xtclang publisher must trust release.yml"
+                          exit 1
+                      fi
+                      echo "⏭️ Dry run: the VS Code Marketplace trusts this workflow; a release publishes $VSIX"
+                      exit 0
+                  fi
+                  # a version that is on the Marketplace already is skipped, so a failed release is run again
+                  "$NODE" "$VSCE/vsce" publish --oidc --skip-duplicate --packagePath "$VSIX"
+                  echo "✅ xtclang.xtc-language $VERSION is on the VS Code Marketplace"
+
+            - name: Tag the release commit
+              if: ${{ !inputs.dry-run }}
+              env:
+                  VERSION: ${{ steps.plan.outputs.version }}
+                  TAG: ${{ steps.plan.outputs.tag }}
+                  TAG_EXISTS: ${{ steps.plan.outputs.tag-exists }}
+              run: |
+                  if [ "$TAG_EXISTS" = "true" ]; then
+                      echo "⏭️ $TAG exists"
+                      exit 0
+                  fi
+                  git tag --annotate "$TAG" --message "XDK $VERSION"
+                  git push origin "refs/tags/$TAG"
+                  echo "🏷️ Pushed $TAG at $(git rev-parse --short HEAD)"
+
+            - name: Create the GitHub release
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  DRY_RUN: ${{ inputs.dry-run }}
+                  VERSION: ${{ steps.plan.outputs.version }}
+                  TAG: ${{ steps.plan.outputs.tag }}
+                  BASE_SHA: ${{ steps.plan.outputs.base-sha }}
+                  RELEASE_SHA: ${{ steps.commit.outputs.sha }}
+                  XDK_ZIP: ${{ steps.files.outputs.xdk-zip }}
+                  PLUGIN_ZIP: ${{ steps.files.outputs.plugin-zip }}
+                  VSIX: ${{ steps.files.outputs.vsix }}
+              run: |
+                  NOTES="$RUNNER_TEMP/release-notes.md"
+                  cat > "$NOTES" << EOF
+                  The XDK $VERSION.
+
+                  - XDK: \`$(basename "$XDK_ZIP")\` below, and \`org.xtclang:xdk:$VERSION\` on Maven Central
+                  - Gradle plugin: \`id("org.xtclang.xtc-plugin") version "$VERSION"\`, from the Gradle Plugin Portal
+                  - IntelliJ plugin: Ecstasy Language Support on the JetBrains Marketplace, and \`$(basename "$PLUGIN_ZIP")\` below
+                  - VS Code extension: Ecstasy Language Support on the VS Code Marketplace, and \`$(basename "$VSIX")\` below
+
+                  Built from master's $BASE_SHA, with version.properties at $VERSION ($RELEASE_SHA).
+                  EOF
+                  if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft 2> /dev/null)" = "true" ]; then
+                      gh release delete "$TAG" --yes
+                      echo "🗑️ Deleted the earlier draft of $TAG"
+                  fi
+                  if [ "$DRY_RUN" = "true" ]; then
+                      gh release create "$TAG" --draft --target "$BASE_SHA" --title "XDK $VERSION" --notes-file "$NOTES" \
+                          "$XDK_ZIP" "$PLUGIN_ZIP" "$VSIX"
+                      echo "📝 Draft release $TAG created; it makes no tag, and a release run replaces it"
+                  else
+                      gh release create "$TAG" --verify-tag --latest --title "XDK $VERSION" --notes-file "$NOTES" \
+                          "$XDK_ZIP" "$PLUGIN_ZIP" "$VSIX"
+                      echo "✅ Released $TAG"
+                  fi
+
+            - name: Summary
+              if: ${{ always() }}
+              env:
+                  DRY_RUN: ${{ inputs.dry-run }}
+                  VERSION: ${{ steps.plan.outputs.version }}
+                  OUTCOME: ${{ job.status }}
+              run: |
+                  {
+                      if [ "$DRY_RUN" = "true" ]; then
+                          echo "### Dry run of the release of $VERSION: $OUTCOME"
+                          echo ""
+                          echo "- Maven Central: deployments wait for review at https://central.sonatype.com/publishing/deployments; drop them there"
+                          echo "- Gradle Plugin Portal: checked, not published"
+                          echo "- JetBrains Marketplace: nothing uploaded"
+                          echo "- VS Code Marketplace: checked that it trusts this workflow, nothing published"
+                          echo "- GitHub: a draft release, and no tag"
+                      else
+                          echo "### Release of $VERSION: $OUTCOME"
+                          echo ""
+                          echo "- Maven Central: https://central.sonatype.com/artifact/org.xtclang/xdk/$VERSION, searchable within about 30 minutes"
+                          echo "- Gradle Plugin Portal: https://plugins.gradle.org/plugin/org.xtclang.xtc-plugin/$VERSION"
+                          echo "- JetBrains Marketplace: listed once JetBrains has reviewed the upload"
+                          echo "- VS Code Marketplace: https://marketplace.visualstudio.com/items?itemName=xtclang.xtc-language"
+                          echo "- GitHub: https://github.com/$GITHUB_REPOSITORY/releases/tag/v$VERSION"
+                          echo ""
+                          echo "A failed release is finished by running it again; each step skips what is already published."
+                      fi
+                  } >> "$GITHUB_STEP_SUMMARY"

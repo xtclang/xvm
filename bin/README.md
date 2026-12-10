@@ -31,9 +31,9 @@ Behavior to know:
 - Downgrades fail. Re-running for the existing version warns unless there are
   uncommitted upgrade changes on the generated upgrade branch, in which case the
   script validates, commits, and pushes them.
-- xvm-specific mirrors such as `XtcProjectCreator.DEFAULT_GRADLE_VERSION` and
-  the embedded Kotlin comment are updated when present. Non-xvm repos are
-  handled generically by updating their tracked wrapper roots.
+- xvm's embedded Kotlin comment is updated when present. `XtcProjectCreator`
+  reads the Gradle version from the wrapper it bundles, so it needs no update.
+  Non-xvm repos are handled generically by updating their tracked wrapper roots.
 
 ## Remaining Helpers
 

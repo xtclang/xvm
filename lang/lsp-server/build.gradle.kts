@@ -352,6 +352,8 @@ tasks.test {
         val (k, n) = part.split('/').map(String::toInt)
         require(k in 1..n) { "-PlspTestPart=$part is not k/n with 1 <= k <= n" }
         systemProperty("xtc.lsp.testPart", part)
+        // the slow classes go to the parts by the durations of the tier that runs: the default tests', or every test's
+        systemProperty("xtc.lsp.testDurations", if (lspTests() == "default") "default" else "all")
     }
 }
 reportTimings(tasks.test)
@@ -444,6 +446,13 @@ fun treeSitterTests(): Boolean =
         .orElse(false)
         .get()
 
+/** Which tests run (-PlspTests): default, all, or a JUnit tag expression, as [serverTestSettings] describes. */
+fun lspTests(): String =
+    providers
+        .gradleProperty("lspTests")
+        .orElse("default")
+        .get()
+
 /** What every run of the server's own tests shares, the whole suite's or a part's. */
 fun Test.serverTestSettings() {
     // Separate JVMs isolate compiler globals while each worker reuses its bundled XDK repository.
@@ -461,11 +470,7 @@ fun Test.serverTestSettings() {
     // JUnit tag expression for the tests to run, with every case, such as slow, heavy, "slow | heavy" or, for the
     // default tests with every case, "!slow & !heavy". The packaged server's stdio tests run in compilerStdioTest
     // instead, always.
-    val tests =
-        providers
-            .gradleProperty("lspTests")
-            .orElse("default")
-            .get()
+    val tests = lspTests()
     // The heap the server needs to compile an XDK library as a whole (XdkLibrarySources.LIBRARY_HEAP_BYTES), which a
     // test of it does; Gradle's default for a test JVM is 512 MB, in which the server compiles each XDK source alone. The
     // tiers that run more than the default tests, the heavy ones among them, get the heap that a rename's proof over

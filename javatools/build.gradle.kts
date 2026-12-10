@@ -110,6 +110,17 @@ val copyGradleWrapper = tasks.register<Copy>("copyGradleWrapper") {
     into(layout.buildDirectory.dir("generated/resources/project-template"))
 }
 
+/**
+ * The XTC version that XtcProjectCreator gives new projects, from version.properties. It is a resource, not a
+ * source: a version change reruns this task and the jar, but compiles nothing.
+ */
+val xtcProjectDefaultsDir = layout.buildDirectory.dir("generated/resources/xtc-project")
+val writeXtcProjectDefaults = tasks.register<WriteProperties>("writeXtcProjectDefaults") {
+    description = "Write the XTC version that XtcProjectCreator gives new projects"
+    destinationFile.set(xtcProjectDefaultsDir.map { it.file("org/xvm/tool/xtc-project.properties") })
+    property("xtc.version", project.version.toString())
+}
+
 // Path to your static base properties
 val versionPropsFile = layout.projectDirectory.file(
     XdkPropertiesService.compositeRootRelativeFile(projectDir, "version.properties").absolutePath
@@ -188,6 +199,8 @@ sourceSets {
             srcDir(generateBuildInfo.flatMap { it.outputFile }.map { it.asFile.parentFile })
             // Include gradle wrapper for XtcProjectCreator
             srcDir(copyGradleWrapper)
+            // and the XTC version it gives new projects
+            srcDir(files(xtcProjectDefaultsDir).builtBy(writeXtcProjectDefaults))
         }
     }
 }
