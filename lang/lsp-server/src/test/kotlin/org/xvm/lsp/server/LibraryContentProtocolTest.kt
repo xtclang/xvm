@@ -282,7 +282,14 @@ class LibraryContentProtocolTest {
                     },
                 ).join()
             server.initialized(InitializedParams())
-            val target = definition(server)
+            // a small library's source, aggregate's Sum, as the case needs a library's and not ecstasy's, whose compile
+            // as a whole, which each change of the document starts, takes half a minute
+            val target =
+                definition(
+                    server,
+                    "module App { package aggregate import aggregate.xtclang.org; aggregate.Sum<Int>? total = Null; }",
+                    "Sum",
+                )
             val workspace = server.workspaceService
             val params = TextDocumentContentParams(target.uri)
             val text = workspace.textDocumentContent(params).join().text
@@ -310,13 +317,17 @@ class LibraryContentProtocolTest {
         }
     }
 
-    private fun definition(server: XtcLanguageServer): Location {
+    /** Where Go to Definition on [name] in App, whose source is [text], goes: by default, to String's source. */
+    private fun definition(
+        server: XtcLanguageServer,
+        text: String = "module App { String text = \"value\"; }",
+        name: String = "String",
+    ): Location {
         val uri = "file:///App.x"
-        val text = "module App { String text = \"value\"; }"
         server.textDocumentService.didOpen(DidOpenTextDocumentParams(TextDocumentItem(uri, "xtc", 1, text)))
         return server.textDocumentService
             .definition(
-                DefinitionParams(TextDocumentIdentifier(uri), Position(0, text.indexOf("String"))),
+                DefinitionParams(TextDocumentIdentifier(uri), Position(0, text.indexOf(name))),
             ).awaited()
             .left
             .single()
