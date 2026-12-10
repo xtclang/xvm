@@ -297,6 +297,10 @@ are the VSIX on the `vscode-extension-snapshots` release.
 - `force-publish-intellij-plugin`, `force-publish-vscode-extension`: Publish that plugin's snapshot regardless (default: false)
   - See [Lang Checks & Plugin Gating](#lang-checks--plugin-gating)
 - `include-lang`: Run every lang check (default: false)
+- `lsp-heavy-tests`: Run every LSP test and case, including the ones that start processes (default: false; also
+  enable `include-lang`)
+- `tree-sitter-tests`: Run the Tree-sitter adapter's own tests and the XDK corpus parse (default: false; also enable
+  `include-lang`)
 - `platforms`: Run on specific platform(s) or all
   - Options: `ubuntu-latest`, `windows-latest`, `all`
   - Default: `ubuntu-latest`
@@ -406,6 +410,8 @@ gh workflow run publish-snapshot.yml --ref master
    - Delete old Docker package versions (keep 10)
 
 **Manual Trigger Inputs**:
+- `ci-run-id`: The `commit.yml` run whose `xdk-dist-{COMMIT}` artifact to build from (required for a snapshot;
+  `commit.yml` passes it)
 - `release-version`: Build the image of that release, tagged with its version only
 - `skip-tests`: Skip Docker image tests (default: false)
 - `cleanup`: Run cleanup after build (default: true)
@@ -475,6 +481,8 @@ with `conflicts_with`
 12. Generate summary
 
 **Manual Trigger Inputs**:
+- `ci-run-id`: The `commit.yml` run whose `xdk-dist-{COMMIT}` artifact to use (required for a snapshot;
+  `commit.yml` passes it)
 - `release-version`: Write the formula `xdk` for that release, from its GitHub release
 - `xdk-version`: Override version (default: use version.properties)
 
@@ -511,12 +519,14 @@ brew update && brew upgrade xdk-latest   # to the latest snapshot
 **Purpose**: Releases the XDK, the XTC Gradle plugin, the IntelliJ plugin and the VS Code extension from master, when
 dispatched
 
-- A dry run (the default) builds and tests the release, leaves Maven Central deployments for review in the Central
-  Portal, checks the Gradle plugin with the Plugin Portal, checks that the VS Code Marketplace trusts the workflow,
-  and creates a draft GitHub release; it publishes nothing
+- A dry run (the default) builds and tests the release, has Maven Central validate the deployments and then drops
+  them, checks the Gradle plugin with the Plugin Portal, checks that the VS Code Marketplace trusts the workflow,
+  creates a draft GitHub release, and lists the Homebrew and Docker runs a release would start; it publishes
+  nothing. Every release follows a passing dry run.
 - A release run publishes to Maven Central and the Gradle Plugin Portal, uploads the IntelliJ plugin to the
   JetBrains Marketplace's stable channel, publishes the VS Code extension to the VS Code Marketplace, tags the
-  release commit `v<version>` and creates the GitHub release
+  release commit `v<version>`, creates the GitHub release, and runs `homebrew-update.yml` and `publish-docker.yml`
+  for the formula `xdk` and the image `ghcr.io/xtclang/xvm:<version>`
 - Each step skips what is already published, so a failed release is run again
 
 See [github-release-process.md](github-release-process.md).
@@ -544,6 +554,15 @@ See [github-release-process.md](github-release-process.md).
 ```bash
 gh workflow run dependency-submission.yml
 ```
+
+---
+
+### validate-dependabot.yml (Validate Dependabot Configuration)
+
+**Trigger**: Manual only (`workflow_dispatch`)
+
+**Purpose**: Checks `.github/dependabot.yml`'s YAML syntax, then validates it against the published Dependabot
+configuration schema with `bin/validate-dependabot-config.sh`, which also runs locally
 
 ---
 
@@ -608,41 +627,48 @@ gh workflow run dependency-submission.yml
 - `commit`: Commit SHA for metadata
 - `repo`: Repository in format `owner/repo`
 - `github-token`: GitHub token with contents:write
-- `release-type`: `snapshot` (overwrites) or `release` (tagged draft)
-- `release-tag`: Override release tag (optional)
-  - Defaults: `xdk-snapshots` for snapshot, `v{VERSION}` for release
+- `release-tag`: Override release tag (optional, default: `xdk-snapshots`)
 
 **Outputs**:
 - `release-url`: URL of published release
 - `asset-name`: Name of published asset
 
-**Behavior**:
-
-**Snapshot Mode** (`release-type: snapshot`):
+**Behavior** (snapshots only; `release.yml` creates releases itself):
 - Renames artifact to `xdk-{VERSION}.zip`
 - Creates or updates `xdk-snapshots` prerelease
 - Overwrites previous snapshot asset
 - Includes commit SHA in release notes
-
-**Release Mode** (`release-type: release`):
-- Renames artifact to `xdk-{VERSION}.zip`
-- Creates new tagged release `v{VERSION}`
-- Sets as DRAFT (manual publish required)
-- Includes TODO template for release notes
-- Sets target commit
 
 **Usage**:
 ```yaml
 - name: Publish to GitHub Release
   uses: ./.github/actions/publish-github-release
   with:
-      artifact-path: ./artifacts/xdk-0.4.4-SNAPSHOT.zip
-      xdk-version: 0.4.4-SNAPSHOT
+      artifact-path: ./artifacts/xdk-0.5.1-SNAPSHOT.zip
+      xdk-version: 0.5.1-SNAPSHOT
       commit: abc123def456...
       repo: ${{ github.repository }}
       github-token: ${{ secrets.GITHUB_TOKEN }}
-      release-type: snapshot
 ```
+
+### download-ci-artifact
+
+**Purpose**: Download and validate the XDK build artifact of a `commit.yml` run; `publish-snapshot.yml`,
+`publish-docker.yml` and `homebrew-update.yml` use it
+
+**Location**: `.github/actions/download-ci-artifact/action.yml`
+
+**Inputs**:
+- `run-id`: CI workflow run ID to download the artifact from
+- `commit`: Commit SHA that names the artifact, `xdk-dist-{COMMIT}`
+- `github-token`: GitHub token with actions:read
+- `repository`: Repository in format `owner/repo`
+- `output-path`: Directory to download to (default: `./artifacts`)
+
+**Outputs**:
+- `artifact-path`: Full path to the downloaded XDK zip
+- `artifact-name`: Name of the downloaded artifact
+- `metadata-file`: Full path to the artifact's metadata file
 
 ---
 
@@ -825,7 +851,8 @@ You can run multiple times on the same commit:
 
 **When NOT to Use This**:
 - If you only want to test the **build** (not publishing), just push and let CI run automatically
-- If you want to test **release publishing** (non-SNAPSHOT), use `publish-release.yml` directly
+- If you want to test **release publishing** (non-SNAPSHOT), dry run `release.yml` (see
+  [github-release-process.md](github-release-process.md))
 
 ### Troubleshooting
 
@@ -911,26 +938,24 @@ The only test `check` runs there is the `xunit_demo` xunit module, via `testXtc`
 
 ### Release Workflow Validation
 
-**publish-release.yml** validates that version does NOT contain `-SNAPSHOT`:
+**release.yml** takes `version.properties`' version without `-SNAPSHOT`, or its `version` input, and accepts only
+`major.minor.patch`:
 
 ```yaml
-- name: Validate and determine release version
+- name: Decide the version and the commit
   run: |
-      if [[ "$RELEASE_VERSION" == *-SNAPSHOT ]]; then
-          echo "❌ ERROR: Cannot publish release with -SNAPSHOT version"
-          exit 1
-      fi
-      if ! [[ "$RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-          echo "❌ ERROR: Invalid version format"
+      VERSION="${INPUT_VERSION:-$DEFAULT_VERSION}"
+      if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          echo "::error::The version must be major.minor.patch; was '$VERSION'"
           exit 1
       fi
 ```
 
-**Result**: Only non-SNAPSHOT semantic versions can be published as releases
+A release (not a dry run) also runs only on master, and stops when the tag and its GitHub release both exist.
+
+**Result**: Only non-SNAPSHOT semantic versions can be released
 
 ### Version Override
-
-Both workflows support version overrides:
 
 **Snapshot** (automatic from version.properties):
 - No override input (always uses version.properties)
@@ -940,11 +965,11 @@ Both workflows support version overrides:
 ```yaml
 workflow_dispatch:
     inputs:
-        version-override:
-            description: 'Release version override (e.g., 0.4.4)'
+        version:
+            description: 'Version to release; empty takes version.properties without -SNAPSHOT'
 ```
 
-**Use case**: Test release workflow without updating version.properties
+**Use case**: Release a version other than `version.properties`' own, such as a dry run of a later one
 
 ---
 
@@ -1028,7 +1053,8 @@ curl -sL {URL} | sha256sum
 **Solution**:
 - Check `contents: write` permission
 - Verify artifact path is correct
-- For releases, check if tag already exists: `git tag -l v{VERSION}`
+- Releases don't use this action: `release.yml` creates them; see
+  [github-release-process.md](github-release-process.md#when-a-release-fails)
 
 ### Docker Build Cache Issues
 

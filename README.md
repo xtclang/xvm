@@ -214,7 +214,7 @@ docker run --rm -v $(pwd):/workspace ghcr.io/xtclang/xvm:latest xtc build /works
 docker run --rm -v $(pwd):/workspace ghcr.io/xtclang/xvm:latest xtc run /workspace/MyModule
 
 # Interactive development shell
-docker run -it --rm -v $(pwd):/workspace ghcr.io/xtclang/xvm:latest bash
+docker run -it --rm -v $(pwd):/workspace ghcr.io/xtclang/xvm:latest sh
 ```
 
 **Multi-platform Support**: The XDK Docker image supports both `linux/amd64` and `linux/arm64` architectures, running natively on macOS (Intel/Apple Silicon), Windows (via WSL2), and Linux systems.
