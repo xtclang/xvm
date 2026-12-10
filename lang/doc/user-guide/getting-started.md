@@ -12,11 +12,21 @@
 - **An XDK, with `xtc` on your `PATH`**, only for some tasks: VS Code's **Ecstasy: Create New
   Project**, `xtc init` and `xtc run` in a terminal, and IntelliJ's command-line build mode. Editing,
   embedded builds, runs, tests and debugging use the XDK that comes with the plugin or extension.
-  Snapshot XDKs are on the [XDK snapshot release](https://github.com/xtclang/xvm/releases/tag/xdk-snapshots).
+  On macOS and Linux, Homebrew installs one: `brew install xtclang/xvm/xdk` for the latest release, or
+  `brew install xtclang/xvm/xdk-latest` for master's latest snapshot. Otherwise, unzip `xdk-<version>.zip` from the
+  [latest release](https://github.com/xtclang/xvm/releases/latest) or the
+  [XDK snapshot release](https://github.com/xtclang/xvm/releases/tag/xdk-snapshots), and put its `bin` directory
+  on your `PATH`.
 - **For Gradle mode**, a Gradle build with its wrapper and the Ecstasy Gradle plugin. It runs with the XDK
   that the build names.
 
 ## Install the IntelliJ plugin
+
+Releases are on the JetBrains Marketplace: in **Settings | Plugins**, search the **Marketplace** tab for **Ecstasy
+Language Support**, install it and restart IntelliJ. The [plugin README](../../intellij-plugin/README.md#installation)
+also covers the Marketplace's alpha channel, which has builds of `master`.
+
+To install a ZIP instead, such as a build of `master`:
 
 1. Download the plugin ZIP from the
    [IntelliJ plugin snapshot release](https://github.com/xtclang/xvm/releases/tag/intellij-plugin-snapshots),
@@ -26,10 +36,12 @@
 3. Restart IntelliJ when it asks. If it reports that LSP4IJ is missing, install **LSP4IJ** from the
    Marketplace first.
 
-The [plugin README](../../intellij-plugin/README.md#installation) also covers the JetBrains Marketplace
-and its release channels.
-
 ## Install the VS Code extension
+
+Releases are on the Visual Studio Marketplace: in the Extensions view, search for **Ecstasy Language Support**
+(`xtclang.xtc-language`) and select **Install**, or run `code --install-extension xtclang.xtc-language`.
+
+To install a VSIX instead, such as a build of `master`:
 
 1. Download `xtc-language-<version>.vsix` from the
    [VS Code extension snapshot release](https://github.com/xtclang/xvm/releases/tag/vscode-extension-snapshots),

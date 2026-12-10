@@ -2,7 +2,7 @@
 
 This document provides comprehensive Docker documentation for the XVM project. For basic Docker usage and installation options, see the [main README.md](../README.md#docker-container).
 
-The XDK Docker Container provides native multi-platform support with architecture-specific native launchers.
+The XDK Docker image is built for linux/amd64 and linux/arm64, with the XDK's script launchers (`xtc`, `xcc`, `xec`).
 
 ## Quick Start Guide
 
@@ -70,8 +70,8 @@ You can also run tasks directly from the `docker/` subdirectory:
 cd docker/
 ../gradlew buildAll
 
-# Or use direct Docker commands
-docker buildx build --platform linux/arm64 --tag test-xvm:latest .
+# Or use direct Docker commands, with the XDK zip in this directory as xdk-dist.zip
+docker buildx build --build-arg JAVA_VERSION=25 --platform linux/arm64 --tag test-xvm:latest .
 ```
 
 ## Image Tags
@@ -89,6 +89,13 @@ Multi-platform manifests:
 - `ghcr.io/xtclang/xvm:latest` - Multi-platform manifest
 - `ghcr.io/xtclang/xvm:VERSION` - Versioned multi-platform manifest
 - `ghcr.io/xtclang/xvm:COMMIT_SHA` - Commit-specific multi-platform manifest
+
+### Release Images
+A release (`release.yml`, which runs `publish-docker.yml` with `release-version`) creates these tags; `latest` stays
+master's latest snapshot:
+- `ghcr.io/xtclang/xvm:VERSION` - the release's multi-platform manifest, such as `0.5.0`
+- `ghcr.io/xtclang/xvm:VERSION-amd64` - the release's AMD64 build
+- `ghcr.io/xtclang/xvm:VERSION-arm64` - the release's ARM64 build
 
 ### Branch-Specific Images  
 **Single Package Model**: All branches use the same package with branch-based tags.
@@ -112,8 +119,9 @@ Example for `lagergren/gradle-lifecycle-fixes`:
 
 ### Default Settings
 - Uses pre-built XDK distribution ZIP (no source cloning or compilation in Docker)
-- `DIST_ZIP_URL` - Path or URL to pre-built XDK distribution ZIP file (required)
-- `JAVA_VERSION=25` - Uses Bellsoft Liberica OpenJDK 25 Alpine for runtime
+- The XDK distribution ZIP must be in the build context as `xdk-dist.zip` (the Gradle tasks and CI copy it there)
+- `JAVA_VERSION` (required) - The Java runtime, `bellsoft/liberica-runtime-container:jre-<JAVA_VERSION>-slim-musl`;
+  the XDK needs 25 or later, and the Gradle tasks and CI pass `org.xtclang.java.jdk` from `version.properties`
 - Platform matches host architecture (linux/amd64 on x86, linux/arm64 on ARM)
 - Uses script launchers included in the distribution (xcc, xec, xtc)
 
@@ -123,22 +131,18 @@ The Docker build uses a single helper script in `docker/scripts/`:
 - **`extract-distribution.sh`** - Extracts the pre-built XDK distribution ZIP file
 
 ### Build Arguments
-You can override default settings using build arguments:
 
 ```bash
-# Use different Java version for runtime
-docker buildx build --build-arg JAVA_VERSION=21 --build-arg DIST_ZIP_URL=xdk-dist.zip -t xvm:latest .
-
-# Use distribution from URL
-docker buildx build --build-arg DIST_ZIP_URL=https://example.com/xdk-dist.zip -t xvm:latest .
-
-# Use local distribution file (must be in build context)
-docker buildx build --build-arg DIST_ZIP_URL=/path/to/xdk-dist.zip -t xvm:latest .
+# The Java runtime: 25, as version.properties has it, or a later one
+docker buildx build --build-arg JAVA_VERSION=25 -t xvm:latest .
+docker buildx build --build-arg JAVA_VERSION=26 -t xvm:latest .
 ```
 
 ### Build Argument Options
-- `DIST_ZIP_URL` (required) - Path to XDK distribution ZIP file or download URL
-- `JAVA_VERSION` (default: 25) - Java version to use for runtime
+- `JAVA_VERSION` (required) - Java runtime version, 25 or later; without it, the build fails pulling
+  `jre-MISSING-slim-musl`
+- `DIST_ZIP_URL` - Passed as `xdk-dist.zip` by the Gradle tasks and CI; the build always uses `xdk-dist.zip` from the
+  context
 
 ### Local Build Overrides (Gradle properties)
 
@@ -190,19 +194,19 @@ If you prefer using Docker commands directly instead of Gradle tasks, you must f
 # Then build Docker image
 cd docker
 cp ../xdk/build/distributions/xdk-*.zip xdk-dist.zip
-docker buildx build --build-arg DIST_ZIP_URL=xdk-dist.zip -t xvm:latest .
+docker buildx build --build-arg JAVA_VERSION=25 -t xvm:latest .
 ```
 
 ### Cross-Platform Builds
 ```bash
 # Force Linux AMD64
-docker buildx build --platform linux/amd64 -t xvm:amd64 --load .
+docker buildx build --build-arg JAVA_VERSION=25 --platform linux/amd64 -t xvm:amd64 --load .
 
 # Force Linux ARM64
-docker buildx build --platform linux/arm64 -t xvm:arm64 --load .
+docker buildx build --build-arg JAVA_VERSION=25 --platform linux/arm64 -t xvm:arm64 --load .
 
 # Multi-platform manifest (creates separate images for each arch)
-docker buildx build --platform linux/amd64,linux/arm64 -t xvm:latest --push .
+docker buildx build --build-arg JAVA_VERSION=25 --platform linux/amd64,linux/arm64 -t xvm:latest --push .
 ```
 
 ### How Multi-Platform Works
@@ -214,18 +218,16 @@ docker buildx build --platform linux/amd64,linux/arm64 -t xvm:latest --push .
 ### Advanced Options
 ```bash
 # With GitHub Actions caching
-docker buildx build --cache-from type=gha --cache-to type=gha,mode=max -t xvm:latest .
+docker buildx build --build-arg JAVA_VERSION=25 --cache-from type=gha --cache-to type=gha,mode=max -t xvm:latest .
 
 # Push to custom registry
-docker buildx build --platform linux/amd64,linux/arm64 -t myregistry/xvm:latest --push .
-
-# Extract architecture-specific launcher to host
-docker buildx build --target launcher-export --platform linux/arm64 -o . .
+docker buildx build --build-arg JAVA_VERSION=25 --platform linux/amd64,linux/arm64 -t myregistry/xvm:latest --push .
 ```
 
 ## Using Pre-built Images
 
-Pre-built Docker images are automatically published to GitHub Container Registry from the latest master branch.
+Pre-built Docker images are published to GitHub Container Registry: master's latest snapshot on every push to master,
+and each release under its version.
 
 ### Quick Start (No Authentication Required)
 
@@ -247,17 +249,16 @@ docker run -v $(pwd):/workspace -w /workspace --rm ghcr.io/xtclang/xvm:latest xe
 All images are multi-platform and work on AMD64 and ARM64:
 
 ```bash
-# Latest build from master branch
+# Latest snapshot, from master
 ghcr.io/xtclang/xvm:latest
 
-# Specific version tags
+# A release, such as 0.5.0, or master's snapshot version, such as 0.5.1-SNAPSHOT
 ghcr.io/xtclang/xvm:<version>
 
 # Commit-specific builds  
 ghcr.io/xtclang/xvm:abc1234567890abcdef1234567890abcdef12  # Full commit hash
 
 # Branch-specific builds
-ghcr.io/xtclang/xvm:master                              # Branch name
 ghcr.io/xtclang/xvm:feature-branch                     # Feature branch
 
 # Platform-specific (if needed)
@@ -395,7 +396,7 @@ The GitHub Actions workflow (`.github/workflows/commit.yml`) performs:
 4. **Docker Testing**: Validates functionality
    - Tests both `xec` and `xcc` commands
    - Validates compilation and execution of test programs
-   - Ensures native launcher functionality works correctly
+   - Checks the launcher scripts
 
 5. **Package Cleanup**: Automated maintenance with enhanced verification
    - Removes old Docker package versions (keeps 10 most recent + 1 master image)
@@ -447,14 +448,13 @@ Each image includes build metadata at `/opt/xdk/xvm.json`:
 
 ### Performance
 
-- **Image Size**: ~101MB (vs ~300MB+ with full JRE base images) 
+- **Image Size**: ~160MB, on a slim JRE base image (BellSoft Alpaquita, musl)
 - **Build Time**: ~3-5 minutes for multi-platform (with caching)
-- **Startup**: Native launchers provide fast startup vs pure Java
-- **Security**: Distroless base has no shell, package managers, or extra tools
+- **Security**: The base image has `sh` and few other tools, and no package manager
 
 ### Limitations
 
-- **No shell access**: Images are distroless (use docker exec with external tools if debugging needed)
+- **Minimal shell**: The image has `sh` (`docker run -it --rm ghcr.io/xtclang/xvm:latest sh`), but no `bash`
 - **Multi-platform pushes**: Cannot use `--load` (pushes directly to registry)
 - **Platform emulation**: Cross-platform builds may be slower on some systems
 

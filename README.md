@@ -10,16 +10,14 @@ Ecstasy virtual machine (XVM) project.
 ### Option 1: Homebrew (macOS/Linux) - Recommended
 ```bash
 # Install Homebrew if you don't have it: https://brew.sh/
-brew tap xtclang/xvm
-brew trust --tap xtclang/xvm
-brew install xtclang/xvm/xdk-latest
+brew install xtclang/xvm/xdk     # the latest release; xtclang/xvm/xdk-latest is master's latest snapshot
 
 # Create your first Ecstasy program
 echo 'module HelloWorld { void run() { @Inject Console console; console.print("Hello, World!"); } }' > HelloWorld.x
 
 # Compile and run it
-xtc build HelloWorld.x  // NOTE: Legacy shortcut "xcc" is the same as "xtc build"
-xtc run HelloWorld      // NOTE: Legacy shortcut "xec" is the same as "xtc run"
+xtc build HelloWorld.x    # the legacy shortcut "xcc HelloWorld.x" does the same
+xtc run HelloWorld        # the legacy shortcut "xec HelloWorld" does the same
 ```
 
 ### Option 2: Docker - Works everywhere
@@ -27,7 +25,8 @@ xtc run HelloWorld      // NOTE: Legacy shortcut "xec" is the same as "xtc run"
 # Create your first program
 echo 'module HelloWorld { void run() { @Inject Console console; console.print("Hello, World!"); } }' > HelloWorld.x
 
-# Compile and run using Docker
+# Compile and run using Docker. The tag latest is master's latest snapshot;
+# a release's tag is its version, such as 0.5.0
 docker run --rm -v $(pwd):/workspace ghcr.io/xtclang/xvm:latest xtc build /workspace/HelloWorld.x
 docker run --rm -v $(pwd):/workspace ghcr.io/xtclang/xvm:latest xtc run /workspace/HelloWorld
 ```
@@ -117,25 +116,27 @@ And please respect our [code of conduct](CODE_OF_CONDUCT.md) and each other.
 
 ### Package Managers (Recommended for Development)
 
-**Homebrew (macOS/Linux) - CI Snapshots:**
+**Homebrew (macOS/Linux):**
 
-Homebrew provides continuously updated `xdk-latest` builds from our CI pipeline:
+The tap [xtclang/homebrew-xvm](https://github.com/xtclang/homebrew-xvm) has two formulae: `xdk`, the latest release,
+and `xdk-latest`, master's latest snapshot, which CI rebuilds on every push to master.
 
 ```bash
 # Install Homebrew if you have not already done so: https://brew.sh/
-brew tap xtclang/xvm
-brew trust --tap xtclang/xvm
-brew install xtclang/xvm/xdk-latest
+brew install xtclang/xvm/xdk           # the latest release
+brew install xtclang/xvm/xdk-latest    # or master's latest snapshot
 
-# Upgrade to latest CI build (choose one):
-brew update && brew upgrade xdk-latest  # Standard approach
-brew reinstall xdk-latest               # Alternative: always gets latest
+# Upgrade
+brew update && brew upgrade xdk          # to a new release
+brew update && brew upgrade xdk-latest   # to the latest snapshot
 ```
 
-Note: Homebrew delivers CI snapshots for development. Each snapshot gets a unique timestamp-based
-version (e.g., `0.4.4-SNAPSHOT.20250831181403`). You must run `brew update` first to refresh the
-tap, then `brew upgrade xdk-latest` will detect the newer build. Alternatively, `brew reinstall`
-always installs the latest snapshot. Stable releases will be available through other package managers.
+Both install the `xtc`, `xcc` and `xec` commands, so only one of them can be installed at a time: `brew uninstall` one
+before installing the other. Installing by the full name, as above, is what trusts a third-party tap's formula since
+Homebrew 6; the [tap's README](https://github.com/xtclang/homebrew-xvm#readme) gives the other ways to trust it.
+
+Each snapshot gets a unique timestamp-based version (e.g., `0.5.1-SNAPSHOT.20261210162929`). Run `brew update` first
+to refresh the tap; then `brew upgrade xdk-latest` detects the newer build.
 
 #### How Snapshot Releases Work
 
@@ -149,7 +150,7 @@ Our CI system maintains a single, continuously updated snapshot release:
 1. Every push to `master` triggers the CI pipeline
 2. The existing `xdk-snapshots` release is **completely deleted**
 3. A new release with the same tag is created with the latest build
-4. The Homebrew formula gets dynamic versioning: `0.4.4-SNAPSHOT.{timestamp}`
+4. The Homebrew formula `xdk-latest` gets dynamic versioning: `0.5.1-SNAPSHOT.{timestamp}`
 
 This ensures:
 - Only **one** snapshot release exists (never accumulates old releases)
@@ -159,7 +160,7 @@ This ensures:
 
 #### Snapshots and Releases
 
-Between releases, the XDK is published as snapshots, such as `0.4.4-SNAPSHOT`.
+Between releases, the XDK is published as snapshots, such as `0.5.1-SNAPSHOT`.
 
 **Snapshots in Maven Ecosystem**:
 - **Snapshots** (`*-SNAPSHOT`) are development builds that can change frequently
@@ -168,7 +169,7 @@ Between releases, the XDK is published as snapshots, such as `0.4.4-SNAPSHOT`.
 - Not suitable for production use due to changing behavior
 
 **Releases**:
-- **Fixed versions** (e.g., `0.4.3`) are immutable once published
+- **Fixed versions** (e.g., `0.5.0`) are immutable once published
 - Provide stability guarantees and semantic versioning
 - Cached permanently by build systems - no automatic updates
 
@@ -198,11 +199,14 @@ This includes:
 
 **Windows:**
 
-* Visit [http://xtclang.org/xdk-latest.html](http://xtclang.org/xdk-latest.html) for Windows installer
+* Download `xdk-<version>.zip` from the [latest release](https://github.com/xtclang/xvm/releases/latest), unzip it,
+  and add its `bin` directory, which has `xtc.bat`, `xcc.bat` and `xec.bat`, to `PATH`. The XDK needs Java 25.
 
 ### Docker Container
 
 Use the official XDK Docker image for development or CI:
+
+The tag `latest` is master's latest snapshot; a release's tag is its version, such as `ghcr.io/xtclang/xvm:0.5.0`.
 
 ```bash
 # Run XDK commands in container
@@ -210,7 +214,7 @@ docker run --rm -v $(pwd):/workspace ghcr.io/xtclang/xvm:latest xtc build /works
 docker run --rm -v $(pwd):/workspace ghcr.io/xtclang/xvm:latest xtc run /workspace/MyModule
 
 # Interactive development shell
-docker run -it --rm -v $(pwd):/workspace ghcr.io/xtclang/xvm:latest bash
+docker run -it --rm -v $(pwd):/workspace ghcr.io/xtclang/xvm:latest sh
 ```
 
 **Multi-platform Support**: The XDK Docker image supports both `linux/amd64` and `linux/arm64` architectures, running natively on macOS (Intel/Apple Silicon), Windows (via WSL2), and Linux systems.

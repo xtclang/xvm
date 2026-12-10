@@ -122,13 +122,13 @@ The XVM CI/CD pipeline follows a clear separation between internal build artifac
 
 **Types**:
 - **Snapshot**: Overwrites single file in `xdk-snapshots` prerelease
-- **Release**: Creates new tagged release `v{VERSION}` as DRAFT
+- **Release**: `release.yml` creates the release `v{VERSION}`; its dry run leaves a draft and no tag
 
 **Download**: Public HTTPS URL
 
 **Example URLs**:
-- Snapshot: `https://github.com/xtclang/xvm/releases/download/xdk-snapshots/xdk-0.4.4-SNAPSHOT.zip`
-- Release: `https://github.com/xtclang/xvm/releases/download/v0.4.4/xdk-0.4.4.zip`
+- Snapshot: `https://github.com/xtclang/xvm/releases/download/xdk-snapshots/xdk-0.5.1-SNAPSHOT.zip`
+- Release: `https://github.com/xtclang/xvm/releases/download/v0.5.0/xdk-0.5.0.zip`
 
 ---
 
@@ -140,7 +140,7 @@ When you push to master with `version.properties` containing a `-SNAPSHOT` versi
 
 ```bash
 # Example: version.properties
-xdk.version=0.4.4-SNAPSHOT
+xdk.version=0.5.1-SNAPSHOT
 ```
 
 **Sequence**:
@@ -297,6 +297,10 @@ are the VSIX on the `vscode-extension-snapshots` release.
 - `force-publish-intellij-plugin`, `force-publish-vscode-extension`: Publish that plugin's snapshot regardless (default: false)
   - See [Lang Checks & Plugin Gating](#lang-checks--plugin-gating)
 - `include-lang`: Run every lang check (default: false)
+- `lsp-heavy-tests`: Run every LSP test and case, including the ones that start processes (default: false; also
+  enable `include-lang`)
+- `tree-sitter-tests`: Run the Tree-sitter adapter's own tests and the XDK corpus parse (default: false; also enable
+  `include-lang`)
 - `platforms`: Run on specific platform(s) or all
   - Options: `ubuntu-latest`, `windows-latest`, `all`
   - Default: `ubuntu-latest`
@@ -358,7 +362,7 @@ gh workflow run commit.yml \
 
 **GitHub Release Behavior**:
 - Release tag: `xdk-snapshots` (prerelease)
-- Asset name: `xdk-{VERSION}.zip` (e.g., `xdk-0.4.4-SNAPSHOT.zip`)
+- Asset name: `xdk-{VERSION}.zip` (e.g., `xdk-0.5.1-SNAPSHOT.zip`)
 - Overwrites previous snapshot (always latest)
 - Includes commit SHA in release notes
 
@@ -391,8 +395,9 @@ gh workflow run publish-snapshot.yml --ref master
 1. **Compute tags** (separate job):
    - Master: `latest`, `{VERSION}`, `{COMMIT}`
    - Branch: `{BRANCH}`, `{COMMIT}`
+   - Release (`release-version`, from `release.yml`): `{VERSION}` only; `latest` stays master's snapshot
 2. **Build per architecture** (matrix job):
-   - Download build artifact from CI run
+   - Download build artifact from CI run (a release: the release's `xdk-{VERSION}.zip`)
    - Copy to Docker context
    - Build image for platform
    - Push to GHCR with architecture-specific tags
@@ -405,6 +410,9 @@ gh workflow run publish-snapshot.yml --ref master
    - Delete old Docker package versions (keep 10)
 
 **Manual Trigger Inputs**:
+- `ci-run-id`: The `commit.yml` run whose `xdk-dist-{COMMIT}` artifact to build from (required for a snapshot;
+  `commit.yml` passes it)
+- `release-version`: Build the image of that release, tagged with its version only
 - `skip-tests`: Skip Docker image tests (default: false)
 - `cleanup`: Run cleanup after build (default: true)
 
@@ -420,15 +428,18 @@ gh workflow run publish-docker.yml \
 - Registry: `ghcr.io/xtclang/xvm`
 - Tags (master):
   - `ghcr.io/xtclang/xvm:latest`
-  - `ghcr.io/xtclang/xvm:0.4.4-SNAPSHOT`
+  - `ghcr.io/xtclang/xvm:0.5.1-SNAPSHOT`
   - `ghcr.io/xtclang/xvm:abc123def...`
+- Tags (release):
+  - `ghcr.io/xtclang/xvm:0.5.0`
 - Tags (branch):
   - `ghcr.io/xtclang/xvm:branch-name`
   - `ghcr.io/xtclang/xvm:abc123def...`
 
 **Usage**:
 ```bash
-docker pull ghcr.io/xtclang/xvm:latest
+docker pull ghcr.io/xtclang/xvm:latest     # master's latest snapshot
+docker pull ghcr.io/xtclang/xvm:0.5.0      # a release
 docker run --rm ghcr.io/xtclang/xvm:latest xec --version
 ```
 
@@ -440,24 +451,28 @@ docker run --rm ghcr.io/xtclang/xvm:latest xec --version
 - Automatic: After commit.yml completes on master
 - Manual: Any branch via workflow_dispatch
 
-**Purpose**: Update Homebrew tap with latest snapshot
+**Purpose**: Update the Homebrew tap: the formula `xdk-latest` with master's latest snapshot, or, given
+`release-version` (as `release.yml` does), the formula `xdk` with that release
 
-**Formula**: `xdk-latest.rb` (class `XdkLatest`)
+**Formula**: `xdk-latest.rb` (class `XdkLatest`), or `xdk.rb` (class `Xdk`) for a release; each declares the other
+with `conflicts_with`
 
 **Key Steps**:
 1. Setup XVM project (metadata only, no build)
 2. Determine XDK version (from version.properties or input)
 3. Determine commit and run-id
-4. Download build artifact from CI run
+4. Download build artifact from CI run (a release: the release's `xdk-{VERSION}.zip`)
 5. Calculate SHA256 from artifact
 6. Build release URL pointing to GitHub snapshot release
 7. Generate dynamic version with timestamp:
-   - Format: `{VERSION}.{YYYYMMDDHHMMSS}`
-   - Example: `0.4.4-SNAPSHOT.20250413120530`
+   - Format: `{VERSION}.{YYYYMMDDHHMMSS}`; a release keeps its plain version
+   - Example: `0.5.1-SNAPSHOT.20261210162929`
    - Ensures `brew upgrade` works correctly
 8. Clone homebrew-xvm tap repository
 9. Copy template `.github/scripts/xdk-latest.rb.template`
 10. Replace placeholders with `sed`:
+    - `{{CLASS_NAME}}` → `XdkLatest`, or `Xdk` for a release
+    - `{{CONFLICTS_WITH}}` → the other formula
     - `{{RELEASE_URL}}` → GitHub Release URL
     - `{{DYNAMIC_VERSION}}` → Timestamped version
     - `{{SHA256}}` → Calculated hash
@@ -466,6 +481,9 @@ docker run --rm ghcr.io/xtclang/xvm:latest xec --version
 12. Generate summary
 
 **Manual Trigger Inputs**:
+- `ci-run-id`: The `commit.yml` run whose `xdk-dist-{COMMIT}` artifact to use (required for a snapshot;
+  `commit.yml` passes it)
+- `release-version`: Write the formula `xdk` for that release, from its GitHub release
 - `xdk-version`: Override version (default: use version.properties)
 
 **Example Manual Trigger**:
@@ -484,12 +502,13 @@ a third-party formula loads only when trusted: installing by the full name trust
 brew install xtclang/xvm/xdk           # the latest release
 brew install xtclang/xvm/xdk-latest    # or the latest snapshot
 
-# Upgrade to latest snapshot (choose one):
-brew update && brew upgrade xdk-latest  # Standard: refresh tap first
-brew reinstall xdk-latest               # Alternative: always gets latest
+# Upgrade
+brew update && brew upgrade xdk          # to a new release
+brew update && brew upgrade xdk-latest   # to the latest snapshot
 ```
 
-**Important**: Homebrew caches tap metadata locally. You must run `brew update` to refresh the tap before `brew upgrade` will detect new snapshot versions. Alternatively, use `brew reinstall xdk-latest` to always get the latest snapshot.
+**Important**: Homebrew caches tap metadata locally. You must run `brew update` to refresh the tap before
+`brew upgrade` will detect new versions.
 
 **Dependencies**: `openjdk@{version}` (from version.properties)
 
@@ -500,12 +519,14 @@ brew reinstall xdk-latest               # Alternative: always gets latest
 **Purpose**: Releases the XDK, the XTC Gradle plugin, the IntelliJ plugin and the VS Code extension from master, when
 dispatched
 
-- A dry run (the default) builds and tests the release, leaves Maven Central deployments for review in the Central
-  Portal, checks the Gradle plugin with the Plugin Portal, checks that the VS Code Marketplace trusts the workflow,
-  and creates a draft GitHub release; it publishes nothing
+- A dry run (the default) builds and tests the release, has Maven Central validate the deployments and then drops
+  them, checks the Gradle plugin with the Plugin Portal, checks that the VS Code Marketplace trusts the workflow,
+  creates a draft GitHub release, and lists the Homebrew and Docker runs a release would start; it publishes
+  nothing. Every release follows a passing dry run.
 - A release run publishes to Maven Central and the Gradle Plugin Portal, uploads the IntelliJ plugin to the
   JetBrains Marketplace's stable channel, publishes the VS Code extension to the VS Code Marketplace, tags the
-  release commit `v<version>` and creates the GitHub release
+  release commit `v<version>`, creates the GitHub release, and runs `homebrew-update.yml` and `publish-docker.yml`
+  for the formula `xdk` and the image `ghcr.io/xtclang/xvm:<version>`
 - Each step skips what is already published, so a failed release is run again
 
 See [github-release-process.md](github-release-process.md).
@@ -533,6 +554,15 @@ See [github-release-process.md](github-release-process.md).
 ```bash
 gh workflow run dependency-submission.yml
 ```
+
+---
+
+### validate-dependabot.yml (Validate Dependabot Configuration)
+
+**Trigger**: Manual only (`workflow_dispatch`)
+
+**Purpose**: Checks `.github/dependabot.yml`'s YAML syntax, then validates it against the published Dependabot
+configuration schema with `bin/validate-dependabot-config.sh`, which also runs locally
 
 ---
 
@@ -597,41 +627,48 @@ gh workflow run dependency-submission.yml
 - `commit`: Commit SHA for metadata
 - `repo`: Repository in format `owner/repo`
 - `github-token`: GitHub token with contents:write
-- `release-type`: `snapshot` (overwrites) or `release` (tagged draft)
-- `release-tag`: Override release tag (optional)
-  - Defaults: `xdk-snapshots` for snapshot, `v{VERSION}` for release
+- `release-tag`: Override release tag (optional, default: `xdk-snapshots`)
 
 **Outputs**:
 - `release-url`: URL of published release
 - `asset-name`: Name of published asset
 
-**Behavior**:
-
-**Snapshot Mode** (`release-type: snapshot`):
+**Behavior** (snapshots only; `release.yml` creates releases itself):
 - Renames artifact to `xdk-{VERSION}.zip`
 - Creates or updates `xdk-snapshots` prerelease
 - Overwrites previous snapshot asset
 - Includes commit SHA in release notes
-
-**Release Mode** (`release-type: release`):
-- Renames artifact to `xdk-{VERSION}.zip`
-- Creates new tagged release `v{VERSION}`
-- Sets as DRAFT (manual publish required)
-- Includes TODO template for release notes
-- Sets target commit
 
 **Usage**:
 ```yaml
 - name: Publish to GitHub Release
   uses: ./.github/actions/publish-github-release
   with:
-      artifact-path: ./artifacts/xdk-0.4.4-SNAPSHOT.zip
-      xdk-version: 0.4.4-SNAPSHOT
+      artifact-path: ./artifacts/xdk-0.5.1-SNAPSHOT.zip
+      xdk-version: 0.5.1-SNAPSHOT
       commit: abc123def456...
       repo: ${{ github.repository }}
       github-token: ${{ secrets.GITHUB_TOKEN }}
-      release-type: snapshot
 ```
+
+### download-ci-artifact
+
+**Purpose**: Download and validate the XDK build artifact of a `commit.yml` run; `publish-snapshot.yml`,
+`publish-docker.yml` and `homebrew-update.yml` use it
+
+**Location**: `.github/actions/download-ci-artifact/action.yml`
+
+**Inputs**:
+- `run-id`: CI workflow run ID to download the artifact from
+- `commit`: Commit SHA that names the artifact, `xdk-dist-{COMMIT}`
+- `github-token`: GitHub token with actions:read
+- `repository`: Repository in format `owner/repo`
+- `output-path`: Directory to download to (default: `./artifacts`)
+
+**Outputs**:
+- `artifact-path`: Full path to the downloaded XDK zip
+- `artifact-name`: Name of the downloaded artifact
+- `metadata-file`: Full path to the artifact's metadata file
 
 ---
 
@@ -814,7 +851,8 @@ You can run multiple times on the same commit:
 
 **When NOT to Use This**:
 - If you only want to test the **build** (not publishing), just push and let CI run automatically
-- If you want to test **release publishing** (non-SNAPSHOT), use `publish-release.yml` directly
+- If you want to test **release publishing** (non-SNAPSHOT), dry run `release.yml` (see
+  [github-release-process.md](github-release-process.md))
 
 ### Troubleshooting
 
@@ -900,26 +938,24 @@ The only test `check` runs there is the `xunit_demo` xunit module, via `testXtc`
 
 ### Release Workflow Validation
 
-**publish-release.yml** validates that version does NOT contain `-SNAPSHOT`:
+**release.yml** takes `version.properties`' version without `-SNAPSHOT`, or its `version` input, and accepts only
+`major.minor.patch`:
 
 ```yaml
-- name: Validate and determine release version
+- name: Decide the version and the commit
   run: |
-      if [[ "$RELEASE_VERSION" == *-SNAPSHOT ]]; then
-          echo "❌ ERROR: Cannot publish release with -SNAPSHOT version"
-          exit 1
-      fi
-      if ! [[ "$RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-          echo "❌ ERROR: Invalid version format"
+      VERSION="${INPUT_VERSION:-$DEFAULT_VERSION}"
+      if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          echo "::error::The version must be major.minor.patch; was '$VERSION'"
           exit 1
       fi
 ```
 
-**Result**: Only non-SNAPSHOT semantic versions can be published as releases
+A release (not a dry run) also runs only on master, and stops when the tag and its GitHub release both exist.
+
+**Result**: Only non-SNAPSHOT semantic versions can be released
 
 ### Version Override
-
-Both workflows support version overrides:
 
 **Snapshot** (automatic from version.properties):
 - No override input (always uses version.properties)
@@ -929,11 +965,11 @@ Both workflows support version overrides:
 ```yaml
 workflow_dispatch:
     inputs:
-        version-override:
-            description: 'Release version override (e.g., 0.4.4)'
+        version:
+            description: 'Version to release; empty takes version.properties without -SNAPSHOT'
 ```
 
-**Use case**: Test release workflow without updating version.properties
+**Use case**: Release a version other than `version.properties`' own, such as a dry run of a later one
 
 ---
 
@@ -986,7 +1022,7 @@ gh run view {run-id} --json event --jq '.event.workflow_run.head_sha'
 
 ### Homebrew Formula Invalid
 
-**Symptom**: `brew install xtclang/xvm/xdk-latest` fails
+**Symptom**: `brew install xtclang/xvm/xdk-latest` (or `xtclang/xvm/xdk`) fails
 
 **Causes**:
 1. Invalid SHA256
@@ -999,7 +1035,7 @@ gh run view {run-id} --json event --jq '.event.workflow_run.head_sha'
 brew audit --strict --online xtclang/xvm/xdk-latest
 
 # Verify download URL
-curl -I https://github.com/xtclang/xvm/releases/download/xdk-snapshots/xdk-0.4.4-SNAPSHOT.zip
+curl -I https://github.com/xtclang/xvm/releases/download/xdk-snapshots/xdk-0.5.1-SNAPSHOT.zip
 
 # Check SHA256
 curl -sL {URL} | sha256sum
@@ -1017,7 +1053,8 @@ curl -sL {URL} | sha256sum
 **Solution**:
 - Check `contents: write` permission
 - Verify artifact path is correct
-- For releases, check if tag already exists: `git tag -l v{VERSION}`
+- Releases don't use this action: `release.yml` creates them; see
+  [github-release-process.md](github-release-process.md#when-a-release-fails)
 
 ### Docker Build Cache Issues
 

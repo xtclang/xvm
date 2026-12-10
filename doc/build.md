@@ -18,37 +18,36 @@ plugins {
 }
 ```
 
-**Maven Repository Access:**
+**Repositories:** Releases, such as `0.5.0`, are on Maven Central, and the Gradle plugin's releases are also on the
+[Gradle Plugin Portal](https://plugins.gradle.org/plugin/org.xtclang.xtc-plugin), so a release needs no repository
+configuration. Snapshots, such as `0.5.1-SNAPSHOT`, are on Maven Central's snapshot repository; neither needs
+credentials. To use snapshots, add that repository in `settings.gradle.kts`, as
+[xtc-app-template](https://github.com/xtclang/xtc-app-template) does:
 
 ```kotlin
-repositories {
-    // For snapshots and releases (current)
-    maven {
-        url = uri("https://maven.pkg.github.com/xtclang/xvm")
-        credentials {
-            username = System.getenv("GITHUB_USERNAME")
-            password = System.getenv("GITHUB_TOKEN") // needs read:packages scope
+pluginManagement {
+    repositories {
+        maven("https://central.sonatype.com/repository/maven-snapshots/") {
+            mavenContent { snapshotsOnly() }
         }
+        mavenCentral()
+        gradlePluginPortal()
     }
-    // For local development builds
-    mavenLocal()
-    // Releases
-    mavenCentral()
+}
+
+dependencyResolutionManagement {
+    repositories {
+        maven("https://central.sonatype.com/repository/maven-snapshots/") {
+            mavenContent { snapshotsOnly() }
+        }
+        mavenCentral()
+        mavenLocal() // builds of your own, from publishLocal
+    }
 }
 ```
 
-Releases are on Maven Central; snapshots are on Maven Central's snapshot repository,
-`https://central.sonatype.com/repository/maven-snapshots`, and on GitHub Packages, which needs the
-credentials above.
-
-**Gradle Plugin Portal:** The Ecstasy Gradle plugin is published to the [Gradle Plugin Portal](https://plugins.gradle.org/), and we're moving toward continuous publication of plugin updates. This means you can use the plugin without any special repository configuration:
-
-```kotlin
-// No special repositories needed - fetched from Gradle Plugin Portal
-plugins {
-    id("org.xtclang.xtc-plugin") version "<version>"
-}
-```
+Snapshots are also on GitHub Packages, `https://maven.pkg.github.com/xtclang/xvm`, which needs a GitHub token with the
+`read:packages` scope.
 
 The plugin handles all XDK dependencies automatically - most XTC developers won't need the command-line tools.
 
@@ -62,53 +61,28 @@ The XVM project uses Gradle for building and distribution management. Understand
 
 - **`./gradlew build`** - Executes the complete build lifecycle including compilation, testing, and packaging. This creates all XDK components but doesn't install them locally.
 
-- **`./gradlew xdk:installDist`** - Installs the complete XDK distribution to `xdk/build/install/xdk/` with cross-platform shell script launchers (`xec`, `xcc`) ready to use immediately. This is the recommended installation method for development.
+- **`./gradlew xdk:installDist`** - Installs the complete XDK distribution to `xdk/build/install/xdk/` with cross-platform shell script launchers (`xtc`, `xcc`, `xec`) ready to use immediately. This is the recommended installation method for development.
 
 ### Distribution Tasks
-
-The project provides two main distribution variants:
 
 #### Installation Tasks (creates local installations):
 
 1. **`./gradlew xdk:installDist`** - **Recommended** default installation with cross-platform shell script launchers
     - **Output**: `xdk/build/install/xdk/`
-    - **Contents**: Cross-platform script launchers (`xec`, `xcc`, `xec.bat`, `xcc.bat`)
-    - **Ready to use**: Just add `bin/` to your PATH - no configuration needed
-
-2. **`./gradlew xdk:installWithNativeLaunchersDist`** - Platform-specific native binary launchers
-    - **Output**: `xdk/build/install/xdk-native-{os}_{arch}/` (e.g., `xdk-native-linux_amd64/`)
-    - **Contents**: Platform-specific native binary launchers (`xec`, `xcc`)
+    - **Contents**: Cross-platform script launchers (`xtc`, `xcc`, `xec` and their `.bat` files)
     - **Ready to use**: Just add `bin/` to your PATH - no configuration needed
 
 #### Archive Tasks (creates distributable archives):
 
 1. **`./gradlew xdk:distZip`** / **`./gradlew xdk:distTar`** - **Recommended** default archives with cross-platform script launchers
     - **Output**: `xdk-{version}.zip` / `xdk-{version}.tar.gz`
-    - **Contents**: Cross-platform script launchers (`xec`, `xcc`, `xec.bat`, `xcc.bat`)
+    - **Contents**: Cross-platform script launchers (`xtc`, `xcc`, `xec` and their `.bat` files)
     - **Ready to use**: Extract and add `bin/` to PATH
-
-2. **`./gradlew xdk:withNativeLaunchersDistZip`** / **`./gradlew xdk:withNativeLaunchersDistTar`** - Platform-specific native binary launchers
-    - **Output**: `xdk-{version}-native-{os}_{arch}.zip` / `xdk-{version}-native-{os}_{arch}.tar.gz`
-    - **Contents**: Platform-specific native launchers (`xec`, `xcc`)
-    - **Ready to use**: Extract and add `bin/` to PATH
-
-#### Distribution Differences
-
-**Default Distribution** (`installDist`, `distZip`, `distTar`):
-- Cross-platform shell script launchers (`xec`, `xcc`, `xec.bat`, `xcc.bat`)
-- Ready to use immediately - just add `bin/` to your PATH
-- **Recommended for all users**
-
-**Native Launcher Distribution** (`withNativeLaunchers*`):
-- Platform-specific native binary launchers (`xec`, `xcc`)
-- Ready to use immediately - just add `bin/` to your PATH
-- **Alternative for specific platform requirements**
 
 The archive tasks produce the same XDK installation content as their corresponding installation tasks, but package them as ZIP and tar.gz files in the `xdk/build/distributions/` directory. These archives are suitable for distribution and deployment to other systems.
 
 **Archive filenames**, with `<version>` the XDK's version:
-- `xdk-<version>.zip` - **Default**: Cross-platform script launchers
-- `xdk-<version>-native-macos_arm64.zip` - macOS ARM64 native launchers
+- `xdk-<version>.zip` and `xdk-<version>.tar.gz`, with cross-platform script launchers
 
 ### Quick Development Setup
 
@@ -121,20 +95,12 @@ For developers who want a working XDK installation on their local machine:
 
 2. **Add the XDK bin directory to your PATH:**
    ```bash
-   # Default installation with script launchers (recommended):
    export PATH="/path/to/xvm/xdk/build/install/xdk/bin:$PATH"
-
-   # Alternative: Platform-specific binary launchers (adjust {os}_{arch} as needed):
-   export PATH="/path/to/xvm/xdk/build/install/xdk-native-linux_amd64/bin:$PATH"
    ```
 
 3. **Set XDK_HOME environment variable:**
    ```bash
-   # Default installation (recommended):
    export XDK_HOME="/path/to/xvm/xdk/build/install/xdk"
-
-   # Alternative: Platform-specific binary launchers (adjust {os}_{arch} as needed):
-   export XDK_HOME="/path/to/xvm/xdk/build/install/xdk-native-linux_amd64"
    ```
 
 **Tip for Local Development:** You can create a symlink from your home directory to simplify path management:
@@ -298,9 +264,7 @@ in values for the XDK and XTC Plugin artifacts that will be used only as referen
 
 Typically, the project version of anything that is unreleased should be "x.y.z-SNAPSHOT", and the first
 action after a release of the XDK is to change the version in "version.properties" to the next micro
-version with a SNAPSHOT suffix. You  will likely find yourself
-working in branches that use SNAPSHOT versions until they have made it into a release train. The CI/CD
-pipeline can very likely handle this automatically.
+version with a SNAPSHOT suffix, by an ordinary PR (see [the release process](../.github/github-release-process.md)).
 
 ---
 
@@ -312,9 +276,8 @@ If you would like to contribute to the Ecstasy Project, use the latest developme
 ./gradlew xdk:installDist
 ```
 
-*Note*: this would be done after installing the XDK via `brew`, or through any other installation
-utility, depending on your platform. This will overwrite several libraries and files in any
-local installation.
+*Note*: this builds the XDK into `xdk/build/install/xdk` and leaves an installed XDK, such as Homebrew's, alone. Put
+`xdk/build/install/xdk/bin` ahead of it on your `PATH` to use the build.
 
 For more information about the XTC DSL, please see the README.md file in the "plugin" project.
 

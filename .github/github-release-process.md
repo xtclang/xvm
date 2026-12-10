@@ -1,7 +1,7 @@
 # Release Process
 
 One workflow, `.github/workflows/release.yml`, releases the XDK, the XTC Gradle plugin, the IntelliJ plugin and the
-VS Code extension from master. It runs only when dispatched.
+VS Code extension from master, and the XDK's Homebrew formula and Docker image. It runs only when dispatched.
 
 ## What a release publishes
 
@@ -12,11 +12,18 @@ VS Code extension from master. It runs only when dispatched.
 | JetBrains Marketplace, stable channel | the IntelliJ plugin, listed once JetBrains has reviewed the upload |
 | VS Code Marketplace | the VS Code extension `xtclang.xtc-language` |
 | GitHub | the release `v<version>`: the XDK zip, the IntelliJ plugin's zip and the VS Code extension's VSIX |
+| Homebrew, the tap xtclang/homebrew-xvm | the formula `xdk`, from the release's zip; `xdk-latest` stays master's snapshot |
+| GitHub Container Registry | the image `ghcr.io/xtclang/xvm:<version>`; `latest` stays master's snapshot |
 
 The release commit is master's commit with `version.properties` set to the release version. It is on no branch: the
 tag `v<version>` names it, so the tag builds exactly what was released.
 
 ## Releasing
+
+**Policy: every release follows a passing dry run of the same master commit, checked as in step 3.** A dry run
+publishes nothing and can be repeated as often as needed. A release can't be taken back, only followed by a new
+version, so anything a dry run can show goes wrong there first. If master moves between the dry run and the release,
+dry run again.
 
 1. Check that `commit.yml` passed on master's head. A release stops when it didn't.
 2. Dry run, the default:
@@ -25,25 +32,38 @@ tag `v<version>` names it, so the tag builds exactly what was released.
    gh workflow run release.yml --ref master
    ```
 
-   It builds and tests the release and stages it without publishing anything. Maven Central's deployments wait for
-   review at <https://central.sonatype.com/publishing/deployments>; the Plugin Portal checks the Gradle plugin; the
-   VS Code Marketplace checks that it trusts the workflow; the draft GitHub release shows the notes and files. It
-   pushes no tag. After the review, drop the deployments in the Central Portal.
-3. Release:
+   It builds and tests the release and stages it without publishing anything. Maven Central validates the
+   deployments, and the dry run prints Central's verdict and drops them; the Plugin Portal checks the Gradle plugin;
+   the VS Code Marketplace checks that it trusts the workflow; the draft GitHub release shows the notes and files;
+   its log lists the Homebrew and Docker runs a release would start. It pushes no tag.
+3. Check the dry run. Its summary heads "Dry run of the release of `<version>`: success", and its log shows:
+   - "✅ Maven Central validated ..." for each deployment, then "🗑️ Dropped the dry run's deployment ...". A
+     deployment Central fails prints Central's errors and fails the run;
+   - the Plugin Portal's `publishPlugins --validate-only` passing;
+   - "⏭️ Dry run: the VS Code Marketplace trusts this workflow; a release publishes ...";
+   - "⏭️ Dry run: a release uploads ... to the stable channel" for the IntelliJ plugin;
+   - "⏭️ Dry run: a release runs homebrew-update.yml ..." and "... publish-docker.yml ...", or that the formula or
+     the image is already at the version.
+
+   Then open the draft release on <https://github.com/xtclang/xvm/releases>: its notes, and its three files (the XDK
+   zip, the IntelliJ plugin's zip and the VS Code VSIX). The release replaces the draft.
+4. Release:
 
    ```bash
    gh workflow run release.yml --ref master -f dry-run=false
    ```
 
    The version is `version.properties`' without `-SNAPSHOT`; `-f version=<major.minor.patch>` names another.
-4. Move master to the next version: a PR that sets `xdk.version` in `version.properties` to the next
-   `-SNAPSHOT` version.
+5. Move master to the next version: a PR that sets `xdk.version` in `version.properties` to the next
+   `-SNAPSHOT` version. Once master has published that snapshot, `platform`, `examples` and `xtc-app-template`
+   follow it, each with a PR that sets `xtc` in `gradle/libs.versions.toml`.
 
 ## When a release fails
 
 Run it again with the same version. Each step skips what is already published: it asks Maven Central and the Plugin
-Portal first, takes the JetBrains Marketplace's refusal of a version it has as done, and skips a version the VS Code
-Marketplace has. Once the tag is pushed, a run builds the tagged commit. A run stops at once when the tag and its
+Portal first, takes the JetBrains Marketplace's refusal of a version it has as done, skips a version the VS Code
+Marketplace has, and starts neither the Homebrew nor the Docker run when the formula `xdk` or the image is already at
+the version. Once the tag is pushed, a run builds the tagged commit. A run stops at once when the tag and its
 GitHub release both exist.
 
 Maven Central and the Plugin Portal never take a version twice, so a release can't be replaced, only followed by a
@@ -58,7 +78,9 @@ new version.
 | `ORG_XTCLANG_GRADLE_PLUGIN_PORTAL_PUBLISH_KEY`, `ORG_XTCLANG_GRADLE_PLUGIN_PORTAL_PUBLISH_SECRET` | the Gradle Plugin Portal |
 | `JETBRAINS_TOKEN` (organization) | the JetBrains Marketplace |
 
-The run's own `GITHUB_TOKEN` pushes the tag and creates the GitHub release.
+The run's own `GITHUB_TOKEN` pushes the tag, creates the GitHub release, and starts `homebrew-update.yml` and
+`publish-docker.yml`. Those push the formula with the repository secret `HOMEBREW_TAP_TOKEN` and the image with
+their own `GITHUB_TOKEN`.
 
 The VS Code Marketplace needs no secret: it trusts the workflow's OIDC token. That takes a Trusted Publishing policy on
 the `xtclang` publisher's management page, set once by an Owner of the publisher: repository owner `xtclang`,
@@ -76,3 +98,5 @@ Never release these again:
 | Maven Central, `org.xtclang:xtc-plugin` | 0.5.0 |
 | VS Code Marketplace | 0.5.0 |
 | JetBrains Marketplace | 0.5.0 |
+| Homebrew, formula `xdk` | 0.5.0 |
+| Docker, `ghcr.io/xtclang/xvm` | 0.5.0 |

@@ -38,16 +38,19 @@ The [configuration reference](../doc/configuration.md) lists the plugin's settin
 
 ### From the JetBrains Marketplace
 
-The plugin, **Ecstasy Language Support**, is published to the Marketplace's **alpha channel** only, which
-the Marketplace's search and plugin page leave out. To install it and get its updates:
+Releases of the plugin, **Ecstasy Language Support**, from 0.5.0 on, are on the Marketplace's stable channel
+([web page](https://plugins.jetbrains.com/plugin/31202-xtc-language-support)), listed once JetBrains has reviewed
+each upload. In IntelliJ IDEA 2026.2 or later, search the **Marketplace** tab of **Settings → Plugins** for
+**Ecstasy Language Support**, install it and restart the IDE.
 
-1. Open **Settings → Plugins → ⚙ → Manage Plugin Repositories…** in IntelliJ IDEA 2026.2 or later.
+Builds of master are on the Marketplace's **alpha channel**, which the Marketplace's search and plugin page leave
+out. To install them and get their updates:
+
+1. Open **Settings → Plugins → ⚙ → Manage Plugin Repositories…**.
 2. Add `https://plugins.jetbrains.com/plugins/alpha/list` and close the dialog.
 3. Search the **Marketplace** tab for **Ecstasy Language Support**, install it and restart the IDE.
 
-The plugin's [web page](https://plugins.jetbrains.com/plugin/31202-xtc-language-support) may say it is not
-compatible with your IDE: that page shows the stable channel, which has no build. The Plugin Verifier
-checks the alpha builds against the IDEs the plugin supports.
+The Plugin Verifier checks the builds against the IDEs the plugin supports.
 
 ### From a ZIP
 

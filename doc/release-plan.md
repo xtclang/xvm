@@ -151,7 +151,8 @@ Written and rehearsed locally; F1's dry run is the first run on GitHub.
 - [x] R8 VS Code release: `packageExtension`'s VSIX, whose version is the XDK's, to the Marketplace with
   `vsce publish --oidc`, by the build's Node and package-lock.json's vsce (4.1.1, which has the token exchange's
   fix). A dry run makes the token exchange and uploads nothing, so F1 shows whether M3 is done.
-- [ ] R9 Docker image tag and Homebrew formula for the release.
+- [x] R9 Docker image tag and Homebrew formula for the release: at its end, `release.yml` runs `homebrew-update.yml`
+  and `publish-docker.yml` with `release-version`, for the formula `xdk` and `ghcr.io/xtclang/xvm:<version>` (#925).
 - [x] R10 Tag `v<version>` on the built commit, after every publish succeeded.
 - [x] R11 Each publish step skips a version that is already there, so a failed release is run again, not
   repaired by hand.
@@ -167,16 +168,19 @@ Written and rehearsed locally; F1's dry run is the first run on GitHub.
 - [ ] M3 Publisher and trusted publishing (#710): the `xtclang` publisher's Trusted Publishing policy names
   repository owner `xtclang`, repository `xvm` and workflow `release.yml`, with no environment. Delete `xtclang-org`
   by email to VSMarketplace@microsoft.com: global PATs, which `vsce delete-publisher` needs, were retired on
-  2026-12-01.
+  2026-12-01. The policy works (0.5.0 published through it), and the email went on 2026-12-10; open until
+  Microsoft deletes `xtclang-org`. Cam's remaining steps are in #928.
 
 ## 6. Homebrew
 
-- [ ] H1 `Formula/xdk.rb` in xtclang/homebrew-xvm points at a release that exists.
+- [x] H1 `Formula/xdk.rb` in xtclang/homebrew-xvm points at a release that exists: 0.5.0 since 2026-12-10, its
+  `brew test` passing since #927.
 
 ## 7. The first release
 
 - [x] F1 Dry run of 0.5.0 (`-f version=0.5.0`): review the Portal deployments and the draft release, then drop
   the deployments.
 - [x] F2 Release 0.5.0 (`-f version=0.5.0 -f dry-run=false`).
-- [ ] F3 Master's version as D6 decides, in a one-line PR; `platform`, `examples` and `xtc-app-template` move to it
-  at the same time.
+- [x] F3 Master's version as D6 decides, in a one-line PR; `platform`, `examples` and `xtc-app-template` move to it
+  at the same time: #924, then xtclang/examples#39, xtclang/platform#35 and xtclang/xtc-app-template#17 once
+  0.5.1-SNAPSHOT was published.
