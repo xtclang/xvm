@@ -197,7 +197,10 @@ class XdkReleaseServerTest {
             override fun of(session: Session) = session.uri("Other")
         },
 
-        /** VS Code's release of the ecstasy-library content of String's source, which Go to Definition opened. */
+        /**
+         * VS Code's release of the ecstasy-library content of aggregate's Sum, which Go to Definition opened: a small
+         * library, as the case needs a library's source and not ecstasy's, whose whole compile takes half a minute.
+         */
         LIBRARY {
             override fun prepare(session: Session) = session.openLibrary()
 
@@ -1123,7 +1126,7 @@ class XdkReleaseServerTest {
      * A server with the graph of [SOURCES]' Node0 and its consumer Consumer, whose root Node0 the editor has open, and
      * Other, a module outside the graph, as an earlier case's file that the editor still has open, both with their
      * text as the files have it; the next module compile after [hold] is set holds until [release]. [openLibrary] opens
-     * [library], String's source, as VS Code does after Go to Definition on Other's String. [published] has the
+     * [library], aggregate's Sum's source, as VS Code does after Go to Definition on Other's Sum. [published] has the
      * diagnostics that the server published, in order; a client that [pull]s them gets them so instead. A member that
      * opens with its file's text compiles its module again, rather than take its finished compile, unless it [reuses].
      */
@@ -1258,7 +1261,7 @@ class XdkReleaseServerTest {
             val other = SOURCES.getValue("Other")
             library =
                 server.textDocumentService
-                    .definition(DefinitionParams(TextDocumentIdentifier(uri("Other")), position(other, "String")))
+                    .definition(DefinitionParams(TextDocumentIdentifier(uri("Other")), position(other, "Sum")))
                     .awaited()
                     .left
                     .single()
@@ -1321,7 +1324,9 @@ class XdkReleaseServerTest {
                     "class Lid {\n    Int depth = 0;\n\n" +
                     "    Int deeper() {\n        Int more = depth + 1;\n        return more;\n    }\n}\n",
                 "Consumer" to "module Consumer {\n    package lib import Node0;\n    class Child extends lib.Box {}\n}\n",
-                "Other" to "module Other {\n    class Extract {\n        String text = \"value\";\n    }\n}\n",
+                "Other" to
+                    "module Other {\n    package aggregate import aggregate.xtclang.org;\n\n" +
+                    "    class Extract {\n        String text = \"value\";\n        aggregate.Sum<Int>? total = Null;\n    }\n}\n",
             )
     }
 }

@@ -18,6 +18,7 @@ import org.xvm.lsp.adapter.xdk.XdkNavigationIndex
 import org.xvm.lsp.adapter.xdk.XdkProject
 import org.xvm.lsp.adapter.xdk.XdkProjectQueries
 import org.xvm.lsp.adapter.xdk.XdkSourceModule
+import org.xvm.lsp.adapter.xdk.XdkWorkspaceDiscovery
 import org.xvm.testing.awaited
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -320,7 +321,8 @@ class XdkIncrementalBaseTest {
 
     /**
      * The module compiles of the revision's compile after [edit], which [incremental] compares with the compile of the
-     * same sources from nothing; [before] is the text that the previous revision had in place of the files' own.
+     * same sources from nothing; [before] is the text that the previous revision had in place of the files' own. The
+     * project is [modules]' of [root], or the one that discovering [root] finds.
      */
     private fun incremental(
         root: File,
@@ -328,22 +330,13 @@ class XdkIncrementalBaseTest {
         edit: Map<File, String>,
         before: Map<File, String> = emptyMap(),
     ): Int {
-        val (step, compiled) =
-            session(root, modules) { adapter ->
-                before.forEach { (file, text) -> adapter.compile(file.toURI().toString(), text) }
-                compiled(adapter, root)
-                edit.forEach { (file, text) -> adapter.compile(file.toURI().toString(), text) }
-                val count = compiled(adapter, root)
-                outcome(adapter.codeActionBase()!!) to count
-            }
-        val (whole, _) =
-            session(root, modules) { adapter ->
-                (before + edit).forEach { (file, text) -> adapter.compile(file.toURI().toString(), text) }
-                val count = compiled(adapter, root)
-                outcome(adapter.codeActionBase()!!) to count
-            }
-        println("module compiles: from the previous compile $compiled; outcome $step")
-        assertThat(step).isEqualTo(whole)
+        val graph = XdkProject(modules?.invoke(root) ?: XdkWorkspaceDiscovery.scan(listOf(root), emptyMap(), emptyList()) { false })
+        val edited = (before + edit).mapKeys { it.key.toURI().toString() }
+        val cache = XdkCodeActionCache()
+        revision(graph, before.mapKeys { it.key.toURI().toString() }, cache)
+        val compiled = revision(graph, edited, cache)
+        val whole = XdkCodeActionCache().also { revision(graph, edited, it) }
+        assertThat(outcome(cache.base()!!)).isEqualTo(outcome(whole.base()!!))
         return compiled
     }
 
@@ -405,28 +398,6 @@ class XdkIncrementalBaseTest {
             navigationIndex = navigation,
             actionCache = actions,
         )
-    }
-
-    /** The module compiles of a code action request that asks only for the revision's compile. */
-    private fun compiled(
-        adapter: XdkAdapter,
-        root: File,
-    ): Int {
-        val any =
-            root
-                .walkTopDown()
-                .first { it.isFile && it.extension == "x" }
-                .toURI()
-                .toString()
-        val start = compiles.get()
-        adapter
-            .getCodeActionsAsync(
-                any,
-                Range(Position(0, 0), Position(0, 0)),
-                emptyList(),
-                setOf(CodeActionKind.REFACTOR_INLINE),
-            ).awaited()
-        return compiles.get() - start
     }
 
     private fun outcome(base: XdkCodeActionCache.Base): Outcome {
