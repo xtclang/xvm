@@ -150,10 +150,14 @@ public class XtcProjectCreatorIntegrationTest {
             ? "gradlew.bat"
             : "gradlew";
 
-        String[] command = Stream.concat(
+        // the plugin is in the build's Maven local repository, which CI moves with -Dmaven.repo.local
+        Stream<String> mavenRepoLocal = Stream.ofNullable(System.getProperty("maven.repo.local"))
+            .map(repository -> "-Dmaven.repo.local=" + repository);
+        String[] command = Stream.of(
             Stream.of(projectPath.resolve(gradlewName).toString(), "--no-daemon"),
+            mavenRepoLocal,
             Arrays.stream(tasks)
-        ).toArray(String[]::new);
+        ).flatMap(arguments -> arguments).toArray(String[]::new);
 
         var pb = new ProcessBuilder(command);
         pb.directory(projectPath.toFile());

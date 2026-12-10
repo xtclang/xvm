@@ -285,6 +285,9 @@ val moduleInfoTest = tasks.register<Test>("moduleInfoTest") {
 
 tasks.test {
     exclude("**/ModuleInfoTest.class")
+    // XtcProjectCreatorIntegrationTest's projects take the plugin from the Maven local repository that publishLocal
+    // filled; CI moves that repository with -Dmaven.repo.local, so the tests get the same
+    providers.systemProperty("maven.repo.local").orNull?.let { systemProperty("maven.repo.local", it) }
 }
 
 tasks.check {

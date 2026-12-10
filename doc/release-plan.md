@@ -59,7 +59,7 @@ Also found:
 | D3 | Maven Central: publish automatically, or review the Portal deployment first | the dry run leaves deployments for review; a release publishes automatically | decided 2026-12-08 |
 | D4 | VS Code numbering, one version line for both channels | releases only on the Marketplace, numbered as the XDK; nightlies stay a VSIX on GitHub. One counter for both channels (master's commit count) if Marketplace nightlies are wanted later | decided 2026-12-08: releases only |
 | D5 | The stale tags v0.4.3 and v0.4.4 | leave them, never reuse them | open |
-| D6 | Master's version after 0.5.0 | 0.5.1-SNAPSHOT or 0.6.0-SNAPSHOT | open |
+| D6 | Master's version after 0.5.0 | 0.5.1-SNAPSHOT; `xtc-app-template` pins the release, 0.5.0 | decided 2026-12-10 |
 | D7 | Plugin breakage found only by the nightly | accept it; plugin PRs dispatch the nightly on their branch | open |
 | D8 | #890 | keep its race fix, the tracker split and the balancing; 2 parts for the default tests, 4 for every test | decided 2026-12-08: on this branch, #890 closed |
 
@@ -175,8 +175,8 @@ Written and rehearsed locally; F1's dry run is the first run on GitHub.
 
 ## 7. The first release
 
-- [ ] F1 Dry run of 0.5.0 (`-f version=0.5.0`): review the Portal deployments and the draft release, then drop
+- [x] F1 Dry run of 0.5.0 (`-f version=0.5.0`): review the Portal deployments and the draft release, then drop
   the deployments.
-- [ ] F2 Release 0.5.0 (`-f version=0.5.0 -f dry-run=false`).
+- [x] F2 Release 0.5.0 (`-f version=0.5.0 -f dry-run=false`).
 - [ ] F3 Master's version as D6 decides, in a one-line PR; `platform`, `examples` and `xtc-app-template` move to it
   at the same time.
