@@ -20,6 +20,15 @@ tag `v<version>` names it, so the tag builds exactly what was released.
 
 ## Releasing
 
+`release.yml` runs only when someone starts it: no push, merge, tag or schedule does. Start it with `gh`, as below, or
+on GitHub under **Actions → Release → Run workflow**, which asks for the same inputs:
+
+| Input | Default | What it does |
+|---|---|---|
+| `dry-run` | true | stage for review only: publish nothing, push no tag |
+| `version` | `version.properties` without `-SNAPSHOT` | the version to release |
+| `next-version` | the next patch, such as 0.5.1 after 0.5.0 | the version master moves to after the release; `-SNAPSHOT` is added |
+
 **Policy: every release follows a passing dry run of the same master commit, checked as in step 3.** A dry run
 publishes nothing and can be repeated as often as needed. A release can't be taken back, only followed by a new
 version, so anything a dry run can show goes wrong there first. If master moves between the dry run and the release,
@@ -31,6 +40,9 @@ dry run again.
    ```bash
    gh workflow run release.yml --ref master
    ```
+
+   A release that sets `version` or `next-version` gets a dry run with the same: for example
+   `gh workflow run release.yml --ref master -f version=0.6.0 -f next-version=0.7.0`.
 
    It builds and tests the release and stages it without publishing anything. Maven Central validates the
    deployments, and the dry run prints Central's verdict and drops them; the Plugin Portal checks the Gradle plugin;
@@ -61,7 +73,9 @@ dry run again.
 5. Approve the PR the release opened, "Move master to `<next>`-SNAPSHOT now that `<version>` is released". It sets
    `xdk.version` in `version.properties` and merges itself, squashed, once approved and CI passed. A PR the release
    opens starts no CI by itself, so the release starts `commit.yml` on its branch; if the PR's checks don't show,
-   close and reopen it. The release opens no PR when master is already at or past the next version.
+   close and reopen it. The release opens no PR when master is already at or past the next version. If the
+   release's summary says master wasn't moved, move it by hand: a PR that sets `xdk.version` to the next
+   `-SNAPSHOT` version.
 
    Once master has published that snapshot, `platform`, `examples` and `xtc-app-template` follow it, each with a PR
    that sets `xtc` in `gradle/libs.versions.toml`.
@@ -71,9 +85,9 @@ dry run again.
 Run it again with the same version. Each step skips what is already published: it asks Maven Central and the Plugin
 Portal first, takes the JetBrains Marketplace's refusal of a version it has as done, skips a version the VS Code
 Marketplace has, and starts neither the Homebrew nor the Docker run when the formula `xdk` or the image is already at
-the version. Once the tag is pushed, a run builds the tagged commit. The PR that moves master is opened once: a
-run finds it open, or master already moved, and leaves it. A run stops at once when the tag and its GitHub release
-both exist.
+the version. Once the tag is pushed, a run builds the tagged commit. A run stops at once when the tag and its
+GitHub release both exist. Opening the PR that moves master never fails a release: if it fails, the summary says
+master wasn't moved, and it moves by hand (step 5).
 
 Maven Central and the Plugin Portal never take a version twice, so a release can't be replaced, only followed by a
 new version.

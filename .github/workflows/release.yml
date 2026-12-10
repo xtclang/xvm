@@ -534,8 +534,11 @@ jobs:
             # Master is protected, so it moves by a PR, which merges itself once it is approved and CI passed on it. A
             # PR opened with GITHUB_TOKEN starts no workflow, so this starts commit.yml on the PR's branch: that run's
             # "All builds complete" is the check master requires. Master at or past the next version is left alone.
+            # The release is complete without this step, so its failure doesn't fail the run: the summary says master
+            # wasn't moved, and it moves by hand.
             - name: Move master to the next snapshot version
               id: next
+              continue-on-error: true
               env:
                   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
                   DRY_RUN: ${{ inputs.dry-run }}
@@ -600,6 +603,7 @@ jobs:
                   VERSION: ${{ steps.plan.outputs.version }}
                   NEXT: ${{ steps.plan.outputs.next-version }}
                   NEXT_PR: ${{ steps.next.outputs.pr }}
+                  NEXT_OUTCOME: ${{ steps.next.outcome }}
                   OUTCOME: ${{ job.status }}
               run: |
                   {
@@ -612,7 +616,11 @@ jobs:
                           echo "- VS Code Marketplace: checked that it trusts this workflow, nothing published"
                           echo "- GitHub: a draft release, and no tag"
                           echo "- Homebrew and Docker: nothing published"
-                          echo "- master: a release opens a PR that moves it to $NEXT, unless it is there already"
+                          if [ "$NEXT_OUTCOME" = "failure" ]; then
+                              echo "- master: its step failed (see the log); a release completes without it"
+                          else
+                              echo "- master: a release opens a PR that moves it to $NEXT, unless it is there already"
+                          fi
                       else
                           echo "### Release of $VERSION: $OUTCOME"
                           echo ""
@@ -622,7 +630,13 @@ jobs:
                           echo "- VS Code Marketplace: https://marketplace.visualstudio.com/items?itemName=xtclang.xtc-language"
                           echo "- GitHub: https://github.com/$GITHUB_REPOSITORY/releases/tag/v$VERSION"
                           echo "- Homebrew: \`brew install xtclang/xvm/xdk\`; Docker: ghcr.io/xtclang/xvm:$VERSION"
-                          echo "- master: ${NEXT_PR:-not moved} moves it to $NEXT once approved and CI passed"
+                          if [ "$NEXT_OUTCOME" = "failure" ]; then
+                              echo "- master: not moved, its PR failed (see the log); move it to $NEXT by hand"
+                          elif [ -n "$NEXT_PR" ]; then
+                              echo "- master: $NEXT_PR moves it to $NEXT once approved and CI passed"
+                          else
+                              echo "- master: at or past $NEXT already"
+                          fi
                           echo ""
                           echo "A failed release is finished by running it again; each step skips what is already published."
                       fi

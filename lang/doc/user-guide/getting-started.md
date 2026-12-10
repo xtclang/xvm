@@ -22,8 +22,9 @@
 
 ## Install the IntelliJ plugin
 
-Releases are on the JetBrains Marketplace: in **Settings | Plugins**, search the **Marketplace** tab for **Ecstasy
-Language Support**, install it and restart IntelliJ. The [plugin README](../../intellij-plugin/README.md#installation)
+Releases are on the JetBrains Marketplace, with nothing to set up: in IntelliJ IDEA 2026.2 or later, open **Settings
+| Plugins**, search the **Marketplace** tab for **Ecstasy** or **XTC**, install **Ecstasy Language Support** and
+restart IntelliJ. The [plugin README](../../intellij-plugin/README.md#installation)
 also covers the Marketplace's alpha channel, which has builds of `master`.
 
 To install a ZIP instead, such as a build of `master`:

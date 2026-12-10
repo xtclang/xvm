@@ -543,7 +543,9 @@ dispatched
   release commit `v<version>`, creates the GitHub release, and runs `homebrew-update.yml` and `publish-docker.yml`
   for the formula `xdk` and the image `ghcr.io/xtclang/xvm:<version>`
 - Last, a release opens a PR that moves master to the next snapshot, with auto-merge on, and starts `commit.yml` on
-  its branch for the required check (a PR opened with `GITHUB_TOKEN` starts no workflow); a dry run names the version
+  its branch for the required check (a PR opened with `GITHUB_TOKEN` starts no workflow); a dry run names the version.
+  A failure there doesn't fail the release; its summary says master wasn't moved
+- Only started by hand (`workflow_dispatch`): no push, merge, tag or schedule runs it
 - Inputs: `version` (default: `version.properties` without `-SNAPSHOT`), `next-version` (default: the next patch;
   `-SNAPSHOT` is added), `dry-run` (default: true)
 - Each step skips what is already published, so a failed release is run again
