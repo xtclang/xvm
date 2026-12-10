@@ -250,7 +250,8 @@ jobs:
                       fi
                   done
                   PORTAL_POM="https://plugins.gradle.org/m2/org/xtclang/xtc-plugin/org.xtclang.xtc-plugin.gradle.plugin/$VERSION/org.xtclang.xtc-plugin.gradle.plugin-$VERSION.pom"
-                  if curl --silent --fail --output /dev/null "$PORTAL_POM"; then
+                  # the Portal answers a POM it has with 200, and one it does not have with 303, to Maven Central
+                  if [ "$(curl --silent --output /dev/null --write-out '%{http_code}' "$PORTAL_POM")" = 200 ]; then
                       echo "⏭️ org.xtclang.xtc-plugin $VERSION is on the Gradle Plugin Portal"
                   elif [ "$DRY_RUN" = "true" ]; then
                       TASKS="$TASKS :plugin:publishPlugins --validate-only"
