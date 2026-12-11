@@ -1501,13 +1501,15 @@ class XdkAdapter
          * it makes of discovery's problem, or of none when the document is in no module, as a rename tells its client why.
          * A request that [asks] what a pending query of [key] asks, of the same graph, libraries and documents, shares
          * that query's answer, as an editor and a client of its own ask a document's code lenses at once; one that asks
-         * something else, or of other inputs, takes its place. By default a request asks something of its own.
+         * something else, or of other inputs, takes its place. By default a request asks something of its own. It asks
+         * [graph], the whole graph unless the request needs less of it, as a rename does ([renameGraph]).
          */
         private fun <T> projectQuery(
             key: ProjectQueryKey,
             unavailable: T,
             refusal: ((problem: String?) -> Throwable)? = null,
             asks: Any = Any(),
+            graph: () -> XdkProject = { project },
             query: (XdkProjectQueries) -> T,
         ): CompletableFuture<T> {
             val (answer, previous) =
@@ -1518,14 +1520,15 @@ class XdkAdapter
                         return refusal?.let { CompletableFuture.failedFuture(it(problem)) }
                             ?: CompletableFuture.completedFuture(unavailable)
                     }
+                    val queried = graph()
                     @Suppress("UNCHECKED_CAST")
                     (projectQueries[key] as ProjectRequest<T>?)
                         ?.takeIf {
-                            it.waiting > 0 && !it.result.isDone && it.asks == asks && it.project === project &&
+                            it.waiting > 0 && !it.result.isDone && it.asks == asks && it.project === queried &&
                                 it.dependencies === dependencies && it.overlays == overlays
                         }?.let { return share(it) }
                     val request =
-                        ProjectRequest(key, asks, project, dependencies, overlays.toMap(), queueTrace) { work: ProjectRequest<T> ->
+                        ProjectRequest(key, asks, queried, dependencies, overlays.toMap(), queueTrace) { work: ProjectRequest<T> ->
                             fun superseded(): Boolean = projectQueries[key] !== work || work.result.isCancelled
 
                             // preempted, it stops, and runs again after the work that preempted it ([requeued])
@@ -3246,7 +3249,7 @@ class XdkAdapter
             column: Int,
         ): PrepareRenameResult? =
             renameRange(uri, line, column)?.also {
-                if (isProjectRename(uri, line, column)) prepareProjectRename(uri)
+                if (isProjectRename(uri, line, column)) prepareProjectRename(uri, line, column)
             }
 
         /**
@@ -3255,13 +3258,47 @@ class XdkAdapter
          * then finds it, or waits for the rest of it on the compiler worker. An edit meanwhile retires it, as it retires
          * every project query, and the rename compiles that revision's itself.
          */
-        private fun prepareProjectRename(uri: String) {
+        private fun prepareProjectRename(
+            uri: String,
+            line: Int,
+            column: Int,
+        ) {
             synchronized(lifecycle) {
                 if (projectQueries.keys.none { it.kind == ProjectQueryKind.PREPARE_RENAME }) {
-                    projectQuery(ProjectQueryKey(uri, ProjectQueryKind.PREPARE_RENAME), Unit) { it.prepareRename() }
+                    projectQuery(
+                        ProjectQueryKey(uri, ProjectQueryKind.PREPARE_RENAME),
+                        Unit,
+                        graph = { renameGraph(uri, line, column) },
+                    ) { it.prepareRename() }
                 }
             }
         }
+
+        /**
+         * The graph that a project rename at the position proves over: its declaration's module's [XdkProject.reach], as
+         * no other module can use the member, so a module that does not compile elsewhere in the workspace neither refuses
+         * the rename nor makes it compile there (#926). The whole graph for an import, a package or a module, whose new
+         * name any module may already hold.
+         */
+        private fun renameGraph(
+            uri: String,
+            line: Int,
+            column: Int,
+        ): XdkProject =
+            synchronized(lifecycle) {
+                val model = module(uri)?.document(uri)?.semantics
+                val symbol = model?.takeIf { it.importAt(line, column) == null }?.symbolAt(line, column)
+                val declaration =
+                    symbol
+                        ?.takeIf { it.kind != SemanticModel.SymbolKind.PACKAGE && it.kind != SemanticModel.SymbolKind.MODULE }
+                        ?.let {
+                            it.declarationSource ?: model.parameters[it.id]
+                                ?.method
+                                ?.let(model::symbol)
+                                ?.declarationSource
+                        }
+                declaration?.let { project.scope(it) }?.let { project.reach(it) } ?: project
+            }
 
         /** The range that a rename at the position renames, and the name there, or null where nothing is renamed. */
         private fun renameRange(
@@ -3356,6 +3393,7 @@ class XdkAdapter
                     null,
                     ::projectRenameRefusal,
                     asks = listOf(line, column, newName),
+                    graph = { renameGraph(uri, line, column) },
                 ) {
                     it.renameProposal(uri, line, column, newName)
                 }
@@ -3379,6 +3417,7 @@ class XdkAdapter
                     null,
                     ::projectRenameRefusal,
                     asks = listOf("plainRename", line, column, newName),
+                    graph = { renameGraph(uri, line, column) },
                 ) {
                     it.plainRename(uri, line, column, newName)
                 }
@@ -3527,6 +3566,7 @@ class XdkAdapter
                     null,
                     ::projectRenameRefusal,
                     asks = listOf("rename", line, column, newName),
+                    graph = { renameGraph(uri, line, column) },
                 ) {
                     it.rename(uri, line, column, newName)
                 }

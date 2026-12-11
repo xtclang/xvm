@@ -51,12 +51,13 @@ class XdkRenameReuseTest {
             val edit = requireNotNull(adapter.renameAsync(top, line, column, "drei").awaited())
             assertThat(edit.changes.keys).containsExactly(top)
             assertThat(edit.changes.getValue(top)).hasSize(2).allMatch { it.newText == "drei" }
-            // prepareRename's compile of every module, then the proof's of Top as renamed
-            assertThat(compiled.drop(start)).containsExactly("Base", "Middle", "Other", "Top", "Top")
+            // prepareRename's compile of Top's reach, the modules that can use three, Top, and those they depend on,
+            // then the proof's of Top as renamed; Other, which depends on none of them, is no part of it
+            assertThat(compiled.drop(start)).containsExactly("Base", "Middle", "Top", "Top")
 
-            // a rename of Base's function in the same revision: its compile is the cached one, and the proof compiles
-            // Base and Middle, whose call it edits; Top, which depends on Middle but uses nothing the edit changes
-            // (XdkMemberUseTracker), and Other, which none of them reaches, keep the revision's compile
+            // a rename of Base's function in the same revision, whose reach is the same modules: its compile is the
+            // cached one, and the proof compiles Base and Middle, whose call it edits; Top, which depends on Middle but
+            // uses nothing the edit changes (XdkMemberUseTracker), keeps the revision's compile
             val next = compiled.size
             val (baseLine, baseColumn) = BASE.at("one")
             val renamed = requireNotNull(adapter.renameAsync(base, baseLine, baseColumn, "first").awaited())
@@ -103,19 +104,35 @@ class XdkRenameReuseTest {
             val start = compiled.size
             val edit = requireNotNull(adapter.renameAsync(top, line, column, "drei").awaited())
             assertThat(edit.changes.getValue(top)).hasSize(3)
-            // nothing of the retired compile is kept: the rename compiles the edited revision's, every module, then
-            // Top as renamed; had prepareRename's compile gone on, it would have compiled Top alone, from that one
-            assertThat(compiled.drop(start)).containsExactly("Base", "Middle", "Other", "Top", "Top")
+            // nothing of the retired compile is kept: the rename compiles the edited revision's, every module of Top's
+            // reach, then Top as renamed; had prepareRename's compile gone on, it would have compiled Top alone, from it
+            assertThat(compiled.drop(start)).containsExactly("Base", "Middle", "Top", "Top")
             assertThat(revisionText(adapter, "Top")).isEqualTo(CALLED_AGAIN)
         }
     }
 
     @Test
-    fun `a revision's compile in which a module did not compile is not a rename's, which says that it did not`() {
+    fun `a module that can't use the renamed member neither refuses the rename for not compiling nor compiles for it`() {
         val root = chain(BROKEN_OTHER)
+        session(root) { adapter ->
+            val top = root.resolve("Top.x").uri()
+            adapter.compile(top, TOP)
+            val (line, column) = TOP.at("three")
+            val start = compiled.size
+            adapter.prepareRename(top, line, column)
+            val edit = requireNotNull(adapter.renameAsync(top, line, column, "drei").awaited())
+            assertThat(edit.changes.getValue(top)).hasSize(2).allMatch { it.newText == "drei" }
+            assertThat(compiled.drop(start)).containsExactly("Base", "Middle", "Top", "Top")
+        }
+    }
+
+    @Test
+    fun `a revision's compile in which a module did not compile is not a rename's, which says that it did not`() {
+        // Other imports Top, so it can use three, and does not compile
+        val root = chain(BROKEN_OTHER_ON_TOP)
         val lines =
             logged {
-                session(root) { adapter ->
+                session(root, otherDependencies = setOf("Top")) { adapter ->
                     val top = root.resolve("Top.x").uri()
                     adapter.compile(top, TOP)
                     val (line, column) = TOP.at("three")
@@ -126,8 +143,8 @@ class XdkRenameReuseTest {
                         .isInstanceOfSatisfying(RenameRefused::class.java) { assertThat(it.unproven).isTrue() }
                         .hasMessage(uncompiledRename(listOf("Other")))
                     // prepareRename's compile of every module, Other failing, then the proof's own compile of the
-                    // sources before the edit, which stops at Other, as it did before there was a revision's compile
-                    assertThat(compiled.drop(start)).containsExactly("Base", "Middle", "Other", "Top", "Base", "Middle", "Other")
+                    // sources before the edit, which fails at Other again, as it did before there was a revision's compile
+                    assertThat(compiled.drop(start)).containsExactly("Base", "Middle", "Top", "Other", "Base", "Middle", "Top", "Other")
                 }
             }
         assertThat(lines).contains(
@@ -148,8 +165,10 @@ class XdkRenameReuseTest {
             ?.values
             ?.single()
 
+    /** An adapter of [root]'s modules, as [chain] writes them, Other depending on [otherDependencies]. */
     private fun <T> session(
         root: File,
+        otherDependencies: Set<String> = emptySet(),
         body: (XdkAdapter) -> T,
     ): T {
         CompilerTestSupport.configure()
@@ -170,14 +189,14 @@ class XdkRenameReuseTest {
                     XdkSourceModule("Base", root.resolve("Base.x").uri()),
                     XdkSourceModule("Middle", root.resolve("Middle.x").uri(), setOf("Base")),
                     XdkSourceModule("Top", root.resolve("Top.x").uri(), setOf("Middle")),
-                    XdkSourceModule("Other", root.resolve("Other.x").uri()),
+                    XdkSourceModule("Other", root.resolve("Other.x").uri(), otherDependencies),
                 ),
             )
             body(adapter)
         }
     }
 
-    /** Base, which Middle depends on, which Top depends on, and Other, with [other], which depends on none. */
+    /** Base, which Middle depends on, which Top depends on, and Other, with [other]. */
     private fun chain(other: String): File =
         directory.toRealPath().toFile().also { root ->
             mapOf("Base" to BASE, "Middle" to MIDDLE, "Top" to TOP, "Other" to other).forEach { (name, text) ->
@@ -247,5 +266,7 @@ class XdkRenameReuseTest {
         const val OTHER = "module Other { Int four() = 4; }\n"
 
         const val BROKEN_OTHER = "module Other { Int four() = nothing; }\n"
+
+        const val BROKEN_OTHER_ON_TOP = "module Other { package top import Top; Int four() = nothing; }\n"
     }
 }

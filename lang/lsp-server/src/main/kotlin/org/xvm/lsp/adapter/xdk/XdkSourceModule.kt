@@ -2,6 +2,7 @@ package org.xvm.lsp.adapter.xdk
 
 import java.io.File
 import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 import java.util.List.copyOf as immutableList
 import java.util.Map.copyOf as immutableMap
 import java.util.Set.copyOf as immutableSet
@@ -77,6 +78,9 @@ internal class XdkProject(
     private val configuration =
         modules.map { Configuration(it.name, it.uri, it.dependencies, it.resourceRoots) }.toSet()
     private val ordered: List<XdkSourceModule>
+
+    /** The graphs that [reach] made, by the scope of the module they reach from, which the same scope gets again. */
+    private val reaches = ConcurrentHashMap<String, XdkProject>()
 
     init {
         val named = immutableMap(modules.associateBy { it.name })
@@ -227,6 +231,21 @@ internal class XdkProject(
             }
         }
     }
+
+    /**
+     * The graph that a change of a member of [scope]'s module can reach, as a rename does: the module, every module that
+     * depends on it, as only those can use its members, and every module that those depend on, which their compiles need;
+     * this graph itself when that is all of it, or when [scope] is none of its modules. The same scope gets the same graph.
+     */
+    fun reach(scope: String): XdkProject =
+        if (modules.values.none { it.uri == scope }) {
+            this
+        } else {
+            reaches.computeIfAbsent(scope) {
+                val names = affected(scope).flatMapTo(hashSetOf()) { consumer -> buildOrder(consumer).map { it.name } }
+                if (names.size == modules.size) this else XdkProject(ordered.filter { it.name in names }, xdks)
+            }
+        }
 
     fun orderedScopes(scopes: Set<String>): Set<String> =
         ordered.map { it.uri }.filterTo(linkedSetOf()) { it in scopes }.apply { addAll(scopes) }
