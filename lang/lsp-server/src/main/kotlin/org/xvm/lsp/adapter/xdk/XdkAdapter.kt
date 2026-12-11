@@ -1,5 +1,8 @@
 package org.xvm.lsp.adapter.xdk
 
+import org.eclipse.lsp4j.jsonrpc.ResponseErrorException
+import org.eclipse.lsp4j.jsonrpc.messages.ResponseError
+import org.eclipse.lsp4j.jsonrpc.messages.ResponseErrorCode
 import org.xvm.api.EmbeddingSupport
 import org.xvm.asm.ConstantPool
 import org.xvm.asm.ErrorList
@@ -615,8 +618,12 @@ class XdkAdapter
                                 .filter { XdkLibraryReplacement.folderOf(it, listOf(folder)) != null }
                                 .map { it.name }
                         }
+                // a request failure with the reason, which the editors show, and not an internal error, which lsp4j
+                // logs with its stack trace and answers with "Internal error." alone (#926)
                 graph.noEmbedded(asked ?: order.map { it.name })?.let { refused ->
-                    return CompletableFuture.failedFuture(IllegalStateException(refused.refusal))
+                    return CompletableFuture.failedFuture(
+                        ResponseErrorException(ResponseError(ResponseErrorCode.RequestFailed, refused.refusal, null)),
+                    )
                 }
                 val output = within ?: buildFolder(module ?: order.firstOrNull())
                 val scope = module?.uri ?: output.toURI().toString()

@@ -21,6 +21,8 @@ import org.eclipse.lsp4j.VersionedTextDocumentIdentifier
 import org.eclipse.lsp4j.WorkspaceFolder
 import org.eclipse.lsp4j.WorkspaceFoldersChangeEvent
 import org.eclipse.lsp4j.WorkspaceSymbolParams
+import org.eclipse.lsp4j.jsonrpc.ResponseErrorException
+import org.eclipse.lsp4j.jsonrpc.messages.ResponseErrorCode
 import org.eclipse.lsp4j.services.LanguageClient
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -54,7 +56,9 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutionException
 import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit.SECONDS
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -573,7 +577,17 @@ class XdkProjectServerTest {
                 DidOpenTextDocumentParams(TextDocumentItem(app.toURI().toString(), "ecstasy", 1, app.readText())),
             )
             awaitAsserted { assertThat(heard.lastOrNull()).isEqualTo(listOf("json.xtclang.org")) }
-            assertThatThrownBy { server.build(BuildParams()).awaited() }.hasStackTraceContaining("own modules replace bundled libraries")
+            // refused as a request that failed, with the reason, which the editors show: not as an internal error
+            val refused = server.build(BuildParams())
+            awaitUntil { refused.isDone }
+            assertThat(refused)
+                .failsWithin(0, SECONDS)
+                .withThrowableOfType(ExecutionException::class.java)
+                .satisfies({
+                    val error = (it.cause as ResponseErrorException).responseError
+                    assertThat(error.code).isEqualTo(ResponseErrorCode.RequestFailed.value)
+                    assertThat(error.message).contains("own modules replace bundled libraries")
+                })
             json.delete()
             server.workspaceService.didChangeWatchedFiles(
                 DidChangeWatchedFilesParams(listOf(FileEvent(json.toURI().toString(), FileChangeType.Deleted))),
