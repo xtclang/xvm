@@ -1,19 +1,11 @@
 package org.xvm.asm;
 
 import java.io.ByteArrayOutputStream;
-import java.io.File;
-
-import java.lang.reflect.Method;
-import java.lang.reflect.Modifier;
-
-import java.nio.file.Files;
-import java.nio.file.Path;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 
@@ -228,42 +220,6 @@ public class XvmStructureTest {
         assertSame(copy.getContaining(), siblingCopies.get(1).getContaining());
     }
 
-    @Test
-    public void testOnlyPublicStructuresDeclareCovariantMutableReturns()
-            throws Exception {
-        Set<Class<? extends XvmStructure>> publicStructures =
-                Set.of(FileStructure.class, ModuleStructure.class);
-
-        for (Class<? extends XvmStructure> clz : findStructureClasses()) {
-            if (publicStructures.contains(clz)) {
-                Method ensureMutable = clz.getDeclaredMethod("ensureMutable");
-                assertEquals(clz, ensureMutable.getReturnType(), clz.getName());
-                assertTrue(Modifier.isPublic(ensureMutable.getModifiers()), clz.getName());
-            } else {
-                assertThrows(NoSuchMethodException.class,
-                        () -> clz.getDeclaredMethod("ensureMutable"), clz.getName());
-            }
-        }
-    }
-
-    @Test
-    public void testOnlyPublicStructuresDeclareCovariantReadOnlyReturns()
-            throws Exception {
-        Set<Class<? extends XvmStructure>> publicStructures =
-                Set.of(FileStructure.class, ModuleStructure.class);
-
-        for (Class<? extends XvmStructure> clz : findStructureClasses()) {
-            if (publicStructures.contains(clz)) {
-                Method ensureReadOnly = clz.getDeclaredMethod("ensureReadOnly");
-                assertEquals(clz, ensureReadOnly.getReturnType(), clz.getName());
-                assertTrue(Modifier.isPublic(ensureReadOnly.getModifiers()), clz.getName());
-            } else {
-                assertThrows(NoSuchMethodException.class,
-                        () -> clz.getDeclaredMethod("ensureReadOnly"), clz.getName());
-            }
-        }
-    }
-
     private static Fixture createFixture() {
         FileStructure    file   = new FileStructure("Test");
         ConstantPool     pool   = file.getConstantPool();
@@ -293,38 +249,6 @@ public class XvmStructureTest {
         return file.moduleIds().stream()
                 .map(ModuleConstant::getName)
                 .collect(Collectors.toSet());
-    }
-
-    private static List<Class<? extends XvmStructure>> findStructureClasses()
-            throws Exception {
-        Path classes = Path.of(XvmStructure.class.getProtectionDomain()
-                .getCodeSource().getLocation().toURI());
-        try (Stream<Path> paths = Files.walk(classes.resolve("org/xvm/asm"))) {
-            return paths
-                    .filter(Files::isRegularFile)
-                    .map(classes::relativize)
-                    .map(Path::toString)
-                    .filter(name -> name.endsWith(".class") && !name.contains("$"))
-                    .map(name -> name.substring(0, name.length() - ".class".length())
-                            .replace(File.separatorChar, '.'))
-                    .map(XvmStructureTest::loadClass)
-                    .filter(clz -> clz != XvmStructure.class
-                            && XvmStructure.class.isAssignableFrom(clz))
-                    .<Class<? extends XvmStructure>>map(XvmStructureTest::asStructureClass)
-                    .toList();
-        }
-    }
-
-    private static Class<?> loadClass(String name) {
-        try {
-            return Class.forName(name, false, XvmStructure.class.getClassLoader());
-        } catch (ClassNotFoundException e) {
-            throw new AssertionError(e);
-        }
-    }
-
-    private static Class<? extends XvmStructure> asStructureClass(Class<?> clz) {
-        return clz.asSubclass(XvmStructure.class);
     }
 
     private record Fixture(

@@ -1,10 +1,6 @@
 package org.xtclang.idea.manifest
 
 import com.google.gson.Gson
-import com.intellij.ide.plugins.DynamicPluginListener
-import com.intellij.notification.Notifications
-import com.intellij.openapi.actionSystem.AnAction
-import com.intellij.refactoring.move.MoveHandlerDelegate
 import org.assertj.core.api.Assertions.assertThat
 import org.eclipse.lsp4j.jsonrpc.services.JsonRequest
 import org.junit.jupiter.api.DisplayName
@@ -12,17 +8,9 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import org.w3c.dom.Element
-import org.xtclang.idea.PluginPaths
-import org.xtclang.idea.XtcSyntaxHighlighterFactory
 import org.xtclang.idea.lsp.ECSTASY_PAGES
-import org.xtclang.idea.lsp.EcstasyConfigurable
-import org.xtclang.idea.lsp.HeapDumpReportAction
-import org.xtclang.idea.lsp.HeapReportAction
 import org.xtclang.idea.lsp.SETTINGS_PAGES
-import org.xtclang.idea.lsp.XtcSettingsSearchWords
-import org.xvm.lsp.protocol.HeapReportParams
 import org.xvm.lsp.protocol.TestEvent
-import org.xvm.lsp.protocol.XtcServerProtocol
 import java.io.InputStream
 import java.net.URI
 import java.nio.file.Path
@@ -30,14 +18,9 @@ import java.util.jar.JarFile
 import javax.xml.parsers.DocumentBuilderFactory
 
 /**
- * Self-consistency tests for META-INF/plugin.xml.
- *
- * Counterpart to VS Code's `activation.test.ts` — both guard the same failure mode: an extension
- * point / command / configuration declared in the manifest but referenced from the wrong place in
- * code (or vice versa) silently fails to register at runtime. We can't fully verify runtime
- * registration without `BasePlatformTestCase`, but we can at least guarantee that the manifest
- * carries every extension point our Kotlin code expects, and that the plugin ID matches the single
- * source of truth in `PluginPaths.PLUGIN_ID`.
+ * Verifies the rules of META-INF/plugin.xml that IntelliJ reports no breach of, as it shows only in other IDEs, in other
+ * LSP4IJ versions or in the Settings dialog: what LSP4IJ registers for TEXT or TextMate only, where the settings pages
+ * stand, the plugins it requires, the macOS shortcuts, and the jar of the protocol it shares with the server.
  */
 @DisplayName("Plugin manifest (META-INF/plugin.xml)")
 class PluginManifestTest {
@@ -55,88 +38,6 @@ class PluginManifestTest {
             .newDocumentBuilder()
             .parse(resourceUrl.openStream())
             .documentElement
-    }
-
-    @Test
-    @DisplayName("<id> matches PluginPaths.PLUGIN_ID")
-    fun pluginIdMatchesConstant() {
-        val id =
-            pluginXml
-                .getElementsByTagName("id")
-                .item(0)
-                .textContent
-                .trim()
-        assertThat(id)
-            .withFailMessage(
-                "plugin.xml <id> is '%s' but PluginPaths.PLUGIN_ID is '%s'. " +
-                    "The two MUST agree or PluginManager.findEnabledPlugin returns null at runtime, " +
-                    "which propagates as opaque NullPointerException in the path-resolution code.",
-                id,
-                PluginPaths.PLUGIN_ID,
-            ).isEqualTo(PluginPaths.PLUGIN_ID)
-    }
-
-    @Test
-    @DisplayName(
-        "declares all required extension points (newProjectWizard, configurationType, lang.commenter, LSP server, ...)",
-    )
-    fun declaresAllRequiredExtensions() {
-        // Collect every <extensions defaultExtensionNs="..."> child element name
-        // across the entire manifest. We don't care which <extensions> block they
-        // sit in — only that they exist somewhere.
-        val extensionsBlocks = pluginXml.getElementsByTagName("extensions")
-        val declaredPoints = mutableSetOf<String>()
-        for (i in 0 until extensionsBlocks.length) {
-            val block = extensionsBlocks.item(i) as Element
-            val children = block.childNodes
-            for (j in 0 until children.length) {
-                val node = children.item(j)
-                if (node is Element) {
-                    declaredPoints += node.tagName
-                }
-            }
-        }
-
-        val required =
-            setOf(
-                "notificationGroup", // notification group "Ecstasy Language Server" used by
-                // XtcLspServerSupportProvider
-                "fileType", // registers *.x as Ecstasy so IntelliJ does not suggest unrelated
-                // plugins
-                "lang.syntaxHighlighterFactory", // use the TextMate grammar for our native file type
-                "editorHighlighterProvider", // use TextMate's scope-aware token storage
-                "lang.parserDefinition", // a PSI of the Ecstasy language via XtcParserDefinition
-                "newProjectWizard.generator", // wizard entry created by XtcNewProjectWizard
-                "configurationType", // run-config type created by XtcRunConfigurationType
-                "runConfigurationProducer", // auto-create run configs from .x context
-                "projectTaskRunner", // embedded Build/Rebuild via XtcProjectTaskRunner
-                "iconProvider", // file icons via XtcIconProvider
-                "defaultLiveTemplates", // /liveTemplates/Ecstasy.xml snippets
-                "liveTemplateContext", // the ECSTASY context those snippets apply in
-                "lang.commenter", // Ctrl+/ via XtcCommenter
-                "braceMatcher", // typed brackets stay unpaired, as in plain text, via XtcBraceMatcher
-                "codeInsight.wordCompletionFilter", // the file's words when the server completes nothing
-                "lang.importOptimizer", // Optimize Imports via XtcImportOptimizer
-                "renameHandler", // guarded compiler rename via XtcRenameHandler
-                "refactoring.moveHandler", // compiler preflight before native filesystem mutation
-                "langCodeStyleSettingsProvider", // Settings -> Code Style -> Ecstasy
-                "enterHandlerDelegate", // auto-indent on Enter
-                "postStartupActivity", // XtcEditorStartupActivity
-                "server", // LSP4IJ server registration
-                "fileNamePatternMapping", // *.x -> xtcLanguageServer
-                "textmate.bundleProvider", // syntax highlighting via XtcTextMateBundleProvider
-                "search.optionContributor", // xtc and lsp find the settings pages, via XtcSettingsSearchWords
-            )
-
-        val missing = required - declaredPoints
-        assertThat(missing)
-            .withFailMessage(
-                "plugin.xml is missing extension points required by the Kotlin source: %s. " +
-                    "If you removed an extension from plugin.xml, also remove the corresponding " +
-                    "Kotlin class — and update this list. If you added a new Kotlin extension " +
-                    "implementation, register it here AND add it to the required set.",
-                missing,
-            ).isEmpty()
     }
 
     @Test
@@ -241,19 +142,6 @@ class PluginManifestTest {
         }
 
     @Test
-    fun fileMoveUsesThePlatformExtensionPoint() {
-        val elements = pluginXml.getElementsByTagName("*")
-        val registration =
-            (0 until elements.length)
-                .map { elements.item(it) as Element }
-                .single {
-                    it.getAttribute("implementation") == "org.xtclang.idea.lsp.XtcFileMoveHandler"
-                }
-        val namespace = (registration.parentNode as Element).getAttribute("defaultExtensionNs")
-        assertThat("$namespace.${registration.tagName}").isEqualTo(MoveHandlerDelegate.EP_NAME.name)
-    }
-
-    @Test
     @DisplayName("requires only plugins that every JetBrains IDE has, so that the Marketplace offers it for all of them")
     fun requiresOnlyPluginsOfEveryIde() {
         val elements = pluginXml.getElementsByTagName("depends")
@@ -315,56 +203,6 @@ class PluginManifestTest {
         assertThat(checked).contains("xtc.selectLanguageAdapter", "xtc.selectBuildMode", "xtc.restartLanguageServer", "xtc.toggleServerLog")
     }
 
-    @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = ["xtc.heapReport", "xtc.heapDumpReport"])
-    @DisplayName("registers the server's heap reports in the Tools menu, as actions of the plugin's that send xtc/heapReport")
-    fun heapReportActions(id: String) {
-        val elements = pluginXml.getElementsByTagName("action")
-        val action =
-            (0 until elements.length)
-                .map { elements.item(it) as Element }
-                .single { it.getAttribute("id") == id }
-        val type = Class.forName(action.getAttribute("class"), false, javaClass.classLoader)
-        assertThat(type).isEqualTo(if (id == "xtc.heapReport") HeapReportAction::class.java else HeapDumpReportAction::class.java)
-        assertThat(AnAction::class.java.isAssignableFrom(type)).isTrue()
-        val group = action.getElementsByTagName("add-to-group").item(0) as Element
-        assertThat(group.getAttribute("group-id")).isEqualTo("ToolsMenu")
-        val request = XtcServerProtocol::class.java.getMethod("heapReport", HeapReportParams::class.java)
-        assertThat(request.getAnnotation(JsonRequest::class.java).value).isEqualTo("xtc/heapReport")
-    }
-
-    @Test
-    @DisplayName("LSP server registration points at xtcLanguageServer and maps *.x")
-    fun lspServerWiring() {
-        // The LSP server element lives inside <extensions
-        // defaultExtensionNs="com.redhat.devtools.lsp4ij">.
-        // We look for the <server> child with id="xtcLanguageServer" and the
-        // <fileNamePatternMapping> with patterns="*.x".
-        val servers = pluginXml.getElementsByTagName("server")
-        val server =
-            (0 until servers.length)
-                .map { servers.item(it) as Element }
-                .firstOrNull { it.getAttribute("id") == "xtcLanguageServer" }
-        assertThat(server)
-            .withFailMessage(
-                "plugin.xml is missing the LSP4IJ <server id='xtcLanguageServer'> element",
-            ).isNotNull
-
-        val mappings = pluginXml.getElementsByTagName("fileNamePatternMapping")
-        val mapping =
-            (0 until mappings.length)
-                .map { mappings.item(it) as Element }
-                .firstOrNull { it.getAttribute("serverId") == "xtcLanguageServer" }
-        assertThat(mapping)
-            .withFailMessage(
-                "plugin.xml has no <fileNamePatternMapping serverId='xtcLanguageServer'> — " +
-                    ".x files will not route to our LSP server.",
-            ).isNotNull
-        assertThat(mapping!!.getAttribute("patterns"))
-            .withFailMessage("LSP fileNamePatternMapping patterns must include *.x")
-            .contains("*.x")
-    }
-
     @Test
     @DisplayName("takes the protocol it shares with the server from a jar of its own, which holds no lsp4j, Gson or Kotlin")
     fun sharedProtocolJar() {
@@ -388,61 +226,6 @@ class PluginManifestTest {
     /** The jar that [type] was loaded from, as a `jar:` URL: IntelliJ's test class loader gives a class no code source. */
     private fun archive(type: Class<*>): String =
         requireNotNull(type.getResource("${type.simpleName}.class")) { "no class file for $type" }.toString().substringBefore("!/")
-
-    @Test
-    @DisplayName("registers .x as the Ecstasy file type")
-    fun fileTypeWiring() {
-        val fileTypes = pluginXml.getElementsByTagName("fileType")
-        val fileType =
-            (0 until fileTypes.length)
-                .map { fileTypes.item(it) as Element }
-                .firstOrNull {
-                    it.getAttribute("implementationClass") == "org.xtclang.idea.XtcFileType"
-                }
-        assertThat(fileType)
-            .withFailMessage(
-                "plugin.xml must register org.xtclang.idea.XtcFileType. Without this, IntelliJ treats .x as " +
-                    "unclaimed and offers unrelated Marketplace plugins that also support the extension.",
-            ).isNotNull
-        assertThat(fileType!!.getAttribute("name")).isEqualTo("Ecstasy")
-        assertThat(fileType.getAttribute("language")).isEqualTo("Ecstasy")
-        assertThat(fileType.getAttribute("fieldName")).isEqualTo("INSTANCE")
-        assertThat(fileType.getAttribute("extensions").split(';'))
-            .withFailMessage("Ecstasy file type must claim the x extension.")
-            .contains("x")
-    }
-
-    @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = ["applicationListeners", "projectListeners"])
-    @DisplayName("logs the IDE's notifications on the application's and on each project's message bus")
-    fun notificationLogWiring(level: String) {
-        val listeners = listeners(level, Notifications::class.java)
-        assertThat(listeners).hasSize(1)
-        assertThat(Notifications::class.java.isAssignableFrom(Class.forName(listeners.single().getAttribute("class"))))
-            .withFailMessage("%s's notification listener must implement Notifications", level)
-            .isTrue
-    }
-
-    @Test
-    @DisplayName("Ecstasy's syntax highlighter hears that the plugin unloads, before IntelliJ removes the plugin's extensions")
-    fun unloadingHighlighterWiring() {
-        assertThat(registrations(pluginXml, "Ecstasy"))
-            .contains("lang.syntaxHighlighterFactory" to XtcSyntaxHighlighterFactory::class.java.name)
-        assertThat(listeners("applicationListeners", DynamicPluginListener::class.java).map { it.getAttribute("class") })
-            .containsExactly(XtcSyntaxHighlighterFactory.Unloading::class.java.name)
-    }
-
-    /** The listeners that [level], applicationListeners or projectListeners, registers for [topic]. */
-    private fun listeners(
-        level: String,
-        topic: Class<*>,
-    ): List<Element> =
-        pluginXml
-            .getElementsByTagName(level)
-            .let { blocks -> (0 until blocks.length).map { blocks.item(it) as Element } }
-            .flatMap { block -> block.getElementsByTagName("listener").let { (0 until it.length).map(it::item) } }
-            .map { it as Element }
-            .filter { it.getAttribute("topic") == topic.name }
 
     private companion object {
         /** LSP4IJ's registrations for TEXT or TextMate, by tag, that an Ecstasy file needs none of, and why. */

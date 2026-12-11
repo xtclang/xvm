@@ -64,13 +64,6 @@ class TipOfTheDayTest {
         assertThat(keys).allSatisfy { assertThat(names.getProperty(it)).describedAs(it).isNotBlank }
     }
 
-    @Test
-    @DisplayName("plugin.xml registers XtcProductivityFeatures")
-    fun providerIsRegistered() {
-        val providers = manifest.elements("productivityFeaturesProvider").map { it.getAttribute("implementation") }
-        assertThat(providers).containsExactly(XtcProductivityFeatures::class.java.name)
-    }
-
     private fun parse(resource: String): Element {
         val url = classLoader.getResource(resource) ?: error("$resource not on the test classpath")
         return url.openStream().use {

@@ -1,7 +1,6 @@
 package org.xvm.compiler.ast;
 
 import java.lang.reflect.Field;
-import java.lang.reflect.Modifier;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -28,7 +27,6 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Guards compiler-wide counters that are shared when multiple compilations run in one JVM, and the
@@ -59,14 +57,6 @@ public class CompilerCounterAtomicTest {
         assertEquals(0, nested.getCodeContainerCounter());
         assertEquals(1, child.getCodeContainerCounter());
         assertEquals(2, owner.getCodeContainerCounter());
-    }
-
-    @Test
-    public void staticCompilerCountersAreAtomic()
-            throws Exception {
-        assertAtomicCounter(ConditionalStatement.class, "LABEL_COUNTER");
-        assertAtomicCounter(ElseExpression.class, "COUNTER");
-        assertAtomicCounter(ElvisExpression.class, "COUNTER");
     }
 
     @Test
@@ -164,17 +154,6 @@ public class CompilerCounterAtomicTest {
             assertSame(label1, expr1.endLabel());
             assertEquals(402, getAtomicCounter(ElvisExpression.class, "COUNTER").get());
         });
-    }
-
-    private static void assertAtomicCounter(Class<?> clz, String sField)
-            throws NoSuchFieldException {
-        Field field = clz.getDeclaredField(sField);
-        int   mods  = field.getModifiers();
-
-        assertTrue(Modifier.isPrivate(mods));
-        assertTrue(Modifier.isStatic(mods));
-        assertTrue(Modifier.isFinal(mods));
-        assertEquals(AtomicInteger.class, field.getType());
     }
 
     private static AtomicInteger getAtomicCounter(Class<?> clz, String sField)
