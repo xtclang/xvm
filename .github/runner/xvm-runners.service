@@ -1,0 +1,23 @@
+# GitHub Actions runners for xtclang/xvm (.github/runner/runners.sh), which .github/runner/install.sh installs
+[Unit]
+Description=GitHub Actions runners for xtclang/xvm
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+User=xvm-runner
+Group=xvm-runner
+WorkingDirectory=/home/xvm-runner/xvm
+Environment=XVM_RUNNER_SLOTS=4
+# the runners' network and its firewall rules, as root, before any runner starts
+ExecStartPre=+/home/xvm-runner/xvm/.github/runner/firewall.sh
+ExecStart=/home/xvm-runner/xvm/.github/runner/runners.sh run
+# runners.sh stops its runners and removes their registrations itself, on the stop signal
+KillMode=mixed
+TimeoutStopSec=120
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target

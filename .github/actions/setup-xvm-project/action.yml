@@ -201,7 +201,9 @@ runs:
           uses: gradle/actions/setup-gradle@v6
           with:
               add-job-summary: never
-              cache-disabled: false
+              # our own runners (.github/runner) keep each slot's Gradle home in a volume of its own, which GitHub's
+              # cache would only overwrite, and whose contents would take the repository's cache quota
+              cache-disabled: ${{ runner.environment == 'self-hosted' }}
               cache-read-only: ${{ inputs.cache-read-only }}
               gradle-version: ${{ steps.get-versions.outputs.gradle-version }}
               # IntelliJ IDE distributions (~1.4 GB each: the IDE the plugin compiles against and
