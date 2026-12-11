@@ -88,7 +88,7 @@ public class nType
      * @throws nException wrapping an {@link XvmError} if the represented type has no formal with
      *         the specified name
      *
-     * @see org.xvm.javajit.BuildContext#loadFormalType
+     * @see org.xvm.javajit.BuildContext#loadResolvedFormalType
      */
     public nType $dataTypeForName(Ctx ctx, java.lang.String name) {
         TypeConstant type = $dataType.resolveGenericType(name);

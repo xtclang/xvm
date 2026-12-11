@@ -29,7 +29,7 @@ public class PackageBuilder
         // super($ctx, type);
         code.aload(0)
             .aload(code.parameterSlot(0));
-        loadTypeConstant(code, thisType);
+        loadPoolConstant(code, thisType);
         code.invokespecial(getSuperCD(), INIT_NAME, MD_xvmInitType);
     }
 }

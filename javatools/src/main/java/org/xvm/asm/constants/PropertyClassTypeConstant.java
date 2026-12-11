@@ -480,7 +480,28 @@ public class PropertyClassTypeConstant
 
     @Override
     protected JitInfo buildJitInfo(ModuleLoader loader) {
-        return new JitInfo(this, loader, this, true);
+        return new JitInfo(loader, this, true);
+    }
+
+    @Override
+    protected String computeJccName(JitInfo jitInfo) {
+        return isNativeRebase()
+                ? jitInfo.jicName()
+                : getRefType().getJitCCName(jitInfo.typeSystem());
+    }
+
+    @Override
+    protected String computeJicName(JitInfo jitInfo) {
+        ModuleLoader  loader = jitInfo.loader();
+        TypeConstant  type   = loader.module.getConstantPool().register(asStandardRef());
+        StringBuilder name   = new StringBuilder(getProperty().getClassJitName(loader.typeSystem));
+        TypeSystem.appendJitSuffix(name, type.getPosition());
+        return loader.prefix + TypeSystem.escapeJitName(name.toString(), true);
+    }
+
+    @Override
+    protected String computeJImplName(JitInfo jitInfo) {
+        return jitInfo.jicName();
     }
 
     @Override

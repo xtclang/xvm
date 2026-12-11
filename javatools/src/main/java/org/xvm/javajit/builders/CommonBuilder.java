@@ -32,6 +32,7 @@ import org.xvm.asm.ConstantPool;
 import org.xvm.asm.MethodStructure;
 import org.xvm.asm.Op;
 
+import org.xvm.asm.constants.FormalConstant;
 import org.xvm.asm.constants.IdentityConstant;
 import org.xvm.asm.constants.LiteralConstant;
 import org.xvm.asm.constants.MethodBindingConstant;
@@ -60,7 +61,6 @@ import org.xvm.javajit.JitMethodDesc;
 import org.xvm.javajit.JitParamDesc;
 import org.xvm.javajit.JitTypeDesc;
 import org.xvm.javajit.ModuleLoader;
-import org.xvm.javajit.NativeNames;
 import org.xvm.javajit.RegisterInfo;
 import org.xvm.javajit.TypeSystem;
 import org.xvm.javajit.TypeSystem.Artifact;
@@ -607,6 +607,38 @@ public class CommonBuilder
                 : super.getSuperType();
     }
 
+    // TODO GG REVIEW
+    @Override
+    public ClassDesc getSuperCD() {
+        return isInitialSpecialization() && !thisType.containsFormalType(true)
+                ? getCCDesc(classStruct.getIdentityConstant().getType())
+                : super.getSuperCD();
+    }
+
+    private boolean isInitialSpecialization() {
+        if (isInterface() || !TypeSystem.isL2Enabled(classStruct)) {
+            return false;
+        }
+
+        TypeConstant superType = getSuperType();
+        if (superType == null || !superType.isSingleUnderlyingClass(true)) {
+            return true;
+        }
+
+        ClassStructure superClass = (ClassStructure) superType.getSingleUnderlyingClass(true)
+                .getComponent();
+        return !TypeSystem.isL2Enabled(superClass);
+    }
+
+    private boolean isCentralClass() {
+        return isInitialSpecialization() && thisType.containsFormalType(true);
+    }
+
+    private boolean isCentralShapeDependentField(PropertyInfo prop) {
+        return isCentralClass() && prop.hasField() && prop.getType().containsFormalType(true);
+    }
+    // TODO GG end
+
     @Override
     public boolean shouldGenerate(IdentityConstant id) {
         return (annotated == null || !annotated.isInherited(id)) && super.shouldGenerate(id);
@@ -650,10 +682,13 @@ public class CommonBuilder
     }
 
     @Override
-    public void loadTypeConstant(CodeBuilder code, TypeConstant type) {
+    public void loadPoolConstant(CodeBuilder code, Constant constant) {
+        if (!(constant instanceof TypeConstant || constant instanceof IdentityConstant)) {
+            throw new UnsupportedOperationException("unsupported constant: " + constant.getValueString());
+        }
         // see assembleCLInit()
-        Integer index = constants.computeIfAbsent(type, _ -> constants.size());
-        code.getstatic(art.CD(), CONST_PROP + index, CD_TypeConstant);
+        int index = constants.computeIfAbsent(constant, _ -> constants.size());
+        code.getstatic(art.CD(), CONST_PROP + index, constantClassDesc(constant));
     }
 
     @Override
@@ -766,6 +801,9 @@ public class CommonBuilder
         switch (format) {
             case CLASS, CONST, SERVICE, ENUMVALUE, MODULE, PACKAGE:
                 flags |= ClassFile.ACC_SUPER; // see JLS 4.1
+                if (isCentralClass()) {
+                    flags |= ClassFile.ACC_ABSTRACT;
+                }
                 classBuilder.withSuperclass(getSuperCD());
                 break;
 
@@ -794,6 +832,10 @@ public class CommonBuilder
      */
     protected void assembleInterfaces(ClassBuilder classBuilder) {
         List<ClassDesc> interfaces = new ArrayList<>();
+
+        if (isCentralClass()) {
+            interfaces.add(getPureImplDesc(thisType));
+        }
 
 //        // REVIEW: specialized interfaces always extend canonical ones (e.g. List<Int> extends List)
 //        if (isSpecialized && classStruct.getFormat() == Format.INTERFACE) {
@@ -834,6 +876,10 @@ public class CommonBuilder
         }
 
         for (PropertyInfo prop : structInfo.getProperties().values()) {
+            if (isCentralShapeDependentField(prop)) {
+                continue;
+            }
+
             MethodConstant initializer = prop.getInitializer();
             if (!prop.hasField() && !prop.isInjected() && !prop.isJitInflated() &&
                     // initializers for static properties still need to be generated
@@ -1128,15 +1174,16 @@ public class CommonBuilder
                     Map.Entry<Constant, Integer> entry = entries.get(emitted);
                     Constant constant = entry.getKey();
                     String   name     = CONST_PROP + entry.getValue();
-                    if (constant instanceof TypeConstant type) {
-                        assert type.isShared(pool);
-                        type = pool.register(type);
+                    if (constant instanceof TypeConstant || constant instanceof IdentityConstant) {
+                        assert constant instanceof TypeConstant type
+                                ? type.isShared(pool) : ((IdentityConstant) constant).isShared(pool);
+                        ClassDesc cd = constantClassDesc(constant);
 
                         code.aload(loaderSlot)
-                            .loadConstant(type.getPosition())
-                            .invokevirtual(cdModuleLoader, "getConstant", mdGetConstant) // <- const
-                            .checkcast(CD_TypeConstant)                                  // <- type
-                            .putstatic(CD_this, name, CD_TypeConstant);
+                            .loadConstant(pool.register(constant).getPosition())
+                            .invokevirtual(cdModuleLoader, "getConstant", mdGetConstant)
+                            .checkcast(cd)
+                            .putstatic(CD_this, name, cd);
                     } else if (constant instanceof LiteralConstant literal &&
                             (literal.getFormat() == Constant.Format.IntLiteral ||
                              literal.getFormat() == Constant.Format.Duration)) {
@@ -1162,7 +1209,7 @@ public class CommonBuilder
                     // through Ctx.getStatic() and cached by the container
                     String    jitName   = prop.ensureJitName(ts);
                     Injection injection = computeInjection(code, prop);
-                    loadTypeConstant(code, injection.resourceType()); // resourceType
+                    loadPoolConstant(code, injection.resourceType()); // resourceType
                     code.ldc(injection.resourceName());               // resourceName
                     injection.optsLoader.run();                       // opts
                     code.invokestatic(CD_Container, "createInjectionHandle",
@@ -1339,7 +1386,9 @@ public class CommonBuilder
 
     private ClassDesc constantClassDesc(Constant constant) {
         return switch (constant) {
-            case TypeConstant _ -> CD_TypeConstant;
+            case TypeConstant _     -> CD_TypeConstant;
+            case FormalConstant _   -> CD_FormalConstant;
+            case IdentityConstant _ -> CD_IdentityConstant;
             case LiteralConstant literal
                     when literal.getFormat() == Constant.Format.IntLiteral ||
                          literal.getFormat() == Constant.Format.Duration ->
@@ -1621,7 +1670,7 @@ public class CommonBuilder
 
         code.aload(0)
             .aload(ctxSlot);
-        loadTypeConstant(code, refType);
+        loadPoolConstant(code, refType);
 
         Loader receiverLoader = () -> {
             code.aload(0);
@@ -1662,7 +1711,7 @@ public class CommonBuilder
         classBuilder.withMethodBody(prop.ensureJitName(typeSystem) + "$ref", mdx(CD_nRef),
                 ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC, code -> {
             code.aload(code.parameterSlot(0));
-            loadTypeConstant(code, refType);
+            loadPoolConstant(code, refType);
             code.invokestatic(refCD, NEW, mdx(refCD, CD_TypeConstant))
                 .areturn();
         });
@@ -1718,6 +1767,16 @@ public class CommonBuilder
      * Assemble the property accessors for the "Impl" shape.
      */
     protected void assembleProperty(ClassBuilder classBuilder, PropertyInfo prop) {
+        if (isCentralShapeDependentField(prop)) {
+            addAbstractMethod(classBuilder, prop.ensureGetterJitMethodName(typeSystem),
+                    prop.getGetterJitDesc(this, thisType));
+            if (prop.isVar()) {
+                addAbstractMethod(classBuilder, prop.ensureSetterJitMethodName(typeSystem),
+                        prop.getSetterJitDesc(this, thisType));
+            }
+            return;
+        }
+
         if (isContainerScoped(prop)) {
             // reads go directly through Ctx.getStatic(); no property getter is required
             return;
@@ -2252,7 +2311,7 @@ public class CommonBuilder
                     .astore(valueSlot)
                     .ifnonnull(endLbl)
                     .aload(1); // $ctx
-                loadTypeConstant(code, injection.resourceType());
+                loadPoolConstant(code, injection.resourceType());
                 code.ldc(injection.resourceName());
                 injection.optsLoader.run();
                 code.invokevirtual(CD_Ctx, "inject", Ctx.MD_inject)
@@ -2446,6 +2505,10 @@ public class CommonBuilder
      * Assemble the method(s) for the "Impl" shape of the specified Ecstasy method.
      */
     protected void assembleMethod(ClassBuilder classBuilder, MethodInfo method) {
+        if (isCentralClass() && method.isConstructorOnly()) {
+            return;
+        }
+
         if (method.isCapped()) {
             MethodInfo targetMethod = typeInfo.getNarrowingMethod(method);
             assert targetMethod != null;
@@ -2472,7 +2535,7 @@ public class CommonBuilder
                 assembleMethod(classBuilder, method, jitName, jmDesc);
             }
 
-            if (!typeInfo.isAbstract() && method.isConstructorOnly() ||
+            if (!typeInfo.isAbstract() && !isCentralClass() && method.isConstructorOnly() ||
                     isInterface() && method.isVirtualConstructor()) {
                 String        newName = jitName.replace("construct", typeInfo.isSingleton() ? INIT : NEW);
                 JitMethodDesc newDesc = Builder.convertConstructToNew(
@@ -3727,9 +3790,7 @@ public class CommonBuilder
         TypeConstant      typeStringable  = pool.typeStringable();
         SignatureConstant sigEstStringLen = pool.sigEstimateStrLen();
         SignatureConstant sigToString     = pool.sigToString();
-        MethodTypeDesc    mdEstStringLen  = MD_xvmLong;
         MethodTypeDesc    mdToString      = mdx(CD_String);
-        MethodTypeDesc    mdStringSize    = MD_xvmLong;
         int               thisSlot        = 0;
         int               resultSlot      = 2;
 
@@ -3792,7 +3853,7 @@ public class CommonBuilder
                 loadConstPropertyValue(code, type, propId, propType, isNullable, thisSlot);
                 loadCtx(code);
                 invokeConstPropertyMethod(code, propType, cdProp, sigEstStringLen,
-                        "estimateStringLength$p", mdEstStringLen);
+                        "estimateStringLength$p", MD_xvmLong);
             } else {
                 // use propValue.toString(Ctx) as the value to add the string size
                 loadConstPropertyValue(code, type, propId, propType, isNullable, thisSlot);
@@ -3800,7 +3861,7 @@ public class CommonBuilder
                 invokeConstPropertyMethod(code, propType, cdProp, sigToString,
                         "toString", mdToString);
                 loadCtx(code);
-                code.invokevirtual(CD_String, "size$get$p", mdStringSize);
+                code.invokevirtual(CD_String, "size$get$p", MD_xvmLong);
             }
             // string size is on the stack, add to the result
             code.lload(resultSlot)
@@ -3859,7 +3920,6 @@ public class CommonBuilder
         SignatureConstant sigToString    = pool.sigToString();
         MethodTypeDesc    mdAppendTo     = mdx(CD_AppenderChar, CD_AppenderChar);
         MethodTypeDesc    mdAdd          = mdx(CD_AppenderChar, CD_int);
-        MethodTypeDesc    mdToString     = mdx(CD_String);
         int               thisSlot       = 0;
         int               appenderSlot   = 2;
 
@@ -3948,7 +4008,7 @@ public class CommonBuilder
                 loadConstPropertyValue(code, type, propId, propType, isNullable, thisSlot);
                 loadCtx(code);
                 invokeConstPropertyMethod(code, propType, cdProp, sigToString,
-                        "toString", mdToString);
+                        "toString", mdx(CD_String));
                 loadCtx(code);
                 code.aload(appenderSlot)
                     .invokevirtual(CD_String, "appendTo", mdAppendTo)

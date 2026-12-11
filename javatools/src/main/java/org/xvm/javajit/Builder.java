@@ -16,6 +16,7 @@ import java.util.Collection;
 
 import java.util.function.Consumer;
 
+import org.xvm.asm.ClassStructure;
 import org.xvm.asm.Component.Contribution;
 import org.xvm.asm.Component.Format;
 import org.xvm.asm.Constant;
@@ -304,7 +305,7 @@ public abstract class Builder {
                     if (isInterface) {
                         interfaces.add(isEmbedded(contribType.getExplicitClassFormat())
                             ? getCCDesc(contribType)
-                            : ClassDesc.of(TypeSystem.pureInterface(getCCName(contribType))));
+                            : getPureImplDesc(contribType));
                     }
                     break;
                 }
@@ -403,16 +404,12 @@ public abstract class Builder {
     }
 
     /**
-     * Generate a load of the specified TypeConstant, without performing any formal type resolution.
-     * In other words, if this Builder is building {@code List<Int>} and this method is told to load
-     * the TypeConstant for {@code Array<Element>}, then it will load the TypeConstant
-     * {@code Array<Element>}.
+     * Load a raw {@link TypeConstant} or {@link IdentityConstant} from the module's
+     * constant pool.
      *
      * <p>This method never resolves formal types.
-     *
-     * <p>Out: TypeConstant on Java stack
      */
-    public void loadTypeConstant(CodeBuilder code, TypeConstant type) {
+    public void loadPoolConstant(CodeBuilder code, Constant constant) {
         throw new UnsupportedOperationException();
     }
 
@@ -429,7 +426,7 @@ public abstract class Builder {
      */
     protected void loadTypeConstant(BuildContext bctx, CodeBuilder code, TypeConstant type) {
         if (bctx == null) {
-            loadTypeConstant(code, type);
+            loadPoolConstant(code, type);
         } else {
             bctx.loadTypeConstant(code, type);
         }
@@ -440,7 +437,7 @@ public abstract class Builder {
      */
     public CodeBuilder loadType(CodeBuilder code, TypeConstant type) {
         loadCtx(code);
-        loadTypeConstant(code, type);
+        loadPoolConstant(code, type);
         return code.invokestatic(CD_nType, "$ensureType", MD_EnsureType);
     }
 
@@ -1124,7 +1121,7 @@ public abstract class Builder {
         MethodTypeDesc mdAdd;
 
         // TODO: how/where to cache the result
-        if (elType.isJitPrimitive()) {
+        if (elType.isJitPrimitive() && !elType.isNullable()) {
             addMethod = "add$p";
 
             switch (elType.getSingleUnderlyingClass(false).getName()) {
@@ -1366,7 +1363,13 @@ public abstract class Builder {
     public PropertyInfo loadProperty(CodeBuilder code, TypeConstant typeContainer,
                                      PropertyConstant propId, boolean allowUnboxing, int ctxSlot) {
         TypeConstant typeReceiver = typeContainer;
-        if (typeContainer.containsFormalType(true)) {
+        // TODO GG REVIEW
+        // keep a formal receiver on its callable class; resolving constraints could select a
+        // concrete variant's getter, which the formal receiver cannot invoke
+        if (typeContainer.containsFormalType(true) &&
+                (!typeContainer.isSingleUnderlyingClass(true) ||
+                 !TypeSystem.isL2Enabled((ClassStructure) typeContainer.getSingleUnderlyingClass(true)
+                         .getComponent()))) {
             typeContainer = typeContainer.resolveConstraints().ensureAccess(Access.PRIVATE);
         }
 
@@ -1939,8 +1942,9 @@ public abstract class Builder {
      * @param reg  the RegisterInfo for the unboxed value
      */
     public static CodeBuilder box(CodeBuilder code, RegisterInfo reg) {
-        box(code, reg.type());
-        return code;
+        return reg.flavor().isNullablePrimitive()
+                ? boxNullable(code, reg.type())
+                : box(code, reg.type());
     }
 
     /**
@@ -3020,7 +3024,9 @@ public abstract class Builder {
     public static final ClassDesc CD_ConstantPool        = ClassDesc.of(ConstantPool.class.getName());
     public static final ClassDesc CD_Ctx                 = ClassDesc.of(Ctx.class.getName());
     public static final ClassDesc CD_CtorCtx             = ClassDesc.of(Ctx.CtorCtx.class.getName());
+    public static final ClassDesc CD_FormalConstant      = ClassDesc.of(FormalConstant.class.getName());
     public static final ClassDesc CD_GenericTypeResolver = ClassDesc.of(GenericTypeResolver.class.getName());
+    public static final ClassDesc CD_IdentityConstant    = ClassDesc.of(IdentityConstant.class.getName());
     public static final ClassDesc CD_TypeConstant        = ClassDesc.of(TypeConstant.class.getName());
 
     public static final ClassDesc CD_JavaSystem          = ClassDesc.of(java.lang.System.class.getName());

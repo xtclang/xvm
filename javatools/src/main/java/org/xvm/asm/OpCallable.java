@@ -35,8 +35,6 @@ import org.xvm.javajit.RegisterInfo;
 import org.xvm.javajit.TypeMatrix;
 import org.xvm.javajit.TypeSystem;
 
-import org.xvm.javajit.builders.VirtualChildBuilder;
-
 import org.xvm.runtime.ClassTemplate;
 import org.xvm.runtime.Frame;
 import org.xvm.runtime.ObjectHandle;
@@ -725,7 +723,7 @@ public abstract class OpCallable extends Op {
                 cdTarget   = bctx.builder.getCCDesc(typeTarget);
                 sJitName   = infoMethod.ensureJitMethodName(ts);
                 jmdCall    = infoMethod.getJitDesc(bctx.builder, typeTarget);
-                fInterface = typeTarget.isJitCCInterface(bctx.typeSystem);
+                fInterface = typeTarget.isJitCCInterface(ts);
                 fCond      = infoMethod.isConditionalReturn(infoTarget);
             } else {
                 callSuper  = bctx.resolveSuperCall();
@@ -824,7 +822,7 @@ public abstract class OpCallable extends Op {
                 TypeConstant typeImpl = body.resolveDeclaringType(pool, typeTarget);
 
                 cdTarget   = typeImpl.getJitImplDesc(ts);
-                fInterface = typeImpl.isJitImplInterface(bctx.typeSystem);
+                fInterface = typeImpl.isJitImplInterface(ts);
                 jmdCall    = infoMethod.getJitDesc(builder, typeImpl);
             }
         } else {
@@ -1069,6 +1067,7 @@ public abstract class OpCallable extends Op {
      * Support for CONSTR_ ops.
      */
     protected int buildConstruct(BuildContext bctx, CodeBuilder code, int[] anArgValue) {
+        TypeSystem       ts         = bctx.typeSystem;
         MethodConstant   idCtor     = (MethodConstant) bctx.getConstant(m_nFunctionId);
         IdentityConstant idTarget   = idCtor.getNamespace();
         TypeConstant     typeOwner  = idTarget.getType();
@@ -1094,7 +1093,7 @@ public abstract class OpCallable extends Op {
 
             typeTarget = bctx.thisType;
             cdTarget   = bctx.builder.art.CD();
-            sJitCtor   = idTarget.getName() + "$" + infoCtor.ensureJitMethodName(bctx.typeSystem);
+            sJitCtor   = idTarget.getName() + "$" + infoCtor.ensureJitMethodName(ts);
 
             bctx.buildMethod(sJitCtor, infoCtor.getHead());
         } else {
@@ -1102,8 +1101,8 @@ public abstract class OpCallable extends Op {
             assert origin != null;
 
             typeTarget = origin.getType();
-            cdTarget   = typeTarget.getJitImplDesc(bctx.typeSystem);
-            sJitCtor   = infoCtor.ensureJitMethodName(bctx.typeSystem);
+            cdTarget   = typeTarget.getJitImplDesc(ts);
+            sJitCtor   = infoCtor.ensureJitMethodName(ts);
         }
 
         JitCallDesc call    = bctx.builder.resolveConstructorCall(infoCtor, typeTarget, cdTarget, sJitCtor);
@@ -1119,11 +1118,12 @@ public abstract class OpCallable extends Op {
         }
         bctx.loadThis(code);
 
+        // we need a cast when an interface-typed "this" is passed to a constructor whose receiver
+        // parameter is a Java class; e.g. a super-constructor call from D.C0 to B.C0 loads "this"
+        // as D_iC0 and casts it to B_C0
         TypeConstant typeReceiver = jmdCtor.typeTarget;
-        if (VirtualChildBuilder.isHardLeft(typeReceiver) && bctx.thisType.isJitCCInterface(bctx.typeSystem)) {
-            // a hard-left constructor requires a concrete receiver; e.g. a super-constructor call
-            // from D.C0 to B.C0 loads "this" as D_iC0, so the verifier requires a cast to B_C0
-            code.checkcast(typeReceiver.getJitCCDesc(bctx.typeSystem));
+        if (bctx.thisType.isJitCCInterface(ts) && !typeReceiver.isJitCCInterface(ts)) {
+            code.checkcast(typeReceiver.getJitCCDesc(ts));
         }
         bctx.loadCallArguments(code, jmdCtor, anArgValue);
         call.invoke(code, jmdCtor.isOptimized);

@@ -14,8 +14,6 @@ import org.xvm.asm.Component;
 import org.xvm.asm.ComponentResolver.ResolutionCollector;
 import org.xvm.asm.ComponentResolver.ResolutionResult;
 import org.xvm.asm.ConstantPool;
-import org.xvm.asm.ErrorListener;
-
 import org.xvm.javajit.ModuleLoader;
 
 import static org.xvm.asm.ErrorListener.Silence.PROBE;
@@ -76,7 +74,7 @@ public abstract class AbstractDependantChildTypeConstant
     @Override
     protected JitInfo buildJitInfo(ModuleLoader loader) {
         TypeConstant type = removeAutoNarrowing();
-        return new JitInfo(this, loader, type, type.ensureTypeInfo().isNewable(false, silent(PROBE)));
+        return new JitInfo(loader, type, type.ensureTypeInfo().isNewable(false, silent(PROBE)));
     }
 
     // ----- TypeConstant methods ------------------------------------------------------------------

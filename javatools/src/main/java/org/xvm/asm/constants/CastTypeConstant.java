@@ -93,15 +93,15 @@ public class CastTypeConstant
         // simplest paths and there is a possibility we need to do something special the
         // "orthogonal" scenario at the bottom
         if (typeBase.isA(typeCast)) {
-            return new JitInfo(this, loader, typeBase, typeBase.ensureTypeInfo().isNewable(false, silent(PROBE)));
+            return new JitInfo(loader, typeBase, typeBase.ensureTypeInfo().isNewable(false, silent(PROBE)));
         }
         if (typeCast.isA(typeBase)) {
-            return new JitInfo(this, loader, typeCast, typeCast.ensureTypeInfo().isNewable(false, silent(PROBE)));
+            return new JitInfo(loader, typeCast, typeCast.ensureTypeInfo().isNewable(false, silent(PROBE)));
         }
 
         // the types are orthogonal; keep the base, since this is what the JIT compiler knows;
         // it will have to cast the targets...
-        return new JitInfo(this, loader, typeBase, typeBase.ensureTypeInfo().isNewable(false, silent(PROBE)));
+        return new JitInfo(loader, typeBase, typeBase.ensureTypeInfo().isNewable(false, silent(PROBE)));
     }
 
     // ----- Constant methods ----------------------------------------------------------------------

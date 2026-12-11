@@ -724,7 +724,7 @@ public class IntersectionTypeConstant
     @Override
     protected JitInfo buildJitInfo(ModuleLoader loader) {
         TypeConstant type = combineJitType(loader.typeSystem, m_constType1, m_constType2);
-        return new JitInfo(this, loader, type, type.ensureTypeInfo().isNewable(false, silent(PROBE)));
+        return new JitInfo(loader, type, type.ensureTypeInfo().isNewable(false, silent(PROBE)));
     }
 
     private static TypeConstant combineJitType(TypeSystem ts, TypeConstant type1, TypeConstant type2) {

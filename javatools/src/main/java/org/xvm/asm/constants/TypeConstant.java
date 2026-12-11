@@ -7508,6 +7508,34 @@ public abstract class TypeConstant
         return ensureJitInfo(ts).jImplName();
     }
 
+    /**
+     * Compute this type's callable Java name for caching by its JitInfo.
+     */
+    protected String computeJccName(JitInfo jitInfo) {
+        String name = removeAnnotations().buildJitName(jitInfo.typeSystem());
+        return isDerivedVirtualChildClass() ? TypeSystem.pureInterface(name) : name;
+    }
+
+    /**
+     * Compute this type's instantiable Java class name for caching by its JitInfo.
+     */
+    protected String computeJicName(JitInfo jitInfo) {
+        return buildJitName(jitInfo.typeSystem());
+    }
+
+    /**
+     * Compute this type's implementation Java name for caching by its JitInfo.
+     */
+    protected String computeJImplName(JitInfo jitInfo) {
+        return buildJitName(jitInfo.typeSystem());
+    }
+
+    private String buildJitName(TypeSystem ts) {
+        ModuleLoader owner     = ts.findOwnerLoader(this);
+        TypeConstant canonical = owner.module.getConstantPool().register(this);
+        return canonical.buildJitClassName(owner);
+    }
+
     protected synchronized String buildJitClassName(ModuleLoader loader) {
         TypeSystem   ts   = loader.typeSystem;
         ConstantPool pool = loader.module.getConstantPool();
@@ -7710,7 +7738,7 @@ public abstract class TypeConstant
      * @return true iff this type's JCC is a Java interface
      */
     public boolean isJitCCInterface(TypeSystem ts) {
-        return ensureJitInfo(ts).jccInterface();
+        return ensureJitInfo(ts).isJccInterface();
     }
 
     /**

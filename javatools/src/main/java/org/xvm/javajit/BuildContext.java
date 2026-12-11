@@ -98,6 +98,7 @@ import static org.xvm.javajit.Builder.CD_ConstantPool;
 import static org.xvm.javajit.Builder.CD_CtorCtx;
 import static org.xvm.javajit.Builder.CD_Ctx;
 import static org.xvm.javajit.Builder.CD_Exception;
+import static org.xvm.javajit.Builder.CD_FormalConstant;
 import static org.xvm.javajit.Builder.CD_GenericTypeResolver;
 import static org.xvm.javajit.Builder.CD_JavaObject;
 import static org.xvm.javajit.Builder.CD_JavaString;
@@ -1633,7 +1634,38 @@ public class BuildContext {
      * <p>Out: TypeConstant on Java stack
      */
     public void loadTypeConstant(CodeBuilder code, TypeConstant type) {
-        builder.loadTypeConstant(code, type);
+        builder.loadPoolConstant(code, type);
+
+        if (type.containsFormalType(true)) {
+            Set<TypeConstant> formals = new HashSet<>();
+            type.collectFormalTypes(true, formals);
+
+            // for (FormalConstat formal : formals) {
+            //   if (canResolveFromMethodRegisters(formal))
+            //      type = ctx.resolveType(type, formal, loadResolvedFormalType(formal).$dataType)
+            // }
+            for (TypeConstant formalType : formals) {
+                FormalConstant formal = (FormalConstant) formalType.getDefiningConstant();
+                FormalConstant parent = formal;
+                while (parent instanceof FormalTypeChildConstant child) {
+                    parent = child.getParentConstant();
+                }
+
+                // only read register indices owned by this method if:
+                // - T in Array<T> comes from the type argument passed by the caller
+                // - a dynamic formal comes from the register holding the value it describes
+                if (methodStruct.indexOfTypeParameter(parent) >= 0 ||
+                        parent instanceof DynamicFormalConstant dynamic &&
+                            dynamic.getMethod().equals(methodStruct.getIdentityConstant())) {
+                    loadCtx(code).swap();
+                    builder.loadPoolConstant(code, formal);
+                    loadResolvedFormalType(code, formal);
+                    code.getfield(CD_nType, Builder.DataType, CD_TypeConstant)
+                        .invokevirtual(CD_Ctx, "resolveType",
+                                md(CD_TypeConstant, CD_TypeConstant, CD_FormalConstant, CD_TypeConstant));
+                }
+            }
+        }
 
         if (!isStatic && type.containsFormalType(true)) {
             code.dup()
@@ -1673,7 +1705,7 @@ public class BuildContext {
                 dataType = type.resolveConstraints();
                 assert !dataType.isGenericType();
             } else {
-                return loadFormalType(code, (FormalConstant) type.getDefiningConstant());
+                return loadResolvedFormalType(code, (FormalConstant) type.getDefiningConstant());
             }
         } else {
             assert type.isTypeOfType();
@@ -1691,7 +1723,7 @@ public class BuildContext {
                 return new SingleSlot(type, Specific, CD_nType, "");
             }
 
-            return loadFormalType(code, (FormalConstant) dataType.getDefiningConstant());
+            return loadResolvedFormalType(code, (FormalConstant) dataType.getDefiningConstant());
         }
 
         loadType(code, dataType);
@@ -1699,36 +1731,39 @@ public class BuildContext {
     }
 
     /**
-     * Load the {@code nType} represented by the specified formal constant.
+     * Load the actual {@code nType} represented by the specified formal constant. Method type
+     * parameters come from the caller's type arguments. Child and dynamic formals use a runtime
+     * type resolution.
      *
      * @return the register information for the loaded {@code nType}
      */
-    private RegisterInfo loadFormalType(CodeBuilder code, FormalConstant formalConst) {
+    private RegisterInfo loadResolvedFormalType(CodeBuilder code, FormalConstant formalConst) {
         if (formalConst instanceof TypeParameterConstant typeParam) {
             return loadArgument(code, typeParam.getRegister());
         }
 
         if (formalConst instanceof FormalTypeChildConstant child) {
-            RegisterInfo targetReg = loadFormalType(code, child.getParentConstant());
-            return loadFormalType(code, targetReg, child);
+            RegisterInfo targetReg = loadResolvedFormalType(code, child.getParentConstant());
+            return loadResolvedFormalType(code, targetReg, child);
         }
 
         if (formalConst instanceof DynamicFormalConstant dynamic) {
-            return loadArgument(code, dynamic.getRegisterIndex());
+            RegisterInfo targetReg = loadArgument(code, dynamic.getRegisterIndex());
+            return loadResolvedFormalType(code, targetReg, dynamic.getFormalConstant());
         }
 
         throw new UnsupportedOperationException("FormalConstant=" + formalConst);
     }
 
     /**
-     * Load the {@code nType} represented by the specified formal constant from a target that is
-     * already on the Java stack.
+     * Resolve and load the actual {@code nType} for the target already on the Java stack. The
+     * target is either the parent type of a child formal or an object with a formal type property.
      *
      * @return the register information for the loaded {@code nType}
      */
-    private RegisterInfo loadFormalType(CodeBuilder code, RegisterInfo targetReg,
-                                        FormalConstant formalConst) {
-        if (formalConst instanceof FormalTypeChildConstant child) {
+    private RegisterInfo loadResolvedFormalType(CodeBuilder code, RegisterInfo targetReg,
+                                                FormalConstant formal) {
+        if (formal instanceof FormalTypeChildConstant child) {
             assert targetReg.type().isTypeOfType();
 
             // consider a method with a formal type parameter:
@@ -1744,9 +1779,9 @@ public class BuildContext {
         if (targetReg.type().isJitCCInterface(typeSystem)) {
             code.checkcast(CD_nObject);
         }
-        Builder.loadTypeForName(code, formalConst.getName(), ctxSlot(code));
+        Builder.loadTypeForName(code, formal.getName(), ctxSlot(code));
 
-        return new SingleSlot(formalConst.getType(), Specific, CD_nType, "");
+        return new SingleSlot(formal.getType(), Specific, CD_nType, "");
     }
 
     /**
@@ -2671,7 +2706,7 @@ public class BuildContext {
         }
 
         if (propId.isFormalType()) {
-            loadFormalType(code, targetReg, propId);
+            loadResolvedFormalType(code, targetReg, propId);
 
             storeValue(code, retId, propId.getFormalValueType());
             return;

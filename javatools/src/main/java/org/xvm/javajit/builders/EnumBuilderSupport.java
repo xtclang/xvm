@@ -56,6 +56,9 @@ public interface EnumBuilderSupport {
      * <p>The property getter methods generated for the enum will be abstract, Concrete
      * implementations of these methods are generated for individual enum values by the enum
      * value builders.
+     *
+     * <p>The "name" and "ordinal" getters use the boxed {@code Enum} signatures, including for
+     * primitive enums such as {@code Boolean}.
      */
     default void assembleEnumProperties(CommonBuilder builder, ClassBuilder classBuilder) {
         assembleEnumerationProp(builder, classBuilder);
@@ -68,18 +71,17 @@ public interface EnumBuilderSupport {
      * <p>{@code Enumeration<Enum> enumeration}
      */
     default void assembleEnumerationProp(CommonBuilder builder, ClassBuilder classBuilder) {
-        PropertyInfo  prop = builder.typeInfo.findProperty("enumeration");
-        String        name = prop.ensureGetterJitMethodName(builder.typeSystem);
-        JitMethodDesc jmd  = prop.getGetterJitDesc(builder);
+        TypeConstant  enumType = builder.thisType;
+        PropertyInfo  prop     = builder.typeInfo.findProperty("enumeration");
+        String        name     = prop.ensureGetterJitMethodName(builder.typeSystem);
+        JitMethodDesc jmd      = prop.getGetterJitDesc(builder, enumType);
 
         if (builder.isNativeMethod(name, jmd.standardMD)) {
             return;
         }
 
-        TypeConstant enumType = builder.thisType;
-        String       enumName = TypeSystem.enumerationClass(
-                builder.getCCName(enumType));
-        ClassDesc    enumCD   = ClassDesc.of(enumName);
+        String    enumName = TypeSystem.enumerationClass(builder.getCCName(enumType));
+        ClassDesc enumCD   = ClassDesc.of(enumName);
 
         classBuilder.withMethodBody(name, jmd.standardMD, ClassFile.ACC_PUBLIC, code ->
                 code.getstatic(enumCD, Instance, enumCD)
@@ -87,13 +89,13 @@ public interface EnumBuilderSupport {
     }
 
     /**
-     * Assemble the ordinal property:
+     * Assemble the property:
      * <p>Int ordinal;
      */
     default void assembleOrdinalProp(CommonBuilder builder, ClassBuilder classBuilder) {
         PropertyInfo  prop = builder.typeInfo.findProperty("ordinal");
         String        name = prop.ensureGetterJitMethodName(builder.typeSystem);
-        JitMethodDesc jmd  = prop.getGetterJitDesc(builder);
+        JitMethodDesc jmd  = prop.getGetterJitDesc(builder, builder.pool().typeEnum());
 
         if (!builder.isNativeMethod(name, jmd.standardMD)) {
             builder.assembleMethodWrapper(classBuilder, name, jmd);
@@ -107,13 +109,13 @@ public interface EnumBuilderSupport {
     }
 
     /**
-     * Assemble the name property:
+     * Assemble the property:
      * <p>String name;
      */
     default void assembleNameProp(CommonBuilder builder, ClassBuilder classBuilder) {
         PropertyInfo  prop = builder.typeInfo.findProperty("name");
         String        name = prop.ensureGetterJitMethodName(builder.typeSystem);
-        JitMethodDesc jmd  = prop.getGetterJitDesc(builder);
+        JitMethodDesc jmd  = prop.getGetterJitDesc(builder, builder.pool().typeEnum());
 
         if (builder.isNativeMethod(name, jmd.standardMD)) {
             return;

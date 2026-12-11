@@ -101,8 +101,9 @@ public class NumberBuilder extends AugmentingBuilder {
                 var    generator = getPropertyCodeGenerator(jitName);
 
                 if (generator == null) {
-                    JitMethodDesc jmd = actualProp.getGetterJitDesc(this, thisType);
-                    if (!jmd.standardMD.equals(prop.getGetterJitDesc(this).standardMD)) {
+                    TypeConstant  baseType = prop.getIdentity().getClassIdentity().getType();
+                    JitMethodDesc jmd      = actualProp.getGetterJitDesc(this, thisType);
+                    if (!jmd.standardMD.equals(prop.getGetterJitDesc(this, baseType).standardMD)) {
                         // naturally compiled covariant getters still need the base signature;
                         // e.g. Dec32.emax returns Int, while FPNumber.emax returns IntNumber
                         generatePrimitiveGetterWrapper(classBuilder, prop,

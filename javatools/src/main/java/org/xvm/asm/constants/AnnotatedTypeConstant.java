@@ -577,13 +577,13 @@ public class AnnotatedTypeConstant
         TypeSystem   ts   = loader.typeSystem;
         TypeConstant type = AnnotationHelper.filterAnnotations(this);
         if (type != this) {
-            return type.ensureJitInfo(ts).withType(this);
+            return type.ensureJitInfo(ts);
         }
 
         JitInfo      jitInfo = getUnderlyingType().ensureJitInfo(ts);
         TypeConstant jitType = loader.module.getConstantPool().
                 ensureAnnotatedTypeConstant(getAnnotationClass(), Constant.NO_CONSTS, jitInfo.jitType());
-        return new JitInfo(this, loader, jitType, jitInfo.isNewable());
+        return new JitInfo(loader, jitType, jitInfo.isNewable());
     }
 
     // ----- type comparison support ---------------------------------------------------------------

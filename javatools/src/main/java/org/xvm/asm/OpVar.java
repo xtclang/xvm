@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.lang.classfile.CodeBuilder;
 import java.lang.constant.ClassDesc;
 
+import org.xvm.asm.constants.MethodConstant;
 import org.xvm.asm.constants.StringConstant;
 import org.xvm.asm.constants.TypeConstant;
 import org.xvm.asm.constants.UnassignedTypeConstant;
@@ -22,8 +23,6 @@ import org.xvm.runtime.TypeComposition;
 
 import org.xvm.runtime.template.collections.xArray;
 
-import static java.lang.constant.ConstantDescs.CD_boolean;
-import static java.lang.constant.ConstantDescs.CD_long;
 import static java.lang.constant.ConstantDescs.CD_void;
 
 import static org.xvm.javajit.Builder.CD_TypeConstant;
@@ -249,22 +248,21 @@ public abstract class OpVar
      * @param sName       the name of the variable, or empty string for unnamed
      */
     protected int buildArray(BuildContext bctx, CodeBuilder code, int[] anArgValue, String sName) {
-        TypeConstant  type    = bctx.getTypeConstant(m_nType);
-        TypeConstant  typeEl  = type.getParamType(0);
-        RegisterInfo  reg     = bctx.introduceRegister(code, m_nVar, type, sName);
-        ClassDesc     cdArray = reg.cd();
-        boolean       fOpt    = !typeEl.isNullable() && typeEl.isJitPrimitive(); // TODO: support for Int?[]
-        TypeConstant  typeArg = fOpt ? typeEl : bctx.pool().typeObject();        // TODO: support for L1 specialization
-        JitMethodDesc jmdAdd  = JitMethodDesc.of(bctx.builder, type, JitMethodDesc.JMD_VIRTUAL,
-                new TypeConstant[] {typeArg}, new TypeConstant[] {type}, 1);
+        ConstantPool  pool     = bctx.pool();
+        TypeConstant  type     = bctx.getTypeConstant(m_nType);
+        RegisterInfo  reg      = bctx.introduceRegister(code, m_nVar, type, sName);
+        ClassDesc     cdArray  = reg.cd();
+        TypeConstant  callable = type.getJitType(bctx.typeSystem);
+        TypeConstant  typeArg  = callable.isParamsSpecified() ? callable.getParamType(0) : pool.typeObject();
+        JitMethodDesc jmdAdd   = JitMethodDesc.of(bctx.builder, callable, JitMethodDesc.JMD_VIRTUAL,
+                                    new TypeConstant[] {typeArg}, new TypeConstant[] {callable}, 1);
+        boolean       fOpt     = jmdAdd.isOptimized;
 
-        assert fOpt == jmdAdd.isOptimized;
-
-        bctx.loadCtx(code);
-        bctx.loadTypeConstant(code, type.removeImmutable());
-        code.loadConstant((long) anArgValue.length)
-                .iconst_0()
-                .invokestatic(cdArray, "$new$p", mdx(cdArray, CD_TypeConstant, CD_long, CD_boolean));
+        // $new$p(ctx, type.removeImmutable(), capacity = anArgValue.length, _dfltCapacity = false)
+        MethodConstant ctor = ((ClassStructure) pool.clzArray().getComponent())
+                .findMethod("construct", 1, pool.typeInt64()).getIdentityConstant();
+        bctx.buildNew(code, type.removeImmutable(), ctor,
+                _ -> code.loadConstant((long) anArgValue.length).iconst_0());
 
         for (int nArg : anArgValue) {
             code.dup();

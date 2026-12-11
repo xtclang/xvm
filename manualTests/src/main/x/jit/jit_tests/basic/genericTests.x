@@ -34,9 +34,11 @@ package genericTests {
 
         testFormalComparison();
         testFormalType();
+        testResolveMethodTypeParameter();
         testErasedLambdaParameter();
         testGenericLocalClassName();
         testEscapedClassName();
+        testToString();
     }
 
     void testFormalComparison() {
@@ -54,6 +56,13 @@ package genericTests {
     void testFormalType() {
         Iterator<String> iterator = ["alpha"].iterator();
         assert iterator.Element.is(Type<Orderable>);
+    }
+
+    void testResolveMethodTypeParameter() {
+        static <Element> Type arrayType(Element value) = Array<Element>;
+
+        Type expected = Array<String>;
+        assert arrayType("alpha") == expected;
     }
 
     void testErasedLambdaParameter() {
@@ -98,6 +107,19 @@ package genericTests {
 
     class Valueꖛ1(Int value) {}
     class Value$1(Int value) {}
+
+    void testToString() {
+        Formal<String> ts = new Formal("test");
+        assert ts.toString() == "test";
+
+        Formal<Int> ti = new Formal(1);
+        assert ti.toString() == "1";
+
+        class Formal<Element extends Hashable>(Element value) {
+            @Override
+            String toString() = value.toString();
+        }
+    }
 
     static <Element, Result> Result apply(
             function Result(Element) transform, Element value) = transform(value);
