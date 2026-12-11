@@ -27,11 +27,17 @@ public final class JitInfo {
             ModuleLoader loader,
             TypeConstant jitType,
             boolean      isNewable) {
+        this(loader, jitType, isNewable, false);
+    }
+
+    JitInfo(ModuleLoader loader, TypeConstant jitType, boolean isNewable, boolean isDynamic) {
+        assert isNewable || !isDynamic;
         assert jitType != null && loader != null;
 
         this.loader    = loader.weakRef;
         this.jitType   = jitType;
         this.isNewable = isNewable;
+        this.jicForm   = isDynamic ? JICForm.Dynamic : null;
     }
 
     /**
