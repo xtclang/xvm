@@ -192,6 +192,10 @@ public class Annotation
      * Allows the caller to provide resolved Annotation parameters.
      *
      * @param aParams  the new parameters (may include default parameter values)
+     *
+     * @return this annotation, holding the new parameters; or, if this annotation's hash is
+     *         already cached, a new annotation with the new parameters, which the caller must put
+     *         wherever this annotation is held
      */
     public Annotation resolveParams(Constant[] aParams) {
         if (!Arrays.equals(aParams, m_aParams)) {
@@ -203,6 +207,24 @@ public class Annotation
             m_aParams = aParams;
         }
         return this;
+    }
+
+    /**
+     * Replace an annotation in an array of annotations.
+     *
+     * @param aAnno    the annotations
+     * @param annoOld  the annotation to replace, matched by identity
+     * @param annoNew  the annotation to put in its place
+     *
+     * @return the same array if it does not hold {@code annoOld}; otherwise a copy of it that
+     *         holds {@code annoNew} in its place
+     */
+    static Annotation[] replace(Annotation[] aAnno, Annotation annoOld, Annotation annoNew) {
+        return Arrays.stream(aAnno).noneMatch(anno -> anno == annoOld)
+                ? aAnno
+                : Arrays.stream(aAnno)
+                        .map(anno -> anno == annoOld ? annoNew : anno)
+                        .toArray(Annotation[]::new);
     }
 
     /**
