@@ -603,16 +603,16 @@ intellijPlatform {
             untilBuild = provider { null } // No upper bound - compatible with future versions
         }
 
+        // A release's changes are the commits up to its tag; a build of master's, the commits on master
+        val changesRef = if (xdkVersion.endsWith("-SNAPSHOT")) "master" else "v$xdkVersion"
         changeNotes =
             """
             <h2>$xdkVersion</h2>
-            <ul>
-                <li>Initial alpha release</li>
-                <li>New Project wizard for Ecstasy (XTC) projects</li>
-                <li>Run configurations for Ecstasy (XTC) applications</li>
-                <li>File type support for .x files</li>
-                <li>LSP-based language features</li>
-            </ul>
+            <p>
+                The changes are in the
+                <a href="https://github.com/xtclang/xvm/commits/$changesRef">commit history</a>
+                of xtclang/xvm.
+            </p>
             """.trimIndent()
     }
 

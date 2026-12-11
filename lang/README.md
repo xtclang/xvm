@@ -9,10 +9,11 @@ debug a program run outside the editor; see
 selectable syntax-only adapter. See the [manual playbook](doc/manual-test-plan.md) for feature
 boundaries, test fixtures, native harness commands and client compatibility limits.
 
-## Status: Alpha
+## Status
 
-The tooling is alpha: it is unsupported, and its features and settings may change. Bug reports
-and feedback are welcome.
+The IntelliJ plugin and the VS Code extension are released with the XDK, from 0.5.0 on, on the JetBrains
+Marketplace and the VS Code Marketplace, and builds of master are on IntelliJ's alpha channel and VS Code's
+pre-releases. Features and settings may still change between releases. Bug reports and feedback are welcome.
 
 ## Enabling the Lang Build
 
