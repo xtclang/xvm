@@ -1,4 +1,6 @@
 module TestAnnotations {
+    import ecstasy.reflect.Annotation;
+
     @Inject ecstasy.io.Console console;
 
     void run() {
@@ -9,6 +11,7 @@ module TestAnnotations {
         testMethodAnno();
         testClassAnno();
         testDefaultParams();
+        testReflectedParams();
     }
 
     function void (Int) logger = (Int v) -> {
@@ -200,11 +203,31 @@ module TestAnnotations {
 
         TaggedConst taggedRange = new @TaggedConst(hash=2) Range<Int>(0, 1);
         assert taggedRange.hash == 2 && taggedRange.tag == "const" && taggedRange.weight == 1;
+
+        annotation TaggedObject(String tag="none", Int weight=-1)
+            into Object;
+
+        annotation TaggedConst(Int weight=1, Int hash=-1)
+            extends TaggedObject("const", weight);
     }
 
-    annotation TaggedObject(String tag="none", Int weight=-1)
-        into Object;
+    void testReflectedParams() {
+        checkReflectedDefaultParams(new @TestAnno("foo") TestA("bar1"), 'a');
+        checkReflectedDefaultParams(new @TestAnno("foo", c='c') TestA("bar2"), 'c');
 
-    annotation TaggedConst(Int weight=1, Int hash=-1)
-        extends TaggedObject("const", weight);
+        void checkReflectedDefaultParams(TestA a, Char expected) {
+            Type type = &a.type;
+            assert Annotation anno := type.annotated();
+            val args = anno.arguments;
+            assert args.size == 3;
+            assert args[0].value.as(String) == "foo";
+            assert args[1].value.as(Int) == 10;
+            assert args[2].value.as(Char) == expected;
+        }
+
+        annotation TestAnno(String s, Int n = 10, Char c = 'a');
+
+        class TestA(String value) {}
+    }
+
 }

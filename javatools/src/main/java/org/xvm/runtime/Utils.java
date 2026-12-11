@@ -1450,17 +1450,8 @@ public abstract class Utils {
                         continue; // NextStep;
                     }
 
-                    Constant[] aconstArg = aAnno[iAnno].getParams();
-                    Constant   constArg  = iArg < aconstArg.length
-                            ? aconstArg[iArg]
-                            : null;
-
-                    if (constArg == null ||
-                            constArg instanceof RegisterConstant constReg &&
-                            constReg.getRegisterIndex() == Op.A_DEFAULT) {
-                        constArg = constructAnno.getParam(iArg).getDefaultValue();
-                    }
-
+                    Constant constArg = getAnnoArgument(constructAnno,
+                            aAnno[iAnno].getParams(), iArg);
                     hValue    = frameCaller.getConstHandle(constArg);
                     stageNext = Stage.Argument;
 
@@ -1531,6 +1522,25 @@ public abstract class Utils {
         private ObjectHandle[]  ahAnnoArg;
         private ObjectHandle    hValue;
         private int             iArg  = -1;
+    }
+
+    /**
+     * Obtain an annotation argument.
+     *
+     * @param constructor  the annotation constructor, or {@code null} if unavailable
+     * @param aconstArg    the arguments stored on the annotation
+     * @param iArg         the argument index
+     *
+     * @return the argument constant, or {@code null} if no value is available
+     */
+    public static Constant getAnnoArgument(MethodStructure constructor, Constant[] aconstArg, int iArg) {
+        Constant constArg = iArg < aconstArg.length ? aconstArg[iArg] : null;
+        if (constructor != null && (constArg == null ||
+                constArg instanceof RegisterConstant constReg &&
+                    constReg.getRegisterIndex() == Op.A_DEFAULT)) {
+            return constructor.getParam(iArg).getDefaultValue();
+        }
+        return constArg;
     }
 
     /**

@@ -1170,18 +1170,27 @@ public class xRTType
             IdentityConstant idClass    = (IdentityConstant) annotation.getAnnotationClass();
             Constant[]       aconstArg  = annotation.getParams();
 
+            // not all the constructor arguments could be provided; fill in the defaults
+            MethodStructure constructor = idClass.getComponent() instanceof ClassStructure clzAnno
+                    ? clzAnno.findMethod("construct", aconstArg.length)
+                    : null;
+            int cArgs = constructor == null ? aconstArg.length : constructor.getParamCount();
+
             ObjectHandle   hClass = frame.getConstHandle(idClass);
-            int            cArgs  = aconstArg.length;
             ObjectHandle[] ahArg;
             if (cArgs == 0) {
                 ahArg = Utils.OBJECTS_NONE;
             } else {
                 ahArg = new ObjectHandle[cArgs];
                 for (int i = 0; i < cArgs; i++) {
-                    Constant constArg = aconstArg[i];
+                    Constant constArg = Utils.getAnnoArgument(constructor, aconstArg, i);
+                    if (constArg == null) {
+                        return frame.raiseException("Missing annotation argument " + i + " for "
+                                                 + idClass.getValueString());
+                    }
                     ahArg[i] = constArg instanceof RegisterConstant constReg
-                        ? makeRegisterHandle(frame, constReg.getRegisterIndex())
-                        : makeArgumentHandle(frame, constArg);
+                            ? makeRegisterHandle(frame, constReg.getRegisterIndex())
+                            : makeArgumentHandle(frame, constArg);
                 }
             }
 
