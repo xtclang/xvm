@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The xvm-runners network of runners.sh's containers, from which they reach the internet but neither this machine nor a
-# private network (the LAN, Docker's other bridges, link-local and cloud metadata addresses), nor each other. Run as root
-# before the runners start, as xvm-runners.service does; each rule is added once. Docker leaves DOCKER-USER's rules
+# private network (the LAN, Docker's other bridges, link-local and cloud metadata addresses), nor each other. Run as
+# root before the runners start, as xvm-runners.service does; each rule is added once. Docker leaves DOCKER-USER's rules
 # alone when it restarts; a reboot clears them, and the service's next start adds them again.
 set -euo pipefail
 network=xvm-runners

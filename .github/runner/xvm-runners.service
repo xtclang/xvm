@@ -1,4 +1,4 @@
-# GitHub Actions runners for xtclang/xvm (.github/runner/runners.sh, which says how to install this unit)
+# GitHub Actions runners for xtclang/xvm (.github/runner/runners.sh), which .github/runner/install.sh installs
 [Unit]
 Description=GitHub Actions runners for xtclang/xvm
 Requires=docker.service

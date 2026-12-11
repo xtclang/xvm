@@ -16,13 +16,7 @@
 # but a fork can change the workflow it runs, so the repository's Actions settings must require approval before any
 # outside contributor's workflow runs. Registration tokens come from $XVM_RUNNER_TOKEN_FILE: a fine-grained token for
 # this repository only, with "Administration: read and write", which can also change the repository's settings: it
-# belongs to a user of its own, readable by that user only. Install, as root, with this checkout at
-# /home/xvm-runner/xvm (a clone that the user keeps on the branch it runs):
-#
-#   useradd --system --create-home --groups docker xvm-runner
-#   install -m 600 -o xvm-runner -g xvm-runner token /home/xvm-runner/registration-token
-#   cp /home/xvm-runner/xvm/.github/runner/xvm-runners.service /etc/systemd/system/
-#   systemctl daemon-reload && systemctl enable --now xvm-runners
+# belongs to a user of its own, readable by that user only. install.sh, beside this script, installs all of it.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -106,8 +100,10 @@ case "${1:?mode: image, run or remove}" in
     run)
         [ -r "$token_file" ] || { echo "no token at $token_file" >&2; exit 1; }
         docker image inspect "$image" > /dev/null 2>&1 || build_images
-        # firewall.sh, run as root before this, made the network and its rules; without them a runner would reach the LAN
-        docker network inspect "$network" > /dev/null 2>&1 || { echo "no $network network: run firewall.sh" >&2; exit 1; }
+        # firewall.sh, run as root before this, made the network and its rules; without them a runner would reach
+        # the LAN
+        docker network inspect "$network" > /dev/null 2>&1 ||
+            { echo "no $network network: run firewall.sh" >&2; exit 1; }
         remove_offline || true
         trap stop EXIT INT TERM
         for ((n = 1; n <= slots; n++)); do slot "$n" & done

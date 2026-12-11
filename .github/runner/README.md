@@ -41,13 +41,15 @@ key in the `XVM_RUNNER_APP_KEY` secret. Without them, or when minting fails, eve
 | `runners.sh`          | Builds the images; keeps the slots running; removes this machine's offline registrations. |
 | `firewall.sh`         | Creates the `xvm-runners` Docker network, from which containers reach the internet only.  |
 | `xvm-runners.service` | The systemd unit: `firewall.sh` as root, then `runners.sh run` as the `xvm-runner` user.  |
+| `install.sh`          | Installs the runners on a machine, or brings them up to date; run it as root.             |
 
 ## What the machine needs
 
-- **x86_64 Linux with systemd.** Ubuntu, as GitHub's runners are, is what the image was tested on.
+- **x86_64 Linux with systemd**: Ubuntu, Debian, Fedora or another distribution. The jobs run in the image, which is
+  Ubuntu 24.04 whatever the machine runs, as GitHub's runners are.
 - **Docker Engine**, with the iptables firewall backend (`firewall.sh` adds its rules to the `DOCKER-USER` chain) and
   its `default` builder. Podman won't do: `runners.sh` runs `docker build --builder default`.
-- **bash 4 or later, git, curl and jq** on the machine itself, for `runners.sh`.
+- **bash 4 or later, git, curl, jq and iptables** on the machine itself, for the scripts.
 - **CPUs and memory for the slots.** Each slot is a container with `XVM_RUNNER_CPUS` (8) CPUs and `XVM_RUNNER_MEMORY`
   (24g) of memory, and there are `XVM_RUNNER_SLOTS` (4) of them, so the defaults take 32 CPUs and 96 GB, plus what the
   machine itself needs. Set fewer slots or smaller ones to fit (see [Settings](#settings)).
@@ -96,7 +98,7 @@ job. GitHub stops giving jobs to a runner some time after a newer release (its d
 
 1. In `Dockerfile`, set `RUNNER_VERSION` to it and `RUNNER_SHA256` to the SHA-256 its release notes give for
    `actions-runner-linux-x64-<version>.tar.gz`.
-2. Run `runners.sh image` on the machine.
+2. Once that is on master, run `install.sh` on the machine, which builds the images again.
 
 ## Installing
 
@@ -136,20 +138,29 @@ runs go back to GitHub's runners.
 
 ### 3. The machine
 
-As root, with the token alone in a file named `token`:
+As root, from a clone of the repository, with the token alone in a file named `token`:
 
 ```sh
-useradd --system --create-home --groups docker xvm-runner
-sudo -u xvm-runner git clone https://github.com/xtclang/xvm.git /home/xvm-runner/xvm
-install -m 600 -o xvm-runner -g xvm-runner token /home/xvm-runner/registration-token && rm token
-sudo -u xvm-runner /home/xvm-runner/xvm/.github/runner/runners.sh image
-cp /home/xvm-runner/xvm/.github/runner/xvm-runners.service /etc/systemd/system/
-systemctl daemon-reload && systemctl enable --now xvm-runners
+.github/runner/install.sh < token && rm token
 ```
 
+Without `< token`, it asks for the token. It does only what is missing or out of date, so running it again is safe, and
+it is also how the machine takes updates (see [Running it](#running-it)):
+
+1. It creates the `xvm-runner` user, in the `docker` group.
+2. It installs the token in `/home/xvm-runner/registration-token`, which only that user can read.
+3. It checks with the token that the repository requires approval for every outside contributor's run, and stops if
+   not.
+4. It clones the repository into `/home/xvm-runner/xvm`, on the branch `XVM_RUNNER_BRANCH` (master), or fast-forwards
+   that clone.
+5. It builds the images, with `runners.sh image`.
+6. It installs `xvm-runners.service`, enables it and starts it. If the service is already running, it restarts it only
+   when `runners.sh`, `firewall.sh`, the unit or the user's groups changed: a restart fails the jobs the runners are
+   running.
+
 Membership in the `docker` group gives root access to the machine, so the `xvm-runner` account is for this and nothing
-else. The clone only provides these scripts and the image's sources, as every job checks out its own commit. Keep the
-clone on master.
+else, and it has no login shell. The clone only provides these scripts and the image's sources, as every job checks out
+its own commit.
 
 To check the runners:
 
@@ -166,11 +177,8 @@ They are also listed on the repository's [runners page](https://github.com/xtcla
 
 - **Stopping**: `systemctl stop xvm-runners` stops the containers and removes the registrations, which sends the next
   runs to GitHub's runners. A job that was running fails; run it again.
-- **Updating**: `sudo -u xvm-runner git -C /home/xvm-runner/xvm pull`.
-  - If the Containerfile or Dockerfile changed, run `runners.sh image` too.
-  - If `runners.sh` or `firewall.sh` changed, restart the service.
-  - If `xvm-runners.service` changed, copy it to `/etc/systemd/system/` again, run `systemctl daemon-reload`, and
-    restart the service.
+- **Updating**: run `install.sh` again, as root. It fast-forwards the clone and rebuilds the images, which the next
+  job's container takes, and restarts the service only if `runners.sh`, `firewall.sh` or the unit changed.
 - **Leftover registrations**: `runners.sh remove` deletes this machine's offline runners. The service also does this
   when it starts and when it stops.
 - **Caches**: each slot keeps two volumes between its jobs: `xvm-runner-gradle-<n>`, its Gradle home (Gradle's caches,
