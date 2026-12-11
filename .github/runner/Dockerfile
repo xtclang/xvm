@@ -7,8 +7,8 @@ FROM ${BASE}
 
 # the runner's release and the SHA-256 its release notes give for linux-x64. GitHub refuses jobs to a runner that is too
 # old, and an ephemeral runner doesn't update itself (--disableupdate), so a new release means a new image
-ARG RUNNER_VERSION=2.338.2
-ARG RUNNER_SHA256=baebf204307bac6193480852732f0aba2ae97b6c5597c244f4d5558390147c40
+ARG RUNNER_VERSION=2.339.0
+ARG RUNNER_SHA256=f0838d46be1acab720e7d01fdb60ff7b3b5b6c763c3de9d045aadfcbbb4a1599
 
 USER root
 # what the jobs use beside the playbook image's tools: sudo for their apt-get, python3 and jq in their scripts, zstd for
