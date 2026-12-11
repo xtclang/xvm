@@ -362,16 +362,16 @@ public class IntersectionTypeConstant
     }
 
     @Override
-    public TypeConstant resolveTypeParameter(TypeConstant typeActual, String sFormalName) {
+    public TypeConstant resolveTypeParameter(TypeConstant typeActual, FormalConstant constFormal) {
         typeActual = typeActual.resolveTypedefs();
 
         if (getFormat() == typeActual.getFormat()) {
-            return super.resolveTypeParameter(typeActual, sFormalName);
+            return super.resolveTypeParameter(typeActual, constFormal);
         }
 
         // check if any of our legs can unambiguously resolve the formal type and take the narrowest
-        TypeConstant typeResult1 = getUnderlyingType().resolveTypeParameter(typeActual, sFormalName);
-        TypeConstant typeResult2 = getUnderlyingType2().resolveTypeParameter(typeActual, sFormalName);
+        TypeConstant typeResult1 = getUnderlyingType().resolveTypeParameter(typeActual, constFormal);
+        TypeConstant typeResult2 = getUnderlyingType2().resolveTypeParameter(typeActual, constFormal);
         return typeResult1 == null
                 ? typeResult2
                 : typeResult2 == null
