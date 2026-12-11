@@ -305,7 +305,7 @@ public abstract class Builder {
                     if (isInterface) {
                         interfaces.add(isEmbedded(contribType.getExplicitClassFormat())
                             ? getCCDesc(contribType)
-                            : ClassDesc.of(TypeSystem.pureInterface(getCCName(contribType))));
+                            : getPureImplDesc(contribType));
                     }
                     break;
                 }
@@ -1121,7 +1121,7 @@ public abstract class Builder {
         MethodTypeDesc mdAdd;
 
         // TODO: how/where to cache the result
-        if (elType.isJitPrimitive()) {
+        if (elType.isJitPrimitive() && !elType.isNullable()) {
             addMethod = "add$p";
 
             switch (elType.getSingleUnderlyingClass(false).getName()) {

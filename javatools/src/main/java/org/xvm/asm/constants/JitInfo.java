@@ -193,7 +193,7 @@ public final class JitInfo {
     }
 
     /**
-     * @return the "Java Instance Class" name
+     * @return the "Java Instance Class" name, or {@code null} if no name is available
      */
     public String jicName() {
         if (!isNewable) {
@@ -226,13 +226,15 @@ public final class JitInfo {
     }
 
     /**
-     * @return the Java descriptor for the instantiable class
+     * @return the Java descriptor for the instantiable class, or {@code null} for runtime selection
      */
     public ClassDesc jicDesc() {
         if (!isNewable()) {
             throw new IllegalStateException("type " + jitType.getValueString() + " is not newable");
         }
-        return ClassDesc.of(jicName());
+
+        String name = jicName();
+        return name == null ? null : ClassDesc.of(name);
     }
 
     /**
