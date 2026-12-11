@@ -26,7 +26,7 @@ xtc run HelloWorld        # the legacy shortcut "xec HelloWorld" does the same
 echo 'module HelloWorld { void run() { @Inject Console console; console.print("Hello, World!"); } }' > HelloWorld.x
 
 # Compile and run using Docker. The tag latest is master's latest snapshot;
-# a release's tag is its version, such as 0.5.0
+# a release's tag is its version (see doc/downloads.md)
 docker run --rm -v $(pwd):/workspace ghcr.io/xtclang/xvm:latest xtc build /workspace/HelloWorld.x
 docker run --rm -v $(pwd):/workspace ghcr.io/xtclang/xvm:latest xtc run /workspace/HelloWorld
 ```
@@ -43,6 +43,7 @@ export PATH=$PWD/xdk/build/install/xdk/bin:$PATH
 
 **Next Steps:**
 - [Learn Ecstasy Language Basics](https://github.com/xtclang/xvm/wiki)
+- [Releases and downloads](doc/downloads.md)
 - [XDK Development Kit Guide](#installation-options) (below)
 - [Docker Development Guide](docker/README.md)
 - [GitHub Actions & CI Documentation](.github/github-workflows.md)
@@ -55,6 +56,7 @@ The repository's documentation is organized as follows:
 
 ### Core Documentation
 - **[Main README](README.md)** (this file) - Platform overview, quickstart, and XDK installation
+- **[Releases and Downloads](doc/downloads.md)** - Where each release and master's latest snapshot are, for every artifact
 - **[Contributing Guide](CONTRIBUTING.md)** - How to contribute to the Ecstasy project
 - **[Code of Conduct](CODE_OF_CONDUCT.md)** - Community guidelines and expectations
 
@@ -135,7 +137,7 @@ Both install the `xtc`, `xcc` and `xec` commands, so only one of them can be ins
 before installing the other. Installing by the full name, as above, is what trusts a third-party tap's formula since
 Homebrew 6; the [tap's README](https://github.com/xtclang/homebrew-xvm#readme) gives the other ways to trust it.
 
-Each snapshot gets a unique timestamp-based version (e.g., `0.5.1-SNAPSHOT.20261210162929`). Run `brew update` first
+Each snapshot gets a unique timestamp-based version (`<version>-SNAPSHOT.<timestamp>`). Run `brew update` first
 to refresh the tap; then `brew upgrade xdk-latest` detects the newer build.
 
 #### How Snapshot Releases Work
@@ -150,7 +152,7 @@ Our CI system maintains a single, continuously updated snapshot release:
 1. Every push to `master` triggers the CI pipeline
 2. The existing `xdk-snapshots` release is **completely deleted**
 3. A new release with the same tag is created with the latest build
-4. The Homebrew formula `xdk-latest` gets dynamic versioning: `0.5.1-SNAPSHOT.{timestamp}`
+4. The Homebrew formula `xdk-latest` gets dynamic versioning: `<version>-SNAPSHOT.<timestamp>`
 
 This ensures:
 - Only **one** snapshot release exists (never accumulates old releases)
@@ -160,7 +162,7 @@ This ensures:
 
 #### Snapshots and Releases
 
-Between releases, the XDK is published as snapshots, such as `0.5.1-SNAPSHOT`.
+Between releases, the XDK is published as snapshots of the next version, `<version>-SNAPSHOT`.
 
 **Snapshots in Maven Ecosystem**:
 - **Snapshots** (`*-SNAPSHOT`) are development builds that can change frequently
@@ -206,7 +208,7 @@ This includes:
 
 Use the official XDK Docker image for development or CI:
 
-The tag `latest` is master's latest snapshot; a release's tag is its version, such as `ghcr.io/xtclang/xvm:0.5.0`.
+The tag `latest` is master's latest snapshot; a release's tag is its version, `ghcr.io/xtclang/xvm:<version>`.
 
 ```bash
 # Run XDK commands in container

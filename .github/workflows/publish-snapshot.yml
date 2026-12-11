@@ -565,6 +565,8 @@ jobs:
                   COMMIT="${{ steps.commit.outputs.commit }}"
                   ASSET_NAME="${{ steps.prepare.outputs.asset-name }}"
                   CHECKSUM_NAME="${{ steps.prepare.outputs.checksum-name }}"
+                  CHANNEL="${{ steps.artifact.outputs.release-channel }}"
+                  DOWNLOAD="https://github.com/${{ github.repository }}/releases/download/$RELEASE_TAG"
                   BUILD_DATE=$(date -u +"%Y-%m-%d %H:%M:%S UTC")
 
                   RELEASE_NOTES="**Automated IntelliJ plugin snapshot builds**
@@ -573,10 +575,12 @@ jobs:
                   Build commit: \`${COMMIT}\`
                   Build date: ${BUILD_DATE}
 
-                  Install in IntelliJ IDEA via Settings -> Plugins -> gear icon -> Install Plugin from Disk...
-
-                  Download the current GitHub snapshot ZIP: \`${ASSET_NAME}\`.
-                  Marketplace snapshot version: \`${VERSION}\`."
+                  - ZIP: [\`${ASSET_NAME}\`](${DOWNLOAD}/${ASSET_NAME}) ([SHA-256](${DOWNLOAD}/${CHECKSUM_NAME})). Install it in
+                    IntelliJ IDEA via Settings -> Plugins -> gear icon -> Install Plugin from Disk...
+                  - JetBrains Marketplace: \`${VERSION}\`, on the plugin's ${CHANNEL} channel,
+                    \`https://plugins.jetbrains.com/plugins/${CHANNEL}/31202\`. Add it under Settings -> Plugins -> gear icon ->
+                    Manage Plugin Repositories... to get master's builds as updates
+                    ([more](https://github.com/${{ github.repository }}/blob/master/lang/intellij-plugin/README.md#from-the-jetbrains-marketplace))"
 
                   echo "📥 Publishing IntelliJ plugin snapshot to: $RELEASE_TAG"
 
@@ -700,6 +704,7 @@ jobs:
                   COMMIT="${{ steps.commit.outputs.commit }}"
                   ASSET_NAME="${{ steps.prepare.outputs.asset-name }}"
                   CHECKSUM_NAME="${{ steps.prepare.outputs.checksum-name }}"
+                  DOWNLOAD="https://github.com/${{ github.repository }}/releases/download/$RELEASE_TAG"
                   BUILD_DATE=$(date -u +"%Y-%m-%d %H:%M:%S UTC")
 
                   RELEASE_NOTES="**Automated VS Code extension snapshot builds**
@@ -708,10 +713,13 @@ jobs:
                   Build commit: \`${COMMIT}\`
                   Build date: ${BUILD_DATE}
 
-                  Requires VS Code ${ENGINE} or newer. Install from the Extensions view via ... -> Install from VSIX...,
-                  or from a terminal: \`code --install-extension ${ASSET_NAME}\`
-
-                  Download the current GitHub snapshot VSIX: \`${ASSET_NAME}\`."
+                  - VSIX: [\`${ASSET_NAME}\`](${DOWNLOAD}/${ASSET_NAME}) ([SHA-256](${DOWNLOAD}/${CHECKSUM_NAME})). It requires
+                    VS Code ${ENGINE} or newer. Install it from the Extensions view via ... -> Install from VSIX..., or from a
+                    terminal: \`code --install-extension ${ASSET_NAME}\`
+                  - VS Code Marketplace: master's builds are also pre-releases of
+                    [Ecstasy Language Support](https://marketplace.visualstudio.com/items?itemName=xtclang.xtc-language). Select
+                    Switch to Pre-Release Version on its page in VS Code, or run
+                    \`code --install-extension xtclang.xtc-language --pre-release\`"
 
                   echo "📥 Publishing VS Code extension snapshot to: $RELEASE_TAG"
 

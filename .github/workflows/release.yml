@@ -449,13 +449,24 @@ jobs:
                   VSIX: ${{ steps.files.outputs.vsix }}
               run: |
                   NOTES="$RUNNER_TEMP/release-notes.md"
+                  # each file's link, by the name it has among the release's assets
+                  DOWNLOAD="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
+                  XDK_NAME=$(basename "$XDK_ZIP")
+                  PLUGIN_NAME=$(basename "$PLUGIN_ZIP")
+                  VSIX_NAME=$(basename "$VSIX")
                   cat > "$NOTES" << EOF
                   The XDK $VERSION.
 
-                  - XDK: \`$(basename "$XDK_ZIP")\` below, and \`org.xtclang:xdk:$VERSION\` on Maven Central
-                  - Gradle plugin: \`id("org.xtclang.xtc-plugin") version "$VERSION"\`, from the Gradle Plugin Portal
-                  - IntelliJ plugin: Ecstasy Language Support on the JetBrains Marketplace, and \`$(basename "$PLUGIN_ZIP")\` below
-                  - VS Code extension: Ecstasy Language Support on the VS Code Marketplace, and \`$(basename "$VSIX")\` below
+                  - XDK: [\`$XDK_NAME\`]($DOWNLOAD/$XDK_NAME), and \`org.xtclang:xdk:$VERSION\` on
+                    [Maven Central](https://central.sonatype.com/artifact/org.xtclang/xdk/$VERSION)
+                  - Homebrew: \`brew install xtclang/xvm/xdk\`, and Docker: \`ghcr.io/xtclang/xvm:$VERSION\`, both published
+                    right after this release
+                  - Gradle plugin: \`id("org.xtclang.xtc-plugin") version "$VERSION"\`, from the
+                    [Gradle Plugin Portal](https://plugins.gradle.org/plugin/org.xtclang.xtc-plugin/$VERSION)
+                  - IntelliJ plugin: [Ecstasy Language Support](https://plugins.jetbrains.com/plugin/31202-ecstasy-language-support)
+                    on the JetBrains Marketplace, listed once JetBrains has reviewed it, and [\`$PLUGIN_NAME\`]($DOWNLOAD/$PLUGIN_NAME)
+                  - VS Code extension: [Ecstasy Language Support](https://marketplace.visualstudio.com/items?itemName=xtclang.xtc-language)
+                    on the VS Code Marketplace, and [\`$VSIX_NAME\`]($DOWNLOAD/$VSIX_NAME)
 
                   Built from master's $BASE_SHA, with version.properties at $VERSION ($RELEASE_SHA).
                   EOF
