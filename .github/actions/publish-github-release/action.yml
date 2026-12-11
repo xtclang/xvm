@@ -91,7 +91,14 @@ runs:
               Build commit: \`${COMMIT}\`
               Build date: ${BUILD_DATE}
 
-              Download the \`xdk-${VERSION}.zip\` asset below for the most recent snapshot build."
+              - XDK: [\`${ASSET_NAME}\`](https://github.com/${REPO}/releases/download/${RELEASE_TAG}/${ASSET_NAME})
+              - Maven: \`org.xtclang:xdk:${VERSION}\`, and the Gradle plugin \`org.xtclang.xtc-plugin\` at ${VERSION}, on
+                Maven Central's snapshot repository, \`https://central.sonatype.com/repository/maven-snapshots/\`
+                ([how to use it](https://github.com/${REPO}/blob/master/doc/build.md#maven-artifacts-and-ide-integration))
+              - Homebrew: \`brew install xtclang/xvm/xdk-latest\`, and Docker: \`ghcr.io/xtclang/xvm:latest\`
+              - The IntelliJ plugin and the VS Code extension:
+                [XTC IntelliJ Plugin Snapshots](https://github.com/${REPO}/releases/tag/intellij-plugin-snapshots) and
+                [XTC VS Code Extension Snapshots](https://github.com/${REPO}/releases/tag/vscode-extension-snapshots)"
 
               # Create or update snapshot release
               if gh release view "$RELEASE_TAG" --repo "$REPO" >/dev/null 2>&1; then
