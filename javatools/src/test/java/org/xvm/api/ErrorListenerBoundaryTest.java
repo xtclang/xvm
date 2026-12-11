@@ -62,13 +62,6 @@ class ErrorListenerBoundaryTest {
     }
 
     @Test
-    void moduleCompilerRejectsMissingListenersBeforeCompilationOrFileAccess(@TempDir Path directory) {
-        var compiler = new ModuleCompiler(new BuildRepository());
-        assertRejected(() -> compiler.compile("module Boundary {}", null, null));
-        assertRejected(() -> compiler.compile(directory.resolve("missing.x").toFile(), null, null, null));
-    }
-
-    @Test
     void launcherRejectsMissingListenersBeforeDispatch() {
         var console = new Console() {};
         assertRejected(() -> Launcher.launch("build", new String[]{"--help"}, console, null));
