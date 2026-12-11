@@ -10,10 +10,12 @@ import com.intellij.openapi.actionSystem.CommonDataKeys
 import com.intellij.openapi.actionSystem.DataContext
 import org.xtclang.idea.XtcFileType
 
-// TODO LSP4IJ: UP102 — LSP4IJ means IntelliJ's own actions to ask the server through LSPTargetElementEvaluator, but
-// registers it for language="", and IntelliJ looks up an evaluator by the file's language only, so it is never used
-// (redhat-developer/lsp4ij#2537). Drop these actions once a release fixes that, or register the evaluator for Ecstasy
-// instead if LSP4IJ makes it public API.
+// TODO LSP4IJ: UP102 — IntelliJ's own actions ask the server through LSPTargetElementEvaluator, which LSP4IJ registers
+// for language="" only, while IntelliJ looks an evaluator up by the file's language (redhat-developer/lsp4ij#2537); a
+// language with its own PSI registers it for itself (redhat-developer/lsp4ij#2539). That isn't enough yet: Go to
+// Implementation then also lists the word at the caret, as the evaluator keeps includeSelfInGotoImplementation true for
+// its own elements (redhat-developer/lsp4ij#2596). Drop these actions and register the evaluator for Ecstasy once a
+// release fixes that.
 
 /**
  * The keys of IntelliJ's Go to Type Declaration and Go to Implementation, Ctrl+Shift+B and Ctrl+Alt+B (Cmd+Shift+B and
