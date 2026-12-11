@@ -34,10 +34,11 @@ image=localhost/xvm-runner:latest
 # this machine's runners are named <host>-<slot>-<time>, which is how remove finds them
 prefix="$(hostname -s)-"
 
-# the GitHub API, as the token's user: api <method> <path below the repository> [jq filter]
+# the GitHub API, as the token's user: api <method> <path below the repository> [jq filter]; the token goes to curl in
+# a header file of this process's, not on a command line that ps shows
 api() {
     curl -fsS --retry 3 --retry-all-errors -X "$1" \
-        -H "Authorization: Bearer $(cat "$token_file")" -H "Accept: application/vnd.github+json" \
+        -H @<(printf 'Authorization: Bearer %s\n' "$(< "$token_file")") -H "Accept: application/vnd.github+json" \
         "https://api.github.com/repos/$repo/actions/$2" | jq -r "${3:-.}"
 }
 
