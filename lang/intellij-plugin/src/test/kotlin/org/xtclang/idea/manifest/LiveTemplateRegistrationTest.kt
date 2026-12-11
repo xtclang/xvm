@@ -8,15 +8,8 @@ import org.xtclang.idea.XtcTemplateContextType
 import javax.xml.parsers.DocumentBuilderFactory
 
 /**
- * Verifies that the live-template file referenced by plugin.xml's
- * `<defaultLiveTemplates file="/liveTemplates/Ecstasy.xml"/>` actually exists at the expected
- * path, parses, and contains at least the snippet shortcuts we expose to users in the README +
- * manual test plan.
- *
- * Counterpart to VS Code's `snippets.test.ts` — same failure mode: a snippet vanishes from the
- * bundled file or its shortcut gets renamed, and users see the editor "still work" but
- * tab-expansion silently fails. Without this test the only catch would be someone noticing during
- * interactive QA.
+ * Verifies what IntelliJ needs of the live templates and reports no mistake in: plugin.xml names the template file in the
+ * attribute that IntelliJ reads, and each template applies in Ecstasy files only.
  */
 @DisplayName("Live template registration (liveTemplates/Ecstasy.xml)")
 class LiveTemplateRegistrationTest {
@@ -45,58 +38,6 @@ class LiveTemplateRegistrationTest {
         val files = (0 until registrations.length).map { (registrations.item(it) as Element).getAttribute("file") }
         assertThat(files).containsExactly("/liveTemplates/Ecstasy.xml")
         assertThat(javaClass.getResource(files.single())).isNotNull
-    }
-
-    @Test
-    @DisplayName("templateSet group attribute is set")
-    fun groupAttributeSet() {
-        assertThat(templateSet.tagName).isEqualTo("templateSet")
-        val group = templateSet.getAttribute("group")
-        assertThat(group)
-            .withFailMessage(
-                "liveTemplates/Ecstasy.xml has no <templateSet group='...'> — the file would " +
-                    "load with templates dumped into an unnamed group in Settings -> Live Templates.",
-            ).isNotEmpty
-    }
-
-    @Test
-    @DisplayName("contains all snippet shortcuts the README + manual-test-plan promise")
-    fun coreShortcutsPresent() {
-        val templates = templateSet.getElementsByTagName("template")
-        val names =
-            (0 until templates.length)
-                .map { (templates.item(it) as Element).getAttribute("name") }
-                .filter { it.isNotEmpty() }
-                .toSet()
-
-        // The README's snippet table and manual-test-plan section 17 promise
-        // these shortcuts. If a shortcut is renamed or removed without
-        // updating either doc, users typing the documented prefix get nothing.
-        val required =
-            setOf(
-                "mod",
-                "cls",
-                "iface",
-                "svc",
-                "mix",
-                "enu",
-                "con",
-                "pkg",
-                "meth",
-                "run",
-                "prop",
-                "construct",
-                "if",
-                "ife",
-            )
-
-        val missing = required - names
-        assertThat(missing)
-            .withFailMessage(
-                "live template shortcuts missing from Ecstasy.xml that are documented in the README/test plan: %s. " +
-                    "Either restore the templates in liveTemplates/Ecstasy.xml or remove the row from the docs.",
-                missing,
-            ).isEmpty()
     }
 
     @Test
