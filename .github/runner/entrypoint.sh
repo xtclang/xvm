@@ -12,8 +12,9 @@ set -euo pipefail
 rm -f /gradle/gradle.properties
 
 cd /home/playbook/actions-runner
-./config.sh --unattended --ephemeral --disableupdate --replace \
-    --url "$RUNNER_URL" --token "$RUNNER_TOKEN" --name "$RUNNER_NAME" --labels "$RUNNER_LABELS" \
-    --work /home/playbook/_work
+# config.sh reads an option from ACTIONS_RUNNER_INPUT_<OPTION> too: the token in its environment, which only its own
+# user and root can read, not on a command line that ps shows to every user of the machine
+ACTIONS_RUNNER_INPUT_TOKEN="$RUNNER_TOKEN" ./config.sh --unattended --ephemeral --disableupdate --replace \
+    --url "$RUNNER_URL" --name "$RUNNER_NAME" --labels "$RUNNER_LABELS" --work /home/playbook/_work
 unset RUNNER_TOKEN
 exec ./run.sh
