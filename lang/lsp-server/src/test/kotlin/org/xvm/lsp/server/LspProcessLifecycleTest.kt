@@ -12,6 +12,7 @@ import org.eclipse.lsp4j.PublishDiagnosticsParams
 import org.eclipse.lsp4j.ShowMessageRequestParams
 import org.eclipse.lsp4j.TextDocumentItem
 import org.eclipse.lsp4j.WorkspaceFolder
+import org.eclipse.lsp4j.jsonrpc.messages.CancelParams
 import org.eclipse.lsp4j.launch.LSPLauncher
 import org.eclipse.lsp4j.services.LanguageClient
 import org.junit.jupiter.api.Tag
@@ -113,6 +114,9 @@ class LspProcessLifecycleTest {
                         },
                     ).awaited()
                 server.initialized(InitializedParams())
+                // a cancel that crossed the answer to its request, as an editor sends routinely: lsp4j logs that it
+                // matched no request, which neither stderr nor server.log takes
+                launcher.remoteEndpoint.notify("\$/cancelRequest", CancelParams().apply { id = "answered" })
                 server.textDocumentService.didOpen(
                     DidOpenTextDocumentParams(
                         TextDocumentItem(file.toUri().toString(), "xtc", 1, source),
@@ -150,8 +154,8 @@ class LspProcessLifecycleTest {
                             .substringBefore('\n')
                             .trim(),
                     )
-                assertThat(Files.readString(stderr)).doesNotContain(INITIALIZED)
-                assertThat(Files.readString(log)).contains(INITIALIZED)
+                assertThat(Files.readString(stderr)).doesNotContain(INITIALIZED, UNMATCHED_CANCEL)
+                assertThat(Files.readString(log)).contains(INITIALIZED).doesNotContain(UNMATCHED_CANCEL)
             }
         } finally {
             // Only after the exit assertion: never count forcibly reaping a leaked child as
@@ -170,6 +174,9 @@ class LspProcessLifecycleTest {
 
         /** What the server logs at INFO once it has initialized. */
         private const val INITIALIZED = "initialize: Ecstasy Language Server initialized"
+
+        /** What lsp4j logs at WARNING of a cancel that matches no request. */
+        private const val UNMATCHED_CANCEL = "Unmatched cancel notification"
 
         @JvmStatic
         fun terminations(): List<Arguments> =
