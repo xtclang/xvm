@@ -749,8 +749,18 @@ public class LambdaExpression
             ctx = ctxOrig.enter();
             ctx.merge(mapAsnBefore, mapArgBefore);
 
-            LambdaContext  ctxLambda = enterCapture(ctx, atypeParams, asParams);
-            StatementBlock blockNew  = (StatementBlock) blockTemp.validate(ctxLambda, errsTemp);
+            LambdaContext ctxLambda = enterCapture(ctx, atypeParams, asParams);
+
+            // a formal type in a parameter's type is bound to the lambda, as one that the body
+            // names is, so that the lambda's type is resolved where it is made; a parameter's
+            // default value has to stay a constant, and keeps such a formal type unresolved
+            if (!(getParent() instanceof Parameter)) {
+                for (TypeConstant typeParam : atypeParams) {
+                    ctxLambda.useFormalType(typeParam, errsTemp);
+                }
+            }
+
+            StatementBlock blockNew = (StatementBlock) blockTemp.validate(ctxLambda, errsTemp);
 
             if (blockNew != blockTemp) {
                 if (blockNew == null) {
