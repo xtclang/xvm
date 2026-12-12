@@ -1572,9 +1572,6 @@ public abstract class TypeConstant
      * actual type {@code A<X<Y>, W<Z>>}, find out what is the actual type of the type parameter
      * "R".
      *
-     * <p>A method's type parameter is only found where this type refers to it; a class's type
-     * parameter is also found by its name, as the parameter of that name of this type's class.
-     *
      * @param typeActual   the actual type
      * @param constFormal  the formal type parameter to resolve
      *

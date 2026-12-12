@@ -875,8 +875,6 @@ public class MethodStructure
         for (int iT = 0; iT < cTypeParams; iT++) {
             Parameter param = getParam(iT);
 
-            // resolve the type parameter itself, not by its name, which a class's type parameter
-            // could also have
             TypeParameterConstant constParam = param.asTypeParameterConstant(getIdentityConstant());
 
             for (int iA = 0; iA < cArgs; iA++) {
@@ -916,8 +914,7 @@ public class MethodStructure
                     for (Iterator<TypeParameterConstant> iter = setPending.iterator(); iter.hasNext();) {
                         TypeParameterConstant constPending = iter.next();
 
-                        TypeConstant typeResolved =
-                                typeFormal.resolveTypeParameter(typeActual, constPending);
+                        TypeConstant typeResolved = typeFormal.resolveTypeParameter(typeActual, constPending);
                         if (typeResolved != null) {
                             mapTypeParams.put(constPending, typeResolved);
                             iter.remove();

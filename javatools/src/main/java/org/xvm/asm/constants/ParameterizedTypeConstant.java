@@ -574,12 +574,6 @@ public class ParameterizedTypeConstant
 
     @Override
     public TypeConstant resolveTypeParameter(TypeConstant typeActual, FormalConstant constFormal) {
-        // a class's type parameter is also found by its name, as this type's class's parameter of
-        // that name; a method's type parameter only where this type refers to it: a method's
-        // Element is not Array's Element in Array<Result>
-        boolean fByName     = !(constFormal instanceof TypeParameterConstant);
-        String  sFormalName = constFormal.getName();
-
         typeActual = typeActual.resolveTypedefs();
 
         // unroll the actual type down to the parameterized type
@@ -589,9 +583,10 @@ public class ParameterizedTypeConstant
                 // the actual type is not parameterized, but could have a contribution that
                 // resolves the specified formal type, e.g. String, which implements Iterable<Char>
                 // and therefore resolves "Element" to Char
-                return fByName
-                        ? typeActual.resolveGenericType(sFormalName)
-                        : resolveByClassParameters(typeActual, constFormal);
+                TypeConstant typeResolved = typeActual.resolveFormalType(constFormal);
+                return typeResolved == null
+                        ? resolveByClassParameters(typeActual, constFormal)
+                        : typeResolved;
             }
 
             switch (typeActual.getFormat()) {
@@ -633,15 +628,17 @@ public class ParameterizedTypeConstant
         IdentityConstant idThis  = typeTermThis.getSingleUnderlyingClass(true);
         IdentityConstant idThat  = typeTermThat.getSingleUnderlyingClass(true);
         ClassStructure   clzThis = idThis.getClassStructure();
-        int              iParam  = fByName ? clzThis.indexOfGenericParameter(sFormalName) : -1;
+        int              iParam  = constFormal.getFormat() == Format.Property
+                ? clzThis.indexOfGenericParameter(constFormal.getName())
+                : -1;
 
         if (iParam >= 0) {
             return idThis.equals(idThat)
                     ? typeActual.getParamType(iParam)
-                    : typeActual.resolveGenericType(sFormalName);
+                    : typeActual.resolveFormalType(constFormal);
         }
 
-        // the name is not known by this class, or is a method's; recurse over the parameter types
+        // the formal type is not a generic type of this class; recurse over the parameter types
         if (idThis.equals(idThat)) {
             TypeConstant[] atypeThis = this.m_atypeParams;
             TypeConstant[] atypeThat = that.m_atypeParams;
@@ -661,7 +658,7 @@ public class ParameterizedTypeConstant
 
     /**
      * Resolve the specified formal type by this type's parameter types, each matched to the
-     * actual type's type for the parameter of this type's class at that position.
+     * actual type's type for the generic type of this type's class at that position.
      *
      * @return the resolved actual type or null if this type's parameter types don't refer to the
      *         formal type
