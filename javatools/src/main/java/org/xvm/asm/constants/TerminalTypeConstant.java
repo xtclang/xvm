@@ -883,9 +883,8 @@ public class TerminalTypeConstant
         }
 
         case Property: {
-            // a class's type parameter doesn't stand for a method's type parameter of its name
             PropertyConstant idProp = (PropertyConstant) constant;
-            if (!(constFormal instanceof TypeParameterConstant) && idProp.getName().equals(sFormalName)) {
+            if (constFormal.getFormat() == Format.Property && idProp.getName().equals(sFormalName)) {
                 ConstantPool pool = getConstantPool();
                 TypeConstant typeConstraint = idProp.getConstraintType().
                     resolveConstraints().
