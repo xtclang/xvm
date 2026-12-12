@@ -12,6 +12,7 @@ module TestProps {
         testAccess();
         testImmutableVar();
         testExploded();
+        testExplodedSuperGetter();
         testTransient();
     }
 
@@ -330,6 +331,48 @@ module TestProps {
         D2 d2 = new D2();
         d2.x=6;
         assert d2.x == 6;
+    }
+
+    void testExplodedSuperGetter() {
+        // an override whose getter calls super gets a field unless it is @RO, and its super() still
+        // calls the getter it overrides (#875)
+        class B {
+            Int x.get() = 1;
+        }
+
+        class D1 extends B {
+            @Override Int x.get() = super() * 2;
+        }
+
+        class D2 extends B {
+            @Override Int x.get() {
+                return super() * 2;
+            }
+        }
+
+        class D3 extends B {
+            @Override @RO Int x.get() = super() * 2;
+        }
+
+        class V {
+            construct() {
+                x = 3;
+            }
+
+            Int x.get() = super() + 1;
+        }
+
+        class VD extends V {
+            @Override Int x.get() = super() * 2;
+        }
+
+        D1 d1 = new D1();
+        assert d1.x == 2;
+        d1.x = 7;
+        assert d1.x == 2;
+        assert new D2().x == 2;
+        assert new D3().x == 2;
+        assert new VD().x == 8;
     }
 
     void testTransient() {
