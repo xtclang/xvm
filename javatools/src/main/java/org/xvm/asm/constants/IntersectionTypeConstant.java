@@ -746,9 +746,9 @@ public class IntersectionTypeConstant
         // canonical types might be
         type1 = type1.getJitType(ts);
         type2 = type2.getJitType(ts);
-        return type2.isA(type1)    ? type1
-                : type1.isA(type2) ? type2
-                : type2.getConstantPool().typeObject();
+        return type2.isA(type1)    ? type2
+                : type1.isA(type2) ? type1
+                : ts.pool().typeObject();
     }
 
     @Override

@@ -60,7 +60,6 @@ import org.xvm.javajit.JitMethodDesc;
 import org.xvm.javajit.JitParamDesc;
 import org.xvm.javajit.JitTypeDesc;
 import org.xvm.javajit.ModuleLoader;
-import org.xvm.javajit.NativeNames;
 import org.xvm.javajit.RegisterInfo;
 import org.xvm.javajit.TypeSystem;
 import org.xvm.javajit.TypeSystem.Artifact;
@@ -5073,6 +5072,9 @@ public class CommonBuilder
     // ----- TEMPORARY -----------------------------------------------------------------------------
 
     private static final String[] NO_JIT_LIST = new String[] {
+        "org.xtclang.ecstasy.numbers.DecN",     // TODO: constant loading
+        "org.xtclang.ecstasy.numbers.Float128", // TODO: constant loading
+        "org.xtclang.ecstasy.numbers.FloatN",   // TODO: constant loading
         "org.xtclang.ecstasy.reflect.Class",
         "org.xtclang.ecstasy.reflect.Type",
     };
