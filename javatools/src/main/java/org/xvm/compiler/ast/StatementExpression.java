@@ -10,6 +10,8 @@ import org.xvm.asm.constants.TypeCollector;
 import org.xvm.asm.constants.TypeConstant;
 
 import org.xvm.compiler.Compiler;
+import org.xvm.compiler.Token;
+import org.xvm.compiler.Token.Id;
 
 import org.xvm.util.Severity;
 
@@ -38,6 +40,16 @@ import static org.xvm.asm.ErrorListener.silent;
  * <p>REVIEW this expression could theoretically support a conditional return
  *
  * <p>REVIEW this expression could theoretically calculate to a constant value
+ *
+ * <p>A StatementExpression with a "left" expression is called a PipelineExpression. Basically, it
+ * uses the left expression to define a context, either an implicit "this" or an explicit name that
+ * is available within the body of the StatementExpression. Using "_" for the name effectively makes
+ * the left expression unavailable inside the PipelineExpression, but otherwise does nothing. Any
+ * return(s) inside the StatementExpression imply the type of the StatementExpression, but if no
+ * returns are present, then the value passed into the StatementExpression is the value yielded by
+ * the StatementExpression. This functionality was inspired by "pipeline operators" in languages
+ * like OCaml, and also "scope functions" in Kotlin, and this design supports the equivalent of
+ * Kotlin's with(), run(), apply(), let(), and also() functions.
  */
 public class StatementExpression
         extends Expression {
@@ -46,9 +58,29 @@ public class StatementExpression
     /**
      * Construct a StatementExpression.
      *
-     * @param body  the
+     * @param body  the {@link StatementBlock} that contains the body of this StatementExpression
      */
     public StatementExpression(StatementBlock body) {
+        this.body = body;
+    }
+
+    /**
+     * Construct a StatementExpression that exists as an extension of the context provided by the
+     * passed expression, as if this StatementExpression were a method on the object resulting from
+     * the passed expression.
+     *
+     * @param left  the expression to the left of the dot
+     * @param name  the binding token for the left expression's value; null means implicit "this"
+     *              and "_" means no binding
+     * @param body  the {@link StatementBlock} that contains the body of this StatementExpression
+     */
+    public StatementExpression(Expression left, Token name, StatementBlock body) {
+        assert left != null;
+        assert name == null || name.getId() == Id.IDENTIFIER || name.getId() == Id.ANY;
+        assert body != null;
+
+        this.left = left;
+        this.name = name;
         this.body = body;
     }
 
@@ -56,6 +88,9 @@ public class StatementExpression
 
     @Override
     public long getStartPosition() {
+        if (left != null) {
+            return left.getStartPosition();
+        }
         return body.getStartPosition();
     }
 
@@ -260,6 +295,7 @@ public class StatementExpression
      * Create a custom statement expression context.
      */
     protected StatementExpressionContext enterStatementContext(Context ctx) {
+        // TODO CP - pass along the named left expression (if provided)
         return new StatementExpressionContext(ctx);
     }
 
@@ -291,21 +327,31 @@ public class StatementExpression
 
     @Override
     public String toString() {
-        return body.toString();
+        if (left == null) {
+            return body.toString();
+        }
+        return left + "." + (name == null ? "" : "(" + name.getValueText() + ")") + body;
     }
 
     @Override
     public String toDumpString() {
-        return body.toDumpString();
+        return left == null ? body.toDumpString() : super.toDumpString();
+    }
+
+    @Override
+    public String getDumpDesc() {
+        return name == null ? null : name.getValueText();
     }
 
     // ----- fields --------------------------------------------------------------------------------
 
+    protected Expression     left;
+    protected Token          name;
     protected StatementBlock body;
 
     private transient TypeConstant[] m_atypeRequired;
     private transient TypeCollector  m_collector;
     private transient Assignable[]   m_aLVal;
 
-    private static final Field[] CHILD_FIELDS = fieldsForNames(StatementExpression.class, "body");
+    private static final Field[] CHILD_FIELDS = fieldsForNames(StatementExpression.class, "left", "body");
 }
