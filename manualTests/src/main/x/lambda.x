@@ -129,6 +129,7 @@ module TestLambda {
             assert new Local().value() == 3;
         }
     }
+
     void testGenericClassLambdas() {
         console.print("\n** testGenericClassLambdas()");
 
@@ -140,6 +141,14 @@ module TestLambda {
         assert box.reduced([1, 2, 3]) == 3;
         assert box.nested(boxes) == 2;
 
+        // the factory creates the predicate after the method that supplied its type has returned
+        var byClass  = box.filterFactory();
+        var byMethod = filterFactory(box);
+        assert boxes.filter(byClass()).size == 2;
+        assert boxes.filter(byMethod()).size == 2;
+
+        <T> function function Boolean(T)() filterFactory(T value) = () -> v -> True;
+
         class Box<Referent>(Referent value) {
             Int filtered(Box<Referent>[] boxes) = boxes.filter(b -> True).size;
 
@@ -148,6 +157,8 @@ module TestLambda {
             Int reduced(Referent[] values) = values.reduce(0, (n, v) -> n + 1);
 
             Int nested(Box<Referent>[] boxes) = boxes.filter(b -> boxes.filter(c -> True).size > 0).size;
+
+            function function Boolean(Box<Referent>)() filterFactory() = () -> b -> True;
         }
     }
 }
