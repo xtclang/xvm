@@ -881,7 +881,7 @@ public class MethodStructure
                 TypeConstant typeActual = atypeArgs[iA];
                 if (typeActual != null) {
                     TypeConstant typeFormal   = atypeMethodParams[cTypeParams + iA];
-                    TypeConstant typeResolved = typeFormal.resolveTypeParameter(typeActual, constParam);
+                    TypeConstant typeResolved = resolveTypeParameter(pool, typeFormal, typeActual, constParam);
                     if (typeResolved != null && !typeResolved.containsUnresolved() &&
                             checkConflict(typeResolved, constParam, true, mapTypeParams)) {
                         continue NextParameter;
@@ -895,7 +895,7 @@ public class MethodStructure
                 TypeConstant typeActual = iR < cReturns ? atypeReturns[iR] : null;
                 if (typeActual != null) {
                     TypeConstant typeFormal   = atypeMethodReturns[iR];
-                    TypeConstant typeResolved = typeFormal.resolveTypeParameter(typeActual, constParam);
+                    TypeConstant typeResolved = resolveTypeParameter(pool, typeFormal, typeActual, constParam);
                     if (typeResolved != null && !typeResolved.containsUnresolved() &&
                             checkConflict(typeResolved, constParam, false, mapTypeParams)) {
                         continue NextParameter;
@@ -914,7 +914,7 @@ public class MethodStructure
                     for (Iterator<TypeParameterConstant> iter = setPending.iterator(); iter.hasNext();) {
                         TypeParameterConstant constPending = iter.next();
 
-                        TypeConstant typeResolved = typeFormal.resolveTypeParameter(typeActual, constPending);
+                        TypeConstant typeResolved = resolveTypeParameter(pool, typeFormal, typeActual, constPending);
                         if (typeResolved != null) {
                             mapTypeParams.put(constPending, typeResolved);
                             iter.remove();
@@ -947,6 +947,29 @@ public class MethodStructure
             }
         }
         return mapTypeParams;
+    }
+
+    /**
+     * Resolve the specified type parameter by the formal type against the actual type. An actual
+     * type that is not parameterized resolves it as an instance of the formal type's class, for
+     * example String, which is an {@code Iterable<Char>}, resolves E in {@code Iterable<E>} to Char.
+     *
+     * @return the resolved actual type or null if the actual type doesn't resolve the type
+     *         parameter
+     */
+    private static TypeConstant resolveTypeParameter(ConstantPool pool, TypeConstant typeFormal,
+            TypeConstant typeActual, TypeParameterConstant constParam) {
+        TypeConstant typeResolved = typeFormal.resolveTypeParameter(typeActual, constParam);
+        if (typeResolved != null || typeActual.isParamsSpecified() ||
+                !typeFormal.isParamsSpecified() || !typeFormal.isSingleUnderlyingClass(true)) {
+            return typeResolved;
+        }
+
+        TypeConstant typeClass = typeFormal.getSingleUnderlyingClass(true).getFormalType().
+                resolveGenerics(pool, typeActual);
+        return typeActual.isA(typeClass)
+                ? typeFormal.resolveTypeParameter(typeClass, constParam)
+                : null;
     }
 
     /**
