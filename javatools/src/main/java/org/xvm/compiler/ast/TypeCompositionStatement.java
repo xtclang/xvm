@@ -172,7 +172,8 @@ public class TypeCompositionStatement
     }
 
     /**
-     * Used by anonymous inner class declarations.
+     * Used by anonymous inner class declarations. Validation of constructor arguments is
+     * responsibility of the parent NewExpression.
      */
     public TypeCompositionStatement(
             NewExpression              parent,
@@ -181,7 +182,6 @@ public class TypeCompositionStatement
             Token                      name,
             List<Parameter>            typeParams,
             List<CompositionNode>      compositions,
-            List<Expression>           args,
             StatementBlock             body,
             long                       lStartPos,
             long                       lEndPos) {
@@ -192,7 +192,6 @@ public class TypeCompositionStatement
         this.name         = name;
         this.typeParams   = typeParams;
         this.compositions = compositions;
-        this.args         = args;
         this.body         = body;
         this.m_fAnon      = true;
 
