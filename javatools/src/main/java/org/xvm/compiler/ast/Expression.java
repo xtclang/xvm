@@ -691,8 +691,7 @@ public abstract class Expression
             for (int i = 0; i < cArgs; i++) {
                 TypeConstant typeActual = listExpr.get(i).getImplicitType(ctx);
                 if (typeActual != null) {
-                    TypeConstant typeResolved = atypeParam[i].
-                            resolveTypeParameter(typeActual, idParam);
+                    TypeConstant typeResolved = atypeParam[i].resolveTypeParameter(typeActual, idParam);
                     if (typeResolved != null) {
                         // if the expression's type is an enum value, widen it to its parent
                         // Enumeration; for example, if the argument is Null, widen the type to

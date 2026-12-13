@@ -11,6 +11,7 @@ module TestGenerics {
         testTurtleType();
         testConditionalMixins();
         testGenericResultArray();
+        testTypeParameterByContribution();
     }
 
     void testArrayType() {
@@ -234,5 +235,29 @@ module TestGenerics {
 
         Int[] typedSizesOf(String[] words) = each(words, (String s) -> s.size);
         assert typedSizesOf(words) == [1, 2];
+    }
+
+    void testTypeParameterByContribution() {
+        console.print("testTypeParameterByContribution");
+
+        // String isn't parameterized, but it is an Iterable<Char>, which resolves a function's
+        // type parameter, whether or not it is named as Iterable's
+        static <E> E first(Iterable<E> items) {
+            assert E e := items.iterator().next();
+            return e;
+        }
+
+        static <Element> Element firstElement(Iterable<Element> items) {
+            assert Element e := items.iterator().next();
+            return e;
+        }
+
+        val c = first("ab");
+        Char ch = c;
+        assert ch == 'a';
+
+        val e = firstElement("ab");
+        ch = e;
+        assert ch == 'a';
     }
 }

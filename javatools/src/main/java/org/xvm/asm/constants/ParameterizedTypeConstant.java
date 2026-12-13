@@ -584,10 +584,7 @@ public class ParameterizedTypeConstant
                 // the actual type is not parameterized, but could have a contribution that
                 // resolves the specified formal type, e.g. String, which implements Iterable<Char>
                 // and therefore resolves "Element" to Char
-                TypeConstant typeResolved = typeActual.resolveFormalType(constFormal);
-                return typeResolved == null
-                        ? resolveByClassParameters(typeActual, constFormal)
-                        : typeResolved;
+                return typeActual.resolveFormalType(constFormal);
             }
 
             switch (typeActual.getFormat()) {
@@ -650,38 +647,22 @@ public class ParameterizedTypeConstant
                     return typeResult;
                 }
             }
-            return null;
-        }
-
-        // the formal type parameters could have different positions
-        return resolveByClassParameters(typeActual, constFormal);
-    }
-
-    /**
-     * Resolve the specified formal type by this type's parameter types, each matched to the
-     * actual type's type for the generic type of this type's class at that position.
-     *
-     * @return the resolved actual type or null if this type's parameter types don't refer to the
-     *         formal type
-     */
-    private TypeConstant resolveByClassParameters(TypeConstant typeActual, FormalConstant constFormal) {
-        ClassStructure clzThis = (ClassStructure) m_constType.getSingleUnderlyingClass(true).getComponent();
-        int            iParam  = 0;
-        for (StringConstant constName : clzThis.getTypeParams().keySet()) {
-            // a parameter that this type leaves out refers to no formal type
-            if (iParam >= m_atypeParams.length) {
-                break;
-            }
-            TypeConstant typeThat = typeActual.resolveGenericType(constName.getValue());
-            if (typeThat != null) {
-                TypeConstant typeThis   = m_atypeParams[iParam];
-                TypeConstant typeResult = typeThis.resolveTypeParameter(typeThat, constFormal);
-                if (typeResult != null) {
-                    return typeResult;
+        } else {
+            // the formal type parameters could have different positions
+            iParam = 0;
+            for (StringConstant constName : clzThis.getTypeParams().keySet()) {
+                TypeConstant typeThat = typeActual.resolveGenericType(constName.getValue());
+                if (typeThat != null) {
+                    TypeConstant typeThis   = m_atypeParams[iParam];
+                    TypeConstant typeResult = typeThis.resolveTypeParameter(typeThat, constFormal);
+                    if (typeResult != null) {
+                        return typeResult;
+                    }
                 }
+                iParam++;
             }
-            iParam++;
         }
+
         return null;
     }
 
