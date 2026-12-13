@@ -12,6 +12,12 @@
     <!-- Suppress logback's own status messages -->
     <statusListener class="ch.qos.logback.core.status.NopStatusListener"/>
 
+    <!-- java.util.logging, which lsp4j logs with and the launcher routes here, takes the levels below, so that it drops
+         what they leave out before it makes a record of it -->
+    <contextListener class="ch.qos.logback.classic.jul.LevelChangePropagator">
+        <resetJUL>true</resetJUL>
+    </contextListener>
+
     <!-- Log to stderr for LSP4IJ's Language Servers panel and VS Code's output channel: warnings and errors, unless
          xtc.logs.stderrLevel or XTC_LSP_STDERR_LEVEL gives a lower level; server.log has the rest -->
     <appender name="STDERR" class="ch.qos.logback.core.ConsoleAppender">
@@ -80,7 +86,8 @@
         <appender-ref ref="STDERR_STARTUP"/>
         <appender-ref ref="FILE"/>
     </logger>
-    <!-- Eclipse LSP4J - only errors -->
+    <!-- Eclipse LSP4J, through java.util.logging: only errors. Its warnings are of what an editor does routinely, such as
+         cancelling a request that the server has already answered -->
     <logger name="org.eclipse.lsp4j" level="ERROR"/>
 
     <!-- Root logger sends to both stderr (for IntelliJ) and file (for tailing) -->

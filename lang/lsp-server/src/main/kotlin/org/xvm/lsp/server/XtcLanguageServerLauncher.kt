@@ -6,6 +6,7 @@ import org.eclipse.lsp4j.jsonrpc.Launcher
 import org.eclipse.lsp4j.jsonrpc.MessageConsumer
 import org.eclipse.lsp4j.jsonrpc.RemoteEndpoint
 import org.slf4j.LoggerFactory
+import org.slf4j.bridge.SLF4JBridgeHandler
 import org.xvm.lsp.adapter.Adapter
 import org.xvm.lsp.adapter.mock.MockAdapter
 import org.xvm.lsp.adapter.treesitter.TreeSitterAdapter
@@ -147,6 +148,11 @@ fun main() {
     // Ensure init block runs
     @Suppress("UNUSED_EXPRESSION")
     initBlock
+
+    // lsp4j logs with java.util.logging, whose own handler writes each record to stderr, the editor's console: to
+    // logback instead, which keeps lsp4j's errors only, as logback.xml says, and writes them to server.log too
+    SLF4JBridgeHandler.removeHandlersForRootLogger()
+    SLF4JBridgeHandler.install()
 
     // Read the process override before constructing any adapter or negotiating capabilities.
     val buildProps = loadBuildProperties()

@@ -237,6 +237,7 @@ lang-kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-seri
 # =============================================================================
 # Lang tooling - LSP, DAP & logging
 # =============================================================================
+lang-jul-to-slf4j = { module = "org.slf4j:jul-to-slf4j", version.ref = "lang-slf4j" }
 lang-logback = { module = "ch.qos.logback:logback-classic", version.ref = "lang-logback" }
 lang-lsp4j = { module = "org.eclipse.lsp4j:org.eclipse.lsp4j", version.ref = "lang-lsp4j" }
 lang-lsp4j-debug = { module = "org.eclipse.lsp4j:org.eclipse.lsp4j.debug", version.ref = "lang-lsp4j" }

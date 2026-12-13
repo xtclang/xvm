@@ -217,6 +217,8 @@ dependencies {
     // Logging - bundled in fat JAR for out-of-process execution
     implementation(libs.lang.slf4j.api)
     implementation(libs.lang.logback)
+    // lsp4j logs with java.util.logging, which the launcher routes to logback
+    implementation(libs.lang.jul.to.slf4j)
 
     // Tree-sitter JVM bindings for fast, incremental, error-tolerant parsing
     // Requires Java 23+ (uses FFM API)
