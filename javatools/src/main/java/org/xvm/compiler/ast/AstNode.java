@@ -597,10 +597,10 @@ public abstract class AstNode
     /**
      * Test if the specified child is used as an R-Value, which is something that yields a value.
      *
-     * <p>In most cases, an expression is used as an R-Value (i.e. it has a value), but an expression
-     * can be used as a left side of an assignment, for example, which makes it an L-Value. In a
-     * few cases, an expression can be used as both an R-Value and an L-Value, such as with the
-     * pre-/post-increment/-decrement operators.
+     * <p>In most cases, an expression is used as an R-Value (i.e. it has a value), but an
+     * expression can be used as a left side of an assignment, for example, which makes it an
+     * L-Value. In a few cases, an expression can be used as both an R-Value and an L-Value, such as
+     * with the pre-/post-increment/-decrement operators.
      *
      * @param exprChild  an expression that is a child of this node
      *
@@ -677,8 +677,8 @@ public abstract class AstNode
     /**
      * (Post-validation) Determine if the statement or expression is able to complete normally.
      *
-     * <p>This method must be overridden by any statement or expression that may not complete, either
-     * due to its own implementation or that of another AST node that is delegated to.
+     * <p>This method must be overridden by any statement or expression that may not complete,
+     * either due to its own implementation or that of another AST node that is delegated to.
      *
      * @return true iff the AST node is able to complete
      */
@@ -773,8 +773,8 @@ public abstract class AstNode
      * Second logical compiler pass. This pass has access to imported modules, and is responsible
      * for resolving names.
      *
-     * <p>The rule of thumb is that no questions should be asked of other modules that could not have
-     * been answered by this module before this call; in other words, the order of the module
+     * <p>The rule of thumb is that no questions should be asked of other modules that could not
+     * have been answered by this module before this call; in other words, the order of the module
      * compilation is not only unpredictable, but the potential exists for dependencies in either
      * direction (first to last and/or vice versa).
      *
@@ -1632,7 +1632,8 @@ public abstract class AstNode
      * Calculate the fit for a method or function return values.
      *
      * @param atypeMethodReturn  the method return types
-     * @param sName              a method or function name or signature; used for error reporting only
+     * @param sName              a method or function name or signature; used for error reporting
+     *                           only
      * @param fCall              if true, the method will be called; otherwise it will be bound
      * @param atypeReturn        the array of required return types
      * @param typeCtx            the type within which context the covariance is to be determined
@@ -1912,7 +1913,7 @@ public abstract class AstNode
         return map;
     }
 
-    // ----- internal -------------------------------------------------------------------
+    // ----- internal ------------------------------------------------------------------------------
 
     /**
      * TODO delete this method when done

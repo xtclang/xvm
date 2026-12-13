@@ -814,6 +814,7 @@ PostfixExpression
     PostfixExpression ".new" NewFinish
     PostfixExpression ".as" "(" AnyTypeExpression ")"
     PostfixExpression ".is" "(" AnyTypeExpression ")"
+    PostfixExpression "." PipelineExpression
 
 ArrayDims
     "[" DimIndicatorList-opt "]"
@@ -849,6 +850,14 @@ NewFinish
 NewArguments
     ArrayIndexes ArgumentList-opt
     ArgumentList
+
+# https://github.com/xtclang/xvm/issues/437
+PipelineExpression
+    PipelineParam-opt StatementBlock
+
+PipelineParam
+    "(" LambdaParameterName ")"
+
 
 # Note: A parenthesized Expression, a TupleLiteral, and a LambdaExpression share a parse path
 # Note: The use of QualifiedName instead of a simple Name here (which would be logical and even

@@ -278,6 +278,16 @@ public class StatementBlock
         return CHILD_FIELDS;
     }
 
+    @Override
+    public boolean isCompletable() {
+        for (Statement stmt : stmts) {
+            if (!stmt.isCompletable()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     // ----- compilation ---------------------------------------------------------------------------
 
     /**

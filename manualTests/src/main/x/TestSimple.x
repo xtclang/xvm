@@ -1,9 +1,12 @@
 module TestSimple {
 
-    void run() {
+    @Inject static Console console;
+
+    static void out(Object o = "") {
+        console.print(o);
     }
 
-//    package A{} package A{}
-//    class B {} void B() {}
-//    void C() {} void C() {}
+    void run() {
+        "hello".{out($"{size=}");};
+    }
 }

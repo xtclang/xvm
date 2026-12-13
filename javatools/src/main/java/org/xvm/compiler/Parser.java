@@ -3195,7 +3195,7 @@ public final class Parser {
     }
 
     /**
-     * Parse a prefix expression.
+     * Parse a postfix expression.
      *
      * <pre>{@code
      * PostfixExpression
@@ -3210,6 +3210,7 @@ public final class Parser {
      *     PostfixExpression ".new" NewFinish
      *     PostfixExpression ".as" "(" AnyTypeExpression ")"
      *     PostfixExpression ".is" "(" AnyTypeExpression ")"
+     *     PostfixExpression "." PipelineExpression
      *
      * ArrayDims
      *     "[" DimIndicators-opt "]"
@@ -3239,6 +3240,12 @@ public final class Parser {
      * NewArguments
      *     ArrayIndexes ArgumentList-opt
      *     ArgumentList
+     *
+     * PipelineExpression
+     *     PipelineParam-opt StatementBlock
+     *
+     * PipelineParam
+     *     "(" LambdaParameterName ")"
      * }</pre>
      *
      * @param fExtended  true to allow parsing of an extended type expression
@@ -3347,6 +3354,20 @@ public final class Parser {
                     } else {
                         expr = new NameExpression(expr, noDeRef, name, params, lEndPos);
                     }
+                    break;
+                }
+
+                case L_PAREN:
+                case L_CURLY: {
+                    Token binding = null;
+                    if (match(Id.L_PAREN) != null) {
+                        binding = match(Id.ANY);
+                        if (binding == null) {
+                            binding = expect(Id.IDENTIFIER);
+                        }
+                        expect(Id.R_PAREN);
+                    }
+                    expr = new StatementExpression(expr, binding, parseStatementBlock());
                     break;
                 }
 
