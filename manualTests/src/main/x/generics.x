@@ -12,6 +12,7 @@ module TestGenerics {
         testConditionalMixins();
         testGenericResultArray();
         testTypeParameterByContribution();
+        testUnionArgument();
     }
 
     void testArrayType() {
@@ -267,5 +268,26 @@ module TestGenerics {
         String? s = "ab";
         assert extractType(s) == Char;
         assert extractType(['a']) == Char;
+    }
+
+    void testUnionArgument() {
+        console.print("testUnionArgument");
+
+        // an argument that a union's type without type parameters takes, such as Null for E? or
+        // an Int for E | Int, leaves E to the other arguments, and resolves it to that type only
+        // when nothing else does
+        static <E> Type typeOf(E? a, E? b) = E;
+
+        assert typeOf('c', Null) == Char;
+        assert typeOf(Null, 'c') == Char;
+        assert typeOf(Null, Null) == Nullable;
+
+        static <E> Type elementOf(Iterable<E> items, E? extra) = E;
+
+        assert elementOf(['a'], Null) == Char;
+
+        static <E> Type orInt(E | Int a, E b) = E;
+
+        assert orInt(1, 'c') == Char;
     }
 }

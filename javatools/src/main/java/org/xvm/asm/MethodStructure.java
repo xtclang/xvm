@@ -41,6 +41,7 @@ import org.xvm.asm.constants.StringConstant;
 import org.xvm.asm.constants.TypeConstant;
 import org.xvm.asm.constants.TypeInfo;
 import org.xvm.asm.constants.TypeParameterConstant;
+import org.xvm.asm.constants.UnionTypeConstant;
 
 import org.xvm.asm.op.Construct_0;
 import org.xvm.asm.op.Nop;
@@ -877,14 +878,22 @@ public final class MethodStructure
 
             TypeParameterConstant constParam = param.asTypeParameterConstant(getIdentityConstant());
 
+            // an argument that a union's type without type parameters takes, such as Null for E?
+            // or an Int for E | Int, resolves the type parameter to its own type, which is only a
+            // fallback: any other argument or return says more about it
+            TypeConstant typeFallback = null;
+
             for (int iA = 0; iA < cArgs; iA++) {
                 TypeConstant typeActual = atypeArgs[iA];
                 if (typeActual != null) {
                     TypeConstant typeFormal   = atypeMethodParams[cTypeParams + iA];
                     TypeConstant typeResolved = resolveTypeParameter(pool, typeFormal, typeActual, constParam);
-                    if (typeResolved != null && !typeResolved.containsUnresolved() &&
-                            checkConflict(typeResolved, constParam, true, mapTypeParams)) {
-                        continue NextParameter;
+                    if (typeResolved != null && !typeResolved.containsUnresolved()) {
+                        if (isTakenByUnionType(typeFormal, typeActual)) {
+                            typeFallback = typeResolved;
+                        } else if (checkConflict(typeResolved, constParam, true, mapTypeParams)) {
+                            continue NextParameter;
+                        }
                     }
 
                     resolveGenericTypes(pool, typeFormal, typeActual, mapTypeGeneric);
@@ -903,6 +912,10 @@ public final class MethodStructure
 
                     resolveGenericTypes(pool, typeFormal, typeActual, mapTypeGeneric);
                 }
+            }
+
+            if (typeFallback != null && !mapTypeParams.containsKey(constParam)) {
+                checkConflict(typeFallback, constParam, true, mapTypeParams);
             }
 
             if (mapTypeParams.containsKey(constParam)) {
@@ -980,6 +993,21 @@ public final class MethodStructure
         return typeActual.isA(typeClass)
                 ? typeFormal.resolveTypeParameter(typeClass, constParam)
                 : null;
+    }
+
+    /**
+     * Check whether the formal type is a union, one of whose types contains no type parameter and
+     * takes the actual type, directly or by an automatic conversion: Nullable in {@code E?} takes
+     * {@code Null}, and Int in {@code E | Int} takes an {@code Int} or an integer literal. Such an
+     * actual type says nothing about the type parameters in the union's other types.
+     *
+     * @return true iff a type of the formal union type without type parameters takes the actual type
+     */
+    private static boolean isTakenByUnionType(TypeConstant typeFormal, TypeConstant typeActual) {
+        return typeFormal.resolveTypedefs() instanceof UnionTypeConstant typeUnion &&
+                Stream.of(typeUnion.getUnderlyingType(), typeUnion.getUnderlyingType2()).anyMatch(type ->
+                        isTakenByUnionType(type, typeActual) ||
+                        (!type.containsTypeParameter(true) && typeActual.isAssignableTo(type)));
     }
 
     /**
