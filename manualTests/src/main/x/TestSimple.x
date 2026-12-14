@@ -1,9 +1,5 @@
-module TestSimple {
-
+module test {
     void run() {
+        // the curlies are NOT matching ()
     }
-
-//    package A{} package A{}
-//    class B {} void B() {}
-//    void C() {} void C() {}
 }
