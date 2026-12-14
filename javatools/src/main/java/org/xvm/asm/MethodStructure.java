@@ -877,14 +877,21 @@ public final class MethodStructure
 
             TypeParameterConstant constParam = param.asTypeParameterConstant(getIdentityConstant());
 
+            // a Null argument for a nullable parameter, such as E?, resolves the type parameter to
+            // Nullable, which is only a fallback: any other argument or return says more about it
+            TypeConstant typeByNull = null;
+
             for (int iA = 0; iA < cArgs; iA++) {
                 TypeConstant typeActual = atypeArgs[iA];
                 if (typeActual != null) {
                     TypeConstant typeFormal   = atypeMethodParams[cTypeParams + iA];
                     TypeConstant typeResolved = typeFormal.resolveTypeParameter(typeActual, sName);
-                    if (typeResolved != null && !typeResolved.containsUnresolved() &&
-                            checkConflict(typeResolved, constParam, true, mapTypeParams)) {
-                        continue NextParameter;
+                    if (typeResolved != null && !typeResolved.containsUnresolved()) {
+                        if (typeFormal.isNullable() && typeActual.isOnlyNullable()) {
+                            typeByNull = typeResolved;
+                        } else if (checkConflict(typeResolved, constParam, true, mapTypeParams)) {
+                            continue NextParameter;
+                        }
                     }
 
                     resolveGenericTypes(pool, typeFormal, typeActual, mapTypeGeneric);
@@ -903,6 +910,10 @@ public final class MethodStructure
 
                     resolveGenericTypes(pool, typeFormal, typeActual, mapTypeGeneric);
                 }
+            }
+
+            if (typeByNull != null && !mapTypeParams.containsKey(constParam)) {
+                checkConflict(typeByNull, constParam, true, mapTypeParams);
             }
 
             if (mapTypeParams.containsKey(constParam)) {

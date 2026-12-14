@@ -5,6 +5,7 @@ module TestGenerics {
         console.print("Generic tests");
 
         testArrayType();
+        testNullArgument();
         testVirtualChild();
         testTypeParams();
         testGenericPropertyVariance();
@@ -20,6 +21,22 @@ module TestGenerics {
 
         list.Element el0 = list[0];
         console.print($"{el0=}");
+    }
+
+    void testNullArgument() {
+        console.print("testNullArgument");
+
+        // a Null argument for an E? parameter leaves E to the other arguments, and resolves it
+        // to Nullable only when nothing else does
+        static <E> Type typeOf(E? a, E? b) = E;
+
+        assert typeOf('c', Null) == Char;
+        assert typeOf(Null, 'c') == Char;
+        assert typeOf(Null, Null) == Nullable;
+
+        static <E> Type elementOf(Iterable<E> items, E? extra) = E;
+
+        assert elementOf(['a'], Null) == Char;
     }
 
     void testVirtualChild() {
