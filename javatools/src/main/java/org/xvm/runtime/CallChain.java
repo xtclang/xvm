@@ -536,7 +536,7 @@ public class CallChain {
     /**
      * A CallChain representing a field access.
      */
-    public static class FieldAccessChain
+    public static final class FieldAccessChain
             extends CallChain {
         public FieldAccessChain(MethodBody[] aMethods) {
             super(aMethods);

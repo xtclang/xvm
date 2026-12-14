@@ -3702,7 +3702,7 @@ public class ClassStructure
     /**
      * Generic type resolver based on the actual parameter list.
      */
-    public class SimpleTypeResolver
+    public final class SimpleTypeResolver
             implements GenericTypeResolver {
         /**
          * Create a TypeResolver based on the actual type list.

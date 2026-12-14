@@ -57,7 +57,7 @@ import static org.xvm.javajit.TypeSystem.addJitSuffix;
  * Super calls from hard-left bodies enter virtual super-router methods; derived-child bodies enter
  * their fixed predecessor bodies. See the virtual-child design in "doc/jit_class_names.txt".
  */
-public class VirtualChildBuilder extends CommonBuilder {
+public final class VirtualChildBuilder extends CommonBuilder {
     public VirtualChildBuilder(TypeSystem typeSystem, Artifact art) {
         super(typeSystem, art);
 

@@ -92,7 +92,7 @@ import org.xvm.util.Handy;
 /**
  * The main container (zero) associated with the main module.
  */
-public class NativeContainer
+public final class NativeContainer
         extends Container {
     public NativeContainer(Runtime runtime, ModuleRepository repository) {
         super(runtime, null, null);

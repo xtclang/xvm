@@ -30,7 +30,7 @@ import static org.xvm.util.Handy.writePackedLong;
 /**
  * An XVM Structure that represents a property.
  */
-public class PropertyStructure
+public final class PropertyStructure
         extends Component {
     // ----- constructors --------------------------------------------------------------------------
 

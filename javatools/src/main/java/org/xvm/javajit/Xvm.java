@@ -30,7 +30,7 @@ import static org.xvm.util.Handy.sorted;
 /**
  * The Ecstasy-to-Java "just-in-time" (JIT) compiler implementation of the XVM specification.
  */
-public class Xvm {
+public final class Xvm {
     /**
      * Construct an XVM that JITs to Java bytecode.
      *

@@ -135,7 +135,7 @@ import static org.xvm.javajit.registers.MultiSlot.NO_EXT;
 /**
  * Whatever is necessary for the method bytecode production.
  */
-public class BuildContext {
+public final class BuildContext {
     /**
      * Construct {@link BuildContext} for a "top" method in the call chain.
      */

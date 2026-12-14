@@ -30,7 +30,7 @@ import org.xvm.javajit.builders.AnnotationHelper.AnnotationConstructor;
 /**
  * The builder for Array types.
  */
-public class ArrayBuilder extends AugmentingBuilder {
+public final class ArrayBuilder extends AugmentingBuilder {
 
     public ArrayBuilder(TypeSystem typeSystem, Artifact art, ClassModel model) {
         super(typeSystem, art, model);

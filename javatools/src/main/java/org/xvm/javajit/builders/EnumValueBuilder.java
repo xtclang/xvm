@@ -18,7 +18,7 @@ import org.xvm.javajit.TypeSystem.Artifact;
  *   - create a synthetic "$name" field to hold the enum value name
  *   - supply the "ordinal" and "name" properties
  */
-public class EnumValueBuilder
+public final class EnumValueBuilder
         extends CommonBuilder
         implements EnumValueBuilderSupport {
     /**

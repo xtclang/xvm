@@ -9,7 +9,7 @@ import org.xvm.util.Handy;
 /**
  * A data structure that holds values associated with versions.
  */
-public class VersionTree<V>
+public final class VersionTree<V>
         implements Iterable<Version> {
     // ----- constructors --------------------------------------------------------------------------
 

@@ -150,7 +150,7 @@ public class xOSFileNode
 
     // ----- ObjectHandle --------------------------------------------------------------------------
 
-    public static class NodeHandle
+    public static final class NodeHandle
             extends GenericHandle {
         protected final Path f_path;
 
