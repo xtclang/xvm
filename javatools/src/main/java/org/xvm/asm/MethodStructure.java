@@ -1825,6 +1825,18 @@ public final class MethodStructure
         return that;
     }
 
+    /**
+     * Write this method's code, if it has ops that are not written yet, as writing the method
+     * would: the op bytes and the local constants, registered in this method's own pool. A copy of
+     * a method whose code is written reads its own ops from that form; see {@link Code#cloneOnto}.
+     */
+    void ensureCodeWritten() {
+        Code code = m_code;
+        if (code != null) {
+            code.ensureWritten();
+        }
+    }
+
     @Override
     public void collectInjections(Set<InjectionKey> setInjections) {
         Constant[] aconst = m_aconstLocal;
@@ -2185,6 +2197,9 @@ public final class MethodStructure
                     //      (otherwise code read from disk will break when we eliminate dead & redundant code)
                     op.resolveCode(this, aconst);
                 }
+            } else {
+                // ops will be added to this code, and it is not written until the method is
+                method.getFileStructure().markUnwrittenCode();
             }
         }
 
@@ -2377,6 +2392,13 @@ public final class MethodStructure
         /**
          * Create a clone of this code that will exist on the specified method structure.
          *
+         * <p>The clone shares this code's ops. Preparing the clone's ops stamps them, and
+         * registering its constants writes them into the ops, so a clone whose constants are
+         * registered in another pool must not be made from code that is not written yet: it would
+         * rewrite this code's ops to that pool. {@link FileStructure} writes a module's code, with
+         * {@link MethodStructure#ensureCodeWritten()}, before it copies the module into another
+         * file, and a copy of written code reads its own ops.
+         *
          * @param method  the method structure to graft a clone onto
          *
          * @return the new Code clone
@@ -2385,10 +2407,6 @@ public final class MethodStructure
             Code that = new Code(method, this);
 
             if (this.m_listOps != null) {
-                // this isn't 100% correct, since a few ops are mutable in theory, but unless the
-                // clone is made in the middle of code being added (which is not a supported time
-                // at which to be calling clone), then this should be fine; (otherwise we'd have to
-                // individually clone every single op)
                 that.m_listOps = new ArrayList<>(this.m_listOps);
             }
 
@@ -2702,6 +2720,20 @@ public final class MethodStructure
             f_method.m_abOps       = outBytes.toByteArray();
             f_method.m_aconstLocal = registry.getConstantArray();
             f_method.markModified();
+        }
+
+        /**
+         * Write the ops, unless they are written already or there are none: prepare them,
+         * register the constants they refer to in the method's own pool and assemble them, as
+         * writing the method does.
+         */
+        synchronized void ensureWritten() {
+            if (f_method.m_abOps == null && (m_aop != null || m_listOps != null)) {
+                ConstantRegistry registry = new ConstantRegistry(f_method, f_method.getConstantPool());
+                prepareOps();
+                registerConstants(registry);
+                ensureAssembled(registry);
+            }
         }
 
         private Op[] ensureOps() {
