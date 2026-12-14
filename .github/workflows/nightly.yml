@@ -19,6 +19,9 @@ permissions:
     actions: read
 
 on:
+    # TEMPORARY: runs the nightly on its own branch before it merges; removed before review
+    push:
+        branches: [lagergren/nightly]
     schedule:
         # 04:17 UTC: early morning in Europe, late evening in America, when nothing merges
         - cron: '17 4 * * *'
