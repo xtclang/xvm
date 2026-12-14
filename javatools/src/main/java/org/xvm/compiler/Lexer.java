@@ -36,7 +36,7 @@ import static org.xvm.util.Handy.quotedChar;
  * An Ecstasy source code parser supporting both demand-based and stream-based
  * parsing.
  */
-public class Lexer
+public sealed class Lexer
         implements Iterator<Token> {
     // ----- constructors --------------------------------------------------------------------------
 
@@ -125,36 +125,50 @@ public class Lexer
      * @return a new Lexer
      */
     public Lexer createLexer(Token[] atoken) {
-        return new Lexer(this) {
-            int iNext = 0;
+        return new TokenLexer(this, atoken);
+    }
 
-            @Override
-            public boolean hasNext() {
-                return iNext < atoken.length;
-            }
+    /**
+     * A temporary lexer that streams the tokens it is given; see {@link #createLexer}.
+     */
+    private final class TokenLexer
+            extends Lexer {
+        TokenLexer(Lexer parent, Token[] atoken) {
+            super(parent);
 
-            @Override
-            public Token next() {
-        // Valid input must also observe cancellation; no diagnostic may be emitted.
-        if (m_errorListener.isAbortDesired()) {
-            throw new CompilerException("Tokenization aborted");
+            this.atoken = atoken;
         }
-                if (hasNext()) {
-                    return atoken[iNext++];
-                }
-                throw new NoSuchElementException();
-            }
 
-            @Override
-            public long mark() {
-                return iNext;
-            }
+        @Override
+        public boolean hasNext() {
+            return iNext < atoken.length;
+        }
 
-            @Override
-            public void restore(long lPos) {
-                iNext = (int) lPos;
+        @Override
+        public Token next() {
+            // Valid input must also observe cancellation; no diagnostic may be emitted.
+            if (m_errorListener.isAbortDesired()) {
+                throw new CompilerException("Tokenization aborted");
             }
-        };
+            if (hasNext()) {
+                return atoken[iNext++];
+            }
+            throw new NoSuchElementException();
+        }
+
+        @Override
+        public long mark() {
+            return iNext;
+        }
+
+        @Override
+        public void restore(long lPos) {
+            iNext = (int) lPos;
+        }
+
+        private final Token[] atoken;
+
+        private int iNext = 0;
     }
 
     // ----- internal ------------------------------------------------------------------------------

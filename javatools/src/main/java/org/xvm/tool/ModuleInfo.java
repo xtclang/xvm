@@ -390,7 +390,7 @@ public class ModuleInfo {
             }
 
             // merge the resource directory lists, with the specified ones having priority
-            final var dftResDirs = getResourceDir().getLocations();
+            final var dftResDirs = defaultResourceDir().getLocations();
             final var allResDirs = new ArrayList<>(resourceSpecs);
             if (!dftResDirs.isEmpty()) {
                 allResDirs.addAll(dftResDirs);
@@ -609,6 +609,20 @@ public class ModuleInfo {
         }
 
         return resourceDir;
+    }
+
+    /**
+     * The resource directory that this module's own source file implies, which is what
+     * {@link #getResourceDir()} computes, but from this class's fields: the constructor uses it,
+     * and a subclass that overrides {@link #getSourceFile()} or {@link #getResourceDir()} isn't
+     * initialized yet while the constructor runs.
+     *
+     * @return the ResourceDir for the source file's default resource location
+     */
+    private ResourceDir defaultResourceDir() {
+        return sourceFile.exists()
+                ? ResourceDir.forSource(sourceFile, deduce)
+                : NoResources;
     }
 
     /**

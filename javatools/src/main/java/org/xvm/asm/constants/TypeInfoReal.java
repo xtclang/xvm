@@ -43,7 +43,7 @@ import static org.xvm.asm.ErrorListener.silent;
 /**
  * The fully realized "flattened" information about a type.
  */
-public class TypeInfoReal
+public final class TypeInfoReal
         extends TypeInfo {
     /**
      * Construct a TypeInfo.
@@ -2085,6 +2085,11 @@ public class TypeInfoReal
     }
 
     // ----- Object methods ------------------------------------------------------------------------
+
+    @Override
+    public String toString() {
+        return isPlaceHolder() ? "Placeholder" : super.toString();
+    }
 
     @Override
     public String toString(boolean fRuntime) {

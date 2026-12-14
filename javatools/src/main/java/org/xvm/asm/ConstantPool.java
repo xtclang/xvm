@@ -2452,11 +2452,7 @@ public class ConstantPool
                 Collections.emptyList(), new ListMap<>(), new ListMap<>(),
                 Collections.emptyMap(), Collections.emptyMap(),
                 Collections.emptyMap(), Collections.emptyMap(),
-                ListMap.empty(), null, Progress.Building) {
-                    public String toString() {
-                        return "Placeholder";
-                    }
-                };
+                ListMap.empty(), null, Progress.Building);
         }
         return info;
     }
