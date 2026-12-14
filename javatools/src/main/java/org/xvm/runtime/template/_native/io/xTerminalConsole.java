@@ -82,6 +82,7 @@ public class xTerminalConsole
     }
 
     @Override
+    @SuppressWarnings("fallthrough")
     public int invokeNativeN(Frame frame, MethodStructure method, ObjectHandle hTarget,
                              ObjectHandle[] ahArg, int iReturn) {
         switch (method.getName()) {
@@ -105,7 +106,6 @@ public class xTerminalConsole
 
             case Op.R_CALL:
                 frame.m_frameNext.addContinuation(fNewline ? PRINTLN : PRINT);
-                // fall through
             case Op.R_EXCEPTION:
                 return iResult;
             }

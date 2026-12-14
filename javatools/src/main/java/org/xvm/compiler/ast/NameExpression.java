@@ -1721,6 +1721,7 @@ public class NameExpression
      *
      * @return the raw argument, or null if it was not determinable
      */
+    @SuppressWarnings("fallthrough")
     protected Argument resolveRawArgument(Context ctx, boolean fForce, ErrorListener errs) {
         if (!fForce && m_arg != null) {
             return m_arg;
@@ -1765,7 +1766,6 @@ public class NameExpression
                         log(errs, Severity.ERROR, Compiler.INVALID_PROPERTY_REF);
                         return null;
                     }
-                    // fall through
                 case Property:
                     m_arg = arg;
                     break;
@@ -2130,7 +2130,6 @@ public class NameExpression
                         return null;
                     }
                 }
-                    // fall through
                 case MultiMethod:
                     // there are more than one method by that name;
                     // return the MultiMethod; let the caller decide

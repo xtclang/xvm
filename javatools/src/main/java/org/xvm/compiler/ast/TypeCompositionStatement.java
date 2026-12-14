@@ -430,6 +430,7 @@ public class TypeCompositionStatement
     private transient Map<Contribution, List<Expression>> m_mapContribArgs = new ListMap<>(2);
 
     @Override
+    @SuppressWarnings("fallthrough")
     protected void registerStructures(StageMgr mgr, ErrorListener errs) {
         if (getComponent() != null) {
             // stage assumed to be complete
@@ -688,7 +689,6 @@ public class TypeCompositionStatement
             if (!(component.getFormat() == Format.CLASS && zone == Zone.TopLevel)) {
                 nAllowed |= Component.STATIC_BIT;
             }
-            // fall through
         case PACKAGE, ENUM: {
             // these are all allowed to be declared public/private/protected, except when they
             // appear inside a method body
@@ -848,7 +848,6 @@ public class TypeCompositionStatement
                 requireConstructorParamValues(errs);
                 break;
             }
-            // fall through
         case ENUM:
             // while an enum is not new-able (it is abstract), it can have type params which
             // must each be explicitly defined by each enum value; the same goes for constructor
@@ -1433,6 +1432,7 @@ public class TypeCompositionStatement
     /**
      * Error reporting helper for "not a class".
      */
+    @SuppressWarnings("fallthrough")
     private void reportRequireClass(ClassStructure component, Contribution contrib,
                                     TypeConstant typeContrib, ErrorListener errs) {
         String sCode;
@@ -2992,6 +2992,7 @@ public class TypeCompositionStatement
      *
      * @return the "body" of the documentation, as LF-delimited lines, without the leading "* "
      */
+    @SuppressWarnings("fallthrough")
     public static String extractDocumentation(Token token) {
         if (token == null) {
             return null;
@@ -3020,7 +3021,6 @@ public class TypeCompositionStatement
                     // weird - it's actual text to append; we didn't find the leading '*'
                     break;
                 }
-                // fall through
 
             case 1:         // ate the asterisk; expecting one space
                 if (!isLineTerminator(ch)) {
@@ -3032,7 +3032,6 @@ public class TypeCompositionStatement
                     // weird - it's actual text to append; there was no ' ' after the '*'
                     break;
                 }
-                // fall through
 
             case 2:         // in the text
                 if (isLineTerminator(ch)) {

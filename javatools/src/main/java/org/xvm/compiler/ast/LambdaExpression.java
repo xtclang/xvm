@@ -1336,6 +1336,7 @@ public class LambdaExpression
         }
 
         @Override
+        @SuppressWarnings("fallthrough")
         protected void markVarRead(boolean fNested, String sName, Token tokName, boolean fDeref,
                                    ErrorListener errs) {
             // variable capture will create a parameter (a variable in this scope) for the lambda,
@@ -1352,7 +1353,6 @@ public class LambdaExpression
                     case "this:struct":
                     case "this:class":
                         fAllowConstructor = true;
-                        // fall through
                     case "this:target":
                     case "this:public":
                     case "this:protected":

@@ -2347,6 +2347,7 @@ public final class MethodStructure
         /**
          * @return true iff the code can be optimized out
          */
+        @SuppressWarnings("fallthrough")
         public boolean isNoOp() {
             if (m_listOps == null && m_aop == null) {
                 // too early to ask
@@ -2368,7 +2369,6 @@ public final class MethodStructure
                         || op0 instanceof Construct_0 opCtor0
                             && opCtor0.isNoOp(f_method.getLocalConstants());
                 }
-                // fall through
             default:
                 return false;
             }

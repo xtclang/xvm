@@ -574,6 +574,7 @@ public class ParameterizedTypeConstant
     }
 
     @Override
+    @SuppressWarnings("fallthrough")
     public TypeConstant resolveTypeParameter(TypeConstant typeActual, String sFormalName) {
         typeActual = typeActual.resolveTypedefs();
 
@@ -599,7 +600,6 @@ public class ParameterizedTypeConstant
                 if (typeResolve != null) {
                     return typeResolve;
                 }
-                // fall through
             }
             default:
                 typeActual = typeActual.getUnderlyingType();

@@ -535,12 +535,12 @@ public abstract class IdentityConstant
      *
      * @return the resulting IdentityConstant
      */
+    @SuppressWarnings("fallthrough")
     public IdentityConstant appendTrailingPathTo(IdentityConstant that, int cSegments) {
         switch (cSegments) {
         default:
             assert cSegments > 0;
             that = appendTrailingPathTo(that, cSegments - 1);
-            // fall through
         case 1:
             return appendTrailingSegmentTo(that);
 

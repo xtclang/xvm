@@ -754,6 +754,7 @@ public class NamedTypeExpression
      *
      * @return a resulting type
      */
+    @SuppressWarnings("fallthrough")
     protected TypeConstant calculateDefaultType(Context ctx, Constant constTarget, ErrorListener errs) {
         ConstantPool pool = pool();
 
@@ -794,7 +795,6 @@ public class NamedTypeExpression
             switch (constTarget.getFormat()) {
             case ParentClass:
                 fParent = true;
-                // fall through
             case ThisClass:
                 // we can only generate an implicit formal type for "this" or "parent"
                 fAllowFormal = true;

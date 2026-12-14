@@ -394,6 +394,7 @@ public class TypeSystem {
      *
      * @return the bytes of the ClassFile for the specified class name
      */
+    @SuppressWarnings("fallthrough")
     public byte[] genClass(ModuleLoader moduleLoader, String name) {
         ModuleStructure module = moduleLoader.module;
         Artifact        art    = deduceArtifact(module, moduleLoader.prefix, name);
@@ -404,7 +405,6 @@ public class TypeSystem {
                 switch (art.shape) {
                 case Impl:
                     classBuilder.with(SourceFileAttribute.of(art.clz.getSourceFileName()));
-                    // fall through
                 case Pure, Enum:
                     builder.build(classBuilder);
                     break;

@@ -42,6 +42,7 @@ public class FormalTypeChildConstant
     }
 
     @Override
+    @SuppressWarnings("fallthrough")
     protected void checkParent(IdentityConstant idParent) {
         switch (idParent.getFormat()) {
         case FormalTypeChild:
@@ -52,7 +53,6 @@ public class FormalTypeChildConstant
             if (((PropertyConstant) idParent).isFormalType()) {
                 break;
             }
-            // fall through
         default:
             throw new IllegalArgumentException(
                 "parent does not represent a formal constant: " + idParent);

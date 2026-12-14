@@ -1170,6 +1170,7 @@ public class InvocationExpression
     }
 
     @Override
+    @SuppressWarnings("fallthrough")
     protected SideEffect mightAffect(Expression exprLeft, Argument arg) {
         switch (super.mightAffect(exprLeft, arg)) {
         case DefNo:
@@ -1179,7 +1180,6 @@ public class InvocationExpression
             if (!isSuppressCall()) {
                 return SideEffect.DefYes;
             }
-            // fall through
         case Unknown:
             SideEffect effect = SideEffect.DefNo;
             for (Expression expr : args) {
@@ -1254,6 +1254,7 @@ public class InvocationExpression
     }
 
     @Override
+    @SuppressWarnings("fallthrough")
     public void generateAssignments(Context ctx, Code code, Assignable[] aLVal, ErrorListener errs) {
         ConstantPool pool   = pool();
         int          cLVals = aLVal.length;
@@ -1404,7 +1405,6 @@ public class InvocationExpression
                                     break;
                                 }
                                 aargResult = new Argument[] {Register.ASYNC};
-                                // fall through
                             case 1:
                                 chRets = '1';
                                 break;
@@ -1635,7 +1635,6 @@ public class InvocationExpression
                     break;
                 }
                 aargResult = new Argument[] {Register.ASYNC};
-                // fall through
             case 1:
                 chRets = '1';
                 break;

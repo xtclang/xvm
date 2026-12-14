@@ -155,6 +155,7 @@ public class TerminalTypeConstant
     }
 
     @Override
+    @SuppressWarnings("fallthrough")
     public boolean isImmutable() {
         TypeConstant type = resolveTypedefs();
         if (type != this) {
@@ -193,7 +194,6 @@ public class TerminalTypeConstant
 
         case NativeClass:
             constant = ((NativeRebaseConstant) constant).getClassConstant();
-            // fall through
         case Class:
             idClass = (IdentityConstant) constant;
             break;
@@ -215,6 +215,7 @@ public class TerminalTypeConstant
     }
 
     @Override
+    @SuppressWarnings("fallthrough")
     public boolean isService() {
         TypeConstant type = resolveTypedefs();
         if (type != this) {
@@ -241,7 +242,6 @@ public class TerminalTypeConstant
 
         case NativeClass:
             constant = ((NativeRebaseConstant) constant).getClassConstant();
-            // fall through
         case Class:
             idClass = (IdentityConstant) constant;
             break;
@@ -528,6 +528,7 @@ public class TerminalTypeConstant
     }
 
     @Override
+    @SuppressWarnings("fallthrough")
     public ResolutionResult resolveContributedName(
            String sName, Access access, MethodConstant idMethod, ResolutionCollector collector) {
         if (!isSingleDefiningConstant()) {
@@ -551,7 +552,6 @@ public class TerminalTypeConstant
 
         case NativeClass:
             constant = ((NativeRebaseConstant) constant).getClassConstant();
-            // fall through
         case Module:
         case Package:
         case Class: {
@@ -1696,6 +1696,7 @@ public class TerminalTypeConstant
     }
 
     @Override
+    @SuppressWarnings("fallthrough")
     protected Set<SignatureConstant> isInterfaceAssignableFrom(
             TypeConstant typeRight, Access accessLeft, List<TypeConstant> listLeft) {
         if (!isSingleDefiningConstant()) {
@@ -1708,7 +1709,6 @@ public class TerminalTypeConstant
         switch (constIdLeft.getFormat()) {
         case NativeClass:
             constIdLeft = ((NativeRebaseConstant) constIdLeft).getClassConstant();
-            // fall through
         case Class: {
             IdentityConstant idLeft  = (IdentityConstant) constIdLeft;
             ClassStructure   clzLeft = (ClassStructure) idLeft.getComponent();
@@ -1736,6 +1736,7 @@ public class TerminalTypeConstant
     }
 
     @Override
+    @SuppressWarnings("fallthrough")
     public boolean containsSubstitutableMethod(SignatureConstant signature, Access access,
                                                boolean fFunction, List<TypeConstant> listParams) {
         if (!isSingleDefiningConstant()) {
@@ -1748,7 +1749,6 @@ public class TerminalTypeConstant
         switch (constIdThis.getFormat()) {
         case NativeClass:
             constIdThis = ((NativeRebaseConstant) constIdThis).getClassConstant();
-            // fall through
         case Module:
         case Package:
         case Class: {
@@ -1786,6 +1786,7 @@ public class TerminalTypeConstant
     }
 
     @Override
+    @SuppressWarnings("fallthrough")
     public Usage checkConsumption(String sTypeName, Access access, List<TypeConstant> listParams) {
         if (!isSingleDefiningConstant()) {
             // this can only happen if this type is a Typedef referring to a relational type
@@ -1810,7 +1811,6 @@ public class TerminalTypeConstant
 
         case NativeClass:
             constId = ((NativeRebaseConstant) constId).getClassConstant();
-            // fall through
         case Class:
             return checkClassUsage(constId, sTypeName, access, listParams, true);
 
@@ -1826,6 +1826,7 @@ public class TerminalTypeConstant
     }
 
     @Override
+    @SuppressWarnings("fallthrough")
     public Usage checkProduction(String sTypeName, Access access, List<TypeConstant> listParams) {
         if (!isSingleDefiningConstant()) {
             // this can only happen if this type is a Typedef referring to a relational type
@@ -1857,7 +1858,6 @@ public class TerminalTypeConstant
 
         case NativeClass:
             constId = ((NativeRebaseConstant) constId).getClassConstant();
-            // fall through
         case Class:
             return checkClassUsage(constId, sTypeName, access, listParams, false);
 

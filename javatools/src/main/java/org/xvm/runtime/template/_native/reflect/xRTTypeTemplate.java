@@ -734,6 +734,7 @@ public class xRTTypeTemplate
             return doNext(frameCaller);
         }
 
+        @SuppressWarnings("fallthrough")
         public int doNext(Frame frameCaller) {
             switch (stageNext) {
             case ArgValue: {
@@ -772,7 +773,6 @@ public class xRTTypeTemplate
                 }
 
                 stageNext = Stage.Argument;
-                // break through
             }
 
             case Argument: {
@@ -806,7 +806,6 @@ public class xRTTypeTemplate
                 iArg      = -1;
                 ahValue   = null;
                 stageNext = Stage.Template;
-                // break through
             }
 
             case Template: {

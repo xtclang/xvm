@@ -105,6 +105,7 @@ class TypeCanonicalizer {
      * Walk composition edges, not property types or static nested classes. An "into" clause is
      * a requirement on the target, not another incorporated implementation.
      */
+    @SuppressWarnings("fallthrough")
     private void collect(TypeConstant type, Map<FormalConstant, Candidate> candidates) {
         if (!setVisited.add(new Visit(type, candidates))) {
             return;
@@ -148,7 +149,6 @@ class TypeCanonicalizer {
                     }
                     break;
                 }
-                // fall through
             case Extends:
             case Implements:
             case Delegates:

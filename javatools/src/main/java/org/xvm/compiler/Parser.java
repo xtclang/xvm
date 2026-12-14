@@ -779,6 +779,7 @@ public final class Parser {
      *
      * @return a StatementBlock
      */
+    @SuppressWarnings("fallthrough")
     Statement parseTypeCompositionComponent(Expression exprCondition, boolean fInMethod) {
         // if this is inside a method, there shouldn't be a conditional; that would be handled by
         // an enclosing "if" statement instead
@@ -826,7 +827,6 @@ public final class Parser {
                             tokAccess = modifier;
                             break;
                         }
-                        // fall through
                     default:
                         modifier.log(f_errs.get(), m_source, Severity.ERROR, Compiler.KEYWORD_UNEXPECTED,
                                 modifier.getValueText());
@@ -993,7 +993,6 @@ public final class Parser {
 
             restore(mark);
         }
-        // fall through
         default:
             Token category;
             if (       (category = match(Id.MODULE    )) != null
@@ -1511,6 +1510,7 @@ public final class Parser {
      *
      * @return a statement
      */
+    @SuppressWarnings("fallthrough")
     private Statement parseStatementBody() {
         switch (peek().getId()) {
         case SEMICOLON:
@@ -1594,7 +1594,6 @@ public final class Parser {
                 putBack(name);
             }
         }
-            // fall through
         default:
             return parseTypeCompositionComponent(null, true);
         }
@@ -1718,6 +1717,7 @@ public final class Parser {
      *
      * @return a for statement
      */
+    @SuppressWarnings("fallthrough")
     Statement parseForStatement() {
         Token keyword = expect(Id.FOR);
         expect(Id.L_PAREN);
@@ -1805,7 +1805,6 @@ public final class Parser {
             case COND_NN_ASN:
             case COND_ELSE_ASN:
                 op = peek().getId();
-                // fall through
             default:
                 // the expression has to be an L-Value
                 if (!exprUpdate.isLValueSyntax()) {
@@ -3551,6 +3550,7 @@ public final class Parser {
      *
      * @return an expression
      */
+    @SuppressWarnings("fallthrough")
     Expression parsePrimaryExpression(boolean fExtended) {
         if (f_cursor != NO_CURSOR && endsAt(f_cursor)) {
             return new IncompleteExpression(cursorSite());
@@ -3628,7 +3628,6 @@ public final class Parser {
             if (fExtended) {
                 return parseExtendedTypeExpression();
             }
-            // fall through
         default:
         case BIT_AND:
         case CONSTRUCT:
@@ -3755,7 +3754,6 @@ public final class Parser {
                         if (left != null || !"Tuple".equals(name.getValueText())) {
                             break;
                         }
-                        // fall through
                     case L_SQUARE:
                     case DIV:
                     case DIR_CUR:
@@ -4018,6 +4016,7 @@ public final class Parser {
      *
      * @return  the file or directory name as a literal path token
      */
+    @SuppressWarnings("fallthrough")
     Token parsePath() {
         StringBuilder sb     = new StringBuilder();
         Token         tokDiv = current();
@@ -4044,7 +4043,6 @@ public final class Parser {
                     log(Severity.ERROR, INVALID_PATH, lPos, tokDot.getEndPosition(), sb.toString());
                     throw new CompilerException("illegal include-file path: " + sb);
                 }
-                // fall through
             case ALLOW:
             case ANNOTATION:  case AS:         case ASSERT:    case AVOID:
             case BREAK:       case CASE:       case CATCH:     case CLASS:
@@ -4608,6 +4606,7 @@ public final class Parser {
      *
      * @return a type expression
      */
+    @SuppressWarnings("fallthrough")
     private TypeExpression parseNonBiTypeExpressionBody(boolean fExtended, boolean fHeader) {
         retainEmptyTypeArgument(fHeader);
         TypeExpression type;
@@ -4659,7 +4658,6 @@ public final class Parser {
                 log(Severity.ERROR, EXT_TYPE_SYNTAX, tokAccess.getStartPosition(),
                         tokAccess.getEndPosition(), tokAccess.getValueText());
             }
-            // fall through
         default:
             if (fExtended && tokAccess == null) {
                 Token tokKeyword;

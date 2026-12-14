@@ -756,6 +756,7 @@ public class BuildContext {
     /**
      * Prepare the compilation.
      */
+    @SuppressWarnings("fallthrough")
     public void enterMethod(CodeBuilder code) {
         boolean debugInfo = builder.isDebugInfo();
 
@@ -914,7 +915,6 @@ public class BuildContext {
                 }
                 code.istore(extSlot)
                     .labelBinding(ifNotDefault);
-                // fall through!
             }
 
             case NullablePrimitive: {
@@ -966,7 +966,6 @@ public class BuildContext {
                     .labelBinding(ifNotDefault);
                 flavor      = flavor.baseFlavor;
                 withDefault = true;
-                // fall through!
             }
 
             case XvmPrimitive, NullableXvmPrimitive: {
@@ -2293,6 +2292,7 @@ public class BuildContext {
      *                   if the argument is omitted or represented by an explicit default marker,
      *                   return {@code null} and leave the stack unchanged
      */
+    @SuppressWarnings("fallthrough")
     public void loadCallArguments(CodeBuilder code, JitMethodDesc jmd,
                                   ArgLoader argLoader, TypeConstant typeTarget) {
         for (int i = 0, c = jmd.standardParams.length; i < c; i++ ) {
@@ -2358,7 +2358,6 @@ public class BuildContext {
                         }
                         break;
                     }
-                    // fall through
                 }
 
                 default:

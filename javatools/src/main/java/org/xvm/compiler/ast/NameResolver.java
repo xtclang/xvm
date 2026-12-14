@@ -83,6 +83,7 @@ public class NameResolver
      *
      * @return the constant representing the name, or null if the name could not be resolved
      */
+    @SuppressWarnings("fallthrough")
     public Constant forceResolve(ErrorListener errs) {
         switch (resolve(errs)) {
         case RESOLVED:
@@ -91,7 +92,6 @@ public class NameResolver
         case DEFERRED:
             m_node.log(errs, Severity.ERROR, Compiler.NAME_UNRESOLVABLE, m_sName);
             m_stage = Stage.ERROR;
-            // fall through
         case ERROR:
         default:
             return null;
@@ -131,6 +131,7 @@ public class NameResolver
      *
      * @return the result of advancing the resolution as far as it can go
      */
+    @SuppressWarnings("fallthrough")
     private Result resolveStage(ErrorListener errs) {
         switch (m_stage) {
         case CHECK_IMPORTS:
@@ -157,7 +158,6 @@ public class NameResolver
                 m_blockImport = m_stmtImport.getParentBlock();
             }
             m_stage = Stage.RESOLVE_FIRST_NAME;
-            // fall through
 
         case RESOLVE_FIRST_NAME: {
             // resolve the first name if possible; otherwise defer (to come back to this point).
@@ -203,7 +203,6 @@ public class NameResolver
                     case POSSIBLE:
                         // formal types could not be resolved; keep walking up
                         fPossibleFormal = true;
-                        // fall-through
                     case UNKNOWN:
                         if (node.getParent() == null) {
                             // we've reached the top, and it's possible we've never checked
@@ -279,7 +278,6 @@ public class NameResolver
             // first name has been resolved
             m_stage = Stage.RESOLVE_DOT_NAME;
             m_sName = m_iter.hasNext() ? m_iter.next() : null;
-            // fall through
         }
 
         case RESOLVE_DOT_NAME:
@@ -344,7 +342,6 @@ public class NameResolver
 
             // no names left to resolve, but what we resolved to has not yet been resolved
             m_stage = Stage.RESOLVE_TURTLES;
-            // fall through
 
         case RESOLVE_TURTLES:
             // stay in this stage until the constant that we have resolved to is itself resolved
@@ -354,7 +351,6 @@ public class NameResolver
             } else {
                 return Result.DEFERRED;
             }
-            // fall through
 
         case RESOLVED:
             // already resolved
@@ -532,6 +528,7 @@ public class NameResolver
      *
      * @return the resolution result
      */
+    @SuppressWarnings("fallthrough")
     private Result resolveFormalDotName(TypeConstant typeConstraint, ErrorListener errs) {
         ResolutionResult result = ResolutionResult.UNKNOWN;
         if (typeConstraint.isSingleDefiningConstant()) {
@@ -561,7 +558,6 @@ public class NameResolver
         case UNKNOWN:
             // the component didn't know the name
             m_node.log(errs, Severity.ERROR, Compiler.NAME_MISSING, m_sName, m_constant);
-            // break through
         case POSSIBLE:
             // should not be possible
         case ERROR:

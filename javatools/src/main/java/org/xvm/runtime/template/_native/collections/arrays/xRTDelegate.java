@@ -566,13 +566,13 @@ public class xRTDelegate
     /**
      * Check if an element write is allowed.
      */
+    @SuppressWarnings("fallthrough")
     protected int checkWrite(Frame frame, DelegateHandle hDelegate, long lIndex, long cSize) {
         switch (hDelegate.getMutability()) {
         case Fixed:
             if (lIndex < cSize) {
                 break;
             }
-            // fall through
         case Constant:
             return frame.raiseException(xException.readOnly(frame, hDelegate.getMutability()));
         }

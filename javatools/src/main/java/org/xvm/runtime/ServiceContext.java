@@ -528,6 +528,7 @@ public class ServiceContext {
      * @return a frame that has been suspended or null if the fiber associated with this frame has
      *         finished execution or has been terminated due to an exception or any other means
      */
+    @SuppressWarnings("fallthrough")
     public Frame execute(Frame frame) {
         Fiber fiber   = frame.f_fiber;
         int   iPC     = frame.m_iPC;
@@ -585,7 +586,6 @@ public class ServiceContext {
             switch (iPC) {
             case Op.R_RETURN_CALL:
                 frame = frame.f_framePrev;
-                // fall-through
 
             case Op.R_CALL:
                 m_frameCurrent = frame.m_frameNext;
@@ -662,7 +662,6 @@ public class ServiceContext {
 
             case Op.R_RETURN_EXCEPTION:
                 frame = frame.f_framePrev;
-                // fall-through
 
             case Op.R_EXCEPTION: {
                 ExceptionHandle hException = frame.m_hException;
@@ -766,12 +765,12 @@ public class ServiceContext {
         Op opReset = aOp[iPC];
         aOp[iPC] = new Op() {
             @Override
+            @SuppressWarnings("fallthrough")
             public int process(Frame frame, int iPC) {
                 int nResult = getDebugger().checkBreakPoint(frame, iPC);
                 switch (nResult) {
                 default:
                     System.err.println("Not supported result: " + nResult);
-                    // fall through
                 case Op.R_NEXT:
                     aOp[iPC] = opReset;
                     return iPC; // repeat with a real op

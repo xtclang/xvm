@@ -171,6 +171,7 @@ public class CondOpExpression
     }
 
     @Override
+    @SuppressWarnings("fallthrough")
     public Argument generateArgument(
         Context ctx, Code code, boolean fLocalPropOk, ErrorListener errs) {
         if (isConstant()) {
@@ -213,7 +214,6 @@ public class CondOpExpression
         case UorT:
             // ensure side effects are in play
             expr1.generateArgument(ctx, code, fLocalPropOk, errs);
-            // fall through
         case ForT:
             return pool().valTrue();
 
@@ -249,6 +249,7 @@ public class CondOpExpression
     }
 
     @Override
+    @SuppressWarnings("fallthrough")
     public void generateConditionalJump(Context ctx, Code code, Label label, boolean fWhenTrue,
                                         ErrorListener errs) {
         if (isConstant()) {
@@ -304,7 +305,6 @@ public class CondOpExpression
         case UorT:
             // ensure side effects are in play
             expr1.generateArgument(ctx, code, true, errs);
-            // fall through
         case ForT:
             if (fWhenTrue) {
                 code.add(new Jump(label));

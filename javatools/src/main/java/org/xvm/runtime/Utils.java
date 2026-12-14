@@ -1374,6 +1374,7 @@ public abstract class Utils {
             return doNext(frameCaller);
         }
 
+        @SuppressWarnings("fallthrough")
         public int doNext(Frame frameCaller) {
             NextStep:
             while (true) {
@@ -1397,7 +1398,6 @@ public abstract class Utils {
                     if (Op.isDeferred(hAnnoClz)) {
                         return hAnnoClz.proceed(frameCaller, this);
                     }
-                    // fall through;
                 }
 
                 case ArgumentArray: {
@@ -1438,7 +1438,6 @@ public abstract class Utils {
                     ahAnnoArg = new ObjectHandle[cParamsAll];
                     iArg      = -1;
                     stageNext = Stage.ArgumentValue;
-                    // break through
                 }
 
                 case ArgumentValue: {
@@ -1458,7 +1457,6 @@ public abstract class Utils {
                     if (Op.isDeferred(hValue)) {
                         return hValue.proceed(frameCaller, this);
                     }
-                    // fall through
                 }
 
                 case Argument: {

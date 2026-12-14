@@ -351,6 +351,7 @@ public abstract class DecimalFPNumber
      *
      * @return true iff the two values are equal in terms of their sign, significand, and exponent
      */
+    @SuppressWarnings("fallthrough")
     public boolean $isSameValue(DecimalFPNumber that) {
         if (this == that) {
             return true;
@@ -377,7 +378,6 @@ public abstract class DecimalFPNumber
             case ( 64 << 8) | 32:
                 dec1 = that;
                 dec2 = this;
-                // fall through
             case ( 32 << 8) | 64: {
                 Dec32 dec32 = (Dec32) dec1;
                 Dec64 dec64 = (Dec64) dec2;
@@ -389,7 +389,6 @@ public abstract class DecimalFPNumber
             case (128 << 8) | 32:
                 dec1 = that;
                 dec2 = this;
-                // fall through
             case ( 32 << 8) | 128: {
                 Dec32  dec32  = (Dec32)  dec1;
                 Dec128 dec128 = (Dec128) dec2;
@@ -401,7 +400,6 @@ public abstract class DecimalFPNumber
             case (128 << 8) | 64:
                 dec1 = that;
                 dec2 = this;
-                // fall through
             case ( 64 << 8) | 128: {
                 Dec64  dec64  = (Dec64)  dec1;
                 Dec128 dec128 = (Dec128) dec2;

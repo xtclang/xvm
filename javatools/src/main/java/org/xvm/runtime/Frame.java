@@ -939,6 +939,7 @@ public class Frame
      * @param hValueFrom  the source value
      * @param infoTo      the destination register
      */
+    @SuppressWarnings("fallthrough")
     private void checkType(ObjectHandle hValueFrom, VarInfo infoTo) {
         TypeConstant typeFrom = hValueFrom.getUnsafeType();
         if (typeFrom.getPosition() != infoTo.m_nTypeId) { // quick check
@@ -954,7 +955,6 @@ public class Frame
                     // the Type type is mostly native and safe
                     break;
                 }
-                // fall through
             default:
                 // check the revealed type as the last resource
                 typeFrom = hValueFrom.revealOrigin().getType();
