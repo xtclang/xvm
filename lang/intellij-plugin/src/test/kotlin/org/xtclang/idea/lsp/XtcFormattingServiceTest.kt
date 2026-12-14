@@ -5,6 +5,7 @@ import com.intellij.openapi.editor.Document
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.fileEditor.FileDocumentSynchronizationVetoer
 import com.intellij.openapi.util.Disposer
+import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiManager
@@ -19,7 +20,6 @@ import org.junit.jupiter.api.extension.RegisterExtension
 import org.junit.jupiter.api.io.TempDir
 import org.xtclang.idea.LightEditor
 import org.xtclang.idea.StubLanguageServer
-import java.nio.file.Files
 import java.nio.file.Path
 
 /**
@@ -49,7 +49,7 @@ class XtcFormattingServiceTest {
         assertThat(server.requests).contains("textDocument/formatting", "xtc/endOfLine")
         assertThat(separator(file)).isEqualTo("\r\n")
         save(file)
-        assertThat(Files.readString(directory.resolve("Formats.x"))).isEqualTo("module Formats {\r\n}\r\n")
+        assertThat(saved(file)).isEqualTo("module Formats {\r\n}\r\n")
     }
 
     @Test
@@ -83,7 +83,7 @@ class XtcFormattingServiceTest {
         assertThat(server.requests).contains("textDocument/formatting", "xtc/endOfLine")
         assertThat(separator(file)).isEqualTo("\r\n")
         save(file)
-        assertThat(Files.readString(directory.resolve("Edited.x"))).isEqualTo("module Edited {\r\n}\r\n\r\n")
+        assertThat(saved(file)).isEqualTo("module Edited {\r\n}\r\n\r\n")
     }
 
     @Test
@@ -94,7 +94,7 @@ class XtcFormattingServiceTest {
         assertThat(server.requests).contains("textDocument/formatting", "xtc/endOfLine")
         assertThat(separator(file)).isEqualTo("\n")
         save(file)
-        assertThat(Files.readString(directory.resolve("Formatted.x"))).isEqualTo("module Formatted {\n}\n")
+        assertThat(saved(file)).isEqualTo("module Formatted {\n}\n")
     }
 
     /** The file [name] in the test's directory on disk, with [text], open in an editor and connected to the server. */
@@ -120,4 +120,11 @@ class XtcFormattingServiceTest {
                 checkNotNull(FileDocumentManager.getInstance().getDocument(file)),
             )
         }
+
+    /**
+     * The text of [file] as the local file system has it after a save. IntelliJ's local file system may write a save's
+     * content to the disk after the save returned, which a read of the disk then misses, so this reads through the file
+     * system, which answers with the content it has yet to write.
+     */
+    private fun saved(file: VirtualFile): String = String(LocalFileSystem.getInstance().contentsToByteArray(file), Charsets.UTF_8)
 }
