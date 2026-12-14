@@ -950,19 +950,29 @@ public final class MethodStructure
     }
 
     /**
-     * Resolve the specified type parameter by the formal type against the actual type. An actual
-     * type that is not parameterized resolves it as an instance of the formal type's class, for
-     * example String, which is an {@code Iterable<Char>}, resolves E in {@code Iterable<E>} to Char.
+     * Resolve a method type parameter from the actual type or one of its contributions.
+     * For example, matching {@code Iterable<E>} against {@code String} infers {@code E} as
+     * {@code Char} because {@code String} implements {@code Iterable<Char>}. A nullable formal
+     * type resolves it by its non-nullable part, so {@code Iterable<E>?} does the same against
+     * {@code String} or {@code String?}.
      *
-     * @return the resolved actual type or null if the actual type doesn't resolve the type
-     *         parameter
+     * @return the resolved type, or null if the parameter cannot be resolved
      */
     private static TypeConstant resolveTypeParameter(ConstantPool pool, TypeConstant typeFormal,
             TypeConstant typeActual, TypeParameterConstant constParam) {
         TypeConstant typeResolved = typeFormal.resolveTypeParameter(typeActual, constParam);
-        if (typeResolved != null || typeActual.isParamsSpecified() ||
-                !typeFormal.isParamsSpecified() || !typeFormal.isSingleUnderlyingClass(true)) {
+        if (typeResolved != null) {
             return typeResolved;
+        }
+
+        if (typeFormal.isNullable()) {
+            // Nullable resolves no type parameter
+            typeFormal = typeFormal.removeNullable();
+            typeActual = typeActual.removeNullable();
+        }
+        if (typeActual.isParamsSpecified() || !typeFormal.isParamsSpecified() ||
+                !typeFormal.isSingleUnderlyingClass(true)) {
+            return null;
         }
 
         TypeConstant typeClass = typeFormal.getSingleUnderlyingClass(true).getFormalType().
