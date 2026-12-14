@@ -8,10 +8,11 @@
 # - GitHub Releases (optional IntelliJ plugin snapshot ZIP)
 # - GitHub Releases and the VS Code Marketplace (optional VS Code extension snapshot VSIX, and a pre-release of it)
 #
-# Triggered by verify_commit workflow when:
-# - Running on master branch (automatic)
-# - Manually run with test-publishing=true (testing)
-# Can also be triggered manually via workflow_dispatch for testing.
+# Started by:
+# - commit.yml, for the XDK's snapshots: once every check of a master push passed, or by a dispatch of it with
+#   publish-snapshots
+# - nightly.yml, for the editor plugins' snapshots: a scheduled run on master, or a dispatch of it with publish
+# Can also be triggered manually via workflow_dispatch, with ci-run-id naming the run whose artifacts it publishes.
 #
 name: Publish Snapshots
 run-name: ${{ inputs.commit && format('Publish Snapshots of {0}', inputs.commit) || 'Publish Snapshots' }}
@@ -22,8 +23,7 @@ permissions:
     actions: read
 
 on:
-    # Triggered explicitly by verify_commit workflow (on master or when test-publishing=true)
-    # Can also be manually triggered for testing
+    # Started by commit.yml (the XDK's snapshots) and nightly.yml (the editor plugins'), as the header says
     workflow_dispatch:
         inputs:
             ci-run-id:

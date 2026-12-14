@@ -120,27 +120,33 @@ Also found:
   artifacts and `publish-xdk-snapshots=false`, so the VS Code Marketplace's policy for that workflow covers the
   pre-release (M4) too. A dispatch with `publish` publishes; a scheduled run does from section 3 on (C6).
 - [x] N8 A failed scheduled nightly opens or updates one issue, "The nightly build fails".
-- [ ] N9 Three nights by dispatch beside today's CI, before section 3 removes anything. Once `nightly.yml` is on
-  master: a workflow runs by schedule or dispatch only when its file is on the default branch.
+- [x] N9 Green nightlies on several commits beside today's CI, one of them scheduled, before section 3 removes
+  anything: the trial run on the branch (49260567330), two dispatches on master (49267689343, 49309204262), and the
+  scheduled runs of 2026-12-15 (started at 00:25 the next day, 49683209677), 2026-12-16 (49832487664, 49844583714)
+  and 2026-12-17 (50047102723; the first, 50037099770, failed on the `LateHoverTest` race that #1021 fixed). #974
+  added a second schedule, at 05:47 UTC, for a night that GitHub drops or starts late.
 - [ ] N10 Later: the editor playbooks, on our own runner when it is online.
 
 ## 3. Slimmer per-commit CI
 
-- [ ] C1 The lang job drops the IntelliJ plugin and VS Code tasks on master pushes; a PR that changes a plugin's
-  inputs keeps them (D7).
-- [ ] C2 Lang core (tree-sitter, dsl, LSP stdio) joins an LSP part, one cache entry less per master push, or
-  stays a small job.
-- [ ] C3 Master pushes run the default LSP tests, as PRs do; the full set runs nightly.
-- [ ] C4 Remove the editors' publish inputs (`publish-` and `force-publish-intellij-plugin`, `publish-` and
+- [x] C1 The lang job drops the IntelliJ plugin and VS Code tasks on master pushes: lang-plan leaves both plugins'
+  checks to the nightly then. A PR that changes a plugin's inputs keeps them (D7).
+- [x] C2 Lang core (tree-sitter, dsl, LSP stdio) stays a small job: alone it took 4.3–4.5 min in PR runs, a default
+  LSP part 6–10, so joining a part would make that part the longest. The cache entry goes instead: of master's LSP
+  parts only the first writes the Gradle cache, where each part wrote about 430 MB.
+- [x] C3 Master pushes run the default LSP tests in 2 parts, as PRs do; the full set runs nightly, and in
+  `commit.yml` only with `lsp-heavy-tests`.
+- [x] C4 Remove the editors' publish inputs (`publish-` and `force-publish-intellij-plugin`, `publish-` and
   `force-publish-vscode-extension`) and lang-plan's publish logic: a dispatch of `nightly.yml` with `publish`
   publishes the editors (D7). `trigger-publishing` and `publish-snapshots` stay for the XDK's snapshots (D2).
 - [x] C5 Dropped by D7: the IntelliJ and VS Code "check passed" markers stay in lang-plan and
   `.github/scripts/ci-changes.py`, for the PRs that keep the plugin checks.
-- [ ] C6 `publish-snapshot.yml` keeps the XDK's snapshots (D2) and its IntelliJ and VS Code jobs, which N7 starts:
-  `commit.yml` stops starting them (C4), and a scheduled nightly publishes.
+- [x] C6 `publish-snapshot.yml` keeps the XDK's snapshots (D2) and its IntelliJ and VS Code jobs, which N7 starts:
+  `commit.yml` stops starting them (C4), and a scheduled nightly publishes. A scheduled run skips only when the last
+  nightly that published ran on master's head: a dispatch without `publish` doesn't hold back that night's snapshots.
 - [x] C7 #890 as D8 decides: its three commits, and the default tests in 2 parts, are on this branch.
 - [ ] C8 Measure the master and PR wall clock, and the cache written per master push, against the table above.
-- [ ] C9 `.github/github-workflows.md` describes what remains, and only that.
+- [x] C9 `.github/github-workflows.md` describes what remains, and only that.
 
 ## 4. Release workflow
 

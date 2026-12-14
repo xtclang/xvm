@@ -80,10 +80,10 @@ view, search for **Ecstasy**, **XTC** or **xtclang** and select **Install**, or 
 
 ### Pre-releases: the latest build of master
 
-Each push to master that changes the extension publishes it to the Marketplace as a pre-release too. VS Code offers
-pre-releases only to those who ask for them: on the extension's page in the Extensions view, select **Switch to
-Pre-Release Version**, or **Install Pre-Release Version** from **Install**'s menu if it isn't installed yet, or run
-`code --install-extension xtclang.xtc-language --pre-release` in a terminal. VS Code then updates it to each new
+The nightly build publishes master's extension to the Marketplace as a pre-release too, each night master has moved.
+VS Code offers pre-releases only to those who ask for them: on the extension's page in the Extensions view, select
+**Switch to Pre-Release Version**, or **Install Pre-Release Version** from **Install**'s menu if it isn't installed yet,
+or run `code --install-extension xtclang.xtc-language --pre-release` in a terminal. VS Code then updates it to each new
 pre-release, and to a release whenever one is newer; **Switch to Release Version** goes back to the releases.
 
 A pre-release has the next release's major.minor and master's commit count as its patch, such as `0.5.9686`: the
