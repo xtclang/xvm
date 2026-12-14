@@ -2,8 +2,10 @@ package org.xtclang.idea
 
 import com.intellij.diagnostic.PluginException
 import com.intellij.openapi.application.AccessToken
+import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.fileEditor.FileDocumentManager
+import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiFile
@@ -53,28 +55,29 @@ class LightEditor(
         fixture = factory.createCodeInsightFixture(project, LightTempDirTestFixtureImpl(true))
         errors = LoggedErrorProcessor.executeWith(UltimateStartup)
         runInEdtAndWait { fixture.setUp() }
-        // the plugin's own provider finds no plugin directory here, so the editor would have no TextMate tokens
-        System.getProperty("xtc.test.textmate")?.let { bundle ->
-            TextMateBundleProvider.EP_NAME.point.registerExtension(
-                object : TextMateBundleProvider {
-                    override fun getBundles() = listOf(TextMateBundleProvider.PluginBundle("Ecstasy", Path.of(bundle)))
-                },
-                fixture.testRootDisposable,
-            )
-            TextMateService.getInstance().reloadEnabledBundles()
-        }
+        textMate.value
         ExtensionTestUtil.maskExtensions(ServerExtensionPointBean.EP_NAME, listOf(server.extension()), fixture.testRootDisposable, true)
     }
 
     override fun afterEach(context: ExtensionContext) {
         val project = fixture.project
+        val accessor = LanguageServiceAccessor.getInstance(project)
+        // the removal of this test's server, in the fixture's tearDown, disposes and forgets the wrappers it started
+        val started = accessor.startedServers.toSet()
         try {
             runInEdtAndWait { fixture.tearDown() }
         } finally {
             try {
-                // the next test reuses the light project, and the wrappers that LSP4IJ keeps for it: the removal of this
-                // test's server disposes only its own, and a failed test can leave more
-                runInEdtAndWait { LanguageServiceAccessor.getInstance(project).projectClosing(project) }
+                runInEdtAndWait {
+                    // the next test reuses the light project, and the wrappers that LSP4IJ keeps for it: the removal of
+                    // this test's server disposes only its own, and a failed test can leave more
+                    val left = accessor.startedServers.toSet()
+                    accessor.projectClosing(project)
+                    // TODO LSP4IJ: UP104 — projectClosing and the removal of a server dispose its wrappers with their own
+                    // dispose, which leaves each registered under the project in the Disposer tree, with its client and
+                    // server, until the project goes, and the light project lives as long as the JVM
+                    (started + left).forEach(Disposer::dispose)
+                }
             } finally {
                 errors.finish()
             }
@@ -149,6 +152,27 @@ class LightEditor(
 
     /** The text of [file]'s document. */
     fun document(file: VirtualFile): String = runInEdtAndGet { checkNotNull(FileDocumentManager.getInstance().getDocument(file)).text }
+
+    private companion object {
+        /**
+         * Registers the Ecstasy grammar with TextMate, which the plugin's own provider finds no plugin directory for here,
+         * once for the test JVM, as long as its application lives. A reload builds new syntax tables of every bundle, and a
+         * static cache of TextMate's highlighting (TextMateSyntaxHighlighterFactory's, of 1000 matches) keeps the tables
+         * of the rules it matched: a reload for each test kept about 6 MB for each test that had highlighted a file.
+         */
+        val textMate: Lazy<Unit> =
+            lazy {
+                System.getProperty("xtc.test.textmate")?.let { bundle ->
+                    TextMateBundleProvider.EP_NAME.point.registerExtension(
+                        object : TextMateBundleProvider {
+                            override fun getBundles() = listOf(TextMateBundleProvider.PluginBundle("Ecstasy", Path.of(bundle)))
+                        },
+                        ApplicationManager.getApplication(),
+                    )
+                    TextMateService.getInstance().reloadEnabledBundles()
+                }
+            }
+    }
 
     /**
      * The IDE these tests load is IntelliJ IDEA's single distribution, whose licensed part cannot start one of its
