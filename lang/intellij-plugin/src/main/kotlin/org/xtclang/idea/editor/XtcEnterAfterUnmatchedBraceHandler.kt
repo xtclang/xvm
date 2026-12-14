@@ -18,9 +18,8 @@ import org.xtclang.idea.editor.XtcEnterAfterUnmatchedBraceHandler.Token
  * file's code does not close, after the rest of the line, which moves into the block.
  *
  * IntelliJ's own handler, which plugin.xml orders after this one, counts the braces a brace matcher finds in the
- * highlighter's tokens, and puts the `}` after the PSI element where the line goes on. TextMate's matcher finds a
- * brace only where one starts a token, and the Ecstasy grammar's tokens run a brace into the whitespace around it;
- * an Ecstasy file's PSI has only words, after the first of which the block would close.
+ * highlighter's tokens, and puts the `}` after the PSI element where the line goes on. An Ecstasy file's PSI has only
+ * words, after the first of which the block would close.
  */
 class XtcEnterAfterUnmatchedBraceHandler : EnterAfterUnmatchedBraceHandler() {
     override fun isApplicable(

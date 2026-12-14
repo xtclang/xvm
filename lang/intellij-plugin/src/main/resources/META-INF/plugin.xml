@@ -251,6 +251,8 @@
 
         <!-- Brackets typed in an Ecstasy file stay as typed, unpaired, as in plain text -->
         <braceMatcher filetype="Ecstasy" implementationClass="org.xtclang.idea.editor.XtcBraceMatcher"/>
+        <!-- and Backspace deletes an opening bracket alone, not the closing one after it -->
+        <backspaceHandlerDelegate order="last" implementation="org.xtclang.idea.editor.XtcBackspaceHandlerDelegate"/>
         <!-- Repair local IntelliJ Enter handling for .x block splits using IDE code style -->
         <enterHandlerDelegate implementation="org.xtclang.idea.editor.XtcEnterHandlerDelegate"/>
         <!-- Close the block that Enter opens after an unmatched { -->

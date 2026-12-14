@@ -269,6 +269,16 @@
             "name": "meta.parameters.xtc",
             "begin": "\\(",
             "end": "\\)",
+            "beginCaptures": {
+                "0": {
+                    "name": "punctuation.section.parens.begin.xtc"
+                }
+            },
+            "endCaptures": {
+                "0": {
+                    "name": "punctuation.section.parens.end.xtc"
+                }
+            },
             "patterns": [
                 {
                     "include": "#parameter-declaration"
@@ -311,6 +321,34 @@
             "patterns": [
                 {
                     "include": "#parameters"
+                }
+            ]
+        },
+        "punctuation": {
+            "patterns": [
+                {
+                    "name": "punctuation.section.block.begin.xtc",
+                    "match": "\\{"
+                },
+                {
+                    "name": "punctuation.section.block.end.xtc",
+                    "match": "\\}"
+                },
+                {
+                    "name": "punctuation.section.parens.begin.xtc",
+                    "match": "\\("
+                },
+                {
+                    "name": "punctuation.section.parens.end.xtc",
+                    "match": "\\)"
+                },
+                {
+                    "name": "punctuation.section.brackets.begin.xtc",
+                    "match": "\\["
+                },
+                {
+                    "name": "punctuation.section.brackets.end.xtc",
+                    "match": "\\]"
                 }
             ]
         },
@@ -373,6 +411,9 @@
         },
         {
             "include": "#function-call"
+        },
+        {
+            "include": "#punctuation"
         }
     ]
 }
