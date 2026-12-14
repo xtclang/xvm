@@ -176,6 +176,13 @@ jobs:
         runs-on: ubuntu-latest
         # as commit.yml's lang job (normal: about 15 to 25 minutes)
         timeout-minutes: 40
+        env:
+            # restore master's newest Gradle home of commit.yml's lang job, which has the lang build's dependencies.
+            # setup-gradle restores an entry of a job with the same id first, then the newest of any job: commit.yml
+            # has no intellij job, so this job got whatever master wrote last, once the dependency submission's 12 MB
+            # (run 49309204262), and Maven Central answered the downloads with 429 Too Many Requests. The variable
+            # names the job in the cache key; it is setup-gradle's, though its documents don't mention it.
+            GRADLE_BUILD_ACTION_CACHE_KEY_JOB: lang
         steps:
             - name: Fetch Sources
               uses: actions/checkout@v7
@@ -293,6 +300,9 @@ jobs:
         if: needs.plan.outputs.run == 'true'
         runs-on: ubuntu-latest
         timeout-minutes: 30
+        env:
+            # master's newest Gradle home of commit.yml's lang job, as the intellij job above restores
+            GRADLE_BUILD_ACTION_CACHE_KEY_JOB: lang
         steps:
             - name: Fetch Sources
               uses: actions/checkout@v7
