@@ -1,0 +1,406 @@
+# The nightly build, section 2 of doc/release-plan.md: the checks that per-commit CI is to leave out, on master's head
+# once a day. The LSP server's whole test set in four parts, the IntelliJ plugin's check and tests with the Plugin
+# Verifier on the catalog's pinned IDEs, and the VS Code extension's tests and package. A run on master that publishes
+# starts publish-snapshot.yml for this run's IntelliJ plugin and VSIX, which publishes them as it publishes
+# commit.yml's: the IntelliJ plugin to the Marketplace's alpha channel, the VSIX to the snapshot release and the VS Code
+# Marketplace as a pre-release. A failed scheduled run opens an issue, or comments on the one that is open.
+#
+#   gh workflow run nightly.yml                       # master, publishes nothing
+#   gh workflow run nightly.yml --ref <branch>        # a branch's checks, before it merges; never publishes
+#   gh workflow run nightly.yml -f publish=true       # master, and publishes the editors' snapshots
+#
+# A scheduled run publishes nothing yet: master pushes publish the editors' snapshots through commit.yml until section 3
+# moves that here.
+name: Nightly
+run-name: ${{ format('Nightly on {0}{1}', github.ref_name, inputs.publish && ', publishing' || '') }}
+
+permissions:
+    contents: read
+    actions: read
+
+on:
+    schedule:
+        # 04:17 UTC: early morning in Europe, late evening in America, when nothing merges
+        - cron: '17 4 * * *'
+    workflow_dispatch:
+        inputs:
+            publish:
+                description: "On master: publish the editors' snapshots once every check passed"
+                type: boolean
+                default: false
+
+# one nightly at a time: a second waits for the first instead of cancelling it
+concurrency:
+    group: nightly
+    cancel-in-progress: false
+
+env:
+    # every test and every case of each parameterized test, as master pushes run them today
+    ORG_GRADLE_PROJECT_lspTests: all
+    # three server-test JVMs on the runner's four cores, as in commit.yml
+    ORG_GRADLE_PROJECT_lspTestForks: 3
+
+jobs:
+    plan:
+        name: Plan
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        outputs:
+            run: ${{ steps.plan.outputs.run }}
+            publish: ${{ steps.plan.outputs.publish }}
+        steps:
+            - name: Decide whether to run, and whether to publish
+              id: plan
+              shell: bash
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  PUBLISH: ${{ inputs.publish }}
+              run: |
+                  RUN=true
+                  # a scheduled run has nothing to do when the last successful nightly ran on master's head; the
+                  # API answers, so no cache entry records it
+                  if [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
+                      RUNS="repos/$GITHUB_REPOSITORY/actions/workflows/nightly.yml/runs"
+                      LAST=$(gh api "$RUNS?branch=master&status=success&per_page=1" \
+                          --jq '.workflow_runs[0].head_sha // ""')
+                      if [ "$LAST" = "$GITHUB_SHA" ]; then
+                          RUN=false
+                          echo "⏭️ The last successful nightly ran on master's head, $GITHUB_SHA: nothing to do"
+                      fi
+                  fi
+                  if [ "$PUBLISH" = "true" ] && [ "$GITHUB_REF" != "refs/heads/master" ]; then
+                      echo "::warning::Only a nightly on master publishes; this one on $GITHUB_REF_NAME doesn't"
+                      PUBLISH=false
+                  fi
+                  [ "$PUBLISH" = "true" ] || PUBLISH=false
+                  [ "$RUN" = "true" ] || PUBLISH=false
+                  echo "run=$RUN" >> "$GITHUB_OUTPUT"
+                  echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"
+                  echo "Nightly on $GITHUB_REF_NAME at $GITHUB_SHA: run $RUN, publish $PUBLISH"
+
+    # The LSP server's own tests, both adapters', every test and case, in four parts side by side, as commit.yml's
+    # lsp-tests splits them: the slow classes by their durations in CI, every other test method by a hash of its name.
+    lsp-tests:
+        name: LSP server tests (part ${{ matrix.part }} of ${{ strategy.job-total }})
+        needs: plan
+        if: needs.plan.outputs.run == 'true'
+        runs-on: ubuntu-latest
+        # as commit.yml's parts (normal: up to about 33 minutes with every test)
+        timeout-minutes: 40
+        strategy:
+            fail-fast: false
+            matrix:
+                part: [1, 2, 3, 4]
+        steps:
+            - name: Fetch Sources
+              uses: actions/checkout@v7
+              with:
+                  fetch-depth: 0  # Full history for git version details (palantir git-version in javatools)
+                  persist-credentials: false
+
+            - name: Setup XVM Project
+              id: versions
+              uses: ./.github/actions/setup-xvm-project
+              with:
+                  setup-build: true
+                  # only master's per-commit CI writes the Actions cache
+                  cache-read-only: true
+                  enable-debug: false
+
+            - name: Run part ${{ matrix.part }} of the LSP server's tests
+              shell: bash
+              env:
+                  GRADLE_OPTS: ${{ steps.versions.outputs.gradle-jvm-opts }}
+                  GRADLE_OPTIONS: ${{ steps.versions.outputs.gradle-options }}
+              run: |
+                  # shellcheck disable=SC2086 # GRADLE_OPTIONS is a list of options
+                  ./gradlew $GRADLE_OPTIONS -PincludeBuildLang=true -PincludeBuildAttachLang=true \
+                      -Plsp.adapter=compiler -PlspTestPart=${{ matrix.part }}/${{ strategy.job-total }} \
+                      :lang:lsp-server:test
+
+            - name: Summarize LSP test timings
+              if: always()
+              shell: bash
+              run: |
+                  for report in lang/lsp-server/build/reports/test-timings/*.md; do
+                      [ -f "$report" ] && cat "$report" >> "$GITHUB_STEP_SUMMARY"
+                  done
+                  true
+
+            - name: Upload LSP test results and timings
+              if: always()
+              uses: actions/upload-artifact@v7
+              with:
+                  name: lsp-test-results-part-${{ matrix.part }}-${{ github.sha }}
+                  path: lang/lsp-server/build/test-results/test/*.xml
+                  if-no-files-found: ignore
+                  retention-days: 7
+
+            - name: Upload LSP test reports and server logs
+              if: failure()
+              uses: actions/upload-artifact@v7
+              with:
+                  name: lsp-test-reports-part-${{ matrix.part }}-${{ github.sha }}
+                  path: lang/lsp-server/build/reports
+                  if-no-files-found: ignore
+                  retention-days: 7
+
+    lsp-results:
+        name: LSP test results
+        needs: lsp-tests
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        steps:
+            - name: Fetch the results script
+              uses: actions/checkout@v7
+              with:
+                  sparse-checkout: .github/scripts
+                  persist-credentials: false
+
+            - name: Download the LSP test results
+              uses: actions/download-artifact@v8
+              with:
+                  pattern: lsp-test-results-part-*-${{ github.sha }}
+                  path: lsp-test-results
+
+            - name: Require the compiler consumers' test results
+              shell: bash
+              run: python3 .github/scripts/lsp-test-results.py consumers lsp-test-results/*
+
+    # lang's check with the IntelliJ plugin's tests, the release-grade plugin and the Plugin Verifier on the catalog's
+    # pinned IDEs, built and verified in one invocation, as commit.yml's lang job builds the plugin it publishes
+    intellij:
+        name: IntelliJ plugin
+        needs: plan
+        if: needs.plan.outputs.run == 'true'
+        runs-on: ubuntu-latest
+        # as commit.yml's lang job (normal: about 15 to 25 minutes)
+        timeout-minutes: 40
+        steps:
+            - name: Fetch Sources
+              uses: actions/checkout@v7
+              with:
+                  fetch-depth: 0  # Full history for git version details (palantir git-version in javatools)
+                  persist-credentials: false
+
+            - name: Setup XVM Project
+              id: versions
+              uses: ./.github/actions/setup-xvm-project
+              with:
+                  setup-build: true
+                  cache-read-only: true
+                  enable-debug: false
+
+            - name: Compute the IntelliJ plugin's publish version
+              id: intellij-version
+              shell: bash
+              env:
+                  BASE_VERSION: ${{ steps.versions.outputs.xdk-version }}
+              run: |
+                  SUFFIX=$(date -u +%Y%m%d%H%M%S)
+                  RELEASE_CHANNEL=$(sed -n 's/^xdk\.intellij\.release\.channel=//p' version.properties | tr -d '\n\r ')
+                  {
+                      echo "suffix=$SUFFIX"
+                      echo "publish-version=$BASE_VERSION.$SUFFIX"
+                      echo "release-channel=$RELEASE_CHANNEL"
+                  } >> "$GITHUB_OUTPUT"
+                  echo "🔖 IntelliJ Marketplace publish version: $BASE_VERSION.$SUFFIX, channel $RELEASE_CHANNEL"
+
+            - name: Check lang, build the IntelliJ plugin and run the Plugin Verifier
+              shell: bash
+              env:
+                  GRADLE_OPTS: ${{ steps.versions.outputs.gradle-jvm-opts }}
+                  GRADLE_OPTIONS: ${{ steps.versions.outputs.gradle-options }}
+                  SUFFIX: ${{ steps.intellij-version.outputs.suffix }}
+              run: |
+                  # lang's check takes in the IntelliJ plugin's check, with its tests, only when the plugin is
+                  # attached, which commit.yml doesn't do. The LSP server's own tests run in lsp-tests: lang's check
+                  # would run them here too.
+                  # shellcheck disable=SC2086 # GRADLE_OPTIONS is a list of options
+                  ./gradlew $GRADLE_OPTIONS -PincludeBuildLang=true -PincludeBuildAttachLang=true \
+                      -PincludeBuildAttachIntellijPlugin=true -Plsp.adapter=compiler -PenablePublish=true \
+                      -Pjetbrains.publish.suffix="$SUFFIX" -Plsp.buildSearchableOptions=true \
+                      :lang:check :lang:intellij-plugin:buildSearchableOptions :lang:intellij-plugin:buildPlugin \
+                      :lang:intellij-plugin:verifyPlugin -x :lang:lsp-server:test
+
+            - name: Upload Plugin Verifier reports
+              if: always()
+              uses: actions/upload-artifact@v7
+              with:
+                  name: plugin-verifier-reports-${{ github.sha }}
+                  path: lang/intellij-plugin/build/reports/pluginVerifier/
+                  if-no-files-found: ignore
+                  retention-days: 14
+
+            # the artifact that publish-snapshot.yml's publish-intellij-plugin-snapshot job reads
+            - name: Stage the IntelliJ plugin artifact
+              shell: bash
+              env:
+                  BASE_VERSION: ${{ steps.versions.outputs.xdk-version }}
+                  PUBLISH_VERSION: ${{ steps.intellij-version.outputs.publish-version }}
+                  PUBLISH_SUFFIX: ${{ steps.intellij-version.outputs.suffix }}
+                  RELEASE_CHANNEL: ${{ steps.intellij-version.outputs.release-channel }}
+              run: |
+                  STAGING_DIR="$PWD/ci-artifacts/intellij-plugin-dist"
+                  DIST_DIR="$PWD/lang/intellij-plugin/build/distributions"
+                  VERIFIER_DIR="$PWD/lang/intellij-plugin/build/reports/pluginVerifier"
+                  rm -rf "$STAGING_DIR"
+                  mkdir -p "$STAGING_DIR"
+                  ZIP_FILE=$(find "$DIST_DIR" -maxdepth 1 -name "*.zip" | head -1)
+                  if [ -z "$ZIP_FILE" ]; then
+                      echo "::error::No IntelliJ plugin ZIP in $DIST_DIR"
+                      ls -la "$DIST_DIR"
+                      exit 1
+                  fi
+                  shasum -a 256 "$ZIP_FILE" > "$DIST_DIR/SHA256SUMS.txt"
+                  cp "$ZIP_FILE" "$DIST_DIR/SHA256SUMS.txt" "$STAGING_DIR/"
+                  if [ -d "$VERIFIER_DIR" ]; then
+                      cp -R "$VERIFIER_DIR" "$STAGING_DIR/pluginVerifier"
+                  fi
+                  jq -n --arg commit "$GITHUB_SHA" --arg branch "$GITHUB_REF_NAME" --arg runId "$GITHUB_RUN_ID" \
+                      --arg baseVersion "$BASE_VERSION" --arg publishVersion "$PUBLISH_VERSION" \
+                      --arg publishSuffix "$PUBLISH_SUFFIX" --arg releaseChannel "$RELEASE_CHANNEL" \
+                      --arg zipName "$(basename "$ZIP_FILE")" \
+                      '{commit: $commit, branch: $branch, runId: $runId, baseVersion: $baseVersion,
+                        publishVersion: $publishVersion, publishSuffix: $publishSuffix,
+                        releaseChannel: $releaseChannel, xmlId: "org.xtclang.idea", zipName: $zipName}' \
+                      > "$STAGING_DIR/intellij-plugin-metadata.json"
+                  echo "- IntelliJ plugin \`$PUBLISH_VERSION\`, channel \`$RELEASE_CHANNEL\`" >> "$GITHUB_STEP_SUMMARY"
+
+            - name: Upload the IntelliJ plugin artifact
+              uses: actions/upload-artifact@v7
+              with:
+                  name: intellij-plugin-dist-${{ github.sha }}
+                  path: ci-artifacts/intellij-plugin-dist
+                  retention-days: 10
+
+            - name: Upload the IntelliJ plugin's test results and reports
+              if: failure()
+              uses: actions/upload-artifact@v7
+              with:
+                  name: intellij-reports-${{ github.sha }}
+                  path: |
+                      lang/*/build/reports
+                      lang/*/build/test-results
+                  if-no-files-found: ignore
+                  retention-days: 7
+
+    # the VS Code extension's headless integration tests, then its VSIX and the Marketplace pre-release VSIX, whose
+    # patch is master's commit count (this checkout has the full history)
+    vscode:
+        name: VS Code extension
+        needs: plan
+        if: needs.plan.outputs.run == 'true'
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+        steps:
+            - name: Fetch Sources
+              uses: actions/checkout@v7
+              with:
+                  fetch-depth: 0  # Full history: git version details, and the pre-release's commit count
+                  persist-credentials: false
+
+            - name: Setup XVM Project
+              id: versions
+              uses: ./.github/actions/setup-xvm-project
+              with:
+                  setup-build: true
+                  cache-read-only: true
+                  enable-debug: false
+
+            - name: Test and package the VS Code extension
+              shell: bash
+              env:
+                  GRADLE_OPTS: ${{ steps.versions.outputs.gradle-jvm-opts }}
+                  GRADLE_OPTIONS: ${{ steps.versions.outputs.gradle-options }}
+              run: |
+                  # @vscode/test-electron starts a real Electron, which needs a display: run-vscode-tests.cjs wraps it
+                  # in xvfb-run when there is none and xvfb-run is on the PATH
+                  if ! command -v xvfb-run >/dev/null 2>&1; then
+                      sudo apt-get update -qq
+                      sudo apt-get install -y -qq xvfb
+                  fi
+                  # shellcheck disable=SC2086 # GRADLE_OPTIONS is a list of options
+                  ./gradlew $GRADLE_OPTIONS -PincludeBuildLang=true -PincludeBuildAttachLang=true \
+                      -Plsp.adapter=compiler -Pvscode.prerelease.patch="$(git rev-list --count HEAD)" \
+                      :lang:vscode-extension:testVscodeExtension :lang:vscode-extension:packageExtension \
+                      :lang:vscode-extension:packagePreReleaseExtension
+
+            # the artifacts that publish-snapshot.yml's VS Code jobs read
+            - name: Upload the VS Code extension
+              uses: actions/upload-artifact@v7
+              with:
+                  name: vscode-extension-${{ github.sha }}
+                  path: lang/vscode-extension/build/distributions/*.vsix
+                  if-no-files-found: error
+                  retention-days: 14
+
+            - name: Upload the VS Code extension pre-release
+              uses: actions/upload-artifact@v7
+              with:
+                  name: vscode-pre-release-${{ github.sha }}
+                  path: lang/vscode-extension/build/pre-release/*.vsix
+                  if-no-files-found: error
+                  retention-days: 14
+
+            - name: Upload the VS Code extension's test reports
+              if: failure()
+              uses: actions/upload-artifact@v7
+              with:
+                  name: vscode-reports-${{ github.sha }}
+                  path: lang/vscode-extension/build/reports
+                  if-no-files-found: ignore
+                  retention-days: 7
+
+    # once every check passed: publish-snapshot.yml publishes this run's editor builds, as it publishes commit.yml's, so
+    # the VS Code Marketplace's trusted publishing policy for publish-snapshot.yml covers the pre-release
+    publish:
+        name: Publish the editors' snapshots
+        needs: [plan, lsp-results, intellij, vscode]
+        if: needs.plan.outputs.publish == 'true'
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        permissions:
+            actions: write
+        steps:
+            - name: Start publish-snapshot.yml for this run's IntelliJ plugin and VSIX
+              shell: bash
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+              run: |
+                  gh workflow run publish-snapshot.yml --repo "$GITHUB_REPOSITORY" --ref master \
+                      --field ci-run-id="$GITHUB_RUN_ID" --field commit="${GITHUB_SHA::10}" \
+                      --field publish-xdk-snapshots=false --field publish-intellij-plugin=true \
+                      --field publish-vscode-extension=true
+                  echo "- Started publish-snapshot.yml for the editors' snapshots of \`${GITHUB_SHA::10}\`" \
+                      >> "$GITHUB_STEP_SUMMARY"
+
+    # a failed scheduled nightly opens one issue, and each later failure comments on it while it is open
+    report:
+        name: Report a failed nightly
+        needs: [plan, lsp-tests, lsp-results, intellij, vscode, publish]
+        if: failure() && github.event_name == 'schedule'
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        permissions:
+            issues: write
+        steps:
+            - name: Open or update the nightly's issue
+              shell: bash
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  TITLE: The nightly build fails
+              run: |
+                  RUN_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+                  MESSAGE="The nightly of $(date -u +%F) failed on ${GITHUB_SHA::10}: $RUN_URL"
+                  NUMBER=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$TITLE\" in:title" \
+                      --json number,title --jq "map(select(.title == \"$TITLE\")) | first | .number // empty")
+                  if [ -n "$NUMBER" ]; then
+                      gh issue comment "$NUMBER" --repo "$GITHUB_REPOSITORY" --body "$MESSAGE"
+                      echo "Commented on #$NUMBER"
+                  else
+                      ABOUT="nightly.yml opens this issue when a scheduled nightly fails, and comments on it at"
+                      ABOUT="$ABOUT each later failure while it is open. Close it once the nightly passes again."
+                      gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --label infrastructure \
+                          --body "$MESSAGE"$'\n\n'"$ABOUT"
+                  fi

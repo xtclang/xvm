@@ -541,6 +541,38 @@ brew update && brew upgrade xdk-latest   # to the latest snapshot
 
 ---
 
+### nightly.yml (Nightly)
+
+**Trigger**: A schedule, every day at 04:17 UTC on master's head; manual (`workflow_dispatch`) on any branch
+
+**Purpose**: Runs the checks that per-commit CI is to leave out (section 2 of
+[doc/release-plan.md](../doc/release-plan.md)), and publishes the editors' snapshots when asked
+
+- `plan`: a scheduled run does nothing when the last successful nightly ran on master's head, as the API answers.
+  It publishes only on master, when dispatched with `publish`
+- `lsp-tests`: the LSP server's whole test set (`-PlspTests=all`) in four parts, as master pushes run it, and
+  `lsp-results`, which requires the suites that drive the compiler, as `commit.yml`'s `lang-complete` does
+- `intellij`: lang's check with the IntelliJ plugin attached (`-PincludeBuildAttachIntellijPlugin=true`), so its own
+  tests run, which `commit.yml` doesn't run; the release-grade plugin and the Plugin Verifier on the catalog's pinned
+  IDEs. It uploads `intellij-plugin-dist-{commit}`, as `commit.yml`'s lang job does
+- `vscode`: the VS Code extension's headless tests, its VSIX and the Marketplace pre-release VSIX, uploaded as
+  `vscode-extension-{commit}` and `vscode-pre-release-{commit}`
+- `publish`: after every check passed, starts `publish-snapshot.yml` for this run's IntelliJ plugin and VSIX, with
+  `publish-xdk-snapshots=false`, so the Marketplaces' policies for `publish-snapshot.yml` cover it
+- `report`: a failed scheduled run opens the issue "The nightly build fails", or comments on it while it is open
+- Every job restores the Actions cache read-only: only master's per-commit CI writes it
+- A scheduled run publishes nothing until section 3 of the release plan moves the editors' snapshots off master
+  pushes, which publish them through `commit.yml` until then
+
+**Manual Trigger**:
+```bash
+gh workflow run nightly.yml                     # master, publishes nothing
+gh workflow run nightly.yml --ref <branch>      # a branch's checks before it merges; never publishes
+gh workflow run nightly.yml -f publish=true     # master, and publishes the editors' snapshots
+```
+
+---
+
 ### Release Workflow (release.yml)
 
 **Purpose**: Releases the XDK, the XTC Gradle plugin, the IntelliJ plugin and the VS Code extension from master, when
