@@ -213,8 +213,9 @@ public class LambdaExpression
 
     @Override
     public TypeConstant[] getReturnTypes() {
-        TypeConstant typeFn = isValidated() ? getType() : m_typeRequired;
-        return pool().extractFunctionReturns(typeFn);
+        return isValidated()
+                ? m_lambda.getIdentityConstant().getRawReturns()
+                : pool().extractFunctionReturns(m_typeRequired);
     }
 
     @Override
@@ -582,6 +583,11 @@ public class LambdaExpression
             typeActual = fCond
                 ? pool.buildConditionalFunctionType(atypeParams, atypeRets)
                 : pool.buildFunctionType(atypeParams, atypeRets);
+
+            // register the use of formal types in the lambda's parameter types
+            for (TypeConstant typeParam : atypeParams) {
+                ctx.useFormalType(typeParam, errs);
+            }
 
             if (ctxLambda.getCaptureMap().isEmpty() &&
                 ctxLambda.getFormalMap().isEmpty() &&
@@ -1128,6 +1134,16 @@ public class LambdaExpression
                         if (typeNew != typeOld) {
                             atypeParams[i] = typeNew;
                         }
+                    }
+
+                    // resolve the return types against the captured method type parameters
+                    GenericTypeResolver resolverRet = formal -> formal instanceof TypeParameterConstant
+                            ? mapRedefine.get(formal)
+                            : null;
+                    TypeConstant[] atypeOrig = atypeReturns;
+                    for (int i = 0; i < atypeOrig.length; i++) {
+                        atypeReturns = Handy.cow(atypeOrig, atypeReturns, i,
+                                atypeOrig[i].resolveGenerics(pool, resolverRet));
                     }
                 }
             }

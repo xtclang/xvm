@@ -118,11 +118,14 @@ public class xRTFunction
     @Override
     public int createConstHandle(Frame frame, Constant constant) {
         if (constant instanceof MethodConstant idFunc) {
-            MethodStructure structFunc = (MethodStructure) idFunc.getComponent();
+            MethodStructure structFn = (MethodStructure) idFunc.getComponent();
 
-            assert structFunc.isFunction();
+            assert structFn.isFunction();
 
-            return frame.pushStack(new FunctionHandle(frame.f_context.f_container, structFunc));
+            TypeConstant type = idFunc.isLambda()
+                    ? frame.resolveType(idFunc.getType())
+                    : structFn.getIdentityConstant().getSignature().asFunctionType();
+            return frame.pushStack(new FunctionHandle(frame.f_context.f_container, type, structFn));
         }
 
         return super.createConstHandle(frame, constant);

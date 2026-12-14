@@ -2035,7 +2035,8 @@ public class Frame
                 frame = frame.f_framePrev;
             } while (frame != null && !frame.isNative());
 
-            return poolContext().typeObject();
+            // the formal type parameter should stay unresolved
+            return null;
         }
 
         case DynamicFormal: {
@@ -2051,6 +2052,8 @@ public class Frame
                 frame = frame.f_framePrev;
             } while (frame != null && !frame.isNative());
 
+            // this is purely defensive; the frame holding the register for a dynamic type should
+            // always be on the stack
             return poolContext().typeObject();
         }
 

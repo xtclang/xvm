@@ -562,8 +562,9 @@ public class MethodConstant
 
     @Override
     public boolean isValueCacheable() {
-        // a Method handle type is context specific (see xRTMethod.createConstHandle)
-        return isFunction();
+        // a Method handle type is context specific (see xRTMethod.createConstHandle);
+        // a lambda's signature can also depend on the enclosing class or method's formals
+        return isFunction() && (!isLambda() || !getType().containsFormalType(true));
     }
 
     @Override
