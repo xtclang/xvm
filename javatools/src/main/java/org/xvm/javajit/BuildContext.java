@@ -915,6 +915,7 @@ public class BuildContext {
                 }
                 code.istore(extSlot)
                     .labelBinding(ifNotDefault);
+                // fall through!
             }
 
             case NullablePrimitive: {
@@ -966,6 +967,7 @@ public class BuildContext {
                     .labelBinding(ifNotDefault);
                 flavor      = flavor.baseFlavor;
                 withDefault = true;
+                // fall through!
             }
 
             case XvmPrimitive, NullableXvmPrimitive: {
@@ -2358,6 +2360,7 @@ public class BuildContext {
                         }
                         break;
                     }
+                    // fall through
                 }
 
                 default:

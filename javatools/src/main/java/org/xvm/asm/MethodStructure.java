@@ -2369,6 +2369,7 @@ public final class MethodStructure
                         || op0 instanceof Construct_0 opCtor0
                             && opCtor0.isNoOp(f_method.getLocalConstants());
                 }
+                // fall through
             default:
                 return false;
             }

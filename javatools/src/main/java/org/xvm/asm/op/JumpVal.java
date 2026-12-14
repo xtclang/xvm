@@ -234,6 +234,7 @@ public class JumpVal
                         throw new IllegalStateException();
                     }
                 }
+                // fall through
             }
 
             case NaturalSimple: {

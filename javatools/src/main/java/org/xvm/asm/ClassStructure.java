@@ -438,6 +438,7 @@ public class ClassStructure
                 return true;
             }
         }
+        // fall through
         case CLASS, INTERFACE:
             for (Contribution contrib : getContributionsAsList()) {
                 if (contrib.getComposition() == Composition.Implements) {
@@ -503,6 +504,7 @@ public class ClassStructure
 
             case Incorporates:
                 fAllowInto = false;
+                // break through
             case Delegates, Implements, Extends:
                 fCheck = true;
                 break;
@@ -1170,6 +1172,7 @@ public class ClassStructure
 
                 case Incorporates:
                     fAllowInto = false;
+                    // break through
                 case Delegates, Implements, Extends:
                     fCheck = true;
                     break;
@@ -1291,6 +1294,7 @@ public class ClassStructure
             if (clzSuper == null || format != clzSuper.getFormat()) {
                 return format == Format.CONST ? pool.typeConstRB() : pool.typeServiceRB();
             }
+            // break through
         default:
             return null;
         }
@@ -1430,6 +1434,7 @@ public class ClassStructure
                 if (isIntoClassAnnotation(type)) {
                     break;
                 }
+                // break through
             case Extends:
             case Incorporates:
             case Implements:
@@ -1546,6 +1551,7 @@ public class ClassStructure
 
             case Incorporates:
                 fAllowInto = false;
+                // break through
             case Delegates, Implements, Extends:
                 fCheck = true;
                 break;
@@ -1627,6 +1633,7 @@ public class ClassStructure
 
             case Incorporates:
                 fAllowInto = false;
+                // break through
             case Delegates, Implements, Extends:
                 fCheck = true;
                 break;
@@ -1902,6 +1909,7 @@ public class ClassStructure
                     if (isIntoClassAnnotation(typeContrib)) {
                         break;
                     }
+                    // break through
                 case Incorporates:
                 case Extends:
                 case Implements: {
@@ -2002,6 +2010,7 @@ public class ClassStructure
                     if (isIntoClassAnnotation(typeContrib)) {
                         break;
                     }
+                    // break through
                 case Incorporates:
                 case Extends:
                 case Implements: {
@@ -2079,6 +2088,7 @@ public class ClassStructure
 
         case NativeClass:
             constIdLeft = ((NativeRebaseConstant) constIdLeft).getClassConstant();
+            // fall through
         case Class:
             if (constIdLeft.equals(pool.clzObject())) {
                 return Relation.IS_A;
@@ -2190,6 +2200,7 @@ public class ClassStructure
                 if (!fAllowInto) {
                     break;
                 }
+                // fall through
             case Delegates:
             case Implements:
                 if (typeContrib.equals(pool.typeObject())) {
@@ -2211,6 +2222,7 @@ public class ClassStructure
                 if (isIntoClassAnnotation(typeContrib)) {
                     break;
                 }
+                // break through
             case Incorporates:
                 fAllowInto = false;
             case Extends: {
@@ -2406,8 +2418,10 @@ public class ClassStructure
                 if (isIntoClassAnnotation(typeContrib)) {
                     continue;
                 }
+                // break through
             case Incorporates:
                 fAllowInto = false;
+                // break through
             case Extends:
                 // the identity constant for those contributions is always a class
                 assert typeContrib.isExplicitClassIdentity(true);
@@ -2524,8 +2538,10 @@ public class ClassStructure
                 if (isIntoClassAnnotation(typeContrib)) {
                     continue;
                 }
+                // break through
             case Incorporates:
                 fAllowInto = false;
+                // break through
             case Extends:
                 // the identity constant for those contributions is always a class
                 assert typeContrib.isExplicitClassIdentity(true);
@@ -2754,8 +2770,10 @@ public class ClassStructure
                 if (isIntoClassAnnotation(typeContrib)) {
                     continue;
                 }
+                // break through
             case Incorporates:
                 fAllowInto = false;
+                // break through
             case Extends:
                 // the identity constant for these contributions is always a class
                 assert typeContrib.isExplicitClassIdentity(true);

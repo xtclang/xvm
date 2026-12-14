@@ -600,6 +600,7 @@ public class ParameterizedTypeConstant
                 if (typeResolve != null) {
                     return typeResolve;
                 }
+                // fall through
             }
             default:
                 typeActual = typeActual.getUnderlyingType();

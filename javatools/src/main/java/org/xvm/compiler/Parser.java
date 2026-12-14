@@ -827,6 +827,7 @@ public final class Parser {
                             tokAccess = modifier;
                             break;
                         }
+                        // fall through
                     default:
                         modifier.log(f_errs.get(), m_source, Severity.ERROR, Compiler.KEYWORD_UNEXPECTED,
                                 modifier.getValueText());
@@ -993,6 +994,7 @@ public final class Parser {
 
             restore(mark);
         }
+        // fall through
         default:
             Token category;
             if (       (category = match(Id.MODULE    )) != null
@@ -1594,6 +1596,7 @@ public final class Parser {
                 putBack(name);
             }
         }
+            // fall through
         default:
             return parseTypeCompositionComponent(null, true);
         }
@@ -1805,6 +1808,7 @@ public final class Parser {
             case COND_NN_ASN:
             case COND_ELSE_ASN:
                 op = peek().getId();
+                // fall through
             default:
                 // the expression has to be an L-Value
                 if (!exprUpdate.isLValueSyntax()) {
@@ -3628,6 +3632,7 @@ public final class Parser {
             if (fExtended) {
                 return parseExtendedTypeExpression();
             }
+            // fall through
         default:
         case BIT_AND:
         case CONSTRUCT:
@@ -3754,6 +3759,7 @@ public final class Parser {
                         if (left != null || !"Tuple".equals(name.getValueText())) {
                             break;
                         }
+                        // fall through
                     case L_SQUARE:
                     case DIV:
                     case DIR_CUR:
@@ -4043,6 +4049,7 @@ public final class Parser {
                     log(Severity.ERROR, INVALID_PATH, lPos, tokDot.getEndPosition(), sb.toString());
                     throw new CompilerException("illegal include-file path: " + sb);
                 }
+                // fall through
             case ALLOW:
             case ANNOTATION:  case AS:         case ASSERT:    case AVOID:
             case BREAK:       case CASE:       case CATCH:     case CLASS:
@@ -4658,6 +4665,7 @@ public final class Parser {
                 log(Severity.ERROR, EXT_TYPE_SYNTAX, tokAccess.getStartPosition(),
                         tokAccess.getEndPosition(), tokAccess.getValueText());
             }
+            // fall through
         default:
             if (fExtended && tokAccess == null) {
                 Token tokKeyword;

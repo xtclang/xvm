@@ -1180,6 +1180,7 @@ public class InvocationExpression
             if (!isSuppressCall()) {
                 return SideEffect.DefYes;
             }
+            // fall through
         case Unknown:
             SideEffect effect = SideEffect.DefNo;
             for (Expression expr : args) {
@@ -1405,6 +1406,7 @@ public class InvocationExpression
                                     break;
                                 }
                                 aargResult = new Argument[] {Register.ASYNC};
+                                // fall through
                             case 1:
                                 chRets = '1';
                                 break;
@@ -1635,6 +1637,7 @@ public class InvocationExpression
                     break;
                 }
                 aargResult = new Argument[] {Register.ASYNC};
+                // fall through
             case 1:
                 chRets = '1';
                 break;

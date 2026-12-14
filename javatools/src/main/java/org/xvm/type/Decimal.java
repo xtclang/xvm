@@ -229,6 +229,7 @@ public abstract class Decimal {
         case ( 64 << 8) | 32:
             dec1 = that;
             dec2 = this;
+            // fall through
         case ( 32 << 8) | 64: {
             Decimal32 dec32 = (Decimal32) dec1;
             Decimal64 dec64 = (Decimal64) dec2;
@@ -240,6 +241,7 @@ public abstract class Decimal {
         case (128 << 8) | 32:
             dec1 = that;
             dec2 = this;
+            // fall through
         case ( 32 << 8) | 128: {
             Decimal32  dec32  = (Decimal32)  dec1;
             Decimal128 dec128 = (Decimal128) dec2;
@@ -251,6 +253,7 @@ public abstract class Decimal {
         case (128 << 8) | 64:
             dec1 = that;
             dec2 = this;
+            // fall through
         case ( 64 << 8) | 128: {
             Decimal64  dec64  = (Decimal64)  dec1;
             Decimal128 dec128 = (Decimal128) dec2;

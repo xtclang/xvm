@@ -290,6 +290,7 @@ public class LiteralConstant
                         if (radix < 16) {
                             break EatDigits;
                         }
+                        // fall through
                     case '9': case '8':                                             // base 10
                     case '7': case '6': case '5': case '4': case '3': case '2':     // base 8
                     case '1': case '0':                                             // base 2

@@ -1831,6 +1831,7 @@ public class ConstantPool
 
         case NativeClass:
             constClass = ((NativeRebaseConstant) constClass).getClassConstant();
+            // fall through;
         case Module:
         case Package:
         case Class:

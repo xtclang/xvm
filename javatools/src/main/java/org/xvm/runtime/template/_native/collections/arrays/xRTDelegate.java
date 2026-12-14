@@ -573,6 +573,7 @@ public class xRTDelegate
             if (lIndex < cSize) {
                 break;
             }
+            // fall through
         case Constant:
             return frame.raiseException(xException.readOnly(frame, hDelegate.getMutability()));
         }

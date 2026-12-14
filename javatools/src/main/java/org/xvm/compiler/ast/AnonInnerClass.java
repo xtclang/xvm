@@ -236,6 +236,7 @@ public class AnonInnerClass {
                 exprType.log(getErrorListener(true), Severity.ERROR,
                         Compiler.ANON_CLASS_EXTENDS_ILLEGAL,
                         type.getExplicitClassFormat().toString().toLowerCase());
+                // fall through
             case CONST:
                 setSuper(exprType, type);
                 markImmutable();

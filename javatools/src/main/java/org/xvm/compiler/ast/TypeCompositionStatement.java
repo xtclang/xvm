@@ -689,6 +689,7 @@ public class TypeCompositionStatement
             if (!(component.getFormat() == Format.CLASS && zone == Zone.TopLevel)) {
                 nAllowed |= Component.STATIC_BIT;
             }
+            // fall through
         case PACKAGE, ENUM: {
             // these are all allowed to be declared public/private/protected, except when they
             // appear inside a method body
@@ -848,6 +849,7 @@ public class TypeCompositionStatement
                 requireConstructorParamValues(errs);
                 break;
             }
+            // fall through
         case ENUM:
             // while an enum is not new-able (it is abstract), it can have type params which
             // must each be explicitly defined by each enum value; the same goes for constructor
@@ -3021,6 +3023,7 @@ public class TypeCompositionStatement
                     // weird - it's actual text to append; we didn't find the leading '*'
                     break;
                 }
+                // fall through
 
             case 1:         // ate the asterisk; expecting one space
                 if (!isLineTerminator(ch)) {
@@ -3032,6 +3035,7 @@ public class TypeCompositionStatement
                     // weird - it's actual text to append; there was no ' ' after the '*'
                     break;
                 }
+                // fall through
 
             case 2:         // in the text
                 if (isLineTerminator(ch)) {

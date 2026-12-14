@@ -1239,6 +1239,7 @@ public class MethodInfo
                         }
                         break;
                     }
+                    // fall through
                 case Capped:
                     // TODO CP: similarly to the comment in computeJitDesc(), this shouldn't happen
                     //          remove this case when the other is fixed

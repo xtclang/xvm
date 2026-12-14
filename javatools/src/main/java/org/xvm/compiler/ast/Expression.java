@@ -284,6 +284,7 @@ public abstract class Expression
             if (hasSingleValueImpl()) {
                 return testFit(ctx, atypeRequired[0], fExhaustive, errs);
             }
+            // fall through
 
         default:
             // anything that is expected to yield separate values must have a "multi"
@@ -2365,6 +2366,7 @@ public abstract class Expression
                 if (LValResult == null && fLocalPropOk) {
                     return getProperty();
                 }
+                // fall through
             case TargetProp: {
                 Assignable LValTemp = LValResult == null || !LValResult.isLocalArgument()
                         ? createTempVar(code, getType())

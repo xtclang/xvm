@@ -2312,6 +2312,7 @@ public abstract class ClassTemplate
                         break;
                     }
                     ixStep++;
+                    // fall through
 
                 case 1: { // call auto-generated default initializer
                     MethodStructure methodAI = hStruct.getComposition().ensureAutoInitializer();
@@ -2320,6 +2321,7 @@ public abstract class ClassTemplate
                         break;
                     }
                     ixStep++;
+                    // fall through
                 }
 
                 case 2: { // call annotation constructors
@@ -2370,6 +2372,7 @@ public abstract class ClassTemplate
                         break;
                     }
                     ixStep++;
+                    // fall through
                 }
 
                 case 3: // call class constructor (what developers think of as "the" constructor)
@@ -2383,6 +2386,7 @@ public abstract class ClassTemplate
                         break;
                     }
                     ixStep++;
+                    // fall through
 
                 case 4: // validation (aka the "assert()" method)
                     iResult = callValidator(frameCaller, hStruct);
@@ -2395,6 +2399,7 @@ public abstract class ClassTemplate
                                 frameCaller, hStruct.getType().getValueString(), listUnassigned));
                     }
                     ixStep++;
+                    // fall through
                 }
 
                 case 6: // native post-construction validation (e.g. const-freezing)

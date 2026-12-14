@@ -942,6 +942,7 @@ public final class DebugConsole
                     return Op.R_REPEAT;
                 }
             }
+                // fall through
             case 1: {
                 int n = parseNonNegative(asParts[1]);
                 if (n >= 40 && n <= 240) {

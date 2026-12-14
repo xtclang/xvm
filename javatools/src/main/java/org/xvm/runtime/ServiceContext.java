@@ -586,6 +586,7 @@ public class ServiceContext {
             switch (iPC) {
             case Op.R_RETURN_CALL:
                 frame = frame.f_framePrev;
+                // fall-through
 
             case Op.R_CALL:
                 m_frameCurrent = frame.m_frameNext;
@@ -662,6 +663,7 @@ public class ServiceContext {
 
             case Op.R_RETURN_EXCEPTION:
                 frame = frame.f_framePrev;
+                // fall-through
 
             case Op.R_EXCEPTION: {
                 ExceptionHandle hException = frame.m_hException;
@@ -771,6 +773,7 @@ public class ServiceContext {
                 switch (nResult) {
                 default:
                     System.err.println("Not supported result: " + nResult);
+                    // fall through
                 case Op.R_NEXT:
                     aOp[iPC] = opReset;
                     return iPC; // repeat with a real op

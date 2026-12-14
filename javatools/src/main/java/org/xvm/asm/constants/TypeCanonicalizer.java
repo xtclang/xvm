@@ -149,6 +149,7 @@ class TypeCanonicalizer {
                     }
                     break;
                 }
+                // fall through
             case Extends:
             case Implements:
             case Delegates:

@@ -1353,6 +1353,7 @@ public class LambdaExpression
                     case "this:struct":
                     case "this:class":
                         fAllowConstructor = true;
+                        // fall through
                     case "this:target":
                     case "this:public":
                     case "this:protected":

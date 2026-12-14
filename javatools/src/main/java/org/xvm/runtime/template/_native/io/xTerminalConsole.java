@@ -106,6 +106,7 @@ public class xTerminalConsole
 
             case Op.R_CALL:
                 frame.m_frameNext.addContinuation(fNewline ? PRINTLN : PRINT);
+                // fall through
             case Op.R_EXCEPTION:
                 return iResult;
 

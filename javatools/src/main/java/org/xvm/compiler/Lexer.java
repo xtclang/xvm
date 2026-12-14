@@ -860,11 +860,13 @@ public class Lexer
                 }
                 source.rewind();
             }
+            // fall through
 
         default:
             if (!isIdentifierStart(chInit)) {
                 log(Severity.ERROR, ILLEGAL_CHAR, span(lInitPos), quotedChar(chInit));
             }
+            // fall through
         case 'A':case 'B':case 'C':case 'D':case 'E':case 'F':case 'G':
         case 'H':case 'I':case 'J':case 'K':case 'L':case 'M':case 'N':
         case 'O':case 'P':case 'Q':case 'R':case 'S':case 'T':case 'U':
@@ -1060,6 +1062,7 @@ public class Lexer
                                                 extractSource(lInitPos, tokNum.getEndPosition()));
                                         return tokNum;
                                     }
+                                    // fall through
                                 case LIT_INT:
                                     return tokNum.refine(idNum);
 
@@ -1325,6 +1328,7 @@ public class Lexer
                             sb.append('{');
                             break;
                         }
+                        // fall through
 
                     default:
                         // log error: bad escape
@@ -1420,6 +1424,7 @@ public class Lexer
                         lPosStart = source.getPosition();
                         break;
                     }
+                    // fall through
 
                 default:
                     sb.appendCodePoint(ch);

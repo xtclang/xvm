@@ -773,6 +773,7 @@ public class xRTTypeTemplate
                 }
 
                 stageNext = Stage.Argument;
+                // break through
             }
 
             case Argument: {
@@ -806,6 +807,7 @@ public class xRTTypeTemplate
                 iArg      = -1;
                 ahValue   = null;
                 stageNext = Stage.Template;
+                // break through
             }
 
             case Template: {

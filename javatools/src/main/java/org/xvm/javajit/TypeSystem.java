@@ -405,6 +405,7 @@ public class TypeSystem {
                 switch (art.shape) {
                 case Impl:
                     classBuilder.with(SourceFileAttribute.of(art.clz.getSourceFileName()));
+                    // fall through
                 case Pure, Enum:
                     builder.build(classBuilder);
                     break;

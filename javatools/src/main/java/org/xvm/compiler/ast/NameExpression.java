@@ -1766,6 +1766,7 @@ public class NameExpression
                         log(errs, Severity.ERROR, Compiler.INVALID_PROPERTY_REF);
                         return null;
                     }
+                    // fall through
                 case Property:
                     m_arg = arg;
                     break;
@@ -2130,6 +2131,7 @@ public class NameExpression
                         return null;
                     }
                 }
+                    // fall through
                 case MultiMethod:
                     // there are more than one method by that name;
                     // return the MultiMethod; let the caller decide

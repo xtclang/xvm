@@ -194,6 +194,7 @@ public class TerminalTypeConstant
 
         case NativeClass:
             constant = ((NativeRebaseConstant) constant).getClassConstant();
+            // fall through
         case Class:
             idClass = (IdentityConstant) constant;
             break;
@@ -242,6 +243,7 @@ public class TerminalTypeConstant
 
         case NativeClass:
             constant = ((NativeRebaseConstant) constant).getClassConstant();
+            // fall through
         case Class:
             idClass = (IdentityConstant) constant;
             break;
@@ -552,6 +554,7 @@ public class TerminalTypeConstant
 
         case NativeClass:
             constant = ((NativeRebaseConstant) constant).getClassConstant();
+            // fall through
         case Module:
         case Package:
         case Class: {
@@ -1709,6 +1712,7 @@ public class TerminalTypeConstant
         switch (constIdLeft.getFormat()) {
         case NativeClass:
             constIdLeft = ((NativeRebaseConstant) constIdLeft).getClassConstant();
+            // fall through
         case Class: {
             IdentityConstant idLeft  = (IdentityConstant) constIdLeft;
             ClassStructure   clzLeft = (ClassStructure) idLeft.getComponent();
@@ -1749,6 +1753,7 @@ public class TerminalTypeConstant
         switch (constIdThis.getFormat()) {
         case NativeClass:
             constIdThis = ((NativeRebaseConstant) constIdThis).getClassConstant();
+            // fall through
         case Module:
         case Package:
         case Class: {
@@ -1811,6 +1816,7 @@ public class TerminalTypeConstant
 
         case NativeClass:
             constId = ((NativeRebaseConstant) constId).getClassConstant();
+            // fall through
         case Class:
             return checkClassUsage(constId, sTypeName, access, listParams, true);
 
@@ -1858,6 +1864,7 @@ public class TerminalTypeConstant
 
         case NativeClass:
             constId = ((NativeRebaseConstant) constId).getClassConstant();
+            // fall through
         case Class:
             return checkClassUsage(constId, sTypeName, access, listParams, false);
 

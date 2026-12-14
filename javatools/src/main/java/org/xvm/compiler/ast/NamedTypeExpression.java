@@ -795,6 +795,7 @@ public class NamedTypeExpression
             switch (constTarget.getFormat()) {
             case ParentClass:
                 fParent = true;
+                // fall through
             case ThisClass:
                 // we can only generate an implicit formal type for "this" or "parent"
                 fAllowFormal = true;

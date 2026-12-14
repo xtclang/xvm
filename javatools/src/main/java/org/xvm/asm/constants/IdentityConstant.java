@@ -541,6 +541,7 @@ public abstract class IdentityConstant
         default:
             assert cSegments > 0;
             that = appendTrailingPathTo(that, cSegments - 1);
+            // fall through
         case 1:
             return appendTrailingSegmentTo(that);
 

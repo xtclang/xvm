@@ -955,6 +955,7 @@ public class Frame
                     // the Type type is mostly native and safe
                     break;
                 }
+                // fall through
             default:
                 // check the revealed type as the last resource
                 typeFrom = hValueFrom.revealOrigin().getType();

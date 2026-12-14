@@ -548,6 +548,7 @@ public abstract class ConditionalConstant
             switch (condThis.calcRelation(condThat)) {
             case INVERSE:
                 fNegate = !fNegate;
+                // fall through
             case EQUIV:
                 return new Bifurcation(!fNegate, null, fNegate, null);
 
