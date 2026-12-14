@@ -3927,7 +3927,7 @@ public abstract class TypeConstant
             if (!mapContribMethods.isEmpty()) {
                 assert contrib.getComposition() != Composition.Annotation;
                 layerOnMethods(constId, contribSource, idDelegate, mapMethods, mapVirtMethods,
-                               typeContrib, mapContribMethods, cascade(fIncomplete, errs));
+                               null, mapContribMethods, cascade(fIncomplete, errs));
             }
 
             // process children
@@ -4192,7 +4192,10 @@ public abstract class TypeConstant
                 }
                 mapContribMethods.put(idContrib, infoMethod);
             }
-            layerOnMethods(constId, contribSource, null, mapMethods, mapVirtMethods, typeContrib,
+            PropertyInfo propBase = contribSource == ContribSource.Regular
+                    ? mapProps.get(idProp)
+                    : null;
+            layerOnMethods(constId, contribSource, null, mapMethods, mapVirtMethods, propBase,
                     mapContribMethods, errs);
         }
     }
@@ -4373,7 +4376,7 @@ public abstract class TypeConstant
      * @param idDelegate         the property constant that provides the reference to delegate to
      * @param mapMethods         methods of the class
      * @param mapVirtMethods     the virtual methods of the type, keyed by nested id
-     * @param typeContrib        the type whose members are being contributed
+     * @param propBase           the property receiving the Ref or Var contribution, if any
      * @param mapContribMethods  the method information to add to the existing methods
      * @param errs               the error list to log any errors to
      */
@@ -4383,7 +4386,7 @@ public abstract class TypeConstant
             PropertyConstant                idDelegate,
             Map<MethodConstant, MethodInfo> mapMethods,
             Map<Object, MethodInfo>         mapVirtMethods,
-            TypeConstant                    typeContrib,
+            PropertyInfo                    propBase,
             Map<MethodConstant, MethodInfo> mapContribMethods,
             ErrorListener                   errs) {
         // the challenge here is that the methods being contributed may @Override a method that
@@ -4835,9 +4838,15 @@ public abstract class TypeConstant
                     }
                 }
 
-                MethodInfo methodResult = methodBase == null
-                        ? methodContrib
-                        : methodBase.layerOn(methodContrib, fSelf, errs);
+                MethodInfo methodResult;
+                if (methodBase == null) {
+                    methodResult = methodContrib;
+                } else if (propBase != null && propBase.accessorUsesSuper(idContrib)) {
+                    // keep the inherited accessor ahead of Ref or Var
+                    methodResult = combineCoveredMethodResult(methodBase, methodContrib);
+                } else {
+                    methodResult = methodBase.layerOn(methodContrib, fSelf, errs);
+                }
                 if (idDelegate != null && !methodResult.isCapped()) {
                     // ensure that the delegating body "belongs" to this layer in the chain
                     MethodBody     head     = methodResult.getHead();
@@ -5978,7 +5987,7 @@ public abstract class TypeConstant
                 ? ContribSource.ConditionalMixin
                 : ContribSource.Annotation;
         typeTarget.layerOnMethods(idBase, contribSource, null, mapMethods, mapVirtMethods,
-                typeMixin, mapMixinMethods, errs);
+                null, mapMixinMethods, errs);
 
         List<Contribution> listProcess = new ArrayList<>(infoSource.getContributionList());
         if (annotation == null) {

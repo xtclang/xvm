@@ -444,7 +444,7 @@ public class PropertyClassTypeConstant
             if (!mapContribMethods.isEmpty()) {
 // TODO is there ever a ContribSource for annotations, mixins, conditional mixins, ...
                 layerOnMethods(idBase, fSelf ? ContribSource.Self : ContribSource.Regular, null,
-                        mapMethods, mapVirtMethods, typeContrib, mapContribMethods, errs);
+                        mapMethods, mapVirtMethods, null, mapContribMethods, errs);
             }
 
             if (!mapContribChildren.isEmpty()) {

@@ -42,7 +42,7 @@ import static org.xvm.javajit.JitMethodDesc.JMD_VIRTUAL;
  * Represents the compile time and runtime information (aggregated across all contributions and
  * virtual levels) about a single property as it appears in a particular type.
  */
-public final class PropertyInfo
+public class PropertyInfo
         implements Constants {
     /**
      * Create a PropertyInfo.
@@ -1274,6 +1274,16 @@ public final class PropertyInfo
      */
     public boolean isExploded() {
         return containsBody(PropertyBody::isExploded);
+    }
+
+    /**
+     * @return true iff the specified method is a getter or setter that uses super in the
+     *         head property body
+     */
+    public boolean accessorUsesSuper(MethodConstant idMethod) {
+        PropertyBody head = getHead();
+        return head.hasGetter() && !head.isGetterBlockingSuper() && idMethod.equals(getGetterId())
+            || head.hasSetter() && !head.isSetterBlockingSuper() && idMethod.equals(getSetterId());
     }
 
     // ----- helpers -------------------------------------------------------------------------------
