@@ -160,7 +160,7 @@ public class XvmStructureTest {
         ModuleStructure module         = file.getModule();
         FileStructure   dependencyFile = new FileStructure("Dependency");
         file.merge(dependencyFile.getModule(), false, false);
-        ModuleStructure dependency = (ModuleStructure) file.getChild("Dependency");
+        ModuleStructure dependency = file.getChild("Dependency");
         dependency.markEmbedded();
 
         PackageStructure importPackage = module.createPackage(

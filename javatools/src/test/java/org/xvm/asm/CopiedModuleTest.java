@@ -113,7 +113,7 @@ class CopiedModuleTest {
      * @return the rebuild counts of the types in the compilation's copy of the Ecstasy module
      */
     private static Set<Object> rebuildCounts(ModuleStructure module) throws ReflectiveOperationException {
-        var fingerprint = (ModuleStructure) module.getFileStructure().getChild(Constants.ECSTASY_MODULE);
+        var fingerprint = module.getFileStructure().getChild(Constants.ECSTASY_MODULE);
         var copy        = fingerprint.getFingerprintOrigin();
         assertNotNull(copy, "the compilation's copy of the Ecstasy module");
         Field count = TypeConstant.class.getDeclaredField("m_cRecursiveDepth");
