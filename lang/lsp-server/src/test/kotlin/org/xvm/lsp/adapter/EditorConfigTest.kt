@@ -13,7 +13,7 @@ class EditorConfigTest {
     @TempDir
     lateinit var root: Path
 
-    @ParameterizedTest(name = "[{0}] on {1}: {2}")
+    @ParameterizedTest(name = "{displayName} [{index}] [{0}] on {1}: {2}")
     @CsvSource(
         delimiter = '|',
         value = [

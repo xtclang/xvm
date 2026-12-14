@@ -44,7 +44,7 @@ class LspProcessLifecycleTest {
         SHUTDOWN_AND_EXIT,
     }
 
-    @ParameterizedTest(name = "{0}: {1}")
+    @ParameterizedTest(name = "{displayName} [{index}] {0}: {1}")
     @MethodSource("terminations")
     fun `server terminates when its client disconnects`(
         backend: String,

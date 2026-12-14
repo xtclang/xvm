@@ -29,7 +29,7 @@ class XdkOnTypeFormattingTest {
         override fun toString() = name
     }
 
-    @ParameterizedTest(name = "{0}")
+    @ParameterizedTest(name = "{displayName} [{index}] {0}")
     @MethodSource("typed")
     fun `the cursor line ends at the indentation the code gives`(typed: Typed) {
         val marker = typed.text.indexOf('§')

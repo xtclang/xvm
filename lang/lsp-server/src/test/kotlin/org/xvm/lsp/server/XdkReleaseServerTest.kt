@@ -364,47 +364,47 @@ class XdkReleaseServerTest {
             session.server.textDocumentService.didClose(DidCloseTextDocumentParams(TextDocumentIdentifier(of(session))))
     }
 
-    @ParameterizedTest(name = "{0}")
+    @ParameterizedTest(name = "{displayName} [{index}] {0}")
     @EnumSource(Request::class)
     fun `a workspace request outlasts the release of a document outside the graph`(request: Request) = run(request, Event.RELEASE)
 
-    @ParameterizedTest(name = "{0}")
+    @ParameterizedTest(name = "{displayName} [{index}] {0}")
     @EnumSource(Request::class)
     fun `a workspace request outlasts the release of a library's source`(request: Request) = run(request, Event.LIBRARY)
 
-    @ParameterizedTest(name = "{0}")
+    @ParameterizedTest(name = "{displayName} [{index}] {0}")
     @EnumSource(Request::class)
     fun `a workspace request outlasts a didClose of a document that is not open`(request: Request) = run(request, Event.NOT_OPEN)
 
-    @ParameterizedTest(name = "{0}")
+    @ParameterizedTest(name = "{displayName} [{index}] {0}")
     @EnumSource(Request::class)
     fun `the close of a document with unsaved text overtakes a workspace request`(request: Request) = run(request, Event.UNSAVED)
 
-    @ParameterizedTest(name = "{0}")
+    @ParameterizedTest(name = "{displayName} [{index}] {0}")
     @EnumSource(Request::class)
     fun `a workspace request outlasts the release of a member of the graph, which retires nothing`(request: Request) =
         run(request, Event.MEMBER)
 
-    @ParameterizedTest(name = "{0}")
+    @ParameterizedTest(name = "{displayName} [{index}] {0}")
     @EnumSource(Request::class)
     fun `a workspace request outlasts the release of a module's last open document, which retires nothing`(request: Request) =
         run(request, Event.LAST_MEMBER)
 
-    @ParameterizedTest(name = "{0}")
+    @ParameterizedTest(name = "{displayName} [{index}] {0}")
     @EnumSource(Request::class)
     fun `a workspace request outlasts the open of a member of the graph with its file's text`(request: Request) = run(request, Event.OPEN)
 
-    @ParameterizedTest(name = "{0}")
+    @ParameterizedTest(name = "{displayName} [{index}] {0}")
     @EnumSource(Request::class)
     fun `a workspace request outlasts a member's release and its open again with its file's text`(request: Request) =
         run(request, Event.REOPEN)
 
-    @ParameterizedTest(name = "{0}")
+    @ParameterizedTest(name = "{displayName} [{index}] {0}")
     @EnumSource(Request::class, names = ["SYMBOLS", "ORGANIZE_IMPORTS", "RENAME", "MOVE"])
     fun `a workspace request asked after a member opened with its file's text, while another waits, answers`(request: Request) =
         run(request, Event.OPEN, again = true)
 
-    @ParameterizedTest(name = "{0}")
+    @ParameterizedTest(name = "{displayName} [{index}] {0}")
     @EnumSource(Request::class)
     fun `a workspace request outlasts a member's release, its open again and its release again, with its file's text`(request: Request) =
         run(request, Event.RELEASED_TWICE)
@@ -436,7 +436,7 @@ class XdkReleaseServerTest {
         }
     }
 
-    @ParameterizedTest(name = "{1} {0}")
+    @ParameterizedTest(name = "{displayName} [{index}] {1} {0}")
     @CsvSource(
         "SYMBOLS,MEMBER_UNSAVED",
         "RENAME,MEMBER_UNSAVED",
@@ -455,7 +455,7 @@ class XdkReleaseServerTest {
         event: Event,
     ) = run(request, event)
 
-    @ParameterizedTest(name = "{0}")
+    @ParameterizedTest(name = "{displayName} [{index}] {0}")
     @EnumSource(Request::class, names = ["SYMBOLS", "PARTIAL_SYMBOLS", "ORGANIZE_IMPORTS"])
     fun `a workspace request whose graph query a new graph retires answers ContentModified, not a cancellation`(request: Request) =
         waiting(request) { session, answer ->
@@ -576,7 +576,7 @@ class XdkReleaseServerTest {
         )
     }
 
-    @ParameterizedTest(name = "{1} {0}")
+    @ParameterizedTest(name = "{displayName} [{index}] {1} {0}")
     @CsvSource(
         "ORGANIZE_IMPORTS,RELEASE",
         "RENAME,RELEASE",
@@ -603,7 +603,7 @@ class XdkReleaseServerTest {
         }
     }
 
-    @ParameterizedTest(name = "{0}")
+    @ParameterizedTest(name = "{displayName} [{index}] {0}")
     @CsvSource("Node0/Lid,depth", "Consumer,Child")
     fun `a query of a member outlasts its release with its file's text, also as its module's last open document`(
         name: String,

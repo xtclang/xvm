@@ -37,9 +37,10 @@ SUITES = {
     "stdio": ["server.XdkStdioTest"],
 }
 
-# The default tier runs only a parameterized test's first case and skips the others, which JUnit names [2] and on (the
-# report keeps no reason); any other skip is a test that did not run, which these suites must not have.
-LATER_CASE = re.compile(r"\[(\d+)\]")
+# The default tier runs only a parameterized test's first case and skips the others, which lsp-server's build names
+# after their method and number them from [2] on, as `completion(String) [2] "value.si"` (the report keeps no reason);
+# any other skip is a test that did not run, which these suites must not have.
+LATER_CASE = re.compile(r"(?:^| )\[(\d+)\](?: |$)")
 TIERED = os.environ.get("ORG_GRADLE_PROJECT_lspTests", "default") != "all"
 
 
@@ -53,7 +54,7 @@ def counts(suite: str, directories: list[Path]) -> dict[str, int]:
         for key in ("tests", "failures", "errors"):
             found[key] += int(result.attrib[key])
         skipped = [case.get("name") for case in result.iter("testcase") if case.find("skipped") is not None]
-        later = [name for name in skipped if TIERED and (m := LATER_CASE.match(name)) and int(m.group(1)) > 1]
+        later = [name for name in skipped if TIERED and (m := LATER_CASE.search(name)) and int(m.group(1)) > 1]
         found["skipped"] += len(skipped) - len(later)
         found["later cases"] += len(later)
     return found

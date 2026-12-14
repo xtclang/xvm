@@ -35,20 +35,20 @@ class SwitchFormattingTest {
             apply(text, adapter.formatDocument(URI, text, FormattingOptions(4, true)))
         }
 
-    @ParameterizedTest(name = "{0}")
+    @ParameterizedTest(name = "{displayName} [{index}] {0}")
     @ValueSource(strings = ["compiler", "treesitter"])
     fun `a switch statement in XDK style is left as it is`(name: String) {
         assertThat(format(name, STATEMENT)).isEqualTo(STATEMENT)
     }
 
-    @ParameterizedTest(name = "{0}")
+    @ParameterizedTest(name = "{displayName} [{index}] {0}")
     @ValueSource(strings = ["compiler", "treesitter"])
     fun `a switch statement's labels move to the switch's indentation`(name: String) {
         val indented = STATEMENT.replace("        case 1:", "            case 1:").replace("        default:", "            default:")
         assertThat(format(name, indented)).isEqualTo(STATEMENT)
     }
 
-    @ParameterizedTest(name = "{0}")
+    @ParameterizedTest(name = "{displayName} [{index}] {0}")
     @ValueSource(strings = ["compiler", "treesitter"])
     fun `a switch expression's labels stay one level inside it`(name: String) {
         assertThat(format(name, EXPRESSION)).isEqualTo(EXPRESSION)
