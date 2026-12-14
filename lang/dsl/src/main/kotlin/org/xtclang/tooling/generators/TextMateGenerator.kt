@@ -346,6 +346,16 @@ class TextMateGenerator(
                         put("name", "meta.parameters.xtc")
                         put("begin", "\\(")
                         put("end", "\\)")
+                        putJsonObject("beginCaptures") {
+                            putJsonObject("0") {
+                                put("name", "punctuation.section.parens.begin.xtc")
+                            }
+                        }
+                        putJsonObject("endCaptures") {
+                            putJsonObject("0") {
+                                put("name", "punctuation.section.parens.end.xtc")
+                            }
+                        }
                         putJsonArray("patterns") {
                             addJsonObject { put("include", "#parameter-declaration") }
                             addJsonObject { put("include", "#types") }
@@ -388,6 +398,23 @@ class TextMateGenerator(
                         }
                     }
 
+                    // Brackets of the code, each a token of its own: IntelliJ's TextMate support takes a token for a
+                    // bracket by its first or last character, and can match a brace only where one is its own token
+                    putJsonObject("punctuation") {
+                        putJsonArray("patterns") {
+                            listOf("block" to "{}", "parens" to "()", "brackets" to "[]").forEach { (kind, pair) ->
+                                addJsonObject {
+                                    put("name", "punctuation.section.$kind.begin.xtc")
+                                    put("match", escapeRegex(pair.take(1)))
+                                }
+                                addJsonObject {
+                                    put("name", "punctuation.section.$kind.end.xtc")
+                                    put("match", escapeRegex(pair.takeLast(1)))
+                                }
+                            }
+                        }
+                    }
+
                     // Expression (placeholder for complex expressions)
                     putJsonObject("expression") {
                         putJsonArray("patterns") {
@@ -412,6 +439,7 @@ class TextMateGenerator(
                         "constants",
                         "operators",
                         "function-call",
+                        "punctuation",
                     )
                 }
             }
