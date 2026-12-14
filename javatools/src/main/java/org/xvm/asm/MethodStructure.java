@@ -1783,7 +1783,7 @@ public final class MethodStructure
         if (cReturns > 0) {
             Parameter[] aReturns = new Parameter[cReturns];
             for (int i = 0; i < cReturns; i++) {
-                Parameter param = this.m_aReturns[i].cloneBody();
+                Parameter param = new Parameter(this.m_aReturns[i]);
                 param.setContaining(that);
                 aReturns[i] = param;
             }
@@ -1794,7 +1794,7 @@ public final class MethodStructure
         if (cParams > 0) {
             Parameter[] aParams = new Parameter[cParams];
             for (int i = 0; i < cParams; i++) {
-                Parameter param = this.m_aParams[i].cloneBody();
+                Parameter param = new Parameter(this.m_aParams[i]);
                 param.setContaining(that);
                 aParams[i] = param;
             }
