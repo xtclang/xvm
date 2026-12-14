@@ -345,6 +345,14 @@ tasks.withType<Test>().configureEach {
             .asFile.absolutePath,
     )
     // Keep traces in the same process-owned directory so closed-session retention covers both logs.
+
+    // A parameterized test's case is named after its method, as `completion(String) [2] "value.si"`: JUnit's own
+    // name, `[2] "value.si"`, leaves the JUnit XML, and so the timing report and lsp-test-results.py, no way to tell
+    // which test a case is of. A test that names its cases itself starts their names the same way.
+    systemProperty(
+        "junit.jupiter.params.displayname.default",
+        "{displayName} [{index}] {argumentSetNameOrArgumentsWithNames}",
+    )
 }
 
 tasks.test {

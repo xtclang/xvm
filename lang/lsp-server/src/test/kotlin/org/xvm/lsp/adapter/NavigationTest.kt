@@ -660,7 +660,7 @@ class NavigationTest : TreeSitterTestBase() {
                 ),
             )
 
-        @ParameterizedTest(name = "{0}")
+        @ParameterizedTest(name = "{displayName} [{index}] {0}")
         @MethodSource("singleUrlCases")
         fun shouldLinkSingleUrl(
             name: String,

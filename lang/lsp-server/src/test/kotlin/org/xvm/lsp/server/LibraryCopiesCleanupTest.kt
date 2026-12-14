@@ -37,7 +37,7 @@ import java.util.concurrent.Executors
 class LibraryCopiesCleanupTest {
     @TempDir lateinit var directory: Path
 
-    @ParameterizedTest(name = "shutdown and exit: {0}")
+    @ParameterizedTest(name = "{displayName} [{index}] shutdown and exit: {0}")
     @ValueSource(booleans = [true, false])
     fun `the server deletes its library copies when it exits`(shutdown: Boolean) {
         val jar = Path.of(requireNotNull(System.getProperty("xtc.lsp.jar")) { "Run compilerStdioTest" })

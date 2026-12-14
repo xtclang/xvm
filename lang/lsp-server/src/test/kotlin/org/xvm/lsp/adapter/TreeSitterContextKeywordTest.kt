@@ -14,7 +14,7 @@ import org.xvm.lsp.model.SymbolInfo
  * parser through the adapter so grammar generation and loading are covered too.
  */
 class TreeSitterContextKeywordTest : TreeSitterTestBase() {
-    @ParameterizedTest(name = "{0} remains a variable name in expressions")
+    @ParameterizedTest(name = "{displayName} [{index}] {0} remains a variable name in expressions")
     @ValueSource(strings = ["module", "package", "class", "interface", "mixin", "service", "const", "enum", "struct", "val", "var"])
     fun contextualKeywordsRemainVariableNames(keyword: String) {
         val source =

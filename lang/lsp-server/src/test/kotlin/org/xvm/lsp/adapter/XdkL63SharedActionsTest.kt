@@ -14,7 +14,7 @@ import java.nio.file.Path
 class XdkL63SharedActionsTest {
     @TempDir lateinit var directory: Path
 
-    @ParameterizedTest(name = "X{0} shared refactoring")
+    @ParameterizedTest(name = "{displayName} [{index}] X{0} shared refactoring")
     @ValueSource(
         ints = [
             181, 182, 183, 184, 221, 222, 223, 224, 225, 226, 227, 228, 229, 230, 231, 232, 233, 234, 235, 236, 237, 238, 239, 240,

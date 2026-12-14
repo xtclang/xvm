@@ -448,7 +448,7 @@ class MockAdapterTest {
     @Nested
     @DisplayName("formatDocument()")
     inner class FormatTests {
-        @ParameterizedTest(name = "trimTrailingWhitespace = {0}")
+        @ParameterizedTest(name = "{displayName} [{index}] trimTrailingWhitespace = {0}")
         @ValueSource(booleans = [true, false])
         @DisplayName("should remove trailing whitespace only when the options ask, for a whole document too")
         fun shouldRemoveTrailingWhitespace(trim: Boolean) {
