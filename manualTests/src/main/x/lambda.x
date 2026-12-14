@@ -15,6 +15,7 @@ module TestLambda {
         testGenericFunctionReference();
         testLocalClassInLoopLambdaArgument();
         testGenericClassLambdas();
+        testAnonymousClassLambdaArguments();
     }
 
     void testVoid() {
@@ -112,15 +113,15 @@ module TestLambda {
         assert result == "Int 42";
     }
 
+    /**
+     * A class whose value comes from the function it is constructed with.
+     */
+    class Computed(function Int() f) {
+        Int value() = f();
+    }
+
     void testLocalClassInLoopLambdaArgument() {
         console.print("\n** testLocalClassInLoopLambdaArgument()");
-
-        /**
-         * A class whose value comes from the function it is constructed with.
-         */
-        class Computed(function Int() f) {
-            Int value() = f();
-        }
 
         // the loop validates a copy of its body and keeps it: the copy of the class must extend
         // with its own arguments, not with those of the discarded original (#848)
@@ -160,5 +161,32 @@ module TestLambda {
 
             function function Boolean(Box<Referent>)() filterFactory() = () -> b -> True;
         }
+    }
+
+    void testAnonymousClassLambdaArguments() {
+        console.print("\n** testAnonymousClassLambdaArguments()");
+
+        // constructor arguments belong to the enclosing expression during capture analysis (#874)
+        Int      n        = 1;
+        Computed plain    = new Computed(() -> 1) {};
+        Computed captures = new Computed(() -> n + 1) {};
+        Computed extended = new Computed(() -> n + 1) {
+            @Override
+            Int value() = super() * 2;
+        };
+        assert plain.value() == 1;
+        assert captures.value() == 2;
+        assert extended.value() == 4;
+
+        // "this" in the lambda refers to the instance that evaluates the constructor argument
+        class Owner(Int x) {
+            Computed make() = new Computed(() -> this.x) {};
+        }
+
+        Owner    owner = new Owner(3);
+        Computed bound = owner.make();
+        assert bound.value() == 3;
+        owner.x = 5;
+        assert bound.value() == 5;
     }
 }

@@ -1161,7 +1161,6 @@ public class NewExpression
                     tokName,
                     null,
                     copyNodes(inner.getCompositions(), CompositionNode::copyTree),
-                    copyNodes(args, Expression::copyTree),
                     body.copyTree(),
                     type.getStartPosition(),
                     body.getEndPosition()));
@@ -1177,7 +1176,6 @@ public class NewExpression
                     tokName,
                     null,
                     inner.getCompositions(),
-                    args,
                     body,
                     type.getStartPosition(),
                     body.getEndPosition()));

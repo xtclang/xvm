@@ -172,7 +172,8 @@ public class TypeCompositionStatement
     }
 
     /**
-     * Used by anonymous inner class declarations.
+     * Used by anonymous inner class declarations. Validation of constructor arguments is the
+     * responsibility of the parent NewExpression.
      */
     public TypeCompositionStatement(
             NewExpression              parent,
@@ -181,7 +182,6 @@ public class TypeCompositionStatement
             Token                      name,
             List<Parameter>            typeParams,
             List<CompositionNode>      compositions,
-            List<Expression>           args,
             StatementBlock             body,
             long                       lStartPos,
             long                       lEndPos) {
@@ -192,7 +192,6 @@ public class TypeCompositionStatement
         this.name         = name;
         this.typeParams   = typeParams;
         this.compositions = compositions;
-        this.args         = args;
         this.body         = body;
         this.m_fAnon      = true;
 
@@ -2551,13 +2550,6 @@ public class TypeCompositionStatement
                         // Examples:
                         //
                         //    enum Ordered(String symbol) { Lesser("<"), ... }
-                        //
-                        //    Entry<Key, Value> entry = new KeyBasedEntry<Key, Value>(key) {
-                        //        @Override
-                        //        Value getValue() {
-                        //            ...
-                        //        }
-                        //    }
                         listSuperArgs = args;
                     }
                     break;
@@ -2786,8 +2778,7 @@ public class TypeCompositionStatement
             for (int i = 0, c = listSuperArgs.size(); i < c; i++) {
                 Expression exprOld = listSuperArgs.get(i);
                 if (exprOld.isValidated()) {
-                    // this could happen for anonymous inner classes, in which case arguments
-                    // have been validated by NewExpression or a "revisit" after a partial failure
+                    // this could happen on a "revisit" after a partial failure
                     continue;
                 }
                 Expression exprNew = exprOld.validate(ctx, atypeArgs[i], errs);
