@@ -26,7 +26,6 @@ import org.xvm.asm.constants.TypeInfo.MethodKind;
 
 import org.xvm.javajit.Builder;
 import org.xvm.javajit.JitMethodDesc;
-import org.xvm.javajit.NativeNames;
 import org.xvm.javajit.TypeSystem;
 
 import org.xvm.util.Handy;
@@ -39,7 +38,7 @@ import static org.xvm.util.Handy.startList;
  * Represents all the information about a method (or function). For methods, this includes a method
  * chain, which is a sequence of method bodies representing implementations of the method.
  */
-public final class MethodInfo
+public class MethodInfo
         implements Constants {
     /**
      * Construct a MethodInfo for a method body.
