@@ -74,7 +74,7 @@ public class TypeConstantL1SpecializationTest {
         TypeConstant type         = pool.ensureArrayType(typeElement);
         TypeConstant typeExpected = pool.ensureArrayType(typeCanonicalElement);
 
-        try (Auto ignored = ConstantPool.withPool(pool)) {
+        try (Auto _ = ConstantPool.withPool(pool)) {
             assertAll(
                     () -> assertEquals(conditionalIncorporations(typeExpected),
                             conditionalIncorporations(type), "conditional incorporations"),
@@ -91,7 +91,7 @@ public class TypeConstantL1SpecializationTest {
             for (Arguments args : cases.toList()) {
                 TypeConstant typeElement = (TypeConstant) args.get()[0];
                 ConstantPool pool        = typeElement.getConstantPool();
-                try (Auto ignored = ConstantPool.withPool(pool)) {
+                try (Auto _ = ConstantPool.withPool(pool)) {
                     actual.add(conditionalIncorporations(pool.ensureArrayType(typeElement)));
                 }
             }
@@ -130,7 +130,7 @@ public class TypeConstantL1SpecializationTest {
     public void classesWithoutConditionalIncorporationsKeepBareTypes()
             throws IOException {
         ConstantPool pool = loadConstantPool();
-        try (Auto ignored = ConstantPool.withPool(pool)) {
+        try (Auto _ = ConstantPool.withPool(pool)) {
             for (TypeConstant bare : List.of(pool.typeList(), pool.typeTuple(),
                     pool.ensureEcstasyTypeConstant("maps.KeyBasedMap"))) {
                 assertSame(bare, bare.getCanonicalType());
@@ -152,7 +152,7 @@ public class TypeConstantL1SpecializationTest {
         TypeConstant hashable = pool.typeHashable().freeze();
         TypeConstant shareable = pool.ensureTypedefConstant(
                 pool.clzService(), "Shareable").getReferredToType();
-        try (Auto ignored = ConstantPool.withPool(pool)) {
+        try (Auto _ = ConstantPool.withPool(pool)) {
             assertCanonical(map.adoptParameters(pool, new TypeConstant[] {object, object}),
                     map.adoptParameters(pool, new TypeConstant[] {object, object}));
             assertCanonical(map.adoptParameters(pool, new TypeConstant[] {object, pool.typeString()}),
@@ -185,7 +185,7 @@ public class TypeConstantL1SpecializationTest {
 
         TypeConstant bare = base.getIdentityConstant().getType();
         TypeConstant unspecialized = base.getNormalizedType();
-        try (Auto ignored = ConstantPool.withPool(pool)) {
+        try (Auto _ = ConstantPool.withPool(pool)) {
             assertCanonical(bare.adoptParameters(pool,
                     new TypeConstant[] {pool.typeString(), pool.typeObject()}), unspecialized);
             assertCanonical(bare.adoptParameters(pool,
@@ -209,7 +209,7 @@ public class TypeConstantL1SpecializationTest {
         base.addIncorporates(outer.getIdentityConstant().getType().adoptParameters(pool,
                 base.getFormalType().getParamTypesArray()), Map.of("U", pool.typeHashable()));
 
-        try (Auto ignored = ConstantPool.withPool(pool)) {
+        try (Auto _ = ConstantPool.withPool(pool)) {
             TypeConstant bare = base.getIdentityConstant().getType();
             assertCanonical(bare.adoptParameters(pool, new TypeConstant[] {pool.typeOrderable()}),
                     bare.adoptParameters(pool, new TypeConstant[] {pool.typeObject()}));
@@ -229,7 +229,7 @@ public class TypeConstantL1SpecializationTest {
         derived.addContribution(Composition.Extends, base.getIdentityConstant().getType()
                 .adoptParameters(pool, derived.getFormalType().getParamTypesArray()));
         TypeConstant bare = derived.getIdentityConstant().getType();
-        try (Auto ignored = ConstantPool.withPool(pool)) {
+        try (Auto _ = ConstantPool.withPool(pool)) {
             assertCanonical(bare.adoptParameters(pool, new TypeConstant[] {pool.typeInt64()}),
                     bare.adoptParameters(pool, new TypeConstant[] {pool.typeNumber()}));
         }
@@ -249,7 +249,7 @@ public class TypeConstantL1SpecializationTest {
                 base.getFormalType().getParamTypesArray()), null);
 
         TypeConstant bare = base.getIdentityConstant().getType();
-        try (Auto ignored = ConstantPool.withPool(pool)) {
+        try (Auto _ = ConstantPool.withPool(pool)) {
             assertCanonical(bare.adoptParameters(pool, new TypeConstant[] {pool.typeInt64()}),
                     bare.adoptParameters(pool, new TypeConstant[] {pool.typeNumber()}));
         }
@@ -264,7 +264,7 @@ public class TypeConstantL1SpecializationTest {
         base.addTypeParam("U", formal);
         addCondition(pool, base, formal, pool.typeNumber());
         TypeConstant bare = base.getIdentityConstant().getType();
-        try (Auto ignored = ConstantPool.withPool(pool)) {
+        try (Auto _ = ConstantPool.withPool(pool)) {
             assertCanonical(bare.adoptParameters(pool,
                     new TypeConstant[] {pool.typeInt64(), pool.typeInt64()}),
                     bare.adoptParameters(pool,
@@ -283,7 +283,7 @@ public class TypeConstantL1SpecializationTest {
         addCondition(pool, grandchild, grandchild.getFormalType().getParamType(0), pool.typeNumber());
 
         TypeConstant bare = base.getIdentityConstant().getType();
-        try (Auto ignored = ConstantPool.withPool(pool)) {
+        try (Auto _ = ConstantPool.withPool(pool)) {
             assertCanonical(bare.adoptParameters(pool, new TypeConstant[] {pool.typeInt64()}),
                     bare.adoptParameters(pool, new TypeConstant[] {pool.typeNumber()}));
             assertCanonical(bare.adoptParameters(pool, new TypeConstant[] {pool.typeString()}),
@@ -309,7 +309,7 @@ public class TypeConstantL1SpecializationTest {
                         child.getFormalType().getParamType(0)}), constraints);
 
         TypeConstant bare = parent.getIdentityConstant().getType();
-        try (Auto ignored = ConstantPool.withPool(pool)) {
+        try (Auto _ = ConstantPool.withPool(pool)) {
             assertCanonical(bare.adoptParameters(pool, new TypeConstant[] {pool.typeInt64()}),
                     bare.adoptParameters(pool, new TypeConstant[] {pool.typeNumber()}));
             assertCanonical(bare.adoptParameters(pool, new TypeConstant[] {pool.typeNumber()}),
@@ -339,7 +339,7 @@ public class TypeConstantL1SpecializationTest {
                         child.getFormalType().getParamType(0)}), constraints);
 
         TypeConstant bare = parent.getIdentityConstant().getType();
-        try (Auto ignored = ConstantPool.withPool(pool)) {
+        try (Auto _ = ConstantPool.withPool(pool)) {
             assertCanonical(bare.adoptParameters(pool, new TypeConstant[] {pool.typeInt64()}),
                     bare.adoptParameters(pool, new TypeConstant[] {pool.typeObject()}));
         }
@@ -371,7 +371,7 @@ public class TypeConstantL1SpecializationTest {
                 outer.getFormalType().getParamTypesArray()), innerCondition);
 
         TypeConstant bare = parent.getIdentityConstant().getType();
-        try (Auto ignored = ConstantPool.withPool(pool)) {
+        try (Auto _ = ConstantPool.withPool(pool)) {
             assertCanonical(bare.adoptParameters(pool, new TypeConstant[] {pool.typeInt64()}),
                     bare.adoptParameters(pool, new TypeConstant[] {pool.typeNumber()}));
             assertCanonical(bare.adoptParameters(pool, new TypeConstant[] {pool.typeString()}),
@@ -405,7 +405,7 @@ public class TypeConstantL1SpecializationTest {
                 outer.getFormalType().getParamTypesArray()), innerCondition);
 
         TypeConstant bare = parent.getIdentityConstant().getType();
-        try (Auto ignored = ConstantPool.withPool(pool)) {
+        try (Auto _ = ConstantPool.withPool(pool)) {
             assertCanonical(bare.adoptParameters(pool, new TypeConstant[] {pool.typeInt64()}),
                     bare.adoptParameters(pool, new TypeConstant[] {pool.typeObject()}));
         }
@@ -421,7 +421,7 @@ public class TypeConstantL1SpecializationTest {
         child.addTypeParam("T", pool.typeObject());
         addCondition(pool, child, child.getFormalType().getParamType(0), pool.typeNumber());
         TypeConstant bare = base.getIdentityConstant().getType();
-        try (Auto ignored = ConstantPool.withPool(pool)) {
+        try (Auto _ = ConstantPool.withPool(pool)) {
             assertSame(bare, bare.adoptParameters(pool, new TypeConstant[] {pool.typeInt64()})
                     .getCanonicalType());
         }
@@ -437,7 +437,7 @@ public class TypeConstantL1SpecializationTest {
         child.addTypeParam("U", pool.typeObject());
         addCondition(pool, child, child.getFormalType().getParamType(0), pool.typeOrderable());
         TypeConstant bare = base.getIdentityConstant().getType();
-        try (Auto ignored = ConstantPool.withPool(pool)) {
+        try (Auto _ = ConstantPool.withPool(pool)) {
             TypeConstant original = pool.ensureVirtualChildTypeConstant(bare.adoptParameters(pool,
                     new TypeConstant[] {pool.typeInt64()}), "Child").adoptParameters(pool,
                     new TypeConstant[] {pool.typeString()});
@@ -459,7 +459,7 @@ public class TypeConstantL1SpecializationTest {
         child.addTypeParam("T", pool.typeObject());
         addCondition(pool, child, child.getFormalType().getParamType(0), pool.typeNumber());
         TypeConstant bare = base.getIdentityConstant().getType();
-        try (Auto ignored = ConstantPool.withPool(pool)) {
+        try (Auto _ = ConstantPool.withPool(pool)) {
             assertCanonical(bare.adoptParameters(pool, new TypeConstant[] {pool.typeInt64()}),
                     bare.adoptParameters(pool, new TypeConstant[] {pool.typeObject()}));
         }
@@ -475,7 +475,7 @@ public class TypeConstantL1SpecializationTest {
                 .adoptParameters(pool, annotation.getFormalType().getParamTypesArray()));
         addCondition(pool, annotation, annotation.getFormalType().getParamType(0), pool.typeNumber());
         TypeConstant bare = base.getIdentityConstant().getType();
-        try (Auto ignored = ConstantPool.withPool(pool)) {
+        try (Auto _ = ConstantPool.withPool(pool)) {
             TypeConstant original = pool.ensureAnnotatedTypeConstant(annotation.getIdentityConstant(),
                     null, bare.adoptParameters(pool, new TypeConstant[] {pool.typeInt64()}));
             TypeConstant expected = pool.ensureAnnotatedTypeConstant(annotation.getIdentityConstant(),
@@ -510,7 +510,7 @@ public class TypeConstantL1SpecializationTest {
         addCondition(pool, annotation, annotation.getFormalType().getParamType(0), pool.typeNumber());
         base.addAnnotation(annotation.getIdentityConstant());
         TypeConstant bare = base.getIdentityConstant().getType();
-        try (Auto ignored = ConstantPool.withPool(pool)) {
+        try (Auto _ = ConstantPool.withPool(pool)) {
             assertSame(bare, bare.adoptParameters(pool, new TypeConstant[] {pool.typeInt64()})
                     .getCanonicalType());
         }

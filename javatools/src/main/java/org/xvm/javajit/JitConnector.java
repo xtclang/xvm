@@ -62,7 +62,7 @@ public class JitConnector
                                  .asSubclass(Injector.class);
             var injector = clz.getDeclaredConstructor(Xvm.class, Map.class)
                               .newInstance(xvm, mapInjections);
-            try (var ignore = ConstantPool.withPool(xvm.nativeTypeSystem.pool())) {
+            try (var _ = ConstantPool.withPool(xvm.nativeTypeSystem.pool())) {
                 clz.getMethod("addNativeResources").invoke(injector);
             }
             container = xvm.createContainer(ts, injector);

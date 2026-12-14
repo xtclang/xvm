@@ -34,7 +34,7 @@ class ModuleApiStripTest {
 
         for (File module : modules) {
             FileStructure stripped = read(strip(module));
-            try (var ignored = ConstantPool.withPool(stripped.getConstantPool())) {
+            try (var _ = ConstantPool.withPool(stripped.getConstantPool())) {
                 List<MethodStructure> methods = Arrays.stream(stripped.getConstantPool().getConstants())
                         .filter(MethodConstant.class::isInstance)
                         .map(constant -> ((MethodConstant) constant).getComponent())
@@ -63,7 +63,7 @@ class ModuleApiStripTest {
         try (var in = new FileInputStream(module)) {
             file = new FileStructure(in, false, false);
         }
-        try (var ignored = ConstantPool.withPool(file.getConstantPool())) {
+        try (var _ = ConstantPool.withPool(file.getConstantPool())) {
             file.stripToApi();
             var out = new ByteArrayOutputStream();
             file.writeTo(out);

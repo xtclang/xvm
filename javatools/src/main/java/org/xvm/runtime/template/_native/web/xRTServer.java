@@ -863,7 +863,7 @@ public class xRTServer
         }
 
         public void handle(HttpContextHandle hCtx) {
-            try (var ignore = ConstantPool.withPool(f_context.f_pool)) {
+            try (var _ = ConstantPool.withPool(f_context.f_pool)) {
                 // call the Handler handle method
                 ObjectHandle[] hArgs = createArguments(hCtx);
                 f_context.postRequest(null, f_hFunction, hArgs, 0).handle((response, err) -> {
