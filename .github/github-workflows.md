@@ -1152,7 +1152,9 @@ The only test `check` runs there is the `xunit_demo` xunit module, via `testXtc`
       fi
 ```
 
-A release (not a dry run) also runs only on master, and stops when the tag and its GitHub release both exist.
+A release (not a dry run) also runs only on master, and stops when the tag and its GitHub release both exist. Every
+run, a dry run too, refuses a version that doesn't come after the newest tag `v<version>`, so no version is used twice
+or out of order: not the stale tags v0.4.3 and v0.4.4, which have no GitHub release.
 
 **Result**: Only non-SNAPSHOT semantic versions can be released
 

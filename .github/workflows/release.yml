@@ -107,6 +107,15 @@ jobs:
                       echo "::error::The next version must come after $VERSION; was $NEXT"
                       exit 1
                   fi
+                  # a version comes after every other release tag, so none is used twice or out of order: not the stale
+                  # tags v0.4.3 and v0.4.4, which have no GitHub release and would read as a release to finish (D5)
+                  TAGS=$(git ls-remote --tags --refs origin 'refs/tags/v*')
+                  mapfile -t OLDER < <(grep -oE 'refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$' <<< "$TAGS" | cut -d v -f 2 \
+                      | grep -vx "$VERSION")
+                  if [ ${#OLDER[@]} -gt 0 ] && [ "$(newest "$VERSION" "${OLDER[@]}")" != "$VERSION" ]; then
+                      echo "::error::$VERSION must come after the newest release tag, v$(newest "${OLDER[@]}")"
+                      exit 1
+                  fi
                   if [ "$DRY_RUN" != "true" ] && [ "$GITHUB_REF" != "refs/heads/master" ]; then
                       echo "::error::A release runs on master only; this run is on $GITHUB_REF. A dry run can run on any branch."
                       exit 1

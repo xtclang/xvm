@@ -111,7 +111,8 @@ repository `xvm`, workflow `release.yml`, no environment (#710).
 
 ## Versions already used
 
-Never release these again:
+Never release these again. `release.yml` refuses a version that doesn't come after the newest tag `v<version>`, so it
+never reuses one, nor the stale tags v0.4.3 and v0.4.4 from 2024, which have no GitHub release:
 
 | Where | Versions |
 |---|---|
