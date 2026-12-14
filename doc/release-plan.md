@@ -60,7 +60,7 @@ Also found:
 | D4 | VS Code numbering, one version line for both channels | releases only on the Marketplace, numbered as the XDK; nightlies stay a VSIX on GitHub. One counter for both channels (master's commit count) if Marketplace nightlies are wanted later | decided 2026-12-08: releases only; 2026-12-10: master's builds as pre-releases too, master's commit count as the patch (#934) |
 | D5 | The stale tags v0.4.3 and v0.4.4 | leave them, never reuse them | open |
 | D6 | Master's version after 0.5.0 | 0.5.1-SNAPSHOT, and `platform`, `examples` and `xtc-app-template` follow it | decided 2026-12-10 |
-| D7 | Plugin breakage found only by the nightly | accept it; plugin PRs dispatch the nightly on their branch | open |
+| D7 | Plugin breakage found only by the nightly | accept it; plugin PRs dispatch the nightly on their branch | decided 2026-12-14: a PR that changes a plugin's inputs keeps that plugin's checks, gated by `ci-changes.py` and skipped by its pass markers once passed; master pushes drop them, and the nightly finds a change elsewhere that breaks a plugin the next morning. `nightly.yml`'s dispatch builds and tests the plugins on any branch whenever wanted, and on master with `publish` publishes them |
 | D8 | #890 | keep its race fix, the tracker split and the balancing; 2 parts for the default tests, 4 for every test | decided 2026-12-08: on this branch, #890 closed |
 
 ## Rules for every task
@@ -103,30 +103,41 @@ Also found:
 
 ## 2. Nightly workflow
 
-- [ ] N1 `nightly.yml`: a schedule, and `workflow_dispatch` with `publish` (default false) on any branch; one
+- [x] N1 `nightly.yml`: a schedule, and `workflow_dispatch` with `publish` (default false) on any branch; one
   concurrency group that queues; timeouts.
-- [ ] N2 A scheduled run skips when master's head is the head of the last successful nightly (asked through the
+- [x] N2 A scheduled run skips when master's head is the head of the last successful nightly (asked through the
   API, no cache entry).
-- [ ] N3 Job `lsp-tests`: the LSP server's full test set, in parts.
-- [ ] N4 Job `lang`: the IntelliJ plugin's check and tests, and the Plugin Verifier on the catalog's pinned IDEs.
-- [ ] N5 Job `vscode`: the VS Code extension's tests and package.
-- [ ] N6 Every job restores with `cache-read-only`. The first run's log shows master's entries restored.
-- [ ] N7 Publish job, after every other job passed, only on master: IntelliJ `alpha` and the VS Code VSIX on the
-  snapshot release. The XDK's snapshots stay on master pushes (D2).
-- [ ] N8 A failed scheduled nightly opens or updates one issue.
-- [ ] N9 Three nights by dispatch beside today's CI, before section 3 removes anything.
+- [x] N3 Job `lsp-tests`: the LSP server's full test set, in parts: `-PlspTests=all` in four, as master pushes run
+  it, and `lsp-results`, which requires the compiler consumers' suites, as `lang-complete` does.
+- [x] N4 Job `intellij`: the IntelliJ plugin's check and tests, and the Plugin Verifier on the catalog's pinned IDEs.
+  lang's check takes in the plugin's check only with `-PincludeBuildAttachIntellijPlugin=true`, which `commit.yml`
+  doesn't pass, so the nightly is the first CI to run the plugin's own tests. It builds the release-grade plugin too.
+- [x] N5 Job `vscode`: the VS Code extension's tests and package, and the Marketplace pre-release VSIX.
+- [x] N6 Every job restores with `cache-read-only`. The first run's log shows master's entries restored: the trial
+  run on the branch (49260567330) restored master's build cache and Gradle home, and saved nothing.
+- [x] N7 Publish job, after every other job passed, only on master: IntelliJ `alpha` and the VS Code VSIX on the
+  snapshot release. The XDK's snapshots stay on master pushes (D2). It starts `publish-snapshot.yml` with this run's
+  artifacts and `publish-xdk-snapshots=false`, so the VS Code Marketplace's policy for that workflow covers the
+  pre-release (M4) too. A dispatch with `publish` publishes; a scheduled run does from section 3 on (C6).
+- [x] N8 A failed scheduled nightly opens or updates one issue, "The nightly build fails".
+- [ ] N9 Three nights by dispatch beside today's CI, before section 3 removes anything. Once `nightly.yml` is on
+  master: a workflow runs by schedule or dispatch only when its file is on the default branch.
 - [ ] N10 Later: the editor playbooks, on our own runner when it is online.
 
 ## 3. Slimmer per-commit CI
 
-- [ ] C1 The lang job drops the IntelliJ plugin and VS Code tasks.
+- [ ] C1 The lang job drops the IntelliJ plugin and VS Code tasks on master pushes; a PR that changes a plugin's
+  inputs keeps them (D7).
 - [ ] C2 Lang core (tree-sitter, dsl, LSP stdio) joins an LSP part, one cache entry less per master push, or
   stays a small job.
 - [ ] C3 Master pushes run the default LSP tests, as PRs do; the full set runs nightly.
-- [ ] C4 Remove the publish inputs (`publish-snapshots`, `publish-` and `force-publish-intellij-plugin`, `publish-`
-  and `force-publish-vscode-extension`), lang-plan's publish logic, and `trigger-publishing`.
-- [ ] C5 Remove the IntelliJ and VS Code "check passed" markers from lang-plan and `.github/scripts/ci-changes.py`.
-- [ ] C6 `publish-snapshot.yml` keeps the XDK's snapshots (D2) and loses its IntelliJ and VS Code jobs to N7.
+- [ ] C4 Remove the editors' publish inputs (`publish-` and `force-publish-intellij-plugin`, `publish-` and
+  `force-publish-vscode-extension`) and lang-plan's publish logic: a dispatch of `nightly.yml` with `publish`
+  publishes the editors (D7). `trigger-publishing` and `publish-snapshots` stay for the XDK's snapshots (D2).
+- [x] C5 Dropped by D7: the IntelliJ and VS Code "check passed" markers stay in lang-plan and
+  `.github/scripts/ci-changes.py`, for the PRs that keep the plugin checks.
+- [ ] C6 `publish-snapshot.yml` keeps the XDK's snapshots (D2) and its IntelliJ and VS Code jobs, which N7 starts:
+  `commit.yml` stops starting them (C4), and a scheduled nightly publishes.
 - [x] C7 #890 as D8 decides: its three commits, and the default tests in 2 parts, are on this branch.
 - [ ] C8 Measure the master and PR wall clock, and the cache written per master push, against the table above.
 - [ ] C9 `.github/github-workflows.md` describes what remains, and only that.
@@ -170,11 +181,12 @@ Written and rehearsed locally; F1's dry run is the first run on GitHub.
   by email to VSMarketplace@microsoft.com: global PATs, which `vsce delete-publisher` needs, were retired on
   2026-12-01. The policy works (0.5.0 published through it), and the email went on 2026-12-10; open until
   Microsoft deletes `xtclang-org`. Cam's remaining steps are in #928.
-- [ ] M4 Master's builds as Marketplace pre-releases (#934): `commit.yml` packages them with the XDK's major.minor and
+- [x] M4 Master's builds as Marketplace pre-releases (#934): `commit.yml` packages them with the XDK's major.minor and
   master's commit count as the patch (`0.5.9686`), and `publish-snapshot.yml` publishes a commit on master with
   `vsce publish --oidc --pre-release`. The second Trusted Publishing policy on `xtclang`, "Snapshot Release" (owner
   `xtclang`, repository `xvm`, workflow `publish-snapshot.yml`, no environment), was saved on 2026-12-10; merging
-  #934 publishes the first pre-release, as it changes the extension's build.
+  #934 publishes the first pre-release, as it changes the extension's build. Since #934 merged, master's pushes that
+  publish the VS Code extension publish pre-releases (0.5.9698 on 2026-12-13).
 
 ## 6. Homebrew
 
