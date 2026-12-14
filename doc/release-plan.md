@@ -113,7 +113,8 @@ Also found:
   lang's check takes in the plugin's check only with `-PincludeBuildAttachIntellijPlugin=true`, which `commit.yml`
   doesn't pass, so the nightly is the first CI to run the plugin's own tests. It builds the release-grade plugin too.
 - [x] N5 Job `vscode`: the VS Code extension's tests and package, and the Marketplace pre-release VSIX.
-- [ ] N6 Every job restores with `cache-read-only`. The first run's log shows master's entries restored.
+- [x] N6 Every job restores with `cache-read-only`. The first run's log shows master's entries restored: the trial
+  run on the branch (49260567330) restored master's build cache and Gradle home, and saved nothing.
 - [x] N7 Publish job, after every other job passed, only on master: IntelliJ `alpha` and the VS Code VSIX on the
   snapshot release. The XDK's snapshots stay on master pushes (D2). It starts `publish-snapshot.yml` with this run's
   artifacts and `publish-xdk-snapshots=false`, so the VS Code Marketplace's policy for that workflow covers the

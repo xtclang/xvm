@@ -7,126 +7,121 @@ This document describes the XVM project's CI/CD pipeline, workflow architecture,
 1. [Pipeline Overview](#pipeline-overview)
 2. [Architecture: Build Artifacts vs Releases](#architecture-build-artifacts-vs-releases)
 3. [Master Push Flow](#master-push-flow)
-4. [Lang Checks & Plugin Gating](#lang-checks--plugin-gating)
-5. [Workflows Reference](#workflows-reference)
-6. [Actions Reference](#actions-reference)
-7. [Testing Publishing on Non-Master Branches](#testing-publishing-on-non-master-branches)
-8. [Manual Testing](#manual-testing)
-9. [Version Gating](#version-gating)
-10. [Troubleshooting](#troubleshooting)
+4. [Running Workflows by Hand](#running-workflows-by-hand)
+5. [Lang Checks & Plugin Gating](#lang-checks--plugin-gating)
+6. [Workflows Reference](#workflows-reference)
+7. [Actions Reference](#actions-reference)
+8. [Testing Publishing on Non-Master Branches](#testing-publishing-on-non-master-branches)
+9. [Manual Testing](#manual-testing)
+10. [Version Gating](#version-gating)
+11. [Troubleshooting](#troubleshooting)
 
 ---
 
 ## Pipeline Overview
 
-The XVM CI/CD pipeline follows a clear separation between internal build artifacts and external releases:
+Workflows hand builds to each other as Actions artifacts, named by the commit they built, and publish them to
+permanent places: Maven repositories, GitHub releases, the container registry, the Homebrew tap and the editors'
+Marketplaces. Nothing is rebuilt to publish it: a publishing workflow gets the run that built it (`ci-run-id`) and the
+commit (`commit`), downloads that run's artifact, and fails when the run built another commit.
 
 ```
-┌─────────────────────────────────────────────────────────────────┐
-│                     PUSH TO MASTER                               │
-│                  (version.properties = X.Y.Z-SNAPSHOT)           │
-└───────────────────────────┬─────────────────────────────────────┘
-                            │
-                            ▼
-┌─────────────────────────────────────────────────────────────────┐
-│  commit.yml (Verify Commit)                                     │
-│  ├─ Build XDK                                                   │
-│  ├─ Run tests (including manual tests)                          │
-│  ├─ Upload artifact: xdk-dist-{COMMIT}                          │
-│  │   • Temporary (10 days)                                      │
-│  │   • Contains: xdk-{VERSION}.zip                              │
-│  └─ Trigger publishing (if master or publish-snapshots=true)    │
-│     └─ gh workflow run with --field ci-run-id={RUN_ID}          │
-└───────────────────────────┬─────────────────────────────────────┘
-                            │
-                            │ Direct trigger (not workflow_run)
-                            │ Passes ci-run-id for artifact download
-                            │
-        ┌───────────────────┼───────────────────┐
-        │                   │                   │
-        ▼                   ▼                   ▼
-┌──────────────┐   ┌──────────────┐   ┌──────────────────────────────────────┐
-│publish-docker│   │homebrew      │   │publish-snapshot.yml                  │
-│.yml          │   │-update.yml   │   │(XDK snapshots + optional IntelliJ    │
-├──────────────┤   ├──────────────┤   │ plugin ZIP snapshot)                 │
-│Receive       │   │Receive       │   │Receive           │
-│ci-run-id     │   │ci-run-id     │   │ci-run-id         │
-│              │   │              │   │                  │
-│Download      │   │Download      │   │Download          │
-│artifact by   │   │artifact by   │   │artifact by       │
-│run-id+commit │   │run-id+commit │   │run-id+commit     │
-│              │   │              │   │                  │
-│Build Docker  │   │Update brew   │   │Publish Maven     │
-│images        │   │formula       │   │snapshots         │
-│              │   │              │   │                  │
-│Push to GHCR  │   │Push to tap   │   │Publish GitHub    │
-│              │   │              │   │Release and optional plugin ZIP       │
-└──────────────┘   └──────────────┘   └──────────────────────────────────────┘
-     multi-arch         xdk-latest         xdk-snapshots
-     amd64/arm64        .rb formula        .zip release + optional intellij-plugin-snapshots / vscode-extension-snapshots
+push to master, pull request, dispatch              schedule (04:17 UTC), dispatch
+        │                                                     │
+        ▼                                                     ▼
+commit.yml (Verify Commit)                          nightly.yml (Nightly)
+├─ build-and-test: the XDK's build and tests        ├─ lsp-tests: every LSP server test, in 4 parts
+│    → xdk-dist, consumer-maven-repo,               ├─ intellij: the plugin's tests, its release-grade
+│      snapshot-maven-repo                          │    build, the Plugin Verifier → intellij-plugin-dist
+├─ integration-test: the Gradle plugin, consumed    ├─ vscode: tests and VSIXs → vscode-extension,
+├─ lang, lsp-tests: the lang checks a change needs  │    vscode-pre-release
+│    → intellij-plugin-dist, vscode-extension,      └─ publish: on master, when dispatched with publish
+│      vscode-pre-release                                     │
+└─ trigger-publishing: a master push, or a dispatch           │
+   with a publish input                                       │
+        │ gh workflow run … -f ci-run-id=<run> -f commit=<commit>
+        ├──────────────────────┬──────────────────────┐       │
+        ▼                      ▼                      ▼       ▼
+publish-docker.yml      homebrew-update.yml     publish-snapshot.yml
+ghcr.io/xtclang/xvm:    the formula             XDK: Maven snapshots, the xdk-snapshots release
+latest, <version>,      xdk-latest              IntelliJ plugin: the Marketplace's alpha channel,
+<commit>                                          the intellij-plugin-snapshots release
+                                                VS Code extension: the vscode-extension-snapshots
+                                                  release, a Marketplace pre-release (master only)
+
+release.yml (dispatch only): Maven Central, the Gradle Plugin Portal, both Marketplaces' release channels and the
+GitHub release v<version>, then homebrew-update.yml (the formula xdk) and publish-docker.yml (the tag <version>)
 ```
 
 ### Flow Summary
 
-1. **CI Build** (`commit.yml`) runs on every push to any branch
-   - Builds, tests, uploads temporary build artifact
-   - Artifact named: `xdk-dist-{40-char-commit-hash}`
-   - On master (or manual with `publish-snapshots=true`): Directly triggers publishing workflows
+1. **`commit.yml`** runs on every push to master, on every pull request into master (or `JIT`), and when dispatched.
+   It builds and tests the XDK, runs the lang checks the change needs, and uploads the
+   [build artifacts](#build-artifacts-handed-between-workflows).
+2. **Publishing after `commit.yml`**: on a master push, or a dispatch with a publish input, its `trigger-publishing`
+   job starts `publish-snapshot.yml`, `publish-docker.yml` and `homebrew-update.yml` with `gh workflow run`, passing
+   `ci-run-id` and `commit`. `publish-snapshot.yml` publishes the IntelliJ plugin and the VS Code extension only when
+   the change touched them (or a dispatch forced it).
+3. **`nightly.yml`** runs once a day on master's head, and when dispatched on any branch: the LSP server's whole test
+   set and the editor plugins' checks. Dispatched on master with `publish`, it starts `publish-snapshot.yml` for its
+   own IntelliJ plugin and VSIXs.
+4. **`release.yml`**, only when dispatched, releases the XDK, the Gradle plugin, the IntelliJ plugin and the VS Code
+   extension from master; a dry run by default. See [github-release-process.md](github-release-process.md).
 
-2. **Direct Publishing Triggers** (master only, or manual with flag):
-   - `commit.yml` directly triggers workflows via `gh workflow run --field ci-run-id=...`
-   - `publish-docker.yml` - Builds multi-platform Docker images
-   - `homebrew-update.yml` - Updates Homebrew tap formula
-   - `publish-snapshot.yml` - Publishes Maven + GitHub snapshot release, and can optionally publish installable IntelliJ plugin ZIP and VS Code extension VSIX snapshots
-   - Each workflow receives `ci-run-id` to download artifacts from CI run
-
-3. **Manual Release**:
-   - `release.yml` - Releases the XDK, the Gradle plugin, the IntelliJ plugin and the VS Code extension from master;
-     a dry run by default
-   - See [github-release-process.md](github-release-process.md)
+[Running Workflows by Hand](#running-workflows-by-hand) lists what each workflow does when dispatched.
 
 ---
 
 ## Architecture: Build Artifacts vs Releases
 
-### Build Artifacts (Internal Communication)
+### Build artifacts, handed between workflows
 
-**Purpose**: Pass exact builds between workflows
+Actions artifacts live for days, and a workflow finds one by the run that uploaded it and its name. Each name ends in
+the commit the run built, all 40 characters: for a pull request its head, not the merge commit GitHub tests.
 
-**Storage**: GitHub Actions artifacts (10-day retention)
+| Artifact | Made by | Holds | Read by | Kept |
+|---|---|---|---|---|
+| `xdk-dist-<commit>` | `commit.yml`'s `build-and-test`, on Ubuntu | `xdk-<version>.zip` | `publish-snapshot.yml`, `publish-docker.yml`, `homebrew-update.yml` (through the `download-ci-artifact` action) | 10 days |
+| `snapshot-maven-repo-<commit>` | `build-and-test`, on a master push or a dispatch with `publish-snapshots` | the XDK's and the Gradle plugin's Maven publications | `publish-snapshot.yml`, for Maven Central Snapshots and GitHub Packages | 10 days |
+| `consumer-maven-repo-<commit>` | `build-and-test`, on Ubuntu | the XDK and the Gradle plugin as a Maven repository | `commit.yml`'s `integration-test`, a build that consumes them | 10 days |
+| `intellij-plugin-dist-<commit>` | `commit.yml`'s `lang` job when it publishes the plugin; `nightly.yml`'s `intellij` | the plugin's ZIP, `SHA256SUMS.txt`, `intellij-plugin-metadata.json` (its Marketplace version and channel) and the Plugin Verifier's reports | `publish-snapshot.yml`'s IntelliJ job | 10 days |
+| `vscode-extension-<commit>` | the `lang` job whenever it checks the extension; `nightly.yml`'s `vscode` | `xtc-language-<version>.vsix` | `publish-snapshot.yml`'s VS Code snapshot job | 14 days |
+| `vscode-pre-release-<commit>` | the `lang` job when it publishes the extension; `nightly.yml`'s `vscode` | the pre-release VSIX, whose patch is master's commit count | `publish-snapshot.yml`'s pre-release job | 14 days |
+| `lsp-test-results-part-<n>-<commit>` | `commit.yml`'s and `nightly.yml`'s `lsp-tests` | the part's JUnit XML and timings | `commit.yml`'s `lang-complete`, `nightly.yml`'s `lsp-results`: the required suites ran and passed | 7 days |
 
-**Naming**: `xdk-dist-{COMMIT}`
-- Artifact identifier includes full 40-character commit hash
-- File inside artifact: `xdk-{VERSION}.zip` (from distZip task)
+The other artifacts are for people, and no workflow reads them: `lsp-stdio-test-results-<commit>` (7 days),
+`plugin-verifier-reports-<commit>` (14 days), `manual-tests-logs-<commit>` (10 days), `editor-playbooks.yml`'s
+`<editor>-playbook-reports` (14 days), and, after a failure, `lsp-test-reports-part-<n>-<commit>`,
+`ci-diagnostics-<commit>`, `ci-diagnostics-lang-<commit>`, `intellij-reports-<commit>` and `vscode-reports-<commit>`
+(7 days each).
 
-**Download**: Using `actions/download-artifact@v8` with `run-id`
+A publishing workflow downloads an artifact from the run it was given:
 
-**Example**:
 ```yaml
-- name: Download XDK build artifact
+- name: Download the IntelliJ plugin artifact from CI
   uses: actions/download-artifact@v8
   with:
-      name: xdk-dist-abc123def456...  # Full commit hash
-      path: ./artifacts
+      name: intellij-plugin-dist-${{ steps.commit.outputs.commit }}  # the run's head commit, all 40 characters
+      path: ./artifacts/intellij-plugin
+      github-token: ${{ secrets.GITHUB_TOKEN }}
       repository: ${{ github.repository }}
-      run-id: ${{ github.event.workflow_run.id }}
+      run-id: ${{ steps.commit.outputs.run-id }}                     # the ci-run-id input
 ```
 
-### GitHub Releases (External Publication)
+### GitHub releases, published
 
-**Purpose**: Permanent, public distribution
+Releases are permanent and public; their download URLs name the tag and the file, not the commit.
 
-**Storage**: GitHub Releases (permanent)
+| Release | Holds | Updated by |
+|---|---|---|
+| `xdk-snapshots` (prerelease) | `xdk-<version>-SNAPSHOT.zip` | `publish-snapshot.yml`, at each XDK snapshot |
+| `intellij-plugin-snapshots` (prerelease) | `xtc-intellij-plugin-<version>-SNAPSHOT.zip` and its `.sha256` | `publish-snapshot.yml`, at each IntelliJ plugin snapshot |
+| `vscode-extension-snapshots` (prerelease) | `xtc-language-<version>.vsix` and its `.sha256` | `publish-snapshot.yml`, at each VS Code extension snapshot |
+| `v<version>` | `xdk-<version>.zip`, `intellij-plugin-<version>.zip`, `xtc-language-<version>.vsix` | `release.yml`; its dry run leaves a draft and no tag |
 
-**Naming**: `xdk-{VERSION}.zip` (version-based, no commit hash)
+A snapshot release is recreated at each publish, so its tag follows the build's commit; its notes give that commit
+and the build's versions. For example:
 
-**Types**:
-- **Snapshot**: Overwrites single file in `xdk-snapshots` prerelease
-- **Release**: `release.yml` creates the release `v{VERSION}`; its dry run leaves a draft and no tag
-
-**Download**: Public HTTPS URL
-
-**Example URLs**:
 - Snapshot: `https://github.com/xtclang/xvm/releases/download/xdk-snapshots/xdk-0.5.1-SNAPSHOT.zip`
 - Release: `https://github.com/xtclang/xvm/releases/download/v0.5.0/xdk-0.5.0.zip`
 
@@ -149,9 +144,11 @@ xdk.version=0.5.1-SNAPSHOT
    ```
    ├─ Checkout code
    ├─ Setup Java & Gradle
-   ├─ Build XDK (clean, check, distZip)
-   ├─ Run manual tests (if enabled)
-   └─ Upload artifact: xdk-dist-{commit}
+   ├─ Build XDK (distZip, check)
+   ├─ Run manual tests (unless skip-tests)
+   ├─ Upload artifacts: xdk-dist, snapshot-maven-repo, consumer-maven-repo
+   ├─ The lang checks the push needs, uploading the plugins it publishes
+   └─ trigger-publishing: start the three workflows below
    ```
 
 2. **After CI completes successfully**, these run in parallel:
@@ -179,17 +176,82 @@ xdk.version=0.5.1-SNAPSHOT
 
    **publish-snapshot.yml**:
    ```
-   ├─ Validate version contains -SNAPSHOT
-   ├─ Download artifact from CI run
-   ├─ Publish Maven snapshots to GitHub Packages + Maven Central Snapshots
-   ├─ Clean up old Maven packages (keep 50)
-   ├─ Publish GitHub snapshot release (overwrites)
-   └─ Summary
+   ├─ XDK: validate that the version ends in -SNAPSHOT
+   │  ├─ Download xdk-dist and snapshot-maven-repo from the CI run
+   │  ├─ Publish Maven snapshots to GitHub Packages + Maven Central Snapshots
+   │  ├─ Clean up old Maven package versions (keep 50)
+   │  └─ Recreate the xdk-snapshots release
+   ├─ IntelliJ plugin, when the push changed it: intellij-plugin-dist → the Marketplace's alpha channel and
+   │  the intellij-plugin-snapshots release
+   └─ VS Code extension, when the push changed it: vscode-extension → the vscode-extension-snapshots release;
+      vscode-pre-release → a VS Code Marketplace pre-release
    ```
 
-### Manual Execution (any branch)
+### Manual Execution
 
-All workflows support `workflow_dispatch` for manual testing from any branch.
+Every workflow can be dispatched; [Running Workflows by Hand](#running-workflows-by-hand) gives what each does then.
+
+---
+
+## Running Workflows by Hand
+
+Each workflow runs by `workflow_dispatch`, from the Actions tab ("Run workflow") or with `gh workflow run`. A dispatch
+runs the workflow file of the branch it names (`--ref`, default master), but GitHub offers a workflow for dispatch only
+once its file is on master.
+
+| Workflow | Dispatched, it | Branch | Publishes |
+|---|---|---|---|
+| `commit.yml` | builds and tests the XDK, and runs the lang checks the branch's changes need, or all of them (`include-lang`) | any | only with a publish input: then what a master push publishes, from that branch |
+| `nightly.yml` | runs the LSP server's whole test set and both editor plugins' checks, and builds them | any | the editors' snapshots, on master with `publish` |
+| `publish-snapshot.yml` | publishes what a given CI run built: the XDK's snapshots, the IntelliJ plugin, the VS Code extension | any | yes |
+| `publish-docker.yml` | builds, tests and pushes the Docker image of a given CI run, or of a release | any | yes |
+| `homebrew-update.yml` | writes the formula `xdk-latest` from a given CI run, or `xdk` from a release | any | yes, to the tap |
+| `release.yml` | releases everything, or rehearses it (`dry-run`, the default) | master, for a release | not in a dry run |
+| `editor-playbooks.yml` | runs the IntelliJ and VS Code compiler playbooks, on GitHub's runners or ours | any | no |
+| `dependency-submission.yml` | submits the resolved Gradle dependency graph to GitHub | any | no |
+| `validate-dependabot.yml` | validates `.github/dependabot.yml` | any | no |
+
+A publishing workflow publishes to the same places from any branch: an XDK snapshot from a branch replaces master's
+snapshot (Maven `<version>-SNAPSHOT`, the `xdk-snapshots` release, the formula `xdk-latest`) until master's next push;
+an IntelliJ plugin goes to the Marketplace's alpha channel and the `intellij-plugin-snapshots` release, and a VSIX to
+the `vscode-extension-snapshots` release. Only the VS Code Marketplace pre-release, and Docker's `latest` and version
+tags, are master's alone. See
+[Testing Publishing on Non-Master Branches](#testing-publishing-on-non-master-branches).
+
+### Common tasks
+
+```bash
+# Build and test both editor plugins, with the LSP server's whole test set, on a branch; publishes nothing
+gh workflow run nightly.yml --ref <branch>
+
+# Publish the editors' snapshots now: master's head, after every nightly check passed
+gh workflow run nightly.yml -f publish=true
+
+# Publish one editor's snapshot from master's head, whether or not its inputs changed
+gh workflow run commit.yml -f force-publish-intellij-plugin=true     # or force-publish-vscode-extension
+
+# Publish what an earlier run built again: a commit.yml or nightly.yml run whose artifacts haven't expired
+gh workflow run publish-snapshot.yml -f ci-run-id=<run> -f commit=<commit> -f publish-xdk-snapshots=false \
+    -f publish-intellij-plugin=true -f publish-vscode-extension=true
+
+# Check only that the VS Code Marketplace trusts publish-snapshot.yml; publishes nothing
+gh workflow run publish-snapshot.yml -f check-vscode-pre-release=true -f publish-xdk-snapshots=false
+
+# Rebuild the Docker image, or rewrite the snapshot formula, of a CI run
+gh workflow run publish-docker.yml -f ci-run-id=<run> -f commit=<commit>
+gh workflow run homebrew-update.yml -f ci-run-id=<run> -f commit=<commit>
+
+# Rehearse a release (the default), then release
+gh workflow run release.yml
+gh workflow run release.yml -f dry-run=false
+
+# The editors' compiler playbooks on a branch, all cases or some
+gh workflow run editor-playbooks.yml --ref <branch> -f editors=both -f cases=X259,X324 -f runner=hosted
+```
+
+A run's ID is in its URL (`…/actions/runs/<run>`), or `gh run list --workflow <workflow>.yml`; `commit` is the commit
+it built, full or its first characters. Each workflow's inputs are in its section of the
+[Workflows Reference](#workflows-reference).
 
 ---
 
@@ -197,11 +259,12 @@ All workflows support `workflow_dispatch` for manual testing from any branch.
 
 The lang composite build (`lang/`) is gated separately from the rest of the XDK build, because resolving it (the IntelliJ plugin in particular) makes Gradle noticeably slower. `commit.yml` runs three kinds of lang checks, each only when a change needs it:
 
-| Check | Runs | Gradle |
-|-------|------|--------|
-| **Lang core** | tree-sitter grammar, XDK corpus parse, native libraries; LSP adapter and DSL tests | `Validate lang` step |
-| **IntelliJ plugin** | the main build with the lang composite attached (all lang `check` tasks), Plugin Verifier | `Build the XDK` step |
-| **VS Code extension** | headless tests, VSIX | `Validate lang` step |
+| Check | Runs | Where |
+|-------|------|-------|
+| **Lang core** | native libraries, DSL tests, the packaged server's stdio tests; with `tree-sitter-tests`, the grammar and the XDK corpus parse | the `lang` job's Gradle step |
+| **LSP server tests** | the server's own tests, for the core and IntelliJ checks: the default set in 2 parts on pull requests, every test in 4 parts on master pushes and with `lsp-heavy-tests` | the `lsp-tests` job, beside `lang` |
+| **IntelliJ plugin** | lang's check, which leaves out the plugin's own tests (only `nightly.yml` runs them), and the Plugin Verifier; when it publishes, the release-grade plugin | the `lang` job's Gradle step |
+| **VS Code extension** | headless tests, the VSIX and the pre-release VSIX | the `lang` job's Gradle step |
 
 ### What each check reads
 
@@ -244,6 +307,9 @@ Each plugin publishes from its own inputs (a `build` change counts for both):
 
 `<plugin>` is `intellij-plugin` or `vscode-extension`. A plugin's publish inputs also run the lang core checks, so nothing publishes without its checks.
 
+Besides these, `nightly.yml` dispatched on master with `publish` publishes both plugins' snapshots from its own builds,
+whatever changed, once its checks passed.
+
 ### Why two `workflow_dispatch` inputs per plugin (`publish-…` vs. `force-publish-…`)?
 
 These two booleans look similar but mean different things; they are not redundant.
@@ -255,18 +321,22 @@ These two booleans look similar but mean different things; they are not redundan
 
 In short: `publish-…` mirrors the natural master-push policy and is **safe to leave on** — it self-suppresses when there's nothing to publish. `force-publish-…` is the **override** that ignores all gating and should be used sparingly.
 
-The lang checks run only on `ubuntu-latest`. The `Validate lang` step passes `-PincludeBuildLang=true -PincludeBuildAttachLang=true` directly to its `./gradlew` invocation rather than relying on the job-level env, so the lang composite build is included only for that command.
+The lang checks run on Linux: on our own runner (`.github/runner`, labeled `xvm-self-hosted`) when one is online, and
+otherwise on GitHub's; a `lang` job that builds a plugin to publish always runs on GitHub's. The `lang` job's Gradle
+step passes `-PincludeBuildLang=true -PincludeBuildAttachLang=true` to its own `./gradlew` invocation rather than
+relying on the job-level env, so the lang composite build is included only for that command.
 
 ### What's published where
 
-| Artifact | Trigger | Destination |
-|----------|---------|-------------|
-| XDK Maven snapshots | always on `push` to `master` | Maven Central Snapshots, GitHub Packages |
-| XDK GitHub release (snapshot) | always on `push` to `master` | GitHub Releases |
-| **IntelliJ plugin snapshot ZIP** | per the table above (`effective-publish-intellij=true`) | GitHub Releases (`intellij-plugin-snapshots` prerelease) |
-| **VS Code extension snapshot VSIX** | per the table above (`effective-publish-vscode=true`) | GitHub Releases (`vscode-extension-snapshots` prerelease) |
-| **VS Code extension, VS Code Marketplace** | with the VS Code extension snapshot VSIX, for a commit on `master` only | VS Code Marketplace, as a pre-release whose patch is master's commit count (`0.5.9686`) |
-| **IntelliJ plugin, JetBrains Marketplace** | with the IntelliJ plugin snapshot ZIP | JetBrains Marketplace, in the channel `xdk.intellij.release.channel` in `version.properties` names (currently `alpha`), as a timestamped version (`0.4.4-SNAPSHOT.<yyyyMMddHHmmss>`) |
+| What | When | Where |
+|------|------|-------|
+| XDK Maven snapshots: `org.xtclang:xdk`, the Gradle plugin `org.xtclang:xtc-plugin` and its plugin marker | every `push` to `master` | Maven Central Snapshots, GitHub Packages |
+| XDK snapshot zip | every `push` to `master` | the `xdk-snapshots` release |
+| Docker image | every `push` to `master` | `ghcr.io/xtclang/xvm`, tagged `latest`, `<version>-SNAPSHOT` and `<commit>` |
+| Homebrew formula `xdk-latest` | every `push` to `master` | the tap `xtclang/homebrew-xvm` |
+| **IntelliJ plugin snapshot** | a `push` to `master` that changes it (`effective-publish-intellij=true`, per the table above); `nightly.yml` dispatched with `publish` | the JetBrains Marketplace, in the channel `xdk.intellij.release.channel` in `version.properties` names (currently `alpha`), as a timestamped version (`0.5.1-SNAPSHOT.20261213000814`); the `intellij-plugin-snapshots` release |
+| **VS Code extension snapshot** | a `push` to `master` that changes it (`effective-publish-vscode=true`); `nightly.yml` dispatched with `publish` | the `vscode-extension-snapshots` release; for a commit on `master`, the VS Code Marketplace, as a pre-release whose patch is master's commit count (`0.5.9698`) |
+| A release | `release.yml`, dispatched | Maven Central, the Gradle Plugin Portal, both Marketplaces' release channels, the GitHub release `v<version>`, the formula `xdk` and the image tag `<version>`: see [github-release-process.md](github-release-process.md#what-a-release-publishes) |
 
 Note on Marketplace: the snapshot pipeline (`publish-snapshot.yml`) uploads to JetBrains Marketplace's `alpha` channel; `release.yml` uploads releases to its stable channel. Each snapshot gets its own timestamped version because Marketplace versions are immutable.
 The VS Code Marketplace takes only major.minor.patch, from one version line for releases and pre-releases: `release.yml`
@@ -280,18 +350,20 @@ those who switched to them.
 
 ### commit.yml (Verify Commit)
 
-**Trigger**: Every push, every pull request, manual
+**Trigger**: Every push to master, every pull request into master or `JIT`, manual
 
-**Purpose**: Build, test, create build artifact
+**Purpose**: Build and test the XDK, run the lang checks a change needs, upload the
+[build artifacts](#build-artifacts-handed-between-workflows), and start publishing on a master push
 
 **Platforms**: Ubuntu (default), Windows (optional via input)
 
 **Key Steps**:
 1. Setup XVM project (checkout, versions, Java, Gradle)
-2. Build XDK (`clean`, `check`, `distZip`)
+2. Build XDK (`distZip`, `check`; no `clean`, as a runner starts from a fresh checkout)
 3. Run manual tests inline (configurable)
-4. Upload artifact: `xdk-dist-{commit}` (Ubuntu only)
-5. Generate summary
+4. Upload `xdk-dist-{commit}`, `consumer-maven-repo-{commit}` and, when it publishes, `snapshot-maven-repo-{commit}`
+   (Ubuntu only)
+5. The plugin integration test, the lang checks (`lang`, `lsp-tests`, `lang-complete`), and `trigger-publishing`
 
 **Manual Trigger Inputs**:
 - `publish-snapshots`: Trigger snapshot, Docker, and Homebrew publishing after build (default: false)
@@ -308,8 +380,8 @@ those who switched to them.
   - Options: `ubuntu-latest`, `windows-latest`, `all`
   - Default: `ubuntu-latest`
 - `extra-gradle-options`: Extra Gradle CLI options
-- `skip-tests`: Skip manual tests (default: true)
-- `parallel-test-mode`: Run manual tests in parallel (default: true)
+- `skip-tests`: Skip manual tests (default: false)
+- `parallel-test-mode`: Run manual tests in parallel (default: false)
 
 **Manual Test Configuration**:
 - Set via workflow inputs when manually triggering
@@ -332,21 +404,20 @@ gh workflow run commit.yml \
   -f platforms=ubuntu-latest
 ```
 
-**Artifact Output**:
-- Name: `xdk-dist-{40-char-commit}`
-- Contains: `xdk-{VERSION}.zip`
-- Retention: 10 days
-- Size: ~50-100 MB
+**Artifact Output**: see [Build artifacts, handed between workflows](#build-artifacts-handed-between-workflows)
 
 ---
 
 ### publish-snapshot.yml (Publish Snapshots)
 
 **Trigger**:
-- Automatic: After commit.yml completes on master
+- Automatic: `commit.yml`'s `trigger-publishing` starts it after a master push; `nightly.yml`'s `publish` job starts it
+  for the editors
 - Manual: Any branch via workflow_dispatch
 
-**Purpose**: Publish snapshot artifacts to Maven and GitHub Releases
+**Purpose**: Publish what a CI run built: the XDK's Maven snapshots and snapshot zip, the IntelliJ plugin, the VS Code
+extension. Four jobs, one per input below; none rebuilds what it publishes, except the XDK's Maven snapshots when no
+`ci-run-id` is given
 
 **Version Requirement**: **MUST** contain `-SNAPSHOT` (validated)
 
@@ -355,14 +426,20 @@ gh workflow run commit.yml \
 2. **Validate version contains -SNAPSHOT** (fails if not)
 3. Determine commit and run-id (a `commit` input, which `commit.yml` passes, must be the CI run's commit; it names
    the run)
-4. Download build artifact from CI run
-5. Publish Maven snapshots to GitHub Packages + Maven Central Snapshots
+4. Download `xdk-dist-{commit}` and `snapshot-maven-repo-{commit}` from the CI run
+5. Publish Maven snapshots to GitHub Packages + Maven Central Snapshots (without `ci-run-id`, built from the checkout)
 6. Clean up old Maven packages:
    - `org.xtclang.xdk` (keep 50)
    - `org.xtclang.xtc-plugin` (keep 50)
    - `org.xtclang.xtc-plugin.org.xtclang.xtc-plugin.gradle.plugin` (keep 50)
-7. Publish to GitHub snapshot release (overwrites)
+7. Publish to GitHub snapshot release (overwrites; only from a CI run's artifact)
 8. Generate summary
+
+**IntelliJ plugin snapshot** (`publish-intellij-plugin=true`, needs `ci-run-id`):
+- Downloads the CI-built `intellij-plugin-dist-{commit}` artifact; it does not rebuild the plugin
+- Uploads it to the JetBrains Marketplace, in the channel and with the version `intellij-plugin-metadata.json` gives
+  (`alpha`, `0.5.1-SNAPSHOT.<yyyyMMddHHmmss>`)
+- Release tag: `intellij-plugin-snapshots` (prerelease), assets `xtc-intellij-plugin-{VERSION}.zip` and its `.sha256`
 
 **GitHub Release Behavior**:
 - Release tag: `xdk-snapshots` (prerelease)
@@ -370,34 +447,51 @@ gh workflow run commit.yml \
 - Overwrites previous snapshot (always latest)
 - Includes commit SHA in release notes
 
-**VS Code extension snapshot** (`publish-vscode-extension=true`, passed by `commit.yml` on the IntelliJ plugin lane):
+**VS Code extension snapshot** (`publish-vscode-extension=true`, needs `ci-run-id`):
 - Downloads the CI-built `vscode-extension-{commit}` artifact; it does not rebuild the extension
 - Release tag: `vscode-extension-snapshots` (prerelease)
 - Assets: `xtc-language-{VERSION}.vsix` and its `.sha256`
 - Like `intellij-plugin-snapshots` (and `xdk-snapshots`), the release is recreated on each publish so its tag follows the build commit; download URLs are keyed by tag and stay stable
 
 **VS Code extension pre-release** (the same `publish-vscode-extension=true`):
-- Downloads the CI-built `vscode-pre-release-{commit}` artifact, which `commit.yml`'s lang job packages with
-  `packagePreReleaseExtension -Pvscode.prerelease.patch=<commit count>`; it does not rebuild the extension
+- Downloads the CI-built `vscode-pre-release-{commit}` artifact, which `commit.yml`'s `lang` job or `nightly.yml`'s
+  `vscode` job packages with `packagePreReleaseExtension -Pvscode.prerelease.patch=<commit count>`; it does not
+  rebuild the extension
 - Publishes only a commit on `master`, with `vsce publish --oidc --pre-release --skip-duplicate`, as a Marketplace
   version is permanent; for another commit it checks only that the Marketplace trusts the workflow
 - `-f check-vscode-pre-release=true -f publish-xdk-snapshots=false` runs only that check, on any branch, and
   publishes nothing
 - The `xtclang` publisher's Trusted Publishing policies name `publish-snapshot.yml` beside `release.yml`
 
-**Manual Trigger**:
-```bash
-gh workflow run publish-snapshot.yml --ref master
-```
+**Manual Trigger Inputs**:
+- `ci-run-id`: The `commit.yml` or `nightly.yml` run whose artifacts to publish; without it, only the XDK's Maven
+  snapshots are published, built from the checkout
+- `commit`: The commit `ci-run-id` built, full or abbreviated; names the run, which fails when it is not that commit
+- `publish-xdk-snapshots`: The XDK's Maven snapshots and the `xdk-snapshots` release (default: true)
+- `publish-intellij-plugin`: The IntelliJ plugin snapshot (default: false)
+- `publish-vscode-extension`: The VS Code extension snapshot, and from master the Marketplace pre-release (default:
+  false)
+- `check-vscode-pre-release`: Only check that the VS Code Marketplace trusts this workflow; publishes nothing (default:
+  false)
+- `extra-gradle-options`: Extra Gradle options for the publish steps
 
-**Note**: Manual triggers from branches cannot download CI artifacts (only builds from master get artifacts). The workflow will publish Maven snapshots but skip GitHub release.
+The run's artifacts must still exist (10 days for the XDK's and the IntelliJ plugin's, 14 for the VSIXs), and a
+plugin's artifact exists only when that run built the plugin to publish: a `commit.yml` run that published it, or any
+`nightly.yml` run.
+
+**Example Manual Trigger**:
+```bash
+# The editors' snapshots of a nightly run, not the XDK's
+gh workflow run publish-snapshot.yml -f ci-run-id=<run> -f commit=<commit> -f publish-xdk-snapshots=false \
+    -f publish-intellij-plugin=true -f publish-vscode-extension=true
+```
 
 ---
 
 ### publish-docker.yml (Publish Docker Images)
 
 **Trigger**:
-- Automatic: After commit.yml completes on master
+- Automatic: `commit.yml`'s `trigger-publishing` starts it after a master push; `release.yml` with `release-version`
 - Manual: Any branch via workflow_dispatch
 
 **Purpose**: Build and publish multi-platform Docker images
@@ -444,6 +538,7 @@ gh workflow run publish-snapshot.yml --ref master
 gh workflow run publish-docker.yml \
   --ref master \
   -f ci-run-id=<commit.yml run id> \
+  -f commit=<commit> \
   -f skip-tests=false \
   -f cleanup=true
 ```
@@ -472,7 +567,7 @@ docker run --rm ghcr.io/xtclang/xvm:latest xec --version
 ### homebrew-update.yml (Update Homebrew)
 
 **Trigger**:
-- Automatic: After commit.yml completes on master
+- Automatic: `commit.yml`'s `trigger-publishing` starts it after a master push; `release.yml` with `release-version`
 - Manual: Any branch via workflow_dispatch
 
 **Purpose**: Update the Homebrew tap: the formula `xdk-latest` with master's latest snapshot, or, given
@@ -515,7 +610,7 @@ with `conflicts_with`
 
 **Example Manual Trigger**:
 ```bash
-gh workflow run homebrew-update.yml --ref master
+gh workflow run homebrew-update.yml -f ci-run-id=<commit.yml run id> -f commit=<commit>
 ```
 
 **Homebrew Tap Repository**: `github.com/xtclang/homebrew-xvm`
@@ -564,11 +659,42 @@ brew update && brew upgrade xdk-latest   # to the latest snapshot
 - A scheduled run publishes nothing until section 3 of the release plan moves the editors' snapshots off master
   pushes, which publish them through `commit.yml` until then
 
+**Manual Trigger Inputs**:
+- `publish`: Publish the editors' snapshots once every check passed; only on master (default: false)
+
+**Artifacts**: `intellij-plugin-dist-{commit}`, `vscode-extension-{commit}`, `vscode-pre-release-{commit}` and
+`lsp-test-results-part-{n}-{commit}`, as listed in
+[Build artifacts, handed between workflows](#build-artifacts-handed-between-workflows); a `publish-snapshot.yml` run
+given this run's ID can publish them again while they last
+
 **Manual Trigger**:
 ```bash
 gh workflow run nightly.yml                     # master, publishes nothing
 gh workflow run nightly.yml --ref <branch>      # a branch's checks before it merges; never publishes
 gh workflow run nightly.yml -f publish=true     # master, and publishes the editors' snapshots
+```
+
+---
+
+### editor-playbooks.yml (Editor Playbooks)
+
+**Trigger**: Manual only (`workflow_dispatch`), on any branch; no push or pull request runs it
+
+**Purpose**: The IntelliJ and VS Code compiler playbooks, on a virtual display, one job per editor: on GitHub's
+runners in the playbook container (`lang/intellij-plugin/container/playbook.sh`), or on our own runner
+(`.github/runner`, labeled `xvm-self-hosted`), whose image is the playbook container's
+
+**Manual Trigger Inputs**:
+- `editors`: `both`, `intellij` or `vscode` (default: both)
+- `cases`: Case ids, comma-separated (`X259,X324`), or `all` (default: all)
+- `runner`: `hosted` (GitHub's) or `self-hosted` (ours, waiting until one is online) (default: hosted)
+
+**Artifacts**: `<editor>-playbook-reports` (14 days): the run directories, which the playbook's report tools read as
+they read a local run's, and the container's log, whether the cases pass or not
+
+**Example Manual Trigger**:
+```bash
+gh workflow run editor-playbooks.yml --ref <branch> -f editors=intellij -f cases=all -f runner=self-hosted
 ```
 
 ---
@@ -743,6 +869,10 @@ configuration schema with `bin/validate-dependabot-config.sh`, which also runs l
 
 To test the complete publishing pipeline (snapshot, Docker, Homebrew) from a non-master branch **without** merging to master, manually dispatch the **Verify Commit** workflow. When manually triggered with `publish-snapshots=true`, Verify Commit automatically triggers all three publishing workflows after successful completion.
 
+To test a workflow you changed, push the branch and dispatch it with `--ref <branch>`: the run uses the branch's file.
+A workflow not yet on master can't be dispatched, so to try one before it merges, give it a temporary `push` trigger
+for its branch and remove it before review.
+
 ### Single Command to Test Publishing
 
 ```bash
@@ -771,8 +901,8 @@ This command will:
 
 | Trigger Type | Branch | publish-snapshots | Publishing Runs? |
 |--------------|--------|-----------------|------------------|
-| Push (automatic) | master | N/A | yes (automatic on master, if not release tag) |
-| Push (automatic) | feature-branch | N/A | no (branch not master) |
+| Push (automatic) | master | N/A | yes |
+| Pull request | any | N/A | no |
 | Manual dispatch | master | false | no (flag not set) |
 | Manual dispatch | master | true | yes (flag enabled) |
 | Manual dispatch | feature-branch | false | no (flag not set) |
@@ -813,13 +943,16 @@ gh run watch
 
 When you manually trigger Verify Commit from a non-master branch:
 
-**Maven Snapshots**: Published to GitHub Packages
+**Maven Snapshots**: Published to GitHub Packages and Maven Central Snapshots
 - Requires version contains `-SNAPSHOT`
-- Safe for testing (snapshots are ephemeral)
+- Replaces master's `<version>-SNAPSHOT` for everyone who resolves it, until master's next push
 
 **GitHub Release**: Updates `xdk-snapshots` prerelease
-- Overwrites previous snapshot
-- Safe for testing
+- Overwrites master's snapshot, until master's next push
+
+**Editor plugins**, only with `publish-intellij-plugin` or `publish-vscode-extension` (or their `force-` forms):
+- The IntelliJ plugin goes to the JetBrains Marketplace's alpha channel and the `intellij-plugin-snapshots` release
+- The VSIX goes to the `vscode-extension-snapshots` release; the VS Code Marketplace pre-release is master's alone
 
 **Docker Images**: Published to GHCR
 - Tagged with branch name (e.g., `ghcr.io/xtclang/xvm:feature-update-publishing`)
@@ -909,13 +1042,15 @@ You can run multiple times on the same commit:
 
 **Real Publishing**:
 - This triggers REAL publishing (not a dry-run)
-- Maven snapshots → Real GitHub Packages
+- Maven snapshots → Real GitHub Packages and Maven Central Snapshots
 - Docker images → Real GHCR registry
 - Homebrew formula → Real tap repository commit
 - GitHub Release → Real `xdk-snapshots` release update
 
 **When NOT to Use This**:
-- If you only want to test the **build** (not publishing), just push and let CI run automatically
+- If you only want to test the **build** (not publishing), open a pull request, or dispatch `commit.yml` without a
+  publish input
+- If you want to test the editor plugins (not publish them), dispatch `nightly.yml --ref <branch>`
 - If you want to test **release publishing** (non-SNAPSHOT), dry run `release.yml` (see
   [github-release-process.md](github-release-process.md))
 
@@ -942,8 +1077,8 @@ You can run multiple times on the same commit:
 3. Select branch
 4. Configure inputs:
    - `platforms`: Choose platform(s)
-   - `test`: Enable manual tests (true)
-   - `parallel-test`: Run in parallel (false for sequential)
+   - `skip-tests`: Leave off to run the manual tests
+   - `parallel-test-mode`: Run them in parallel (off: one after another)
 5. Click "Run workflow"
 
 **Method 2: Via GitHub CLI**
@@ -1048,28 +1183,30 @@ workflow_dispatch:
 **Causes**:
 1. CI workflow hasn't completed yet
 2. CI workflow failed
-3. Manual trigger from branch (artifacts only from master CI runs)
-4. Artifact expired (10-day retention)
+3. `ci-run-id` names a run that didn't upload it: a pull request run uploads no `snapshot-maven-repo`, and a plugin's
+   artifact exists only in a run that built it to publish
+4. Artifact expired (10-day retention, 14 for the VSIXs)
 
 **Solution**:
 - Check CI workflow status for that commit
-- For manual testing, trigger from master or use version override
-- Check artifact existence: `gh run view {run-id} --log`
+- Pass the run that built the commit: `gh run list --workflow commit.yml --commit <commit>`
+- Check artifact existence: `gh api repos/xtclang/xvm/actions/runs/{run-id}/artifacts --jq '.artifacts[].name'`
 
 ### Wrong Commit Downloaded
 
 **Symptom**: Docker/Homebrew workflow downloads wrong commit
 
-**Cause**: Race condition or incorrect commit reference
+**Cause**: A dispatched run starts on its branch's head, which can be a later commit than the CI run built
 
 **Prevention**:
-- Workflows use `workflow_run.head_sha` for automatic triggers
-- Full 40-character commit hashes prevent collisions
+- The publishing workflows take the commit from the CI run (`ci-run-id`), not from their own checkout, and fail when
+  the `commit` input names another commit
+- Artifact names carry the full 40-character commit
 
 **Verification**:
 ```bash
-# Check workflow_run event
-gh run view {run-id} --json event --jq '.event.workflow_run.head_sha'
+# The commit a CI run built
+gh run view {run-id} --json headSha --jq .headSha
 ```
 
 ### Maven Package Cleanup Errors
@@ -1164,25 +1301,27 @@ curl -sL {URL} | sha256sum
 - name: Determine commit and run ID
   id: commit
   shell: bash
+  env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      RUN_ID: ${{ inputs.ci-run-id }}
+      INPUT_COMMIT: ${{ inputs.commit }}
   run: |
-      if [ "${{ github.event_name }}" = "workflow_run" ]; then
-          COMMIT="${{ github.event.workflow_run.head_sha }}"
-          RUN_ID="${{ github.event.workflow_run.id }}"
-      else
-          COMMIT="${{ github.sha }}"
-          RUN_ID="${{ github.run_id }}"
+      GH_COMMIT=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq .head_sha)
+      if [[ "$GH_COMMIT" != "$INPUT_COMMIT"* ]]; then
+          echo "::error::The run is named for $INPUT_COMMIT, but CI run $RUN_ID built $GH_COMMIT"
+          exit 1
       fi
-      echo "commit=$COMMIT" >> $GITHUB_OUTPUT
-      echo "run-id=$RUN_ID" >> $GITHUB_OUTPUT
+      echo "commit=$GH_COMMIT" >> "$GITHUB_OUTPUT"
+      echo "run-id=$RUN_ID" >> "$GITHUB_OUTPUT"
 
 - name: Download XDK build artifact
-  uses: actions/download-artifact@v8
+  uses: ./.github/actions/download-ci-artifact
   with:
-      name: xdk-dist-${{ steps.commit.outputs.commit }}
-      path: ./artifacts
+      run-id: ${{ steps.commit.outputs.run-id }}
+      commit: ${{ steps.commit.outputs.commit }}
       github-token: ${{ secrets.GITHUB_TOKEN }}
       repository: ${{ github.repository }}
-      run-id: ${{ steps.commit.outputs.run-id }}
+      output-path: ./artifacts
 ```
 
 ### Conditional Execution
@@ -1191,8 +1330,8 @@ curl -sL {URL} | sha256sum
 jobs:
     my-job:
         runs-on: ubuntu-latest
-        # Only run if CI succeeded (for workflow_run) or manual trigger
-        if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+        # A publish input that is off skips the job; the workflow starts only after CI succeeded
+        if: ${{ github.event.inputs.publish-intellij-plugin == 'true' }}
 ```
 
 ### Version-Based Gating
