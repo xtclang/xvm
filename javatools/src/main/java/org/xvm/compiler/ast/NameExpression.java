@@ -2865,6 +2865,7 @@ public class NameExpression
             case Typedef:
                 return Meaning.Type;
             }
+            break;
 
         default:
         }

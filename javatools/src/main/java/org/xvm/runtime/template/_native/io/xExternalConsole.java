@@ -160,6 +160,9 @@ public class xExternalConsole
 
             case Op.R_EXCEPTION:
                 return iResult;
+
+            default:
+                throw new IllegalStateException();
             }
         }
 

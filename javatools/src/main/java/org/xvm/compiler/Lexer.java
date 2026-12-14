@@ -1569,6 +1569,7 @@ public class Lexer
      *
      * @return a PackedInteger
      */
+    @SuppressWarnings("fallthrough")
     protected PackedInteger eatIntegerLiteral(int[] otherResults) {
         Source source = m_source;
 

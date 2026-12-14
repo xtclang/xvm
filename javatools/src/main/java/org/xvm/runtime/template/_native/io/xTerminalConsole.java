@@ -108,6 +108,9 @@ public class xTerminalConsole
                 frame.m_frameNext.addContinuation(fNewline ? PRINTLN : PRINT);
             case Op.R_EXCEPTION:
                 return iResult;
+
+            default:
+                throw new IllegalStateException();
             }
         }
 

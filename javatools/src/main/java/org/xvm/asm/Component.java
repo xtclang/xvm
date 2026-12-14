@@ -2774,6 +2774,7 @@ public abstract class Component
                 if (constType == null) {
                     throw new IllegalArgumentException("type is required");
                 }
+                break;
 
             case Equal:
                 break;
