@@ -259,5 +259,13 @@ module TestGenerics {
         val e = firstElement("ab");
         ch = e;
         assert ch == 'a';
+
+        // a nullable formal type resolves it by its non-nullable part
+        static <E> Type extractType(Iterable<E>? items) = E;
+
+        assert extractType("ab") == Char;
+        String? s = "ab";
+        assert extractType(s) == Char;
+        assert extractType(['a']) == Char;
     }
 }
