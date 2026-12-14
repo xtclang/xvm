@@ -1136,7 +1136,7 @@ public class LambdaExpression
                         }
                     }
 
-                    // // resolve the return types against the captured method type parameters
+                    // resolve the return types against the captured method type parameters
                     GenericTypeResolver resolverRet = formal -> formal instanceof TypeParameterConstant
                             ? mapRedefine.get(formal)
                             : null;
