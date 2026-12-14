@@ -1152,6 +1152,10 @@ val test =
     tasks.named<Test>("test") {
         useJUnitPlatform()
         jvmArgs("-Xlog:cds=off")
+        // NOTE: The heap is otherwise the IDE's own, -Xmx2048m from its vmoptions, which the IntelliJ Platform Gradle
+        // Plugin passes on and an IDE upgrade could change without notice. All the tests share one JVM; they also pass
+        // with 512 MB, so this keeps four times what they need.
+        maxHeapSize = "2g"
         inputs.files(testTextMateBundle).withPropertyName("textMateBundle")
         val bundle = testTextMateDirectory
         jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-Dxtc.test.textmate=${bundle.get().asFile.absolutePath}") })
