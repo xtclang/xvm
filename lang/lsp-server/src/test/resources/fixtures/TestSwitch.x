@@ -1,4 +1,4 @@
-module TestSimple {
+module TestSwitch {
     @Inject Console console;
 
     void run(String[] args = []) {

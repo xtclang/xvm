@@ -77,7 +77,7 @@ import java.nio.file.Paths
  * |`Boolean.x`   |`lib_ecstasy/.../ecstasy/Boolean.x`                       |Enum with methods, `@Op` annotations, many self-references|
  * |`Exception.x` |`lib_ecstasy/.../ecstasy/Exception.x`                     |Const class, constructor, properties, methods             |
  * |`Closeable.x` |`lib_ecstasy/.../ecstasy/Closeable.x`                     |Small interface with doc comments                         |
- * |`TestSimple.x`|`lang/lsp-server/src/test/resources/fixtures/TestSimple.x`|Stable local fixture for module with `@Inject`, local vars|
+ * |`TestSwitch.x`|`lang/lsp-server/src/test/resources/fixtures/TestSwitch.x`|Module with multi-value switch statements and expressions |
  *
  * ## How it works
  *
@@ -119,8 +119,8 @@ class LspIntegrationTest {
                 "Boolean.x" to loadTestFile(root, "lib_ecstasy/src/main/x/ecstasy/Boolean.x"),
                 "Exception.x" to loadTestFile(root, "lib_ecstasy/src/main/x/ecstasy/Exception.x"),
                 "Closeable.x" to loadTestFile(root, "lib_ecstasy/src/main/x/ecstasy/Closeable.x"),
-                "TestSimple.x" to
-                    loadTestFile(root, "lang/lsp-server/src/test/resources/fixtures/TestSimple.x"),
+                "TestSwitch.x" to
+                    loadTestFile(root, "lang/lsp-server/src/test/resources/fixtures/TestSwitch.x"),
             )
     }
 
@@ -209,13 +209,13 @@ class LspIntegrationTest {
         @Test
         @DisplayName("should publish diagnostics on open")
         fun shouldPublishDiagnosticsOnOpen() {
-            openFile("TestSimple.x")
+            openFile("TestSwitch.x")
 
             val captor = ArgumentCaptor.forClass(PublishDiagnosticsParams::class.java)
             awaitAsserted { verify(mockClient, atLeastOnce()).publishDiagnostics(captor.capture()) }
 
             val published = captor.value
-            assertThat(published.uri).isEqualTo(testFiles.getValue("TestSimple.x").uri)
+            assertThat(published.uri).isEqualTo(testFiles.getValue("TestSwitch.x").uri)
             // Diagnostics list should exist (may be empty for valid code)
             assertThat(published.diagnostics).isNotNull()
         }
@@ -261,7 +261,7 @@ class LspIntegrationTest {
         @Test
         @DisplayName("should return null hover past end of file")
         fun shouldReturnNullHoverPastEndOfFile() {
-            val tf = openFile("TestSimple.x")
+            val tf = openFile("TestSwitch.x")
             // Position well past the end of the file content
             val lastLine = tf.content.count { it == '\n' } + 10
             val pos = Position(lastLine, 0)
@@ -285,7 +285,7 @@ class LspIntegrationTest {
         @Test
         @DisplayName("should return visible names and built-in types at module body positions")
         fun shouldReturnVisibleNamesAndBuiltInTypes() {
-            val tf = openFile("TestSimple.x")
+            val tf = openFile("TestSwitch.x")
 
             val result =
                 server.textDocumentService
@@ -356,7 +356,7 @@ class LspIntegrationTest {
         @Test
         @DisplayName("should extract symbols from module")
         fun shouldExtractSymbolsFromModule() {
-            val tf = openFile("TestSimple.x")
+            val tf = openFile("TestSwitch.x")
 
             val symbols =
                 server.textDocumentService
@@ -365,7 +365,7 @@ class LspIntegrationTest {
 
             assertThat(symbols).isNotEmpty()
             val names = symbols.map { it.right.name }
-            assertThat(names).contains("TestSimple")
+            assertThat(names).contains("TestSwitch")
         }
     }
 
@@ -538,7 +538,7 @@ class LspIntegrationTest {
         @Test
         @DisplayName("should return formatting edits or empty")
         fun shouldReturnFormattingEditsOrEmpty() {
-            val tf = openFile("TestSimple.x")
+            val tf = openFile("TestSwitch.x")
 
             val edits =
                 server.textDocumentService
@@ -608,7 +608,7 @@ class LspIntegrationTest {
         @Test
         @DisplayName("should return code actions without crashing")
         fun shouldReturnCodeActionsWithoutCrashing() {
-            val tf = openFile("TestSimple.x")
+            val tf = openFile("TestSwitch.x")
             val range = Range(Position(0, 0), Position(0, 0))
 
             val actions =
@@ -636,7 +636,7 @@ class LspIntegrationTest {
         @Test
         @DisplayName("should return signature help or null")
         fun shouldReturnSignatureHelpOrNull() {
-            val tf = openFile("TestSimple.x")
+            val tf = openFile("TestSwitch.x")
             // Position at a method call -- may return null (mock) or signatures (tree-sitter)
             val pos = Position(2, 10)
 
@@ -662,7 +662,7 @@ class LspIntegrationTest {
         @Test
         @DisplayName("should return formatting edits for range")
         fun shouldReturnFormattingEditsForRange() {
-            val tf = openFile("TestSimple.x")
+            val tf = openFile("TestSwitch.x")
             val range = Range(Position(0, 0), Position(4, 0))
 
             val edits =
@@ -690,7 +690,7 @@ class LspIntegrationTest {
         @Test
         @DisplayName("should return inlay hints or empty")
         fun shouldReturnInlayHintsOrEmpty() {
-            val tf = openFile("TestSimple.x")
+            val tf = openFile("TestSwitch.x")
             val lastLine = tf.content.count { it == '\n' }
             val range = Range(Position(0, 0), Position(lastLine, 0))
 
