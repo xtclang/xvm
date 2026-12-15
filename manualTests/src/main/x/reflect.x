@@ -1,4 +1,5 @@
 module TestReflection {
+    import ecstasy.reflect.FileTemplate;
     import ecstasy.reflect.TypeTemplate;
 
     @Inject ecstasy.io.Console console;
@@ -23,6 +24,7 @@ module TestReflection {
         testClass();
         testTypeSystem();
         testTypes();
+        testFileTemplateCreatedTime();
     }
 
     void testFuncType() {
@@ -596,5 +598,14 @@ module TestReflection {
         val containee = container.new Containee<Char,String,Map<Int, String>>();
         console.print($"Container<String,Int,Char>.Containee<Char,String,Map<Int, String>> = {&containee.type}");
     }
+    }
+
+    void testFileTemplateCreatedTime() {
+        Type type = TestReflection;
+        assert Class clz := type.fromClass();
+        FileTemplate file = clz.baseTemplate.containingFile;
+        Time? created = file.created;
+        assert created.is(Time);
+        assert created.epochPicos != 0;
     }
 }
