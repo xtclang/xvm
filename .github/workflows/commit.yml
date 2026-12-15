@@ -25,6 +25,12 @@ on:
         # without it nothing aimed at JIT is ever built. Publishing steps are separately gated on
         # "push to master", so this cannot trigger a release of any kind.
         branches: [master, JIT]
+    # The merge queue: each queued pull request is built on top of master and the pull requests queued ahead of it,
+    # and it reaches master only if "All builds complete" passes there. A pull request that conflicts with them, or
+    # fails on top of them, leaves the queue. Everything that differs between a pull request run and a push run treats
+    # a queue run like a pull request run: it checks what the queued changes touch, and publishes nothing.
+    merge_group:
+        types: [checks_requested]
     # Manual trigger - optionally triggers publishing workflows after successful completion
     # This allows testing the full publishing pipeline from any branch
     # without pushing to master.
@@ -162,7 +168,7 @@ jobs:
     # each piece of CI reads and derives every answer from it:
     #   - docs-only: the change touches only documentation (markdown anywhere, the VSIX's README and
     #     license included, and the doc/ tree but for the logo that the VS Code extension's icons are
-    #     made from). A pull request like that skips build-and-test; the required
+    #     made from). A pull request or queue run like that skips build-and-test; the required
     #     "All builds complete" check still reports. Master pushes and manual runs always build.
     #   - which lang checks the change needs, and a fingerprint of each check's inputs:
     #       - core (tree-sitter grammar, XDK corpus, native libraries; LSP adapter and DSL tests)
@@ -205,8 +211,10 @@ jobs:
                   case "${{ github.event_name }}" in
                       pull_request) BASE="${{ github.event.pull_request.base.sha }}" ;;
                       push) BASE="${{ github.event.before }}" ;;
-                      *) BASE=$(git merge-base origin/master HEAD) ;;
+                      merge_group) BASE="${{ github.event.merge_group.base_sha }}" ;;
                   esac
+                  # a manual run, or a queue run whose event names no base: the master commit it builds on
+                  BASE=${BASE:-$(git merge-base origin/master HEAD)}
                   python3 .github/scripts/ci-changes.py "$BASE" HEAD | tee -a "$GITHUB_OUTPUT"
 
             # Where lang and lsp-tests run: on our own runners (.github/runner/runners.sh, labeled xvm-self-hosted) when
@@ -251,7 +259,7 @@ jobs:
     lang-plan:
         name: Plan lang checks
         needs: changes
-        if: github.event_name != 'pull_request' || needs.changes.outputs.docs-only != 'true'
+        if: (github.event_name != 'pull_request' && github.event_name != 'merge_group') || needs.changes.outputs.docs-only != 'true'
         runs-on: ubuntu-latest
         timeout-minutes: 10
         outputs:
@@ -421,7 +429,7 @@ jobs:
 
     build-and-test:
         needs: [changes, lang-plan]
-        if: github.event_name != 'pull_request' || needs.changes.outputs.docs-only != 'true'
+        if: (github.event_name != 'pull_request' && github.event_name != 'merge_group') || needs.changes.outputs.docs-only != 'true'
         outputs:
             lang-changed: ${{ needs.changes.outputs.lang }}
             effective-publish-intellij: ${{ needs.lang-plan.outputs.effective }}
@@ -1517,7 +1525,7 @@ jobs:
                     echo "❌ classifying the changes failed or was cancelled"
                     exit 1
                   fi
-                  if [ "${{ github.event_name }}" = "pull_request" ] && \
+                  if { [ "${{ github.event_name }}" = "pull_request" ] || [ "${{ github.event_name }}" = "merge_group" ]; } && \
                      [ "${{ needs.changes.outputs.docs-only }}" = "true" ] && [ "$BUILD_RESULT" = "skipped" ]; then
                     echo "✅ Documentation-only change: no build or tests needed"
                     exit 0

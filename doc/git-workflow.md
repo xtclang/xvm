@@ -29,12 +29,18 @@ only merge method enabled on the repository; merge commits and rebase merges are
 branch is deleted after the merge. Master itself requires:
 
 - one approving review,
-- the **All builds complete** status check, on a branch that is **up to date** with master,
+- the **All builds complete** status check,
 - every review conversation resolved,
-- linear history, with no force pushes or deletions.
+- linear history, with no force pushes or deletions,
+- the **merge queue**.
 
-Because a PR must be up to date with master before it can merge, you will rebase it whenever master
-moves. Rebasing is only for catching up; it is never the way a PR is merged.
+A PR whose checks pass and that has its approval goes into the merge queue with **Merge when ready**
+on its page. The queue builds it on top of master and the PRs queued ahead of
+it, runs **All builds complete** there, and squashes it onto master if that passes. A PR that
+conflicts with them, or fails on top of them, leaves the queue, and its timeline says why. So a PR
+does not have to be rebased each time master moves: rebase it when it conflicts with master, or when
+you want its own CI run against the latest master. Rebasing is only for catching up; it is never the
+way a PR is merged.
 
 ## Branch-Based Development Workflow
 
@@ -66,7 +72,8 @@ git push
 
 ### 3. Keep Your Branch Current (Critical Step)
 
-**Before creating a PR**, and **anytime master moves ahead**, rebase your branch:
+**Before creating a PR**, and **when your branch conflicts with master** (GitHub says so on the PR,
+and the merge queue removes a PR that conflicts), rebase your branch:
 
 ```bash
 # Fetch latest changes from all remotes
@@ -186,7 +193,7 @@ git rebase origin/master
 ## GitHub Branch Protection Settings
 
 **For Repository Administrators**: these are the settings that enforce this workflow, as configured
-on 2026-10-21.
+on 2026-10-21, with the merge queue added since.
 
 **Settings -> General -> Pull Requests**:
 - **Allow squash merging** only, with the default commit message **Pull request title**
@@ -197,7 +204,9 @@ on 2026-10-21.
 **Settings -> Branches**, the rule for `master`:
 - **Require a pull request before merging**, with **1** required approval
 - **Require status checks to pass before merging**: **All builds complete**, with **Require branches
-  to be up to date before merging**
+  to be up to date before merging** off: the merge queue tests each PR on top of the latest master
+- **Require merge queue**, with the merge method **Squash and merge**. `commit.yml` runs on the
+  queue's `merge_group` event, so **All builds complete** reports for each queued PR
 - **Require conversation resolution before merging**
 - **Require linear history**
 - Force pushes and deletions not allowed
@@ -205,7 +214,8 @@ on 2026-10-21.
 
 **GitHub CLI setup** (for administrators). `gh api --field` sends a JSON object as a string, which
 GitHub rejects, so the nested settings go in a request body. A `PUT` replaces the whole rule, so it
-lists every setting:
+lists every setting. This API has no setting for the merge queue: turn on **Require merge queue** in
+the rule on the settings page, and check that a `PUT` leaves it on:
 
 ```bash
 # Squash merging only, auto-merge available, head branches deleted after merge
@@ -217,7 +227,7 @@ gh api repos/xtclang/xvm --method PATCH \
 # Branch protection for master
 gh api repos/xtclang/xvm/branches/master/protection --method PUT --input - <<'JSON'
 {
-  "required_status_checks": {"strict": true, "checks": [{"context": "All builds complete"}]},
+  "required_status_checks": {"strict": false, "checks": [{"context": "All builds complete"}]},
   "enforce_admins": false,
   "required_pull_request_reviews": {
     "required_approving_review_count": 1,
