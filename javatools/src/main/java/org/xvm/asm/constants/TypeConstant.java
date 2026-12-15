@@ -10,6 +10,8 @@ import java.lang.classfile.Label;
 import java.lang.constant.ClassDesc;
 import java.lang.constant.MethodTypeDesc;
 
+import java.lang.invoke.VarHandle;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -86,6 +88,8 @@ import org.xvm.util.ListMap;
 import org.xvm.util.PackedInteger;
 import org.xvm.util.Severity;
 import org.xvm.util.TransientThreadLocal;
+
+import org.xvm.util.concurrent.VarHandles;
 
 import static java.lang.constant.ConstantDescs.CD_boolean;
 import static java.lang.constant.ConstantDescs.CD_int;
@@ -8860,11 +8864,7 @@ public abstract class TypeConstant
      * The set of "isA() in progress" types.
      */
     private transient volatile TransientThreadLocal<Set<TypeConstant>> m_tloInProgress;
-    @SuppressWarnings("unchecked") // a class literal can't carry the type arguments of the field's type
-    private static final AtomicReferenceFieldUpdater<TypeConstant, TransientThreadLocal<Set<TypeConstant>>> s_tloInProgress =
-            AtomicReferenceFieldUpdater.newUpdater(TypeConstant.class,
-                    (Class<TransientThreadLocal<Set<TypeConstant>>>) (Class<?>) TransientThreadLocal.class,
-                    "m_tloInProgress");
+    private static final VarHandle s_tloInProgress = VarHandles.of(TypeConstant.class, "m_tloInProgress");
 
     /**
      * A cache of "consumes" responses.
