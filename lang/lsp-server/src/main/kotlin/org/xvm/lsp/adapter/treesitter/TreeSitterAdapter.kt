@@ -1279,9 +1279,13 @@ class TreeSitterAdapter : AbstractAdapter() {
     /**
      * True when [id] is the name identifier of a declaration node (variable, parameter, property,
      * method, class, ...) rather than a reference to one -- detected by the parent declaring a
-     * `name` field that spans exactly this node.
+     * `name` field that spans exactly this node, or by the query engine for a local that the
+     * grammar binds without one ([XtcQueryEngine.isBinding]).
      */
     private fun isDeclarationName(id: XtcNode): Boolean {
+        if (queryEngine.isBinding(id)) {
+            return true
+        }
         val nameNode = id.parent?.childByFieldName("name") ?: return false
         return nameNode.startLine == id.startLine &&
             nameNode.startColumn == id.startColumn &&

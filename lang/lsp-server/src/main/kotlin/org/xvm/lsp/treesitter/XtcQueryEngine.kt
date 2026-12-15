@@ -132,7 +132,9 @@ class XtcQueryEngine(
      * Walks the AST upward from the cursor and, for each enclosing scope, asks whether that scope
      * declares anything matching the requested name:
      * - A `block` (function body, control-flow body) contributes local variables declared *before*
-     *   the cursor position. Forward references are not allowed for locals.
+     *   the cursor position, an `assert`'s conditional declarations among them. Forward references
+     *   are not allowed for locals.
+     * - A statement or lambda that binds names for the code inside it contributes them ([bindings]).
      * - A `method_declaration` / `function_declaration` contributes its parameters.
      * - A `class_body` / `module_body` / `package_body` / `interface_body` / `enum_body` /
      *   `mixin_body` / `service_body` / `const_body` contributes its declared members (properties,
@@ -159,7 +161,11 @@ class XtcQueryEngine(
             val match =
                 when (current.type) {
                     "block" -> {
-                        findLocalVariableInBlock(current, name, line, column)
+                        blockLocals(current, line, column).firstOrNull { it.text == name }
+                    }
+
+                    in bindingScopes -> {
+                        bindings(current).firstOrNull { it.text == name }
                     }
 
                     "method_declaration",
@@ -235,7 +241,12 @@ class XtcQueryEngine(
             val scopeSymbols =
                 when (current.type) {
                     "block" -> {
-                        enumerateLocalsInBlock(current, line, column, uri)
+                        blockLocals(current, line, column).map { it.toSymbolInfo(it.text, SymbolKind.PROPERTY, uri) }.toList()
+                    }
+
+                    in bindingScopes -> {
+                        val kind = if (current.type == "lambda_expression") SymbolKind.PARAMETER else SymbolKind.PROPERTY
+                        bindings(current).map { it.toSymbolInfo(it.text, kind, uri) }.toList()
                     }
 
                     "method_declaration",
@@ -280,40 +291,83 @@ class XtcQueryEngine(
     }
 
     /**
-     * Search a function/control-flow `block` for a `variable_declaration` whose name field matches
-     * and whose declaration position precedes the cursor. Forward references aren't legal Ecstasy,
-     * so a declaration at or after the cursor is ignored.
+     * The name identifiers of the locals that a function or control-flow `block` declares before the cursor: its
+     * variable declarations, and the conditional declarations of its `assert` statements, which stay in scope after the
+     * assert. Forward references aren't legal Ecstasy, so a declaration that doesn't end before the cursor is ignored.
      */
-    private fun findLocalVariableInBlock(
+    private fun blockLocals(
         block: XtcNode,
-        name: String,
         cursorLine: Int,
         cursorColumn: Int,
-    ): XtcNode? =
+    ): Sequence<XtcNode> =
         block.children
             .asSequence()
             .takeWhile { it.endsBefore(cursorLine, cursorColumn) }
-            .filter { it.type == "variable_declaration" }
-            .mapNotNull { it.childByFieldName("name") }
-            .firstOrNull { it.text == name }
+            .flatMap { statement ->
+                when (statement.type) {
+                    "variable_declaration" -> listOfNotNull(statement.childByFieldName("name")).asSequence()
+                    "assert_statement" -> bindings(statement)
+                    else -> emptySequence()
+                }
+            }
 
     /**
-     * Enumerate every local variable declared in the given block before the cursor position. The
-     * returned [SymbolInfo.location] points at the name identifier.
+     * The name identifiers that a statement or lambda binds for the code inside it: the conditional declarations
+     * (`Int x := ...`) of an `if`, `while`, `do` or `assert`, the variables of a `for`, the resources of a `try` or
+     * `using`, the declarations of a `switch`, the exception of a `catch`, and the parameters of a lambda. A negated
+     * conditional declaration, `assert !(Int x := ...)`, binds nothing.
      */
-    private fun enumerateLocalsInBlock(
-        block: XtcNode,
-        cursorLine: Int,
-        cursorColumn: Int,
-        uri: String,
-    ): List<SymbolInfo> =
-        block.children
-            .asSequence()
-            .takeWhile { it.endsBefore(cursorLine, cursorColumn) }
-            .filter { it.type == "variable_declaration" }
-            .mapNotNull { it.childByFieldName("name") }
-            .map { name -> name.toSymbolInfo(name.text, SymbolKind.PROPERTY, uri) }
-            .toList()
+    private fun bindings(scope: XtcNode): Sequence<XtcNode> {
+        if (scope.type == "lambda_expression") {
+            val parameters = scope.childByFieldName("parameters") ?: return emptySequence()
+            return if (parameters.type == "identifier") {
+                sequenceOf(parameters)
+            } else {
+                parameters.children
+                    .asSequence()
+                    .filter { it.type == "parameter" }
+                    .mapNotNull { it.childByFieldName("name") }
+            }
+        }
+
+        fun candidates(node: XtcNode): Sequence<XtcNode> =
+            node.children.asSequence().flatMap { child ->
+                when {
+                    child.type == "identifier" -> sequenceOf(child)
+                    child.type in bindingParts && child.children.firstOrNull()?.type != "!" -> candidates(child)
+                    else -> emptySequence()
+                }
+            }
+        return candidates(scope).filter(::isBinding)
+    }
+
+    /**
+     * True when [id] is the name that a local declaration binds where the grammar gives it no `name` field: the
+     * identifier after its type, `val` or `var` (`Int x := ...`, `for (Int x : ...)`, `(Int x, y) := ...`), the
+     * untyped variable of a `for (x : ...)`, or the untyped parameter of a lambda `x -> ...`. A bare identifier in a
+     * tuple assigns a variable that already exists, and binds nothing.
+     */
+    fun isBinding(id: XtcNode): Boolean {
+        val parent = id.parent
+        return when {
+            id.type != "identifier" || parent == null -> {
+                false
+            }
+
+            parent.type == "lambda_expression" -> {
+                parent.childByFieldName("parameters")?.let { it.startByte == id.startByte && it.endByte == id.endByte } == true
+            }
+
+            parent.type in bindingParents -> {
+                id.prevSibling?.type in bindingPrefixes ||
+                    (parent.type == "for_statement" && id.nextSibling?.type == ":")
+            }
+
+            else -> {
+                false
+            }
+        }
+    }
 
     private fun XtcNode.endsBefore(
         cursorLine: Int,
@@ -409,6 +463,58 @@ class XtcQueryEngine(
             }.toList()
 
     private companion object {
+        // The statements and lambdas that bind names for the code inside them (bindings).
+        private val bindingScopes =
+            setOf(
+                "if_statement",
+                "while_statement",
+                "do_statement",
+                "assert_statement",
+                "for_statement",
+                "try_statement",
+                "using_statement",
+                "switch_statement",
+                "switch_expression",
+                "catch_clause",
+                "lambda_expression",
+            )
+
+        // The parts of a binding scope's head that hold its declarations, which bindings searches.
+        private val bindingParts =
+            setOf(
+                "if_condition",
+                "assert_condition",
+                "conditional_declaration",
+                "conditional_tuple_pattern",
+                "conditional_tuple_element",
+                "for_tuple_destructure",
+                "for_initializer",
+                "for_var_declarations",
+                "for_tuple_assignment",
+                "tuple_assignment_element",
+                "try_resource",
+                "using_resource",
+                "switch_variable_declaration",
+            )
+
+        // The nodes whose identifier children may be a binding without a `name` field (isBinding).
+        private val bindingParents =
+            setOf(
+                "conditional_declaration",
+                "conditional_tuple_element",
+                "for_statement",
+                "for_tuple_destructure",
+                "for_var_declarations",
+                "tuple_assignment_element",
+                "try_resource",
+                "using_resource",
+                "switch_variable_declaration",
+                "catch_clause",
+            )
+
+        // What precedes a binding's identifier in those nodes: its type, `val` or `var` (isBinding).
+        private val bindingPrefixes = setOf("type_expression", "val", "var")
+
         // Used by findScopeMembers to recognize declarations inside a body.
         private val memberNodeKinds =
             mapOf(
