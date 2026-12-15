@@ -494,11 +494,12 @@ public class JumpVal_N
         return hLow.isNativeEqual();
     }
 
-    @SuppressWarnings("unchecked") // an array of a parameterized type can only be created as a List<?>[]
     private List<Object[]> ensureRangeList(int cColumns, int iCol) {
         List<Object[]>[] alist = m_alistRangeSmall;
         if (alist == null) {
-            alist = m_alistRangeSmall = (List<Object[]>[]) new List<?>[cColumns];
+            @SuppressWarnings("unchecked") // an array of a parameterized type can only be created as a List<?>[]
+            List<Object[]>[] alistNew = (List<Object[]>[]) new List<?>[cColumns];
+            alist = m_alistRangeSmall = alistNew;
         }
         List<Object[]> list = alist[iCol];
         if (list == null) {

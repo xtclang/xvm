@@ -1013,9 +1013,10 @@ public class VersionTree<V>
          *
          * @return a new array of nodes, all null
          */
-        @SuppressWarnings("unchecked") // a Node<V>[] can only be created as a Node<?>[]
         private static <V> Node<V>[] newNodes(int c) {
-            return (Node<V>[]) new Node<?>[c];
+            @SuppressWarnings("unchecked") // a Node<V>[] can only be created as a Node<?>[]
+            Node<V>[] nodes = (Node<V>[]) new Node<?>[c];
+            return nodes;
         }
 
         /**
