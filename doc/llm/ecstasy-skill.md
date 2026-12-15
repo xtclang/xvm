@@ -112,6 +112,7 @@ cannot be chained the same way.
   code.
 - Prefer typedef aliases for complex/repeated Ecstasy types.
 - Do not change existing comments/x-doc without explicit permission.
+- x-doc comments must have the opening `/**` and the closing `*/` each on their own separate lines.
 - Each file that is modified should end with a line terminator so that there is a blank line at the
   end of the source file, line feeds are allowed but all carriage returns must be removed, and all
   trailing tabs and spaces must be removed from each line.
