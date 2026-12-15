@@ -1,3 +1,4 @@
+import net.ltgt.gradle.errorprone.errorprone
 import org.gradle.api.Task
 import org.gradle.api.artifacts.VersionCatalogsExtension
 import org.gradle.api.provider.Provider
@@ -15,6 +16,7 @@ import java.nio.charset.StandardCharsets.UTF_8
 plugins {
     id("org.xtclang.build.xdk.properties")
     java
+    id("net.ltgt.errorprone")
 }
 
 private class DefaultJvmArgsProvider(
@@ -49,7 +51,9 @@ private class JavaCompilerArgsProvider(
     val werrorSnapshot: Boolean get() = warningsAsErrorsProv.get()
 
     override fun asArguments(): Iterable<String> = buildList {
-        add("-Xlint:${if (lintSnapshot) "all" else "none"}")
+        // fallthrough is Error Prone's FallThrough check below, which honors a `// fall through` comment; this-escape
+        // flags every constructor of an open class that calls a method a subclass could override, which ours may do
+        add("-Xlint:${if (lintSnapshot) "all,-fallthrough,-this-escape" else "none"}")
         if (previewSnapshot) {
             add("--enable-preview")
             if (lintSnapshot) add("-Xlint:preview")
@@ -155,6 +159,13 @@ tasks.withType<JavaExec>().configureEach {
     jvmArgumentProviders.add(DefaultJvmArgsProvider(defaultJvmArgs))
 }
 
+// Error Prone runs one check, FallThrough: a switch case that runs on into the next one fails the compile unless a
+// `// fall through` comment (or fall-through, falls through, fallthru) says it is meant, after the case's last
+// statement or at the end of its block
+dependencies {
+    errorprone(libsCatalog.findLibrary("errorprone-core").get())
+}
+
 tasks.withType<JavaCompile>().configureEach {
     inputs.property("jdkVersion", jdkVersion)
     inputs.property("enablePreview", enablePreview)   // javac cares about preview, not just java
@@ -179,6 +190,11 @@ tasks.withType<JavaCompile>().configureEach {
 
     // Compiler options must be set before Gradle snapshots task inputs.
     options.encoding = UTF_8.toString()
+
+    options.errorprone {
+        disableAllChecks = true
+        error("FallThrough")
+    }
 }
 
 tasks.withType<Javadoc>().configureEach {

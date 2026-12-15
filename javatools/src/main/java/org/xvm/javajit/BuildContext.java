@@ -1769,6 +1769,7 @@ public class BuildContext {
                 return loadThis(code);
             }
             Builder.throwTypeMismatch(code, "\"this\" is not a structure", ctxSlot(code));
+            // falls through: the code that A_SUPER adds after the throw is never reached
         }
 
         case Op.A_SUPER: {

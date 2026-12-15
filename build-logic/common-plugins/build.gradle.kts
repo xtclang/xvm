@@ -39,6 +39,9 @@ dependencies {
     // Publishing plugin dependencies - from libs.versions.toml
     implementation(pluginMarker(libs.plugins.vanniktech.maven.publish))
 
+    // Error Prone's javac plugin, for its fall-through check
+    implementation(pluginMarker(libs.plugins.errorprone))
+
     // Archive handling for native library builds (XZ/tar support)
     implementation(libs.apache.commons.compress)
     implementation(libs.tukaani.xz)

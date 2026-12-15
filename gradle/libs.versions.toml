@@ -31,6 +31,8 @@ slf4j = "2.0.20"
 # Build tooling & publishing
 # =============================================================================
 download = "5.7.0"
+errorprone = "2.54.0"
+errorprone-plugin = "5.2.0"
 foojay-resolver = "1.0.0"
 gradle-portal-publish = "2.2.1"
 palantir-git-version = "5.2.0"
@@ -153,6 +155,7 @@ xtc = { id = "org.xtclang.xtc-plugin" }
 # Third-party published plugins (Core build)
 # =============================================================================
 download = { id = "de.undercouch.download", version.ref = "download" }
+errorprone = { id = "net.ltgt.errorprone", version.ref = "errorprone-plugin" }
 foojay-resolver = { id = "org.gradle.toolchains.foojay-resolver", version.ref = "foojay-resolver" }
 gradle-portal-publish = { id = "com.gradle.plugin-publish", version.ref = "gradle-portal-publish" }
 palantir-git-version = { id = "com.palantir.git-version", version.ref = "palantir-git-version" }
@@ -218,6 +221,11 @@ slf4j-nop = { module = "org.slf4j:slf4j-nop", version.ref = "slf4j" }
 # Build tooling - Gradle plugin classpath floors (see version comment above)
 # =============================================================================
 guava-bom = { module = "com.google.guava:guava-bom", version.ref = "guava" }
+
+# =============================================================================
+# Build tooling - javac checks
+# =============================================================================
+errorprone-core = { module = "com.google.errorprone:error_prone_core", version.ref = "errorprone" }
 
 # =============================================================================
 # Testing (shared across XDK and lang)
