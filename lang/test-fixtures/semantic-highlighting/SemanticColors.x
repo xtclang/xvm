@@ -1,4 +1,6 @@
-/** Compiler-resolved highlighting, using the editor's own theme colors. */
+/**
+ * Compiler-resolved highlighting, using the editor's own theme colors.
+ */
 module SemanticColors {
     enum Mode {Quiet, Loud}
 
