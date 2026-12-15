@@ -184,9 +184,9 @@ xdk.version=0.5.1-SNAPSHOT
 
 3. **The nightly** (`nightly.yml`, at 04:17 UTC, when master has moved since the last nightly that published) checks
    the editor plugins and runs the LSP server's whole test set on master's head, then starts `publish-snapshot.yml`
-   for the editors: the IntelliJ plugin to the Marketplace's alpha channel and the `intellij-plugin-snapshots`
-   release, the VSIX to the `vscode-extension-snapshots` release and the pre-release VSIX to the VS Code
-   Marketplace.
+   for the editors whose package changed since then: the IntelliJ plugin to the Marketplace's alpha channel and the
+   `intellij-plugin-snapshots` release, the VSIX to the `vscode-extension-snapshots` release and the pre-release VSIX
+   to the VS Code Marketplace.
 
 ### Manual Execution
 
@@ -296,16 +296,18 @@ them on later pushes once they passed on the same inputs. A master push runs nei
 checks both on master's head each night, so a change elsewhere that breaks a plugin shows there the next morning (D7 in
 [the release plan](../doc/release-plan.md#decisions)). A dispatch of `commit.yml` with `include-lang` runs both.
 
-`commit.yml` publishes neither plugin. `nightly.yml` publishes both plugins' snapshots from its own builds, once every
+`commit.yml` publishes neither plugin. `nightly.yml` publishes the plugins' snapshots from its own builds, once every
 check passed: a scheduled run on master, which runs when master has moved since the last nightly that published, and a
-dispatch on master with `publish`. A dispatch on another branch, or on master without `publish`, checks and builds
-them and publishes nothing.
+dispatch on master with `publish`. A scheduled run publishes only a plugin whose package changed since that nightly:
+its own sources, the build, or the compiler, which the LSP server in each package bundles; a test source changes no
+package (`ci-changes.py`'s packages). A dispatch with `publish` publishes both. A dispatch on another branch, or on
+master without `publish`, checks and builds them and publishes nothing.
 
 | `nightly.yml` run | Plugin checks | Plugins published |
 |---|---|---|
-| scheduled, master moved since the last nightly that published | yes | yes |
+| scheduled, master moved since the last nightly that published | yes | those whose package changed |
 | scheduled, master at the last nightly that published | no | no |
-| dispatched on master with `publish` | yes | yes |
+| dispatched on master with `publish` | yes | both |
 | dispatched without `publish`, or on another branch | yes | no |
 
 The lang checks run on Linux: on our own runner (`.github/runner`, labeled `xvm-self-hosted`) when one is online, and
@@ -321,8 +323,8 @@ relying on the job-level env, so the lang composite build is included only for t
 | XDK snapshot zip | every `push` to `master` | the `xdk-snapshots` release |
 | Docker image | every `push` to `master` | `ghcr.io/xtclang/xvm`, tagged `latest`, `<version>-SNAPSHOT` and `<commit>` |
 | Homebrew formula `xdk-latest` | every `push` to `master` | the tap `xtclang/homebrew-xvm` |
-| **IntelliJ plugin snapshot** | each scheduled `nightly.yml` on master, and a dispatch of it on master with `publish` ([Plugin publishing](#plugin-publishing)) | the JetBrains Marketplace, in the channel `xdk.intellij.release.channel` in `version.properties` names (currently `alpha`), as a timestamped version (`0.5.1-SNAPSHOT.20261213000814`); the `intellij-plugin-snapshots` release |
-| **VS Code extension snapshot** | each scheduled `nightly.yml` on master, and a dispatch of it on master with `publish` | the `vscode-extension-snapshots` release; for a commit on `master`, the VS Code Marketplace, as a pre-release whose patch is master's commit count (`0.5.9698`) |
+| **IntelliJ plugin snapshot** | each scheduled `nightly.yml` on master that finds its package changed, and a dispatch of it on master with `publish` ([Plugin publishing](#plugin-publishing)) | the JetBrains Marketplace, in the channel `xdk.intellij.release.channel` in `version.properties` names (currently `alpha`), as a timestamped version (`0.5.1-SNAPSHOT.20261213000814`); the `intellij-plugin-snapshots` release |
+| **VS Code extension snapshot** | each scheduled `nightly.yml` on master that finds its package changed, and a dispatch of it on master with `publish` | the `vscode-extension-snapshots` release; for a commit on `master`, the VS Code Marketplace, as a pre-release whose patch is master's commit count (`0.5.9698`) |
 | A release | `release.yml`, dispatched | Maven Central, the Gradle Plugin Portal, both Marketplaces' release channels, the GitHub release `v<version>`, the formula `xdk` and the image tag `<version>`: see [github-release-process.md](github-release-process.md#what-a-release-publishes) |
 
 Note on Marketplace: the snapshot pipeline (`publish-snapshot.yml`) uploads to JetBrains Marketplace's `alpha` channel; `release.yml` uploads releases to its stable channel. Each snapshot gets its own timestamped version because Marketplace versions are immutable.
@@ -630,8 +632,9 @@ run after one that passed on the same head does nothing); manual (`workflow_disp
 [doc/release-plan.md](../doc/release-plan.md)), and publishes the editors' snapshots when asked
 
 - `plan`: a scheduled run does nothing when the last successful nightly that published (a scheduled one, or a
-  dispatch with `publish`) ran on master's head, as the API answers. It publishes only on master: a scheduled run,
-  or a dispatch with `publish`
+  dispatch with `publish`) ran on master's head, as the API answers; otherwise it publishes only the editors whose
+  package changed since that nightly (`ci-changes.py`). It publishes only on master: a scheduled run, or a dispatch
+  with `publish`
 - `lsp-tests`: the LSP server's whole test set (`-PlspTests=all`) in four parts, which `commit.yml` leaves out, and
   `lsp-results`, which requires the suites that drive the compiler, as `commit.yml`'s `lang-complete` does
 - `intellij`: lang's check with the IntelliJ plugin attached (`-PincludeBuildAttachIntellijPlugin=true`), so its own

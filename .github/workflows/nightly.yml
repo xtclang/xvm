@@ -3,7 +3,8 @@
 # the catalog's pinned IDEs, and the VS Code extension's tests and package. A scheduled run, and a dispatch on master
 # with publish, then starts publish-snapshot.yml for this run's IntelliJ plugin and VSIX, which publishes them: the
 # IntelliJ plugin to the Marketplace's alpha channel, the VSIX to the snapshot release and the VS Code Marketplace as a
-# pre-release. A failed scheduled run opens an issue, or comments on the one that is open.
+# pre-release. A scheduled run publishes only an editor whose package changed since the last nightly that published.
+# A failed scheduled run opens an issue, or comments on the one that is open.
 #
 #   gh workflow run nightly.yml                       # master, publishes nothing
 #   gh workflow run nightly.yml --ref <branch>        # a branch's checks, before it merges; never publishes
@@ -49,8 +50,18 @@ jobs:
         outputs:
             run: ${{ steps.plan.outputs.run }}
             publish: ${{ steps.plan.outputs.publish }}
+            publish-intellij: ${{ steps.plan.outputs.publish-intellij }}
+            publish-vscode: ${{ steps.plan.outputs.publish-vscode }}
         steps:
-            - name: Decide whether to run, and whether to publish
+            # a scheduled run compares master's head with the last nightly that published
+            - name: Fetch Sources
+              if: github.event_name == 'schedule'
+              uses: actions/checkout@v7
+              with:
+                  fetch-depth: 0  # The last nightly's commit must be in the history
+                  persist-credentials: false
+
+            - name: Decide whether to run, and what to publish
               id: plan
               shell: bash
               env:
@@ -59,6 +70,8 @@ jobs:
                   SCHEDULE: ${{ github.event.schedule }}
               run: |
                   RUN=true
+                  INTELLIJ=true
+                  VSCODE=true
                   # a scheduled run publishes the editors' snapshots, and has nothing to do when the last successful
                   # nightly that published, a scheduled one or a dispatch with publish, ran on master's head (a
                   # dispatch without publish doesn't count, or it would hold back that night's snapshots). The API
@@ -86,6 +99,13 @@ jobs:
                       if [ "$LAST" = "$GITHUB_SHA" ]; then
                           RUN=false
                           echo "⏭️ The last nightly that published ran on master's head, $GITHUB_SHA: nothing to do"
+                      else
+                          # it checks every commit, but publishes only an editor whose package changed since that
+                          # nightly, or every editor when there is none: ci-changes.py defines what each package holds
+                          CHANGES=$(python3 .github/scripts/ci-changes.py "$LAST" "$GITHUB_SHA")
+                          INTELLIJ=$(sed -n 's/^intellij-package=//p' <<< "$CHANGES")
+                          VSCODE=$(sed -n 's/^vscode-package=//p' <<< "$CHANGES")
+                          echo "Changed since ${LAST:-no earlier nightly}: IntelliJ plugin $INTELLIJ, VS Code extension $VSCODE"
                       fi
                   fi
                   if [ "$PUBLISH" = "true" ] && [ "$GITHUB_REF" != "refs/heads/master" ]; then
@@ -94,9 +114,18 @@ jobs:
                   fi
                   [ "$PUBLISH" = "true" ] || PUBLISH=false
                   [ "$RUN" = "true" ] || PUBLISH=false
-                  echo "run=$RUN" >> "$GITHUB_OUTPUT"
-                  echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"
-                  echo "Nightly on $GITHUB_REF_NAME at $GITHUB_SHA: run $RUN, publish $PUBLISH"
+                  [ "$PUBLISH" = "true" ] || { INTELLIJ=false; VSCODE=false; }
+                  [ "$INTELLIJ" = "true" ] || INTELLIJ=false
+                  [ "$VSCODE" = "true" ] || VSCODE=false
+                  [ "$INTELLIJ" = "true" ] || [ "$VSCODE" = "true" ] || PUBLISH=false
+                  {
+                      echo "run=$RUN"
+                      echo "publish=$PUBLISH"
+                      echo "publish-intellij=$INTELLIJ"
+                      echo "publish-vscode=$VSCODE"
+                  } >> "$GITHUB_OUTPUT"
+                  echo "Nightly on $GITHUB_REF_NAME at $GITHUB_SHA: run $RUN, publish IntelliJ plugin $INTELLIJ," \
+                      "VS Code extension $VSCODE"
 
     # The LSP server's own tests, both adapters', every test and case, in four parts side by side, as commit.yml's
     # lsp-tests splits them: the slow classes by their durations in CI, every other test method by a hash of its name.
@@ -397,13 +426,15 @@ jobs:
               shell: bash
               env:
                   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  PUBLISH_INTELLIJ: ${{ needs.plan.outputs.publish-intellij }}
+                  PUBLISH_VSCODE: ${{ needs.plan.outputs.publish-vscode }}
               run: |
                   gh workflow run publish-snapshot.yml --repo "$GITHUB_REPOSITORY" --ref master \
                       --field ci-run-id="$GITHUB_RUN_ID" --field commit="${GITHUB_SHA::10}" \
-                      --field publish-xdk-snapshots=false --field publish-intellij-plugin=true \
-                      --field publish-vscode-extension=true
-                  echo "- Started publish-snapshot.yml for the editors' snapshots of \`${GITHUB_SHA::10}\`" \
-                      >> "$GITHUB_STEP_SUMMARY"
+                      --field publish-xdk-snapshots=false --field publish-intellij-plugin="$PUBLISH_INTELLIJ" \
+                      --field publish-vscode-extension="$PUBLISH_VSCODE"
+                  echo "- Started publish-snapshot.yml for the editors' snapshots of \`${GITHUB_SHA::10}\`:" \
+                      "IntelliJ plugin $PUBLISH_INTELLIJ, VS Code extension $PUBLISH_VSCODE" >> "$GITHUB_STEP_SUMMARY"
 
     # a failed scheduled nightly opens one issue, and each later failure comments on it while it is open
     report:

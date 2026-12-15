@@ -23,10 +23,14 @@ A build change needs every check, a compiler or corpus change only the core chec
 only that plugin's checks. Each check's fingerprint hashes the groups it reads, so a pull request
 push that leaves them unchanged (a rebase, a commit elsewhere) can skip a check that passed.
 
+An editor's package changes with its own sources, the build, and the compiler, which the LSP server
+in each package bundles; a test source changes no package. The nightly publishes an editor's snapshot only when its package changed
+since the last nightly that published.
+
 Usage: ci-changes.py BASE [HEAD]
 Prints GitHub step outputs (key=value lines): docs-only, lang, core, intellij, vscode, reason,
-and core-fingerprint, intellij-fingerprint, vscode-fingerprint. When BASE is empty or not a
-commit, everything is needed.
+core-fingerprint, intellij-fingerprint, vscode-fingerprint, and intellij-package, vscode-package.
+When BASE is empty or not a commit, everything is needed and every package changed.
 """
 
 import hashlib
@@ -94,6 +98,8 @@ CATALOG_USERS = {
 NEEDS = {"build": ("core", "intellij", "vscode"), "corpus": ("core",), "compiler": ("core",), "intellij": ("intellij",), "vscode": ("vscode",),
          "docs": ()}
 READS = {"core": ("build", "corpus", "compiler"), "intellij": ("build", "intellij"), "vscode": ("build", "vscode")}
+# The groups that each editor's package is built from: the LSP server in it bundles javatools.
+PACKAGES = {"intellij": ("build", "intellij", "compiler"), "vscode": ("build", "vscode", "compiler")}
 # Build sources only: docs under lang/ show catalog accessors in examples.
 SOURCES = ("**/*.kts", "**/*.kt", "**/*.gradle", "**/*.java")
 ACCESSOR = r'libs\.[A-Za-z0-9_.]+|find(Library|Version|Plugin|Bundle)\("[^"]+"\)'
@@ -176,18 +182,22 @@ def main():
         changed = {}
         paths = git("diff", "--name-only", "--no-renames", base, head).splitlines()
         docs_only = bool(paths) and all(group_of(path) == "docs" for path in paths)
+        # no package holds a test source
+        packed = {group_of(path) for path in paths if "/src/test/" not in path}
         for path in paths:
             if group := group_of(path):
                 changed[group] = changed.get(group, 0) + 1
         for group, group_references in references.items():
             if catalog_entries(base, group_references) != catalog_entries(head, group_references):
                 changed[group] = changed.get(group, 0) + 1
+                packed.add(group)
         groups = sorted(changed)
         reason = ", ".join(f"{group} ({count})" for group, count in sorted(changed.items()) if NEEDS[group])
         reason = f"changed lang input groups: {reason}" if reason else "nothing lang reads changed"
     else:
         docs_only = False
         groups = [group for group, _ in GROUPS]
+        packed = set(groups)
         reason = f"comparison base '{base}' unavailable: treating every lang input as changed"
     needed = {check for group in groups for check in NEEDS[group]}
 
@@ -207,6 +217,8 @@ def main():
     for check, groups_read in READS.items():
         text = "\n".join(line for group in groups_read for line in sorted(inputs[group]))
         print(f"{check}-fingerprint={hashlib.sha256(text.encode()).hexdigest()[:16]}")
+    for editor, groups_built in PACKAGES.items():
+        print(f"{editor}-package={'true' if any(group in packed for group in groups_built) else 'false'}")
 
 
 if __name__ == "__main__":

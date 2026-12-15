@@ -144,6 +144,8 @@ Also found:
 - [x] C6 `publish-snapshot.yml` keeps the XDK's snapshots (D2) and its IntelliJ and VS Code jobs, which N7 starts:
   `commit.yml` stops starting them (C4), and a scheduled nightly publishes. A scheduled run skips only when the last
   nightly that published ran on master's head: a dispatch without `publish` doesn't hold back that night's snapshots.
+  It publishes only an editor whose package changed since that nightly (`ci-changes.py`'s packages), so a night of
+  changes elsewhere adds no Marketplace version.
 - [x] C7 #890 as D8 decides: its three commits, and the default tests in 2 parts, are on this branch.
 - [ ] C8 Measure the master and PR wall clock, and the cache written per master push, against the table above.
 - [x] C9 `.github/github-workflows.md` describes what remains, and only that.
