@@ -399,7 +399,9 @@ public class JumpVal_N
         int              cRows       = anConstCase.length;
         int              cColumns    = anArg.length;
 
-        Map<ObjectHandle, Long>[] amapJump    = new Map[cColumns];
+        // an array of a parameterized type can only be created as an array of a wildcard type
+        @SuppressWarnings("unchecked")
+        Map<ObjectHandle, Long>[] amapJump    = (Map<ObjectHandle, Long>[]) new Map<?, ?>[cColumns];
         long[]                    alWild      = new long[cColumns];
         Algorithm[]               aAlgorithm  = new Algorithm[cColumns];
         Algorithm                 algorithm   = Algorithm.NativeSimple;
@@ -492,10 +494,11 @@ public class JumpVal_N
         return hLow.isNativeEqual();
     }
 
+    @SuppressWarnings("unchecked") // an array of a parameterized type can only be created as a List<?>[]
     private List<Object[]> ensureRangeList(int cColumns, int iCol) {
         List<Object[]>[] alist = m_alistRangeSmall;
         if (alist == null) {
-            alist = m_alistRangeSmall = new List[cColumns];
+            alist = m_alistRangeSmall = (List<Object[]>[]) new List<?>[cColumns];
         }
         List<Object[]> list = alist[iCol];
         if (list == null) {
