@@ -22,6 +22,9 @@ on:
     schedule:
         # 04:17 UTC: early morning in Europe, late evening in America, when nothing merges
         - cron: '17 4 * * *'
+        # 05:47 UTC, for a night that GitHub drops the first, as it may under load (it dropped 2026-12-15's): after a
+        # first run that passed, this one finds the last successful nightly on master's head and does nothing
+        - cron: '47 5 * * *'
     workflow_dispatch:
         inputs:
             publish:
