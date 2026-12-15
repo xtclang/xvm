@@ -5,8 +5,24 @@
  * Run: ./gradlew :manualTests:runOne -PtestName=TestConditionalAssignment
  */
 module TestConditionalAssignment {
+    import ecstasy.io.CharArrayReader;
+    import ecstasy.io.Reader;
+
     void run() {
         new Probe().verify();
+        verifyReader();
+    }
+
+    /**
+     * Reader.nextChars() reads with "chars[offset++] := next()", and returns the number of
+     * characters it read.
+     */
+    void verifyReader() {
+        Reader reader = new CharArrayReader("abc");
+        Char[] chars  = new Char[10](_ -> '-');
+        assert reader.nextChars(chars, 0, 10) == 3;
+        assert chars[0] == 'a' && chars[2] == 'c' && chars[3] == '-';
+        assert reader.nextChars(chars, 0, 10) == 0;
     }
 
     class Holder {

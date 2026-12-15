@@ -111,6 +111,7 @@ module readers {
         Char[] verify = new Char[];
         assert r.nextChars(verify, 0, s.size) == s.size;
         assert s.chars == verify;
+        r.offset = 0;
         assert r.nextChars(verify, 0, s.size + 1) == s.size;
         assert s.chars == verify;
     }
