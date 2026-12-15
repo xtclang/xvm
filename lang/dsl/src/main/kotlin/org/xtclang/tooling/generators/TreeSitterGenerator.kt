@@ -275,11 +275,12 @@ class TreeSitterGenerator(
      */
     private fun generateBinaryExpressionRules(): String =
         buildString {
+            // the lambda arrow `->` joins a lambda's parameters to its body (lambda_expression), not two operands
             val binaryOps =
                 model.operators.filter { op ->
                     op.category !in
                         listOf(OperatorCategory.ASSIGNMENT, OperatorCategory.MEMBER_ACCESS) &&
-                        op.symbol !in listOf("!", "~", "++", "--")
+                        op.symbol !in listOf("!", "~", "++", "--", "->")
                 }
 
             val byPrecedence = binaryOps.groupBy { it.precedence }.toSortedMap()
