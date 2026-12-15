@@ -792,26 +792,26 @@ public class NamedTypeExpression
             boolean       fRetainConst = true;
             ClassConstant idTarget;
             switch (constTarget.getFormat()) {
-            case ParentClass:
-                fParent = true;
-                // fall through
-            case ThisClass:
+            case ParentClass, ThisClass -> {
+                if (constTarget.getFormat() == Format.ParentClass) {
+                    fParent = true;
+                }
                 // we can only generate an implicit formal type for "this" or "parent"
                 fAllowFormal = true;
                 idTarget     = (ClassConstant) ((PseudoConstant) constTarget).getDeclarationLevelClass();
-                break;
+            }
 
-            case ChildClass:
+            case ChildClass -> {
                 // we don't retain the child const unless it's a virtual child
                 fRetainConst = false;
                 idTarget     = (ClassConstant) ((ChildClassConstant) constTarget).getDeclarationLevelClass();
-                break;
+            }
 
-            case Class:
+            case Class -> {
                 idTarget = (ClassConstant) constTarget;
-                break;
+            }
 
-            case Property: {
+            case Property -> {
                 PropertyConstant idProp = (PropertyConstant) constTarget;
                 if (idProp.isFormalType()) {
                     if (ctx != null) {
@@ -831,7 +831,7 @@ public class NamedTypeExpression
                 }
             }
 
-            case Typedef: {
+            case Typedef -> {
                 TypedefConstant  idTypedef = (TypedefConstant) constTarget;
                 TypeConstant     typeRef   = idTypedef.getReferredToType();
                 IdentityConstant idFrom    = idTypedef.getParentConstant();
@@ -859,7 +859,7 @@ public class NamedTypeExpression
                 return typeRef;
             }
 
-            case UnresolvedName:
+            case UnresolvedName -> {
                 if (m_exprDynamic != null && ctx != null) {
                     TypeConstant type = m_exprDynamic.getImplicitType(ctx);
                     if (type != null && type.isTypeOfType()) {
@@ -868,11 +868,12 @@ public class NamedTypeExpression
                 }
                 return m_typeUnresolved =
                         new UnresolvedTypeConstant(pool, (UnresolvedNameConstant) constTarget);
+            }
 
-            case TypeParameter:
-            default:
+            default -> {
+                // a TypeParameter, for one
                 idTarget = null;
-                break;
+            }
             }
 
             TypeConstant   typeTarget = null;

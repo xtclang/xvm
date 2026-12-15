@@ -1640,7 +1640,7 @@ public final class Handy {
      * @throws IOException  indicates a failure to read the character contents
      *         of the specified file
      */
-    @SuppressWarnings({ "fallthrough", "DataFlowIssue", "DefaultNotLastCaseInSwitch" })
+    @SuppressWarnings("DataFlowIssue")
     public static char[] readFileChars(File file, String sEncoding)
             throws IOException {
         byte[] ab = readFileBytes(file);
@@ -1652,39 +1652,22 @@ public final class Handy {
         // check to see if there is a byte order mark
         int cbBOM = 0;
         if (sEncoding == null) {
-            switch (cb) {
-            default:
-                if (ab[0] == 0x00 && ab[1] == 0x00 && (ab[2] & 0xFF) == 0xFE && (ab[3] & 0xFF) == 0xFF) {
-                    sEncoding = "UTF-32BE";
-                    cbBOM = 4;
-                    break;
-                } else if ((ab[0] & 0xFF) == 0xFF && (ab[1] & 0xFF) == 0xFE && ab[2] == 0x00 && ab[3] == 0x00) {
-                    sEncoding = "UTF-32LE";
-                    cbBOM = 4;
-                    break;
-                }
-                // fall through
-            case 3:
-                if ((ab[0] & 0xFF) == 0xEF && (ab[1] & 0xFF) == 0xBB && (ab[2] & 0xFF) == 0xBF) {
-                    sEncoding = "UTF-8";
-                    cbBOM = 3;
-                    break;
-                }
-                // fall through
-            case 2:
-                if ((ab[0] & 0xFF) == 0xFE && (ab[1] & 0xFF) == 0xFF) {
-                    sEncoding = "UTF-16BE";
-                    cbBOM = 2;
-                    break;
-                } else if ((ab[0] & 0xFF) == 0xFF && (ab[1] & 0xFF) == 0xFE) {
-                    sEncoding = "UTF-16LE";
-                    cbBOM = 2;
-                    break;
-                }
-                // fall through
-            case 1:
-            case 0:
-                // fall through
+            // the longest byte order mark that the bytes hold
+            if (cb >= 4 && ab[0] == 0x00 && ab[1] == 0x00 && (ab[2] & 0xFF) == 0xFE && (ab[3] & 0xFF) == 0xFF) {
+                sEncoding = "UTF-32BE";
+                cbBOM = 4;
+            } else if (cb >= 4 && (ab[0] & 0xFF) == 0xFF && (ab[1] & 0xFF) == 0xFE && ab[2] == 0x00 && ab[3] == 0x00) {
+                sEncoding = "UTF-32LE";
+                cbBOM = 4;
+            } else if (cb >= 3 && (ab[0] & 0xFF) == 0xEF && (ab[1] & 0xFF) == 0xBB && (ab[2] & 0xFF) == 0xBF) {
+                sEncoding = "UTF-8";
+                cbBOM = 3;
+            } else if (cb >= 2 && (ab[0] & 0xFF) == 0xFE && (ab[1] & 0xFF) == 0xFF) {
+                sEncoding = "UTF-16BE";
+                cbBOM = 2;
+            } else if (cb >= 2 && (ab[0] & 0xFF) == 0xFF && (ab[1] & 0xFF) == 0xFE) {
+                sEncoding = "UTF-16LE";
+                cbBOM = 2;
             }
         }
 

@@ -85,7 +85,7 @@ public class xTerminalConsole
     public int invokeNativeN(Frame frame, MethodStructure method, ObjectHandle hTarget,
                              ObjectHandle[] ahArg, int iReturn) {
         switch (method.getName()) {
-        case "print": { // Object o = "", Boolean suppressNewline = False
+        case "print" -> { // Object o = "", Boolean suppressNewline = False
             boolean fNewline = ahArg[1] != xBoolean.TRUE;
 
             ObjectHandle hVal = ahArg[0];
@@ -98,21 +98,26 @@ public class xTerminalConsole
 
             int iResult = Utils.callToString(frame, hVal);
             switch (iResult) {
-            case Op.R_NEXT:
+            case Op.R_NEXT -> {
                 return fNewline
                         ? PRINTLN.proceed(frame)
                         : PRINT.proceed(frame);
+            }
 
-            case Op.R_CALL:
+            case Op.R_CALL -> {
                 frame.m_frameNext.addContinuation(fNewline ? PRINTLN : PRINT);
-                // fall through
-            case Op.R_EXCEPTION:
                 return iResult;
             }
+            case Op.R_EXCEPTION -> {
+                return iResult;
+            }
+            }
+            throw new IllegalStateException("callToString() returned " + iResult);
         }
 
-        case "readLine": // String prompt = "", Boolean suppressEcho = False
+        case "readLine" -> { // String prompt = "", Boolean suppressEcho = False
             return invokeReadLine(frame, ahArg, iReturn);
+        }
         }
 
         return super.invokeNativeN(frame, method, hTarget, ahArg, iReturn);

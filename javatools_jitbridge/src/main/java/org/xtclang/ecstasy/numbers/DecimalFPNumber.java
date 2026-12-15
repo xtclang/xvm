@@ -373,12 +373,13 @@ public abstract class DecimalFPNumber
 
         DecimalFPNumber dec1 = this;
         DecimalFPNumber dec2 = that;
+        if (dec1.$getBitLength() > dec2.$getBitLength()) {
+            // the narrower one comes first
+            dec1 = that;
+            dec2 = this;
+        }
         switch ((dec1.$getBitLength() << 8) | dec2.$getBitLength()) {
-            case ( 64 << 8) | 32:
-                dec1 = that;
-                dec2 = this;
-                // fall through
-            case ( 32 << 8) | 64: {
+            case ( 32 << 8) | 64 -> {
                 Dec32 dec32 = (Dec32) dec1;
                 Dec64 dec64 = (Dec64) dec2;
                 return dec32.$isSigned()       == dec64.$isSigned()
@@ -386,11 +387,7 @@ public abstract class DecimalFPNumber
                         && dec32.$getSignificand() == dec64.$getSignificand();
             }
 
-            case (128 << 8) | 32:
-                dec1 = that;
-                dec2 = this;
-                // fall through
-            case ( 32 << 8) | 128: {
+            case ( 32 << 8) | 128 -> {
                 Dec32  dec32  = (Dec32)  dec1;
                 Dec128 dec128 = (Dec128) dec2;
                 return dec32.$isSigned()       == dec128.$isSigned()
@@ -398,11 +395,7 @@ public abstract class DecimalFPNumber
                         && BigInteger.valueOf(dec32.$getSignificand()).equals(dec128.$getSignificand());
             }
 
-            case (128 << 8) | 64:
-                dec1 = that;
-                dec2 = this;
-                // fall through
-            case ( 64 << 8) | 128: {
+            case ( 64 << 8) | 128 -> {
                 Dec64  dec64  = (Dec64)  dec1;
                 Dec128 dec128 = (Dec128) dec2;
                 return dec64.$isSigned()       == dec128.$isSigned()
@@ -410,9 +403,10 @@ public abstract class DecimalFPNumber
                         && BigInteger.valueOf(dec64.$getSignificand()).equals(dec128.$getSignificand());
             }
 
-            default:
+            default -> {
                 throw new UnsupportedOperationException("dec1=" + dec1.getClass().getName()
                         + ", dec2=" + dec1.getClass().getName());
+            }
         }
     }
 

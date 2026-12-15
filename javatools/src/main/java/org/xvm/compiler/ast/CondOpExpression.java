@@ -178,18 +178,17 @@ public class CondOpExpression
         }
 
         switch (combine(expr1.toConstant(), getOperatorString(), expr2.toConstant())) {
-        case UorF:
-        case UandT:
+        case UorF, UandT -> {
             // result is the same as the result of the first expression
             return expr1.generateArgument(ctx, code, fLocalPropOk, errs);
+        }
 
-        case ForU:
-        case TandU:
+        case ForU, TandU -> {
             // result is the same as the result of the second expression
             return expr2.generateArgument(ctx, code, fLocalPropOk, errs);
+        }
 
-        case UorU:
-        case UandU:
+        case UorU, UandU -> {
             Label      labelEnd  = new Label(getCodeContainerCounter());
             Register   regAccum  = code.createRegister(getType());
             Assignable LValAccum = new Assignable(regAccum);
@@ -204,21 +203,26 @@ public class CondOpExpression
             expr2.generateAssignment(ctx, code, LValAccum, errs);
             code.add(labelEnd);
             return regAccum;
+        }
 
-        case UandF:
+        case UandF -> {
             // the value is always false, but evaluating the left operand is still required
             expr1.generateArgument(ctx, code, fLocalPropOk, errs);
             return pool().valFalse();
+        }
 
-        case UorT:
+        case UorT -> {
             // ensure side effects are in play
             expr1.generateArgument(ctx, code, fLocalPropOk, errs);
-            // fall through
-        case ForT:
             return pool().valTrue();
+        }
+        case ForT -> {
+            return pool().valTrue();
+        }
 
-        default:
+        default -> {
             throw new IllegalStateException();
+        }
         }
     }
 
@@ -257,19 +261,17 @@ public class CondOpExpression
         }
 
         switch (combine(expr1.toConstant(), getOperatorString(), expr2.toConstant())) {
-        case UorF:
-        case UandT:
+        case UorF, UandT -> {
             // result is the same as the result of the first expression
             expr1.generateConditionalJump(ctx, code, label, fWhenTrue, errs);
-            break;
+        }
 
-        case ForU:
-        case TandU:
+        case ForU, TandU -> {
             // result is the same as the result of the second expression
             expr2.generateConditionalJump(ctx, code, label, fWhenTrue, errs);
-            break;
+        }
 
-        case UorU:
+        case UorU -> {
             if (fWhenTrue) {
                 expr1.generateConditionalJump(ctx, code, label, true, errs);
                 expr2.generateConditionalJump(ctx, code, label, true, errs);
@@ -279,9 +281,9 @@ public class CondOpExpression
                 expr2.generateConditionalJump(ctx, code, label,    false, errs);
                 code.add(labelEnd);
             }
-            break;
+        }
 
-        case UandU:
+        case UandU -> {
             if (fWhenTrue) {
                 Label labelEnd = new Label(getCodeContainerCounter());
                 expr1.generateConditionalJump(ctx, code, labelEnd, false, errs);
@@ -291,28 +293,32 @@ public class CondOpExpression
                 expr1.generateConditionalJump(ctx, code, label, false, errs);
                 expr2.generateConditionalJump(ctx, code, label, false, errs);
             }
-            break;
+        }
 
-        case UandF:
+        case UandF -> {
             // preserve left-hand effects even when the branch result is already known
             expr1.generateArgument(ctx, code, true, errs);
             if (!fWhenTrue) {
                 code.add(new Jump(label));
             }
-            break;
+        }
 
-        case UorT:
+        case UorT -> {
             // ensure side effects are in play
             expr1.generateArgument(ctx, code, true, errs);
-            // fall through
-        case ForT:
             if (fWhenTrue) {
                 code.add(new Jump(label));
             }
-            break;
+        }
+        case ForT -> {
+            if (fWhenTrue) {
+                code.add(new Jump(label));
+            }
+        }
 
-        default:
+        default -> {
             throw new IllegalStateException();
+        }
         }
     }
 

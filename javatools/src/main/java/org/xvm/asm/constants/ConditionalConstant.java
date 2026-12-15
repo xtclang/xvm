@@ -545,14 +545,17 @@ public abstract class ConditionalConstant
         // easiest case is when both are terminals
         if (condThis.isTerminal() && condThat.isTerminal()) {
             switch (condThis.calcRelation(condThat)) {
-            case INVERSE:
+            case INVERSE -> {
                 fNegate = !fNegate;
-                // fall through
-            case EQUIV:
                 return new Bifurcation(!fNegate, null, fNegate, null);
+            }
+            case EQUIV -> {
+                return new Bifurcation(!fNegate, null, fNegate, null);
+            }
 
-            default:
+            default -> {
                 return new Bifurcation(true, condThat, true, condThat);
+            }
             }
         }
 

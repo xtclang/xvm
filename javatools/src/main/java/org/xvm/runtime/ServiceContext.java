@@ -583,20 +583,19 @@ public class ServiceContext {
             }
 
             switch (iPC) {
-            case Op.R_RETURN_CALL:
-                frame = frame.f_framePrev;
-                // fall-through
-
-            case Op.R_CALL:
+            case Op.R_RETURN_CALL, Op.R_CALL -> {
+                if (iPC == Op.R_RETURN_CALL) {
+                    frame = frame.f_framePrev;
+                }
                 m_frameCurrent = frame.m_frameNext;
                 frame.m_frameNext = null;
                 frame = m_frameCurrent;
                 aOp = frame.f_aOp;
                 // a new frame can already be in the "exception" state
                 iPC = frame.m_hException == null ? 0 : Op.R_EXCEPTION;
-                break;
+            }
 
-            case Op.R_RETURN: {
+            case Op.R_RETURN -> {
                 if (isDebuggerActive()) {
                     getDebugger().onReturn(frame);
                 }
@@ -657,14 +656,13 @@ public class ServiceContext {
                 }
 
                 aOp = frame.f_aOp;
-                break;
             }
 
-            case Op.R_RETURN_EXCEPTION:
-                frame = frame.f_framePrev;
-                // fall-through
+            case Op.R_RETURN_EXCEPTION, Op.R_EXCEPTION -> {
+                if (iPC == Op.R_RETURN_EXCEPTION) {
+                    frame = frame.f_framePrev;
+                }
 
-            case Op.R_EXCEPTION: {
                 ExceptionHandle hException = frame.m_hException;
                 assert hException != null;
 
@@ -727,23 +725,25 @@ public class ServiceContext {
                     iPC = frame.m_iPC + 1;
                     break;
                 }
-                break;
             }
 
-            case Op.R_REPEAT:
+            case Op.R_REPEAT -> {
                 fiber.setStatus(FiberStatus.Waiting, cOps);
                 return frame;
+            }
 
-            case Op.R_BLOCK:
+            case Op.R_BLOCK -> {
                 frame.m_iPC = iPCLast + 1;
                 fiber.setStatus(FiberStatus.Waiting, cOps);
                 return frame;
+            }
 
-            case Op.R_PAUSE:
+            case Op.R_PAUSE -> {
                 fiber.setStatus(FiberStatus.Paused, cOps);
                 return frame;
+            }
 
-            case Op.R_RESET:
+            case Op.R_RESET -> {
                 // this is only possible as a return value by the debugger
                 frame = frame.f_framePrev;
                 assert frame != null && !frame.isNativeStack();
@@ -751,10 +751,11 @@ public class ServiceContext {
                 aOp = frame.f_aOp;
                 iPC = frame.m_iPC;
                 insertBreakPointOp(aOp, iPC);
-                break;
+            }
 
-            default:
+            default -> {
                 throw new IllegalStateException("Invalid code: " + iPC);
+            }
             }
         }
     }
@@ -769,19 +770,24 @@ public class ServiceContext {
             public int process(Frame frame, int iPC) {
                 int nResult = getDebugger().checkBreakPoint(frame, iPC);
                 switch (nResult) {
-                default:
+                default -> {
                     System.err.println("Not supported result: " + nResult);
-                    // fall through
-                case Op.R_NEXT:
                     aOp[iPC] = opReset;
                     return iPC; // repeat with a real op
+                }
+                case Op.R_NEXT -> {
+                    aOp[iPC] = opReset;
+                    return iPC; // repeat with a real op
+                }
 
-                case Op.R_RESET:
+                case Op.R_RESET -> {
                     aOp[iPC] = opReset;
                     return Op.R_RESET; // go up a frame
+                }
 
-                case Op.R_CALL:
+                case Op.R_CALL -> {
                     return Op.R_CALL;
+                }
                 }
             }
 

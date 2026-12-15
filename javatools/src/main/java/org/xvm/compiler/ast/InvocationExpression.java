@@ -1171,16 +1171,16 @@ public class InvocationExpression
 
     @Override
     protected SideEffect mightAffect(Expression exprLeft, Argument arg) {
-        switch (super.mightAffect(exprLeft, arg)) {
-        case DefNo:
+        SideEffect effectSuper = super.mightAffect(exprLeft, arg);
+        switch (effectSuper) {
+        case DefNo -> {
             return SideEffect.DefNo;
+        }
 
-        case AnyCompute:
-            if (!isSuppressCall()) {
+        case AnyCompute, Unknown -> {
+            if (effectSuper == SideEffect.AnyCompute && !isSuppressCall()) {
                 return SideEffect.DefYes;
             }
-            // fall through
-        case Unknown:
             SideEffect effect = SideEffect.DefNo;
             for (Expression expr : args) {
                 switch (expr.mightAffect(exprLeft, arg)) {
@@ -1192,9 +1192,11 @@ public class InvocationExpression
                 }
             }
             return effect;
+        }
 
-        default:
+        default -> {
             throw new IllegalStateException();
+        }
         }
     }
 
@@ -1398,20 +1400,21 @@ public class InvocationExpression
 
                             char chRets;
                             switch (cRets) {
-                            case 0:
+                            case 0 -> {
                                 if (!fAsync) {
                                     chRets = '0';
                                     break;
                                 }
                                 aargResult = new Argument[] {Register.ASYNC};
-                                // fall through
-                            case 1:
                                 chRets = '1';
-                                break;
+                            }
+                            case 1 -> {
+                                chRets = '1';
+                            }
 
-                            default:
+                            default -> {
                                 chRets = 'N';
-                                break;
+                            }
                             }
 
                             switch (combine(chArgs, chRets)) {
@@ -1629,19 +1632,20 @@ public class InvocationExpression
             // generate registers for the return values
             char chRets;
             switch (cRets) {
-            case 0:
+            case 0 -> {
                 if (!fAsync) {
                     chRets = '0';
                     break;
                 }
                 aargResult = new Argument[] {Register.ASYNC};
-                // fall through
-            case 1:
                 chRets = '1';
-                break;
-            default:
+            }
+            case 1 -> {
+                chRets = '1';
+            }
+            default -> {
                 chRets = 'N';
-                break;
+            }
             }
 
             switch (combine(chArgs, chRets)) {

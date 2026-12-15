@@ -920,7 +920,7 @@ public final class DebugConsole
 
         case "VS":
             switch (cArgs) {
-            case 0:
+            case 0 -> {
                 resizeTerminal();
 
                 writer.println(hruler(m_cWidth));
@@ -928,21 +928,22 @@ public final class DebugConsole
                 writer.println("Current debugger text width=" + m_cWidth +
                                " characters, height= " + m_cHeight + " lines.");
                 return Op.R_REPEAT;
-
-            case 2: {
-                int n = parseNonNegative(asParts[2]);
-                if (n >= 10 && n <= 120) {
-                    writer.println("Altering debugger text height from " + m_cHeight +
-                                   " to " + n + " lines.");
-                    m_cHeight = n;
-                    prefs.putInt("screen-height", n);
-                } else {
-                    writer.println("Illegal text height: " + asParts[2]);
-                    return Op.R_REPEAT;
-                }
             }
-                // fall through
-            case 1: {
+
+            case 1, 2 -> {
+                if (cArgs == 2) {
+                    int n = parseNonNegative(asParts[2]);
+                    if (n >= 10 && n <= 120) {
+                        writer.println("Altering debugger text height from " + m_cHeight +
+                                       " to " + n + " lines.");
+                        m_cHeight = n;
+                        prefs.putInt("screen-height", n);
+                    } else {
+                        writer.println("Illegal text height: " + asParts[2]);
+                        return Op.R_REPEAT;
+                    }
+                }
+
                 int n = parseNonNegative(asParts[1]);
                 if (n >= 40 && n <= 240) {
                     writer.println("Altering debugger text width from " + m_cWidth +

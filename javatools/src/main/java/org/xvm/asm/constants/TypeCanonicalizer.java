@@ -129,14 +129,14 @@ class TypeCanonicalizer {
         GenericTypeResolver resolver = resolver(type);
         for (Contribution contribution : structure.getContributionsAsList()) {
             switch (contribution.getComposition()) {
-            case Annotation:
+            case Annotation -> {
                 if (!structure.isIntoClassAnnotation(contribution.getTypeConstant())) {
                     collect(pool.ensureAnnotatedTypeConstant(type, contribution.getAnnotation())
                             .getAnnotationType(), candidates);
                 }
-                break;
+            }
 
-            case Incorporates:
+            case Incorporates -> {
                 if (contribution.isConditional()) {
                     fConditional = true;
                     TypeConstant typeMixin = contribution.getTypeConstant().normalizeParameters()
@@ -148,15 +148,13 @@ class TypeCanonicalizer {
                     }
                     break;
                 }
-                // fall through
-            case Extends:
-            case Implements:
-            case Delegates:
                 collect(contribution.resolveGenerics(pool, resolver), candidates);
-                break;
+            }
+            case Extends, Implements, Delegates -> {
+                collect(contribution.resolveGenerics(pool, resolver), candidates);
+            }
 
-            default:
-                break;
+            default -> {}
             }
         }
 

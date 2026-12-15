@@ -424,21 +424,22 @@ public class ClassStructure
      * @return true iff this class implements an "immutable X" interface
      */
     public boolean isImmutable() {
-        switch (getFormat()) {
-        case MODULE, PACKAGE, CONST, ENUM, ENUMVALUE:
+        Format format = getFormat();
+        switch (format) {
+        case MODULE, PACKAGE, CONST, ENUM, ENUMVALUE -> {
             return true;
-
-        case ANNOTATION, MIXIN: {
-            TypeConstant typeInto = getTypeInto();
-            if (typeInto.containsUnresolved()) {
-                return false;
-            }
-            if (typeInto.isImmutable()) {
-                return true;
-            }
         }
-        // fall through
-        case CLASS, INTERFACE:
+
+        case ANNOTATION, MIXIN, CLASS, INTERFACE -> {
+            if (format == Format.ANNOTATION || format == Format.MIXIN) {
+                TypeConstant typeInto = getTypeInto();
+                if (typeInto.containsUnresolved()) {
+                    return false;
+                }
+                if (typeInto.isImmutable()) {
+                    return true;
+                }
+            }
             for (Contribution contrib : getContributionsAsList()) {
                 if (contrib.getComposition() == Composition.Implements) {
                     if (!contrib.containsUnresolved() && contrib.getTypeConstant().isImmutable()) {
@@ -447,10 +448,12 @@ public class ClassStructure
                 }
             }
             return false;
+        }
 
-        case SERVICE: // service is always assumed to be NOT immutable
-        default:
+        default -> {
+            // a service is always assumed to be NOT immutable
             return false;
+        }
         }
     }
 
@@ -490,26 +493,27 @@ public class ClassStructure
 
             boolean fCheck;
             switch (contrib.getComposition()) {
-            case Annotation:
+            case Annotation -> {
                 fCheck     = !isIntoClassAnnotation(typeContrib);
                 fAllowInto = false;
-                break;
+            }
 
-            case Into:
+            case Into -> {
                 fCheck     = fAllowInto;
                 fAllowInto = false;
-                break;
+            }
 
-            case Incorporates:
+            case Incorporates -> {
                 fAllowInto = false;
-                // break through
-            case Delegates, Implements, Extends:
                 fCheck = true;
-                break;
+            }
+            case Delegates, Implements, Extends -> {
+                fCheck = true;
+            }
 
-            default:
+            default -> {
                 fCheck = false;
-                break;
+            }
             }
 
             if (fCheck) {
@@ -1157,27 +1161,27 @@ public class ClassStructure
             if (typeContrib.isExplicitClassIdentity(true)) {
                 boolean fCheck;
                 switch (contrib.getComposition()) {
-                case Annotation: {
+                case Annotation -> {
                     fCheck     = !isIntoClassAnnotation(typeContrib);
                     fAllowInto = false;
-                    break;
                 }
-                case Into:
+                case Into -> {
                     fCheck     = fAllowInto;
                     fAllowInto = false;
-                    break;
+                }
 
-                case Incorporates:
+                case Incorporates -> {
                     fAllowInto = false;
-                    // break through
-                case Delegates, Implements, Extends:
                     fCheck = true;
-                    break;
+                }
+                case Delegates, Implements, Extends -> {
+                    fCheck = true;
+                }
 
-                default:
+                default -> {
                     // ignore any other contributions
                     fCheck = false;
-                    break;
+                }
                 }
 
                 if (fCheck) {
@@ -1274,25 +1278,29 @@ public class ClassStructure
         Format       format = getFormat();
 
         switch (format) {
-        case MODULE:
+        case MODULE -> {
             return pool.typeModuleRB();
+        }
 
-        case PACKAGE:
+        case PACKAGE -> {
             return pool.typePackageRB();
+        }
 
-        case ENUM:
+        case ENUM -> {
             return pool.typeEnumRB();
+        }
 
-        case CONST:
-        case SERVICE:
+        case CONST, SERVICE -> {
             // only if the format differs from the format of the super
             ClassStructure clzSuper = getSuper();
             if (clzSuper == null || format != clzSuper.getFormat()) {
                 return format == Format.CONST ? pool.typeConstRB() : pool.typeServiceRB();
             }
-            // break through
-        default:
             return null;
+        }
+        default -> {
+            return null;
+        }
         }
     }
 
@@ -1425,14 +1433,10 @@ public class ClassStructure
         for (Contribution contrib : getContributionsAsList()) {
             TypeConstant type = contrib.getTypeConstant();
             switch (contrib.getComposition()) {
-            case Annotation:
-                if (isIntoClassAnnotation(type)) {
+            case Annotation, Extends, Incorporates, Implements -> {
+                if (contrib.getComposition() == Composition.Annotation && isIntoClassAnnotation(type)) {
                     break;
                 }
-                // break through
-            case Extends:
-            case Incorporates:
-            case Implements:
                 if (type.containsUnresolved()) {
                     return null;
                 }
@@ -1443,7 +1447,7 @@ public class ClassStructure
 
                     list.add(type.getSingleUnderlyingClass(true));
                 }
-                break;
+            }
             }
         }
 
@@ -1533,28 +1537,31 @@ public class ClassStructure
 
             boolean fCheck;
             switch (contrib.getComposition()) {
-            case Annotation:
+            case Annotation -> {
                 fCheck     = !isIntoClassAnnotation(typeContrib);
                 fAllowInto = false;
-                break;
+            }
 
-            case Into:
+            case Into -> {
                 fCheck     = fAllowInto;
                 fAllowInto = false;
-                break;
+            }
 
-            case Incorporates:
+            case Incorporates -> {
                 fAllowInto = false;
-                // break through
-            case Delegates, Implements, Extends:
                 fCheck = true;
-                break;
+            }
+            case Delegates, Implements, Extends -> {
+                fCheck = true;
+            }
 
-            case Import:
+            case Import -> {
                 continue;
+            }
 
-            default:
+            default -> {
                 throw new IllegalStateException();
+            }
             }
 
             if (fCheck) {
@@ -1614,29 +1621,32 @@ public class ClassStructure
 
             boolean fCheck;
             switch (contrib.getComposition()) {
-            case Annotation:
+            case Annotation -> {
                 fCheck     = !isIntoClassAnnotation(typeContrib);
                 fAllowInto = false;
-                break;
+            }
 
-            case Into:
+            case Into -> {
                 fCheck     = fAllowInto;
                 fAllowInto = false;
-                break;
+            }
 
-            case Incorporates:
+            case Incorporates -> {
                 fAllowInto = false;
-                // break through
-            case Delegates, Implements, Extends:
                 fCheck = true;
-                break;
+            }
+            case Delegates, Implements, Extends -> {
+                fCheck = true;
+            }
 
-            case Import:
+            case Import -> {
                 // ignore
                 continue;
+            }
 
-            default:
+            default -> {
                 throw new IllegalStateException();
+            }
             }
 
             if (fCheck) {
@@ -1893,18 +1903,12 @@ public class ClassStructure
             for (Contribution contrib : getContributionsAsList()) {
                 TypeConstant typeContrib = contrib.getTypeConstant();
                 switch (contrib.getComposition()) {
-                case Into:
-                case Delegates:
-                    break;
+                case Into, Delegates -> {}
 
-                case Annotation:
-                    if (isIntoClassAnnotation(typeContrib)) {
+                case Annotation, Incorporates, Extends, Implements -> {
+                    if (contrib.getComposition() == Composition.Annotation && isIntoClassAnnotation(typeContrib)) {
                         break;
                     }
-                    // break through
-                case Incorporates:
-                case Extends:
-                case Implements: {
                     if (typeContrib.isExplicitClassIdentity(true)) {
                         ClassStructure clzContrib = (ClassStructure)
                                 typeContrib.getSingleUnderlyingClass(true).getComponent();
@@ -1917,7 +1921,6 @@ public class ClassStructure
                             return method;
                         }
                     }
-                    break;
                 }
                 }
             }
@@ -1993,18 +1996,12 @@ public class ClassStructure
             for (Contribution contrib : getContributionsAsList()) {
                 TypeConstant typeContrib = contrib.getTypeConstant();
                 switch (contrib.getComposition()) {
-                case Into:
-                case Delegates:
-                    break;
+                case Into, Delegates -> {}
 
-                case Annotation:
-                    if (isIntoClassAnnotation(typeContrib)) {
+                case Annotation, Incorporates, Extends, Implements -> {
+                    if (contrib.getComposition() == Composition.Annotation && isIntoClassAnnotation(typeContrib)) {
                         break;
                     }
-                    // break through
-                case Incorporates:
-                case Extends:
-                case Implements: {
                     if (typeContrib.isExplicitClassIdentity(true)) {
                         ClassStructure clzContrib = (ClassStructure)
                                 typeContrib.getSingleUnderlyingClass(true).getComponent();
@@ -2017,7 +2014,6 @@ public class ClassStructure
                             return prop;
                         }
                     }
-                    break;
                 }
                 }
             }
@@ -2071,15 +2067,15 @@ public class ClassStructure
             }
         }
         switch (constIdLeft.getFormat()) {
-        case Module:
-        case Package:
+        case Module, Package -> {
             // modules and packages are never parameterized
             return constIdLeft.equals(idClzRight) ? Relation.IS_A : Relation.INCOMPATIBLE;
+        }
 
-        case NativeClass:
-            constIdLeft = ((NativeRebaseConstant) constIdLeft).getClassConstant();
-            // fall through
-        case Class:
+        case NativeClass, Class -> {
+            if (constIdLeft instanceof NativeRebaseConstant constNative) {
+                constIdLeft = constNative.getClassConstant();
+            }
             if (constIdLeft.equals(pool.clzObject())) {
                 return Relation.IS_A;
             }
@@ -2142,18 +2138,15 @@ public class ClassStructure
                     return Relation.IS_A;
                 }
             }
-            break;
+        }
 
-        case Property:
-        case TypeParameter:
-        case FormalTypeChild:
-            // r-value (this) is a real type; it cannot be assigned to a formal type
-        case UnresolvedName:
+        // Property, TypeParameter, FormalTypeChild: r-value (this) is a real type; it cannot be
+        // assigned to a formal type
+        case Property, TypeParameter, FormalTypeChild, UnresolvedName -> {
             return Relation.INCOMPATIBLE;
+        }
 
-        case ThisClass:
-        case ParentClass:
-        case ChildClass: {
+        case ThisClass, ParentClass, ChildClass -> {
             assert typeLeft.containsAutoNarrowing(false);
             Relation relation = calculateRelationImpl(pool,
                     typeLeft.removeAutoNarrowing(), typeRight, fAllowInto);
@@ -2161,23 +2154,21 @@ public class ClassStructure
                 return relation;
             }
             // TODO GG explain
-            break;
         }
 
-        case Typedef:
+        case Typedef -> {
             return calculateRelationImpl(pool,
                     ((TypedefConstant) constIdLeft).getReferredToType(), typeRight, fAllowInto);
+        }
 
-        case IsConst:
-        case IsEnum:
-        case IsModule:
-        case IsPackage:
-        case IsClass:
+        case IsConst, IsEnum, IsModule, IsPackage, IsClass -> {
             return calculateRelationImpl(pool,
                     ((KeywordConstant) constIdLeft).getBaseType(), typeRight, fAllowInto);
+        }
 
-        default:
+        default -> {
             throw new IllegalStateException("unexpected constant: " + constIdLeft);
+        }
         }
 
         Relation relation = Relation.INCOMPATIBLE;
@@ -2186,13 +2177,10 @@ public class ClassStructure
             TypeConstant typeContrib = contrib.getTypeConstant();
             Composition  composition = contrib.getComposition();
             switch (composition) {
-            case Into:
-                if (!fAllowInto) {
+            case Into, Delegates, Implements -> {
+                if (composition == Composition.Into && !fAllowInto) {
                     break;
                 }
-                // fall through
-            case Delegates:
-            case Implements:
                 if (typeContrib.equals(pool.typeObject())) {
                     // ignore trivial "implement Object" contribution
                     continue;
@@ -2206,16 +2194,16 @@ public class ClassStructure
                 if (relation == Relation.IS_A) {
                     return Relation.IS_A;
                 }
-                break;
+            }
 
-            case Annotation:
-                if (isIntoClassAnnotation(typeContrib)) {
+            case Annotation, Incorporates, Extends -> {
+                if (composition == Composition.Annotation && isIntoClassAnnotation(typeContrib)) {
                     break;
                 }
-                // break through
-            case Incorporates:
-                fAllowInto = false;
-            case Extends: {
+                if (composition != Composition.Extends) {
+                    fAllowInto = false;
+                }
+
                 // the identity constant for those contributions is always a class
                 assert typeContrib.isExplicitClassIdentity(true);
 
@@ -2250,10 +2238,9 @@ public class ClassStructure
                 if (relation == Relation.IS_A) {
                     return Relation.IS_A;
                 }
-                break;
             }
 
-            case Import:
+            case Import -> {
                 // this represents a module import, e.g.: "package web import web.xtclang.org;"
                 // the identity constant for those contributions is always a module
                 assert typeContrib.isSingleUnderlyingClass(false);
@@ -2267,10 +2254,11 @@ public class ClassStructure
                         return Relation.IS_A;
                     }
                 }
-                break;
+            }
 
-            default:
+            default -> {
                 throw new IllegalStateException();
+            }
             }
         }
 
@@ -2393,31 +2381,33 @@ public class ClassStructure
         for (Contribution contrib : getContributionsAsList()) {
             TypeConstant typeContrib = contrib.getTypeConstant();
             switch (contrib.getComposition()) {
-            case Delegates:
-            case Implements:
-                break;
+            case Delegates, Implements -> {}
 
-            case Into:
+            case Into -> {
                 if (!fAllowInto) {
                     continue;
                 }
-                break;
+            }
 
-            case Annotation:
+            case Annotation -> {
                 if (isIntoClassAnnotation(typeContrib)) {
                     continue;
                 }
-                // break through
-            case Incorporates:
                 fAllowInto = false;
-                // break through
-            case Extends:
+                assert typeContrib.isExplicitClassIdentity(true);
+            }
+            case Incorporates -> {
+                fAllowInto = false;
+                assert typeContrib.isExplicitClassIdentity(true);
+            }
+            case Extends -> {
                 // the identity constant for those contributions is always a class
                 assert typeContrib.isExplicitClassIdentity(true);
-                break;
+            }
 
-            default:
+            default -> {
                 throw new IllegalStateException();
+            }
             }
 
             if (typeContrib.isExplicitClassIdentity(true)) {
@@ -2512,31 +2502,33 @@ public class ClassStructure
         for (Contribution contrib : getContributionsAsList()) {
             TypeConstant typeContrib = contrib.getTypeConstant();
             switch (contrib.getComposition()) {
-            case Delegates:
-            case Implements:
-                break;
+            case Delegates, Implements -> {}
 
-            case Into:
+            case Into -> {
                 if (!fAllowInto) {
                     continue;
                 }
-                break;
+            }
 
-            case Annotation:
+            case Annotation -> {
                 if (isIntoClassAnnotation(typeContrib)) {
                     continue;
                 }
-                // break through
-            case Incorporates:
                 fAllowInto = false;
-                // break through
-            case Extends:
+                assert typeContrib.isExplicitClassIdentity(true);
+            }
+            case Incorporates -> {
+                fAllowInto = false;
+                assert typeContrib.isExplicitClassIdentity(true);
+            }
+            case Extends -> {
                 // the identity constant for those contributions is always a class
                 assert typeContrib.isExplicitClassIdentity(true);
-                break;
+            }
 
-            default:
+            default -> {
                 throw new IllegalStateException();
+            }
             }
 
             if (typeContrib.isExplicitClassIdentity(true)) {
@@ -2742,32 +2734,33 @@ public class ClassStructure
             }
 
             switch (contrib.getComposition()) {
-            case Delegates:
-            case Implements:
-            case Import:
-                break;
+            case Delegates, Implements, Import -> {}
 
-            case Into:
+            case Into -> {
                 if (!fAllowInto) {
                     continue;
                 }
-                break;
+            }
 
-            case Annotation:
+            case Annotation -> {
                 if (isIntoClassAnnotation(typeContrib)) {
                     continue;
                 }
-                // break through
-            case Incorporates:
                 fAllowInto = false;
-                // break through
-            case Extends:
+                assert typeContrib.isExplicitClassIdentity(true);
+            }
+            case Incorporates -> {
+                fAllowInto = false;
+                assert typeContrib.isExplicitClassIdentity(true);
+            }
+            case Extends -> {
                 // the identity constant for these contributions is always a class
                 assert typeContrib.isExplicitClassIdentity(true);
-                break;
+            }
 
-            default:
+            default -> {
                 throw new IllegalStateException();
+            }
             }
 
             if (typeContrib.isExplicitClassIdentity(true)) {

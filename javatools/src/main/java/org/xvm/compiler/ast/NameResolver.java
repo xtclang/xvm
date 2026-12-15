@@ -84,18 +84,17 @@ public class NameResolver
      * @return the constant representing the name, or null if the name could not be resolved
      */
     public Constant forceResolve(ErrorListener errs) {
-        switch (resolve(errs)) {
-        case RESOLVED:
-            return m_constant;
+        return switch (resolve(errs)) {
+        case RESOLVED -> m_constant;
 
-        case DEFERRED:
+        case DEFERRED -> {
             m_node.log(errs, Severity.ERROR, Compiler.NAME_UNRESOLVABLE, m_sName);
             m_stage = Stage.ERROR;
-            // fall through
-        case ERROR:
-        default:
-            return null;
+            yield null;
         }
+
+        case ERROR -> null;
+        };
     }
 
     /**
@@ -199,12 +198,13 @@ public class NameResolver
                     }
 
                     // ask the component to resolve the name
-                    switch (componentResolver.resolveName(sName, access, this)) {
-                    case POSSIBLE:
-                        // formal types could not be resolved; keep walking up
-                        fPossibleFormal = true;
-                        // fall-through
-                    case UNKNOWN:
+                    ResolutionResult resultComponent = componentResolver.resolveName(sName, access, this);
+                    switch (resultComponent) {
+                    case POSSIBLE, UNKNOWN -> {
+                        if (resultComponent == ResolutionResult.POSSIBLE) {
+                            // formal types could not be resolved; keep walking up
+                            fPossibleFormal = true;
+                        }
                         if (node.getParent() == null) {
                             // we've reached the top, and it's possible we've never checked
                             // the topmost statement block's imports on the way up
@@ -215,18 +215,21 @@ public class NameResolver
                                 resolveImport(stmt, errs);
                             }
                         }
-                        break;
+                    }
 
-                    case RESOLVED:
+                    case RESOLVED -> {
                         // the component resolved the first name
                         break WalkUpToTheRoot;
+                    }
 
-                    case ERROR:
+                    case ERROR -> {
                         m_stage = Stage.ERROR;
                         return Result.ERROR;
+                    }
 
-                    default:
+                    default -> {
                         throw new IllegalStateException();
+                    }
                     }
 
                     if (componentResolver instanceof Component component) {
@@ -558,24 +561,28 @@ public class NameResolver
         }
 
         switch (result) {
-        case UNKNOWN:
+        case UNKNOWN -> {
             // the component didn't know the name
             m_node.log(errs, Severity.ERROR, Compiler.NAME_MISSING, m_sName, m_constant);
-            // break through
-        case POSSIBLE:
-            // should not be possible
-        case ERROR:
             m_stage = Stage.ERROR;
             return Result.ERROR;
+        }
+        // POSSIBLE: should not be possible
+        case POSSIBLE, ERROR -> {
+            m_stage = Stage.ERROR;
+            return Result.ERROR;
+        }
 
-        case RESOLVED:
+        case RESOLVED -> {
             // the component resolved the name; advance to the next one
             m_resolvedNames.add(m_constant);
             m_sName = m_iter.hasNext() ? m_iter.next() : null;
             return Result.RESOLVED;
+        }
 
-        default:
+        default -> {
             throw new IllegalStateException();
+        }
         }
     }
 

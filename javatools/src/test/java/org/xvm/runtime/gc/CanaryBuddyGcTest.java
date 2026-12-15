@@ -59,24 +59,24 @@ class CanaryBuddyGcTest {
             }
 
             switch (rnd.nextInt(100)) {
-                case 0:
+                case 0 -> {
                     // switch context
                     // TODO
-                    break;
+                    continue;
+                }
 
-                case 1:
-                case 2:
+                case 1, 2 -> {
                     // switch to list mode
                     ctx.alloc(LIST_SIZE);
                     list = new CollectibleList<>(ctx);
+                }
+            }
 
-                default:
-                    // allocation mode
-                    ctx.alloc(OBJ_SIZE);
-                    C c = new C(ctx, rnd.nextInt());
-                    if (list != null) {
-                        list.add(c);
-                    }
+            // allocation mode
+            ctx.alloc(OBJ_SIZE);
+            C c = new C(ctx, rnd.nextInt());
+            if (list != null) {
+                list.add(c);
             }
         }
 

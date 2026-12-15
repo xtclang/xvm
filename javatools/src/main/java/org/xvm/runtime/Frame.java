@@ -944,18 +944,18 @@ public class Frame
         if (typeFrom.getPosition() != infoTo.m_nTypeId) { // quick check
             TypeConstant typeTo = infoTo.getType();
 
-            switch (typeFrom.calculateRelation(typeTo)) {
-            case IS_A:
+            TypeConstant.Relation relation = typeFrom.calculateRelation(typeTo);
+            switch (relation) {
+            case IS_A -> {
                 // no need to do anything
-                break;
+            }
 
-            case IS_A_WEAK:
-                if (typeTo.isTypeOfType()) {
+            default -> {
+                if (relation == TypeConstant.Relation.IS_A_WEAK && typeTo.isTypeOfType()) {
                     // the Type type is mostly native and safe
                     break;
                 }
-                // fall through
-            default:
+
                 // check the revealed type as the last resource
                 typeFrom = hValueFrom.revealOrigin().getType();
                 switch (typeFrom.calculateRelation(typeTo)) {
@@ -1008,7 +1008,7 @@ public class Frame
                         " from: " + typeFrom.getValueString() + " to: " + typeTo.getValueString());
                     break;
                 }
-                break;
+            }
             }
         }
     }

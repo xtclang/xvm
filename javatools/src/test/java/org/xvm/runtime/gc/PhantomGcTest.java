@@ -58,25 +58,25 @@ class PhantomGcTest {
             }
 
             switch (rnd.nextInt(100)) {
-                case 0:
+                case 0 -> {
                     // switch context
                     // TODO
-                    break;
+                    continue;
+                }
 
-                case 1:
-                case 2:
+                case 1, 2 -> {
                     // switch to list mode
                     ctx.alloc(listSize);
                     ctx.watch(list = new ArrayList<C>(), listSize);
+                }
+            }
 
-                default:
-                    // allocation mode
-                    ctx.alloc(objSize);
-                    C c = new C(rnd.nextInt());
-                    ctx.watch(c, objSize);
-                    if (list != null) {
-                        list.add(c);
-                    }
+            // allocation mode
+            ctx.alloc(objSize);
+            C c = new C(rnd.nextInt());
+            ctx.watch(c, objSize);
+            if (list != null) {
+                list.add(c);
             }
         }
 

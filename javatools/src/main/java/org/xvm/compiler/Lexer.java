@@ -476,25 +476,33 @@ public class Lexer
         char   chInit   = nextChar();
 
         switch (chInit) {
-        case '{':
+        case '{' -> {
             return new Token(lInitPos, source.getPosition(), Id.L_CURLY);
-        case '}':
+        }
+        case '}' -> {
             return new Token(lInitPos, source.getPosition(), Id.R_CURLY);
-        case '(':
+        }
+        case '(' -> {
             return new Token(lInitPos, source.getPosition(), Id.L_PAREN);
-        case ')':
+        }
+        case ')' -> {
             return new Token(lInitPos, source.getPosition(), Id.R_PAREN);
-        case '[':
+        }
+        case '[' -> {
             return new Token(lInitPos, source.getPosition(), Id.L_SQUARE);
-        case ']':
+        }
+        case ']' -> {
             return new Token(lInitPos, source.getPosition(), Id.R_SQUARE);
+        }
 
-        case ';':
+        case ';' -> {
             return new Token(lInitPos, source.getPosition(), Id.SEMICOLON);
-        case ',':
+        }
+        case ',' -> {
             return new Token(lInitPos, source.getPosition(), Id.COMMA);
+        }
 
-        case '.':
+        case '.' -> {
             if (source.hasNext()) {
                 switch (nextChar()) {
                 case '.':
@@ -522,8 +530,9 @@ public class Lexer
                 source.rewind();
             }
             return new Token(lInitPos, source.getPosition(), Id.DOT);
+        }
 
-        case '$':
+        case '$' -> {
             if (source.hasNext()) {
                 switch (nextChar()) {
                 case '\"':
@@ -572,35 +581,35 @@ public class Lexer
             Token token = new Token(lInitPos, source.getPosition(), Id.IDENTIFIER, "$");
             peekNotIdentifierOrNumber();
             return token;
+        }
 
-        case '#':
+        case '#' -> {
             if (source.hasNext()) {
                 switch (nextChar()) {
-                case '.':
-                case '/':
+                case '.', '/' -> {
                     // it is a file name
                     source.rewind();
                     return new Token(lInitPos, source.getPosition(), Id.BIN_FILE);
+                }
 
-                case '|':
+                case '|' -> {
                     return eatBinaryLiteral(lInitPos, true);
+                }
 
-                default:
-                    // fall through (it will be an error)
-                case '0': case '1': case '2': case '3': case '4':
-                case '5': case '6': case '7': case '8': case '9':
-                case 'a': case 'b': case 'c': case 'd': case 'e': case 'f':
-                case 'A': case 'B': case 'C': case 'D': case 'E': case 'F':
+                default -> {
+                    // a hex digit, or anything else, which will be an error
                     source.rewind();
-                    // fall through
+                }
                 }
             }
             return eatBinaryLiteral(lInitPos, false);
+        }
 
-        case '@':
+        case '@' -> {
             return new Token(lInitPos, source.getPosition(), Id.AT);
+        }
 
-        case '?':
+        case '?' -> {
             if (source.hasNext()) {
                 switch (nextChar()) {
                 case '=':
@@ -618,8 +627,9 @@ public class Lexer
                 source.rewind();
             }
             return new Token(lInitPos, source.getPosition(), Id.COND);
+        }
 
-        case ':':
+        case ':' -> {
             if (source.hasNext()) {
                 if (nextChar() == '=') {
                     return new Token(lInitPos, source.getPosition(), Id.COND_ASN);
@@ -627,8 +637,9 @@ public class Lexer
                 source.rewind();
             }
             return new Token(lInitPos, source.getPosition(), Id.COLON);
+        }
 
-        case '+':
+        case '+' -> {
             if (source.hasNext()) {
                 switch (nextChar()) {
                 case '+':
@@ -640,8 +651,9 @@ public class Lexer
                 source.rewind();
             }
             return new Token(lInitPos, source.getPosition(), Id.ADD);
+        }
 
-        case '-':
+        case '-' -> {
             if (source.hasNext()) {
                 switch (nextChar()) {
                 case '-':
@@ -656,8 +668,9 @@ public class Lexer
                 source.rewind();
             }
             return new Token(lInitPos, source.getPosition(), Id.SUB);
+        }
 
-        case '*':
+        case '*' -> {
             if (source.hasNext()) {
                 if (nextChar() == '=') {
                     return new Token(lInitPos, source.getPosition(), Id.MUL_ASN);
@@ -665,8 +678,9 @@ public class Lexer
                 source.rewind();
             }
             return new Token(lInitPos, source.getPosition(), Id.MUL);
+        }
 
-        case '/':
+        case '/' -> {
             if (source.hasNext()) {
                 switch (nextChar()) {
                 case '/':
@@ -684,8 +698,9 @@ public class Lexer
                 source.rewind();
             }
             return new Token(lInitPos, source.getPosition(), Id.DIV);
+        }
 
-        case '<':
+        case '<' -> {
             if (source.hasNext()) {
                 switch (nextChar()) {
                 case '<':
@@ -712,8 +727,9 @@ public class Lexer
                 source.rewind();
             }
             return new Token(lInitPos, source.getPosition(), Id.COMP_LT);
+        }
 
-        case '>':
+        case '>' -> {
             if (source.hasNext()) {
                 switch (nextChar()) {
                 case '>':
@@ -756,8 +772,9 @@ public class Lexer
                 source.rewind();
             }
             return new Token(lInitPos, source.getPosition(), Id.COMP_GT);
+        }
 
-        case '&':
+        case '&' -> {
             if (source.hasNext()) {
                 switch (nextChar()) {
                 case '&':
@@ -775,8 +792,9 @@ public class Lexer
                 source.rewind();
             }
             return new Token(lInitPos, source.getPosition(), Id.BIT_AND);
+        }
 
-        case '|':
+        case '|' -> {
             if (source.hasNext()) {
                 switch (nextChar()) {
                 case '|':
@@ -794,8 +812,9 @@ public class Lexer
                 source.rewind();
             }
             return new Token(lInitPos, source.getPosition(), Id.BIT_OR);
+        }
 
-        case '=':
+        case '=' -> {
             if (source.hasNext()) {
                 if (nextChar() == '=') {
                     return new Token(lInitPos, source.getPosition(), Id.COMP_EQ);
@@ -803,8 +822,9 @@ public class Lexer
                 source.rewind();
             }
             return new Token(lInitPos, source.getPosition(), Id.ASN);
+        }
 
-        case '%':
+        case '%' -> {
             if (source.hasNext()) {
                 if (nextChar() == '=') {
                     return new Token(lInitPos, source.getPosition(), Id.MOD_ASN);
@@ -812,8 +832,9 @@ public class Lexer
                 source.rewind();
             }
             return new Token(lInitPos, source.getPosition(), Id.MOD);
+        }
 
-        case '!':
+        case '!' -> {
             if (source.hasNext()) {
                 if (nextChar() == '=') {
                     return new Token(lInitPos, source.getPosition(), Id.COMP_NEQ);
@@ -821,8 +842,9 @@ public class Lexer
                 source.rewind();
             }
             return new Token(lInitPos, source.getPosition(), Id.NOT);
+        }
 
-        case '^':
+        case '^' -> {
             if (source.hasNext()) {
                 switch (nextChar()) {
                 case '^':
@@ -837,44 +859,39 @@ public class Lexer
                 source.rewind();
             }
             return new Token(lInitPos, source.getPosition(), Id.BIT_XOR);
+        }
 
-        case '~':
+        case '~' -> {
             return new Token(lInitPos, source.getPosition(), Id.BIT_NOT);
+        }
 
-        case '0': case '1': case '2': case '3': case '4':
-        case '5': case '6': case '7': case '8': case '9':
+        case '0', '1', '2', '3', '4',
+             '5', '6', '7', '8', '9' -> {
             source.rewind();
             return eatNumericLiteral();
+        }
 
-        case '\'':
+        case '\'' -> {
             return eatCharLiteral(lInitPos);
+        }
 
-        case '\"':
+        case '\"' -> {
             return eatStringLiteral(lInitPos);
+        }
 
-        case '\\':
-            if (source.hasNext()) {
+        default -> {
+            if (chInit == '\\' && source.hasNext()) {
                 if (nextChar() == '|') {
                     return eatMultilineLiteral(lInitPos);
                 }
                 source.rewind();
             }
-            // fall through
 
-        default:
+            // a name starts with a letter or "_"
             if (!isIdentifierStart(chInit)) {
                 log(Severity.ERROR, ILLEGAL_CHAR, span(lInitPos), quotedChar(chInit));
             }
-            // fall through
-        case 'A':case 'B':case 'C':case 'D':case 'E':case 'F':case 'G':
-        case 'H':case 'I':case 'J':case 'K':case 'L':case 'M':case 'N':
-        case 'O':case 'P':case 'Q':case 'R':case 'S':case 'T':case 'U':
-        case 'V':case 'W':case 'X':case 'Y':case 'Z':
-        case 'a':case 'b':case 'c':case 'd':case 'e':case 'f':case 'g':
-        case 'h':case 'i':case 'j':case 'k':case 'l':case 'm':case 'n':
-        case 'o':case 'p':case 'q':case 'r':case 's':case 't':case 'u':
-        case 'v':case 'w':case 'x':case 'y':case 'z':
-        case '_': {
+
             while (source.hasNext()) {
                 if (!isIdentifierPart(nextChar())) {
                     source.rewind();
@@ -1053,20 +1070,22 @@ public class Lexer
                             if (idNum != null) {
                                 Token tokNum = eatNumericLiteral();
                                 switch (tokNum.getId()) {
-                                case LIT_DEC:
-                                case LIT_FLOAT:
+                                case LIT_DEC, LIT_FLOAT -> {
                                     if (!fFloat) {
                                         // we were expecting an integer
                                         log(Severity.ERROR, ILLEGAL_NUMBER, span(lInitPos),
                                                 extractSource(lInitPos, tokNum.getEndPosition()));
                                         return tokNum;
                                     }
-                                    // fall through
-                                case LIT_INT:
                                     return tokNum.refine(idNum);
+                                }
+                                case LIT_INT -> {
+                                    return tokNum.refine(idNum);
+                                }
 
-                                default:
+                                default -> {
                                     throw new IllegalStateException("id=" + idNum);
+                                }
                                 }
                             }
                         } else {
@@ -1236,14 +1255,15 @@ public class Lexer
             if (source.hasNext()) {
                 int ch = source.nextCodePoint();
                 switch (ch) {
-                case '\"':
+                case '\"' -> {
                     if (fMultiline) {
                         sb.append((char) ch);
                         break;
                     }
                     break Appending;
+                }
 
-                case '\\':
+                case '\\' -> {
                     if (fMultiline) {
                         if (source.hasNext()) {
                             if (isLineTerminator(source.next()) && isMultilineContinued()) {
@@ -1266,69 +1286,66 @@ public class Lexer
 
                     // process escaped char
                     switch (ch = source.next()) {
-                    case '\r':
-                    case '\n':
-                    case 0x000B:   //   VT     Vertical Tab
-                    case 0x000C:   //   FF     Form Feed
-                    case 0x0085:   //   NEL    Next Line
-                    case 0x2028:   //   LS     Line Separator
-                    case 0x2029:   //   PS     Paragraph Separator
+                    case '\r', '\n', 0x000B,   //   VT     Vertical Tab
+                         0x000C,   //   FF     Form Feed
+                         0x0085,   //   NEL    Next Line
+                         0x2028,   //   LS     Line Separator
+                         0x2029 -> {   //   PS     Paragraph Separator
                         // log error: newline in string
                         source.rewind();
                         log(Severity.ERROR, STRING_NO_TERM, null, lInitPos);
                         // assume it wasn't supposed to be an escape
                         sb.append('\\');
                         break Appending;
+                    }
 
-                    case '\\':
+                    case '\\' -> {
                         sb.append('\\');
-                        break;
-                    case '\'':
+                    }
+                    case '\'' -> {
                         sb.append('\'');
-                        break;
-                    case '\"':
+                    }
+                    case '\"' -> {
                         sb.append('\"');
-                        break;
+                    }
 
-                    case '0':
+                    case '0' -> {
                         sb.append('\000');
-                        break;
-                    case 'b':
+                    }
+                    case 'b' -> {
                         sb.append('\b');
-                        break;
-                    case 'd':
+                    }
+                    case 'd' -> {
                         sb.append('\177');
-                        break;
-                    case 'e':
+                    }
+                    case 'e' -> {
                         sb.append('\033');
-                        break;
-                    case 'f':
+                    }
+                    case 'f' -> {
                         sb.append('\f');
-                        break;
-                    case 'n':
+                    }
+                    case 'n' -> {
                         sb.append('\n');
-                        break;
-                    case 'r':
+                    }
+                    case 'r' -> {
                         sb.append('\r');
-                        break;
-                    case 't':
+                    }
+                    case 't' -> {
                         sb.append('\t');
-                        break;
-                    case 'v':
+                    }
+                    case 'v' -> {
                         sb.append('\013');
-                        break;
-                    case 'z':
+                    }
+                    case 'z' -> {
                         sb.append('\032');
-                        break;
+                    }
 
-                    case '{':
-                        if (fTemplate) {
+                    default -> {
+                        if (ch == '{' && fTemplate) {
                             sb.append('{');
                             break;
                         }
-                        // fall through
 
-                    default:
                         // log error: bad escape
                         long lPosEscEnd = source.getPosition();
                         source.rewind();
@@ -1341,17 +1358,15 @@ public class Lexer
                         // append both the escape char and the escaped char
                         sb.append('\\')
                           .append((char) ch);
-                        break;
                     }
-                    break;
+                    }
+                }
 
-                case '\r':
-                case '\n':
-                case 0x000B:   //   VT     Vertical Tab
-                case 0x000C:   //   FF     Form Feed
-                case 0x0085:   //   NEL    Next Line
-                case 0x2028:   //   LS     Line Separator
-                case 0x2029:   //   PS     Paragraph Separator
+                case '\r', '\n', 0x000B,   //   VT     Vertical Tab
+                     0x000C,   //   FF     Form Feed
+                     0x0085,   //   NEL    Next Line
+                     0x2028,   //   LS     Line Separator
+                     0x2029 -> {   //   PS     Paragraph Separator
                     if (fMultiline) {
                         boolean fCRLF = false;
                         if (ch == '\r' && source.hasNext()) {
@@ -1385,12 +1400,13 @@ public class Lexer
                         log(Severity.ERROR, STRING_NO_TERM, null, lInitPos);
                     }
                     break Appending;
+                }
 
-                case -1:
+                case -1 -> {
                     log(Severity.ERROR, STRING_BAD_ESC, null, lPosStart);
-                    break;
+                }
 
-                case '{':
+                case '{' -> {
                     if (fTemplate) {
                         long lPosStartExpr = source.getPosition();
                         source.rewind();
@@ -1422,11 +1438,13 @@ public class Lexer
                         lPosStart = source.getPosition();
                         break;
                     }
-                    // fall through
 
-                default:
                     sb.appendCodePoint(ch);
-                    break;
+                }
+
+                default -> {
+                    sb.appendCodePoint(ch);
+                }
                 }
             } else {
                 // log error: unterminated string
@@ -1663,10 +1681,9 @@ public class Lexer
             PackedInteger[] factors = PackedInteger.xB_FACTORS;
             if (source.hasNext()) {
                 switch (nextChar()) {
-                case 'B': case 'b':
-                    break;
+                case 'B', 'b' -> {}
 
-                case 'I': case 'i':
+                case 'I', 'i' -> {
                     if (source.hasNext()) {
                         char optionalB = source.next();
                         if (!(optionalB == 'B' || optionalB == 'b')) {
@@ -1674,20 +1691,20 @@ public class Lexer
                         }
                     }
                     factors = PackedInteger.xI_FACTORS;
-                    break;
+                }
 
-                case '+': case '-':
-                case '0': case '1': case '2': case '3': case '4':
-                case '5': case '6': case '7': case '8': case '9':
+                case '+', '-', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9' -> {
                     if (iMul == 4 || iMul == 5) {
                         // the "P" or the "E" is for an exponent
                         source.rewind();
                         source.rewind();
                         break PossibleSuffix;
                     }
-                default:
                     source.rewind();
-                    break;
+                }
+                default -> {
+                    source.rewind();
+                }
                 }
             }
 

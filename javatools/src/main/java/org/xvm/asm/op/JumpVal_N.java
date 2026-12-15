@@ -206,28 +206,28 @@ public class JumpVal_N
             ObjectHandle hValue   = ahValue[iCol];
             long         ixColumn = 0; // matching cases in this column
             switch (aAlg[iCol]) {
-            case NativeRange: {
-                List<Object[]> listRange = m_alistRangeSmall[iCol];
-                for (int iRange = 0, cR = listRange.size(); iRange < cR; iRange++) {
-                    Object[] ao = listRange.get(iRange);
+            case NativeRange, NativeSimple -> {
+                if (aAlg[iCol] == Algorithm.NativeRange) {
+                    List<Object[]> listRange = m_alistRangeSmall[iCol];
+                    for (int iRange = 0, cR = listRange.size(); iRange < cR; iRange++) {
+                        Object[] ao = listRange.get(iRange);
 
-                    // we only need to compare the range if there is a chance that it can impact
-                    // the result
-                    long lBit = (Long) ao[2];
-                    if ((lBit & ixBits) != 0) {
-                        ObjectHandle hLow  = (ObjectHandle) ao[0];
-                        ObjectHandle hHigh = (ObjectHandle) ao[1];
+                        // we only need to compare the range if there is a chance that it can impact
+                        // the result
+                        long lBit = (Long) ao[2];
+                        if ((lBit & ixBits) != 0) {
+                            ObjectHandle hLow  = (ObjectHandle) ao[0];
+                            ObjectHandle hHigh = (ObjectHandle) ao[1];
 
-                        if (hValue.isNativeEqual() &&
-                            hValue.compareTo(hLow) >= 0 && hValue.compareTo(hHigh) <= 0) {
-                            ixColumn |= lBit;
+                            if (hValue.isNativeEqual() &&
+                                hValue.compareTo(hLow) >= 0 && hValue.compareTo(hHigh) <= 0) {
+                                ixColumn |= lBit;
+                            }
                         }
                     }
                 }
-                // fall through and process the exact match
-            }
 
-            case NativeSimple: {
+                // the exact match
                 if ((afIs & (1L << iCol)) == 0) {
                     Long LBits = aMap[iCol].get(hValue);
                     if (LBits != null) {
@@ -250,11 +250,11 @@ public class JumpVal_N
                         }
                     }
                 }
-                break;
             }
 
-            default:
+            default -> {
                 continue;
+            }
             }
 
             // ixWild[i] == 0 means "no wildcards in column i"
@@ -306,8 +306,8 @@ public class JumpVal_N
                 int          iCurrentCol = iCol;
 
                 switch (aAlg[iCol]) {
-                case NaturalRange: {
-                    if (hCase.getType().isA(frame.poolContext().typeRange())) {
+                case NaturalRange, NaturalSimple -> {
+                    if (aAlg[iCol] == Algorithm.NaturalRange && hCase.getType().isA(frame.poolContext().typeRange())) {
                         GenericHandle hRange = (GenericHandle) hCase;
                         ObjectHandle  hLo    = hRange.getField(null, "lowerBound");
                         ObjectHandle  hHi    = hRange.getField(null, "upperBound");
@@ -342,10 +342,7 @@ public class JumpVal_N
                             throw new IllegalStateException();
                         }
                     }
-                    // fall through
-                }
 
-                case NaturalSimple: {
                     switch (typeColumn.callEquals(frame, hValue, hCase, Op.A_STACK)) {
                     case Op.R_NEXT:
                         if (frame.popStack() == xBoolean.TRUE) {

@@ -224,12 +224,13 @@ public abstract class Decimal {
 
         Decimal dec1 = this;
         Decimal dec2 = that;
-        switch ((dec1.getBitLength() << 8) | dec2.getBitLength()) {
-        case ( 64 << 8) | 32:
+        if (dec1.getBitLength() > dec2.getBitLength()) {
+            // the narrower one comes first
             dec1 = that;
             dec2 = this;
-            // fall through
-        case ( 32 << 8) | 64: {
+        }
+        switch ((dec1.getBitLength() << 8) | dec2.getBitLength()) {
+        case ( 32 << 8) | 64 -> {
             Decimal32 dec32 = (Decimal32) dec1;
             Decimal64 dec64 = (Decimal64) dec2;
             return dec32.isSigned()       == dec64.isSigned()
@@ -237,11 +238,7 @@ public abstract class Decimal {
                 && dec32.getSignificand() == dec64.getSignificand();
         }
 
-        case (128 << 8) | 32:
-            dec1 = that;
-            dec2 = this;
-            // fall through
-        case ( 32 << 8) | 128: {
+        case ( 32 << 8) | 128 -> {
             Decimal32  dec32  = (Decimal32)  dec1;
             Decimal128 dec128 = (Decimal128) dec2;
             return dec32.isSigned()       == dec128.isSigned()
@@ -249,11 +246,7 @@ public abstract class Decimal {
                 && BigInteger.valueOf(dec32.getSignificand()).equals(dec128.getSignificand());
         }
 
-        case (128 << 8) | 64:
-            dec1 = that;
-            dec2 = this;
-            // fall through
-        case ( 64 << 8) | 128: {
+        case ( 64 << 8) | 128 -> {
             Decimal64  dec64  = (Decimal64)  dec1;
             Decimal128 dec128 = (Decimal128) dec2;
             return dec64.isSigned()       == dec128.isSigned()
@@ -261,9 +254,10 @@ public abstract class Decimal {
                 && BigInteger.valueOf(dec64.getSignificand()).equals(dec128.getSignificand());
         }
 
-        default:
+        default -> {
             throw new UnsupportedOperationException("dec1=" + dec1.getClass().getName()
                                                 + ", dec2=" + dec1.getClass().getName());
+        }
         }
     }
 

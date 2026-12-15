@@ -44,18 +44,19 @@ public class FormalTypeChildConstant
     @Override
     protected void checkParent(IdentityConstant idParent) {
         switch (idParent.getFormat()) {
-        case FormalTypeChild:
-        case TypeParameter:
-            break;
+        case FormalTypeChild, TypeParameter -> {}
 
-        case Property:
+        case Property -> {
             if (((PropertyConstant) idParent).isFormalType()) {
                 break;
             }
-            // fall through
-        default:
             throw new IllegalArgumentException(
                 "parent does not represent a formal constant: " + idParent);
+        }
+        default -> {
+            throw new IllegalArgumentException(
+                "parent does not represent a formal constant: " + idParent);
+        }
         }
     }
 

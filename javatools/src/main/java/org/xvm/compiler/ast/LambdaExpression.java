@@ -1344,30 +1344,27 @@ public class LambdaExpression
             Context ctxOuter = getOuterContext();
             if (!isVarDeclaredInThisScope(sName) && ctxOuter.isVarReadable(sName)) {
                 if (isReservedName(sName)) {
-                    boolean fAllowConstructor = false;
                     switch (sName) {
                     // the only names that we capture _without_ a capture parameter are the
                     // various "this" references that refer to "this" object
-                    case "this":
-                    case "this:struct":
-                    case "this:class":
-                        fAllowConstructor = true;
-                        // fall through
-                    case "this:target":
-                    case "this:public":
-                    case "this:protected":
-                    case "this:private":
-                        if (fAllowConstructor && ctxOuter.isConstructor()) {
+                    case "this", "this:struct", "this:class" -> {
+                        if (ctxOuter.isConstructor()) {
                             captureThis();
                         } else {
                             requireThis(tokName.getStartPosition(), errs);
                         }
                         return;
+                    }
 
-                    case "this:service":
-                    case "this:module":
+                    case "this:target", "this:public", "this:protected", "this:private" -> {
+                        requireThis(tokName.getStartPosition(), errs);
+                        return;
+                    }
+
+                    case "this:service", "this:module" -> {
                         // these two are available globally, and are _not_ captured
                         return;
+                    }
                     }
                 }
             }

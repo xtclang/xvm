@@ -1757,20 +1757,18 @@ public class NameExpression
                 m_fAssignable = reg.isWritable();
             } else if (arg instanceof Constant constant) {
                 switch (constant.getFormat()) {
-                case Package:
-                case Module:
-                case Class:
-                case Typedef:
+                case Package, Module, Class, Typedef -> {
                     if (isSuppressDeref()) {
                         log(errs, Severity.ERROR, Compiler.INVALID_PROPERTY_REF);
                         return null;
                     }
-                    // fall through
-                case Property:
                     m_arg = arg;
-                    break;
+                }
+                case Property -> {
+                    m_arg = arg;
+                }
 
-                case MultiMethod: {
+                case MultiMethod -> {
                     MultiMethodConstant  idMM = (MultiMethodConstant) constant;
                     MultiMethodStructure mms  = (MultiMethodStructure) idMM.getComponent();
 
@@ -1779,12 +1777,12 @@ public class NameExpression
                     m_arg = methods.size() == 1
                             ? methods.iterator().next().getIdentityConstant()
                             : idMM; // return the MultiMethod; the caller will decide what to do
-                    break;
                 }
 
-                default:
+                default -> {
                     throw new IllegalStateException("format=" + constant.getFormat()
                             + ", constant=" + constant);
+                }
                 }
             } else if (arg instanceof TargetInfo target) {
                 m_targetInfo = target;
@@ -2087,7 +2085,7 @@ public class NameExpression
                 }
 
                 switch (idChild.getFormat()) {
-                case Class: {
+                case Class -> {
                     // the only thing we allow here is a reference to a typedef when a type is
                     // required; e.g.:
                     //   Aggregator<Element> collector = ...
@@ -2100,15 +2098,14 @@ public class NameExpression
                     } else {
                         log(errs, Severity.ERROR, Compiler.CLASS_UNEXPECTED, sName);
                     }
-                    break;
                 }
 
-                case Typedef:
+                case Typedef -> {
                     log(errs, Severity.ERROR, Compiler.TYPEDEF_UNEXPECTED,
                             sName, typeLeft.getValueString());
-                    break;
+                }
 
-                case Property: {
+                case Property -> {
                     PropertyInfo infoProp = infoLeft.findProperty((PropertyConstant) idChild);
                     if (infoProp == null ||
                             fCheckAccess && !infoProp.isVisible(ctx.getThisClassId())) {
@@ -2118,10 +2115,9 @@ public class NameExpression
                     }
                     m_arg         = idChild;
                     m_fAssignable = infoProp.isVar();
-                    break;
                 }
 
-                case Method: {
+                case Method -> {
                     MethodInfo infoMethod = infoLeft.getMethodById((MethodConstant) idChild);
                     if (infoMethod == null ||
                             fCheckAccess && !infoMethod.isVisible(ctx.getThisClassId())) {
@@ -2129,18 +2125,19 @@ public class NameExpression
                                 idChild.getValueString(), typeLeft.getValueString());
                         return null;
                     }
+                    m_arg = idChild;
                 }
-                    // fall through
-                case MultiMethod:
+                case MultiMethod -> {
                     // there are more than one method by that name;
                     // return the MultiMethod; let the caller decide
                     m_arg = idChild;
-                    break;
+                }
 
-                case Module: // a module can't be nested
-                default:
+                default -> {
+                    // a Module, for one: a module can't be nested
                     throw new IllegalStateException("format=" + idChild.getFormat()
                             + ", constant=" + idChild);
+                }
                 }
             }
         }
@@ -2822,55 +2819,42 @@ public class NameExpression
      */
     protected Meaning getMeaning() {
         Argument arg = m_arg;
-        switch (arg) {
-        case null:
-            return Meaning.Unknown;
+        return switch (arg) {
+        case null -> Meaning.Unknown;
 
-        case Register reg:
-            return reg.isPredefined()
-                ? reg.isLabel()
-                ? Meaning.Label
-                : Meaning.Reserved
-                : Meaning.Variable;
+        case Register reg -> reg.isPredefined()
+            ? reg.isLabel()
+            ? Meaning.Label
+            : Meaning.Reserved
+            : Meaning.Variable;
 
-        case TargetInfo ignored:
-            // this indicates an "outer this"
-            return Meaning.Reserved;
+        // this indicates an "outer this"
+        case TargetInfo ignored -> Meaning.Reserved;
 
-        case Constant constant:
-            switch (constant.getFormat()) {
+        case Constant constant -> switch (constant.getFormat()) {
             // class ID
-            case Module:
-            case Package:
-                // relative ID
-            case ThisClass:
-            case ParentClass:
-                return Meaning.Class;
+            case Module, Package -> Meaning.Class;
 
-            case Class:
-            case DecoratedClass:
-                return m_plan == Plan.TypeOfClass
-                    ? Meaning.Type
-                    : Meaning.Class;
+            // relative ID
+            case ThisClass, ParentClass -> Meaning.Class;
 
-            case Property:
-                return Meaning.Property;
+            case Class, DecoratedClass -> m_plan == Plan.TypeOfClass
+                ? Meaning.Type
+                : Meaning.Class;
 
-            case FormalTypeChild:
-                return Meaning.FormalChildType;
+            case Property -> Meaning.Property;
 
-            case Method:
-            case MultiMethod:
-                return Meaning.Method;
+            case FormalTypeChild -> Meaning.FormalChildType;
 
-            case Typedef:
-                return Meaning.Type;
-            }
+            case Method, MultiMethod -> Meaning.Method;
 
-        default:
-        }
+            case Typedef -> Meaning.Type;
 
-        throw new IllegalStateException("arg=" + arg);
+            default -> throw new IllegalStateException("arg=" + arg);
+        };
+
+        default -> throw new IllegalStateException("arg=" + arg);
+        };
     }
 
     /**

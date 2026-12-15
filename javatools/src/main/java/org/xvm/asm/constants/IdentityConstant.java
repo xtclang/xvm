@@ -537,15 +537,18 @@ public abstract class IdentityConstant
      */
     public IdentityConstant appendTrailingPathTo(IdentityConstant that, int cSegments) {
         switch (cSegments) {
-        default:
+        default -> {
             assert cSegments > 0;
             that = appendTrailingPathTo(that, cSegments - 1);
-            // fall through
-        case 1:
             return appendTrailingSegmentTo(that);
+        }
+        case 1 -> {
+            return appendTrailingSegmentTo(that);
+        }
 
-        case 0:
+        case 0 -> {
             return that;
+        }
         }
     }
 

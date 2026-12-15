@@ -1824,21 +1824,21 @@ public class ConstantPool
     public TypeConstant ensureThisTypeConstant(Constant constClass, Access access) {
         ThisClassConstant constId;
         switch (constClass.getFormat()) {
-        case ThisClass:
+        case ThisClass -> {
             constId = (ThisClassConstant) constClass;
-            break;
+        }
 
-        case NativeClass:
+        case NativeClass -> {
             constClass = ((NativeRebaseConstant) constClass).getClassConstant();
-            // fall through;
-        case Module:
-        case Package:
-        case Class:
             constId = ensureThisClassConstant((IdentityConstant) constClass);
-            break;
+        }
+        case Module, Package, Class -> {
+            constId = ensureThisClassConstant((IdentityConstant) constClass);
+        }
 
-        default:
+        default -> {
             throw new IllegalStateException("constant=" + constClass);
+        }
         }
 
         // get the raw type

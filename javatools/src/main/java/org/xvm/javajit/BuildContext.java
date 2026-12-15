@@ -2302,25 +2302,25 @@ public class BuildContext {
 
             if (srcReg == null) {
                 switch (dstFlavor) {
-                case SpecificWithDefault, WidenedWithDefault:
+                case SpecificWithDefault, WidenedWithDefault -> {
                     code.aconst_null();
-                    break;
+                }
 
-                case PrimitiveWithDefault:
+                case PrimitiveWithDefault -> {
                     assert jmd.isOptimized;
                     // default primitive with an additional `true`
                     Builder.defaultLoad(code, pd.cd);
                     code.iconst_1();
-                    break;
+                }
 
-                case NullablePrimitiveWithDefault:
+                case NullablePrimitiveWithDefault -> {
                     assert jmd.isOptimized;
                     // default primitive with an additional `-1`
                     Builder.defaultLoad(code, pd.cd);
                     code.iconst_m1();
-                    break;
+                }
 
-                case XvmPrimitiveWithDefault: {
+                case XvmPrimitiveWithDefault -> {
                     assert jmd.isOptimized;
                     // default primitives with an additional `true`
                     ClassDesc[] cds = JitTypeDesc.getXvmPrimitiveClasses(pd.type);
@@ -2328,10 +2328,9 @@ public class BuildContext {
                         Builder.defaultLoad(code, cd);
                     }
                     code.iconst_1();
-                    break;
                 }
 
-                case NullableXvmPrimitiveWithDefault: {
+                case NullableXvmPrimitiveWithDefault -> {
                     assert jmd.isOptimized;
                     // default primitives with an additional `-1`
                     ClassDesc[] cds = JitTypeDesc.getXvmPrimitiveClasses(pd.type);
@@ -2339,10 +2338,9 @@ public class BuildContext {
                         Builder.defaultLoad(code, cd);
                     }
                     code.iconst_m1();
-                    break;
                 }
 
-                case Specific, Widened: {
+                case Specific, Widened -> {
                     // in general, this should not happen, but there is one place where the
                     // Ecstasy compiler generates a default argument for a non-default signature -
                     // for fix size Array constructor (see  NewExpression.java):
@@ -2358,12 +2356,14 @@ public class BuildContext {
                         }
                         break;
                     }
-                    // fall through
-                }
-
-                default:
                     throw new UnsupportedOperationException(
                         "Unsupported default argument for: " + dstFlavor);
+                }
+
+                default -> {
+                    throw new UnsupportedOperationException(
+                        "Unsupported default argument for: " + dstFlavor);
+                }
                 }
                 continue;
             }

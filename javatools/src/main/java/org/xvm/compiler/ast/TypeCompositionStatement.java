@@ -682,14 +682,17 @@ public class TypeCompositionStatement
         Zone zone     = getDeclarationZone();
         int  nAllowed = 0;
         switch (component.getFormat()) {
-        case SERVICE, CONST, CLASS, INTERFACE, ANNOTATION, MIXIN:
+        case SERVICE, CONST, CLASS, INTERFACE, ANNOTATION, MIXIN -> {
             // class is not allowed to be declared static if it is top-level, otherwise all of
             // these can always be declared static
             if (!(component.getFormat() == Format.CLASS && zone == Zone.TopLevel)) {
                 nAllowed |= Component.STATIC_BIT;
             }
-            // fall through
-        case PACKAGE, ENUM: {
+            if (zone != Zone.InMethod) {
+                nAllowed |= Component.ACCESS_MASK;
+            }
+        }
+        case PACKAGE, ENUM -> {
             // these are all allowed to be declared public/private/protected, except when they
             // appear inside a method body
             if (zone != Zone.InMethod) {
@@ -818,15 +821,15 @@ public class TypeCompositionStatement
         // the type parameters themselves happens in a later phase)
         boolean fSingleton = false;
         switch (component.getFormat()) {
-        case MODULE, PACKAGE:
+        case MODULE, PACKAGE -> {
             fSingleton = true;
             // type parameters are not permitted
             disallowTypeParams(errs);
             // constructor params are only allowed if they have defaulted values
             requireConstructorParamValues(errs);
-            break;
+        }
 
-        case ENUMVALUE:
+        case ENUMVALUE -> {
             fSingleton = true;
             // type parameters are not permitted
             disallowTypeParams(errs);
@@ -836,24 +839,23 @@ public class TypeCompositionStatement
             if (enumeration.getTypeParamCount() != (typeArgs == null ? 0 : typeArgs.size())) {
                 log(errs, Severity.ERROR, Compiler.TYPE_PARAMS_MISMATCH);
             }
-            break;
+        }
 
-        case SERVICE, CONST:
-            // these compositions are new-able, and thus can usually declare type parameters;
+        // while an enum is not new-able (it is abstract), it can have type params which
+        // must each be explicitly defined by each enum value; the same goes for constructor
+        // params
+        case SERVICE, CONST, ENUM, CLASS, INTERFACE, ANNOTATION, MIXIN -> {
+            // services and consts are new-able, and thus can usually declare type parameters;
             // the exception is when the composition is not new-able, which is the case for
             // singleton compositions
-            if (fExplicitlyStatic && zone == Zone.TopLevel) {
+            if ((component.getFormat() == Format.SERVICE || component.getFormat() == Format.CONST)
+                    && fExplicitlyStatic && zone == Zone.TopLevel) {
                 fSingleton = true;
                 disallowTypeParams(errs);
                 requireConstructorParamValues(errs);
                 break;
             }
-            // fall through
-        case ENUM:
-            // while an enum is not new-able (it is abstract), it can have type params which
-            // must each be explicitly defined by each enum value; the same goes for constructor
-            // params
-        case CLASS, INTERFACE, ANNOTATION, MIXIN:
+
             // register the type parameters
             if (typeParams != null && !typeParams.isEmpty()) {
                 HashSet<String> setNames = new HashSet<>();
@@ -872,10 +874,11 @@ public class TypeCompositionStatement
                     }
                 }
             }
-            break;
+        }
 
-        default:
+        default -> {
             throw new IllegalStateException();
+        }
         }
 
         assert component.isSingleton() == fSingleton;
@@ -1435,26 +1438,18 @@ public class TypeCompositionStatement
      */
     private void reportRequireClass(ClassStructure component, Contribution contrib,
                                     TypeConstant typeContrib, ErrorListener errs) {
-        String sCode;
-        switch (contrib.getComposition()) {
-        case Implements:
-            if (component.getFormat() != Format.INTERFACE) {
-                sCode = Constants.VE_IMPLEMENTS_NOT_CLASS;
-                break;
-            }
-            // fall through for interfaces
+        String sCode = switch (contrib.getComposition()) {
+        case Implements -> component.getFormat() != Format.INTERFACE
+                ? Constants.VE_IMPLEMENTS_NOT_CLASS
+                // an interface's "implements" is reported as an "extends"
+                : Constants.VE_EXTENDS_NOT_CLASS;
 
-        case Extends:
-            sCode = Constants.VE_EXTENDS_NOT_CLASS;
-            break;
+        case Extends -> Constants.VE_EXTENDS_NOT_CLASS;
 
-        case Incorporates:
-            sCode = Constants.VE_INCORPORATES_NOT_CLASS;
-            break;
+        case Incorporates -> Constants.VE_INCORPORATES_NOT_CLASS;
 
-        default:
-            throw new IllegalStateException();
-        }
+        default -> throw new IllegalStateException();
+        };
 
         findComposition(contrib).log(errs, Severity.ERROR, sCode,
                 component.getIdentityConstant().getPathString(),

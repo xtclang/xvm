@@ -275,23 +275,29 @@ public abstract class Expression
     public TypeFit testFitMulti(Context ctx, TypeConstant[] atypeRequired, boolean fExhaustive,
                                 ErrorListener errs) {
         switch (atypeRequired.length) {
-        case 0:
+        case 0 -> {
             // all expressions are required to be able to yield a void result
             return TypeFit.Fit;
+        }
 
-        case 1:
+        case 1 -> {
             if (hasSingleValueImpl()) {
                 return testFit(ctx, atypeRequired[0], fExhaustive, errs);
             }
-            // fall through
 
-        default:
+            return hasMultiValueImpl()
+                    ? calcFitMulti(ctx, getImplicitTypes(ctx), atypeRequired)
+                    : TypeFit.NoFit;
+        }
+
+        default -> {
             // anything that is expected to yield separate values must have a "multi"
             // implementation, so the lack of a "multi" implementation means that this
             // expression can't yield the desired number of values
             return hasMultiValueImpl()
                     ? calcFitMulti(ctx, getImplicitTypes(ctx), atypeRequired)
                     : TypeFit.NoFit;
+        }
         }
     }
 
@@ -1498,25 +1504,25 @@ public abstract class Expression
 
         if (!isInAssignment()) {
             switch (cLVals) {
-            case 2:
-                if (!fCond || cRVals != 1) {
+            case 1, 2 -> {
+                if (cLVals == 2 && (!fCond || cRVals != 1)) {
                     break;
                 }
-                // must be a conditional "false" - fall through
-            case 1:
+                // two values must be a conditional "false"
                 if (hasSingleValueImpl()) {
                     markInAssignment();
                     generateAssignment(ctx, code, aLVal[0], errs);
                     clearInAssignment();
                     return;
                 }
-                break;
+            }
 
-            case 0:
+            case 0 -> {
                 markInAssignment();
                 generateVoid(ctx, code, errs);
                 clearInAssignment();
                 return;
+            }
             }
         }
 
@@ -2347,24 +2353,25 @@ public abstract class Expression
         public Argument getValue(Assignable LValResult, boolean fLocalPropOk, Code code,
                                  ErrorListener errs) {
             switch (m_form) {
-            case BlackHole:
+            case BlackHole -> {
                 // blackhole has no value
                 throw new IllegalStateException();
+            }
 
-            case LocalVar:
+            case LocalVar -> {
                 if (LValResult == null) {
                     return getRegister();
                 } else {
                     LValResult.assign(getRegister(), code, errs);
                     return null;
                 }
+            }
 
-            case LocalProp:
-                if (LValResult == null && fLocalPropOk) {
+            case LocalProp, TargetProp -> {
+                if (m_form == AssignForm.LocalProp && LValResult == null && fLocalPropOk) {
                     return getProperty();
                 }
-                // fall through
-            case TargetProp: {
+
                 Assignable LValTemp = LValResult == null || !LValResult.isLocalArgument()
                         ? createTempVar(code, getType())
                         : LValResult;
@@ -2379,8 +2386,7 @@ public abstract class Expression
                 }
             }
 
-            case Indexed:
-            case IndexedProp: {
+            case Indexed, IndexedProp -> {
                 Assignable LValTemp = LValResult == null || !LValResult.isLocalArgument()
                         ? createTempVar(code, getType())
                         : LValResult;
@@ -2398,13 +2404,14 @@ public abstract class Expression
                 }
             }
 
-            case IndexedN:
-            case IndexedNProp:
+            case IndexedN, IndexedNProp -> {
                 // TODO
                 throw notImplemented();
+            }
 
-            default:
+            default -> {
                 throw new IllegalStateException();
+            }
             }
         }
 

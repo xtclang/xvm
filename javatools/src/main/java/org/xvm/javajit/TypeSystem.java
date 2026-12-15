@@ -402,27 +402,29 @@ public class TypeSystem {
             Builder builder   = ensureBuilder(art);
             Consumer<? super ClassBuilder> handler = classBuilder -> {
                 switch (art.shape) {
-                case Impl:
+                case Impl -> {
                     classBuilder.with(SourceFileAttribute.of(art.clz.getSourceFileName()));
-                    // fall through
-                case Pure, Enum:
                     builder.build(classBuilder);
-                    break;
+                }
+                case Pure, Enum -> {
+                    builder.build(classBuilder);
+                }
 
-                case Class:
+                case Class -> {
                     builder.buildClassOfClass(classBuilder);
-                    break;
+                }
 
-                case Funky:
+                case Funky -> {
                     builder.buildFunkyInterface(classBuilder);
-                    break;
+                }
 
-                case Exception:
+                case Exception -> {
                     ((ExceptionBuilder) builder).assembleJavaException(className, classBuilder);
-                    break;
+                }
 
-                default:
+                default -> {
                     throw new UnsupportedOperationException("Unsupported shape " + art.shape);
+                }
                 }
             };
 

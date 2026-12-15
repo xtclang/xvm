@@ -1228,7 +1228,7 @@ public class MethodInfo
                     }
                 }
                 switch (impl) {
-                case FromInto:
+                case FromInto -> {
                     if (fAnno || fMixin) {
                         // since annotations and mixins themselves are not concrete
                         // (instantiatable) we cannot discard the FromInto body; it will be done
@@ -1238,22 +1238,21 @@ public class MethodInfo
                         }
                         break;
                     }
-                    // fall through
-                case Capped:
-                    // TODO CP: similarly to the comment in computeJitDesc(), this shouldn't happen
-                    //          remove this case when the other is fixed
-                case Implicit:
-                case Declared:
-                case Abstract:
-                case SansCode:
+                    if (listNew == null) {
+                        listNew = startList(chain, i);
+                    }
+                }
+                // TODO CP: Capped: similarly to the comment in computeJitDesc(), this shouldn't happen
+                //          remove this case when the other is fixed
+                case Capped, Implicit, Declared, Abstract, SansCode -> {
                     // this body will be discarded (no code to run), so that alters the chain,
                     // so start building the optimized chain (if it has not already started)
                     if (listNew == null) {
                         listNew = startList(chain, i);
                     }
-                    break;
+                }
 
-                case Default:
+                case Default -> {
                     // all defaults should be placed below any explicit or delegating methods
                     if (listDefault == null) {
                         // check if there's anything else below this point
@@ -1279,11 +1278,9 @@ public class MethodInfo
                     if (listNew == null) {
                         listNew = startList(chain, i);
                     }
-                    break;
+                }
 
-                case Delegating:
-                case Field:
-                case Explicit:
+                case Delegating, Field, Explicit -> {
                     MethodStructure method = body.getMethodStructure();
                     if (method == null) {
                         assert impl == Implementation.Delegating;
@@ -1306,9 +1303,9 @@ public class MethodInfo
                     if (listNew != null) {
                         listNew.add(body);
                     }
-                    break;
+                }
 
-                case Native:
+                case Native -> {
                     // interfaces cannot "super" to native implementations; if there are any
                     // default implementations (interface), we can ignore the native one;
                     // moreover, native never "supers" either, so it must be the last one
@@ -1316,10 +1313,11 @@ public class MethodInfo
                         listNew.add(body);
                         break forAll;
                     }
-                    break;
+                }
 
-                default:
+                default -> {
                     throw new IllegalStateException();
+                }
                 }
             }
 

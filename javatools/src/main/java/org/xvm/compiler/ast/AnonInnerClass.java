@@ -223,43 +223,45 @@ public class AnonInnerClass {
         // handling for all class, annotation & mixin types
         if (type.isExplicitClassIdentity(true)) {
             switch (type.getExplicitClassFormat()) {
-            case CLASS:
+            case CLASS -> {
                 setSuper(exprType, type);
                 m_fmt = Format.CLASS;
                 return;
+            }
 
-            case ENUM:
-            case ENUMVALUE:
-            case PACKAGE:
-            case MODULE:
-                exprType.log(getErrorListener(true), Severity.ERROR,
-                        Compiler.ANON_CLASS_EXTENDS_ILLEGAL,
-                        type.getExplicitClassFormat().toString().toLowerCase());
-                // fall through
-            case CONST:
+            case ENUM, ENUMVALUE, PACKAGE, MODULE, CONST -> {
+                if (type.getExplicitClassFormat() != Format.CONST) {
+                    exprType.log(getErrorListener(true), Severity.ERROR,
+                            Compiler.ANON_CLASS_EXTENDS_ILLEGAL,
+                            type.getExplicitClassFormat().toString().toLowerCase());
+                }
                 setSuper(exprType, type);
                 markImmutable();
                 m_fmt = Format.CONST;
                 return;
+            }
 
-            case SERVICE:
+            case SERVICE -> {
                 ensureMutable();
                 setSuper(exprType, type);
                 m_fmt = Format.SERVICE;
                 return;
+            }
 
-            case MIXIN:
+            case MIXIN -> {
                 ensureCompositions().add(new Incorporates(null,
                         genKeyword(exprType, Id.INCORPORATES), exprType, null, null));
                 return;
+            }
 
-            case INTERFACE:
+            case INTERFACE -> {
                 // fall out of this switch
-                break;
+            }
 
-            default:
+            default -> {
                 throw new IllegalStateException("type=" + type +
                                                 ", format=" + type.getExplicitClassFormat());
+            }
             }
         }
 

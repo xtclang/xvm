@@ -805,79 +805,7 @@ public final class Parser {
         // method has "TypeVariableList-opt ReturnList" next (so "<" is a give-away)
         // - ReturnList could be either a TypeExpression or a "(", so "(" is a give-away
         // type-composition has a category keyword next
-        switch (peek().getId()) {
-        case TYPEDEF:
-            // evaluate annotations
-            if (annotations != null) {
-                for (AnnotationExpression annotation : annotations) {
-                    annotation.log(f_errs.get(), Severity.ERROR, Compiler.ANNOTATION_UNEXPECTED);
-                }
-            }
-
-            // evaluate modifiers looking for an access modifier
-            Token tokAccess = null;
-            if (modifiers != null) {
-                for (Token modifier : modifiers) {
-                    switch (modifier.getId()) {
-                    case PUBLIC:
-                    case PROTECTED:
-                    case PRIVATE:
-                        if (tokAccess == null) {
-                            tokAccess = modifier;
-                            break;
-                        }
-                        // fall through
-                    default:
-                        modifier.log(f_errs.get(), m_source, Severity.ERROR, Compiler.KEYWORD_UNEXPECTED,
-                                modifier.getValueText());
-                        break;
-                    }
-                }
-            }
-
-            return parseTypeDefStatement(exprCondition, tokAccess);
-
-        case COMP_LT:
-        case CONDITIONAL:
-        case VOID: {
-            // it's definitely a method or a function
-            Mark header = mark();
-            List<Parameter> typeVars = null;
-            try {
-                typeVars = peek(Id.COMP_LT) ? parseTypeParameterList(true, true) : null;
-                Token conditional = match(Id.CONDITIONAL);
-                List<Parameter> returns = parseDeclarationReturns();
-                Token name = expect(Id.IDENTIFIER);
-                return parseMethodDeclarationAfterName(lStartPos, exprCondition, doc,
-                        modifiers, annotations, typeVars, conditional, returns, name);
-            } catch (IncompleteHeader error) {
-                return retainDeclaration(header, lStartPos, null, IncompleteDeclarationStatement.Kind.METHOD,
-                        List.of(error.site), error.withFormals(typeVars));
-            }
-        }
-
-        case CONSTRUCT: {
-            if (fInMethod) {
-                // it is a method invocation
-                Statement stmt = new ExpressionStatement(parseExpression());
-                expect(Id.SEMICOLON);
-                return stmt;
-            }
-
-            Token keyword = expect(Id.CONSTRUCT);
-            return parseMethodDeclarationAfterName(lStartPos, exprCondition, doc,
-                    modifiers, annotations, null, null, null, keyword);
-        }
-
-        case ASSERT: {
-            assert !fInMethod;
-
-            Token keyword = expect(Id.ASSERT);
-            return parseMethodDeclarationAfterName(lStartPos, exprCondition, doc,
-                    modifiers, annotations, null, null, null, keyword);
-        }
-
-        case L_PAREN: {
+        if (peek(Id.L_PAREN)) {
             if (!fInMethod && f_cursor != NO_CURSOR) {
                 // Outside a method this is declaration syntax, not a tuple value. Probe the
                 // type grammar without letting a discarded interpretation publish diagnostics.
@@ -993,8 +921,80 @@ public final class Parser {
 
             restore(mark);
         }
-        // fall through
-        default:
+
+        // a "(" that the code above did not take is left to the default below
+        switch (peek().getId()) {
+        case TYPEDEF -> {
+            // evaluate annotations
+            if (annotations != null) {
+                for (AnnotationExpression annotation : annotations) {
+                    annotation.log(f_errs.get(), Severity.ERROR, Compiler.ANNOTATION_UNEXPECTED);
+                }
+            }
+
+            // evaluate modifiers looking for an access modifier
+            Token tokAccess = null;
+            if (modifiers != null) {
+                for (Token modifier : modifiers) {
+                    switch (modifier.getId()) {
+                    case PUBLIC, PROTECTED, PRIVATE -> {
+                        if (tokAccess == null) {
+                            tokAccess = modifier;
+                            break;
+                        }
+                        modifier.log(f_errs.get(), m_source, Severity.ERROR, Compiler.KEYWORD_UNEXPECTED,
+                                modifier.getValueText());
+                    }
+                    default -> {
+                        modifier.log(f_errs.get(), m_source, Severity.ERROR, Compiler.KEYWORD_UNEXPECTED,
+                                modifier.getValueText());
+                    }
+                    }
+                }
+            }
+
+            return parseTypeDefStatement(exprCondition, tokAccess);
+        }
+
+        case COMP_LT, CONDITIONAL, VOID -> {
+            // it's definitely a method or a function
+            Mark header = mark();
+            List<Parameter> typeVars = null;
+            try {
+                typeVars = peek(Id.COMP_LT) ? parseTypeParameterList(true, true) : null;
+                Token conditional = match(Id.CONDITIONAL);
+                List<Parameter> returns = parseDeclarationReturns();
+                Token name = expect(Id.IDENTIFIER);
+                return parseMethodDeclarationAfterName(lStartPos, exprCondition, doc,
+                        modifiers, annotations, typeVars, conditional, returns, name);
+            } catch (IncompleteHeader error) {
+                return retainDeclaration(header, lStartPos, null, IncompleteDeclarationStatement.Kind.METHOD,
+                        List.of(error.site), error.withFormals(typeVars));
+            }
+        }
+
+        case CONSTRUCT -> {
+            if (fInMethod) {
+                // it is a method invocation
+                Statement stmt = new ExpressionStatement(parseExpression());
+                expect(Id.SEMICOLON);
+                return stmt;
+            }
+
+            Token keyword = expect(Id.CONSTRUCT);
+            return parseMethodDeclarationAfterName(lStartPos, exprCondition, doc,
+                    modifiers, annotations, null, null, null, keyword);
+        }
+
+        case ASSERT -> {
+            assert !fInMethod;
+
+            Token keyword = expect(Id.ASSERT);
+            return parseMethodDeclarationAfterName(lStartPos, exprCondition, doc,
+                    modifiers, annotations, null, null, null, keyword);
+        }
+
+        default -> {
             Token category;
             if (       (category = match(Id.MODULE    )) != null
                     || (category = match(Id.PACKAGE   )) != null
@@ -1014,10 +1014,8 @@ public final class Parser {
                                                                    modifiers, annotations);
             }
 
-        // the following two case options are listed here solely for doc purposes; while they
-        // can be "matched", they cannot be "peeked" (because they're context sensitive)
-        case VAL:
-        case VAR: {
+            // "var" and "val" can be matched but not peeked (they're context sensitive), so they
+            // have no case of their own
             Token tokType = matchVarOrVal();
             if (tokType != null) {
                 if (!fInMethod) {
@@ -1513,26 +1511,21 @@ public final class Parser {
      */
     private Statement parseStatementBody() {
         switch (peek().getId()) {
-        case SEMICOLON:
+        case SEMICOLON -> {
             Token tokSemi = match(Id.SEMICOLON);
             log(Severity.ERROR, NO_EMPTY_STMT, tokSemi.getStartPosition(), tokSemi.getEndPosition());
             return new StatementBlock(null, tokSemi.getStartPosition(), tokSemi.getEndPosition());
+        }
 
-        case L_CURLY:
+        case L_CURLY -> {
             return parseStatementBlock();
+        }
 
-        case ASSERT:
-        case ASSERT_RND:
-        case ASSERT_ARG:
-        case ASSERT_BOUNDS:
-        case ASSERT_TODO:
-        case ASSERT_ONCE:
-        case ASSERT_TEST:
-        case ASSERT_DBG:
+        case ASSERT, ASSERT_RND, ASSERT_ARG, ASSERT_BOUNDS, ASSERT_TODO, ASSERT_ONCE, ASSERT_TEST, ASSERT_DBG -> {
             return parseAssertStatement();
+        }
 
-        case BREAK:
-        case CONTINUE: {
+        case BREAK, CONTINUE -> {
             Token keyword = current();
             Token name    = match(Id.IDENTIFIER);
             Statement stmt = keyword.getId() == Id.BREAK
@@ -1543,37 +1536,47 @@ public final class Parser {
             return stmt;
         }
 
-        case DO:
+        case DO -> {
             return parseDoStatement();
+        }
 
-        case FOR:
+        case FOR -> {
             return parseForStatement();
+        }
 
-        case IF:
+        case IF -> {
             return parseIfStatement();
+        }
 
-        case IMPORT:
+        case IMPORT -> {
             return parseImportStatement(null);
+        }
 
-        case RETURN:
+        case RETURN -> {
             return parseReturnStatement();
+        }
 
-        case SWITCH:
+        case SWITCH -> {
             return parseSwitchStatement();
+        }
 
-        case TRY:
+        case TRY -> {
             return parseTryStatement();
+        }
 
-        case TYPEDEF:
+        case TYPEDEF -> {
             return parseTypeDefStatement(null, null);
+        }
 
-        case USING:
+        case USING -> {
             return parseUsingStatement();
+        }
 
-        case WHILE:
+        case WHILE -> {
             return parseWhileStatement();
+        }
 
-        case IDENTIFIER:
+        case IDENTIFIER -> {
             Token decl;
             if (       (decl = match(Id.CLASS     )) != null
                     || (decl = match(Id.INTERFACE )) != null
@@ -1594,9 +1597,11 @@ public final class Parser {
                 putBack(name);
             }
         }
-            // fall through
-        default:
             return parseTypeCompositionComponent(null, true);
+        }
+        default -> {
+            return parseTypeCompositionComponent(null, true);
+        }
         }
     }
 
@@ -1783,38 +1788,23 @@ public final class Parser {
             Expression exprUpdate = parseExpression();
             Token.Id   op         = Id.ASN;
             switch (peek().getId()) {
-            case R_PAREN:
-            case COMMA:
+            case R_PAREN, COMMA -> {
                 update.add(new ExpressionStatement(exprUpdate, false));
-                break;
-
-            case ADD_ASN:
-            case SUB_ASN:
-            case MUL_ASN:
-            case DIV_ASN:
-            case MOD_ASN:
-            case SHL_ASN:
-            case SHR_ASN:
-            case USHR_ASN:
-            case BIT_AND_ASN:
-            case BIT_OR_ASN:
-            case BIT_XOR_ASN:
-            case COND_ASN:
-            case COND_AND_ASN:
-            case COND_OR_ASN:
-            case COND_NN_ASN:
-            case COND_ELSE_ASN:
-                op = peek().getId();
-                // fall through
-            default:
-                // the expression has to be an L-Value
-                if (!exprUpdate.isLValueSyntax()) {
-                    log(Severity.ERROR, NOT_ASSIGNABLE,
-                            exprUpdate.getStartPosition(), exprUpdate.getEndPosition());
-                }
-                update.add(new AssignmentStatement(exprUpdate, expect(op), parseExpression(), false));
-                break;
+                continue;
             }
+
+            case ADD_ASN, SUB_ASN, MUL_ASN, DIV_ASN, MOD_ASN, SHL_ASN, SHR_ASN, USHR_ASN, BIT_AND_ASN, BIT_OR_ASN,
+                 BIT_XOR_ASN, COND_ASN, COND_AND_ASN, COND_OR_ASN, COND_NN_ASN, COND_ELSE_ASN -> {
+                op = peek().getId();
+            }
+            }
+
+            // the expression has to be an L-Value
+            if (!exprUpdate.isLValueSyntax()) {
+                log(Severity.ERROR, NOT_ASSIGNABLE,
+                        exprUpdate.getStartPosition(), exprUpdate.getEndPosition());
+            }
+            update.add(new AssignmentStatement(exprUpdate, expect(op), parseExpression(), false));
         }
 
         expect(Id.R_PAREN);
@@ -3556,7 +3546,7 @@ public final class Parser {
             return new IncompleteExpression(cursorSite());
         }
         switch (peek().getId()) {
-        case ANY: {
+        case ANY -> {
             IgnoredNameExpression exprIgnore = new IgnoredNameExpression(current());
             return peek(Id.LAMBDA)
                     ? new LambdaExpression(Collections.singletonList(exprIgnore),
@@ -3564,16 +3554,15 @@ public final class Parser {
                     : exprIgnore;
         }
 
-        case NEW:
+        case NEW -> {
             return parseNewExpression(null);
+        }
 
-        case THROW:
+        case THROW -> {
             return new ThrowExpression(expect(Id.THROW), parseTernaryExpression(), null);
+        }
 
-        case ASSERT:
-        case ASSERT_ARG:
-        case ASSERT_BOUNDS:
-        case ASSERT_TODO: {
+        case ASSERT, ASSERT_ARG, ASSERT_BOUNDS, ASSERT_TODO -> {
             Token keyword = current();
             Expression expr = null;
             switch (peek().getId()) {
@@ -3603,37 +3592,29 @@ public final class Parser {
             return new ThrowExpression(keyword, expr, exprMsg);
         }
 
-        case ASSERT_RND:
-        case ASSERT_ONCE:
-        case ASSERT_TEST:
-        case ASSERT_DBG: {
+        case ASSERT_RND, ASSERT_ONCE, ASSERT_TEST, ASSERT_DBG -> {
             // these are not guaranteed to be non-completing; assume "assert" was intended
             expect(Id.ASSERT);                  // this will always throw an exception
             throw new IllegalStateException();  // ... so it should not reach this line
         }
 
-        case TODO:
+        case TODO -> {
             return parseTodoExpression();
+        }
 
-        case FUNCTION:
-        case IMMUTABLE:
-        case AT:
+        case FUNCTION, IMMUTABLE, AT -> {
             return fExtended
                 ? parseExtendedTypeExpression()
                 : parseTypeExpression();
+        }
 
-        case PUBLIC:
-        case PROTECTED:
-        case PRIVATE:
+        default -> {
+            // a name, which can follow an "&" and a "construct"
             if (fExtended) {
-                return parseExtendedTypeExpression();
-            }
-            // fall through
-        default:
-        case BIT_AND:
-        case CONSTRUCT:
-        case IDENTIFIER: {
-            if (fExtended) {
+                if (peek(Id.PUBLIC) || peek(Id.PROTECTED) || peek(Id.PRIVATE)) {
+                    return parseExtendedTypeExpression();
+                }
+
                 Token decl;
                 if (       (decl = match(Id.CONST  )) != null
                         || (decl = match(Id.ENUM   )) != null
@@ -3751,17 +3732,17 @@ public final class Parser {
                 Token colon = expect(Id.COLON);
                 if (!colon.hasLeadingWhitespace()) {
                     switch (peek().getId()) {
-                    case L_PAREN:
+                    case L_PAREN -> {
                         if (left != null || !"Tuple".equals(name.getValueText())) {
                             break;
                         }
-                        // fall through
-                    case L_SQUARE:
-                    case DIV:
-                    case DIR_CUR:
-                    case DIR_PARENT:
                         return parseComplexLiteral(new NamedTypeExpression(null,
                                 toList(left, name), null, tokNoNarrow, params, lEndPos));
+                    }
+                    case L_SQUARE, DIV, DIR_CUR, DIR_PARENT -> {
+                        return parseComplexLiteral(new NamedTypeExpression(null,
+                                toList(left, name), null, tokNoNarrow, params, lEndPos));
+                    }
                     }
                 }
 
@@ -3776,7 +3757,7 @@ public final class Parser {
                     : new NamedTypeExpression(null, toList(left, name), null, tokNoNarrow, params, lEndPos);
         }
 
-        case L_PAREN: {
+        case L_PAREN -> {
             // this could be a tuple literal, a tuple assignee of a `<-` expression, a simple
             // parenthesized expression, a parenthesized type expression, or a lambda
             // expression's parameter list
@@ -3868,57 +3849,27 @@ public final class Parser {
             }
         }
 
-        case L_CURLY:
+        case L_CURLY -> {
             return new StatementExpression(parseStatementBlock());
+        }
 
-        case SWITCH:
+        case SWITCH -> {
             return parseSwitchExpression();
+        }
 
-        case L_SQUARE:
+        case L_SQUARE -> {
             return parseComplexLiteral(null);
+        }
 
-        case LIT_BIT:
-        case LIT_NIBBLE:
-        case LIT_CHAR:
-        case LIT_STRING:
-        case LIT_BINSTR:
-        case LIT_INT:
-        case LIT_INT8:
-        case LIT_INT16:
-        case LIT_INT32:
-        case LIT_INT64:
-        case LIT_INT128:
-        case LIT_INTN:
-        case LIT_UINT8:
-        case LIT_UINT16:
-        case LIT_UINT32:
-        case LIT_UINT64:
-        case LIT_UINT128:
-        case LIT_UINTN:
-        case LIT_DEC:
-        case LIT_DECA:
-        case LIT_DEC32:
-        case LIT_DEC64:
-        case LIT_DEC128:
-        case LIT_DECN:
-        case LIT_FLOAT:
-        case LIT_FLOAT8E4:
-        case LIT_FLOAT8E5:
-        case LIT_BFLOAT16:
-        case LIT_FLOAT16:
-        case LIT_FLOAT32:
-        case LIT_FLOAT64:
-        case LIT_FLOAT128:
-        case LIT_FLOATN:
-        case LIT_DATE:
-        case LIT_TIMEOFDAY:
-        case LIT_TIME:
-        case LIT_TIMEZONE:
-        case LIT_DURATION:
-        case LIT_VERSION:
+        case LIT_BIT, LIT_NIBBLE, LIT_CHAR, LIT_STRING, LIT_BINSTR, LIT_INT, LIT_INT8, LIT_INT16, LIT_INT32, LIT_INT64,
+             LIT_INT128, LIT_INTN, LIT_UINT8, LIT_UINT16, LIT_UINT32, LIT_UINT64, LIT_UINT128, LIT_UINTN, LIT_DEC,
+             LIT_DECA, LIT_DEC32, LIT_DEC64, LIT_DEC128, LIT_DECN, LIT_FLOAT, LIT_FLOAT8E4, LIT_FLOAT8E5, LIT_BFLOAT16,
+             LIT_FLOAT16, LIT_FLOAT32, LIT_FLOAT64, LIT_FLOAT128, LIT_FLOATN, LIT_DATE, LIT_TIMEOFDAY, LIT_TIME,
+             LIT_TIMEZONE, LIT_DURATION, LIT_VERSION -> {
             return new LiteralExpression(current());
+        }
 
-        case TEMPLATE: {
+        case TEMPLATE -> {
             Token            token    = current();
             long             lStart   = token.getStartPosition();
             long             lEnd     = token.getEndPosition();
@@ -3940,11 +3891,7 @@ public final class Parser {
             return new TemplateExpression(listExpr, lStart, lEnd);
         }
 
-        case BIN_FILE:
-        case STR_FILE:
-        case DIV:
-        case DIR_CUR:
-        case DIR_PARENT: {
+        case BIN_FILE, STR_FILE, DIV, DIR_CUR, DIR_PARENT -> {
             Token   tokStart  = peek();
             long    lStart    = tokStart.getStartPosition();
             boolean fBin      = tokStart.getId() == Id.BIN_FILE;
@@ -4037,30 +3984,32 @@ public final class Parser {
             // DOT          -> IDENTIFIER
             // note: there are no keywords in a path, so they're all treated as identifiers
             switch (peek().getId()) {
-            case DOT:
-                Token tokDot = current();
-                sb.append('.');
-                if (tokDot.hasTrailingWhitespace()) {
-                    log(Severity.ERROR, INVALID_PATH, lPos, tokDot.getEndPosition(), sb.toString());
-                    throw new CompilerException("illegal include-file path: " + sb);
+            case DOT,
+                 ALLOW,
+                 ANNOTATION,  AS,         ASSERT,    AVOID,
+                 BREAK,       CASE,       CATCH,     CLASS,
+                 CONDITIONAL, CONST,      CONSTRUCT, CONTINUE,
+                 DEFAULT,     DELEGATES,  DESIRED,   DO,
+                 ELSE,        EMBEDDED,   ENUM,      EXTENDS,
+                 FINALLY,     FOR,        FUNCTION,  IF,
+                 IMMUTABLE,   IMPLEMENTS, IMPORT,    INCORPORATES,
+                 INJECT,      INTERFACE,  INTO,      IS,
+                 MIXIN,       MODULE,     NEW,       OPTIONAL,
+                 OUTER,       PACKAGE,    PREFER,    PRIVATE,
+                 PROTECTED,   PUBLIC,     REQUIRED,  RETURN,
+                 SERVICE,     STATIC,     STRUCT,    SUPER,
+                 SWITCH,      THIS,       THROW,     // no T0D0
+                 TRY,         TYPEDEF,    USING,     VAL,
+                 VAR,         VOID,       WHILE,     IDENTIFIER -> {
+                if (peek(Id.DOT)) {
+                    Token tokDot = current();
+                    sb.append('.');
+                    if (tokDot.hasTrailingWhitespace()) {
+                        log(Severity.ERROR, INVALID_PATH, lPos, tokDot.getEndPosition(), sb.toString());
+                        throw new CompilerException("illegal include-file path: " + sb);
+                    }
                 }
-                // fall through
-            case ALLOW:
-            case ANNOTATION:  case AS:         case ASSERT:    case AVOID:
-            case BREAK:       case CASE:       case CATCH:     case CLASS:
-            case CONDITIONAL: case CONST:      case CONSTRUCT: case CONTINUE:
-            case DEFAULT:     case DELEGATES:  case DESIRED:   case DO:
-            case ELSE:        case EMBEDDED:   case ENUM:      case EXTENDS:
-            case FINALLY:     case FOR:        case FUNCTION:  case IF:
-            case IMMUTABLE:   case IMPLEMENTS: case IMPORT:    case INCORPORATES:
-            case INJECT:      case INTERFACE:  case INTO:      case IS:
-            case MIXIN:       case MODULE:     case NEW:       case OPTIONAL:
-            case OUTER:       case PACKAGE:    case PREFER:    case PRIVATE:
-            case PROTECTED:   case PUBLIC:     case REQUIRED:  case RETURN:
-            case SERVICE:     case STATIC:     case STRUCT:    case SUPER:
-            case SWITCH:      case THIS:       case THROW:     // no T0D0
-            case TRY:         case TYPEDEF:    case USING:     case VAL:
-            case VAR:         case VOID:       case WHILE:     case IDENTIFIER:
+
                 untilDiv: while (true) {
                     Token tokName;
                     switch (peek().getId()) {
@@ -4097,7 +4046,7 @@ public final class Parser {
                     switch (id = peek().getId()) {
                     case DOT:
                     case SUB:
-                        tokDot = current();
+                        Token tokDot = current();
                         sb.append(id.TEXT);
                         if (tokDot.hasTrailingWhitespace()) {
                             log(Severity.ERROR, INVALID_PATH, lPos, tokDot.getEndPosition(), sb.toString());
@@ -4113,15 +4062,15 @@ public final class Parser {
                         return new Token(lPos, tokName.getEndPosition(), Id.LIT_PATH, sb.toString());
                     }
                 }
-                break;
+            }
 
-            case DIR_CUR:
-            case DIR_PARENT:
+            case DIR_CUR, DIR_PARENT -> {
                 tokDiv = current();
-                break;
+            }
 
-            default:
+            default -> {
                 return new Token(lPos, tokDiv.getEndPosition(), Id.LIT_PATH, sb.toString());
+            }
             }
         }
     }
@@ -4328,13 +4277,8 @@ public final class Parser {
         }
 
         switch (sType) {
-        case "":
-            // this could be an array, or a range, or a map
-            // (fall through)
-        case "Collection":
-        case "Set":
-        case "List":
-        case "Array": {
+        // "": this could be an array, or a range, or a map
+        case "", "Collection", "Set", "List", "Array" -> {
             Token tokOpen   = expect(Id.L_SQUARE);
             long  lStartPos = type == null ? tokOpen.getStartPosition() : type.getStartPosition();
 
@@ -4374,8 +4318,7 @@ public final class Parser {
             return new ListExpression(type, exprs, lStartPos, prev().getEndPosition());
         }
 
-        case "Range":
-        case "Interval": {
+        case "Range", "Interval" -> {
             // parseRangeExpression() logic
             Expression expr1     = parseBitwiseExpression(false);
             Token      tokDotDot = switch (peek().getId()) {
@@ -4388,7 +4331,7 @@ public final class Parser {
             return new RelOpExpression(expr1, tokDotDot, expr2);
         }
 
-        case "Map": {
+        case "Map" -> {
             expect(Id.L_SQUARE);
             List<Expression> keys   = new ArrayList<>();
             List<Expression> values = new ArrayList<>();
@@ -4404,7 +4347,7 @@ public final class Parser {
             return new MapExpression(type, keys, values, prev().getEndPosition());
         }
 
-        case "Tuple": {
+        case "Tuple" -> {
             expect(Id.L_PAREN);
             var exprs = new ArrayList<Expression>();
             Token close;
@@ -4418,12 +4361,11 @@ public final class Parser {
                     close.getEndPosition());
         }
 
-        case "Path":
+        case "Path" -> {
             return new LiteralExpression(parsePath());
+        }
 
-        case "File":
-        case "Directory":
-        case "FileStore": {
+        case "File", "Directory", "FileStore" -> {
             Token   tokFile  = parsePath();
             String  sFile    = (String) tokFile.getValue();
             boolean fReqFile = "File".equals(sType);
@@ -4444,7 +4386,7 @@ public final class Parser {
             return new FileExpression(type, tokFile, resource);
         }
 
-        default: {
+        default -> {
             Expression expr = parseExpression();
             log(Severity.ERROR, BAD_CUSTOM, expr.getStartPosition(), expr.getEndPosition(), type, expr);
             return expr;
@@ -4613,21 +4555,21 @@ public final class Parser {
         TypeExpression type;
         Token tokAccess = null;
         switch (peek().getId()) {
-        case L_PAREN:
+        case L_PAREN -> {
             expect(Id.L_PAREN);
             type = parseIntersectingTypeExpression(true, fHeader);
             expectHeaderTypeClose(Id.R_PAREN, List.of(type), fHeader);
-            break;
+        }
 
-        case AT:
+        case AT -> {
             type = parseAnnotatedTypeExpression(fExtended, fHeader);
-            break;
+        }
 
-        case FUNCTION:
+        case FUNCTION -> {
             type = parseFunctionTypeExpression(fHeader);
-            break;
+        }
 
-        case IMMUTABLE: {
+        case IMMUTABLE -> {
             Token tokImmut = current();
 
             // the trailing type is optional in the "extended" form of the type syntax
@@ -4645,22 +4587,21 @@ public final class Parser {
             }
 
             type = new DecoratedTypeExpression(tokImmut, parseNonBiTypeExpression(fExtended, fHeader));
-            break;
         }
 
-        case ANY:
+        case ANY -> {
             return new KeywordTypeExpression(current());
+        }
 
-        case PUBLIC:
-        case PROTECTED:
-        case PRIVATE:
-            tokAccess = current();
-            if (!fExtended) {
-                log(Severity.ERROR, EXT_TYPE_SYNTAX, tokAccess.getStartPosition(),
-                        tokAccess.getEndPosition(), tokAccess.getValueText());
+        default -> {
+            if (peek(Id.PUBLIC) || peek(Id.PROTECTED) || peek(Id.PRIVATE)) {
+                tokAccess = current();
+                if (!fExtended) {
+                    log(Severity.ERROR, EXT_TYPE_SYNTAX, tokAccess.getStartPosition(),
+                            tokAccess.getEndPosition(), tokAccess.getValueText());
+                }
             }
-            // fall through
-        default:
+
             if (fExtended && tokAccess == null) {
                 Token tokKeyword;
                 if (       (tokKeyword = match(Id.CONST  )) != null
@@ -4674,7 +4615,7 @@ public final class Parser {
                 tokAccess = match(Id.STRUCT);
             }
             type = parseNamedTypeExpression(tokAccess, fHeader);
-            break;
+        }
         }
 
         while (true) {

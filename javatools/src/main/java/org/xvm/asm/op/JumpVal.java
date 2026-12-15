@@ -199,8 +199,8 @@ public class JumpVal
             int          iCurrent = iCase; // effectively final
 
             switch (m_algorithm) {
-            case NaturalRange: {
-                if (hCase.getType().isA(frame.poolContext().typeRange())) {
+            case NaturalRange, NaturalSimple -> {
+                if (m_algorithm == Algorithm.NaturalRange && hCase.getType().isA(frame.poolContext().typeRange())) {
                     GenericHandle hRange = (GenericHandle) hCase;
                     ObjectHandle  hLo    = hRange.getField(null, "lowerBound");
                     ObjectHandle  hHi    = hRange.getField(null, "upperBound");
@@ -233,10 +233,7 @@ public class JumpVal
                         throw new IllegalStateException();
                     }
                 }
-                // fall through
-            }
 
-            case NaturalSimple: {
                 switch (m_typeCond.callEquals(frame, hValue, hCase, Op.A_STACK)) {
                 case Op.R_NEXT:
                     if (frame.popStack() == xBoolean.TRUE) {

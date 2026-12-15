@@ -173,91 +173,59 @@ public abstract class Constant
      */
     public static Constant defaultValue(TypeConstant type) {
         ConstantPool pool = type.getConstantPool();
-        switch (type.getEcstasyClassName()) {
-        default:
-            // TODO this needs to be deleted once we verify that things are working
-            // System.out.println("** unsupported constant type: " + type);
-            // fall through
-        case "Boolean":
-            return pool.valFalse();
+        return switch (type.getEcstasyClassName()) {
+        case "Boolean" -> pool.valFalse();
 
-        case "Nullable":
-            return pool.valNull();
+        case "Nullable" -> pool.valNull();
 
-        case "Ordered":
-            return pool.valOrd(0);
+        case "Ordered" -> pool.valOrd(0);
 
-        case "Boolean.True":
-            return pool.valTrue();
+        case "Boolean.True" -> pool.valTrue();
 
-        case "text.Char":
-            return pool.ensureCharConstant('?');
+        case "text.Char" -> pool.ensureCharConstant('?');
 
-        case "text.String":
-            return pool.ensureStringConstant("");
+        case "text.String" -> pool.ensureStringConstant("");
 
-        case "numbers.IntLiteral":
-            return pool.ensureLiteralConstant(Format.IntLiteral, "0");
+        case "numbers.IntLiteral" -> pool.ensureLiteralConstant(Format.IntLiteral, "0");
 
-        case "numbers.FPLiteral":
-            return pool.ensureLiteralConstant(Format.FPLiteral, "0.0");
+        case "numbers.FPLiteral" -> pool.ensureLiteralConstant(Format.FPLiteral, "0.0");
 
-        case "numbers.Bit":
-            return pool.ensureBitConstant(0);
+        case "numbers.Bit" -> pool.ensureBitConstant(0);
 
-        case "numbers.Nibble":
-            return pool.ensureNibbleConstant(0);
+        case "numbers.Nibble" -> pool.ensureNibbleConstant(0);
 
-        case "numbers.Int8":
-            return pool.ensureByteConstant(Format.Int8, 0);
+        case "numbers.Int8" -> pool.ensureByteConstant(Format.Int8, 0);
 
-        case "numbers.UInt8":
-            return pool.ensureByteConstant(Format.UInt8, 0);
+        case "numbers.UInt8" -> pool.ensureByteConstant(Format.UInt8, 0);
 
-        case "numbers.Int16":
-        case "numbers.Int32":
-        case "numbers.Int64":
-        case "numbers.Int128":
-        case "numbers.IntN":
-        case "numbers.UInt16":
-        case "numbers.UInt32":
-        case "numbers.UInt64":
-        case "numbers.UInt128":
-        case "numbers.UIntN":
-            return pool.ensureIntConstant(PackedInteger.ZERO, Format.valueOf(
-                    // omit "numbers."
-                    type.getEcstasyClassName().substring(8)));
+        case "numbers.Int16",  "numbers.Int32",  "numbers.Int64",  "numbers.Int128",  "numbers.IntN",
+             "numbers.UInt16", "numbers.UInt32", "numbers.UInt64", "numbers.UInt128", "numbers.UIntN" ->
+                pool.ensureIntConstant(PackedInteger.ZERO, Format.valueOf(
+                        // omit "numbers."
+                        type.getEcstasyClassName().substring(8)));
 
-        case "numbers.Dec":
-            return pool.ensureDecAConstant(Decimal64.POS_ZERO);
-        case "numbers.Dec32":
-            return pool.ensureDecConstant(Decimal32.POS_ZERO);
-        case "numbers.Dec64":
-            return pool.ensureDecConstant(Decimal64.POS_ZERO);
-        case "numbers.Dec128":
-            return pool.ensureDecConstant(Decimal128.POS_ZERO);
-        case "numbers.DecN":
-            throw new UnsupportedOperationException();
+        case "numbers.Dec" -> pool.ensureDecAConstant(Decimal64.POS_ZERO);
+        case "numbers.Dec32" -> pool.ensureDecConstant(Decimal32.POS_ZERO);
+        case "numbers.Dec64" -> pool.ensureDecConstant(Decimal64.POS_ZERO);
+        case "numbers.Dec128" -> pool.ensureDecConstant(Decimal128.POS_ZERO);
+        case "numbers.DecN" -> throw new UnsupportedOperationException();
 
-        case "numbers.Float8e4":
-            return pool.ensureFloat8e4Constant(0.0f);
-        case "numbers.Float8e5":
-            return pool.ensureFloat8e5Constant(0.0f);
-        case "numbers.BFloat16":
-            return pool.ensureBFloat16Constant(0.0f);
-        case "numbers.Float16":
-            return pool.ensureFloat16Constant(0.0f);
-        case "numbers.Float32":
-            return pool.ensureFloat32Constant(0.0f);
-        case "numbers.Float64":
-            return pool.ensureFloat64Constant(0.0);
-        case "numbers.Float128":
-            return pool.ensureFloat128Constant(new byte[16]);
-        case "numbers.FloatN":
-            throw new UnsupportedOperationException();
+        case "numbers.Float8e4" -> pool.ensureFloat8e4Constant(0.0f);
+        case "numbers.Float8e5" -> pool.ensureFloat8e5Constant(0.0f);
+        case "numbers.BFloat16" -> pool.ensureBFloat16Constant(0.0f);
+        case "numbers.Float16" -> pool.ensureFloat16Constant(0.0f);
+        case "numbers.Float32" -> pool.ensureFloat32Constant(0.0f);
+        case "numbers.Float64" -> pool.ensureFloat64Constant(0.0);
+        case "numbers.Float128" -> pool.ensureFloat128Constant(new byte[16]);
+        case "numbers.FloatN" -> throw new UnsupportedOperationException();
 
         // TODO arrays and lists and maps and tuples and so on
+        default -> {
+            // TODO this needs to be deleted once we verify that things are working
+            // System.out.println("** unsupported constant type: " + type);
+            yield pool.valFalse();
         }
+        };
     }
 
     /**

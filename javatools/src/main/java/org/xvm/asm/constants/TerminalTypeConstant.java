@@ -164,21 +164,16 @@ public class TerminalTypeConstant
         Constant         constant = getDefiningConstant();
         IdentityConstant idClass;
         switch (constant.getFormat()) {
-        case Module:
-        case Package:
-        case IsConst:
-        case IsEnum:
-        case IsModule:
-        case IsPackage:
+        case Module, Package, IsConst, IsEnum, IsModule, IsPackage -> {
             // always immutable
             return true;
+        }
 
-        case IsClass:
+        case IsClass -> {
             return false;
+        }
 
-        case Property:
-        case DynamicFormal:
-        case FormalTypeChild: {
+        case Property, DynamicFormal, FormalTypeChild -> {
             // a formal type for an immutable type must be an immutable or a service
             FormalConstant constFormal    = (FormalConstant) constant;
             TypeConstant   typeParent     = constFormal.getParentConstant().getType();
@@ -188,24 +183,25 @@ public class TerminalTypeConstant
                         && !typeConstraint.isA(getConstantPool().typeService());
         }
 
-        case TypeParameter:
+        case TypeParameter -> {
             return ((FormalConstant) constant).getConstraintType().isImmutable();
+        }
 
-        case NativeClass:
+        case NativeClass -> {
             constant = ((NativeRebaseConstant) constant).getClassConstant();
-            // fall through
-        case Class:
             idClass = (IdentityConstant) constant;
-            break;
+        }
+        case Class -> {
+            idClass = (IdentityConstant) constant;
+        }
 
-        case ThisClass:
-        case ParentClass:
-        case ChildClass:
+        case ThisClass, ParentClass, ChildClass -> {
             idClass = ((PseudoConstant) constant).getDeclarationLevelClass();
-            break;
+        }
 
-        default:
+        default -> {
             throw new IllegalStateException("unexpected defining constant: " + constant);
+        }
         }
 
         // there is a possibility of this question asked during the constant registration
@@ -224,36 +220,29 @@ public class TerminalTypeConstant
         Constant         constant = getDefiningConstant();
         IdentityConstant idClass;
         switch (constant.getFormat()) {
-        case Module:
-        case Package:
-        case IsConst:
-        case IsEnum:
-        case IsModule:
-        case IsPackage:
-        case IsClass:
+        case Module, Package, IsConst, IsEnum, IsModule, IsPackage, IsClass -> {
             return false;
+        }
 
-        case Property:
-        case TypeParameter:
-        case FormalTypeChild:
-        case DynamicFormal:
+        case Property, TypeParameter, FormalTypeChild, DynamicFormal -> {
             return (((FormalConstant) constant)).getConstraintType().isService();
+        }
 
-        case NativeClass:
+        case NativeClass -> {
             constant = ((NativeRebaseConstant) constant).getClassConstant();
-            // fall through
-        case Class:
             idClass = (IdentityConstant) constant;
-            break;
+        }
+        case Class -> {
+            idClass = (IdentityConstant) constant;
+        }
 
-        case ThisClass:
-        case ParentClass:
-        case ChildClass:
+        case ThisClass, ParentClass, ChildClass -> {
             idClass = ((PseudoConstant) constant).getDeclarationLevelClass();
-            break;
+        }
 
-        default:
+        default -> {
             throw new IllegalStateException("unexpected defining constant: " + constant);
+        }
         }
 
         ClassStructure clz = (ClassStructure) idClass.getComponent();
@@ -538,23 +527,15 @@ public class TerminalTypeConstant
 
         Constant constant = getDefiningConstant();
         switch (constant.getFormat()) {
-        case Property:
-        case TypeParameter:
-        case FormalTypeChild:
-        case DynamicFormal:
-        case IsConst:
-        case IsEnum:
-        case IsModule:
-        case IsPackage:
-        case IsClass:
+        case Property, TypeParameter, FormalTypeChild, DynamicFormal, IsConst, IsEnum, IsModule, IsPackage, IsClass -> {
             return ResolutionResult.UNKNOWN;
+        }
 
-        case NativeClass:
-            constant = ((NativeRebaseConstant) constant).getClassConstant();
-            // fall through
-        case Module:
-        case Package:
-        case Class: {
+        case NativeClass, Module, Package, Class -> {
+            if (constant instanceof NativeRebaseConstant constNative) {
+                constant = constNative.getClassConstant();
+            }
+
             IdentityConstant idClz = (IdentityConstant) constant;
             if (idMethod != null) {
                 if (idClz.isNestMateOf(idMethod.getClassIdentity())) {
@@ -571,21 +552,23 @@ public class TerminalTypeConstant
             return idClz.getComponent().resolveName(sName, access, collector);
         }
 
-        case ThisClass:
-        case ParentClass:
-        case ChildClass:
+        case ThisClass, ParentClass, ChildClass -> {
             return ((PseudoConstant) constant).getDeclarationLevelClass().getType().
                     resolveContributedName(sName, access, idMethod, collector);
+        }
 
-        case Typedef:
+        case Typedef -> {
             return ((TypedefConstant) constant).getReferredToType().
                 resolveContributedName(sName, access, idMethod, collector);
+        }
 
-        case UnresolvedName:
+        case UnresolvedName -> {
             return ResolutionResult.POSSIBLE;
+        }
 
-        default:
+        default -> {
             throw new IllegalStateException("unexpected defining constant: " + constant);
+        }
         }
     }
 
@@ -1706,10 +1689,11 @@ public class TerminalTypeConstant
 
         Constant constIdLeft = getDefiningConstant();
         switch (constIdLeft.getFormat()) {
-        case NativeClass:
-            constIdLeft = ((NativeRebaseConstant) constIdLeft).getClassConstant();
-            // fall through
-        case Class: {
+        case NativeClass, Class -> {
+            if (constIdLeft instanceof NativeRebaseConstant constNative) {
+                constIdLeft = constNative.getClassConstant();
+            }
+
             IdentityConstant idLeft  = (IdentityConstant) constIdLeft;
             ClassStructure   clzLeft = (ClassStructure) idLeft.getComponent();
 
@@ -1718,20 +1702,19 @@ public class TerminalTypeConstant
             return clzLeft.isInterfaceAssignableFrom(typeRight, accessLeft, listLeft);
         }
 
-        case Property:
-        case TypeParameter:
-        case FormalTypeChild:
+        case Property, TypeParameter, FormalTypeChild -> {
             return ((FormalConstant) constIdLeft).getConstraintType().
                 isInterfaceAssignableFrom(typeRight, accessLeft, listLeft);
+        }
 
-        case ThisClass:
-        case ParentClass:
-        case ChildClass:
+        case ThisClass, ParentClass, ChildClass -> {
             return ((PseudoConstant) constIdLeft).getDeclarationLevelClass().getType().
                 isInterfaceAssignableFrom(typeRight, accessLeft, listLeft);
+        }
 
-        default:
+        default -> {
             throw new IllegalStateException("unexpected constant: " + constIdLeft);
+        }
         }
     }
 
@@ -1746,12 +1729,11 @@ public class TerminalTypeConstant
 
         Constant constIdThis = getDefiningConstant();
         switch (constIdThis.getFormat()) {
-        case NativeClass:
-            constIdThis = ((NativeRebaseConstant) constIdThis).getClassConstant();
-            // fall through
-        case Module:
-        case Package:
-        case Class: {
+        case NativeClass, Module, Package, Class -> {
+            if (constIdThis instanceof NativeRebaseConstant constNative) {
+                constIdThis = constNative.getClassConstant();
+            }
+
             IdentityConstant idThis  = (IdentityConstant) constIdThis;
             ClassStructure   clzThis = (ClassStructure) idThis.getComponent();
 
@@ -1759,29 +1741,24 @@ public class TerminalTypeConstant
                     getConstantPool(), signature, access, fFunction, listParams);
         }
 
-        case Property:
-        case TypeParameter:
-        case FormalTypeChild:
-        case DynamicFormal:
+        case Property, TypeParameter, FormalTypeChild, DynamicFormal -> {
             return ((FormalConstant) constIdThis).getConstraintType().
                 containsSubstitutableMethod(signature, access, fFunction, listParams);
+        }
 
-        case ThisClass:
-        case ParentClass:
-        case ChildClass:
+        case ThisClass, ParentClass, ChildClass -> {
             return ((PseudoConstant) constIdThis).getDeclarationLevelClass().getType().
                 containsSubstitutableMethod(signature, access, fFunction, listParams);
+        }
 
-        case IsConst:
-        case IsEnum:
-        case IsModule:
-        case IsPackage:
-        case IsClass:
+        case IsConst, IsEnum, IsModule, IsPackage, IsClass -> {
             return ((KeywordConstant) constIdThis).getBaseType().
                 containsSubstitutableMethod(signature, access, fFunction, listParams);
+        }
 
-        default:
+        default -> {
             throw new IllegalStateException("unexpected constant: " + constIdThis);
+        }
         }
     }
 
@@ -1795,33 +1772,27 @@ public class TerminalTypeConstant
 
         Constant constId = getDefiningConstant();
         switch (constId.getFormat()) {
-        case Module:
-        case Package:
-        case TypeParameter:
-        case FormalTypeChild:
-        case Property: // formal types do not consume
-        case DynamicFormal:
-        case IsConst:
-        case IsEnum:
-        case IsModule:
-        case IsPackage:
-        case IsClass:
+        case Module, Package, TypeParameter, FormalTypeChild, Property,   // formal types do not consume
+             DynamicFormal, IsConst, IsEnum, IsModule, IsPackage, IsClass -> {
             return Usage.NO;
+        }
 
-        case NativeClass:
+        case NativeClass -> {
             constId = ((NativeRebaseConstant) constId).getClassConstant();
-            // fall through
-        case Class:
             return checkClassUsage(constId, sTypeName, access, listParams, true);
+        }
+        case Class -> {
+            return checkClassUsage(constId, sTypeName, access, listParams, true);
+        }
 
-        case ThisClass:
-        case ParentClass:
-        case ChildClass:
+        case ThisClass, ParentClass, ChildClass -> {
             return ((PseudoConstant) constId).getDeclarationLevelClass().getType().
                 checkConsumption(sTypeName, access, listParams);
+        }
 
-        default:
+        default -> {
             throw new IllegalStateException("unexpected constant: " + constId);
+        }
         }
     }
 
@@ -1835,40 +1806,36 @@ public class TerminalTypeConstant
 
         Constant constId = getDefiningConstant();
         switch (constId.getFormat()) {
-        case Module:
-        case Package:
-        case TypeParameter:
-        case FormalTypeChild:
-        case IsConst:
-        case IsEnum:
-        case IsModule:
-        case IsPackage:
-        case IsClass:
+        case Module, Package, TypeParameter, FormalTypeChild, IsConst, IsEnum, IsModule, IsPackage, IsClass -> {
             return Usage.NO;
+        }
 
-        case Property:
+        case Property -> {
             return Usage.valueOf(((PropertyConstant) constId).getName().equals(sTypeName));
+        }
 
-        case DynamicFormal: {
+        case DynamicFormal -> {
             FormalConstant constFormal = ((DynamicFormalConstant) constId).getFormalConstant();
             return Usage.valueOf(constFormal instanceof PropertyConstant &&
                     constFormal.getName().equals(sTypeName));
         }
 
-        case NativeClass:
+        case NativeClass -> {
             constId = ((NativeRebaseConstant) constId).getClassConstant();
-            // fall through
-        case Class:
             return checkClassUsage(constId, sTypeName, access, listParams, false);
+        }
+        case Class -> {
+            return checkClassUsage(constId, sTypeName, access, listParams, false);
+        }
 
-        case ThisClass:
-        case ParentClass:
-        case ChildClass:
+        case ThisClass, ParentClass, ChildClass -> {
             return ((PseudoConstant) constId).getDeclarationLevelClass().getType().
                 checkProduction(sTypeName, access, listParams);
+        }
 
-        default:
+        default -> {
             throw new IllegalStateException("unexpected constant: " + constId);
+        }
         }
     }
 

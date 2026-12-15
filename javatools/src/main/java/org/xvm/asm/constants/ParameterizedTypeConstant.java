@@ -588,10 +588,11 @@ public class ParameterizedTypeConstant
             }
 
             switch (typeActual.getFormat()) {
-            case ParameterizedType:
+            case ParameterizedType -> {
                 break Unroll;
+            }
 
-            case AnnotatedType: {
+            case AnnotatedType -> {
                 // try to resolve the parameter using the annotated type by itself first;
                 // if that doesn't work go down to the underlying type
                 TypeConstant typeAnno    = ((AnnotatedTypeConstant) typeActual).getAnnotationType();
@@ -599,11 +600,11 @@ public class ParameterizedTypeConstant
                 if (typeResolve != null) {
                     return typeResolve;
                 }
-                // fall through
-            }
-            default:
                 typeActual = typeActual.getUnderlyingType();
-                break;
+            }
+            default -> {
+                typeActual = typeActual.getUnderlyingType();
+            }
             }
         }
 

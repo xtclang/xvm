@@ -284,15 +284,15 @@ public class LiteralConstant
             BigInteger bigint = null;   // just in case
             EatDigits: while (true) {
                 switch (ch) {
-                    case 'A': case 'B': case 'C': case 'D': case 'E': case 'F':     // base 16
-                    case 'a': case 'b': case 'c': case 'd': case 'e': case 'f':
-                        if (radix < 16) {
+                    case 'A', 'B', 'C', 'D', 'E', 'F',    // base 16
+                         'a', 'b', 'c', 'd', 'e', 'f',
+                         '9', '8',                        // base 10
+                         '7', '6', '5', '4', '3', '2',    // base 8
+                         '1', '0' -> {                    // base 2
+                        if (ch > '9' && radix < 16) {
+                            // a letter is a digit only in base 16
                             break EatDigits;
                         }
-                        // fall through
-                    case '9': case '8':                                             // base 10
-                    case '7': case '6': case '5': case '4': case '3': case '2':     // base 8
-                    case '1': case '0':                                             // base 2
                         if (bigint == null) {
                             lValue = lValue * radix + hexitValue(ch);
                             if (lValue > 0x00FFFFFFFFFFFFFFL) {
@@ -301,14 +301,14 @@ public class LiteralConstant
                         } else {
                             bigint = bigint.multiply(BigInteger.valueOf(radix)).add(BigInteger.valueOf(hexitValue(ch)));
                         }
-                        break;
+                    }
 
-                    case '_':
-                        break;
+                    case '_' -> {}
 
-                    default:
+                    default -> {
                         // anything else (including '.') means go to the next step
                         break EatDigits;
+                    }
                 }
 
                 if (of < cch) {

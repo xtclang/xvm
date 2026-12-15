@@ -2355,22 +2355,26 @@ public final class MethodStructure
 
             Op[] aOp = ensureOps();
             switch (aOp.length) {
-            case 0:
+            case 0 -> {
                 return true;
+            }
 
-            case 1:
+            case 1 -> {
                 return aOp[0].getOpCode() == Op.OP_RETURN_0;
+            }
 
-            case 2:
+            case 2 -> {
                 if (aOp[1].getOpCode() == Op.OP_RETURN_0) {
                     Op op0 = aOp[0];
                     return op0 instanceof Nop
                         || op0 instanceof Construct_0 opCtor0
                             && opCtor0.isNoOp(f_method.getLocalConstants());
                 }
-                // fall through
-            default:
                 return false;
+            }
+            default -> {
+                return false;
+            }
             }
         }
 

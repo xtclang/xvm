@@ -117,7 +117,7 @@ public class xExternalConsole
                              ObjectHandle[] ahArg, int iReturn) {
         ConsoleHandle hConsole = (ConsoleHandle) hTarget;
         switch (method.getName()) {
-        case "print": { // Object o = "", Boolean suppressNewline = False
+        case "print" -> { // Object o = "", Boolean suppressNewline = False
             boolean fNewline = ahArg[1] != xBoolean.TRUE;
 
             ObjectHandle hVal = ahArg[0];
@@ -161,10 +161,12 @@ public class xExternalConsole
             case Op.R_EXCEPTION:
                 return iResult;
             }
+            throw new IllegalStateException("callToString() returned " + iResult);
         }
 
-        case "readLine": // String prompt = "", Boolean suppressEcho = False
+        case "readLine" -> { // String prompt = "", Boolean suppressEcho = False
             return invokeReadLine(frame, hConsole, ahArg, iReturn);
+        }
         }
 
         return super.invokeNativeN(frame, method, hTarget, ahArg, iReturn);
