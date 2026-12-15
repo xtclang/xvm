@@ -657,6 +657,68 @@ public class AssignmentStatement
         return rvalue.isTodo();
     }
 
+    /**
+     * @return true iff an l-value is computed, as "a[i++]" or "holder().value" are, rather than
+     *         naming a variable
+     */
+    private boolean isLValueComputed() {
+        List<Expression> listLVals =
+                lvalueExpr instanceof MultipleLValueStatement.MultipleLValueExpression exprMulti
+                        ? exprMulti.ensureExpressions()
+                        : List.of(lvalueExpr);
+        return !listLVals.stream().allMatch(expr ->
+                expr instanceof NameExpression exprName && exprName.isSimpleName());
+    }
+
+    /**
+     * Emit a conditional assignment, "lvalue := rvalue", whose l-values are computed, such as
+     * "a[i++] := next()". The r-value goes into temporaries, and the l-values are computed and
+     * assigned only once the condition is known to be True, so that a False condition neither
+     * increments "i" nor calls anything on the left.
+     *
+     * @return true iff the assignment completes
+     */
+    private boolean emitComputedCondAssignment(Context ctx, boolean fCompletes, Code code,
+                                               ErrorListener errs) {
+        TypeConstant[] atypeLVal = lvalueExpr.getTypes();
+        int            cLVals    = atypeLVal.length;
+        Assignable[]   aLValTemp = new Assignable[cLVals + 1];
+        Register       regCond   = code.createRegister(pool().typeBoolean());
+
+        aLValTemp[0] = lvalueExpr.new Assignable(regCond);
+        for (int i = 0; i < cLVals; i++) {
+            aLValTemp[i + 1] = lvalueExpr.new Assignable(code.createRegister(atypeLVal[i]));
+        }
+
+        if (!(fCompletes &= lvalueExpr.isCompletable())) {
+            return false;
+        }
+        rvalue.generateAssignments(ctx, code, aLValTemp, errs);
+        if (!(fCompletes &= rvalue.isCompletable())) {
+            return false;
+        }
+
+        // as the condition of an "if", "while", "for" or "assert", the r-value has already jumped
+        // to the condition's false label; otherwise, the assignment is skipped here
+        Label labelSkip = null;
+        if (m_labelCondFalse == null) {
+            labelSkip = new Label("skip_assign");
+            code.add(new JumpFalse(regCond, labelSkip));
+        } else {
+            assert m_fCondFalseLabelTaken;
+        }
+
+        Assignable[] lValues = lvalueExpr.generateAssignables(ctx, code, errs);
+        for (int i = 0; i < cLVals; i++) {
+            lValues[i].assign(aLValTemp[i + 1].getRegister(), code, errs);
+        }
+
+        if (labelSkip != null) {
+            code.add(labelSkip);
+        }
+        return true;
+    }
+
     @Override
     protected boolean emit(Context ctx, boolean fReachable, Code code, ErrorListener errs) {
         boolean      fCompletes = fReachable;
@@ -720,6 +782,8 @@ public class AssignmentStatement
                     Assignable LVal = lvalueExpr.generateAssignable(ctx, code, errs);
                     LVal.assign(arg, code, errs);
                 }
+            } else if (op.getId() == Id.COND_ASN && isLValueComputed()) {
+                fCompletes = emitComputedCondAssignment(ctx, fCompletes, code, errs);
             } else {
                 Assignable[] lValues    = lvalueExpr.generateAssignables(ctx, code, errs);
                 int          cLVals     = lValues.length;

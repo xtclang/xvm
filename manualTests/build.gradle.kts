@@ -469,6 +469,7 @@ val testModuleNames = listOf(
     "TestArray",
     "TestAstExpressions",
     "TestCollections",
+    "TestConditionalAssignment",
     "TestConditionalEffects",
     "TestDefAsn",
     "TestTry",
