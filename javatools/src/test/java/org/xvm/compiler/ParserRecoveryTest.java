@@ -20,12 +20,14 @@ import org.xvm.asm.ErrorList;
 import org.xvm.asm.ErrorListener;
 
 import org.xvm.compiler.ast.AstNode;
+import org.xvm.compiler.ast.InvocationExpression;
 import org.xvm.compiler.ast.MethodDeclarationStatement;
 import org.xvm.compiler.ast.NamedTypeExpression;
 import org.xvm.compiler.ast.NewExpression;
 import org.xvm.compiler.ast.PropertyDeclarationStatement;
 import org.xvm.compiler.ast.Statement;
 import org.xvm.compiler.ast.StatementBlock;
+import org.xvm.compiler.ast.ThrowExpression;
 import org.xvm.compiler.ast.TypeCompositionStatement;
 import org.xvm.compiler.ast.VariableDeclarationStatement;
 import org.xvm.compiler.ast.partial.IncompleteDeclarationStatement;
@@ -293,6 +295,61 @@ public class ParserRecoveryTest {
         assertFalse(errs.hasSeriousErrors());
         assertNotNull(PartialParse.parse(parser));
         assertTrue(errs.hasError(Parser.EXPECTED_TOKEN));
+    }
+
+    /**
+     * An async argument list, "^(", closes with ")" as "(" does, so recovery skips it as a whole: a
+     * malformed statement is dropped the same way whichever of the two it contains, and the throw
+     * inside its arguments never becomes a statement of the method.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "Int broken = outer(f(), throw new Exception(););",
+            "Int broken = outer(f^(), throw new Exception(););",
+            "Int broken = f(1, throw new Exception(););",
+            "Int broken = f^(1, throw new Exception(););",
+            "(1, throw new Exception(););",
+            "^(1, throw new Exception(););"})
+    public void recoverySkipsAnAsyncArgumentListAsAWhole(String broken) {
+        ErrorList errs = new ErrorList(ErrorList.UNLIMITED);
+        StatementBlock tree = parse("module Recovery { void run() { " + broken + " Int kept = 1; } }", errs);
+        assertTrue(errs.hasSeriousErrors());
+        assertEquals(List.of("Recovery", "run", "kept"), names(tree));
+        assertEquals(0, nodes(tree, ThrowExpression.class).count(), "the throw inside the skipped arguments");
+    }
+
+    /**
+     * Only a call takes an async argument list; both parsers reject one anywhere else, where it
+     * would mean nothing.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "class Child extends Base^(1) {}",
+            "class Child incorporates Mix^(1) {}",
+            "enum Color { Red^(1) }",
+            "void run() { Object o = new Object^(); }"})
+    public void onlyACallTakesAnAsyncArgumentList(String member) {
+        String    text     = "module Recovery { " + member + " }";
+        ErrorList ordinary = new ErrorList(ErrorList.UNLIMITED);
+        ErrorList partial  = new ErrorList(ErrorList.UNLIMITED);
+        parse(text, ordinary);
+        PartialParse.parse(Parser.forPartialAnalysis(new Source(text), partial));
+        assertTrue(ordinary.hasSeriousErrors(), "the ordinary parser");
+        assertTrue(partial.hasSeriousErrors(), "the partial-analysis parser");
+    }
+
+    @Test
+    public void aCallKeepsItsAsyncArgumentList() {
+        String    text     = "module Recovery { void run() { f^(1); } }";
+        ErrorList ordinary = new ErrorList(ErrorList.UNLIMITED);
+        ErrorList partial  = new ErrorList(ErrorList.UNLIMITED);
+        for (StatementBlock tree : List.of(parse(text, ordinary),
+                PartialParse.parse(Parser.forPartialAnalysis(new Source(text), partial)))) {
+            InvocationExpression call = nodes(tree, InvocationExpression.class).findFirst().orElseThrow();
+            assertTrue(call.isAsync());
+        }
+        assertFalse(ordinary.hasSeriousErrors(), ordinary.getErrors()::toString);
+        assertFalse(partial.hasSeriousErrors(), partial.getErrors()::toString);
     }
 
     @Test
