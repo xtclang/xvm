@@ -26,7 +26,7 @@ Marketplaces. Nothing is rebuilt to publish it: a publishing workflow gets the r
 commit (`commit`), downloads that run's artifact, and fails when the run built another commit.
 
 ```
-push to master, pull request, dispatch              schedule (04:17 UTC), dispatch
+push to master, pull request, dispatch              schedule (04:17 UTC, 05:47 backup), dispatch
         │                                                     │
         ▼                                                     ▼
 commit.yml (Verify Commit)                          nightly.yml (Nightly)
@@ -638,7 +638,8 @@ brew update && brew upgrade xdk-latest   # to the latest snapshot
 
 ### nightly.yml (Nightly)
 
-**Trigger**: A schedule, every day at 04:17 UTC on master's head; manual (`workflow_dispatch`) on any branch
+**Trigger**: A schedule, every day at 04:17 UTC on master's head, and at 05:47 UTC in case GitHub dropped the first (a
+run after one that passed on the same head does nothing); manual (`workflow_dispatch`) on any branch
 
 **Purpose**: Runs the checks that per-commit CI is to leave out (section 2 of
 [doc/release-plan.md](../doc/release-plan.md)), and publishes the editors' snapshots when asked
