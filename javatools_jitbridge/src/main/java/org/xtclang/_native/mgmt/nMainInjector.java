@@ -28,7 +28,6 @@ import org.xvm.javajit.Xvm;
 /**
  * The Injector used for "main" containers.
  */
-@SuppressWarnings("rawtypes")
 public class nMainInjector
         extends Injector {
 
@@ -40,7 +39,7 @@ public class nMainInjector
 
     private final Xvm xvm;
 
-    private final Map<Resource, Function> suppliers = new HashMap<>();
+    private final Map<Resource, Function<Object, ?>> suppliers = new HashMap<>();
 
     /**
      * The helper class to produce injectables from the command line.
@@ -55,11 +54,11 @@ public class nMainInjector
     /**
      * A {@link Function} that always returns {@link Nullable.Null}.
      */
-    private static final Function NullSupplier = _ -> Nullable.Null.$INSTANCE;
+    private static final Function<Object, ?> NullSupplier = _ -> Nullable.Null.$INSTANCE;
 
     @Override
-    public Function supplierOf(Resource res) {
-        Function supplier = suppliers.get(res);
+    public Function<Object, ?> supplierOf(Resource res) {
+        Function<Object, ?> supplier = suppliers.get(res);
         if (supplier == null) {
             // no registered supplier, try CLI injectables
             supplier = cliInjector.getInjectable(res);

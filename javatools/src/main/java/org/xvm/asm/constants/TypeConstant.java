@@ -6008,7 +6008,7 @@ public abstract class TypeConstant
         List<Contribution> listProcess = new ArrayList<>(infoSource.getContributionList());
         if (annotation == null) {
             // we don't pass the constraints since the type is known to satisfy the "condition"
-            listProcess.add(structBase.new Contribution(typeMixin, (ListMap) null));
+            listProcess.add(structBase.new Contribution(typeMixin, (ListMap<StringConstant, TypeConstant>) null));
         } else {
             listProcess.add(structBase.new Contribution(annotation, typeMixin));
         }
@@ -8860,8 +8860,11 @@ public abstract class TypeConstant
      * The set of "isA() in progress" types.
      */
     private transient volatile TransientThreadLocal<Set<TypeConstant>> m_tloInProgress;
-    private static final AtomicReferenceFieldUpdater<TypeConstant, TransientThreadLocal> s_tloInProgress =
-            AtomicReferenceFieldUpdater.newUpdater(TypeConstant.class, TransientThreadLocal.class, "m_tloInProgress");
+    @SuppressWarnings("unchecked") // a class literal can't carry the type arguments of the field's type
+    private static final AtomicReferenceFieldUpdater<TypeConstant, TransientThreadLocal<Set<TypeConstant>>> s_tloInProgress =
+            AtomicReferenceFieldUpdater.newUpdater(TypeConstant.class,
+                    (Class<TransientThreadLocal<Set<TypeConstant>>>) (Class<?>) TransientThreadLocal.class,
+                    "m_tloInProgress");
 
     /**
      * A cache of "consumes" responses.

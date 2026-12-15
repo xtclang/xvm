@@ -484,7 +484,11 @@ public abstract class IdentityConstant
                 }
                 if (!oThis.equals(oThat)) {
                     try {
-                        result = ((Comparable) oThis).compareTo(oThat);
+                        // the path elements are of mixed types; compareTo() throws for two that
+                        // don't compare
+                        @SuppressWarnings("unchecked")
+                        Comparable<Object> cThis = (Comparable<Object>) oThis;
+                        result = cThis.compareTo(oThat);
                     } catch (Exception e) {
                         result = idThis.getPathElementString().compareTo(idThat.getPathElementString());
                     }

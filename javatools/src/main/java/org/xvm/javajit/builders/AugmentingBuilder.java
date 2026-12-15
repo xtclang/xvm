@@ -363,7 +363,9 @@ public class AugmentingBuilder extends CommonBuilder {
                 var clz = Builder.toClass(genCD, Generator.class);
                 try {
                     var constructor = clz.getDeclaredConstructor();
-                    var generator   = constructor.newInstance();
+                    // a generator is declared on the element it generates, so it takes that element
+                    @SuppressWarnings("unchecked")
+                    var generator = (Generator<ClassElement>) constructor.newInstance();
                     generator.generate(this, element, classBuilder);
                 } catch (ReflectiveOperationException e) {
                     throw new RuntimeException(e);

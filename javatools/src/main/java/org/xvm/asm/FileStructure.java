@@ -597,7 +597,7 @@ public final class FileStructure
             in.skipBytes(cb);
         } else {
             int cModules = readMagnitude(in);
-            modules = new LinkedHashMap(cModules);
+            modules = new LinkedHashMap<>(cModules);
             for (int iModule = 0; iModule < cModules; ++iModule) {
                 String sName = readUtf8String(in);
                 int cVersions = readMagnitude(in);
@@ -663,7 +663,7 @@ public final class FileStructure
         // ModuleByIdMap, since the ModuleConstants for each may have a different Version number;
         // alternatively, a single unversioned ModuleConstant may correspond to any number of
         // ModuleStructure siblings that each has its own Version
-        LinkedHashMap<String, VersionTree<Boolean>> moduleVersByName = new LinkedHashMap();
+        LinkedHashMap<String, VersionTree<Boolean>> moduleVersByName = new LinkedHashMap<>();
         for (Entry<ModuleConstant, ModuleStructure> entry : getModuleByIdMap().entrySet()) {
             ModuleConstant  moduleId = entry.getKey();
             ModuleStructure module   = entry.getValue();
@@ -684,7 +684,7 @@ public final class FileStructure
 
                     // the module itself may contain one or more versions
                     boolean first = true;
-                    for (Iterator iter = module.siblings(); iter.hasNext(); first = false) {
+                    for (Iterator<Component> iter = module.siblings(); iter.hasNext(); first = false) {
                         Version structVer = ((ModuleStructure) iter.next()).getVersion();
                         if (structVer == null) {
                             // must not allow both versioned and unversioned of the same module
@@ -703,7 +703,7 @@ public final class FileStructure
                     assert !vers.contains(idVer);
 
                     // siblings must be either unversioned or the same version as the id
-                    for (Iterator iter = module.siblings(); iter.hasNext(); ) {
+                    for (Iterator<Component> iter = module.siblings(); iter.hasNext(); ) {
                         Version structVer = ((ModuleStructure) iter.next()).getVersion();
                         assert structVer == null || structVer.withoutBuildString().equals(idVer);
                     }
@@ -1328,7 +1328,7 @@ public final class FileStructure
     }
 
     @Override
-    protected void unlinkSibling(Map kids, Object id, Component child, Component sibling) {
+    protected <K, V extends Component> void unlinkSibling(Map<K, V> kids, K id, V child, V sibling) {
         throw new UnsupportedOperationException();
     }
 
