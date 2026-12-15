@@ -219,8 +219,8 @@ public class Runner extends Launcher<RunnerOptions> {
         // check if the compiled module file name was specified
         if (module == null && binExists) {
             if (checkReadable(fileBin)) {
-                try (var in = new FileInputStream(fileBin)) {
-                    var struct = new FileStructure(in);
+                try {
+                    var struct = new FileStructure(fileBin);
                     module = struct.getModule();
                 } catch (IOException e) {
                     log(FATAL, e, "I/O exception reading module file: {}", fileBin);
