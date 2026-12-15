@@ -1,6 +1,8 @@
 package org.xvm.asm;
 
+import java.util.HashSet;
 import java.util.Iterator;
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
@@ -356,6 +358,33 @@ public class VersionTest {
 
     static void out() {
         out("");
+    }
+
+    /**
+     * Two trees that are equal have the same hash code, so a hashed collection finds one by the
+     * other. equals() compares the versions without their build strings; a VersionTree had no
+     * hashCode() of its own, and hashed two equal trees by their identities.
+     */
+    @Test
+    public void testEqualTreesHashTheSame() {
+        VersionTree<Boolean> tree1 = new VersionTree<>(new Version("1.2.3+build.1"), true);
+        VersionTree<Boolean> tree2 = new VersionTree<>(new Version("1.2.3+build.2"), true);
+        assertEquals(tree1, tree2);
+        assertEquals(tree1.hashCode(), tree2.hashCode());
+        assertTrue(new HashSet<>(List.of(tree1)).contains(tree2));
+    }
+
+    /**
+     * equals() compares an array value by its contents, as Handy.equals() does, so the hash code
+     * hashes it by its contents too.
+     */
+    @Test
+    public void testTreesOfEqualArraysHashTheSame() {
+        VersionTree<int[]> tree1 = new VersionTree<>(new Version("1.0"), new int[] {1, 2});
+        VersionTree<int[]> tree2 = new VersionTree<>(new Version("1.0"), new int[] {1, 2});
+        assertEquals(tree1, tree2);
+        assertEquals(tree1.hashCode(), tree2.hashCode());
+        assertTrue(new HashSet<>(List.of(tree1)).contains(tree2));
     }
 
     static void out(Object o) {

@@ -444,6 +444,17 @@ public class VersionTree<V>
     }
 
     @Override
+    public int hashCode() {
+        // over the same (version without its build string, value) pairs, in order, as equals(),
+        // and hashing an array value by its contents, as Handy.equals() compares it
+        int hash = 0;
+        for (Version ver : this) {
+            hash = 31 * (31 * hash + ver.withoutBuildString().hashCode()) + Handy.hashCode(get(ver));
+        }
+        return hash;
+    }
+
+    @Override
     public String toString() {
         StringBuilder sb = new StringBuilder();
         sb.append("VersionTree");
