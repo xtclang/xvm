@@ -105,6 +105,12 @@ module.exports = grammar({
         [$.type_name, $.qualified_type_name],
         [$._expression, $.qualified_type_name],
         [$._expression, $.type_name, $.qualified_type_name],
+        // `(a` begins a parenthesized expression or tuple, a typed lambda parameter's type, or an
+        // untyped lambda's parameter, which may be named `val` or `var`; the `->` after the `)`
+        // tells them apart. The tuple and pattern conflicts below add the lambda parameter too.
+        [$._expression, $.lambda_parameter_name],
+        [$._expression, $._identifier_or_context_keyword],
+        [$._expression, $._identifier_or_context_keyword, $.type_name, $.qualified_type_name],
         // Contextual declaration keywords can also name variables. Keep both
         // readings until the enclosing syntax distinguishes a type from a value.
         [$._expression, $.keyword_type],
@@ -123,6 +129,7 @@ module.exports = grammar({
 
         // Pattern matching conflicts
         [$.pattern_element, $._expression],
+        [$.pattern_element, $._expression, $.lambda_parameter_name],
         [$.pattern_element, $.parenthesized_expression],
 
         // New expression conflicts
@@ -162,11 +169,13 @@ module.exports = grammar({
         [$.parameter, $.tuple_assignment_element],
         // In `for ((identifier, ...))`, retain tuple assignment, foreach target,
         // expression, and type interpretations until `:` / `=` disambiguates.
-        [$.tuple_assignment_element, $._for_tuple_destructure_element, $._expression, $.type_name, $.qualified_type_name],
+        [$.tuple_assignment_element, $._for_tuple_destructure_element, $._expression, $._identifier_or_context_keyword, $.type_name, $.qualified_type_name],
+        [$.tuple_assignment_element, $._for_tuple_destructure_element, $._expression, $.lambda_parameter_name],
 
         // Conditional tuple conflicts
         [$.conditional_tuple_element, $._expression],
-        [$.conditional_tuple_element, $._expression, $.type_name, $.qualified_type_name],
+        [$.conditional_tuple_element, $._expression, $._identifier_or_context_keyword, $.type_name, $.qualified_type_name],
+        [$.conditional_tuple_element, $._expression, $.lambda_parameter_name],
 
         // Conditional type conflicts
         [$.conditional_type, $.function_type],
@@ -964,7 +973,7 @@ module.exports = grammar({
                 prec(2, seq('var', $._identifier_or_context_keyword, ':', field('iterable', $._expression))),
                 // for (Type name : iterable)
                 prec(1, seq($.type_expression, $._identifier_or_context_keyword, ':', field('iterable', $._expression))),
-                // for (name : iterable) - bare identifier, type inferred
+                // for (name : iterable) - bare identifier: assigns a variable that already exists
                 // Higher precedence to prefer this over type_expression interpretation
                 prec(3, seq($.identifier, ':', field('iterable', $._expression))),
                 seq($.for_tuple_destructure, ':', field('iterable', $._expression)),
@@ -1405,13 +1414,27 @@ module.exports = grammar({
             prec(1, 'TODO'),  // Standalone TODO
         )),
 
-        // Lambda needs high precedence to resolve conflict: when seeing `identifier ->`,
-        // prefer lambda over treating identifier as expression followed by -> binary op
-        lambda_expression: $ => prec({{MAX_PRECEDENCE_PLUS_3}}, seq(
-            field('parameters', choice($.identifier, $.parameters)),
-            '->',
-            field('body', choice($._expression, $.block)),
-        )),
+        // A lambda's expression body extends as far right as it can: `x -> foo(x)` calls foo in the
+        // body, `s -> s.size` reads the size in it, and `x -> x + 1` adds in it. The lowest
+        // precedence, right-associative, makes every operator after the arrow continue the body;
+        // `->` is no binary operator, so only a lambda takes it. A block body takes the highest
+        // precedence instead, so that the block is the lambda's body rather than a statement
+        // expression.
+        lambda_expression: $ => choice(
+            prec.right(0, seq(field('parameters', $._lambda_parameters), '->', field('body', $._expression))),
+            prec({{MAX_PRECEDENCE_PLUS_3}}, seq(field('parameters', $._lambda_parameters), '->', field('body', $.block))),
+        ),
+        // `x ->`, `_ ->`, `(Int x, Int y) ->`, or untyped `(x, _) ->`; a parameter may be named `val` or `var`
+        _lambda_parameters: $ => choice(
+            $._identifier_or_context_keyword,
+            $.wildcard,
+            $.parameters,
+            alias($.lambda_parameter_names, $.parameters),
+        ),
+        // The parameters of a lambda without types, `(a, b) -> a + b`. Each is a `parameter` with a
+        // `name` field, as a typed one is, or a wildcard `_` for an argument the lambda ignores.
+        lambda_parameter_names: $ => seq('(', commaSep1(alias($.lambda_parameter_name, $.parameter)), ')'),
+        lambda_parameter_name: $ => choice(field('name', $._identifier_or_context_keyword), $.wildcard),
         parenthesized_expression: $ => seq('(', $._expression, ')'),
 
         // this expression: this, this:class, this:struct, this:module, this:service,
