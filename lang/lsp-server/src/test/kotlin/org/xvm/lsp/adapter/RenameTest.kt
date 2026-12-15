@@ -255,6 +255,34 @@ class RenameTest : TreeSitterTestBase() {
         }
     }
 
+    /**
+     * A `for (x : ...)` without a type assigns a variable that already exists, as SkiplistMap.x's
+     * `for (level : 0 ..< fromHeight)` assigns its `Int level`: renaming it renames that variable,
+     * in the loop and after it.
+     */
+    @Test
+    fun `an untyped for each variable renames the variable it assigns`() {
+        val uri = freshUri()
+        val source =
+            """
+            module m {
+                void run(Int level) {
+                    for (level : 0 ..< 2) {
+                        foo(level);
+                    }
+                    foo(level);
+                }
+            }
+            """.trimIndent()
+
+        ts.compile(uri, source)
+        val declaration = ts.rename(uri, 1, 17, "depth")
+        val loop = ts.rename(uri, 2, 13, "depth")
+
+        assertThat(declaration?.changes?.get(uri)?.map { it.range.start.line }).containsExactlyInAnyOrder(1, 2, 3, 5)
+        assertThat(loop?.changes?.get(uri)?.map { it.range.start.line }).containsExactlyInAnyOrder(1, 2, 3, 5)
+    }
+
     /** Completion walks the same scopes: a local that an `if` binds is offered inside it. */
     @Test
     fun `completion offers the local that an if binds`() {
@@ -287,7 +315,6 @@ class RenameTest : TreeSitterTestBase() {
             arrayOf("while", "while (Int x := bar()) {\n    foo(x);\n}"),
             arrayOf("do while", "do {\n    foo(1);\n} while (Int x := bar(), x > 0);"),
             arrayOf("for each", "for (Int x : [1, 2]) {\n    foo(x);\n}"),
-            arrayOf("for each, untyped", "for (x : [1, 2]) {\n    foo(x);\n}"),
             arrayOf("for each over tuples", "for ((Int x, Int w) : pairs) {\n    foo(x);\n}"),
             arrayOf("for loop", "for (Int x = 0; x < 2; x++) {\n    foo(x);\n}"),
             arrayOf("for loop over a tuple", "for ((Int x, Int w) = (0, 2); x < w; x++) {\n    foo(x);\n}"),

@@ -343,9 +343,9 @@ class XtcQueryEngine(
 
     /**
      * True when [id] is the name that a local declaration binds where the grammar gives it no `name` field: the
-     * identifier after its type, `val` or `var` (`Int x := ...`, `for (Int x : ...)`, `(Int x, y) := ...`), the
-     * untyped variable of a `for (x : ...)`, or the untyped parameter of a lambda `x -> ...`. A bare identifier in a
-     * tuple assigns a variable that already exists, and binds nothing.
+     * identifier after its type, `val` or `var` (`Int x := ...`, `for (Int x : ...)`, `(Int x, y) := ...`), or the
+     * untyped parameter of a lambda `x -> ...`. A bare identifier, in a tuple or as the variable of a `for (x : ...)`,
+     * assigns a variable that already exists, and binds nothing.
      */
     fun isBinding(id: XtcNode): Boolean {
         val parent = id.parent
@@ -359,8 +359,7 @@ class XtcQueryEngine(
             }
 
             parent.type in bindingParents -> {
-                id.prevSibling?.type in bindingPrefixes ||
-                    (parent.type == "for_statement" && id.nextSibling?.type == ":")
+                id.prevSibling?.type in bindingPrefixes
             }
 
             else -> {
