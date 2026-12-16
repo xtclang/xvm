@@ -26,7 +26,10 @@ public record InitializerBinding(List<Reference> references, List<TypedExpressio
         calls       = List.copyOf(calls);
     }
 
-    /** Source positions identifying an initializer fragment after its temporary validation method is discarded. */
+    /**
+     * Source positions identifying an initializer fragment after its temporary validation method
+     * is discarded.
+     */
     public record Span(long startPosition, long endPosition) {
         /**
          * Copy source coordinates without retaining the AST node.
@@ -40,13 +43,19 @@ public record InitializerBinding(List<Reference> references, List<TypedExpressio
         }
     }
 
-    /** A name occurrence and the declaration and type selected while validating the initializer. */
+    /**
+     * A name occurrence and the declaration and type selected while validating the initializer.
+     */
     public record Reference(String name, Span span, Constant target, TypeConstant type) {}
 
-    /** An initializer expression and its compiler-selected type. */
+    /**
+     * An initializer expression and its compiler-selected type.
+     */
     public record TypedExpression(Span span, TypeConstant type) {}
 
-    /** A call or construction inside the initializer, with its selected invocation binding. */
+    /**
+     * A call or construction inside the initializer, with its selected invocation binding.
+     */
     public record Call(Span span, Span callee, InvocationBinding binding, boolean construction) {}
 
     /**

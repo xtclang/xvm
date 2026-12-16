@@ -10,7 +10,9 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 
 import static org.xvm.util.Severity.WARNING;
 
-/** Structure diagnostics belong to the calling operation, independently of ambient pool state. */
+/**
+ * Structure diagnostics belong to the calling operation, independently of ambient pool state.
+ */
 public class FileStructureErrorListenerTest {
     @Test
     public void reportingUsesTheSuppliedListenerWithoutAnAmbientPool() {

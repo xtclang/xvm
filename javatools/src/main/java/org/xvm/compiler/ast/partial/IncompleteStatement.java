@@ -381,7 +381,9 @@ public final class IncompleteStatement extends Statement {
         return inspect(ctx, null, errs);
     }
 
-    /** Forward the enclosing expression's required type without storing it on the syntax node. */
+    /**
+     * Forward the enclosing expression's required type without storing it on the syntax node.
+     */
     @SuppressWarnings("UnusedReturnValue")
     Statement validate(Context ctx, TypeConstant required, ErrorListener errs) {
         return validate(ctx, errs, () -> inspect(ctx, required, errs));

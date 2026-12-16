@@ -178,7 +178,10 @@ public class IsExpression
         return true;
     }
 
-    /** Static type expressions need their represented type; dynamic expressions produce a type handle. */
+    /**
+     * Static type expressions need their represented type;
+     * dynamic expressions produce a type handle.
+     */
     private Argument generateTestType(Context ctx, Code code, ErrorListener errs) {
         if (expr2.isConstant()) {
             return expr2.getType().getParamType(0).resolveAutoNarrowingBase();

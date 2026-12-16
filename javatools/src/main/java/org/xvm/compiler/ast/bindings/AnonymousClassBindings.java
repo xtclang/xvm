@@ -79,7 +79,9 @@ public final class AnonymousClassBindings {
             return Map.copyOf(origins);
         }
 
-        /** @return the immutable name map used by ordinary capture rewriting */
+        /**
+         * @return the immutable name map used by ordinary capture rewriting
+         */
         public Map<String, Register> registers() {
             return registers;
         }

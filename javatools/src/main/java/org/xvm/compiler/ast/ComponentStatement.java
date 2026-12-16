@@ -113,7 +113,9 @@ public abstract class ComponentStatement
         return null;
     }
 
-    /** Append declaration modifiers and annotations in source order for diagnostic displays. */
+    /**
+     * Append declaration modifiers and annotations in source order for diagnostic displays.
+     */
     protected static StringBuilder appendDeclarationPrefix(StringBuilder sb, List<Token> modifiers,
                                                            List<AnnotationExpression> annotations) {
         if (modifiers != null) {
@@ -125,7 +127,9 @@ public abstract class ComponentStatement
         return sb;
     }
 
-    /** Append an escaped, bounded documentation excerpt to a declaration's diagnostic display. */
+    /**
+     * Append an escaped, bounded documentation excerpt to a declaration's diagnostic display.
+     */
     protected static void appendDocComment(StringBuilder sb, Token doc) {
         if (doc != null) {
             String text = String.valueOf(doc.getValue());

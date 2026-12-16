@@ -63,7 +63,9 @@ public abstract class PrefixExpression
         return CHILD_FIELDS;
     }
 
-    /** Complete unary validation, leaving unsupported constant operations for runtime evaluation. */
+    /**
+     * Complete unary validation, leaving unsupported constant operations for runtime evaluation.
+     */
     protected Expression finishUnaryValidation(Context ctx, TypeConstant required, TypeConstant actual,
                                                Expression operand, ErrorListener errs) {
         Constant value = null;

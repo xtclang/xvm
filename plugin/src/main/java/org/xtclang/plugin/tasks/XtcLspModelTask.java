@@ -20,7 +20,9 @@ import org.gradle.api.tasks.PathSensitivity;
 import org.gradle.api.tasks.TaskAction;
 import org.gradle.work.DisableCachingByDefault;
 
-/** One atomic report for the active projects, so removed projects cannot leave stale IDE entries. */
+/**
+ * One atomic report for the active projects, so removed projects cannot leave stale IDE entries.
+ */
 @DisableCachingByDefault(because = "Exports machine-local evaluated Gradle inputs")
 public abstract class XtcLspModelTask extends DefaultTask {
     @InputFiles

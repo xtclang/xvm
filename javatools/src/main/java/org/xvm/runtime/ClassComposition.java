@@ -925,7 +925,7 @@ public class ClassComposition
      * to be empty. One exception is the native types (e.g. Ref, Service), for which the inception
      * type is defined by a {@link NativeRebaseConstant} class constant and the revealed type refers
      * to the corresponding natural interface.
-     * */
+     */
     private final Map<TypeConstant, TypeComposition> f_mapCompositions;
 
     /**

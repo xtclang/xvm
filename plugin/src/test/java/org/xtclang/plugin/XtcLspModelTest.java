@@ -43,7 +43,9 @@ import org.junit.jupiter.api.io.TempDir;
 import org.xtclang.plugin.internal.XtcLauncherDefaults;
 import org.xtclang.plugin.tasks.XtcLspSourceSetTask;
 
-/** Exercise the real plugin's evaluated model and producers without compiling XTC modules. */
+/**
+ * Exercise the real plugin's evaluated model and producers without compiling XTC modules.
+ */
 class XtcLspModelTest {
     @TempDir
     Path directory;
@@ -431,7 +433,10 @@ class XtcLspModelTest {
         }
     }
 
-    /** A build script of a project whose XDK is {@code version} of org.xtclang:xdk from the test's repository. */
+    /**
+     * A build script of a project whose XDK is {@code version} of org.xtclang:xdk
+     * from the test's repository.
+     */
     private static String repositoryXdk(final String version) {
         return """
             plugins { id("org.xtclang.xtc-plugin") }
@@ -441,7 +446,10 @@ class XtcLspModelTest {
             """.formatted(version);
     }
 
-    /** Publishes {@code version} of org.xtclang:xdk with the {@code entries} of its archive to the test's repository; the archive. */
+    /**
+     * Publishes {@code version} of org.xtclang:xdk with the {@code entries} of its archive
+     * to the test's repository; the archive.
+     */
     private Path xdk(final String version, final Map<String, byte[]> entries) throws IOException {
         final var archive = pom(version).resolve("xdk-" + version + ".zip");
         try (var zip = new ZipOutputStream(Files.newOutputStream(archive))) {
@@ -454,7 +462,10 @@ class XtcLspModelTest {
         return archive;
     }
 
-    /** Publishes the metadata of {@code version} of org.xtclang:xdk to the test's repository, without its archive; its directory. */
+    /**
+     * Publishes the metadata of {@code version} of org.xtclang:xdk to the test's repository,
+     * without its archive; its directory.
+     */
     private Path pom(final String version) throws IOException {
         final var release = directory.resolve("repository/org/xtclang/xdk/" + version);
         Files.createDirectories(release);
@@ -465,7 +476,9 @@ class XtcLspModelTest {
         return release;
     }
 
-    /** A jar with the {@code entries}, as name and text, in pairs. */
+    /**
+     * A jar with the {@code entries}, as name and text, in pairs.
+     */
     private static byte[] jar(final String... entries) throws IOException {
         final var content = new ByteArrayOutputStream();
         try (var jar = new ZipOutputStream(content)) {
@@ -482,14 +495,18 @@ class XtcLspModelTest {
         return text.getBytes(StandardCharsets.UTF_8);
     }
 
-    /** The files that {@code project}'s extractXdk extracted, by name. */
+    /**
+     * The files that {@code project}'s extractXdk extracted, by name.
+     */
     private List<String> extracted(final String project) throws IOException {
         try (var files = Files.list(directory.resolve(project + "/build/xtc/xdk/lib"))) {
             return files.map(file -> file.getFileName().toString()).sorted().toList();
         }
     }
 
-    /** The SHA-256 of {@code text}'s UTF-8 bytes, in hex, as the export gives a file's. */
+    /**
+     * The SHA-256 of {@code text}'s UTF-8 bytes, in hex, as the export gives a file's.
+     */
     private static String sha256(final String text) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes(text)));
@@ -498,7 +515,10 @@ class XtcLspModelTest {
         }
     }
 
-    /** The file URI of the directory at {@code path}, with its trailing slash, whether or not it is there. */
+    /**
+     * The file URI of the directory at {@code path}, with its trailing slash,
+     * whether or not it is there.
+     */
     private String folder(final String path) {
         final var uri = uri(path);
         return uri.endsWith("/") ? uri : uri + '/';
@@ -509,7 +529,9 @@ class XtcLspModelTest {
             .findFirst().orElseThrow();
     }
 
-    /** The JVM options that {@code entry}'s {@code task}, {@code run} or {@code test}, has. */
+    /**
+     * The JVM options that {@code entry}'s {@code task}, {@code run} or {@code test}, has.
+     */
     private static List<?> jvmArgs(final Map<String, Object> entry, final String task) {
         return (List<?>) ((Map<?, ?>) entry.get(task)).get("jvmArgs");
     }

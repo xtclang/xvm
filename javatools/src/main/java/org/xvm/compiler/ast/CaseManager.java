@@ -905,10 +905,14 @@ public class CaseManager<CookieType> {
         }
     }
 
-    /** Comparable Java values for a scalar case or the inclusive bounds of a range case. */
+    /**
+     * Comparable Java values for a scalar case or the inclusive bounds of a range case.
+     */
     private record CaseBounds(Comparable<?> low, Comparable<?> high) {}
 
-    /** Extract the same effective bounds for both sides of a coverage check. */
+    /**
+     * Extract the same effective bounds for both sides of a coverage check.
+     */
     private static CaseBounds caseBounds(ValueConstant constant, boolean range) {
         Object low;
         Object high;
@@ -927,7 +931,9 @@ public class CaseManager<CookieType> {
                 ? new CaseBounds(first, last) : null;
     }
 
-    /** Compare erased constant values; the caller treats incompatible value types as no match. */
+    /**
+     * Compare erased constant values; the caller treats incompatible value types as no match.
+     */
     private static int compareValues(Comparable<?> first, Comparable<?> second) {
         // ValueConstant exposes Object; retain natural ordering, including enum ordinals
         @SuppressWarnings("unchecked")

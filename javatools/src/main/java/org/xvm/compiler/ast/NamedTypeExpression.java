@@ -162,7 +162,9 @@ public class NamedTypeExpression
         return names == null || names.isEmpty() ? null : names.getLast();
     }
 
-    /** A written segment and its resolved target, or null when resolution did not reach it. */
+    /**
+     * A written segment and its resolved target, or null when resolution did not reach it.
+     */
     public record NameBinding(Token name, Constant target) {}
 
     /**

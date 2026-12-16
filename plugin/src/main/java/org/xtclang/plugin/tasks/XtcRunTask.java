@@ -392,7 +392,9 @@ public abstract class XtcRunTask extends XtcLauncherTask<XtcRuntimeExtension> im
         return applyCliOverrides(module);
     }
 
-    /** Apply command-line options without changing the configured module or its extension. */
+    /**
+     * Apply command-line options without changing the configured module or its extension.
+     */
     protected XtcRunModule applyCliOverrides(final XtcRunModule module) {
         if (!cliMethodName.isPresent() && !cliModuleArgs.isPresent()) {
             return module;

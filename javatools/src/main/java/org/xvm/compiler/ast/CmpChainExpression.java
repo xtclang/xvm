@@ -442,12 +442,16 @@ public class CmpChainExpression
         }
     }
 
-    /** Evaluate each operand once, preserving its value before later operands can change it. */
+    /**
+     * Evaluate each operand once, preserving its value before later operands can change it.
+     */
     private Argument[] generateComparisonArguments(Context ctx, Code code, ErrorListener errs) {
         return generateElementArguments(ctx, code, expressions, false, errs);
     }
 
-    /** Jump when one link in the comparison chain fails, for both value and branch emission. */
+    /**
+     * Jump when one link in the comparison chain fails, for both value and branch emission.
+     */
     private OpCondJump comparisonFailure(Id operator, Argument first, Argument second, Label target) {
         return switch (operator) {
             case COMP_EQ   -> new JumpNotEq(m_typeCommon, first, second, target);

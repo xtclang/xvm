@@ -24,7 +24,9 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Executable migration examples for the integrated API; extraction still needs its own build. */
+/**
+ * Executable migration examples for the integrated API; extraction still needs its own build.
+ */
 public class EmbeddingApiCompatibilityTest {
     @Test
     public void reportAndAbortAreSeparateOperations() {

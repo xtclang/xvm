@@ -45,7 +45,9 @@ class EmbeddingRepositoryFailureTest {
     private PrintStream original;
     private PrintStream captured;
 
-    /** A file of the repository that is not a compiled module. */
+    /**
+     * A file of the repository that is not a compiled module.
+     */
     private Path broken;
 
     @BeforeEach

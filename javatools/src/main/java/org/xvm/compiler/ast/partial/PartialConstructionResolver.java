@@ -100,7 +100,9 @@ final class PartialConstructionResolver {
                 });
     }
 
-    /** Each constructor's candidates that fit the provided arguments, until the analysis aborts. */
+    /**
+     * Each constructor's candidates that fit the provided arguments, until the analysis aborts.
+     */
     private static Stream<CursorBinding.Candidate> fitted(IncompleteStatement site, Context ctx,
             List<Constructor> methods, List<Expression> arguments, ErrorListener validation, ErrorListener errs) {
         return methods.stream().takeWhile(method -> !errs.isAbortDesired())
@@ -108,14 +110,18 @@ final class PartialConstructionResolver {
                         method.info(), method.method(), arguments, validation).stream());
     }
 
-    /** Candidate constructor paired with the type information that supplies its signature. */
+    /**
+     * Candidate constructor paired with the type information that supplies its signature.
+     */
     private record Constructor(TypeInfo info, MethodConstant method) {}
 
     private static List<Expression> arguments(IncompleteStatement site, List<Expression> values) {
         return Stream.concat(site.getLeadingArguments().stream(), values.stream()).toList();
     }
 
-    /** Apply the ordinary constructor's post-argument class inference without selecting an overload. */
+    /**
+     * Apply the ordinary constructor's post-argument class inference without selecting an overload.
+     */
     private static CursorBinding.Candidate infer(NewExpression creation, Context ctx, TypeConstant result,
             CursorBinding.Candidate candidate, List<Expression> written, ErrorListener errs) {
         var method = (MethodStructure) candidate.method().getComponent();

@@ -24,7 +24,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import static org.xvm.compiler.ast.AstFixtures.name;
 
-/** Exercise actual AST operations on private registered fields outside the base AST package. */
+/**
+ * Exercise actual AST operations on private registered fields outside the base AST package.
+ */
 public class RegisteredChildFieldsTest {
     @Test
     public void traversalAndDumpIncludeInheritedAndDeclaredFieldsOnly() {
@@ -85,7 +87,9 @@ public class RegisteredChildFieldsTest {
         return AstFixtures.snapshot(node.childNodes());
     }
 
-    /** Supplies an inherited child field that must participate in traversal and copying. */
+    /**
+     * Supplies an inherited child field that must participate in traversal and copying.
+     */
     private abstract static class Parent extends Statement {
         private Expression receiver;
 
@@ -119,7 +123,9 @@ public class RegisteredChildFieldsTest {
         }
     }
 
-    /** Combines inherited and local registered children with a deliberately unregistered expression. */
+    /**
+     * Combines inherited and local registered children with a deliberately unregistered expression.
+     */
     private static final class Child extends Parent {
         private List<Expression> arguments;
         private final Expression unregistered = name("unregistered");

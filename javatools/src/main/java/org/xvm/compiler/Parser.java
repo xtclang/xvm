@@ -1390,7 +1390,9 @@ public final class Parser {
         return new StatementBlock(stmts, tokStart.getStartPosition(), prev().getEndPosition());
     }
 
-    /** A zero-width insertion anchor after an intact statement or opening brace. */
+    /**
+     * A zero-width insertion anchor after an intact statement or opening brace.
+     */
     private void retainEmptyCursor(List<Statement> statements) {
         if (f_cursor != NO_CURSOR && (prev().getId() == Id.L_CURLY
                 || prev().getId() == Id.R_CURLY || prev().getId() == Id.SEMICOLON)
@@ -3257,7 +3259,9 @@ public final class Parser {
         }
     }
 
-    /** Retain a cursor hole as syntax so enclosing operators establish their real contexts. */
+    /**
+     * Retain a cursor hole as syntax so enclosing operators establish their real contexts.
+     */
     private Expression parsePostfixValue(boolean fExtended) {
         Expression expr = parsePrimaryExpression(fExtended);
         while (true) {
@@ -4504,7 +4508,9 @@ public final class Parser {
         return parseIntersectingTypeExpression(fExtended, false);
     }
 
-    /** Pass header recovery explicitly through the type grammar; other type contexts stay strict. */
+    /**
+     * Pass header recovery explicitly through the type grammar; other type contexts stay strict.
+     */
     private TypeExpression parseIntersectingTypeExpression(boolean fExtended, boolean fHeader) {
         TypeExpression expr = parseUnionedTypeExpression(fExtended, fHeader);
         Token tokOp;
@@ -5202,14 +5208,18 @@ public final class Parser {
         }
     }
 
-    /** An explicit empty generic slot has no invented type expression or generic owner. */
+    /**
+     * An explicit empty generic slot has no invented type expression or generic owner.
+     */
     private void retainEmptyTypeArgument(boolean header) {
         if (header && f_cursor != NO_CURSOR && canRetainTypeSlot()) {
             throw incompleteHeader();
         }
     }
 
-    /** Only explicit cursor probes can select an empty type slot at a grammar boundary. */
+    /**
+     * Only explicit cursor probes can select an empty type slot at a grammar boundary.
+     */
     private boolean canRetainTypeSlot() {
         return canRecover()
                 && prev().getEndPosition() <= f_cursor
@@ -5322,7 +5332,9 @@ public final class Parser {
         return params;
     }
 
-    /** A header type prefix is queried in its enclosing declaration, never as a value. */
+    /**
+     * A header type prefix is queried in its enclosing declaration, never as a value.
+     */
     private TypeExpression parseDeclarationType() {
         return parseDeclarationType(false);
     }
@@ -5380,7 +5392,10 @@ public final class Parser {
         return types.flatMap(child -> declarationTypePrefix(child).stream()).findFirst();
     }
 
-    /** Missing type closers are tolerated only around a selected header prefix, never in normal parsing. */
+    /**
+     * Missing type closers are tolerated only around a selected header prefix,
+     * never in normal parsing.
+     */
     private void expectHeaderTypeClose(Id close, List<TypeExpression> types, boolean header) {
         if (match(close) != null) {
             return;
@@ -5405,23 +5420,32 @@ public final class Parser {
         return m_cSpeculating == 0 && !m_fAvoidRecovery && !f_errs.get().isAbortDesired();
     }
 
-    /** A zero-width name token at the cursor, for a slot where nothing is written yet. */
+    /**
+     * A zero-width name token at the cursor, for a slot where nothing is written yet.
+     */
     private Token cursorToken() {
         return new Token(f_cursor, f_cursor, Id.IDENTIFIER, "");
     }
 
-    /** Report the incomplete expression at the cursor. */
+    /**
+     * Report the incomplete expression at the cursor.
+     */
     private void logIncomplete() {
         log(Severity.ERROR, INCOMPLETE_EXPRESSION, f_cursor, f_cursor);
     }
 
-    /** Report the incomplete expression and retain an empty name site at the cursor. */
+    /**
+     * Report the incomplete expression and retain an empty name site at the cursor.
+     */
     private IncompleteStatement cursorSite() {
         logIncomplete();
         return new IncompleteStatement(cursorToken(), f_cursor, INCOMPLETE_EXPRESSION);
     }
 
-    /** Unwinds header parsing while carrying the incomplete site, written type and formal parameters. */
+    /**
+     * Unwinds header parsing while carrying the incomplete site,
+     * written type and formal parameters.
+     */
     private static class IncompleteHeader extends CompilerException {
         private IncompleteHeader(IncompleteStatement site) {
             this(site, site.getTarget(), List.of());
@@ -5451,7 +5475,9 @@ public final class Parser {
         private final transient Expression writtenType;
     }
 
-    /** Keep a type's real body for structure, but never register an unfinished inheritance header. */
+    /**
+     * Keep a type's real body for structure, but never register an unfinished inheritance header.
+     */
     private TypeCompositionStatement retainTypeDeclaration(Mark header, long start, Token category,
             Token name, List<Token> qualified, List<IncompleteStatement> sites, CompilerException error) {
         if (skipDeclarationHeader(header, error)) {
@@ -5520,12 +5546,16 @@ public final class Parser {
         return false;
     }
 
-    /** An empty name slot at EOF includes the whitespace after its last written type token. */
+    /**
+     * An empty name slot at EOF includes the whitespace after its last written type token.
+     */
     private long retainedDeclarationEnd(List<IncompleteStatement> sites) {
         return sites.stream().mapToLong(IncompleteStatement::getEndPosition).reduce(prev().getEndPosition(), Math::max);
     }
 
-    /** Declaration return slots select types without publishing an unfinished callable. */
+    /**
+     * Declaration return slots select types without publishing an unfinished callable.
+     */
     private List<Parameter> parseDeclarationReturns() {
         if (f_cursor == NO_CURSOR) {
             return parseReturnList();
@@ -5651,7 +5681,9 @@ public final class Parser {
         return args;
     }
 
-    /** Parse one argument, shared by calls, constructors and annotation argument lists. */
+    /**
+     * Parse one argument, shared by calls, constructors and annotation argument lists.
+     */
     private Expression parseArgument(boolean allowCurrying, boolean fArray) {
         return parseArgument(allowCurrying, fArray, false);
     }
@@ -5716,7 +5748,9 @@ public final class Parser {
         return label == null ? expr : new LabeledExpression(label, expr);
     }
 
-    /** Retain the opening token and separators only for the explicit partial-analysis parser. */
+    /**
+     * Retain the opening token and separators only for the explicit partial-analysis parser.
+     */
     private Expression parseInvocation(Expression callee) {
         if (!f_partialAnalysis) {
             // only a call takes an async argument list, "^(" ... ")"
@@ -5732,7 +5766,9 @@ public final class Parser {
         return new InvocationExpression(callee, async, args, prev().getEndPosition());
     }
 
-    /** Shared cursor syntax for ordinary calls and constructor arguments. */
+    /**
+     * Shared cursor syntax for ordinary calls and constructor arguments.
+     */
     private List<Expression> parsePartialArguments(Expression callee, boolean allowBindings) {
         boolean array = callee instanceof NewExpression && peek(Id.L_SQUARE);
         Id      close = array ? Id.R_SQUARE : Id.R_PAREN;
@@ -5798,12 +5834,16 @@ public final class Parser {
         return canRetainIncompleteAt(f_cursor);
     }
 
-    /** A mid-token value cursor uses the same recovery boundary after its complete written token. */
+    /**
+     * A mid-token value cursor uses the same recovery boundary after its complete written token.
+     */
     private boolean canRetainIncompleteAt(long cursor) {
         return canRetainIncompleteAt(cursor, false);
     }
 
-    /** A selected member name can precede a call whose arguments must still be parsed and owned. */
+    /**
+     * A selected member name can precede a call whose arguments must still be parsed and owned.
+     */
     private boolean canRetainIncompleteAt(long cursor, boolean allowCall) {
         if (!f_partialAnalysis || !canRecover()) {
             return false;
@@ -5837,7 +5877,9 @@ public final class Parser {
         return endsAt(cursor, false);
     }
 
-    /** A selected member name can also end before a call whose arguments must still be parsed. */
+    /**
+     * A selected member name can also end before a call whose arguments must still be parsed.
+     */
     private boolean endsAt(long cursor, boolean allowCall) {
         return canRetainIncompleteAt(cursor, allowCall) || atLineEnd(cursor);
     }
@@ -5898,7 +5940,9 @@ public final class Parser {
                 });
     }
 
-    /** Query syntax ownership rather than caching cursor state on ordinary AST nodes. */
+    /**
+     * Query syntax ownership rather than caching cursor state on ordinary AST nodes.
+     */
     private boolean containsCursorHole(AstNode node) {
         return f_cursor != NO_CURSOR && PartialSyntax.containsAt(node, f_cursor);
     }
@@ -5918,7 +5962,9 @@ public final class Parser {
                 receiver, dot, memberName, f_cursor, INCOMPLETE_EXPRESSION));
     }
 
-    /** Preserve the enclosing statement only when its whole value is the incomplete operation. */
+    /**
+     * Preserve the enclosing statement only when its whole value is the incomplete operation.
+     */
     private Expression parsePartialValue() {
         long start = peek().getStartPosition();
         try {
@@ -5943,7 +5989,9 @@ public final class Parser {
         }
     }
 
-    /** Unwind to the enclosing statement without pretending the unfinished expression has a value. */
+    /**
+     * Unwind to the enclosing statement without pretending the unfinished expression has a value.
+     */
     private static class IncompleteSyntax extends CompilerException {
         private IncompleteSyntax(IncompleteStatement statement) {
             super("Incomplete expression");
@@ -5956,7 +6004,9 @@ public final class Parser {
         private final transient IncompleteStatement statement;
     }
 
-    /** Unwind only to the owning call, retaining a written label without inventing a value. */
+    /**
+     * Unwind only to the owning call, retaining a written label without inventing a value.
+     */
     private static class IncompleteArgument extends CompilerException {
         private IncompleteArgument(Token name) {
             super("Incomplete named argument");
@@ -6889,7 +6939,9 @@ public final class Parser {
 
     // ----- data members --------------------------------------------------------------------------
 
-    /** Reserved value that cannot be produced by Source.getPosition(). */
+    /**
+     * Reserved value that cannot be produced by Source.getPosition().
+     */
     private static final long NO_CURSOR = -1;
 
     /**
@@ -6919,10 +6971,14 @@ public final class Parser {
      */
     private final Lexer m_lexer;
 
-    /** Whether trailing incomplete expression statements may be retained for partial analysis. */
+    /**
+     * Whether trailing incomplete expression statements may be retained for partial analysis.
+     */
     private final boolean f_partialAnalysis;
 
-    /** Explicit cursor, or NO_CURSOR for ordinary parsing and trailing-EOF partial analysis. */
+    /**
+     * Explicit cursor, or NO_CURSOR for ordinary parsing and trailing-EOF partial analysis.
+     */
     private final long f_cursor;
 
     /**

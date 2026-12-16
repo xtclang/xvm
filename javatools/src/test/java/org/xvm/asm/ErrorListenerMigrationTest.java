@@ -26,7 +26,9 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Migration examples that compile independently of later listener-ownership changes. */
+/**
+ * Migration examples that compile independently of later listener-ownership changes.
+ */
 class ErrorListenerMigrationTest {
     @Test
     void collectingDeliversDuplicatesWhileErrorListCollapsesThem() {

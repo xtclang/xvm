@@ -106,7 +106,9 @@ public class TypeCompositionStatement
         extends ComponentStatement {
     // ----- constructors --------------------------------------------------------------------------
 
-    /** Written syntax for recovery subclasses that deliberately register no component. */
+    /**
+     * Written syntax for recovery subclasses that deliberately register no component.
+     */
     protected TypeCompositionStatement(Source source, Token category, Token name, long start, long end) {
         super(start, end);
         this.source   = source;
@@ -2318,7 +2320,10 @@ public class TypeCompositionStatement
         return true;
     }
 
-    /** Bifurcating a class preserves its structure type; narrow the heterogeneous repository API here. */
+    /**
+     * Bifurcating a class preserves its structure type;
+     * narrow the heterogeneous repository API here.
+     */
     private static List<ClassStructure> collectClassComponents(ComponentBifurcator bifurcator,
                                                                ConditionalConstant condition) {
         var components = new ArrayList<Component>();

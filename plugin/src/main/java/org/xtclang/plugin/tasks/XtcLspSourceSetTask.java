@@ -42,7 +42,9 @@ import org.gradle.api.tasks.PathSensitivity;
 import org.gradle.api.tasks.TaskAction;
 import org.gradle.work.DisableCachingByDefault;
 
-/** Evaluated compiler inputs, without retaining a Project/SourceSet in a task action. */
+/**
+ * Evaluated compiler inputs, without retaining a Project/SourceSet in a task action.
+ */
 @DisableCachingByDefault(because = "Exports machine-local absolute paths for the IDE")
 public abstract class XtcLspSourceSetTask extends DefaultTask {
     @Input
@@ -97,23 +99,36 @@ public abstract class XtcLspSourceSetTask extends DefaultTask {
     @Input
     public abstract MapProperty<String, String> getRunModuleMethods();
 
-    /** The arguments that the project's {@code xtcRun} runs each module it names with, by the module's name, as the methods are. */
+    /**
+     * The arguments that the project's {@code xtcRun} runs each module it names with,
+     * by the module's name, as the methods are.
+     */
     @Input
     public abstract MapProperty<String, List<String>> getRunModuleArgs();
 
-    /** The JVM options that the project's {@code xtcRun} runs its modules with. */
+    /**
+     * The JVM options that the project's {@code xtcRun} runs its modules with.
+     */
     @Input
     public abstract ListProperty<String> getRunJvmArgs();
 
-    /** What of the project's {@code xtcRun} could not be read, and is left out of the model, each with why. */
+    /**
+     * What of the project's {@code xtcRun} could not be read, and is left out of the model,
+     * each with why.
+     */
     @Input
     public abstract ListProperty<String> getRunProblems();
 
-    /** The JVM options that the project's {@code xtcTest} runs its tests with. */
+    /**
+     * The JVM options that the project's {@code xtcTest} runs its tests with.
+     */
     @Input
     public abstract ListProperty<String> getTestJvmArgs();
 
-    /** What of the project's {@code xtcTest} could not be read, and is left out of the model, each with why. */
+    /**
+     * What of the project's {@code xtcTest} could not be read, and is left out of the model,
+     * each with why.
+     */
     @Input
     public abstract ListProperty<String> getTestProblems();
 
@@ -142,7 +157,9 @@ public abstract class XtcLspSourceSetTask extends DefaultTask {
     @Optional
     public abstract Property<String> getXdkProject();
 
-    /** Why the export cannot say what that XDK holds, for one whose dependency does not resolve. */
+    /**
+     * Why the export cannot say what that XDK holds, for one whose dependency does not resolve.
+     */
     @Input
     @Optional
     public abstract Property<String> getXdkProblem();
@@ -163,7 +180,10 @@ public abstract class XtcLspSourceSetTask extends DefaultTask {
     @Input
     public abstract Property<String> getXdkRetry();
 
-    /** Where the export of a problem with that XDK leaves a new token ({@link #getXdkRetry()}); not an output. */
+    /**
+     * Where the export of a problem with that XDK leaves a new token ({@link #getXdkRetry()});
+     * not an output.
+     */
     @Internal
     public abstract RegularFileProperty getXdkRetryMarker();
 
@@ -312,7 +332,9 @@ public abstract class XtcLspSourceSetTask extends DefaultTask {
         return new Javatools(revision, named(info, "git.commit"), named(info, "git.status"));
     }
 
-    /** The value of {@code info}'s property {@code key}, or null where it has none, or a blank one. */
+    /**
+     * The value of {@code info}'s property {@code key}, or null where it has none, or a blank one.
+     */
     private static String named(final Properties info, final String key) {
         final var value = info.getProperty(key, "").strip();
         return value.isEmpty() ? null : value;
@@ -325,20 +347,27 @@ public abstract class XtcLspSourceSetTask extends DefaultTask {
     record Javatools(String revision, String commit, String branch) {
     }
 
-    /** The lines of {@code properties} but the blank ones and the {@code git.} ones, which name a build's commit and branch. */
+    /**
+     * The lines of {@code properties} but the blank ones and the {@code git.} ones,
+     * which name a build's commit and branch.
+     */
     private static byte[] withoutGit(final byte[] properties) {
         return new String(properties, StandardCharsets.ISO_8859_1).lines().filter(line -> !line.isBlank() && !line.startsWith("git."))
             .collect(Collectors.joining("\n")).getBytes(StandardCharsets.ISO_8859_1);
     }
 
-    /** The bytes of {@code entry} of {@code zip}. */
+    /**
+     * The bytes of {@code entry} of {@code zip}.
+     */
     private static byte[] bytes(final ZipFile zip, final ZipEntry entry) throws IOException {
         try (var input = zip.getInputStream(entry)) {
             return input.readAllBytes();
         }
     }
 
-    /** The SHA-256 of {@code bytes}, in hex. */
+    /**
+     * The SHA-256 of {@code bytes}, in hex.
+     */
     private static String sha256(final byte[] bytes) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));

@@ -28,7 +28,9 @@ public final class LambdaBindings {
 
     private LambdaBindings() {}
 
-    /** A source parameter and its validated binding, excluding synthetic capture parameters. */
+    /**
+     * A source parameter and its validated binding, excluding synthetic capture parameters.
+     */
     public record ParameterBinding(Token name, Register register) {}
 
     /**
@@ -62,7 +64,9 @@ public final class LambdaBindings {
         private       MethodStructure method;
         private final LambdaBindings  bindings = new LambdaBindings();
 
-        /** Create the source-binding collector for a fresh lambda validation context. */
+        /**
+         * Create the source-binding collector for a fresh lambda validation context.
+         */
         public Collector() {}
 
         /**

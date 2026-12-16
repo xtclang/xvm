@@ -46,7 +46,9 @@ public class AstNodeFieldModelTest {
         int           notANode;
     }
 
-    /** Declares no fields of its own, so "child" must be found on {@link Fixture}. */
+    /**
+     * Declares no fields of its own, so "child" must be found on {@link Fixture}.
+     */
     private static class Inherited
             extends Fixture {
     }

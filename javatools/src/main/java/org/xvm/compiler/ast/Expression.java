@@ -1947,7 +1947,9 @@ public abstract class Expression
         return atypeCommon;
     }
 
-    /** Replace dynamic annotation arguments with registers, returning whether any changed. */
+    /**
+     * Replace dynamic annotation arguments with registers, returning whether any changed.
+     */
     protected boolean generateAnnotationArguments(Context ctx, Code code, Constant[] arguments, ErrorListener errs) {
         boolean changed = false;
         for (int i = 0; i < arguments.length; ++i) {
@@ -1969,7 +1971,9 @@ public abstract class Expression
         return changed;
     }
 
-    /** Validate and retain a rewritten list element; a failed element leaves the original in place. */
+    /**
+     * Validate and retain a rewritten list element; a failed element leaves the original in place.
+     */
     static Expression validateElement(Context ctx, List<Expression> expressions, int index,
                                       TypeConstant required, ErrorListener errs) {
         Expression original  = expressions.get(index);
@@ -1980,7 +1984,9 @@ public abstract class Expression
         return validated;
     }
 
-    /** Evaluate operands in order, retaining each value before a later operand can mutate it. */
+    /**
+     * Evaluate operands in order, retaining each value before a later operand can mutate it.
+     */
     static Argument[] generateElementArguments(Context ctx, Code code, List<Expression> expressions,
                                                boolean localProperties, ErrorListener errs) {
         Argument[] arguments = new Argument[expressions.size()];

@@ -39,7 +39,9 @@ import static org.xvm.asm.ErrorListener.NOWHERE;
 import static org.xvm.asm.ErrorListener.Silence.DISCARD;
 import static org.xvm.asm.ErrorListener.silent;
 
-/** A missing listener is rejected at the boundary, before work can silently lose diagnostics. */
+/**
+ * A missing listener is rejected at the boundary, before work can silently lose diagnostics.
+ */
 class ErrorListenerBoundaryTest {
     @Test
     void parserAndLexerRejectMissingListeners() {

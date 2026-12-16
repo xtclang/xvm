@@ -14,7 +14,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Grouped call facts preserve scope, inspection state and the existing flat-record contract. */
+/**
+ * Grouped call facts preserve scope, inspection state and the existing flat-record contract.
+ */
 public class CursorBindingTest {
     @Test
     public void groupedCallFactsMatchTheFlatRecord() {

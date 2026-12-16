@@ -65,7 +65,9 @@ public final class Watchdog implements AutoCloseable {
      */
     public static final long LIVELOCK_SECONDS = 600;
 
-    /** {@link #LIVELOCK_SECONDS} as a duration. */
+    /**
+     * {@link #LIVELOCK_SECONDS} as a duration.
+     */
     public static final Duration LIVELOCK = Duration.ofSeconds(LIVELOCK_SECONDS);
 
     /**
@@ -74,13 +76,19 @@ public final class Watchdog implements AutoCloseable {
      */
     static final double EPSILON = 0.02;
 
-    /** How often the CPU is sampled and the threads checked for a deadlock. */
+    /**
+     * How often the CPU is sampled and the threads checked for a deadlock.
+     */
     private static final Duration SAMPLE = Duration.ofMillis(500);
 
-    /** How long a blocking wait blocks before it asks the watchdog again. */
+    /**
+     * How long a blocking wait blocks before it asks the watchdog again.
+     */
     private static final long SLICE_NANOS = TimeUnit.MILLISECONDS.toNanos(100);
 
-    /** How often a condition is polled. */
+    /**
+     * How often a condition is polled.
+     */
     private static final long POLL_MILLIS = 10;
 
     /**
@@ -89,7 +97,9 @@ public final class Watchdog implements AutoCloseable {
      */
     private static final Duration DUMP_LIMIT = Duration.ofSeconds(30);
 
-    /** What a wait's attempt answers while what it waits for has not happened. */
+    /**
+     * What a wait's attempt answers while what it waits for has not happened.
+     */
     private static final Object PENDING = new Object();
 
     /**
@@ -104,10 +114,14 @@ public final class Watchdog implements AutoCloseable {
     private final OperatingSystemMXBean system = ManagementFactory.getPlatformMXBean(OperatingSystemMXBean.class);
     private final Thread sampler;
 
-    /** The CPU used up to each sample, oldest first, covering at least the idle window. */
+    /**
+     * The CPU used up to each sample, oldest first, covering at least the idle window.
+     */
     private final Deque<Sample> samples = new ArrayDeque<>();
 
-    /** The CPU of each started process at the last sample, by pid. */
+    /**
+     * The CPU of each started process at the last sample, by pid.
+     */
     private Map<Long, Long> children = Map.of();
     private long processCpu;
     private long samplersCpu;
@@ -311,19 +325,25 @@ public final class Watchdog implements AutoCloseable {
         });
     }
 
-    /** A block of code that answers a value and may throw anything. */
+    /**
+     * A block of code that answers a value and may throw anything.
+     */
     @FunctionalInterface
     public interface Block<T> {
         T call() throws Throwable;
     }
 
-    /** A block of code that may throw anything. */
+    /**
+     * A block of code that may throw anything.
+     */
     @FunctionalInterface
     public interface Action {
         void run() throws Throwable;
     }
 
-    /** One attempt at a wait, for at most the nanoseconds given: its value, or {@link #PENDING}. */
+    /**
+     * One attempt at a wait, for at most the nanoseconds given: its value, or {@link #PENDING}.
+     */
     @FunctionalInterface
     private interface Attempt {
         Object attempt(long nanos) throws Exception;
@@ -491,7 +511,9 @@ public final class Watchdog implements AutoCloseable {
         return TimeUnit.DAYS.toNanos(days) + (long) (seconds * 1e9);
     }
 
-    /** The CPU used, in nanoseconds, up to a time, from {@link System#nanoTime()}. */
+    /**
+     * The CPU used, in nanoseconds, up to a time, from {@link System#nanoTime()}.
+     */
     private record Sample(long at, long used) {
     }
 
@@ -625,7 +647,9 @@ public final class Watchdog implements AutoCloseable {
         throw (E) e;
     }
 
-    /** The shared watchdog, made when a test first waits. */
+    /**
+     * The shared watchdog, made when a test first waits.
+     */
     private static final class Shared {
         static final Watchdog INSTANCE = new Watchdog(IDLE, LIVELOCK);
     }

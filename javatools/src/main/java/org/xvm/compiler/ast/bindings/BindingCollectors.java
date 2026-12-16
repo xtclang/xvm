@@ -12,7 +12,9 @@ import static java.util.Objects.requireNonNull;
  *                     disable collection
  */
 public record BindingCollectors(InvocationBinding.Collector invocations, CursorBinding.Collector cursors) {
-    /** Ordinary compiler clients collect no tooling facts. */
+    /**
+     * Ordinary compiler clients collect no tooling facts.
+     */
     public static final BindingCollectors NONE =
             new BindingCollectors(InvocationBinding.Collector.NONE, CursorBinding.Collector.NONE);
 

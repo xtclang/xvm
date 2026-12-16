@@ -14,7 +14,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.xvm.compiler.ast.AstFixtures.name;
 import static org.xvm.compiler.ast.AstFixtures.snapshot;
 
-/** Repeatable child views must preserve the compiler's existing one-shot mutation cursor. */
+/**
+ * Repeatable child views must preserve the compiler's existing one-shot mutation cursor.
+ */
 public class AstChildTraversalTest {
     @Test
     public void viewSupportsRepeatedAndInterleavedTraversals() {

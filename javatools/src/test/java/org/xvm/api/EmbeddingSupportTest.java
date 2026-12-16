@@ -996,7 +996,9 @@ public class EmbeddingSupportTest {
                 """.formatted(moduleName, typeName, typeName);
     }
 
-    /** The sizes of the two constant pools that outlive a run. */
+    /**
+     * The sizes of the two constant pools that outlive a run.
+     */
     private record PoolSizes(int nativePool, int runnerPool) {}
 
     private static PoolSizes poolSizes() {

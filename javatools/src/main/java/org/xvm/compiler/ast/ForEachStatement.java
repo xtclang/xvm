@@ -1175,7 +1175,9 @@ public class ForEachStatement
         return emitIteratorEnd(ctx, fReachable, code, errs);
     }
 
-    /** Emit the shared iterator/map loop tail; the body may run zero times. */
+    /**
+     * Emit the shared iterator/map loop tail; the body may run zero times.
+     */
     private boolean emitIteratorEnd(Context ctx, boolean reachable, Code code, ErrorListener errs) {
         block.completes(ctx, reachable, code, errs);
         if (hasContinueLabel()) {

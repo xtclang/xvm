@@ -34,7 +34,9 @@ public final class PartialSyntax {
                 ? Stream.concat(children, creation.getUnregisteredBody().stream()) : children;
     }
 
-    /** A value cursor and its written argument slot; no inferred type or candidate is retained. */
+    /**
+     * A value cursor and its written argument slot; no inferred type or candidate is retained.
+     */
     public record ArgumentCursor(IncompleteStatement cursor, int index) {}
 
     /**

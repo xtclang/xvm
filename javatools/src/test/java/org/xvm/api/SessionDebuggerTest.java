@@ -139,7 +139,9 @@ public class SessionDebuggerTest {
      */
     private static Thread closeWatchdog;
 
-    /** How long a run's close waits before {@link #watchCloses} prints the runtime's fibers. */
+    /**
+     * How long a run's close waits before {@link #watchCloses} prints the runtime's fibers.
+     */
     private static final Duration STALLED_CLOSE = Watchdog.IDLE.dividedBy(2);
 
     /**

@@ -12,7 +12,9 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 
 import static org.xvm.compiler.ast.AstFixtures.descendants;
 
-/** Source lookup also applies to parsed trees that failed before child adoption. */
+/**
+ * Source lookup also applies to parsed trees that failed before child adoption.
+ */
 class CompositionSourceTest {
     @Test
     void defaultCompositionHasNoSourceUntilAdopted() {

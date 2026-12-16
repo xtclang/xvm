@@ -36,7 +36,9 @@ public final class IncompleteDeclarationStatement extends Statement {
     private static final Field[] CHILD_FIELDS = fieldsForNames(IncompleteDeclarationStatement.class,
             "cursors", "formals");
 
-    /** Distinguishes the declaration headers retained when parsing stops at incomplete syntax. */
+    /**
+     * Distinguishes the declaration headers retained when parsing stops at incomplete syntax.
+     */
     public enum Kind { METHOD, PROPERTY }
 
     /**

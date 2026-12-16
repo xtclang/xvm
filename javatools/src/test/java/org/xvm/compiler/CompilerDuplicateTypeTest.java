@@ -16,7 +16,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Duplicate source types must be rejected before their identities become ambiguous composites. */
+/**
+ * Duplicate source types must be rejected before their identities become ambiguous composites.
+ */
 class CompilerDuplicateTypeTest {
     @Test
     void inlineAndCompanionFileClassReportDuplicateName() {
