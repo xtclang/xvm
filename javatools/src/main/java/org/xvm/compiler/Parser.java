@@ -5635,7 +5635,7 @@ public final class Parser {
      * token.
      *
      * @param idClose        the token that closes the argument list
-     * @param allowCurrying  true iff the "?" argument and its variations are allowed
+     * @param allowCurrying  true iff the "_" argument and its variations are allowed
      * @param fArray         true iff the arguments are inside '[' and ']'
      *
      * @return the list of arguments
