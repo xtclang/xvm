@@ -6,14 +6,14 @@
 [![Publish Docker Images](https://github.com/xtclang/xvm/actions/workflows/publish-docker.yml/badge.svg?branch=master)](https://github.com/xtclang/xvm/actions/workflows/publish-docker.yml)
 
 [![Latest release](https://img.shields.io/github/v/release/xtclang/xvm?label=release)](https://github.com/xtclang/xvm/releases/latest)
+[![GitHub release downloads](https://img.shields.io/github/downloads/xtclang/xvm/total?label=GitHub%20release%20downloads)](https://github.com/xtclang/xvm/releases)
 [![Latest snapshot](https://img.shields.io/maven-metadata/v?metadataUrl=https%3A%2F%2Fcentral.sonatype.com%2Frepository%2Fmaven-snapshots%2Forg%2Fxtclang%2Fxdk%2Fmaven-metadata.xml&label=snapshot)](https://github.com/xtclang/xvm/releases/tag/xdk-snapshots)
 [![Homebrew](https://img.shields.io/badge/Homebrew-xtclang%2Fxvm%2Fxdk-orange?logo=homebrew)](https://github.com/xtclang/homebrew-xvm)
 [![Docker](https://img.shields.io/badge/Docker-ghcr.io%2Fxtclang%2Fxvm-blue?logo=docker)](https://github.com/xtclang/xvm/pkgs/container/xvm)
 [![Maven Central](https://img.shields.io/maven-central/v/org.xtclang/xdk?label=Maven%20Central)](https://central.sonatype.com/artifact/org.xtclang/xdk)
 [![Gradle Plugin Portal](https://img.shields.io/gradle-plugin-portal/v/org.xtclang.xtc-plugin?label=Gradle%20Plugin%20Portal)](https://plugins.gradle.org/plugin/org.xtclang.xtc-plugin)
 [![JetBrains Marketplace](https://img.shields.io/jetbrains/plugin/v/31202?label=JetBrains%20Marketplace)](https://plugins.jetbrains.com/plugin/31202-ecstasy-language-support)
-[![JetBrains downloads](https://img.shields.io/jetbrains/plugin/d/31202?label=downloads)](https://plugins.jetbrains.com/plugin/31202-ecstasy-language-support)
-[![VS Code Marketplace](https://vsmarketplacebadges.dev/version-short/xtclang.xtc-language.svg)](https://marketplace.visualstudio.com/items?itemName=xtclang.xtc-language)
+[![VS Code Marketplace](https://vsmarketplacebadges.dev/version-short/xtclang.xtc-language.svg?label=VS%20Code%20Marketplace)](https://marketplace.visualstudio.com/items?itemName=xtclang.xtc-language)
 
 This is the public repository for the Ecstasy language ([xtclang.org](http://xtclang.org/)) and the
 Ecstasy virtual machine (XVM) project.
