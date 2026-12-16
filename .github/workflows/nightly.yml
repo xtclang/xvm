@@ -22,8 +22,9 @@ on:
     schedule:
         # 04:17 UTC: early morning in Europe, late evening in America, when nothing merges
         - cron: '17 4 * * *'
-        # 05:47 UTC, for a night that GitHub drops the first, as it may under load (it dropped 2026-12-15's): after a
-        # first run that passed, this one finds the last successful nightly on master's head and does nothing
+        # 05:47 UTC, for a night that GitHub drops the first or starts it late, as it may under load (it started
+        # 2026-12-15's at 00:25 the next night): after a first run that passed, this one finds the last successful
+        # nightly on master's head and does nothing
         - cron: '47 5 * * *'
     workflow_dispatch:
         inputs:
@@ -58,11 +59,26 @@ jobs:
               env:
                   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
                   PUBLISH: ${{ inputs.publish }}
+                  SCHEDULE: ${{ github.event.schedule }}
               run: |
                   RUN=true
                   # a scheduled run has nothing to do when the last successful nightly ran on master's head; the
                   # API answers, so no cache entry records it
                   if [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
+                      # name the cron line that started this run and how long after its slot GitHub started it; both
+                      # lines are daily, so the slot is the last time of day the line names, up to a day back. A line
+                      # whose minute and hour aren't plain numbers is only named, so the log never fails the nightly
+                      read -r MINUTE HOUR _ <<< "$SCHEDULE"
+                      NOW=$(date -u +%s)
+                      if [[ "$MINUTE" =~ ^[0-9]+$ && "$HOUR" =~ ^[0-9]+$ ]] &&
+                              SLOT=$(date -u -d "$(date -u -d "@$NOW" +%F) $HOUR:$MINUTE UTC" +%s 2>/dev/null); then
+                          [ "$SLOT" -le "$NOW" ] || SLOT=$((SLOT - 86400))
+                          LATE=$(((NOW - SLOT) / 60))
+                          printf "🕓 Started by the schedule '%s', %dh %02dm after its slot, %s\n" "$SCHEDULE" \
+                              $((LATE / 60)) $((LATE % 60)) "$(date -u -d "@$SLOT" +%FT%RZ)"
+                      else
+                          echo "🕓 Started by the schedule '$SCHEDULE'"
+                      fi
                       RUNS="repos/$GITHUB_REPOSITORY/actions/workflows/nightly.yml/runs"
                       LAST=$(gh api "$RUNS?branch=master&status=success&per_page=1" \
                           --jq '.workflow_runs[0].head_sha // ""')
