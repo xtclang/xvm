@@ -3203,6 +3203,7 @@ public final class Parser {
      *     PostfixExpression "++"
      *     PostfixExpression "--"
      *     PostfixExpression "(" Arguments-opt ")"
+     *     PostfixExpression "^(" Arguments-opt ")"
      *     PostfixExpression ArrayDims             # TODO REVIEW - is this correct? (does it imply that the expression is a type expression?)
      *     PostfixExpression ArrayIndexes
      *     PostfixExpression NoWhitespace "?"
@@ -5603,11 +5604,6 @@ public final class Parser {
         Token.Id idClose;
         boolean  fArray = false;
         switch (peek().getId()) {
-        case ASYNC_PAREN:
-            expect(Id.ASYNC_PAREN);
-            idClose = Id.R_PAREN;
-            break;
-
         case L_PAREN:
             expect(Id.L_PAREN);
             idClose = Id.R_PAREN;
@@ -5631,6 +5627,20 @@ public final class Parser {
             return null;
         }
 
+        return parseArguments(idClose, allowCurrying, fArray);
+    }
+
+    /**
+     * Parse the arguments that follow the opening token of an argument list, through its closing
+     * token.
+     *
+     * @param idClose        the token that closes the argument list
+     * @param allowCurrying  true iff the "?" argument and its variations are allowed
+     * @param fArray         true iff the arguments are inside '[' and ']'
+     *
+     * @return the list of arguments
+     */
+    private List<Expression> parseArguments(Id idClose, boolean allowCurrying, boolean fArray) {
         List<Expression> args = new ArrayList<>();
         if (match(idClose) == null) {
             do {
@@ -5709,8 +5719,12 @@ public final class Parser {
     /** Retain the opening token and separators only for the explicit partial-analysis parser. */
     private Expression parseInvocation(Expression callee) {
         if (!f_partialAnalysis) {
-            return new InvocationExpression(callee, peek(Id.ASYNC_PAREN),
-                    parseArgumentList(true, true, false), prev().getEndPosition());
+            // only a call takes an async argument list, "^(" ... ")"
+            boolean          async = match(Id.ASYNC_PAREN) != null;
+            List<Expression> args  = async
+                    ? parseArguments(Id.R_PAREN, true, false)
+                    : parseArgumentList(true, true, false);
+            return new InvocationExpression(callee, async, args, prev().getEndPosition());
         }
 
         boolean          async = peek(Id.ASYNC_PAREN);
@@ -6138,8 +6152,8 @@ public final class Parser {
         restore(start);
         Token token = current();
         switch (token.getId()) {
-        case L_CURLY, L_PAREN, L_SQUARE -> skipEnclosed(token.getId());
-        default                         -> skipToNextStatement();
+        case L_CURLY, L_PAREN, ASYNC_PAREN, L_SQUARE -> skipEnclosed(token.getId());
+        default                                      -> skipToNextStatement();
         }
     }
 
@@ -6160,6 +6174,7 @@ public final class Parser {
                 return;
 
             case L_PAREN:
+            case ASYNC_PAREN:
             case L_SQUARE:
                 skipEnclosed(current().getId());
                 break;
@@ -6223,6 +6238,7 @@ public final class Parser {
             switch (peek().getId()) {
             case L_CURLY:
             case L_PAREN:
+            case ASYNC_PAREN:
             case L_SQUARE:
                 skipEnclosed(current().getId());
                 break;
@@ -6237,7 +6253,7 @@ public final class Parser {
 
             case R_PAREN:
                 next();
-                if (idOpen == Id.L_PAREN) {
+                if (idOpen == Id.L_PAREN || idOpen == Id.ASYNC_PAREN) {
                     return;
                 }
                 break;
