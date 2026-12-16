@@ -29,7 +29,9 @@ public abstract class CompositionNode
         this.type      = type;
     }
 
-    /** Return an independent syntax tree with the same node type. */
+    /**
+     * Return an independent syntax tree with the same node type.
+     */
     @Override
     public CompositionNode copyTree() {
         return (CompositionNode) super.copyTree();

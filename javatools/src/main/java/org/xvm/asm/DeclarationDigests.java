@@ -61,23 +61,34 @@ public final class DeclarationDigests {
     private final FileStructure file;
     private final ConstantPool pool;
 
-    /** What each component and constant refers to, in the order its bytes name them. */
+    /**
+     * What each component and constant refers to, in the order its bytes name them.
+     */
     private final Map<XvmStructure, List<Constant>> references = new IdentityHashMap<>();
 
-    /** Each component's and constant's bytes, written with the constants it does not refer to at SECOND. */
+    /**
+     * Each component's and constant's bytes, written with the constants
+     * it does not refer to at SECOND.
+     */
     private final Map<XvmStructure, byte[]> second = new IdentityHashMap<>();
 
-    /** The digest of each constant whose digest does not depend on where it was reached from. */
+    /**
+     * The digest of each constant whose digest does not depend on where it was reached from.
+     */
     private final Map<Constant, String> constants = new IdentityHashMap<>();
 
     private final Map<Component, String> components = new IdentityHashMap<>();
 
     private final Map<MethodStructure, Integer> flags = new IdentityHashMap<>();
 
-    /** The components and constants whose bytes named a constant they do not register. */
+    /**
+     * The components and constants whose bytes named a constant they do not register.
+     */
     private final Set<XvmStructure> unstable = Collections.newSetFromMap(new IdentityHashMap<>());
 
-    /** Makes an unstable digest one that no other compile's digest equals. */
+    /**
+     * Makes an unstable digest one that no other compile's digest equals.
+     */
     private final byte[] salt = UUID.randomUUID().toString().getBytes(StandardCharsets.UTF_8);
 
     private final Recorder recorder;
@@ -324,7 +335,9 @@ public final class DeclarationDigests {
         }
     }
 
-    /** The first 128 bits of the digest, in hexadecimal. */
+    /**
+     * The first 128 bits of the digest, in hexadecimal.
+     */
     private static String hex(MessageDigest digest) {
         return HexFormat.of().formatHex(digest.digest(), 0, 16);
     }
@@ -344,7 +357,9 @@ public final class DeclarationDigests {
             extends ConstantPool {
         private final ConstantPool pool;
 
-        /** What is registered while one component or constant registers what it refers to. */
+        /**
+         * What is registered while one component or constant registers what it refers to.
+         */
         private List<Constant> registered = new ArrayList<>();
 
         Recorder(FileStructure file, ConstantPool pool) {

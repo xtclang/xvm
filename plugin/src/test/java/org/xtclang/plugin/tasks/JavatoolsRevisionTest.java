@@ -93,12 +93,17 @@ class JavatoolsRevisionTest {
         return XtcLspSourceSetTask.javatoolsRevision(jar(entries));
     }
 
-    /** A javatools jar with a class and the build information {@code info}. */
+    /**
+     * A javatools jar with a class and the build information {@code info}.
+     */
     private static byte[] compiler(final String info) throws IOException {
         return jar(Map.of("org/xvm/Compiler.class", "a compiler", "build-info.properties", info));
     }
 
-    /** An XDK distribution at {@code archive} with a module and the {@code javatools} jar, if not null; the archive. */
+    /**
+     * An XDK distribution at {@code archive} with a module and the {@code javatools} jar,
+     * if not null; the archive.
+     */
     private static File xdk(final Path archive, final byte[] javatools) throws IOException {
         try (var zip = new ZipOutputStream(Files.newOutputStream(archive))) {
             zip.putNextEntry(new ZipEntry("xdk/lib/ecstasy.xtc"));

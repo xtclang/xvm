@@ -24,7 +24,9 @@ public final class Await {
      */
     public static final Duration LIVELOCK = Watchdog.LIVELOCK;
 
-    /** {@link #LIVELOCK} in seconds, a constant for annotations such as JUnit's {@code @Timeout}. */
+    /**
+     * {@link #LIVELOCK} in seconds, a constant for annotations such as JUnit's {@code @Timeout}.
+     */
     public static final long LIVELOCK_SECONDS = Watchdog.LIVELOCK_SECONDS;
 
     private Await() {

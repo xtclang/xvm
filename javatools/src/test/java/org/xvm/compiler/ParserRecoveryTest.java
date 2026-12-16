@@ -48,7 +48,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * the cursor of a partial analysis in the source it parses.
  */
 public class ParserRecoveryTest {
-    /** Statements on the line after a cursor at its line's end, of which each test takes each. */
+    /**
+     * Statements on the line after a cursor at its line's end, of which each test takes each.
+     */
     private static final List<String> LATER_LINES = List.of("Int after = 1;", "if (after()) {}", "after();");
 
     @ParameterizedTest

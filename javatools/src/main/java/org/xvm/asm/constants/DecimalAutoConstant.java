@@ -58,7 +58,7 @@ public class DecimalAutoConstant
 
     // ----- ValueConstant methods -----------------------------------------------------------------
 
-    /**                                       .
+    /**
      * {@inheritDoc}
      * @return  the constant's value as a Decimal
      */

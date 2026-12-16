@@ -315,7 +315,9 @@ public class CmpExpression
                 fValid ? TypeFit.Fit : TypeFit.NoFit, constVal, errs);
     }
 
-    /** Resolve the comparison function shared by binary and chained comparisons. */
+    /**
+     * Resolve the comparison function shared by binary and chained comparisons.
+     */
     static MethodConstant findComparisonMethod(AstNode node, TypeConstant type, boolean equal, ErrorListener errs) {
         ConstantPool      pool      = node.pool();
         SignatureConstant signature = equal ? pool.sigEquals() : pool.sigCompare();

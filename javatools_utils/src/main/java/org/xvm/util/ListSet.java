@@ -845,7 +845,9 @@ public class ListSet<E>
      */
     private class SafeIterator
             implements Iterator<E>, AutoCloseable {
-        /** Capture the iteration boundary and load the first available element. */
+        /**
+         * Capture the iteration boundary and load the first available element.
+         */
         private SafeIterator() {
             // obtain a hard-stop and notify it that there is now an additional iterator using it
             m_stop = ensureStop();
@@ -1005,7 +1007,9 @@ public class ListSet<E>
      * A base class for any special objects stored in the set's underlying storage.
      */
     private static class Special {
-        /** Construct an internal storage marker. */
+        /**
+         * Construct an internal storage marker.
+         */
         private Special() {}
     }
 
@@ -1130,7 +1134,9 @@ public class ListSet<E>
      */
     private static class Null
             extends Special {
-        /** Construct the marker for a stored null element. */
+        /**
+         * Construct the marker for a stored null element.
+         */
         private Null() {}
 
         @Override

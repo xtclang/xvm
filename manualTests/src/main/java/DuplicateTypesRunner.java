@@ -87,7 +87,10 @@ public class DuplicateTypesRunner {
             this.duplicate = duplicate;
         }
 
-        /** Whether the compiler did what the scenario expects: report the duplicate type, or compile the module. */
+        /**
+         * Whether the compiler did what the scenario expects: report the duplicate type,
+         * or compile the module.
+         */
         boolean passes(int exit, String diagnostic, Path binary) {
             return duplicate
                     ? exit == 1 && diagnostic.contains("COMPILER-148") && diagnostic.contains("\"Taken\"") &&
@@ -95,7 +98,9 @@ public class DuplicateTypesRunner {
                     : exit == 0 && Files.isRegularFile(binary);
         }
 
-        /** What the scenario expects of the compiler, in words. */
+        /**
+         * What the scenario expects of the compiler, in words.
+         */
         String expected() {
             return duplicate ? "COMPILER-148 without a compiler crash" : "successful compilation";
         }

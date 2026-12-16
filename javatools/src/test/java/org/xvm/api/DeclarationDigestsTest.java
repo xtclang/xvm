@@ -121,7 +121,9 @@ class DeclarationDigestsTest {
         assertEquals(first.digests(), second.digests());
     }
 
-    /** What one read of a module file digests, by its components' identity digests. */
+    /**
+     * What one read of a module file digests, by its components' identity digests.
+     */
     private record Read(Map<String, Declared> digests, int unstable) {
     }
 

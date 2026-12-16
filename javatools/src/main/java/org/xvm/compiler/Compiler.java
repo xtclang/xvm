@@ -393,7 +393,9 @@ public class Compiler {
      */
     private final ErrorListener f_errs;
 
-    /** Optional tooling output, confined to this compiler attempt. */
+    /**
+     * Optional tooling output, confined to this compiler attempt.
+     */
     private final BindingCollectors f_collectors;
 
     /**

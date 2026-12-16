@@ -1090,7 +1090,7 @@ public class xRef
         public static final String REFERENT = "$value";
     }
 
-    /***
+    /**
      * RefHandle for an indexed element of an Array or a Tuple.
      */
     public static class IndexedRefHandle

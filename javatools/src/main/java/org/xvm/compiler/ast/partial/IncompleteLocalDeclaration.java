@@ -12,7 +12,9 @@ import org.xvm.compiler.ast.Statement;
 
 import static org.xvm.asm.ErrorListener.in;
 
-/** A missing local name and its written initializer; no register or inferred type is invented. */
+/**
+ * A missing local name and its written initializer; no register or inferred type is invented.
+ */
 public final class IncompleteLocalDeclaration extends Statement {
     private final IncompleteStatement cursor;
     private final Expression initializer;

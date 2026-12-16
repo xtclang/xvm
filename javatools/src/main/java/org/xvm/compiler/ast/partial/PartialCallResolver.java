@@ -66,7 +66,9 @@ import static org.xvm.compiler.ast.partial.PartialQueries.silentProbe;
  * Candidates remain possibilities; inspection does not select an emittable call.
  */
 final class PartialCallResolver {
-    /** The literal spellings proposed as argument values; {@link #proposedLiteral} builds each one. */
+    /**
+     * The literal spellings proposed as argument values; {@link #proposedLiteral} builds each one.
+     */
     private static final List<String> PROPOSED_LITERALS =
             List.of("False", "True", "Null", "0", "0.0", "\"\"", "' '", "#00", "[]", "Map:[]", "Tuple:()");
 
@@ -129,7 +131,9 @@ final class PartialCallResolver {
                         validateArguments(ctx, candidate, suppliedArguments(site, target, arguments), errs)));
     }
 
-    /** The written arguments, after the receiver when the receiver occupies the first argument slot. */
+    /**
+     * The written arguments, after the receiver when the receiver occupies the first argument slot.
+     */
     private static List<Expression> suppliedArguments(IncompleteStatement site, Target target,
                                                       List<Expression> arguments) {
         return target.receiverArgument()
@@ -164,7 +168,9 @@ final class PartialCallResolver {
         return List.copyOf(result);
     }
 
-    /** The resolved types, with the written type wherever a resolved type is still unresolved. */
+    /**
+     * The resolved types, with the written type wherever a resolved type is still unresolved.
+     */
     private static TypeConstant[] keepWritten(TypeConstant[] resolved, TypeConstant[] written) {
         var types = resolved.clone();
         for (int i = 0; i < types.length; ++i) {
@@ -175,7 +181,9 @@ final class PartialCallResolver {
         return types;
     }
 
-    /** testFit can use an operator's optimistic implicit type; validate each actual insertion too. */
+    /**
+     * testFit can use an operator's optimistic implicit type; validate each actual insertion too.
+     */
     static boolean validateArguments(Context ctx, CursorBinding.Candidate candidate,
                                      List<Expression> arguments, ErrorListener errs) {
         var trial = ctx.enter();
@@ -282,7 +290,9 @@ final class PartialCallResolver {
         return result.withArgProperties(properties);
     }
 
-    /** Lambda templates of each arity that a function-typed parameter of a candidate accepts. */
+    /**
+     * Lambda templates of each arity that a function-typed parameter of a candidate accepts.
+     */
     private static List<String> lambdaTemplates(IncompleteStatement site, IncompleteStatement cursor,
             CursorBinding scope, Predicate<Expression> fitsValue, ErrorListener errs) {
         var pool = PartialAst.pool(site);
@@ -301,7 +311,10 @@ final class PartialCallResolver {
                 .toList();
     }
 
-    /** A real inferred-parameter lambda on disposable syntax; the whole-call fitter proves its arity. */
+    /**
+     * A real inferred-parameter lambda on disposable syntax;
+     * the whole-call fitter proves its arity.
+     */
     private static Expression proposedLambda(IncompleteStatement site, int arity) {
         long cursor = site.getEndPosition();
         var names = IntStream.range(0, arity).mapToObj(index ->
@@ -340,7 +353,9 @@ final class PartialCallResolver {
         };
     }
 
-    /** Lexical candidates only; each caller must prove these through ordinary validation. */
+    /**
+     * Lexical candidates only; each caller must prove these through ordinary validation.
+     */
     static Stream<String> instanceSpellings(IncompleteStatement site) {
         boolean qualified = !site.isCall() && site.getReceiver().isPresent();
         boolean explicitThis = qualified && site.getReceiver().orElseThrow() instanceof NameExpression receiver
@@ -362,7 +377,9 @@ final class PartialCallResolver {
         return expression;
     }
 
-    /** Normal read validation supplies identity, narrowing and receiver-specific type substitution. */
+    /**
+     * Normal read validation supplies identity, narrowing and receiver-specific type substitution.
+     */
     private static CursorBinding.Property propertyValue(IncompleteStatement site, Context ctx,
                                                         String name, ErrorListener errs) {
         var validation = probe(errs);
@@ -396,7 +413,9 @@ final class PartialCallResolver {
         }).orElse(true);
     }
 
-    /** Validate trial copies of the callee and arguments without fabricating a complete call. */
+    /**
+     * Validate trial copies of the callee and arguments without fabricating a complete call.
+     */
     private static List<CursorBinding.FunctionCandidate> function(
             IncompleteStatement site, Context ctx, List<Expression> written, ErrorListener errs) {
         if (errs.isAbortDesired() || site.getPendingArgumentName().isPresent()
@@ -440,7 +459,9 @@ final class PartialCallResolver {
         return List.of(new CursorBinding.FunctionCandidate(type, mapping));
     }
 
-    /** Preserve later arguments while letting an unknown slot remain unbound during enumeration. */
+    /**
+     * Preserve later arguments while letting an unknown slot remain unbound during enumeration.
+     */
     static List<Expression> writtenArguments(IncompleteStatement site) {
         return PartialSyntax.argument(site).map(argument -> PartialArgument.unbound(site, argument))
                 .orElseGet(site::getArguments);
@@ -477,7 +498,9 @@ final class PartialCallResolver {
         return new Target(receiver.getType(), MethodKind.Method);
     }
 
-    /** Receiver type and lookup mode, including whether the receiver becomes the first argument. */
+    /**
+     * Receiver type and lookup mode, including whether the receiver becomes the first argument.
+     */
     private record Target(TypeConstant type, MethodKind kind, boolean receiverArgument) {
         private Target(TypeConstant type, MethodKind kind) {
             this(type, kind, false);

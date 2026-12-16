@@ -275,7 +275,9 @@ public class SetTest {
         Object rnd();
     }
 
-    /** Copy construction must finish before a subclass's collection overrides can be invoked. */
+    /**
+     * Copy construction must finish before a subclass's collection overrides can be invoked.
+     */
     @Test
     public void copyConstructionAvoidsSubclassOverrides() {
         class TrackingSet extends ListSet<String> {

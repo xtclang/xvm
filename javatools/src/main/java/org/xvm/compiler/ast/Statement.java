@@ -75,7 +75,9 @@ public abstract class Statement
         return label;
     }
 
-    /** Capture the assignment and narrowing changes carried by a control-flow jump. */
+    /**
+     * Capture the assignment and narrowing changes carried by a control-flow jump.
+     */
     protected static Break prepareJump(AstNode origin, Context from, Context to, Label label) {
         var assignments = new HashMap<String, Assignment>();
         var arguments = new HashMap<String, Argument>();
@@ -83,7 +85,9 @@ public abstract class Statement
         return new Break(origin, assignments, arguments, label);
     }
 
-    /** Merge live incoming jumps and restore reachability if at least one reaches this point. */
+    /**
+     * Merge live incoming jumps and restore reachability if at least one reaches this point.
+     */
     protected static void mergeJumps(Context ctx, List<Break> jumps) {
         boolean reaches = false;
         for (Break jump : jumps) {
@@ -97,7 +101,9 @@ public abstract class Statement
         }
     }
 
-    /** Validate a Boolean expression or conditional assignment, including its negated context. */
+    /**
+     * Validate a Boolean expression or conditional assignment, including its negated context.
+     */
     protected AstNode validateCondition(Context ctx, AstNode condition, ErrorListener errs) {
         if (condition instanceof AssignmentStatement assignment) {
             if (assignment.isNegated()) {
@@ -111,7 +117,9 @@ public abstract class Statement
         return ((Expression) condition).validate(ctx, pool().typeBoolean(), errs);
     }
 
-    /** Emit one condition's false exit, preserving conditional assignments and negation labels. */
+    /**
+     * Emit one condition's false exit, preserving conditional assignments and negation labels.
+     */
     protected static boolean emitCondition(Context ctx, AstNode condition, boolean reachable,
                                            Code code, Label exit, ErrorListener errs) {
         if (condition instanceof AssignmentStatement assignment) {
@@ -184,7 +192,9 @@ public abstract class Statement
         return validate(ctx, errs, () -> validateImpl(ctx, errs));
     }
 
-    /** Preserve the statement validation scope while supplying an explicit value-context hint. */
+    /**
+     * Preserve the statement validation scope while supplying an explicit value-context hint.
+     */
     protected final Statement validate(Context ctx, ErrorListener errs, Supplier<Statement> validation) {
         if (errs.isAbortDesired()) {
             return null;

@@ -27,10 +27,14 @@ class WatchdogTest {
     @TempDir
     Path directory;
 
-    /** A window that no test reaches, for the verdict that the test must not see. */
+    /**
+     * A window that no test reaches, for the verdict that the test must not see.
+     */
     private static final Duration NEVER = Watchdog.LIVELOCK;
 
-    /** An idle window shorter than the work that must still pass. */
+    /**
+     * An idle window shorter than the work that must still pass.
+     */
     private static final Duration SHORT = Duration.ofSeconds(2);
 
     @Test
@@ -160,7 +164,9 @@ class WatchdogTest {
         }
     }
 
-    /** A thread that takes {@code first}, says so, then takes {@code second}, both interruptibly. */
+    /**
+     * A thread that takes {@code first}, says so, then takes {@code second}, both interruptibly.
+     */
     private static Thread locker(String name, ReentrantLock first, ReentrantLock second, CountDownLatch holding) {
         return Thread.ofPlatform().daemon().name(name).start(() -> {
             try {
@@ -179,7 +185,9 @@ class WatchdogTest {
         });
     }
 
-    /** A child JVM that runs {@code source} busy for {@code busy}. */
+    /**
+     * A child JVM that runs {@code source} busy for {@code busy}.
+     */
     private static Process start(Path source, Duration busy) throws IOException {
         Path java = Path.of(System.getProperty("java.home"), "bin", "java");
         return new ProcessBuilder(List.of(java.toString(), source.toString(), String.valueOf(busy.toNanos())))

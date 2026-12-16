@@ -843,7 +843,9 @@ public class RelOpExpression
         return null;
     }
 
-    /** Select an operator candidate and report ambiguity at the written operator token. */
+    /**
+     * Select an operator candidate and report ambiguity at the written operator token.
+     */
     private MethodConstant chooseOperator(Set<MethodConstant> candidates, TypeConstant argument,
                                           String operatorName, TypeConstant receiver, ErrorListener errs) {
         MethodConstant selected = chooseBestMethod(candidates, argument);

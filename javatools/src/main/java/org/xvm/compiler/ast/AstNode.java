@@ -2032,7 +2032,9 @@ public abstract class AstNode
         };
     }
 
-    /** Traverses registered child fields, retaining their mutation cursor for replacement/removal. */
+    /**
+     * Traverses registered child fields, retaining their mutation cursor for replacement/removal.
+     */
     protected final class ChildIteratorImpl
             implements ChildIterator {
         /**

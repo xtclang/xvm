@@ -34,7 +34,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.xvm.compiler.ast.AstFixtures.name;
 import static org.xvm.compiler.ast.AstFixtures.token;
 
-/** Syntax searches must preserve scope boundaries and leave both source and trial ownership intact. */
+/**
+ * Syntax searches must preserve scope boundaries and leave both source and trial ownership intact.
+ */
 public class PartialSyntaxTest {
     @Test
     public void deferredAnonymousBodiesAreVisibleToSyntaxWithoutBecomingCompilerChildren() {

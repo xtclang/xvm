@@ -17,7 +17,9 @@ import org.xvm.compiler.ast.partial.PartialSyntax.ArgumentCursor;
 final class PartialArgument {
     private PartialArgument() {}
 
-    /** Candidate enumeration uses the compiler's ordinary unbound-parameter marker, never a type. */
+    /**
+     * Candidate enumeration uses the compiler's ordinary unbound-parameter marker, never a type.
+     */
     static List<Expression> unbound(IncompleteStatement call, ArgumentCursor argument) {
         var written = call.getArguments().get(argument.index());
         Expression hole = new NonBindingExpression(written.getStartPosition(), written.getEndPosition(), null);

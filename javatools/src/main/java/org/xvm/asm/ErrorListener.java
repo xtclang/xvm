@@ -748,7 +748,9 @@ public interface ErrorListener {
      */
     class RuntimeErrorListener
             implements ErrorListener {
-        /** Construct a standalone listener that reports to standard error. */
+        /**
+         * Construct a standalone listener that reports to standard error.
+         */
         public RuntimeErrorListener() {
             this(STDERR);
         }

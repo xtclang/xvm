@@ -12,7 +12,9 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-/** A resolver borrows its caller's listener only while making resolution callbacks. */
+/**
+ * A resolver borrows its caller's listener only while making resolution callbacks.
+ */
 class NameResolverReportingTest {
     @Test
     void directResolutionAndCallbacksReportToTheSameCallerAndReleaseIt() {
@@ -84,7 +86,9 @@ class NameResolverReportingTest {
         assertEquals(1, inner.getErrors().size());
     }
 
-    /** Routes name resolution through a supplied component resolver to observe diagnostic ownership. */
+    /**
+     * Routes name resolution through a supplied component resolver to observe diagnostic ownership.
+     */
     private static class ResolvingNode extends AstNode {
         private final ComponentResolver resolver;
 

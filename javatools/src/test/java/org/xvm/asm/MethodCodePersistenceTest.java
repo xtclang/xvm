@@ -99,7 +99,9 @@ public class MethodCodePersistenceTest {
                 + "." + Constants.VERSION_MINOR_CUR));
     }
 
-    /** Encode a parameterless method containing one return instruction and no source lines. */
+    /**
+     * Encode a parameterless method containing one return instruction and no source lines.
+     */
     private static byte[] methodBody()
             throws IOException {
         var bytes = new ByteArrayOutputStream();

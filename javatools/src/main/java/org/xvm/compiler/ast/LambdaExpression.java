@@ -132,7 +132,9 @@ public class LambdaExpression
         return m_ctxLambda == null ? null : m_ctxLambda.getBindingCollector().getBindings(m_lambda);
     }
 
-    /** Record a generated parameter through the context that owns its source associations. */
+    /**
+     * Record a generated parameter through the context that owns its source associations.
+     */
     void bindSourceParameter(int index, Register register) {
         m_ctxLambda.getBindingCollector().bind(this, m_ctxLambda, index, register);
     }

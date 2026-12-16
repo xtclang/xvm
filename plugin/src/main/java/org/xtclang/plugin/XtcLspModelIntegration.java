@@ -27,7 +27,9 @@ import org.xtclang.plugin.tasks.XtcCompileTask;
 import org.xtclang.plugin.tasks.XtcLspModelTask;
 import org.xtclang.plugin.tasks.XtcLspSourceSetTask;
 
-/** Configuration-time wiring for a portable model shared by Community IntelliJ and VS Code. */
+/**
+ * Configuration-time wiring for a portable model shared by Community IntelliJ and VS Code.
+ */
 final class XtcLspModelIntegration {
     private XtcLspModelIntegration() {}
 
@@ -155,7 +157,9 @@ final class XtcLspModelIntegration {
             .orElse(filed ? new SelectedXdk(null, null, null) : null)));
     }
 
-    /** {@code directory}'s file URI, which ends with a slash also before the directory exists. */
+    /**
+     * {@code directory}'s file URI, which ends with a slash also before the directory exists.
+     */
     private static String directoryUri(final File directory) {
         final var uri = directory.toURI().toString();
         return uri.endsWith("/") ? uri : uri + '/';
@@ -167,7 +171,10 @@ final class XtcLspModelIntegration {
      * {@code problem}, for one that does not resolve.
      */
     private record SelectedXdk(String version, String project, String problem) {
-        /** The XDK that {@code root}'s first dependency selects, or asks for where it does not resolve, if it has one. */
+        /**
+         * The XDK that {@code root}'s first dependency selects, or asks for
+         * where it does not resolve, if it has one.
+         */
         static Optional<SelectedXdk> of(final ResolvedComponentResult root) {
             return root.getDependencies().stream().findFirst().map(dependency -> {
                 if (dependency instanceof ResolvedDependencyResult resolved) {

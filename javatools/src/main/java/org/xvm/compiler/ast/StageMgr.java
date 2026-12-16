@@ -206,7 +206,9 @@ public class StageMgr {
         return f_collectors;
     }
 
-    /** @return the cursor-fact collector owned by this compilation attempt */
+    /**
+     * @return the cursor-fact collector owned by this compilation attempt
+     */
     public CursorBinding.Collector getCursorBindings() {
         return f_collectors.cursors();
     }

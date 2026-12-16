@@ -6,7 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-/** Reporting destinations follow lexical nesting, including exceptional exits. */
+/**
+ * Reporting destinations follow lexical nesting, including exceptional exits.
+ */
 class ReportingTest {
     @Test
     void restoresNestedDestinationsAfterException() {

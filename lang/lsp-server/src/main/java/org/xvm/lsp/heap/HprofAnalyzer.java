@@ -38,23 +38,33 @@ import org.xvm.compiler.ast.AstNode;
  * and 3 when, started with {@value #UNTIL_INPUT_ENDS}, its input ended first.
  */
 public final class HprofAnalyzer {
-    /** The option with which the analysis ends when its input does, as the server starts it. */
+    /**
+     * The option with which the analysis ends when its input does, as the server starts it.
+     */
     public static final String UNTIL_INPUT_ENDS = "--until-input-ends";
 
-    /** The exit code of an analysis that ended as its input did. */
+    /**
+     * The exit code of an analysis that ended as its input did.
+     */
     static final int ORPHANED = 3;
 
-    /** The class of the server's roots in a dump: its single reachable instance names them. */
+    /**
+     * The class of the server's roots in a dump: its single reachable instance names them.
+     */
     static final Class<?> ROOTS = HeapDumpRoots.class;
 
-    /** The fields of the roots in a dump, which the analysis reads by their names. */
+    /**
+     * The fields of the roots in a dump, which the analysis reads by their names.
+     */
     static final HprofHeap.Field FOLDERS    = new HprofHeap.Field(ROOTS, "folders");
     static final HprofHeap.Field MODULES    = new HprofHeap.Field(ROOTS, "modules");
     static final HprofHeap.Field CACHES     = new HprofHeap.Field(ROOTS, "caches");
     static final HprofHeap.Field ENTRIES    = new HprofHeap.Field(ROOTS, "entries");
     static final HprofHeap.Field BOUNDARIES = new HprofHeap.Field(ROOTS, "boundaries");
 
-    /** Every field of the roots that the analysis reads by name. */
+    /**
+     * Every field of the roots that the analysis reads by name.
+     */
     static final List<HprofHeap.Field> READ = List.of(FOLDERS, MODULES, CACHES, ENTRIES, BOUNDARIES);
 
     /**
@@ -63,21 +73,32 @@ public final class HprofAnalyzer {
      */
     static final Set<String> DESCRIPTIONS = Set.of(ROOTS.getName(), HeapRoot.class.getName());
 
-    /** The owner of an object that no root reaches. */
+    /**
+     * The owner of an object that no root reaches.
+     */
     private static final int NONE = -1;
 
-    /** The owner of the roots' own description in the dump, which counts for nothing. */
+    /**
+     * The owner of the roots' own description in the dump, which counts for nothing.
+     */
     private static final int MANIFEST = -2;
 
-    /** The owner of a service that owns the caches, which the walk enters only where a root names it. */
+    /**
+     * The owner of a service that owns the caches, which the walk enters only
+     * where a root names it.
+     */
     private static final int BOUNDARY = -3;
 
     private static final int TOP = 15;
 
-    /** The deepest that structures nest in their file, beyond which a parent chain is not followed. */
+    /**
+     * The deepest that structures nest in their file, beyond which a parent chain is not followed.
+     */
     private static final int MAX_NESTING = 200;
 
-    /** The order of the tallies in a table: the largest first. */
+    /**
+     * The order of the tallies in a table: the largest first.
+     */
     private static final Comparator<Map.Entry<String, Tally>> LARGEST_FIRST =
             Map.Entry.comparingByValue(Comparator.comparingLong(Tally::bytes).reversed());
 
@@ -136,7 +157,10 @@ public final class HprofAnalyzer {
         }
     }
 
-    /** Reads the standard input to its end, which no one writes, then ends the JVM: its parent is gone. */
+    /**
+     * Reads the standard input to its end, which no one writes, then ends the JVM:
+     * its parent is gone.
+     */
     private static void untilInputEnds() {
         try {
             // nothing is sent; the end is what counts
@@ -256,7 +280,9 @@ public final class HprofAnalyzer {
                 .toArray(String[]::new);
     }
 
-    /** The elements of object array {@code array}, by object index; none for a null field's -1. */
+    /**
+     * The elements of object array {@code array}, by object index; none for a null field's -1.
+     */
     private int[] elementsOf(int array) {
         return array < 0 ? new int[0] : heap.elements(array);
     }
@@ -292,7 +318,9 @@ public final class HprofAnalyzer {
                 counts.byteArrays, counts.byteArrayBytes, counts.shares);
     }
 
-    /** Reaches what object {@code v} refers to, but by the references that no root follows. */
+    /**
+     * Reaches what object {@code v} refers to, but by the references that no root follows.
+     */
     private void follow(int v, int r, HprofHeap.IntBuf pending, Counts counts) {
         for (int e = heap.firstReference(v); e < heap.endReference(v); ++e) {
             if (!skipEdge[heap.referenceField(e)]) {
@@ -343,7 +371,9 @@ public final class HprofAnalyzer {
         }
     }
 
-    /** The number of constants in constant pool {@code pool}, as {@code ConstantPool.size()} has it. */
+    /**
+     * The number of constants in constant pool {@code pool}, as {@code ConstantPool.size()} has it.
+     */
     private int constants(int pool) {
         int list = heap.refField(pool, HprofHeap.POOL_CONSTANTS);
         return list < 0 ? 0 : Math.max(0, heap.listSize(list));
@@ -367,7 +397,9 @@ public final class HprofAnalyzer {
         return sum;
     }
 
-    /** Whether one of {@code objects} dominates object {@code e}, up the dominator tree. */
+    /**
+     * Whether one of {@code objects} dominates object {@code e}, up the dominator tree.
+     */
     private boolean dominatedByAny(int e, Set<Integer> objects) {
         for (int d = heap.dominator(e); d >= 0; d = heap.dominator(d)) {
             if (objects.contains(d)) {
@@ -377,7 +409,9 @@ public final class HprofAnalyzer {
         return false;
     }
 
-    /** How many objects, and their size in bytes. */
+    /**
+     * How many objects, and their size in bytes.
+     */
     private static final class Tally {
         private long count;
         private long bytes;
@@ -396,7 +430,9 @@ public final class HprofAnalyzer {
         }
     }
 
-    /** What one root holds so far. */
+    /**
+     * What one root holds so far.
+     */
     private static final class Counts {
         private long objects, bytes, pools, constants, astNodes, astTrees, sources, byteArrays, byteArrayBytes;
         private final Map<String, Long>  structures = new TreeMap<>();
@@ -521,7 +557,9 @@ public final class HprofAnalyzer {
         byPool.render(out);
     }
 
-    /** The FileStructure that a structure or a constant pool is in, by their parents. */
+    /**
+     * The FileStructure that a structure or a constant pool is in, by their parents.
+     */
     private int owningFile(int x) {
         int cur = x;
         for (int k = 0; k < MAX_NESTING && cur >= 0; ++k) {
@@ -533,7 +571,9 @@ public final class HprofAnalyzer {
         return -1;
     }
 
-    /** Byte arrays and strings with equal contents: what a copy of each beyond the first takes. */
+    /**
+     * Byte arrays and strings with equal contents: what a copy of each beyond the first takes.
+     */
     private void duplicates(StringBuilder out) {
         var groups = new HashMap<Long, List<Integer>>();
         for (int i = 0; i < heap.objects(); ++i) {
@@ -581,7 +621,9 @@ public final class HprofAnalyzer {
         holders.render(out);
     }
 
-    /** What the copies in a group of equal byte arrays take beyond the first. */
+    /**
+     * What the copies in a group of equal byte arrays take beyond the first.
+     */
     private long extraSize(List<Integer> group) {
         return (long) (group.size() - 1) * heap.size(group.getFirst());
     }
@@ -649,7 +691,9 @@ public final class HprofAnalyzer {
             rows.add(cells);
         }
 
-        /** A row of a tally's key, its objects and their size. */
+        /**
+         * A row of a tally's key, its objects and their size.
+         */
         void row(String key, Tally tally) {
             row(key, count(tally.count()), size(tally.bytes()));
         }

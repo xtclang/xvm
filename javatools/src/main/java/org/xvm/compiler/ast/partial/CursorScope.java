@@ -49,9 +49,13 @@ import org.xvm.compiler.ast.bindings.CursorBinding;
 import static org.xvm.compiler.ast.partial.PartialQueries.probe;
 import static org.xvm.compiler.ast.partial.PartialQueries.silentProbe;
 
-/** Capture cursor scope facts and resolve type-name candidates through normal contextual lookup. */
+/**
+ * Capture cursor scope facts and resolve type-name candidates through normal contextual lookup.
+ */
 final class CursorScope {
-    /** Copy scope facts now; callers must not retain this validation context. */
+    /**
+     * Copy scope facts now; callers must not retain this validation context.
+     */
     static CursorBinding capture(Context ctx) {
         var names = PartialAst.variableNames(ctx);
         var variables = names.stream().sorted()
@@ -76,7 +80,9 @@ final class CursorScope {
                 }).filter(Objects::nonNull).toList();
     }
 
-    /** Header lookup uses the real enclosing declaration; no method Context is invented. */
+    /**
+     * Header lookup uses the real enclosing declaration; no method Context is invented.
+     */
     static List<CursorBinding.NamedType> declarationTypes(IncompleteStatement site, AstNode scope,
             List<Parameter> writtenFormals, ErrorListener errs) {
         if (site.getTarget() instanceof NamedTypeExpression type) {
@@ -129,7 +135,9 @@ final class CursorScope {
         return PartialAst.qualifier(type) instanceof NamedTypeExpression left ? firstName(left) : type.getNames()[0];
     }
 
-    /** Resolve bounds on disposable syntax only; no unfinished class/method or formal is registered. */
+    /**
+     * Resolve bounds on disposable syntax only; no unfinished class/method or formal is registered.
+     */
     static List<CursorBinding.Formal> declarationFormals(IncompleteStatement site, AstNode scope,
             List<Parameter> writtenFormals, ErrorListener errs) {
         return site.getTarget() instanceof NamedTypeExpression named
@@ -147,7 +155,9 @@ final class CursorScope {
                 .filter(Objects::nonNull).toList();
     }
 
-    /** A formal with its resolved bound, or with its written text for a guarded recursive bound. */
+    /**
+     * A formal with its resolved bound, or with its written text for a guarded recursive bound.
+     */
     private static CursorBinding.Formal formal(Parameter parameter, IncompleteStatement site, AstNode scope,
             Map<String, Parameter> byName, ErrorListener errs) {
         if (parameter.getType() instanceof BadTypeExpression bad
@@ -170,7 +180,9 @@ final class CursorScope {
                 ? new CursorBinding.Formal(parameter.getNameToken(), null, parameter.getType().toString()) : null;
     }
 
-    /** Replace just the selected leaf on disposable syntax, retaining every other bound operand. */
+    /**
+     * Replace just the selected leaf on disposable syntax, retaining every other bound operand.
+     */
     private static TypeExpression completeBound(TypeExpression written, Token selected, Token name) {
         if (written instanceof NamedTypeExpression named
                 && PartialAst.qualifier(named) == null && named.getParamTypes() == null
@@ -241,7 +253,9 @@ final class CursorScope {
                 .reduce(BoundSyntax.COMPLETE, BoundSyntax::combine);
     }
 
-    /** Classifies a written type bound without inventing a formal type for recursive syntax. */
+    /**
+     * Classifies a written type bound without inventing a formal type for recursive syntax.
+     */
     private enum BoundSyntax {
         COMPLETE, RECURSIVE, INVALID;
 
@@ -266,7 +280,9 @@ final class CursorScope {
         return bound != null && visibleNames(copy, scope.getComponent().getIdentityConstant()) ? bound : null;
     }
 
-    /** Keep real bound syntax: NameResolver must never interpret a TypeConstant's display string. */
+    /**
+     * Keep real bound syntax: NameResolver must never interpret a TypeConstant's display string.
+     */
     private static TypeExpression formalConstraint(Parameter parameter, AstNode scope,
             Map<String, Parameter> parameters, Set<String> resolving, ErrorListener errs) {
         if (resolving.contains(parameter.getName()) || errs.isAbortDesired()) {
@@ -281,7 +297,9 @@ final class CursorScope {
         return substituteFormals(parameter.getType().copyTree(), scope, parameters, active, errs);
     }
 
-    /** Written references to sibling formals resolve through their bounds, never an outer homonym. */
+    /**
+     * Written references to sibling formals resolve through their bounds, never an outer homonym.
+     */
     private static TypeExpression substituteFormals(TypeExpression type, AstNode scope,
             Map<String, Parameter> parameters, Set<String> resolving, ErrorListener errs) {
         if (type instanceof BadTypeExpression) {
@@ -312,7 +330,9 @@ final class CursorScope {
         return type;
     }
 
-    /** Use contextual TypeInfo to enumerate children, then normal type-name resolution to bind them. */
+    /**
+     * Use contextual TypeInfo to enumerate children, then normal type-name resolution to bind them.
+     */
     private static List<CursorBinding.NamedType> qualifiedTypes(NamedTypeExpression type, AstNode scope,
                                                                String prefix, ErrorListener errs) {
         var names = Arrays.asList(type.getNames());
@@ -339,7 +359,9 @@ final class CursorScope {
                 }).filter(Objects::nonNull).toList();
     }
 
-    /** Resolve only a disposable copy of the complete written qualifier, including its arguments. */
+    /**
+     * Resolve only a disposable copy of the complete written qualifier, including its arguments.
+     */
     private static List<CursorBinding.NamedType> parameterizedTypes(NamedTypeExpression type, AstNode scope,
                                                                    String prefix, ErrorListener errs) {
         var left = PartialAst.qualifier(type).copyTree();
@@ -375,7 +397,9 @@ final class CursorScope {
                 }).filter(Objects::nonNull).toList();
     }
 
-    /** The type's children that the owner can see and whose names start with the prefix, by name. */
+    /**
+     * The type's children that the owner can see and whose names start with the prefix, by name.
+     */
     private static Stream<ChildInfo> visibleChildren(TypeInfo info, IdentityConstant owner, String prefix,
                                                      ErrorListener errs) {
         return info.getChildInfosByName().values().stream()
@@ -404,7 +428,9 @@ final class CursorScope {
                 && node.childStream().allMatch(child -> visibleNames(child, owner));
     }
 
-    /** Every containing type must be visible, including ancestors hidden by an imported alias. */
+    /**
+     * Every containing type must be visible, including ancestors hidden by an imported alias.
+     */
     private static boolean visible(IdentityConstant target, IdentityConstant owner) {
         return Stream.iterate(target, Objects::nonNull, IdentityConstant::getParentConstant).allMatch(identity -> {
             var component = identity.getComponent();
@@ -427,7 +453,9 @@ final class CursorScope {
                         ? property.getFormalType() : identity.getType()) : null;
     }
 
-    /** The type parameter whose formal type the register holds, or null for any other register. */
+    /**
+     * The type parameter whose formal type the register holds, or null for any other register.
+     */
     private static TypeParameterConstant formalParameter(Register register) {
         TypeConstant formal = register.getType().getParamType(0);
         return !formal.containsUnresolved() && formal.isSingleDefiningConstant()
@@ -444,12 +472,16 @@ final class CursorScope {
         };
     }
 
-    /** Candidate names only; ordinary read validation still proves accessibility and ownership. */
+    /**
+     * Candidate names only; ordinary read validation still proves accessibility and ownership.
+     */
     static Set<String> valueNames(IncompleteStatement site) {
         return names(site);
     }
 
-    /** Validate disposable proposals while the real lexical context and required type are alive. */
+    /**
+     * Validate disposable proposals while the real lexical context and required type are alive.
+     */
     static List<String> enclosingValues(IncompleteStatement site, Context ctx, TypeConstant required,
                                        ErrorListener errs) {
         if (site.isCall() || site.isTypeCompletion() || site.getDeclarationType().isPresent()) {
@@ -470,7 +502,9 @@ final class CursorScope {
                 }).toList();
     }
 
-    /** Lexical spellings only; normal expression validation proves that an outer instance exists. */
+    /**
+     * Lexical spellings only; normal expression validation proves that an outer instance exists.
+     */
     static List<String> enclosingInstances(IncompleteStatement site) {
         return Stream.iterate(site.getParent(), Objects::nonNull, AstNode::getParent)
                 .filter(TypeCompositionStatement.class::isInstance).map(TypeCompositionStatement.class::cast)

@@ -24,7 +24,9 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** A missing name is a syntax slot, never a fabricated declaration or a type-completion query. */
+/**
+ * A missing name is a syntax slot, never a fabricated declaration or a type-completion query.
+ */
 public class ParserDeclarationNameTest {
     @ParameterizedTest
     @CsvSource(delimiter = '|', textBlock = """
@@ -165,6 +167,8 @@ public class ParserDeclarationNameTest {
                 .filter(site -> site.getDeclarationType().isPresent());
     }
 
-    /** Retains the recovered tree, cursor and diagnostics together for declaration-name assertions. */
+    /**
+     * Retains the recovered tree, cursor and diagnostics together for declaration-name assertions.
+     */
     private record Parsed(StatementBlock tree, String text, Source source, long cursor, ErrorList errors) {}
 }

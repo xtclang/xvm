@@ -65,18 +65,24 @@ public class Context {
         m_fReachable   = ctxOuter == null || ctxOuter.isReachable();
     }
 
-    /** @return the enclosing compilation's fact collectors, or the disabled collectors */
+    /**
+     * @return the enclosing compilation's fact collectors, or the disabled collectors
+     */
     public BindingCollectors getBindingCollectors() {
         Context outer = getOuterContext();
         return outer == null ? BindingCollectors.NONE : outer.getBindingCollectors();
     }
 
-    /** @return the enclosing compilation's call-fact collector, if enabled */
+    /**
+     * @return the enclosing compilation's call-fact collector, if enabled
+     */
     public InvocationBinding.Collector getInvocationBindings() {
         return getBindingCollectors().invocations();
     }
 
-    /** @return the explicit cursor attempt's collector, or the disabled collector */
+    /**
+     * @return the explicit cursor attempt's collector, or the disabled collector
+     */
     public CursorBinding.Collector getCursorBindings() {
         return getBindingCollectors().cursors();
     }
@@ -1367,7 +1373,9 @@ public class Context {
         map.computeIfPresent(sName, (name, previous) -> joinArguments(previous, argNew));
     }
 
-    /** Return the widened argument, or null when a non-register cannot retain the joined type. */
+    /**
+     * Return the widened argument, or null when a non-register cannot retain the joined type.
+     */
     private Argument joinArguments(Argument previous, Argument next) {
         TypeConstant original = previous.getType();
         TypeConstant joined   = next.getType().union(pool(), original);
@@ -1375,7 +1383,9 @@ public class Context {
                 : previous instanceof Register register ? register.narrowType(joined) : null;
     }
 
-    /** Propagate a short-circuit branch, replacing the certain path and joining the alternative. */
+    /**
+     * Propagate a short-circuit branch, replacing the certain path and joining the alternative.
+     */
     protected void promoteBranchArgument(String name, Argument argument, Branch branch, Branch certain) {
         if (branch == certain) {
             getOuterContext().replaceArgument(name, branch, argument);
@@ -1384,7 +1394,9 @@ public class Context {
         }
     }
 
-    /** Apply the same short-circuit rule to a narrowed formal type. */
+    /**
+     * Apply the same short-circuit rule to a narrowed formal type.
+     */
     protected void promoteBranchGenericType(FormalConstant formal, TypeConstant type, Branch branch, Branch certain) {
         if (branch == certain) {
             getOuterContext().replaceGenericType(formal, branch, type);
@@ -1393,7 +1405,9 @@ public class Context {
         }
     }
 
-    /** Retain the parent's formal-type entries that are present in this branch. */
+    /**
+     * Retain the parent's formal-type entries that are present in this branch.
+     */
     protected void retainOuterFormalTypes(Branch branch) {
         Map<FormalConstant, TypeConstant> types = getFormalTypeMap(branch);
         if (!types.isEmpty()) {

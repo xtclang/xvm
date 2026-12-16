@@ -284,7 +284,9 @@ public class NewExpression
         return super.calcFit(ctx, typeIn, typeOut);
     }
 
-    /** Resolve the written construction type using the same rules for validation and cursor probes. */
+    /**
+     * Resolve the written construction type using the same rules for validation and cursor probes.
+     */
     Construction prepareConstruction(Context ctx, TypeConstant typeRequired, ErrorListener errs,
                                      boolean incomplete) {
         ConstantPool pool       = pool();
@@ -604,7 +606,9 @@ public class NewExpression
         return new Construction(typeResult, typeTarget, typeSuper, plan);
     }
 
-    /** Stack-owned preparation result; no new state is retained on a syntax node. */
+    /**
+     * Stack-owned preparation result; no new state is retained on a syntax node.
+     */
     record Construction(TypeConstant result, TypeConstant target, TypeConstant superType, Plan plan) {
         boolean requiresNewable() {
             return plan == Plan.Regular || plan == Plan.Child;
@@ -1250,7 +1254,9 @@ public class NewExpression
         }
     }
 
-    /** Copy a homogeneous node list while preserving null and empty optional lists. */
+    /**
+     * Copy a homogeneous node list while preserving null and empty optional lists.
+     */
     private static <T extends AstNode> List<T> copyNodes(List<T> nodes, UnaryOperator<T> copy) {
         return nodes == null || nodes.isEmpty() ? nodes
                 : nodes.stream().map(copy).collect(Collectors.toCollection(ArrayList::new));

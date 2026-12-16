@@ -1389,7 +1389,7 @@ public class BuildContext {
      * constant, the corresponding value gets loaded on the Java stack directly, without allocating
      * a Java slot, in which case the RegisterInfo.slot() returns the value of {@link Op#A_STACK}
      * (-1).
-     * */
+     */
     public RegisterInfo loadArgument(CodeBuilder code, int argId) {
         return argId >= 0
             ? ensureRegister(code, argId).load(code)

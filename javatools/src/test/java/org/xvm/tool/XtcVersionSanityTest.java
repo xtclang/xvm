@@ -28,7 +28,9 @@ class XtcVersionSanityTest {
 
     private static final Pattern CATALOG_XTC_VERSION = Pattern.compile("xtc = \"([^\"]+)\"");
 
-    /** The generated projects' parent, which JUnit deletes after each test. */
+    /**
+     * The generated projects' parent, which JUnit deletes after each test.
+     */
     @TempDir
     Path projects;
 
@@ -150,7 +152,9 @@ class XtcVersionSanityTest {
         return Files.readString(projectPath.resolve("gradle/libs.versions.toml"));
     }
 
-    /** A fresh, empty project directory with a module-name-safe leaf (no hyphens). */
+    /**
+     * A fresh, empty project directory with a module-name-safe leaf (no hyphens).
+     */
     private Path newProjectDir() throws Exception {
         return Files.createTempDirectory(projects, "xtctest").resolve("app");
     }

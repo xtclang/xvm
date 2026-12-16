@@ -25,7 +25,9 @@ import org.xtclang.plugin.internal.XtcLauncherDefaults;
  * @param problems  what could not be read, each as {@code <what>: <why>}
  */
 record XtcLspRunSettings(Map<String, String> methods, Map<String, List<String>> arguments, List<String> jvmArgs, List<String> problems) {
-    /** The settings of {@code extension}, its modules' too where {@code modules} is true. */
+    /**
+     * The settings of {@code extension}, its modules' too where {@code modules} is true.
+     */
     static XtcLspRunSettings of(final XtcRuntimeExtension extension, final boolean modules) {
         final var problems = new ArrayList<String>();
         final List<String> buildArgs = read(() -> extension.getJvmArgs().getOrNull(), "jvmArgs", problems);

@@ -41,7 +41,10 @@ import org.xvm.compiler.ast.AstNode;
  */
 final class HprofHeap
         implements AutoCloseable {
-    /** A field that the analysis reads by its name, with the class that declares it, which a test checks. */
+    /**
+     * A field that the analysis reads by its name, with the class that declares it,
+     * which a test checks.
+     */
     record Field(Class<?> owner, String name) {}
 
     static final Field STRING_VALUE          = new Field(String.class, "value");
@@ -56,11 +59,15 @@ final class HprofHeap
     static final Field STRUCTURE_PARENT      = new Field(XvmStructure.class, "m_xsParent");
     static final Field AST_PARENT            = new Field(AstNode.class, "m_parent");
 
-    /** Every field that this class and {@link HprofAnalyzer} read by name. */
+    /**
+     * Every field that this class and {@link HprofAnalyzer} read by name.
+     */
     static final List<Field> READ = List.of(STRING_VALUE, STRING_CODER, THREAD_NAME, LIST_SIZE, POOL_CONSTANTS,
             COMPONENT_IDENTITY, FILE_MODULE, MODULE_NAME, STRING_CONSTANT_VALUE, STRUCTURE_PARENT, AST_PARENT);
 
-    /** A heap dump that is not well formed. */
+    /**
+     * A heap dump that is not well formed.
+     */
     static final class Malformed
             extends IllegalStateException {
         @Serial
@@ -73,7 +80,9 @@ final class HprofHeap
 
     // ----- state --------------------------------------------------------------------------------
 
-    /** The kinds of the dump's objects. */
+    /**
+     * The kinds of the dump's objects.
+     */
     static final byte INSTANCE        = 0;
     static final byte OBJECT_ARRAY    = 1;
     static final byte PRIMITIVE_ARRAY = 2;
@@ -84,7 +93,9 @@ final class HprofHeap
     private static final ValueLayout.OfShort SHORT = ValueLayout.JAVA_SHORT_UNALIGNED.withOrder(ByteOrder.BIG_ENDIAN);
     private static final ValueLayout.OfByte  BYTE  = ValueLayout.JAVA_BYTE;
 
-    /** The HPROF basic types of a reference, an int and a byte. */
+    /**
+     * The HPROF basic types of a reference, an int and a byte.
+     */
     private static final int OBJECT_TYPE = 2;
     private static final int BYTE_TYPE   = 8;
     private static final int INT_TYPE    = 10;
@@ -96,16 +107,24 @@ final class HprofHeap
     private static final int FRAME_ROOT     = 3;
     private static final int CLASS_ROOT     = 9;
 
-    /** The size counted for a class object, which the dump does not give. */
+    /**
+     * The size counted for a class object, which the dump does not give.
+     */
     private static final int CLASS_OBJECT_SIZE = 112;
 
-    /** The longest array a JVM makes, beyond which a length is not a real one. */
+    /**
+     * The longest array a JVM makes, beyond which a length is not a real one.
+     */
     private static final long MAX_ARRAY = Integer.MAX_VALUE - 16;
 
-    /** How far the header's name may run before its end. */
+    /**
+     * How far the header's name may run before its end.
+     */
     private static final int HEADER_LIMIT = 64;
 
-    /** How many collections and arrays {@link #holder} follows up to what holds them. */
+    /**
+     * How many collections and arrays {@link #holder} follows up to what holds them.
+     */
     private static final int HOLDER_DEPTH = 12;
 
     private final Arena         arena;
@@ -220,17 +239,23 @@ final class HprofHeap
 
     // ----- objects ------------------------------------------------------------------------------
 
-    /** The number of objects in the dump, class objects among them. */
+    /**
+     * The number of objects in the dump, class objects among them.
+     */
     int objects() {
         return count;
     }
 
-    /** Whether object {@code i} is an instance of a class, rather than an array or a class object. */
+    /**
+     * Whether object {@code i} is an instance of a class, rather than an array or a class object.
+     */
     boolean isInstance(int i) {
         return kinds[i] == INSTANCE;
     }
 
-    /** Whether object {@code i} is a class object. */
+    /**
+     * Whether object {@code i} is a class object.
+     */
     boolean isClass(int i) {
         return kinds[i] == CLASS;
     }
@@ -239,27 +264,39 @@ final class HprofHeap
         return kinds[i] == PRIMITIVE_ARRAY && classIndexes[i] == BYTE_TYPE;
     }
 
-    /** The index of the class of instance or object array {@code i} in the dump's classes, -1 for a class unknown. */
+    /**
+     * The index of the class of instance or object array {@code i} in the dump's classes,
+     * -1 for a class unknown.
+     */
     int classIndex(int i) {
         return kinds[i] == INSTANCE || kinds[i] == OBJECT_ARRAY ? classIndexes[i] : -1;
     }
 
-    /** The name of the class of index {@code index}. */
+    /**
+     * The name of the class of index {@code index}.
+     */
     String nameOfClass(int index) {
         return classes.get(index).name();
     }
 
-    /** The shallow size of object {@code i}, in bytes. */
+    /**
+     * The shallow size of object {@code i}, in bytes.
+     */
     int size(int i) {
         return sizes[i];
     }
 
-    /** The length of array {@code i}. */
+    /**
+     * The length of array {@code i}.
+     */
     int length(int i) {
         return lengths[i];
     }
 
-    /** The name of the class of object {@code i}: {@code byte[]} for a byte array, {@code class X} for class object X. */
+    /**
+     * The name of the class of object {@code i}: {@code byte[]} for a byte array,
+     * {@code class X} for class object X.
+     */
     String className(int i) {
         if (i == count) {
             return "<GC roots>";
@@ -286,12 +323,16 @@ final class HprofHeap
         return is;
     }
 
-    /** The instances of exactly the class {@code type}, reachable or not, by object index. */
+    /**
+     * The instances of exactly the class {@code type}, reachable or not, by object index.
+     */
     int[] instancesOf(Class<?> type) {
         return instancesOf(type.getName());
     }
 
-    /** The instances of exactly the class named {@code name}, reachable or not, by object index. */
+    /**
+     * The instances of exactly the class named {@code name}, reachable or not, by object index.
+     */
     int[] instancesOf(String name) {
         var found = new IntBuf(16);
         for (var c : classes) {
@@ -306,7 +347,10 @@ final class HprofHeap
         return found.toArray();
     }
 
-    /** The object that instance {@code i}'s reference field {@code field} holds, or -1 for none or a null. */
+    /**
+     * The object that instance {@code i}'s reference field {@code field} holds,
+     * or -1 for none or a null.
+     */
     int refField(int i, Field field) {
         FieldLayout f = layoutOf(i, field);
         if (f == null || f.type() != OBJECT_TYPE) {
@@ -316,13 +360,18 @@ final class HprofHeap
         return v == 0 ? -1 : index.get(v);
     }
 
-    /** The size of ArrayList {@code list}, its {@link #LIST_SIZE}, or -1 when it has no such {@code int} field. */
+    /**
+     * The size of ArrayList {@code list}, its {@link #LIST_SIZE},
+     * or -1 when it has no such {@code int} field.
+     */
     int listSize(int list) {
         FieldLayout f = layoutOf(list, LIST_SIZE);
         return f == null || f.type() != INT_TYPE ? -1 : u4(objectData(list) + f.offset());
     }
 
-    /** The coder of String {@code s}, its {@link #STRING_CODER}, or -1 when it has no such field. */
+    /**
+     * The coder of String {@code s}, its {@link #STRING_CODER}, or -1 when it has no such field.
+     */
     private int stringCoder(int s) {
         FieldLayout f = layoutOf(s, STRING_CODER);
         return f == null ? -1 : u1(objectData(s) + f.offset());
@@ -332,7 +381,9 @@ final class HprofHeap
         return kinds[i] == INSTANCE ? classes.get(classIndexes[i]).fields().get(field.name()) : null;
     }
 
-    /** The elements of object array {@code i}, by object index, -1 for a null. */
+    /**
+     * The elements of object array {@code i}, by object index, -1 for a null.
+     */
     int[] elements(int i) {
         if (kinds[i] != OBJECT_ARRAY) {
             return new int[0];
@@ -346,7 +397,9 @@ final class HprofHeap
         return out;
     }
 
-    /** The text of String {@code s}, or null where its value is not a byte array. */
+    /**
+     * The text of String {@code s}, or null where its value is not a byte array.
+     */
     String stringValue(int s) {
         int v = refField(s, STRING_VALUE);
         if (v < 0 || !isByteArray(v)) {
@@ -356,7 +409,9 @@ final class HprofHeap
         return new String(b, stringCoder(s) == 1 ? StandardCharsets.UTF_16LE : StandardCharsets.ISO_8859_1);
     }
 
-    /** The name of module constant {@code constant}, or null. */
+    /**
+     * The name of module constant {@code constant}, or null.
+     */
     String moduleName(int constant) {
         if (constant < 0) {
             return null;
@@ -366,7 +421,9 @@ final class HprofHeap
         return text < 0 ? null : stringValue(text);
     }
 
-    /** A 64-bit hash of byte array {@code i}'s contents. */
+    /**
+     * A 64-bit hash of byte array {@code i}'s contents.
+     */
     long contentHash(int i) {
         long hash = 1125899906842597L ^ lengths[i];
         long base = arrayData(i);
@@ -378,7 +435,9 @@ final class HprofHeap
 
     // ----- references ---------------------------------------------------------------------------
 
-    /** The first of object {@code i}'s references, which run to {@link #endReference}. */
+    /**
+     * The first of object {@code i}'s references, which run to {@link #endReference}.
+     */
     int firstReference(int i) {
         return edgeStart[i];
     }
@@ -387,27 +446,38 @@ final class HprofHeap
         return edgeStart[i + 1];
     }
 
-    /** The object that reference {@code e} refers to. */
+    /**
+     * The object that reference {@code e} refers to.
+     */
     int referenced(int e) {
         return edgeTo[e];
     }
 
-    /** The field of reference {@code e}, as a code that {@link #fieldName} names. */
+    /**
+     * The field of reference {@code e}, as a code that {@link #fieldName} names.
+     */
     int referenceField(int e) {
         return edgeCode[e];
     }
 
-    /** The number of field codes. */
+    /**
+     * The number of field codes.
+     */
     int fieldCodes() {
         return codeLabels.size();
     }
 
-    /** The field of code {@code code}: its declaring class and its name, as {@code java.lang.String.value}. */
+    /**
+     * The field of code {@code code}: its declaring class and its name,
+     * as {@code java.lang.String.value}.
+     */
     String fieldName(int code) {
         return codeLabels.get(code);
     }
 
-    /** The field of code {@code code}, its class's name shortened ({@link #shortName}). */
+    /**
+     * The field of code {@code code}, its class's name shortened ({@link #shortName}).
+     */
     String fieldLabel(int code) {
         return shortName(codeLabels.get(code));
     }
@@ -444,7 +514,9 @@ final class HprofHeap
         return "deep via " + outer;
     }
 
-    /** The fields of the objects that refer to {@code obj}, up to four of them joined by {@code |}. */
+    /**
+     * The fields of the objects that refer to {@code obj}, up to four of them joined by {@code |}.
+     */
     String immediate(int obj) {
         var set = new TreeSet<String>();
         for (int e = predStart[obj]; e < predStart[obj + 1]; ++e) {
@@ -477,22 +549,33 @@ final class HprofHeap
 
     // ----- roots and dominators -----------------------------------------------------------------
 
-    /** Whether a GC root reaches object {@code i}, by the references that the dominator tree follows. */
+    /**
+     * Whether a GC root reaches object {@code i}, by the references that
+     * the dominator tree follows.
+     */
     boolean isReachable(int i) {
         return dfsNumber[i] >= 0;
     }
 
-    /** The number of reachable objects. */
+    /**
+     * The number of reachable objects.
+     */
     int reachable() {
         return reached - 1;
     }
 
-    /** What object {@code i} alone keeps alive, itself included, in bytes; 0 for one that is not reachable. */
+    /**
+     * What object {@code i} alone keeps alive, itself included, in bytes;
+     * 0 for one that is not reachable.
+     */
     long retained(int i) {
         return dfsNumber[i] < 0 ? 0 : retainedAt[dfsNumber[i]];
     }
 
-    /** The immediate dominator of object {@code i}, or -1 for one that the GC roots dominate, or not reachable. */
+    /**
+     * The immediate dominator of object {@code i}, or -1 for one that the GC roots dominate,
+     * or not reachable.
+     */
     int dominator(int i) {
         int d = dfsNumber[i];
         if (d <= 0 || idom[d] <= 0) {
@@ -501,12 +584,17 @@ final class HprofHeap
         return nodeAt[idom[d]];
     }
 
-    /** The objects that the GC roots dominate directly, each the top of a subtree. */
+    /**
+     * The objects that the GC roots dominate directly, each the top of a subtree.
+     */
     int[] dominatedByRoots() {
         return Arrays.stream(childList, childStart[0], childStart[1]).map(d -> nodeAt[d]).toArray();
     }
 
-    /** The object that the GC roots dominate directly whose subtree holds reachable object {@code i}. */
+    /**
+     * The object that the GC roots dominate directly whose subtree holds
+     * reachable object {@code i}.
+     */
     int topDominator(int i) {
         if (topOf == null) {
             topOf = new int[reached];
@@ -517,7 +605,10 @@ final class HprofHeap
         return nodeAt[topOf[dfsNumber[i]]];
     }
 
-    /** How object {@code i} is a GC root, as a thread's frame or a class, or null when it is not one. */
+    /**
+     * How object {@code i} is a GC root, as a thread's frame or a class,
+     * or null when it is not one.
+     */
     String gcRootLabel(int i) {
         return i < count ? rootLabelOf[i] : null;
     }
@@ -544,12 +635,16 @@ final class HprofHeap
         return segment.get(BYTE, off) & 0xff;
     }
 
-    /** The size of a value of HPROF basic type {@code t} in the dump. */
+    /**
+     * The size of a value of HPROF basic type {@code t} in the dump.
+     */
     private int typeSize(int t) {
         return t == OBJECT_TYPE ? idSize : jvmTypeSize(t);
     }
 
-    /** The size of a field of HPROF basic type {@code t} in a JVM with compressed references. */
+    /**
+     * The size of a field of HPROF basic type {@code t} in a JVM with compressed references.
+     */
     private static int jvmTypeSize(int t) {
         return switch (t) {
             case 4, 8 -> 1;
@@ -564,7 +659,9 @@ final class HprofHeap
         return (int) ((v + 7) & ~7L);
     }
 
-    /** {@code at}, where {@code bytes} more must fit before {@code end}; fails where they do not. */
+    /**
+     * {@code at}, where {@code bytes} more must fit before {@code end}; fails where they do not.
+     */
     private long need(long at, long bytes, long end, String what) {
         if (bytes < 0 || at + bytes > end) {
             throw new Malformed(what + " at offset " + at + " ends past " + (end == segment.byteSize() ? "the file's end" : "its record's end"));
@@ -572,7 +669,9 @@ final class HprofHeap
         return at;
     }
 
-    /** An array's length, read unsigned, which must fit a Java array. */
+    /**
+     * An array's length, read unsigned, which must fit a Java array.
+     */
     private int arrayLength(long off) {
         long length = unsigned4(off);
         if (length > MAX_ARRAY) {
@@ -884,7 +983,9 @@ final class HprofHeap
                 raw.staticNames(), types.toArray(), codes.toArray(), Map.copyOf(fields), align8(jvm), container);
     }
 
-    /** {@code c} and its superclasses, up the chain; fails on a cycle. */
+    /**
+     * {@code c} and its superclasses, up the chain; fails on a cycle.
+     */
     private List<Cls> superclasses(Cls c) {
         var chain = new ArrayList<Cls>();
         for (Cls k = c; k != null; k = classById.get(k.superId())) {
@@ -1047,7 +1148,9 @@ final class HprofHeap
         }
     }
 
-    /** Whether the dominator tree follows the reference {@code e}, of the object {@code from}. */
+    /**
+     * Whether the dominator tree follows the reference {@code e}, of the object {@code from}.
+     */
     private boolean follows(int from, int e) {
         return !cutFrom[from] && !cutCode[edgeCode[e]];
     }
@@ -1183,12 +1286,17 @@ final class HprofHeap
         return label[v];
     }
 
-    /** Where the fields of instance {@code i}, or the elements of object array {@code i}, start in the dump. */
+    /**
+     * Where the fields of instance {@code i}, or the elements of object array {@code i},
+     * start in the dump.
+     */
     private long objectData(int i) {
         return offsets[i] + 2L * idSize + 8;
     }
 
-    /** Where the elements of primitive array {@code i} start in the dump. */
+    /**
+     * Where the elements of primitive array {@code i} start in the dump.
+     */
     private long arrayData(int i) {
         return offsets[i] + idSize + 9;
     }
@@ -1202,7 +1310,9 @@ final class HprofHeap
 
     // ----- small collections --------------------------------------------------------------------
 
-    /** A growing array of ints. */
+    /**
+     * A growing array of ints.
+     */
     static final class IntBuf {
         private int[] values;
         private int size;
@@ -1222,7 +1332,9 @@ final class HprofHeap
             return size == 0;
         }
 
-        /** The last value added, which it removes. */
+        /**
+         * The last value added, which it removes.
+         */
         int pop() {
             return values[--size];
         }
@@ -1236,7 +1348,9 @@ final class HprofHeap
         }
     }
 
-    /** A map from object ids to object indexes, by open addressing. */
+    /**
+     * A map from object ids to object indexes, by open addressing.
+     */
     private static final class LongIntMap {
         private final long[] keys;
         private final int[] values;
@@ -1275,7 +1389,9 @@ final class HprofHeap
         }
     }
 
-    /** A class as its dump record has it, before the classes are named and laid out. */
+    /**
+     * A class as its dump record has it, before the classes are named and laid out.
+     */
     private record RawClass(long id, long superId, long loaderId, long domainId, long[] staticValues,
                             long[] staticNames, int[] fieldTypes, long[] fieldNames) {}
 
@@ -1288,9 +1404,15 @@ final class HprofHeap
                        long[] staticNames, int[] layoutTypes, int[] layoutCodes, Map<String, FieldLayout> fields,
                        int size, boolean container) {}
 
-    /** Where a field is in its instances' record, from their first field's offset, and its HPROF basic type. */
+    /**
+     * Where a field is in its instances' record, from their first field's offset,
+     * and its HPROF basic type.
+     */
     private record FieldLayout(int offset, int type) {}
 
-    /** A stack frame as its dump record has it: the identifier of its method's name and its class's serial number. */
+    /**
+     * A stack frame as its dump record has it: the identifier of its method's name
+     * and its class's serial number.
+     */
     private record FrameRecord(long methodNameId, int classSerial) {}
 }

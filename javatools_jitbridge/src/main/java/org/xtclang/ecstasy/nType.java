@@ -417,6 +417,8 @@ public class nType
             "No method " + methodName + " on class " + $dataType.getValueString());
     }
 
-    /** Context and represented type precede the values in equals, compare and hashCode methods. */
+    /**
+     * Context and represented type precede the values in equals, compare and hashCode methods.
+     */
     private static final java.lang.Class<?>[] METHOD_PARAMETER_PREFIX = {Ctx.class, nType.class};
 }

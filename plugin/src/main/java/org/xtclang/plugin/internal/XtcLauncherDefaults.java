@@ -13,7 +13,9 @@ import java.util.Properties;
  * Gradle's tasks add their own options.
  */
 public final class XtcLauncherDefaults {
-    /** The option that enables assertions. */
+    /**
+     * The option that enables assertions.
+     */
     public static final String ENABLE_ASSERTIONS = "-ea";
 
     private static final List<String> BUILD_JVM_ARGS = load();

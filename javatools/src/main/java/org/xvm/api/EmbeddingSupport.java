@@ -753,7 +753,9 @@ public class EmbeddingSupport {
                 attempt.callBindings(), cursors.finish(parsed.sources()), attempt.functionBindings());
     }
 
-    /** Parsed children exist before parent links; expose the innermost unfinished operations. */
+    /**
+     * Parsed children exist before parent links; expose the innermost unfinished operations.
+     */
     private static Stream<IncompleteStatement> incompleteSites(AstNode node) {
         var nested = PartialSyntax.children(node).flatMap(EmbeddingSupport::incompleteSites);
         if (node instanceof IncompleteStatement site) {
@@ -763,27 +765,37 @@ public class EmbeddingSupport {
         return nested;
     }
 
-    /** Preserve node identity, reject null entries and detach from the collector. */
+    /**
+     * Preserve node identity, reject null entries and detach from the collector.
+     */
     private static <K, V> Map<K, V> identitySnapshot(Map<K, V> source) {
         var copy = new IdentityHashMap<K, V>();
         source.forEach((key, value) -> copy.put(requireNonNull(key), requireNonNull(value)));
         return Collections.unmodifiableMap(copy);
     }
 
-    /** Available source trees, with an assembled root only when parsing and loading succeeded. */
+    /**
+     * Available source trees, with an assembled root only when parsing and loading succeeded.
+     */
     private record ParsedSources(StatementBlock root, List<StatementBlock> sources) {
-        /** Keep recovered syntax for diagnostics even when errors prevent compiling the root. */
+        /**
+         * Keep recovered syntax for diagnostics even when errors prevent compiling the root.
+         */
         static ParsedSources parse(Source source, ErrorListener errs) {
             var tree = new Parser(source, errs).parseSource();
             return new ParsedSources(errs.hasSeriousErrors() ? null : tree, List.of(tree));
         }
 
-        /** Assemble the module before reading the per-source trees populated during parsing. */
+        /**
+         * Assemble the module before reading the per-source trees populated during parsing.
+         */
         static ParsedSources parse(ModuleInfo sources, ErrorListener errs) {
             return of(sources, sources.getSourceTree(errs));
         }
 
-        /** The module's assembled root, if loading and parsing succeeded, and its per-source trees. */
+        /**
+         * The module's assembled root, if loading and parsing succeeded, and its per-source trees.
+         */
         static ParsedSources of(ModuleInfo sources, Node root) {
             return new ParsedSources(root == null ? null : (StatementBlock) root.ast(), sources.getParsedSources());
         }
@@ -802,7 +814,9 @@ public class EmbeddingSupport {
      */
     private enum CompilationGoal { DECLARATIONS, MODULE, PARTIAL }
 
-    /** Keeps partial compiler state alongside whether the requested goal completed successfully. */
+    /**
+     * Keeps partial compiler state alongside whether the requested goal completed successfully.
+     */
     private record CompilerAttempt(EmbeddingCompiler compiler, boolean succeeded) {}
 
     private CompilerAttempt runCompiler(Function<ErrorListener, ParsedSources> parse,

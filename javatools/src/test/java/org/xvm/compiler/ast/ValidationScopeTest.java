@@ -28,7 +28,9 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Callback context and listener state must not survive a failed validation. */
+/**
+ * Callback context and listener state must not survive a failed validation.
+ */
 class ValidationScopeTest {
     @ParameterizedTest
     @MethodSource("loopStatements")
@@ -122,7 +124,9 @@ class ValidationScopeTest {
     private static StatementBlock block() { return new StatementBlock(List.of()); }
     private static Token token(Id id) { return new Token(0, 1, id); }
 
-    /** Inject a failure at a loop callback, and observe lazy-variable registration. */
+    /**
+     * Inject a failure at a loop callback, and observe lazy-variable registration.
+     */
     private abstract static class LoopContext extends Context {
         int registrations;
 

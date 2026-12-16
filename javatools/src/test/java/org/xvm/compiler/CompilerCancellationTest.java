@@ -12,7 +12,9 @@ import org.xvm.compiler.ast.TypeCompositionStatement;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
-/** Cancelling registration is an ordinary incomplete outcome, not an internal compiler failure. */
+/**
+ * Cancelling registration is an ordinary incomplete outcome, not an internal compiler failure.
+ */
 class CompilerCancellationTest {
     @Test
     void canceledRegistrationDoesNotThrowOrInventAnError() {
