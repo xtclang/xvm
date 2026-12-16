@@ -10,6 +10,8 @@ import org.xvm.asm.Component;
 import org.xvm.asm.Constants.Access;
 import org.xvm.asm.TypedefStructure;
 
+import org.xvm.util.Hash;
+
 /**
  * Represents a child class or typedef contained within a class.
  */
@@ -194,7 +196,9 @@ public class ChildInfo {
 
     @Override
     public int hashCode() {
-        return Objects.hash(f_child, f_access, f_setIds);
+        return Hash.of(f_child,
+               Hash.of(f_access,
+               Hash.of(f_setIds)));
     }
 
     @Override

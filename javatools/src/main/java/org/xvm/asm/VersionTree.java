@@ -5,6 +5,7 @@ import java.util.Iterator;
 import java.util.NoSuchElementException;
 
 import org.xvm.util.Handy;
+import org.xvm.util.Hash;
 
 /**
  * A data structure that holds values associated with versions.
@@ -449,7 +450,8 @@ public class VersionTree<V>
         // and hashing an array value by its contents, as Handy.equals() compares it
         int hash = 0;
         for (Version ver : this) {
-            hash = 31 * (31 * hash + ver.withoutBuildString().hashCode()) + Handy.hashCode(get(ver));
+            hash = Hash.of(ver.withoutBuildString(), hash);
+            hash = Hash.of(get(ver), hash);
         }
         return hash;
     }
