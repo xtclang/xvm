@@ -3,7 +3,7 @@ package org.xtclang.ecstasy.reflect;
 import org.xtclang.ecstasy.nConst;
 import org.xtclang.ecstasy.Object;
 
-import org.xtclang.ecstasy.collections.ArrayᐸObjectᐳ;
+import org.xtclang.ecstasy.collections.Array;
 
 import org.xtclang.ecstasy.text.String;
 
@@ -39,7 +39,7 @@ public interface ClassTemplate
      * {@code Class!<> ensureClass(Type[] actualTypes = [])}.
      */
     @JitName
-    Class ensureClass(Ctx ctx, ArrayᐸObjectᐳ actualTypes);
+    Class ensureClass(Ctx ctx, Array actualTypes);
 
     /**
      * The primitive implementation of the method:
@@ -54,7 +54,7 @@ public interface ClassTemplate
      */
     @JitName
     @JitGenerated
-    ArrayᐸObjectᐳ children(Ctx ctx);
+    Array children(Ctx ctx);
 
     // ----- inner const AnnotatingComposition -----------------------------------------------------
 

@@ -22,14 +22,18 @@ import org.xvm.javajit.Ctx;
 import static java.lang.Math.max;
 import static java.lang.System.arraycopy;
 
-public class ArrayᐸObjectᐳ
-    extends Array {
+/**
+ * Native storage shared by all reference array specializations.
+ */
+public abstract class nObjectBasedArray
+        extends Array
+        implements Cloneable {
 
-    public ArrayᐸObjectᐳ(Ctx ctx, TypeConstant type) {
+    protected nObjectBasedArray(Ctx ctx, TypeConstant type) {
         super(ctx, type);
     }
 
-    public ArrayᐸObjectᐳ $delegate;
+    public nObjectBasedArray $delegate;
     public Object[] $storage;
 
     // ----- nObject API ---------------------------------------------------------------------------
@@ -62,94 +66,44 @@ public class ArrayᐸObjectᐳ
     /**
      * @see Array#$new$p
      */
-    public static ArrayᐸObjectᐳ $new$p(Ctx ctx, TypeConstant type, long capacity, boolean _capacity) {
+    public void $init(Ctx ctx, long capacity, boolean _capacity) {
         ctx.alloc(64); // REVIEW how big?
-        ArrayᐸObjectᐳ array = new ArrayᐸObjectᐳ(ctx, type);
-        array.$mut($MUTABLE);
-        array.$capCfg(ctx, capacity);
-        return array;
+        $mut($MUTABLE);
+        $capCfg(ctx, capacity);
     }
 
     /**
      * @see Array#$new$1$p
      */
-    public static ArrayᐸObjectᐳ $new$1$p(Ctx ctx, TypeConstant type, long size, Object supply) {
+    public void $init(Ctx ctx, long size, Object supply) {
         ctx.alloc(size * 8); // REVIEW + HEADER_SIZE?
-        ArrayᐸObjectᐳ array = new ArrayᐸObjectᐳ(ctx, type);
-        array.$mut($FIXED);
+        $mut($FIXED);
 
-        if (array.$growInPlace(ctx, size)) {
-            Arrays.fill(array.$storage, supply);
-            array.$size((int) size);
-            return array;
+        if ($growInPlace(ctx, size)) {
+            Arrays.fill($storage, supply);
+            $size((int) size);
         } else {
-            throw array.$oob(ctx, size);
+            throw $oob(ctx, size);
         }
     }
 
     /**
      * @see Array#$new$2
      */
-    public static ArrayᐸObjectᐳ $new$2(Ctx ctx, TypeConstant type, Mutability mutability, Iterable elements) {
+    public void $init(Ctx ctx, Mutability mutability, Iterable elements) {
         long size = elements.size$get$p(ctx);
         ctx.alloc(size * 8); // REVIEW + HEADER_SIZE?
-        ArrayᐸObjectᐳ array = new ArrayᐸObjectᐳ(ctx, type);
-        array.$mut($MUTABLE);
-        array.addAll(ctx, elements);
-        array.$mut((int) mutability.ordinal$get$p(ctx));
-        return array;
+        $mut($MUTABLE);
+        addAll(ctx, elements);
+        $mut((int) mutability.ordinal$get$p(ctx));
     }
 
     /**
      * @see Array#$new$3
      */
-    public static ArrayᐸObjectᐳ $new$3(Ctx ctx, TypeConstant type, ArrayᐸObjectᐳ that) {
+    public void $init(Ctx ctx, Array that) {
         // TODO
         throw new UnsupportedOperationException();
-    }
-
-    public static ArrayᐸObjectᐳ $makeStringArray(Ctx ctx, java.util.List<String> values) {
-        return $makeStringArray(ctx, Mutability.Constant.$INSTANCE, values);
-    }
-
-    public static ArrayᐸObjectᐳ $makeStringArray(Ctx ctx, Mutability mutability, java.util.List<String> values) {
-        return $makeArray(ctx, ctx.pool().typeString(), mutability, values);
-    }
-
-    public static ArrayᐸObjectᐳ $makeStringArray(Ctx ctx, String... values) {
-        return $makeStringArray(ctx, Mutability.Constant.$INSTANCE, values);
-    }
-
-    public static ArrayᐸObjectᐳ $makeStringArray(Ctx ctx, Mutability mutability, String... values) {
-        return $makeArray(ctx, ctx.pool().typeString(), mutability, values);
-    }
-
-    public static ArrayᐸObjectᐳ $makeArray(Ctx ctx, Object... values) {
-        return $makeArray(ctx, ctx.pool().typeObject(), Mutability.Constant.$INSTANCE, values);
-    }
-
-    public static ArrayᐸObjectᐳ $makeArray(Ctx ctx, TypeConstant type, Object... values) {
-        return $makeArray(ctx, type, Mutability.Constant.$INSTANCE, values);
-    }
-
-    public static ArrayᐸObjectᐳ $makeArray(Ctx ctx, TypeConstant type, Mutability mutability, Object... values) {
-        ArrayᐸObjectᐳ array = new ArrayᐸObjectᐳ(ctx, type);
-        array.$storage = Arrays.copyOf(values, values.length);
-        array.$size(values.length);
-        array.$mut((int) mutability.ordinal$get$p(ctx));
-        return array;
-    }
-
-    public static <T extends Object> ArrayᐸObjectᐳ $makeArray(Ctx ctx, TypeConstant type, java.util.List<T> values) {
-        return $makeArray(ctx, type, Mutability.Constant.$INSTANCE, values);
-    }
-
-    public static <T extends Object> ArrayᐸObjectᐳ $makeArray(Ctx ctx, TypeConstant type, Mutability mutability, java.util.List<T> values) {
-        ArrayᐸObjectᐳ array = new ArrayᐸObjectᐳ(ctx, type);
-        array.$storage = values.toArray(Object[]::new);
-        array.$size(values.size());
-        array.$mut((int) mutability.ordinal$get$p(ctx));
-        return array;
     }
 
     @Override public long capacity$get$p(Ctx ctx) {
@@ -159,14 +113,16 @@ public class ArrayᐸObjectᐳ
     }
 
     @Override public long size$get$p(Ctx ctx) {
-        // for virtual calls coded against xArray$Object, this avoids the virtual field accessor
+        // read the delegate field directly to avoid a virtual call to $delegate()
         return $delegate == null ? ($sizeEtc & $SIZE_MASK) : $delegate.size$get$p(ctx);
     }
 
+    @Override
     public Object getElement(Ctx ctx, Int64 index) {
         return getElement$p(ctx, index.$value);
     }
 
+    @Override
     public Object getElement$p(Ctx ctx, long index) {
         if ($delegate != null) {
             return $delegate.getElement$p(ctx, index);
@@ -183,10 +139,12 @@ public class ArrayᐸObjectᐳ
         }
     }
 
+    @Override
     public void setElement(Ctx ctx, Int64 index, Object value) {
         setElement$p(ctx, index.$value, value);
     }
 
+    @Override
     public void setElement$p(Ctx ctx, long index, Object value) {
         if ($delegate != null) {
             $delegate.setElement$p(ctx, index, value);
@@ -229,7 +187,7 @@ public class ArrayᐸObjectᐳ
      * Native implementation of {@code immutable Array<Element> freeze(Boolean inPlace = False)}.
      */
     @Override
-    public ArrayᐸObjectᐳ freeze$p(Ctx ctx, boolean inPlace, boolean inPlace$dflt) {
+    public nObjectBasedArray freeze$p(Ctx ctx, boolean inPlace, boolean inPlace$dflt) {
         if ($delegate != null) {
             return $delegate.freeze$p(ctx, inPlace, inPlace$dflt);
         }
@@ -246,10 +204,14 @@ public class ArrayᐸObjectᐳ
             }
         }
 
-        ArrayᐸObjectᐳ result = this;
+        nObjectBasedArray result = this;
         if (inPlace$dflt || !inPlace) {
             ctx.alloc(64 + size * 8L);
-            result = new ArrayᐸObjectᐳ(ctx, $type);
+            try {
+                result = (nObjectBasedArray) clone();
+            } catch (CloneNotSupportedException e) {
+                throw new AssertionError(e);
+            }
             result.$storage = size == 0 ? new Object[0] : Arrays.copyOf($storage, size);
             result.$size(size);
         }
@@ -267,7 +229,7 @@ public class ArrayᐸObjectᐳ
     }
 
     @Override
-    public ArrayᐸObjectᐳ add(Ctx ctx, Object element) {
+    public nObjectBasedArray add(Ctx ctx, Object element) {
         if ($delegate != null) {
             $delegate.add(ctx, element);
             return this;
@@ -294,7 +256,7 @@ public class ArrayᐸObjectᐳ
         }
     }
 
-    @Override public ArrayᐸObjectᐳ insert$p(Ctx ctx, long index, Object element) {
+    @Override public nObjectBasedArray insert$p(Ctx ctx, long index, Object element) {
         if (index < 0 || index > size$get$p(ctx)) {
             throw $oob(ctx, index);
         }
@@ -303,7 +265,7 @@ public class ArrayᐸObjectᐳ
         return this;
     }
 
-    @Override public ArrayᐸObjectᐳ delete$p(Ctx ctx, long index) {
+    @Override public nObjectBasedArray delete$p(Ctx ctx, long index) {
         if (index < 0 || index >= size$get$p(ctx)) {
             throw $oob(ctx, index);
         }
@@ -311,7 +273,7 @@ public class ArrayᐸObjectᐳ
         return this;
     }
 
-    @Override public ArrayᐸObjectᐳ clear(Ctx ctx) {
+    @Override public nObjectBasedArray clear(Ctx ctx) {
 //        if (empty$get$p(ctx)) {
 //            return this;
 //        }
@@ -327,7 +289,7 @@ public class ArrayᐸObjectᐳ
         throw new UnsupportedOperationException("TODO CP");
     }
 
-    @Override public ArrayᐸObjectᐳ slice$p(Ctx ctx, long n1, long n2) {
+    @Override public nObjectBasedArray slice$p(Ctx ctx, long n1, long n2) {
         // slice must be in-range
         // TODO check lower bound as well
         long upper = RangeᐸInt64ᐳ.$effectiveUpperBound(ctx, n1, n2);
@@ -337,16 +299,16 @@ public class ArrayᐸObjectᐳ
 
         // optimized empty slice
         if (RangeᐸInt64ᐳ.$empty(ctx, n1, n2)) {
-            // return TODO empty Array$Object
+            // TODO return an empty array of the same specialization
         }
 
-        // return TODO Array$Object$Slice
+        // TODO return a slice of this reference array
         throw $oob(ctx, upper);
     }
 
     // ----- Array internals -----------------------------------------------------------------------
 
-    @Override protected ArrayᐸObjectᐳ $delegate() {
+    @Override protected nObjectBasedArray $delegate() {
         return $delegate;
     }
 
@@ -390,7 +352,7 @@ public class ArrayᐸObjectᐳ
     }
 
     @Override protected void $growHuge(Ctx ctx, long cap) {
-        // TODO new Array$Object$Huge
+        // TODO allocate storage for a huge reference array
         throw $oob(ctx, cap);
     }
 

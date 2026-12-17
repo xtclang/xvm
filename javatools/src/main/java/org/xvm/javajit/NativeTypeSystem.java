@@ -178,10 +178,7 @@ public class NativeTypeSystem
         String jitName = findJitName(type, className, methodId);
         if (jitName == null) {
             ConstantPool pool = this.pool();
-            if (type.isArray()) {
-                // TODO Array does not work - needs long arms?
-                return NativeNames.findReservedJitName(methodId);
-            } else if (type.isA(pool.typeNumber())
+            if (type.isA(pool.typeNumber())
                 || type.isA(pool.typeIntConvertible())
                 || type.isA(pool.typeFPConvertible())) {
 
@@ -201,6 +198,7 @@ public class NativeTypeSystem
                 }
             }
         }
+
         return jitName;
     }
 
@@ -235,11 +233,31 @@ public class NativeTypeSystem
             if (isNoMod) {
                 return ClassFile.of().transformClass(info.model, ClassTransform.ACCEPT_ALL);
             }
-            return augmentNativeClass(info.model, className, computeType(moduleLoader.module, name));
+            TypeConstant type = computeType(moduleLoader.module, name);
+            // a mixin's native model reserves names (e.g. FreezableArray.freeze), but the
+            // mixin itself is a pure interface and its code belongs to the incorporating class
+            if (!info.isJitGenerated || !Builder.isEmbedded(type.getExplicitClassFormat())) {
+                return augmentNativeClass(info.model, className, type);
+            }
         }
 
         // there is no native class, but there must be a corresponding Ecstasy component
         return super.genClass(moduleLoader, name);
+    }
+
+    @Override
+    protected Builder ensureBuilder(Artifact art) {
+        if (art.clz().getIdentityConstant().equals(pool().clzArray())) {
+            if (art.shape() == ClassfileShape.Funky) {
+                return new ArrayBuilder(this, art, getNativeClassModel(Builder.CD_Array));
+            }
+            if (art.shape() == ClassfileShape.Impl) {
+                // Array<Object> and constrained reference arrays such as String[] share storage,
+                // but each implements its own specialized interfaces
+                return new ArrayBuilder(this, art, getNativeClassModel(ArrayBuilder.CD_ObjectBasedArray));
+            }
+        }
+        return super.ensureBuilder(art);
     }
 
     /**
@@ -290,7 +308,7 @@ public class NativeTypeSystem
         ConstantPool     pool   = pool();
 
         AugmentingBuilder builder;
-        if (type.isArray()) {
+        if (id.equals(pool.clzArray())) {
             builder = new ArrayBuilder(this, art, model);
         } else if (type.isA(pool.typeNumber())) {
             builder = NumberBuilder.builderFor(this, art, model);
@@ -413,6 +431,8 @@ public class NativeTypeSystem
         TypeConstant appenderᐸCharᐳ = pool.ensureParameterizedTypeConstant(pool.typeAppender(), typeChar);
         nativeByType.put(appenderᐸCharᐳ, Builder.N_AppenderChar);
 
+        nativeByType.put(pool.ensureArrayType(pool.typeObject()), Builder.N_ArrayObj);
+
         TypeConstant[] primitiveTypes = new TypeConstant[] {
                 pool.typeBit(), pool.typeBoolean(), typeChar, pool.typeDec32(), pool.typeDec64(),
                 pool.typeDec128(), pool.typeFloat8e4(), pool.typeFloat8e5(), pool.typeBFloat16(),
@@ -427,7 +447,8 @@ public class NativeTypeSystem
             TypeConstant typeIter  = pool.ensureParameterizedTypeConstant(pool.typeIterator(), type);
             String       typeName  = type.getSingleUnderlyingClass(false).getName();
             String       className = "org.xtclang.ecstasy.Iterator" + L_ANGLE + typeName + R_ANGLE;
-            nativeByType.put(typeIter,  className);
+            nativeByType.put(typeIter, className);
+            nativeByType.put(pool.ensureArrayType(type), Builder.N_Array + L_ANGLE + typeName + R_ANGLE);
         }
 
         for (TypeConstant type : new TypeConstant[] {

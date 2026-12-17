@@ -2820,11 +2820,6 @@ public class ClassStructure
                 return false;
             }
 
-            // TODO remove this exclusion when native Array supports long-arm specialization
-            if (id.equals(pool.clzArray())) {
-                return false;
-            }
-
             // the method handles carry the optimized signatures for Method, Function and Signature
             if (id.equals(pool.clzMethod()) || id.equals(pool.clzFunction()) || id.equals(pool.clzSignature())) {
                 return false;

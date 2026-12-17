@@ -319,10 +319,10 @@ public abstract class nLongBasedArray<ArrayType extends nLongBasedArray<ArrayTyp
 
         // optimized empty slice
         if (RangeᐸInt64ᐳ.$empty(ctx, n1, n2)) {
-            // return TODO empty Array$Object
+            // TODO return an empty array of the same specialization
         }
 
-        // return TODO Array$Object$Slice
+        // TODO return a slice of the same specialization
         throw $oob(ctx, upper);
     }
 
@@ -845,7 +845,7 @@ public abstract class nLongBasedArray<ArrayType extends nLongBasedArray<ArrayTyp
     }
 
     @Override protected void $growHuge(Ctx ctx, long cap) {
-        // TODO new Array$Object$Huge
+        // TODO allocate storage for a huge array of packed values
         throw $oob(ctx, cap);
     }
 

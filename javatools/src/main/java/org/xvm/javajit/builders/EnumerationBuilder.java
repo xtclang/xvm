@@ -88,10 +88,15 @@ public class EnumerationBuilder
         // public static final $INSTANCE;
         classBuilder.withField(Instance, cd, flags);
 
-        // public static final ArrayᐸObjectᐳ $names;
+        // $names must have the same String[] specialization as the names getter
         PropertyInfo  nameProp = typeInfo.findProperty(PROP_NAMES);
         JitMethodDesc nameJMD  = nameProp.getGetterJitDesc(this, thisType);
         classBuilder.withField(FIELD_NAMES, nameJMD.standardMD.returnType(), flags);
+
+        // appendCLInit needs the element type after the pool constants have been initialized
+        if (!enumType.isJitPrimitive()) {
+            constants.computeIfAbsent(enumType, _ -> constants.size());
+        }
 
         // public static final ArrayᐸEnumTypeᐳ $values;
         PropertyInfo  valuesProp = typeInfo.findProperty(PROP_VALUES);
@@ -176,15 +181,19 @@ public class EnumerationBuilder
                 .invokestatic(CD_String, "of", mdx(CD_String, CD_JavaString))
                 .aastore();
         }
-        MethodTypeDesc mdBoxString = mdx(CD_ArrayObj, CD_String.arrayType());
-        code.invokestatic(CD_ArrayObj, "$makeStringArray", mdBoxString)
-            .putstatic(thisCD, FIELD_NAMES, CD_ArrayObj);
+        ClassDesc namesCD = getCCDesc(pool().ensureArrayType(pool().typeString()));
+        code.invokestatic(CD_Array, "$makeStringArray", mdx(CD_Array, CD_String.arrayType()))
+            .checkcast(namesCD)
+            .putstatic(thisCD, FIELD_NAMES, namesCD);
 
         // set the $values array static field
         String    jitName = enumType.getJitCCName(typeSystem);
         ClassDesc paramCD = enumType.isJitPrimitive() ? getCCDesc(enumType) : CD_Object;
-        code.aload(ctxSlot)
-            .loadConstant(count)
+        code.aload(ctxSlot);
+        if (!enumType.isJitPrimitive()) {
+            loadPoolConstant(code, enumType);
+        }
+        code.loadConstant(count)
             .anewarray(paramCD);
         for (int i = 0; i < count; i++) {
             ClassStructure value   = enumValues[i];
@@ -194,13 +203,16 @@ public class EnumerationBuilder
                 .getstatic(cdValue, Instance, cdValue)
                 .aastore();
         }
-        PropertyInfo   propValues = typeInfo.findProperty(PROP_VALUES);
-        JitMethodDesc  jmdValues  = propValues.getGetterJitDesc(this, thisType);
-        ClassDesc      arrayCD    = jmdValues.standardMD.returnType();
-        MethodTypeDesc mdBoxObj   = mdx(arrayCD, paramCD.arrayType());
-
-        code.invokestatic(arrayCD, "$makeArray", mdBoxObj)
-            .putstatic(thisCD, FIELD_VALUES, arrayCD);
+        PropertyInfo  propValues = typeInfo.findProperty(PROP_VALUES);
+        JitMethodDesc jmdValues  = propValues.getGetterJitDesc(this, thisType);
+        ClassDesc     arrayCD    = jmdValues.standardMD.returnType();
+        if (enumType.isJitPrimitive()) {
+            code.invokestatic(arrayCD, "$makeArray", mdx(arrayCD, paramCD.arrayType()));
+        } else {
+            code.invokestatic(CD_Array, "$makeArray", mdx(CD_Array, CD_TypeConstant, paramCD.arrayType()))
+                .checkcast(arrayCD);
+        }
+        code.putstatic(thisCD, FIELD_VALUES, arrayCD);
     }
 
     @Override

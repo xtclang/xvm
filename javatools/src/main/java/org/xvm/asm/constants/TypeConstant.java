@@ -67,7 +67,6 @@ import org.xvm.javajit.ModuleLoader;
 import org.xvm.javajit.RegisterInfo;
 import org.xvm.javajit.TypeSystem;
 
-import org.xvm.javajit.builders.ArrayBuilder;
 import org.xvm.runtime.ClassTemplate;
 import org.xvm.runtime.Container;
 import org.xvm.runtime.Frame;
@@ -7460,10 +7459,6 @@ public abstract class TypeConstant
      * @see "doc/jit-class-names.txt"
      */
     public TypeConstant getJitType(TypeSystem ts) {
-        if (isArray() && !isParamsSpecified() && !isRelationalType()) {
-            // TODO: REMOVE - compensation for unfinished Array handling
-            return ts.pool().typeArray();
-        }
         return ensureJitInfo(ts).jitType();
     }
 
@@ -7560,6 +7555,15 @@ public abstract class TypeConstant
         return buildJitName(jitInfo.typeSystem());
     }
 
+    /**
+     * @return the instantiator interface for this declaration. For example, the factories
+     *         for central class Bag and central interface iHBag are sBag and sHBag.
+     */
+    public ClassDesc getJitInstantiatorDesc(TypeSystem ts) {
+        String name = getSingleUnderlyingClass(true).getType().buildJitName(ts);
+        return ClassDesc.of(TypeSystem.funkyInterface(name));
+    }
+
     private String buildJitName(TypeSystem ts) {
         TypeConstant type  = removeAutoNarrowing();
         ModuleLoader owner = ts.findOwnerLoader(type);
@@ -7593,19 +7597,6 @@ public abstract class TypeConstant
         if (id instanceof ModuleConstant) {
             // the module class uses a synthetic name, not a user-supplied identifier
             return loader.prefix + Builder.MODULE;
-        }
-
-        if (id.equals(pool.clzArray())) {
-            // see ParameterizedTypeConstant#buildJitClassName
-            TypeConstant typeEl = getParamType(0);
-            if (typeEl.isFormalType() || typeEl.equals(pool.typeObject())) {
-                return Builder.N_ArrayObj;
-            } else if (typeEl.isJitPrimitive()) {
-                return ArrayBuilder.getArrayName(typeEl);
-            } else {
-                // REVIEW CP: this is wrong
-                return Builder.N_ArrayObj;
-            }
         }
 
         if (id.equals(pool.clzClass())) {
@@ -7714,10 +7705,10 @@ public abstract class TypeConstant
     }
 
     /**
-     * @return {@code true} iff this type is L2 specializable and at least one type parameter of
-     *         this type or its virtual parent is a JIT primitive; for example, {@code Bag<Int>} and
-     *         {@code Bag<Int?>} qualify, while {@code Bag<Object>}} and {@code HBag<Hashable>}
-     *         do not
+     * @return {@code true} iff this type has a center column and a canonical type argument of
+     *         this type or its virtual parent is a JIT primitive. For example, {@code Bag<Int>}
+     *         qualifies, while {@code Bag<Int?>} canonicalizes to {@code Bag<Object>} and does
+     *         not qualify.
      */
     public boolean isJitPrimitiveL2Specialized(TypeSystem ts) {
         if (!jitHasCenterColumn(ts)) {
@@ -7844,13 +7835,6 @@ public abstract class TypeConstant
             return true;
         }
 
-        // TODO remove when Array has a central column
-        // the native Java class for Array<Int> does not extend Array<Object>
-        if (typeThisJit.isParamsSpecified() && typeThisJit.isArray() &&
-                typeThisJit.getParamType(0).isJitPrimitive()) {
-            return false;
-        }
-
         // D_iC1 is an interface even though its instances extend the hard-left B_C0;
         // assigning that interface reference to B_C0 still requires a Java checkcast
         // the same applies when assigning an HBag interface reference to the central class Bag
@@ -7928,8 +7912,7 @@ public abstract class TypeConstant
 
         assert isSingleUnderlyingClass(true);
 
-        // TODO review / change - currently hacked to allow some array support
-        return new JitTypeDesc(getJitType(ts), Specific, builder.getCCDesc(this));
+        return new JitTypeDesc(getJitType(ts), Specific, getJitCCDesc(ts));
     }
 
     /**

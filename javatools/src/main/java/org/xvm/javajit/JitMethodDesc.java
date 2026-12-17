@@ -79,6 +79,23 @@ public class JitMethodDesc {
     public static final int JMD_FINALIZER   = 0x04; // adds CtorCtx to a constructor signature
 
     /**
+     * Java source uses the central Array for generated reference-array specializations.
+     * For example, OSStorage.names returns String[] and OSFile.openImpl takes WriteOption[].
+     */
+    public MethodTypeDesc nativeArrayMD(boolean optimized) {
+        MethodTypeDesc md = optimized ? optimizedMD : standardMD;
+        for (int i = 0; i < standardParams.length; i++) {
+            if (standardParams[i].type.isArray()) {
+                int index = getImplicitParamCount() + (optimized ? getOptimizedParamIndex(i) : i);
+                md = md.changeParameterType(index, Builder.CD_Array);
+            }
+        }
+        return standardReturns.length > 0 && standardReturns[0].type.isArray()
+                ? md.changeReturnType(Builder.CD_Array)
+                : md;
+    }
+
+    /**
      * @return true if this an XvmPrimitive type method.
      */
     public boolean isPrimitivized() {
@@ -305,7 +322,7 @@ public class JitMethodDesc {
             TypeConstant[] paramTypes,
             TypeConstant[] returnTypes,
             int            reqParamCount) {
-        return JitMethodDesc.of(builder, builder.typeSystem, targetType, flags, paramTypes,
+        return JitMethodDesc.of(builder.typeSystem, targetType, flags, paramTypes,
                 returnTypes, reqParamCount);
     }
 
@@ -326,21 +343,6 @@ public class JitMethodDesc {
             TypeConstant[] paramTypes,
             TypeConstant[] returnTypes,
             int            reqParamCount) {
-        return JitMethodDesc.of(null, typeSystem, targetType, flags, paramTypes, returnTypes,
-                reqParamCount);
-    }
-
-    // TODO we should be able to change this and not require a Builder parameter once the overrides
-    //   for methods like getCCDesc have been removed from ArrayBuilder
-    private static JitMethodDesc of(
-            Builder          builder,
-            TypeSystem       typeSystem,
-            TypeConstant     targetType,
-            int              flags,
-            TypeConstant[]   paramTypes,
-            TypeConstant[]   returnTypes,
-            int              reqParamCount) {
-
         boolean isConstructor = (flags & JMD_CONSTRUCTOR) == JMD_CONSTRUCTOR;
         boolean isStatic      = (flags & JMD_STATIC) != 0;
         boolean hasFinalizer  = (flags & JMD_FINALIZER) != 0;
@@ -368,7 +370,7 @@ public class JitMethodDesc {
             if ((cd = JitTypeDesc.getJavaPrimitive(type)) != null) {
                 if (iOrig >= 0) {
                     JitFlavor stdFlavor = fDflt ? SpecificWithDefault : Specific;
-                    ClassDesc cdStd     = builder != null ? builder.getCCDesc(type) : type.getJitCCDesc(typeSystem);
+                    ClassDesc cdStd     = type.getJitCCDesc(typeSystem);
                     stdParamList.add(new JitParamDesc(type, stdFlavor, cdStd, iOrig, iStd++, false));
                 }
 
@@ -451,7 +453,7 @@ public class JitMethodDesc {
                 assert type.isSingleUnderlyingClass(true);
 
                 type = resolveMixinAutoNarrowing(type, targetType, pool);
-                cd   = builder == null ? type.getJitCCDesc(typeSystem) : builder.getCCDesc(type);
+                cd   = type.getJitCCDesc(typeSystem);
 
                 JitFlavor flavor = fDflt ? SpecificWithDefault : Specific;
 
@@ -484,7 +486,7 @@ public class JitMethodDesc {
             }
 
             if ((cd = JitTypeDesc.getJavaPrimitive(type)) != null) {
-                ClassDesc cdStd = builder == null ? type.getJitCCDesc(typeSystem) : builder.getCCDesc(type);
+                ClassDesc cdStd = type.getJitCCDesc(typeSystem);
 
                 stdParamList.add(new JitParamDesc(type, Specific, cdStd, iOrig, ixStdObj++, false));
                 optParamList.add(new JitParamDesc(type, Primitive, cd,   iOrig, ixLong++, false));
@@ -521,7 +523,7 @@ public class JitMethodDesc {
                 assert type.isSingleUnderlyingClass(true);
 
                 type = resolveMixinAutoNarrowing(type, targetType, pool);
-                cd   = builder == null ? type.getJitCCDesc(typeSystem) : builder.getCCDesc(type);
+                cd   = type.getJitCCDesc(typeSystem);
 
                 stdParamList.add(new JitParamDesc(type, Specific, cd, iOrig, ixStdObj++, false));
                 optParamList.add(new JitParamDesc(type, Specific, cd, iOrig, ixOptObj++, false));
@@ -551,15 +553,10 @@ public class JitMethodDesc {
                 // initializes; for example, Bag<String> uses the generalized Bag<Object>, but the
                 // "central" Bag class for ordinary calls
                 targetCd = targetType.getJitImplDesc(typeSystem);
-            } else if (builder == null) {
+            } else {
                 targetCd = targetType.isAnnotated()
                         ? targetType.getJitICDesc(typeSystem)
                         : targetType.getJitCCDesc(typeSystem);
-            } else {
-                // TODO: remove after ArrayBuilder removes the override
-                targetCd = targetType.isAnnotated()
-                        ? builder.getICDesc(targetType)
-                        : builder.getCCDesc(targetType);
             }
 
             return new JitCtorDesc(targetType, targetCd,

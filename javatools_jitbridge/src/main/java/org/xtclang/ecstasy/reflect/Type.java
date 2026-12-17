@@ -6,7 +6,7 @@ import org.xtclang.ecstasy.Const;
 import org.xtclang.ecstasy.nType;
 import org.xtclang.ecstasy.Object;
 
-import org.xtclang.ecstasy.collections.ArrayᐸObjectᐳ;
+import org.xtclang.ecstasy.collections.Array;
 
 import org.xtclang.ecstasy.text.String;
 
@@ -46,7 +46,7 @@ public interface Type extends Const {
      * The native implementation of the property
      * {@code @RO Property<DataType>[] constants}.
      */
-    ArrayᐸObjectᐳ constants$get(Ctx ctx);
+    Array constants$get(Ctx ctx);
 
     /**
      * The primitive implementation of the method
@@ -187,7 +187,7 @@ public interface Type extends Const {
      */
     @JitName
     @JitGenerated
-    nType parameterize(Ctx ctx, ArrayᐸObjectᐳ paramTypes);
+    nType parameterize(Ctx ctx, Array paramTypes);
 
     /**
      * The native implementation of the method

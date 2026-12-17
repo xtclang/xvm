@@ -25,7 +25,7 @@ import static java.lang.constant.ConstantDescs.CD_long;
 
 import static org.xvm.javajit.Builder.CD_nType;
 import static org.xvm.javajit.Builder.OPT;
-import static org.xvm.javajit.Builder.CD_ArrayObj;
+import static org.xvm.javajit.Builder.CD_Array;
 import static org.xvm.javajit.Builder.CD_Ctx;
 import static org.xvm.javajit.Builder.CD_Enumeration;
 import static org.xvm.javajit.Builder.CD_Object;
@@ -438,8 +438,11 @@ public interface EnumBuilderSupport {
      */
     default void assembleEnumSkip(CommonBuilder builder, ClassBuilder classBuilder,
                                   JitMethodDesc jmd, String jitName) {
+        TypeConstant   typeEnum   = builder.pool().typeEnumeration();
+        PropertyInfo   values     = typeEnum.ensureTypeInfo()
+                .findProperty(EnumerationBuilderSupport.PROP_VALUES);
         MethodTypeDesc mdEnum     = mdx(CD_Enumeration);
-        MethodTypeDesc mdValues   = mdx(CD_ArrayObj);
+        MethodTypeDesc mdValues   = values.getGetterJitDesc(builder, typeEnum).standardMD;
         MethodTypeDesc mdOrdinal  = MD_xvmLong;
         MethodTypeDesc mdHelper   = md(CD_long, CD_long, CD_Ctx, CD_long, CD_int);
         MethodTypeDesc mdGetElem  = mdx(CD_Object, CD_long);
@@ -466,7 +469,7 @@ public interface EnumBuilderSupport {
                 .loadConstant(valueCount)  // load the number of enum values
                 .invokestatic(CD_nEnum, "$skip", mdHelper)  // call the helper (may throw OOB)
                 // the stack contains: enum values array, ctx, index (index will be valid)
-                .invokevirtual(CD_ArrayObj, "getElement$p", mdGetElem) // get the enum value
+                .invokevirtual(CD_Array, "getElement$p", mdGetElem) // get the enum value
                 .checkcast(thisCD)   // cast to this Enum type
                 .areturn();          // return the result
         });
