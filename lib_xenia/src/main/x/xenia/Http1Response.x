@@ -37,11 +37,18 @@ const Http1Response {
         if (Body body ?= response.body) {
             headerNames  += Header.ContentType;
             headerValues += body.mediaType.text;
-            if (body.streaming) {
+
+            if (method == HEAD) {
+                // HEAD advertises the representation length but never sends the representation
+                if (!body.streaming && response.header[Header.ContentLength] == Null) {
+                    headerNames  += Header.ContentLength;
+                    headerValues += body.bytes.size.toString();
+                }
+            } else if (body.streaming) {
                 responseLength = 0;
                 headerNames   += Header.TransferEncoding;
                 headerValues  += "chunked";
-            } else if (method != HEAD) {
+            } else {
                 responseLength = body.bytes.size;
                 headerNames   += Header.ContentLength;
                 headerValues  += responseLength.toString();

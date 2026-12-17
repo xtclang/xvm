@@ -105,11 +105,21 @@ service Dispatcher {
             EndpointInfo  endpoint;
             UriParameters uriParams = [];
             Int           wsid      = serviceInfo.id;
+
+            // find a matching endpoint
             FindEndpoint: {
                 Uri uri = new Uri(path=uriString, query=fullUri.query, fragment=fullUri.fragment);
 
-                // find a matching endpoint
                 String methodName = requestInfo.method.name;
+                if (methodName == "HEAD") {
+                    for (endpoint : serviceInfo.headEndpoints) {
+                        if (uriParams := endpoint.matches(uri)) {
+                            break FindEndpoint;
+                        }
+                    }
+                    // use GET instead (https://www.rfc-editor.org/rfc/rfc9110.html#section-9.3.2)
+                    methodName = "GET";
+                }
                 for (endpoint : serviceInfo.endpoints) {
                     if (endpoint.httpMethod.name == methodName,
                             uriParams := endpoint.matches(uri)) {
