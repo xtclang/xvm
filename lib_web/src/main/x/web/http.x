@@ -1,3 +1,5 @@
+import ecstasy.collections.CaseInsensitive;
+
 import net.Host;
 
 package http {
@@ -138,6 +140,57 @@ package http {
         String toString() {
             return $"{host}:{httpPort}/{httpsPort}";
         }
+    }
+
+    /**
+     * `ServerAnswers` says how an HTTP server sends the answers that it gives by itself, before
+     * routing a request, which no handler sees: the 421 (Misdirected Request) for a request that no
+     * route takes, which includes an HTTP/1.0 request with no "Host" header, and the error answers
+     * for a request that the server cannot read or refuses before routing it, such as the 400 (Bad
+     * Request) for a request that is not HTTP or whose path is ambiguous.
+     *
+     * Each such answer carries the `headers`, `Connection: close` and a plain text body, which is
+     * the status's reason phrase; the application cannot choose the body. A header in `headers`
+     * replaces the server's own field of that name, such as "Date". A 505 (HTTP Version Not
+     * Supported) is sent as a 400. With `close`, the server closes the connection instead, with
+     * nothing sent.
+     *
+     * @param headers  (optional) the headers that each answer carries; neither the names nor the
+     *                 values may contain control characters, a value may contain a tab, and they
+     *                 may not set "Connection", "Content-Length", "Content-Type" or
+     *                 "Transfer-Encoding", which are the server's; together, at most 8 KiB
+     * @param close    (optional) pass `True` to close the connection with nothing sent, in which
+     *                 case there can be no `headers`
+     */
+    const ServerAnswers(Map<String, String> headers = [], Boolean close = False) {
+        assert() {
+            assert:arg !(close && !headers.empty)
+                    as "A connection closed with nothing sent has no headers";
+
+            Int size = 0;
+            for ((String name, String value) : headers) {
+                if (String reason := Header.isInvalidHeaderName(name)) {
+                    throw new IllegalArgument(reason);
+                }
+                assert:arg !ServerHeaders.any(own -> CaseInsensitive.areEqual(own, name))
+                        as $"Header {name.quoted()} is the server's";
+                for (Char char : value) {
+                    Int codepoint = char.codepoint;
+                    assert:arg codepoint == 0x09 || 0x20 <= codepoint <= 0xFF && codepoint != 0x7F
+                            as $|Header {name.quoted()} contains a prohibited character in its\
+                                | value: {char.quoted()}
+                               ;
+                }
+                size += name.size + value.size + 4; // ": " and CRLF
+            }
+            assert:arg size <= 8Ki as $"The headers take {size} bytes; at most 8 KiB are allowed";
+        }
+
+        /**
+         * The headers that the server sets on each answer itself.
+         */
+        static String[] ServerHeaders = ["Connection", Header.ContentLength, Header.ContentType,
+                                         Header.TransferEncoding];
     }
 
     /**

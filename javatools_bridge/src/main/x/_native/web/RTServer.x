@@ -18,6 +18,7 @@ import libweb.Scheme;
 import libweb.WebSocket;
 
 import libweb.http.HostInfo;
+import libweb.http.ServerAnswers;
 
 /**
  * The native HttpServer service implementation.
@@ -174,6 +175,23 @@ service RTServer
     public/private Map<HostInfo, Handler> routes = [];
 
     @Override
+    void configureServerAnswers(ServerAnswers? answers) {
+        if (answers == Null) {
+            resetAnswersImpl();
+            return;
+        }
+
+        // the native code takes reified arrays, not the views of a map
+        String[] names  = new String[];
+        String[] values = new String[];
+        for ((String name, String value) : answers.headers) {
+            names.add(name);
+            values.add(value);
+        }
+        setAnswersImpl(names.freeze(inPlace=True), values.freeze(inPlace=True), answers.close);
+    }
+
+    @Override
     void close(Exception? cause = Null) {
         closeImpl();
 
@@ -252,6 +270,8 @@ service RTServer
                               HandlerWrapper wrapper, KeyStore? keystore, String? tlsKey)            = TODO("Native");
     private Boolean replaceRouteImpl(String hostName, HandlerWrapper wrapper)                        = TODO("Native");
     private void removeRouteImpl(String hostName)                                                    = TODO("Native");
+    private void setAnswersImpl(String[] headerNames, String[] headerValues, Boolean close)          = TODO("Native");
+    private void resetAnswersImpl()                                                                  = TODO("Native");
     (Byte[], UInt16) getReceivedAtAddress(RequestContext context)                                    = TODO("Native");
     (Byte[], UInt16) getReceivedFromAddress(RequestContext context)                                  = TODO("Native");
     conditional (String, UInt16) getHostInfo(RequestContext context)                                 = TODO("Native");
@@ -316,6 +336,8 @@ service RTServer
         Boolean replaceRoute(HostInfo|String route, Handler handler);
         Boolean removeRoute(HostInfo|String route);
         @RO Map<HostInfo, Handler> routes;
+
+        void configureServerAnswers(ServerAnswers? answers);
     }
 
     /**
