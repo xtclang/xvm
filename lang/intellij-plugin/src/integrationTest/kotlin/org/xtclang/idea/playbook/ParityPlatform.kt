@@ -545,7 +545,11 @@ internal fun ParityScenarios.platformCases() {
                 .map { it.asString }
                 .forEach { level ->
                     protocol.notify("$/setTrace", mapOf("value" to level))
-                    val before = trace.notifications("$/logTrace").size
+                    // the traces seen so far, by their content, not their count: the LSP console keeps only its last
+                    // MiB (IntelliJ's cycle buffer), which a full catalog has filled by now, so each trace it shows
+                    // pushes the oldest out, and a count of them can stay where it was. The hover's trace is not
+                    // among them: a verbose trace names its request, and the server traced verbose until this case
+                    val before = trace.notifications("$/logTrace").toSet()
                     query(
                         "textDocument/hover",
                         document,
@@ -553,8 +557,9 @@ internal fun ParityScenarios.platformCases() {
                     )
                     with(driver) {
                         awaitUi("server runtime trace $level", HANG_LIMIT) {
-                            trace.notifications("$/logTrace").drop(before).any {
-                                it.string("message").startsWith("textDocument/hover:") &&
+                            trace.notifications("$/logTrace").any {
+                                it !in before &&
+                                    it.string("message").startsWith("textDocument/hover:") &&
                                     (it.has("verbose") == (level == "verbose")) &&
                                     !it.toString().contains(data.string("source").trim())
                             }

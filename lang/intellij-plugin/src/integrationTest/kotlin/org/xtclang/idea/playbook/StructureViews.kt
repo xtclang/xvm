@@ -12,27 +12,8 @@ import com.intellij.driver.sdk.ui.components.elements.JTreeUiComponent
 import com.intellij.driver.sdk.ui.components.elements.tree
 import com.intellij.driver.sdk.ui.ui
 import org.xtclang.idea.playbook.probe.HANG_LIMIT
-import java.time.LocalTime
-import java.time.temporal.ChronoUnit
 import java.util.concurrent.TimeoutException
 import kotlin.time.Duration.Companion.seconds
-import kotlin.time.TimeSource
-
-// TODO LSP4IJ: UP73 — a release before 0.30.0 can send a document's textDocument/documentSymbol ahead of the didChange
-//  of the edit it was asked for (redhat-developer/lsp4ij#1738 fixed it, in 0.30.1). The server answers ContentModified,
-//  and LSP4IJ keeps that empty answer as the edited text's symbols, so the Structure view stays empty until the next
-//  edit. The playbook's LSP4IJ is 0.30.3, so this applies only to a run that names an older LSP4IJ version; drop it
-//  with the playbook's support of LSP4IJ before 0.30.0. A local build or a channel's has the fix.
-private val keepsStaleSymbols: Boolean =
-    System.getProperty("xtc.playbook.lsp4ijPlugin") == null &&
-        System.getProperty("xtc.playbook.lsp4ijChannel").isNullOrEmpty() &&
-        System.getProperty("xtc.playbook.lsp4ijVersion", "").split('.').let { parts ->
-            val (major, minor) = (0..1).map { parts.getOrNull(it)?.toIntOrNull() ?: 0 }
-            major == 0 && minor < 30
-        }
-
-/** How long the Structure view has to show an edit's symbols before the text is edited again, for [keepsStaleSymbols]. */
-private val STALE_AFTER = 10.seconds
 
 /**
  * How long one try at expanding the Structure tree runs in the IDE, the driver's default: a try that takes longer is
@@ -58,7 +39,6 @@ fun Driver.structure(
     //  could make the Structure view show them is in progress
     var structure: JTreeUiComponent? = null
     var rows = emptyList<String>()
-    var asked = TimeSource.Monotonic.markNow()
     Quiescence.stuck = null
     val contains =
         withinOrFail(HANG_LIMIT, "Structure contains $include and excludes $exclude") {
@@ -85,18 +65,7 @@ fun Driver.structure(
                 rows.any {
                     Regex("(?<![\\w$])${Regex.escape(name)}(?![\\w$])").containsMatchIn(it)
                 }
-            val shown = include.all(::contains) && exclude.none(::contains)
-            if (!shown && keepsStaleSymbols && asked.elapsedNow() > STALE_AFTER) {
-                println(
-                    "[playbook] ${LocalTime.now().truncatedTo(ChronoUnit.SECONDS)} warning: the Structure view shows $rows " +
-                        "after $STALE_AFTER; editing the text and back, as LSP4IJ before 0.30.0 can keep an empty answer (#1738)",
-                )
-                val text = editor.text
-                editor.text = "$text "
-                editor.text = text
-                asked = TimeSource.Monotonic.markNow()
-            }
-            shown
+            include.all(::contains) && exclude.none(::contains)
         }
     check(contains) { "The Structure view did not show $include without $exclude: it shows $rows; ${Quiescence.stuck}" }
 }

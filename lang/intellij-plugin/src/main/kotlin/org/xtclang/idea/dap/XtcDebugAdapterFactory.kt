@@ -11,11 +11,18 @@ import com.intellij.openapi.fileTypes.FileType
 import com.intellij.openapi.fileTypes.FileTypeManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.VirtualFile
+import com.redhat.devtools.lsp4ij.dap.DAPDebugProcess
 import com.redhat.devtools.lsp4ij.dap.DebugMode
+import com.redhat.devtools.lsp4ij.dap.client.DAPClient
 import com.redhat.devtools.lsp4ij.dap.definitions.DebugAdapterServerDefinition
 import com.redhat.devtools.lsp4ij.dap.descriptors.DebugAdapterDescriptor
 import com.redhat.devtools.lsp4ij.dap.descriptors.DebugAdapterDescriptorFactory
 import com.redhat.devtools.lsp4ij.dap.descriptors.ServerReadyConfig
+import com.redhat.devtools.lsp4ij.settings.ServerTrace
+import org.eclipse.lsp4j.debug.EvaluateResponse
+import org.eclipse.lsp4j.jsonrpc.ResponseErrorException
+import org.eclipse.lsp4j.jsonrpc.messages.ResponseError
+import org.eclipse.lsp4j.jsonrpc.messages.ResponseErrorCode
 import org.xtclang.idea.run.DebugTestsTab
 import org.xtclang.idea.run.EmbeddedExecution
 import org.xtclang.idea.run.EvaluationLimits
@@ -23,6 +30,7 @@ import org.xtclang.idea.run.TestEventsProcessHandler
 import org.xtclang.idea.run.XtcAttachConfiguration
 import org.xtclang.idea.run.XtcRunConfiguration
 import org.xtclang.idea.run.XtcRunMode
+import java.util.concurrent.CompletableFuture
 
 /**
  * The Ecstasy debug adapter for LSP4IJ's DAP client, registered with the `com.redhat.devtools.lsp4ij.debugAdapterServer`
@@ -129,6 +137,31 @@ class XtcDebugAdapterDescriptor(
     override fun startServer(debugMode: DebugMode): ProcessHandler = startServer()
 
     override fun getServerReadyConfig(debugMode: DebugMode): ServerReadyConfig = ServerReadyConfig(0)
+
+    // TODO LSP4IJ: UP106 — since 0.31.0 Evaluate Expression evaluates while the program runs (DAPGlobalEvaluator), with
+    // an `evaluate` in the repl context without a frame: the request that a line typed in the Debug console sends then,
+    // which the language server takes as the program's input, so the dialog's expression would reach the program as a
+    // typed line. evaluateInLiveSession sends only that evaluation: it is refused, as a debug adapter that cannot
+    // evaluate while the program runs refuses it (notStopped). redhat-developer/lsp4ij#2719 asked LSP4IJ to let a debug
+    // adapter turn it off; redhat-developer/lsp4ij#2720 does, merged for 0.31.1, which is not released yet. Drop this
+    // override once the plugin takes a release with it.
+    override fun createClient(
+        debugProcess: DAPDebugProcess,
+        dapParameters: Map<String, Any>,
+        isDebug: Boolean,
+        debugMode: DebugMode,
+        serverTrace: ServerTrace,
+        parentClient: DAPClient?,
+    ): DAPClient =
+        object : DAPClient(debugProcess, dapParameters, isDebug, debugMode, serverTrace, parentClient) {
+            override fun evaluateInLiveSession(
+                expression: String,
+                context: String,
+            ): CompletableFuture<EvaluateResponse> =
+                CompletableFuture.failedFuture(
+                    ResponseErrorException(ResponseError(ResponseErrorCode.RequestFailed, "notStopped", null)),
+                )
+        }
 
     override fun getFileType(): FileType = FileTypeManager.getInstance().getFileTypeByExtension("x")
 

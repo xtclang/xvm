@@ -8775,7 +8775,7 @@
     "X285": {
       "title": "a debug launch builds and runs the module in a debug session in the language server, to its exit code; in VS Code a line typed in the Debug Console is the program's input",
       "manual": [
-        "VS Code sends a line typed into the Debug Console as an evaluate request in the repl context; the case sends that request itself, so typing into the Debug Console is checked manually. IntelliJ's case does not send console input to a debug session."
+        "VS Code sends a line typed into the Debug Console as an evaluate request in the repl context; the case sends that request itself, so typing into the Debug Console is checked manually. IntelliJ's case does not send console input to a debug session; while the program waits for its line, it checks that Evaluate Expression, which asks as a typed line does, is refused rather than read as that line."
       ],
       "values": {
         "file": "DebugRun.x",
@@ -9657,7 +9657,7 @@
       "intellij": {
         "coverage": "partial",
         "limitations": [
-          "LSP4IJ never sends DAP cancel (UP41), so IntelliJ checks the call's value through the Evaluate Expression dialog, the views LSP4IJ rebuilds on the invalidated event, the watch after it, the time limit and the exit; cancel is checked in VS Code."
+          "IntelliJ never tells LSP4IJ that the Evaluate Expression dialog abandoned an evaluation, which LSP4IJ would cancel with DAP cancel (UP41, IJPL-260358), so IntelliJ checks the call's value through the Evaluate Expression dialog, the views LSP4IJ rebuilds on the invalidated event, the watch after it, the time limit and the exit; cancel is checked in VS Code."
         ]
       }
     },

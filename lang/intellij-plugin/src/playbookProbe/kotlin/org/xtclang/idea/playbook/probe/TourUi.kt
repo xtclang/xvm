@@ -1060,25 +1060,27 @@ object TourUi {
 
     /**
      * Clicks the button of the action [id] in the IDE's window, such as the main toolbar's Run or Debug, as the mouse
-     * does. It clicks later on the EDT, so an action that opens a dialog does not hold the driver.
+     * does. It clicks later on the EDT, so an action that opens a dialog does not hold the driver, the button that shows
+     * then: the run widget rebuilds its buttons as a session ends or the selected configuration changes, and IntelliJ
+     * performs no click on one that no longer shows ("target component is not showing", run-tour-9243393022976633727).
      */
     @JvmStatic
     fun toolbar(id: String) {
-        val button =
-            onEdt {
-                val actions = ActionManager.getInstance()
-                val buttons = descendants(frame()).filterIsInstance<ActionButton>().filter { it.isShowing }.toList()
+        val at = onEdt { center(toolbarButton(id)) }
+        logAction("click", "click: ${onEdt { toolbarButton(id).presentation.text ?: id }}", at)
+        if (visible) robotClick(at) else later { toolbarButton(id).click() }
+    }
 
-                // the run widget's executor buttons may wrap the executor's action, which its text then names
-                fun name(button: ActionButton) =
-                    actions.getId(button.action) ?: button.presentation.text ?: button.action.javaClass.simpleName
-                buttons.firstOrNull { actions.getId(it.action) == id }
-                    ?: buttons.firstOrNull { actions.getId(it.action) == null && it.presentation.text?.startsWith(id) == true }
-                    ?: error("No button $id; the window's buttons: ${buttons.map(::name)}")
-            }
-        val at = onEdt { center(button) }
-        logAction("click", "click: ${onEdt { button.presentation.text ?: id }}", at)
-        if (visible) robotClick(at) else later { button.click() }
+    /** The showing button of the action [id] in the IDE's window, on the EDT. */
+    private fun toolbarButton(id: String): ActionButton {
+        val actions = ActionManager.getInstance()
+        val buttons = descendants(frame()).filterIsInstance<ActionButton>().filter { it.isShowing }.toList()
+
+        // the run widget's executor buttons may wrap the executor's action, which its text then names
+        fun name(button: ActionButton) = actions.getId(button.action) ?: button.presentation.text ?: button.action.javaClass.simpleName
+        return buttons.firstOrNull { actions.getId(it.action) == id }
+            ?: buttons.firstOrNull { actions.getId(it.action) == null && it.presentation.text?.startsWith(id) == true }
+            ?: error("No button $id; the window's buttons: ${buttons.map(::name)}")
     }
 
     /**

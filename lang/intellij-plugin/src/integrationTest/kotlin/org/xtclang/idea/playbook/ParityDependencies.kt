@@ -116,12 +116,16 @@ internal fun ParityScenarios.dependencyCases() {
     }
     case("CFG2") { data ->
         val consumer = dependencies()
-        val before = trace.notifications("window/showMessage").size
+        // the messages so far, by their content, not their count: the LSP console keeps only its last MiB (IntelliJ's
+        // cycle buffer), which a full catalog fills, so each message it shows then pushes the oldest out, and a count
+        // of them can stay where it was. The rejection is not among them: it names the cycle, which only this case
+        // configures
+        val before = trace.notifications("window/showMessage").toSet()
         configure(data["sourceModules"])
         with(driver) {
             awaitUi("client receives rejection of cyclic graph", HANG_LIMIT) {
-                trace.notifications("window/showMessage").drop(before).any {
-                    data.pattern("pattern").containsMatchIn(it.string("message"))
+                trace.notifications("window/showMessage").any {
+                    it !in before && data.pattern("pattern").containsMatchIn(it.string("message"))
                 }
             }
         }

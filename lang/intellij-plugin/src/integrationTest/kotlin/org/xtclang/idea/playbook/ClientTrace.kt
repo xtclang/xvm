@@ -45,18 +45,30 @@ class ClientTrace(
     fun notifications(
         method: String,
         received: Boolean = true,
-    ): List<JsonObject> = messages(method, received, request = false)
+    ): List<JsonObject> = messages(method, received, request = false).map { it.second }
 
     fun requests(
         method: String,
         received: Boolean = false,
-    ): List<JsonObject> = messages(method, received, request = true)
+    ): List<JsonObject> = messages(method, received, request = true).map { it.second }
 
+    /**
+     * Each [method] request, as its id and params. The id tells a request from an earlier one with the same params,
+     * where a count of requests cannot: the console keeps only its last MiB (IntelliJ's cycle buffer), so once it is
+     * full, each entry it shows pushes the oldest out, and a count can stay where it was. A connection numbers its
+     * requests anew, so the params tell a request from one of an earlier connection with the same id.
+     */
+    fun identifiedRequests(
+        method: String,
+        received: Boolean = false,
+    ): List<Pair<String, JsonObject>> = messages(method, received, request = true).map { (id, params) -> checkNotNull(id) to params }
+
+    /** Each [method] message's id, for a request, and params. */
     private fun messages(
         method: String,
         received: Boolean,
         request: Boolean,
-    ): List<JsonObject> =
+    ): List<Pair<String?, JsonObject>> =
         with(driver) {
             val direction = if (received) "Received" else "Sending"
             val prefix = if (request) "$direction request '$method - (" else "$direction notification '$method'\n"
@@ -71,6 +83,9 @@ class ClientTrace(
                                     .parseString(json)
                                     .takeIf { it.isJsonObject }
                                     ?.asJsonObject
+                                    ?.let { params ->
+                                        entry.substringAfter(prefix).substringBefore(")'").takeIf { request } to params
+                                    }
                             } catch (_: JsonSyntaxException) {
                                 // Console output can be sampled before the final chunk is flushed.
                                 null
@@ -85,7 +100,7 @@ class ClientTrace(
                     .getTraces()
                     .map { protocol.copy(it.message()).asJsonObject }
                     .filter { it["method"]?.asString == method && (it["id"] != null) == request }
-                    .map { it["params"].asJsonObject }
+                    .map { it["id"]?.asString to it["params"].asJsonObject }
             printed + queued
         }
 

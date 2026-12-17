@@ -193,6 +193,23 @@ internal fun ParityScenarios.executionCases() {
             debugger.debug(project, module, uri(data.string("file")), 0)
             val ended = debugger.awaitState(project, module, "debug session ends with the program", HANG_LIMIT) { it.has("exitCode") }
             check(ended.int("exitCode") == data.int("exitCode")) { "Debug session: $ended" }
+
+            // Evaluate Expression while the program runs asks as a line typed in the Debug console does, which the
+            // server takes as the program's input: it is refused, and the program goes on waiting for its line
+            val asking = data.string("inputModule")
+            openModule(data.string("inputFile"), asking, data.string("inputSource"))
+            debugger.debug(project, asking, uri(data.string("inputFile")), 0)
+            debugger.awaitState(project, asking, "the program asks for its line", HANG_LIMIT) {
+                data.string("prompt") in it["console"]?.asString.orEmpty()
+            }
+            val evaluated = JsonParser.parseString(debugger.evaluateRunning(project, asking, data.string("input"))).asJsonObject
+            check("notStopped" in evaluated["error"]?.asString.orEmpty()) { "Evaluate Expression while the program runs: $evaluated" }
+            val waiting = JsonParser.parseString(debugger.state(project, asking)).asJsonObject
+            check(!waiting.has("exitCode") && data.string("greeting") !in waiting["console"]?.asString.orEmpty()) {
+                "The program read the expression as its line: $waiting"
+            }
+            debugger.stopSession(project, asking)
+            debugger.awaitState(project, asking, "stopping the session ends the program", HANG_LIMIT) { it.has("exitCode") }
         }
     }
 }
@@ -2443,6 +2460,12 @@ internal interface DebugSessionProbe {
         module: String,
         expression: String,
         origin: String,
+    ): String
+
+    fun evaluateRunning(
+        project: Project,
+        module: String,
+        expression: String,
     ): String
 
     fun hintTexts(): String
