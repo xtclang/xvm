@@ -2151,7 +2151,9 @@ public abstract class Builder {
 
     /**
      * Obtain the constructor signature shared by all specializations of a class.
-     * For example, sBag.$new accepts an Object even when cBag<Int> routes it to Bag<Int>.
+     *
+     * <p/> For example, {@code sBag.$new} accepts an {@code Object} even when {@code cBag<Int>}
+     * routes it to {@code Bag<Int>}.
      */
     protected JitCtorDesc getSpecializationConstructorDesc(ClassStructure clz, MethodInfo ctor) {
         TypeConstant formal = clz.getFormalType();

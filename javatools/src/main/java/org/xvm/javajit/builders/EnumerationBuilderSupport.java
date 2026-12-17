@@ -7,7 +7,6 @@ import org.xvm.asm.Component;
 
 import org.xvm.asm.constants.TypeConstant;
 
-
 /**
  * A "mixin" interface to generate bytecodes for operations on Ecstasy Enumeration types.
  */
