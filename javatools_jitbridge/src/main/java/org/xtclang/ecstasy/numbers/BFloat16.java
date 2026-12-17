@@ -29,7 +29,7 @@ public class BFloat16 extends BinaryFPNumber {
     }
 
     public static float $narrow(float value) {
-        return BFloat16.$bf16ToFloat(BFloat16.$floatToBf16(value));
+        return $bf16ToFloat($floatToBf16(value));
     }
 
     @Override
