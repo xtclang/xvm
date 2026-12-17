@@ -38,6 +38,7 @@ import org.eclipse.lsp4j.SemanticTokensLegend
 import org.eclipse.lsp4j.SemanticTokensServerFull
 import org.eclipse.lsp4j.SemanticTokensWithRegistrationOptions
 import org.eclipse.lsp4j.ServerCapabilities
+import org.eclipse.lsp4j.ServerInfo
 import org.eclipse.lsp4j.SetTraceParams
 import org.eclipse.lsp4j.SignatureHelpOptions
 import org.eclipse.lsp4j.SymbolInformation
@@ -100,6 +101,7 @@ import org.xvm.lsp.protocol.ServerProperties
 import org.xvm.lsp.protocol.SourceModuleConfiguration
 import org.xvm.lsp.protocol.StopRunParams
 import org.xvm.lsp.protocol.XtcClientProtocol
+import org.xvm.lsp.protocol.XtcProtocol
 import org.xvm.lsp.protocol.XtcServerProtocol
 import org.xvm.lsp.run.RunWorkerProcess
 import org.xvm.lsp.treesitter.SemanticTokenLegend
@@ -159,6 +161,8 @@ class XtcLanguageServer internal constructor(
     pullSeconds: Long = System.getProperty(PULL_INTERVAL_PROPERTY)?.toLongOrNull() ?: DEFAULT_PULL_INTERVAL_SECONDS,
     /** The XDK of the workspace folders without a Gradle build, which `xtc.lsp.folderXdk` names; a test names its own. */
     private val folderXdk: FolderXdk = FolderXdk(),
+    /** Where the bundled XDK was built, as its javatools' build information names it; a test names its own. */
+    private val xdkBuild: XdkBuildModel.Build = XdkLibraries.build,
 ) : XtcServerProtocol,
     LanguageClientAware,
     AutoCloseable {
@@ -456,6 +460,9 @@ class XtcLanguageServer internal constructor(
         private val logger = LoggerFactory.getLogger(XtcLanguageServer::class.java)
         private const val SEMANTIC_TOKENS_ENV = "XTC_LSP_SEMANTIC_TOKENS"
 
+        /** The server's name, as the `initialize` result's `serverInfo` gives it. */
+        private const val NAME = "Ecstasy Language Server"
+
         private fun loadBuildInfo(): Properties =
             Properties().apply {
                 XtcLanguageServer::class.java.getResourceAsStream("/lsp-version.properties")?.use {
@@ -469,6 +476,13 @@ class XtcLanguageServer internal constructor(
     private val buildTime = buildInfo.getProperty("lsp.build.time", "?")
     private val commit = buildInfo.getProperty("lsp.commit", "?")
     private val branch = buildInfo.getProperty("lsp.branch", "?")
+
+    /**
+     * The commit that the bundled XDK, the compiler and libraries that the server carries, was built at, as its javatools'
+     * build information names it; none where it names no hash, as a build outside git does.
+     */
+    private val xdkCommit = xdkBuild.knownCommit
+
     private val semanticTokensEnabled =
         (
             System.getProperty(ServerProperties.SEMANTIC_TOKENS)
@@ -794,7 +808,9 @@ class XtcLanguageServer internal constructor(
             }
         }
 
-        return CompletableFuture.completedFuture(InitializeResult(capabilities))
+        // the version, with the bundled XDK's commit as its build metadata where it is known, for a client that checks its compiler
+        val info = ServerInfo(NAME, listOfNotNull(version, xdkCommit).joinToString("+"))
+        return CompletableFuture.completedFuture(InitializeResult(capabilities, info))
     }
 
     /**
@@ -1057,6 +1073,7 @@ class XtcLanguageServer internal constructor(
         logger.info("initialize: Ecstasy Language Server v{} (pid={})", version, pid)
         logger.info("initialize: Backend: {}", adapter.displayName)
         logger.info("initialize: Built: {} from commit {} ({})", buildTime, commit, branch)
+        logger.info("initialize: Bundled XDK built from commit {} ({})", xdkBuild.commit ?: "?", xdkBuild.branch ?: "?")
         logger.info("initialize: ========================================")
     }
 
@@ -1119,7 +1136,14 @@ class XtcLanguageServer internal constructor(
     private fun buildServerCapabilities(): ServerCapabilities =
         ServerCapabilities().apply {
             positionEncoding = "utf-16"
-            if (adapter is XdkAdapter) experimental = mapOf("xtcRenameProposal" to 1, "xtcFileMoveProposal" to 1)
+            experimental =
+                buildMap {
+                    put(XtcProtocol.CAPABILITY, XtcProtocol.VERSION)
+                    if (adapter is XdkAdapter) {
+                        put("xtcRenameProposal", 1)
+                        put("xtcFileMoveProposal", 1)
+                    }
+                }
             if (usesPullDiagnostics) {
                 diagnosticProvider =
                     DiagnosticRegistrationOptions(true, true).apply {
@@ -1559,6 +1583,7 @@ class XtcLanguageServer internal constructor(
                 "adapter" to adapter.displayName,
                 "embeddedExecution" to (adapter is XdkAdapter),
                 "version" to version,
+                "xdkCommit" to (xdkCommit ?: "?"),
                 "pid" to ProcessHandle.current().pid(),
                 "runtime" to System.getProperty("java.runtime.version"),
                 "jvmOptions" to ManagementFactory.getRuntimeMXBean().inputArguments.filter { it.startsWith("-X") },
@@ -1667,6 +1692,7 @@ class XtcLanguageServer internal constructor(
             mapOf(
                 "healthy" to healthy,
                 "version" to version,
+                "xdkCommit" to (xdkCommit ?: "?"),
                 "adapter" to adapter.displayName,
                 "buildTime" to buildTime,
                 "message" to

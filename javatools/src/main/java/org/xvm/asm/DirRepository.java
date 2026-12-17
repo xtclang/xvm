@@ -26,6 +26,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 
+import java.util.function.Consumer;
+
 /**
  * A simple ModuleRepository that manages its contents in a directory.
  */
@@ -50,13 +52,16 @@ public class DirRepository
     // ----- constructors  -------------------------------------------------------------------------
 
     /**
-     * Construct a File System ModuleRepository.
+     * Construct a File System ModuleRepository. It saves its index of module names in
+     * {@code ~/.xtclang/cache/dir-repository}, unless the system property
+     * {@code xtc.cache.directory}, or else the environment variable {@code XTC_CACHE_DIR}, moves
+     * that cache or turns it off; the setting is read once, when this class loads.
      *
      * @param dir        the directory that contains the repository contents
      * @param fReadOnly  true to make the repository "read-only"
      */
     public DirRepository(File dir, boolean fReadOnly) {
-        this(dir, fReadOnly, USER_CACHE_DIR, TEMP_DIR);
+        this(dir, fReadOnly, CACHE_DIR, TEMP_DIR);
     }
 
     /**
@@ -364,6 +369,43 @@ public class DirRepository
     }
 
     /**
+     * @param sProperty  the value of the system property {@link #CACHE_PROPERTY}, or null
+     * @param sEnv       the value of the environment variable {@link #CACHE_ENV}, or null
+     * @param sHome      the user's home directory, or null
+     * @param warn       takes the warning for a setting that turns the cache off without saying
+     *                   {@code off}
+     *
+     * @return the directory for this cache: in the root that the setting names, the property's
+     *         before the environment's, a blank value being none; without a setting, in the
+     *         user's home directory; or null if the setting turns the cache off, as {@code off}
+     *         and, with a warning, any other value but an absolute path do, {@code ~/...}
+     *         included, or if there is no setting and no usable home directory
+     */
+    static Path getCacheDir(String sProperty, String sEnv, String sHome, Consumer<String> warn) {
+        boolean fProperty = sProperty != null && !sProperty.isBlank();
+        String  sRoot     = fProperty ? sProperty : sEnv;
+        if (sRoot == null || sRoot.isBlank()) {
+            return getUserCacheDir(sHome);
+        }
+        if (sRoot.equals(CACHE_OFF)) {
+            return null;
+        }
+
+        try {
+            Path root = Path.of(sRoot);
+            if (root.isAbsolute()) {
+                return root.resolve(CACHE_NAME);
+            }
+        } catch (RuntimeException _) {
+            // not a path at all, which the warning covers too
+        }
+        warn.accept("WARNING: " + (fProperty ? CACHE_PROPERTY : CACHE_ENV) + "=\"" + sRoot
+                + "\" is not an absolute path, so the module index cache is off; \"" + CACHE_OFF
+                + "\" turns it off without this warning");
+        return null;
+    }
+
+    /**
      * @param sHome  the user's home directory, or null
      *
      * @return the directory for this cache in the user's home directory, the same on every
@@ -372,7 +414,7 @@ public class DirRepository
     static Path getUserCacheDir(String sHome) {
         try {
             return sHome != null && new File(sHome).isAbsolute()
-                    ? Path.of(sHome, ".xtclang", "cache", "dir-repository")
+                    ? Path.of(sHome, ".xtclang", "cache", CACHE_NAME)
                     : null;
         } catch (RuntimeException _) {
             return null;
@@ -490,8 +532,13 @@ public class DirRepository
     private static final int    MIN_CACHE_HEADER_SIZE = Integer.BYTES * 3 + Short.BYTES;
     private static final int    MIN_CACHE_ENTRY_SIZE  = Long.BYTES * 2 + Short.BYTES + Byte.BYTES;
     private static final String CACHE_SUFFIX          = ".cache";
-    private static final Path   USER_CACHE_DIR        =
-            getUserCacheDir(System.getProperty("user.home"));
+    private static final String CACHE_NAME            = "dir-repository";
+    private static final String CACHE_PROPERTY        = "xtc.cache.directory";
+    private static final String CACHE_ENV             = "XTC_CACHE_DIR";
+    private static final String CACHE_OFF             = "off";
+    private static final Path   CACHE_DIR             =
+            getCacheDir(System.getProperty(CACHE_PROPERTY), System.getenv(CACHE_ENV),
+                    System.getProperty("user.home"), System.err::println);
     private static final Path   TEMP_DIR              = getTempDir();
 
     // ----- fields --------------------------------------------------------------------------------

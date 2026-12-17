@@ -38,3 +38,25 @@ object ServerProperties {
     /** A test seam: the file whose reference searches wait until they are canceled, which only the IntelliJ playbook sets. */
     const val HOLD_REFERENCES: String = "xtc.lsp.test.holdReferences"
 }
+
+/**
+ * The version of the language server's `xtc/` messages, which the server advertises in its `initialize` result as the
+ * experimental capability [CAPABILITY], so that a client other than the IntelliJ plugin and the VS Code extension, which
+ * ship with the server they start, can tell which shapes the server speaks. It covers every `xtc/` request and
+ * notification, both ways: those of [XtcServerProtocol] and [XtcClientProtocol], and the server's `xtc/healthCheck`, with
+ * the types they carry and the fields of the maps they answer with, as `xtc/busy`'s and `xtc/languageServiceStatus`'s.
+ * It does not cover the DAP messages that `xtc/debugMessage` carries, which are DAP's; `xtc/rename` and `xtc/renameFiles`
+ * also have experimental capabilities of their own.
+ *
+ * Raise [VERSION] with any incompatible change to such a message's shape: a message or a field removed or renamed, a
+ * field's type or meaning changed, a parameter made required. A new message, or a new field that a client may ignore,
+ * keeps the version. The language server's `XtcProtocolVersionTest` compares the messages and their types' fields with
+ * a snapshot of the version, and fails on a change that the snapshot does not have.
+ */
+object XtcProtocol {
+    /** The name of the experimental capability, `experimental.xtcProtocol`. */
+    const val CAPABILITY: String = "xtcProtocol"
+
+    /** The version of the `xtc/` messages that this server speaks. */
+    const val VERSION: Int = 1
+}

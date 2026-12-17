@@ -104,6 +104,10 @@ internal class XdkBuildModel private constructor(
         val commit: String? = null,
         val branch: String? = null,
     ) {
+        /** The [commit] where it is a hash; none for one that is not, as the `unknown` of a build outside git. */
+        val knownCommit: String?
+            get() = commit?.takeIf(HASH::matches)
+
         /**
          * What is known of it, as a message names an XDK with it: ` (9ef548a066, my-branch)`, with the first ten
          * digits of the commit; ` (9ef548a066)` with a commit alone; nothing where nothing is known. A commit that is not
@@ -111,7 +115,7 @@ internal class XdkBuildModel private constructor(
          */
         val noted: String
             get() =
-                listOfNotNull(commit?.takeIf(HASH::matches)?.take(10), branch)
+                listOfNotNull(knownCommit?.take(10), branch)
                     .takeIf { it.isNotEmpty() }
                     ?.joinToString(", ", " (", ")")
                     .orEmpty()
