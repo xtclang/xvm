@@ -146,6 +146,22 @@ module TestGenerics {
 
         Derived3<Int> d3i = new Derived3(3);
         assert d3i.bi == 1 && d3i.mi == 4;
+
+        Derived4<String> d4s = new Derived4("hello");
+        assert d4s.get() == "hello";
+        assert d4s.hash() == "hello".hashCode();
+
+        Int           val = 42;
+        Derived4<Int> d4i = new Derived4(val);
+        assert d4i.get() == val;
+        assert d4i.hash() == val.hashCode();
+
+        Derived4<Object> d4o = d4i;
+        assert d4o.get().as(Int) == val;
+
+        Simple           simple   = new Simple("hello");
+        Derived4<Simple> d4simple = new Derived4(simple);
+        assert d4simple.get() == simple;
     }
 
     package testConditional {
@@ -171,5 +187,22 @@ module TestGenerics {
         const Derived3<Value>(Value d3i)
                 extends Base2(1)
                 incorporates conditional Mix<Value extends Int>(d3i+1) {}
+
+        class Base3<Element>(Element value) {
+            Element get() = value;
+        }
+
+        class Derived4<Element>(Element value)
+                extends Base3<Element>(value)
+                incorporates conditional Mix4<Element extends Hashable> {}
+
+        mixin Mix4<Element extends Hashable>
+                into Derived4<Element> {
+            // when the interpreter defers reading the "value" property, it must dispatch
+            // Element.hashCode() to the native implementation for String or Int
+            Int hash() = Element.hashCode(value);
+        }
+
+        class Simple(String text);
     }
 }

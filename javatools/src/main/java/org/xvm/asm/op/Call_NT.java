@@ -8,7 +8,6 @@ import java.lang.classfile.CodeBuilder;
 
 import org.xvm.asm.Argument;
 import org.xvm.asm.Constant;
-import org.xvm.asm.MethodStructure;
 import org.xvm.asm.OpCallable;
 
 import org.xvm.javajit.BuildContext;
@@ -105,28 +104,7 @@ public class Call_NT
             }
 
             if (m_nFunctionId <= CONSTANT_OFFSET) {
-                MethodStructure function = getMethodStructure(frame);
-                if (function == null) {
-                    return R_EXCEPTION;
-                }
-
-                ObjectHandle[] ahVar = frame.getArguments(m_anArgValue, function.getMaxVars());
-
-                checkReturnTupleRegister(frame, function);
-
-                if (anyDeferred(ahVar)) {
-                    Frame.Continuation stepNext = frameCaller ->
-                        frame.callT(function, null, ahVar, m_nRetValue);
-
-                    return new Utils.GetArguments(ahVar, stepNext).doNext(frame);
-                }
-
-                if (function.isNative()) {
-                    return getNativeTemplate(frame, function).
-                        invokeNativeT(frame, function, null, ahVar, m_nRetValue);
-                }
-
-                return frame.callT(function, null, ahVar, m_nRetValue);
+                return callFunction(frame, m_anArgValue);
             }
 
             ObjectHandle hFunction = frame.getArgument(m_nFunctionId);
