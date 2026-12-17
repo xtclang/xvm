@@ -828,11 +828,11 @@ UTF-8.
 
 `--write` replaces each file at once: a new file in its folder, with the formatted text, takes its
 place, so that the file never has part of the old text and part of the new. The new file keeps the
-POSIX permissions, but not ACLs or extended attributes. Where a new file cannot take the place of
-the old one, or would lose more, `--write` writes into the file itself instead: when the folder may
-not be written, when the file has other hard links, and when the user running it does not own the
-file. Written in place, the file keeps its owner, links, ACLs and attributes, but a write that fails
-partway may leave part of the new text.
+POSIX group and permissions, but not ACLs or extended attributes. Where a new file cannot take the
+place of the old one, or would lose more, `--write` writes into the file itself instead: when the
+folder may not be written, when the file has other hard links, and when the user running it does not
+own the file or is not in its group. Written in place, the file keeps its owner, group, links, ACLs
+and attributes, but a write that fails partway may leave part of the new text.
 
 Exit code 1 only ever means that files would change; 2 means that the run failed, and the first line
 on stderr says why. A usage error, a file that cannot be read, is not UTF-8 or cannot be written,

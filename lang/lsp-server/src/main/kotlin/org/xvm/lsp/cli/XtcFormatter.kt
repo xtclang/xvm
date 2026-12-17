@@ -23,6 +23,7 @@ import java.nio.file.Path
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.nio.file.attribute.FileOwnerAttributeView
+import java.nio.file.attribute.GroupPrincipal
 import java.nio.file.attribute.PosixFileAttributeView
 import java.nio.file.attribute.UserPrincipal
 import kotlin.io.path.extension
@@ -222,9 +223,10 @@ private fun rewrite(
 
 /**
  * Replaces [target] with a new file in its folder, with [text], at once, so that it never has part of one text and part
- * of the other, and answers true. The new file keeps the permissions of [target] where they are POSIX ones, but not
- * its ACLs or extended attributes. Where the new file would have another owner, as the user running the formatter does
- * not own [target], it answers false and leaves [target] as it is.
+ * of the other, and answers true. The new file keeps the group and permissions of [target] where they are POSIX ones,
+ * but not its ACLs or extended attributes. Where the new file would have another owner, as the user running the
+ * formatter does not own [target], or may not have the group of [target], as that user is not in it, it answers false
+ * and leaves [target] as it is.
  */
 private fun replace(
     target: Path,
@@ -233,10 +235,11 @@ private fun replace(
     val replacement = Files.createTempFile(target.parent, ".${target.fileName}.", ".tmp")
     try {
         if (owner(replacement) != owner(target)) return false
+        val kept = Files.getFileAttributeView(target, PosixFileAttributeView::class.java)?.readAttributes()
+        if (kept != null && !regroup(replacement, kept.group())) return false
         Files.writeString(replacement, text)
-        Files.getFileAttributeView(target, PosixFileAttributeView::class.java)?.let { view ->
-            Files.setPosixFilePermissions(replacement, view.readAttributes().permissions())
-        }
+        // the permissions last, as changing the group or writing may clear the setuid and setgid bits
+        kept?.let { Files.setPosixFilePermissions(replacement, it.permissions()) }
         try {
             Files.move(replacement, target, ATOMIC_MOVE)
         } catch (_: AtomicMoveNotSupportedException) {
@@ -245,6 +248,24 @@ private fun replace(
         return true
     } finally {
         Files.deleteIfExists(replacement)
+    }
+}
+
+/**
+ * Gives [file] the [group], where it does not have it yet, and answers whether it has it; a file's owner may give it
+ * only a group that the owner is in.
+ */
+private fun regroup(
+    file: Path,
+    group: GroupPrincipal,
+): Boolean {
+    val view = Files.getFileAttributeView(file, PosixFileAttributeView::class.java)
+    if (view.readAttributes().group() == group) return true
+    return try {
+        view.setGroup(group)
+        true
+    } catch (_: FileSystemException) {
+        false
     }
 }
 
