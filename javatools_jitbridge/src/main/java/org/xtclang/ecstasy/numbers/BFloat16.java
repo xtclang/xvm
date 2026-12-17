@@ -18,6 +18,7 @@ public class BFloat16 extends BinaryFPNumber {
      * @param value  the 32-bit float value
      */
     private BFloat16(float value) {
+        // TODO this class should use short, not float
         $value = $narrow(value);
     }
 
