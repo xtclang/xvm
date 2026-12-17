@@ -6,6 +6,7 @@ import org.xvm.compiler.Lexer
 import org.xvm.compiler.Source
 import org.xvm.compiler.Token
 import org.xvm.lsp.adapter.DocumentLink
+import org.xvm.lsp.adapter.EditorConfig
 import org.xvm.lsp.adapter.FoldingRange
 import org.xvm.lsp.adapter.FormatterTags
 import org.xvm.lsp.adapter.FormattingConfig
@@ -158,17 +159,62 @@ internal object XdkLexical {
         options: FormattingOptions,
         range: Range? = null,
         wrapLines: Boolean = true,
-    ): List<TextEdit> = formatOrNull(text, config, options, range, wrapLines).orEmpty()
+    ): List<TextEdit> = formatted(text, config, options, range, wrapLines).edits
 
-    /** [format]'s edits, or null when [text] cannot be lexed. */
-    private fun formatOrNull(
+    /** What formatting a text gives: its [edits], none where it is formatted already, or a [Refusal] to format it. */
+    sealed interface Formatted {
+        val edits: List<TextEdit>
+
+        data class Edits(
+            override val edits: List<TextEdit>,
+        ) : Formatted
+
+        /** Why formatting leaves a text as it is, formatted or not: there are no edits, and [reason] says why in words. */
+        enum class Refusal(
+            val reason: String,
+        ) : Formatted {
+            UNLEXED("the lexer refuses it"),
+            TOKENS_CHANGED("its formatted text would have other tokens"),
+            ;
+
+            override val edits get() = emptyList<TextEdit>()
+        }
+    }
+
+    /**
+     * A whole document's formatting, with [formatting]'s settings: its edits but for those on the lines that its
+     * formatter markers keep ([FormatterTags]), which a document formatting request answers, or why there are none,
+     * which the command line reports.
+     */
+    fun formatDocument(
+        text: String,
+        formatting: EditorConfig.Formatting,
+    ): Formatted =
+        when (val formatted = formatted(text, formatting.config, formatting.options, range = null, wrapLines = true)) {
+            is Formatted.Edits -> Formatted.Edits(FormatterTags.kept(formatting.config, { commentsOf(text) }, formatted.edits))
+            is Formatted.Refusal -> formatted
+        }
+
+    /** [text] with [edits], none of which overlap, applied at their ranges' offsets, whatever its line breaks. */
+    fun applied(
+        text: String,
+        edits: List<TextEdit>,
+    ): String =
+        edits
+            .sortedWith(compareByDescending<TextEdit> { it.range.start.line }.thenByDescending { it.range.start.column })
+            .fold(text) { result, edit ->
+                result.replaceRange(offset(text, edit.range.start), offset(text, edit.range.end), edit.newText)
+            }
+
+    /** [format]'s edits, or why there are none: the lexer refuses [text], or the edits would change its tokens. */
+    private fun formatted(
         text: String,
         config: FormattingConfig,
         options: FormattingOptions,
         range: Range?,
         wrapLines: Boolean,
-    ): List<TextEdit>? {
-        val tokens = lex(text) ?: return null
+    ): Formatted {
+        val tokens = lex(text) ?: return Formatted.Refusal.UNLEXED
         val lines = text.split(newlines)
         val lineTokens = tokens.groupBy { it.range.start.line }
         val nesting =
@@ -261,12 +307,7 @@ internal object XdkLexical {
                     add(TextEdit(Range(at, at), newline))
                 }
             }
-        val proposed =
-            edits
-                .sortedWith(compareByDescending<TextEdit> { it.range.start.line }.thenByDescending { it.range.start.column })
-                .fold(text) { result, edit ->
-                    result.replaceRange(offset(text, edit.range.start), offset(text, edit.range.end), edit.newText)
-                }
+        val proposed = applied(text, edits)
 
         // Comment margins may move as a unit, and a refilled comment keeps its words in order. Every other token,
         // including every literal, must have identical spelling and tokenization; whitespace can be language-significant.
@@ -291,7 +332,7 @@ internal object XdkLexical {
                         }
                     }
             }
-        return if (lex(proposed)?.let(::signature) == signature(tokens)) edits else emptyList()
+        return if (lex(proposed)?.let(::signature) == signature(tokens)) Formatted.Edits(edits) else Formatted.Refusal.TOKENS_CHANGED
     }
 
     /**
@@ -550,8 +591,9 @@ internal object XdkLexical {
         val start = offset(text, Position(line, 0))
         val end = start + text.split(newlines)[line].length
         val probe = text.replaceRange(start, end, "x")
-        return formatOrNull(probe, config, options, Range(Position(line, 0), Position(line, 1)), wrapLines = false)
-            ?.let { edits -> edits.firstOrNull { it.range.start == Position(line, 0) }?.newText ?: "" }
+        return formatted(probe, config, options, Range(Position(line, 0), Position(line, 1)), wrapLines = false)
+            .takeUnless { it == Formatted.Refusal.UNLEXED }
+            ?.let { formatted -> formatted.edits.firstOrNull { it.range.start == Position(line, 0) }?.newText ?: "" }
     }
 
     private fun offset(

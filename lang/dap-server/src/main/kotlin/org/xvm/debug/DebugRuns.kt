@@ -303,6 +303,12 @@ data class LaunchResult(
  */
 interface DebugRuns {
     /**
+     * Why this host launches no program, which answers a launch at once, or null for one that launches: a host that
+     * only attaches, as the debug adapter's stdio mode, has no workspace to build a program from.
+     */
+    val launchRefusal: String? get() = null
+
+    /**
      * Builds [target] and, if the build succeeds, starts it under [runId] once [ready] completes. [ready]'s value is
      * the debugger's setup before the program's first line, or null to run it without a debugger. [events] receives
      * the program's output and its exit, also when it is stopped before it starts.

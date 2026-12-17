@@ -639,10 +639,12 @@ class XtcDebugServer(
      * `gradle` or `commandLine`, the client builds and runs the module instead, with its Gradle task or the xtc
      * command, and the session attaches to the program once it connects, answering then ([DebugRuns.launchWithTask]);
      * such a run without the debugger is the task itself, so `noDebug` is refused. With `tests`, an array of
-     * `{selector, kind}`, xunit runs those tests of the module instead, embedded or with the client's task.
+     * `{selector, kind}`, xunit runs those tests of the module instead, embedded or with the client's task. A host that
+     * only attaches answers a launch at once with why ([DebugRuns.launchRefusal]).
      */
     override fun launch(args: Map<String, Any>?): CompletableFuture<Void?> {
         logger.info("launch: args={}", args)
+        runs.launchRefusal?.let { return failed(it) }
         val (target, given) =
             try {
                 target(args.orEmpty()) to givenLimits(args.orEmpty())

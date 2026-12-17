@@ -53,7 +53,8 @@ import kotlin.time.Duration.Companion.milliseconds
  * lets it run on without the breakpoints; the debugger's setup sets how long a lazy variable's code may run; a wrong
  * token is refused; the agent connects to a debugger that waits for the program; and with no debugger attached,
  * `assert:debug` does not hold the program. A language server's debug session
- * attaches so too, and its disconnect detaches. A Gradle launch has its client run the program as the task would, with
+ * attaches so too, and its disconnect detaches, as does the debug adapter's stdio mode, over a stream of its own.
+ * A Gradle launch has its client run the program as the task would, with
  * the task's `--debug`: the program connects, stops at a breakpoint and exits; stopping the launch ends the task, and
  * the program with it; and a task that ends before its program connects fails the launch. The runner compiles each
  * program from its source, so its breakpoints are on its source file's lines.
@@ -205,6 +206,42 @@ class XtcDebugAgentTest {
                 sessions.request(id, 5, "disconnect")
                 client.until(id) { it.event == "terminated" }
                 assertThat(program.exit()).isEqualTo(0)
+                assertThat(runs.tracked()).isZero()
+            }
+        }
+    }
+
+    @Test
+    fun `the debug adapter's stdio mode attaches to the program, stops it at a breakpoint, and once it disconnects the program runs on`() {
+        launch(LOOPED, "listen:127.0.0.1:0,suspend").use { program ->
+            // no language server: only the folders the adapter was given have the module's directory
+            val folder = File(program.source).parentFile
+            EmbeddedRuns(null, { null }, attachLimit = ATTACH_LIMIT) { listOf(folder) }.use { runs ->
+                val ended =
+                    DapStreamClient.stdio(runs) { client ->
+                        client.request(1, "initialize", """{"adapterID": "xtc"}""")
+                        client.request(2, "attach", """{"port": ${program.port()}}""")
+                        client.request(
+                            3,
+                            "setBreakpoints",
+                            """{"source": {"path": "${program.source}"}, "breakpoints": [{"line": $LOOP_LINE}]}""",
+                        )
+                        client.request(4, "configurationDone")
+                        val untilStop = client.until { it.event == "stopped" }
+                        assertThat(untilStop.single { it.response == "attach" }["success"].asBoolean).isTrue()
+                        val installed = untilStop.single { it.event == "breakpoint" }["body"].asJsonObject["breakpoint"].asJsonObject
+                        assertThat(installed["verified"].asBoolean).describedAs(installed.toString()).isTrue()
+                        assertThat(untilStop.last()["body"].asJsonObject["reason"].asString).isEqualTo("breakpoint")
+
+                        // a client that ends its input right after its disconnect, whose answer comes once the program
+                        // has let go of the debugger
+                        client.request(5, "disconnect")
+                        client.close()
+                        client
+                    }
+                assertThat(ended.rest().single { it.response == "disconnect" }["success"].asBoolean).isTrue()
+                assertThat(program.exit()).isEqualTo(0)
+                assertThat(program.output).contains("sum 3")
                 assertThat(runs.tracked()).isZero()
             }
         }

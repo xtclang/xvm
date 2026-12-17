@@ -10,7 +10,6 @@ import org.eclipse.lsp4j.CallHierarchyPrepareParams
 import org.eclipse.lsp4j.ClientCapabilities
 import org.eclipse.lsp4j.CompletionItemKind
 import org.eclipse.lsp4j.CompletionParams
-import org.eclipse.lsp4j.ConfigurationParams
 import org.eclipse.lsp4j.DefinitionParams
 import org.eclipse.lsp4j.DiagnosticCapabilities
 import org.eclipse.lsp4j.DidChangeTextDocumentParams
@@ -34,8 +33,6 @@ import org.eclipse.lsp4j.InlineCompletionCapabilities
 import org.eclipse.lsp4j.InlineCompletionContext
 import org.eclipse.lsp4j.InlineCompletionParams
 import org.eclipse.lsp4j.InlineCompletionTriggerKind
-import org.eclipse.lsp4j.MessageActionItem
-import org.eclipse.lsp4j.MessageParams
 import org.eclipse.lsp4j.Position
 import org.eclipse.lsp4j.ProgressParams
 import org.eclipse.lsp4j.PublishDiagnosticsCapabilities
@@ -51,7 +48,6 @@ import org.eclipse.lsp4j.SemanticTokensClientCapabilitiesRequestsFull
 import org.eclipse.lsp4j.SemanticTokensDeltaParams
 import org.eclipse.lsp4j.SemanticTokensParams
 import org.eclipse.lsp4j.SemanticTokensRangeParams
-import org.eclipse.lsp4j.ShowMessageRequestParams
 import org.eclipse.lsp4j.SignatureHelpCapabilities
 import org.eclipse.lsp4j.SignatureHelpParams
 import org.eclipse.lsp4j.SignatureInformationCapabilities
@@ -73,12 +69,10 @@ import org.eclipse.lsp4j.WillSaveTextDocumentParams
 import org.eclipse.lsp4j.WorkspaceClientCapabilities
 import org.eclipse.lsp4j.WorkspaceDiagnosticParams
 import org.eclipse.lsp4j.WorkspaceEditCapabilities
-import org.eclipse.lsp4j.jsonrpc.Launcher
 import org.eclipse.lsp4j.jsonrpc.ResponseErrorException
 import org.eclipse.lsp4j.jsonrpc.messages.Either
 import org.eclipse.lsp4j.jsonrpc.messages.ResponseErrorCode
 import org.eclipse.lsp4j.jsonrpc.services.JsonRequest
-import org.eclipse.lsp4j.services.LanguageClient
 import org.eclipse.lsp4j.services.LanguageServer
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
@@ -98,10 +92,8 @@ import java.util.Properties
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.ExecutionException
-import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import java.util.concurrent.LinkedBlockingQueue
-import java.util.concurrent.TimeUnit.SECONDS
 import java.util.jar.JarFile
 
 /**
@@ -1668,12 +1660,7 @@ class XdkStdioTest {
     }
 
     private fun packagedJar(): Path {
-        val jar =
-            Path.of(
-                requireNotNull(System.getProperty("xtc.lsp.jar")) {
-                    "Run the compilerStdioTest Gradle task"
-                },
-            )
+        val jar = PackagedServer.jar()
         JarFile(jar.toFile()).use { archive ->
             val properties = Properties()
             archive.getInputStream(archive.getJarEntry("lsp-version.properties")).use {
@@ -1724,73 +1711,39 @@ class XdkStdioTest {
             System.getProperty("xtc.trace.directory")?.let {
                 Path.of(it).resolve(directory.fileName)
             } ?: directory.resolve(".xtc/logs")
-        private val stderr = directory.resolve("stderr.log")
         private val published = LinkedBlockingQueue<PublishDiagnosticsParams>()
         val progress = CopyOnWriteArrayList<ProgressParams>()
-        private val executor = Executors.newVirtualThreadPerTaskExecutor()
-        private val process =
-            ProcessBuilder(
-                ProcessHandle
-                    .current()
-                    .info()
-                    .command()
-                    .orElseThrow(),
-                "-ea",
-                heapOption(),
-                "-Duser.home=$directory",
-                "-Dxtc.trace.directory=$traceDirectory",
-                "-Dxtc.trace.level=INFO",
-                *jvmOptions.toTypedArray(),
-                "-jar",
-                jar.toString(),
-            ).apply {
+        private val packaged =
+            PackagedServer(
+                ServiceStatusServer::class.java,
+                object : NoOpLanguageClient() {
+                    override fun publishDiagnostics(params: PublishDiagnosticsParams) {
+                        published.add(params)
+                    }
+
+                    override fun notifyProgress(params: ProgressParams) {
+                        progress.add(params)
+                    }
+                },
+                directory.resolve("stderr.log"),
+                listOf(
+                    "-ea",
+                    heapOption(),
+                    "-Duser.home=$directory",
+                    "-Dxtc.trace.directory=$traceDirectory",
+                    "-Dxtc.trace.level=INFO",
+                ) + jvmOptions,
+                jar = jar,
+            ) {
                 directory(directory.toFile())
                 environment().remove("XDK_HOME")
                 if (invalidXdkHome) {
                     environment()["XDK_HOME"] = directory.resolve("absent-xdk").toString()
                 }
-                redirectError(stderr.toFile())
-            }.start()
-        private val client =
-            object : LanguageClient {
-                override fun publishDiagnostics(params: PublishDiagnosticsParams) {
-                    published.add(params)
-                }
-
-                override fun notifyProgress(params: ProgressParams) {
-                    progress.add(params)
-                }
-
-                override fun telemetryEvent(value: Any?) = Unit
-
-                override fun showMessage(params: MessageParams) = Unit
-
-                override fun showMessageRequest(params: ShowMessageRequestParams): CompletableFuture<MessageActionItem> =
-                    CompletableFuture.completedFuture(null)
-
-                override fun logMessage(params: MessageParams) = Unit
-
-                override fun configuration(params: ConfigurationParams): CompletableFuture<List<Any>> =
-                    CompletableFuture.completedFuture(params.items.map { emptyMap<String, Any>() })
             }
-        private val launcher =
-            try {
-                Launcher
-                    .Builder<ServiceStatusServer>()
-                    .setLocalService(client)
-                    .setRemoteInterface(ServiceStatusServer::class.java)
-                    .setInput(process.inputStream)
-                    .setOutput(process.outputStream)
-                    .setExecutorService(executor)
-                    .create()
-            } catch (e: Exception) {
-                process.destroyForcibly()
-                process.waitFor(10, SECONDS)
-                executor.shutdownNow()
-                throw e
-            }
-        private val listening = launcher.startListening()
-        val server = launcher.remoteProxy
+        private val process = packaged.process
+        private val launcher = packaged.launcher
+        val server = packaged.server
 
         fun status() = Gson().toJsonTree(await(server.languageServiceStatus())).asJsonObject
 
@@ -1983,19 +1936,9 @@ class XdkStdioTest {
             assertThat(process.exitValue()).describedAs(log()).isEqualTo(status)
         }
 
-        private fun log(): String = Files.readString(stderr).takeLast(8192)
+        private fun log(): String = packaged.log()
 
-        override fun close() {
-            try {
-                if (process.isAlive) process.destroyForcibly()
-                check(process.awaited()) { "Could not terminate test server. ${log()}" }
-            } finally {
-                listening.cancel(true)
-                executor.shutdownNow()
-                process.outputStream.close()
-                process.inputStream.close()
-            }
-        }
+        override fun close() = packaged.close()
     }
 
     private companion object {
@@ -2026,7 +1969,7 @@ class XdkStdioTest {
         /** The options that start a session of the packaged [jar] from [aotCache]; none for a changed copy. */
         fun aotCacheOptions(jar: Path): List<String> {
             val cache = aotCache ?: return emptyList()
-            return if (jar == Path.of(System.getProperty("xtc.lsp.jar"))) {
+            return if (jar == PackagedServer.jar()) {
                 listOf("-XX:AOTCache=$cache") + JVM_WARNINGS_TO_STDERR
             } else {
                 emptyList()
@@ -2038,7 +1981,7 @@ class XdkStdioTest {
             val directory = Files.createTempDirectory(Files.createDirectories(cache.parent), "training")
             try {
                 val options = listOf("-XX:AOTCacheOutput=$cache") + JVM_WARNINGS_TO_STDERR
-                Session(Path.of(System.getProperty("xtc.lsp.jar")), directory, jvmOptions = options).use { session ->
+                Session(PackagedServer.jar(), directory, jvmOptions = options).use { session ->
                     session.initialize()
                     session.open(BROKEN)
                     session.diagnosticsAt(1)

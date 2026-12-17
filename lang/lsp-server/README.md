@@ -800,6 +800,64 @@ For a fresh run, add `--rerun-tasks --no-build-cache` and inspect the JUnit XML 
 To run every tier before merging, dispatch **Verify Commit** on the branch with both
 **include-lang** and **lsp-heavy-tests** enabled.
 
+## Command line
+
+Besides the language server, which `java -jar lsp-server-<version>-all.jar` starts (`--stdio` and
+any argument it does not know, which it warns of, start it too), the fat JAR,
+`build/libs/lsp-server-<version>-all.jar`, has two entry points that need no editor: a formatter
+and a debug adapter. Neither starts the language server.
+
+### Formatting files
+
+```bash
+# List the files that formatting would change; exits with 1 if there are any
+java -cp lsp-server-<version>-all.jar org.xvm.lsp.cli.XtcFormatter --check src/main/x
+
+# Rewrite them in place, and list them
+java -cp lsp-server-<version>-all.jar org.xvm.lsp.cli.XtcFormatter --write src/main/x
+
+# Print one file's formatted text
+java -cp lsp-server-<version>-all.jar org.xvm.lsp.cli.XtcFormatter src/main/x/App.x
+```
+
+It formats as the server does for an editor that sets nothing itself: with the compiler adapter's
+formatter, and each file's `.editorconfig` settings over the Ecstasy defaults, `end_of_line` too
+([Formatting Configuration](#formatting-configuration)). A folder stands for the `.x` files under it
+that are not links, and a file named twice is formatted once. The files are read and printed in
+UTF-8, and `--write` replaces each file at once, keeping its permissions.
+
+Exit code 1 only ever means that files would change; 2 means that the run failed, and the first line
+on stderr says why. A usage error, a file that cannot be read, is not UTF-8 or cannot be written,
+stdout that cannot be written, and a run that finds no `.x` file end the run with 2. A file that it
+does not format, as the lexer refuses it or as its formatted text would have other tokens, gets a
+line of its own and is left as it is, printed so without an option, while `--check` and `--write`
+go on with the other files, and the run exits with 2. It writes nothing but the files it rewrites:
+its warnings, such as for a folder without `.x` files among others or an `.editorconfig` value it
+ignores, go to stderr, and there is no log file.
+
+### Debugging over stdio
+
+```bash
+java -jar lsp-server-<version>-all.jar --dap [<folder>...]
+```
+
+speaks the Debug Adapter Protocol over stdin and stdout, so that any DAP client can debug a program
+that runs with `--debug listen:<host>:<port>`. Start the program, for example with
+`xtc run --debug listen:127.0.0.1:5005,suspend src/main/x/App.x`, then send `initialize`, `attach`
+with `{"port": 5005}` (and `host` and `token`, if the program has them), the breakpoints, and
+`configurationDone`. The debugger finds the sources of the program's modules under the folders
+given, the working directory by default. `disconnect` detaches, and the program runs on; the
+adapter reads nothing after it, and exits with 0 once it has answered it, whether or not its stdin
+ends. When its stdin ends first, the adapter answers the requests it has read, waiting up to 15
+seconds for them and up to 10 more for the events they send after their answers, and exits with 0.
+A folder that is not one, input that is not framed as DAP says or is not DAP, and stdout that cannot
+be written exit with 2, and the first line on stderr says why.
+
+This mode only attaches. A `launch` builds the module with the server's compiler, from the editor's
+workspace and the Gradle build model that the editor applies, which this mode has none of, so it is
+answered with an error that says so. Only DAP goes to stdout: warnings go to stderr, and the rest to
+the [server log](#log-file-location).
+
 ## Tree-sitter Native Library
 
 The tree-sitter adapter requires native libraries (`libtree-sitter-xtc`). These are built

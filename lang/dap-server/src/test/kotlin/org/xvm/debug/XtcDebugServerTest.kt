@@ -49,6 +49,7 @@ import org.eclipse.lsp4j.debug.ThreadEventArguments
 import org.eclipse.lsp4j.debug.ValueFormat
 import org.eclipse.lsp4j.debug.VariablesArguments
 import org.eclipse.lsp4j.debug.VariablesArgumentsFilter
+import org.eclipse.lsp4j.jsonrpc.JsonRpcException
 import org.eclipse.lsp4j.jsonrpc.ResponseErrorException
 import org.junit.jupiter.api.Test
 import org.xvm.lsp.protocol.TestEvent
@@ -1312,6 +1313,33 @@ class XtcDebugServerTest {
     }
 
     @Test
+    fun `an endpoint is answered once each request it received by then has its answer, as a stream that ends waits for`() {
+        val messages = CopyOnWriteArrayList<JsonObject>()
+        val endpoint = DebugMessageEndpoint(server) { messages.add(JsonParser.parseString(it).asJsonObject) }
+        assertThat(endpoint.answered()).isDone()
+        endpoint.receive(request(1, "initialize", """{"adapterID": "xtc"}"""))
+        launchStopped()
+
+        endpoint.receive(request(7, "evaluate", """{"expression": "spin()", "frameId": 1, "context": "repl"}"""))
+        val answered = endpoint.answered()
+        assertThat(answered).isNotDone()
+        // a request received later is not waited for
+        endpoint.receive(request(8, "evaluate", """{"expression": "later()", "frameId": 1, "context": "repl"}"""))
+        // an answer that fails is an answer too
+        runs.runAnswers.first().completeExceptionally(IllegalStateException("spin() does not end"))
+        answered.awaited()
+        assertThat(answer(messages, 7)["success"].asBoolean).isFalse()
+        assertThat(endpoint.answered()).isNotDone()
+    }
+
+    @Test
+    fun `an endpoint no longer waits for an answer that it could not send`() {
+        val endpoint = DebugMessageEndpoint(server) { throw JsonRpcException(IOException("Broken pipe")) }
+        endpoint.receive(request(1, "initialize", """{"adapterID": "xtc"}"""))
+        assertThat(endpoint.answered()).isDone()
+    }
+
+    @Test
     fun `an attach installs the breakpoints once the configuration is done, and a terminate detaches`() {
         server.setBreakpoints(breakpoints("/src/App.x", 4)).awaited()
         // a client's JSON numbers arrive as doubles
@@ -1406,6 +1434,24 @@ class XtcDebugServerTest {
             server.launch(mutableMapOf("module" to "App", "buildMode" to "commandLine", "noDebug" to true))
         }
         assertThat(runs.taskTarget).isNull()
+    }
+
+    @Test
+    fun `a host that only attaches answers a launch at once with why, and attaches as any host does`() {
+        val attachOnly =
+            XtcDebugServer(
+                object : DebugRuns by runs {
+                    override val launchRefusal = "This host only attaches."
+                },
+                Executor(afterResponse::add),
+            ).apply { connect(client) }
+        assertFailsWith("This host only attaches.") { attachOnly.launch(mutableMapOf("module" to "App")) }
+        // nothing is built or run, nor said to be
+        assertThat(client.output(OutputEventArgumentsCategory.CONSOLE)).isEmpty()
+
+        attachOnly.configurationDone(ConfigurationDoneArguments())
+        attachOnly.attach(mutableMapOf("port" to 5005)).awaited()
+        assertThat(runs.attachTarget).isEqualTo(AttachTarget("localhost", 5005))
     }
 
     @Test

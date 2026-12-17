@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Logback configuration for the command-line formatter (org.xvm.lsp.cli.XtcFormatter), which sets it before anything
+  logs: warnings and errors go to stderr, such as an .editorconfig value that it ignores, and nothing goes to a log file
+  or to stdout, which carries the formatter's own output.
+-->
+<configuration>
+    <statusListener class="ch.qos.logback.core.status.NopStatusListener"/>
+
+    <appender name="STDERR" class="ch.qos.logback.core.ConsoleAppender">
+        <target>System.err</target>
+        <encoder>
+            <pattern>%-5level %logger{0} - %msg%n</pattern>
+        </encoder>
+    </appender>
+
+    <root level="WARN">
+        <appender-ref ref="STDERR"/>
+    </root>
+</configuration>

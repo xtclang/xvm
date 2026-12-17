@@ -84,7 +84,8 @@ import kotlin.time.Duration.Companion.seconds
  * refuses, and its workspace folder builds and runs with Gradle ([XdkAdapter.gradleFolders]).
  */
 internal class EmbeddedRuns(
-    private val adapter: Adapter,
+    /** The language service, whose compiler builds; none for the debug adapter's stdio mode, which only attaches. */
+    private val adapter: Adapter?,
     private val client: () -> LanguageClient?,
     private val worker: RunWorkerProcess = RunWorkerProcess(),
     /** How long attaching to a program waits for it to answer, [AttachedProgram.CONNECT_LIMIT] unless a test lifts it. */
