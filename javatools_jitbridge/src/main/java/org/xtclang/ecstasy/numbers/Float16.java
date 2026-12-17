@@ -18,7 +18,8 @@ public class Float16 extends BinaryFPNumber {
      * @param value  the 32-bit float value
      */
     private Float16(float value) {
-        $value = value;
+        // TODO this class should use short, not float
+        $value = java.lang.Float.float16ToFloat(java.lang.Float.floatToFloat16(value));
     }
 
     public final float $value;
