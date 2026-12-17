@@ -56,15 +56,20 @@ suite('Server trace', function () {
         const settings = vscode.workspace.getConfiguration('xtc');
         await settings.update('trace.server', 'messages', vscode.ConfigurationTarget.Workspace);
         try {
-            await vscode.commands.executeCommand('xtc.showServerOutput');
-            const shown = () => vscode.window.visibleTextEditors.map(editor => editor.document)
-                .find(each => /Ecstasy Language Server(?:\.\d+)?\.log$/.test(each.uri.path))?.getText() ?? '';
             const at = document.positionAt(document.getText().indexOf('console.print'));
-            // the log is at VS Code's default level, Info, which the setting does not change
+            // the log is at VS Code's default level, Info, which the setting does not change; each look shows it again, as
+            //  something else can take the Output view meanwhile, and a look that fails says what the editors showed
             await waitFor(async () => {
+                await vscode.commands.executeCommand('xtc.showServerOutput');
                 await vscode.commands.executeCommand('vscode.executeHoverProvider', uri, at);
-                return shown();
-            }, log => /Sending request 'textDocument\/hover/.test(log), 'The log traces the hover request', HANG_MS);
+                const editors = vscode.window.visibleTextEditors.map(editor => editor.document);
+                const log = editors.find(each => /Ecstasy Language Server(?:\.\d+)?\.log$/.test(each.uri.path))?.getText() ?? '';
+                return {
+                    traced: /Sending request 'textDocument\/hover/.test(log),
+                    shown: editors.map(each => each.uri.toString()),
+                    logEnd: log.slice(-1000),
+                };
+            }, look => look.traced, 'The log traces the hover request', HANG_MS);
         } finally {
             await settings.update('trace.server', undefined, vscode.ConfigurationTarget.Workspace);
             await vscode.commands.executeCommand('xtc.hideServerOutput');
