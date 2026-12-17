@@ -14,6 +14,7 @@ class Float16Tests {
         testFloat16ResultsStayInFormat();
         testFloat16Overflow();
 
+        testArrays();
         testAppendTo();
     }
 
@@ -141,6 +142,30 @@ class Float16Tests {
         assert over.infinity;
         assert !over.finite;
         assert over == Float16.PositiveInfinity;
+    }
+
+    void testArrays() {
+        Float16[] values = new Array<Float16>(1);
+        assert values.size == 0;
+
+        // cross the boundary between two packed storage words
+        Float16[] literal = [1.0, -2.5, 0.5, 1.0009765625, 65504.0];
+        for (Float16 value : literal) {
+            values.add(value);
+        }
+        assert values.size == 5;
+        assert values[0] == 1.0 && values[1] == -2.5 && values[2] == 0.5;
+        assert values[3] == 1.0009765625 && values[4] == 65504.0;
+
+        values.insert(3, -4.0);
+        assert values[3] == -4.0 && values[4] == 1.0009765625 && values[5] == 65504.0;
+        values.delete(3);
+        Float16[] copy = new Array(Fixed, values);
+        values[4] = -0.25;
+        assert values[3] == 1.0009765625 && values[4] == -0.25 && copy[4] == 65504.0;
+
+        Float16[] fixed = new Float16[5](-4.5);
+        assert fixed[0] == -4.5 && fixed[3] == -4.5 && fixed[4] == -4.5;
     }
 
     // ----- Stringable -----------------------------------------------------------------------------

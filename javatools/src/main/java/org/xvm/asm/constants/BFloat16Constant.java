@@ -39,7 +39,7 @@ public class BFloat16Constant
      */
     public BFloat16Constant(ConstantPool pool, float flVal) {
         super(pool);
-        float flVal16 = toFloat(toHalf(flVal));
+        float flVal16 = toFloat(toBf16(flVal));
         if (Float.isFinite(flVal) && !Float.isFinite(flVal16)) {
             throw new ArithmeticException("value out of range: " + flVal);
         }
@@ -101,7 +101,7 @@ public class BFloat16Constant
     protected void assemble(DataOutput out)
             throws IOException {
         out.writeByte(getFormat().ordinal());
-        out.writeShort(toHalf(m_flVal));
+        out.writeShort(toBf16(m_flVal));
     }
 
     @Override
@@ -119,31 +119,35 @@ public class BFloat16Constant
     // ----- helpers -------------------------------------------------------------------------------
 
     /**
-     * Convert a 16-bit "half precision" floating point to a "full precision" 32-bit float.
+     * Convert a 16-bit "brain float" value to a "full precision" 32-bit float.
      *
-     * @param nHalf  the 16-bit floating point value stored in a 16-bit Java int, whose bits are
-     *               encoded using the IEEE-754 binary-radix floating point format
+     * @param bf16  the 16-bit "brain float" floating point value stored in the least significant 16
+     *              bits of a Java int (i.e. the caller can pass either a short or an int)
      *
-     * @return a 32-bit float
+     * @return a 32-bit Java float
      */
-    public static float toFloat(int nHalf) {
-        return Float.intBitsToFloat(nHalf << 16);
+    public static float toFloat(int bf16) {
+        return Float.intBitsToFloat(bf16 << 16);
     }
 
     /**
-     * Convert a "full precision" 32-bit float to a 16-bit "half precision" floating point value.
+     * Convert a "full precision" 32-bit Java float to a 16-bit "brain float" floating point value
+     * stored in the least significant 16 bits of a Java int.
      *
-     * @param flVal  a 32-bit float
+     * @param fp32  a 32-bit float
      *
-     * @return a 16-bit floating point value stored in a 16-bit Java int, whose bits are encoded
-     *         using the IEEE-754 binary-radix floating point format
+     * @return a 16-bit "brain float" floating point value stored in the least significant 16 bits
+     *         of a Java int
      */
-    public static int toHalf(float flVal) {
+    public static int toBf16(float fp32) {
         // note: floatToRawIntBits() rather than floatToIntBits(), because the latter collapses
         // every NaN onto the canonical positive 0x7FC00000 and would thus lose the sign
-        int nBits = Float.floatToRawIntBits(flVal);
+        final int nBits = Float.floatToRawIntBits(fp32);
+        if ((nBits & 0xFFFF) == 0) {
+            return nBits >>> 16;
+        }
 
-        if (Float.isNaN(flVal)) {
+        if (Float.isNaN(fp32)) {
             // truncating a NaN could leave an all-1s exponent with an empty significand, which is
             // an infinity; keep the quiet bit so that it stays a NaN
             return nBits >>> 16 | 0x0040;
@@ -156,7 +160,7 @@ public class BFloat16Constant
         // NOTE: this used to multiply the value by 1.001957f, described as a "magic number [that]
         // rounds the result instead of truncating it". Scaling is not rounding: it happens to
         // leave exactly representable values alone, so round trips looked clean, but it moved
-        // 12.5% of the values that actually need rounding to the wrong neighbour.
+        // 12.5% of the values that actually need rounding to the wrong neighbor.
         int nLsb = nBits >>> 16 & 0x1;
         return nBits + 0x7FFF + nLsb >>> 16;
     }
