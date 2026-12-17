@@ -40,8 +40,10 @@ import org.xvm.javajit.builders.VirtualChildBuilder;
 import org.xvm.runtime.ClassTemplate;
 import org.xvm.runtime.Frame;
 import org.xvm.runtime.ObjectHandle;
+import org.xvm.runtime.ObjectHandle.ExceptionHandle;
 import org.xvm.runtime.ServiceContext;
 import org.xvm.runtime.TypeComposition;
+import org.xvm.runtime.Utils;
 
 import org.xvm.runtime.template.xException;
 
@@ -502,6 +504,55 @@ public abstract class OpCallable extends Op {
     protected ClassTemplate getNativeTemplate(Frame frame, MethodStructure function) {
         assert function == frame.f_context.getOpInfo(this, Category.Function);
         return (ClassTemplate) frame.f_context.getOpInfo(this, Category.Template);
+    }
+
+    /**
+     * Call a function identified by a method constant with multiple arguments.
+     */
+    protected int callFunction(Frame frame, int[] anArgValue)
+            throws ExceptionHandle.WrapperException {
+        MethodStructure function = getMethodStructure(frame);
+        if (function == null) {
+            return R_EXCEPTION;
+        }
+
+        // evaluating a deferred argument could re-enter this op and change the cached template
+        ClassTemplate  template = function.isNative() ? getNativeTemplate(frame, function) : null;
+        ObjectHandle[] ahVar    = frame.getArguments(anArgValue, function.getMaxVars());
+
+        if (anyDeferred(ahVar)) {
+            Frame.Continuation stepNext = frameCaller ->
+                completeCall(frameCaller, function, template, ahVar);
+
+            return new Utils.GetArguments(ahVar, stepNext).doNext(frame);
+        }
+
+        return completeCall(frame, function, template, ahVar);
+    }
+
+    /**
+     * Invoke the native or Ecstasy function once all arguments are available.
+     */
+    private int completeCall(Frame frame, MethodStructure function, ClassTemplate template,
+                             ObjectHandle[] ahVar) {
+        if (isMultiReturn()) {
+            checkReturnRegisters(frame, function);
+            return template == null
+                    ? frame.callN(function, null, ahVar, m_anRetValue)
+                    : template.invokeNativeNN(frame, function, null, ahVar, m_anRetValue);
+        }
+
+        if (isTupleReturn()) {
+            checkReturnTupleRegister(frame, function);
+            return template == null
+                    ? frame.callT(function, null, ahVar, m_nRetValue)
+                    : template.invokeNativeT(frame, function, null, ahVar, m_nRetValue);
+        }
+
+        checkReturnRegister(frame, function);
+        return template == null
+                ? frame.call1(function, null, ahVar, m_nRetValue)
+                : template.invokeNativeN(frame, function, null, ahVar, m_nRetValue);
     }
 
     /**

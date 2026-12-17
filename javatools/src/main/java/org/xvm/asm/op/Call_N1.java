@@ -102,28 +102,7 @@ public class Call_N1
             }
 
             if (m_nFunctionId <= CONSTANT_OFFSET) {
-                MethodStructure function = getMethodStructure(frame);
-                if (function == null) {
-                    return R_EXCEPTION;
-                }
-
-                ObjectHandle[] ahVar = frame.getArguments(m_anArgValue, function.getMaxVars());
-
-                checkReturnRegister(frame, function);
-
-                if (anyDeferred(ahVar)) {
-                    Frame.Continuation stepNext = frameCaller ->
-                        frame.call1(function, null, ahVar, m_nRetValue);
-
-                    return new Utils.GetArguments(ahVar, stepNext).doNext(frame);
-                }
-
-                if (function.isNative()) {
-                    return getNativeTemplate(frame, function).
-                        invokeNativeN(frame, function, null, ahVar, m_nRetValue);
-                }
-
-                return frame.call1(function, null, ahVar, m_nRetValue);
+                return callFunction(frame, m_anArgValue);
             }
 
             ObjectHandle hFunction = frame.getArgument(m_nFunctionId);
