@@ -39,25 +39,12 @@ const Http1Request(RequestInfo   info,
         implements Body {
 
     assert() {
-        // TODO handle non-simple bodies e.g. multi-part
         if (info.containsNestedBodies()) {
             TODO multi-part body requests are not yet supported
         }
 
-        if (streaming) {
-            this.hasBody = True;
-            this.bytes   = [];
-        } else if (Byte[] bytes := info.getBodyBytes()) {
-            this.hasBody = True;
-            this.bytes   = bytes;
-        } else {
-            this.hasBody = False;
-            this.bytes   = [];
-        }
-
-        if (String[] contentTypes := info.getHeaderValuesForName(Header.ContentType),
-            this.mediaType := MediaType.of(contentTypes[0])) {
-        } else {
+        if (String[] contentTypes   := info.getHeaderValuesForName(Header.ContentType),
+                     this.mediaType := MediaType.of(contentTypes[0])) {} else {
             this.mediaType = Binary;
         }
     }
@@ -100,7 +87,10 @@ const Http1Request(RequestInfo   info,
     /**
      * Internal.
      */
-    protected Boolean hasBody;
+    protected Boolean hasBody.get() = streaming || bodyBytes != Null;
+
+    // reading the body can trigger 100 Continue, so defer it until a consumer asks for it
+    private @Lazy Byte[]? bodyBytes.calc() = info.getBodyBytes() ?: Null;
 
     // ----- HttpMessage interface -----------------------------------------------------------------
 
@@ -341,7 +331,7 @@ const Http1Request(RequestInfo   info,
     MediaType mediaType;
 
     @Override
-    Byte[] bytes.get() = streaming ? throw new IllegalState("Streaming only") : super();
+    Byte[] bytes.get() = streaming ? throw new IllegalState("Streaming only") : (bodyBytes ?: []);
 
     @Override
     Body from(Object content) = throw new ReadOnly();

@@ -412,7 +412,9 @@ service RequestInfoImpl(RTServer       server,
 
     @Override
     conditional Byte[] getBodyBytes() {
-        Byte[] bytes = server.readBody(context, MaxValue);
+        private @Lazy Byte[] bodyBytes.calc() = server.readBody(context, MaxValue);
+
+        Byte[] bytes = bodyBytes;
         return bytes.empty ? False : True, bytes;
     }
 
