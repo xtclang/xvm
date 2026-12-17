@@ -2152,7 +2152,7 @@ public abstract class Builder {
     /**
      * Obtain the constructor signature shared by all specializations of a class.
      *
-     * <p/> For example, {@code sBag.$new} accepts an {@code Object} even when {@code cBag<Int>}
+     * <p> For example, {@code sBag.$new} accepts an {@code Object} even when {@code cBag<Int>}
      * routes it to {@code Bag<Int>}.
      */
     protected JitCtorDesc getSpecializationConstructorDesc(ClassStructure clz, MethodInfo ctor) {
