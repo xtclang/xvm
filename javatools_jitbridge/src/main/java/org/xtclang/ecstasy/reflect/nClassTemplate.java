@@ -11,7 +11,7 @@ import org.xtclang.ecstasy.nType;
 import org.xtclang.ecstasy.Nullable;
 import org.xtclang.ecstasy.Object;
 
-import org.xtclang.ecstasy.collections.ArrayᐸObjectᐳ;
+import org.xtclang.ecstasy.collections.Array;
 
 import org.xtclang.ecstasy.text.String;
 
@@ -80,7 +80,7 @@ public class nClassTemplate
      * The native getter method for the property:
      * {@code @RO Contribution[] contribs}.
      */
-    public ArrayᐸObjectᐳ contribs$get(Ctx ctx) {
+    public Array contribs$get(Ctx ctx) {
         ClassStructure     clz    = (ClassStructure) $component;
         List<Contribution> values = new ArrayList<>();
         Action             action;
@@ -130,14 +130,14 @@ public class nClassTemplate
             values.add(Contribution.$new(ctx, action, template, delegatee, constraints));
         }
 
-        return ArrayᐸObjectᐳ.$makeArray(ctx, Contribution.$xvmType, values);
+        return Array.$makeArray(ctx, Contribution.$xvmType, values);
     }
 
     /**
      * The native getter method for the property:
      * {@code @RO TypeParameter[] typeParams}.
      */
-    public ArrayᐸObjectᐳ typeParams$get(Ctx ctx) {
+    public Array typeParams$get(Ctx ctx) {
         ClassStructure      clz    = (ClassStructure) $component;
         List<TypeParameter> values = new ArrayList<>();
 
@@ -148,14 +148,14 @@ public class nClassTemplate
             values.add(TypeParameter.$new(ctx, name, type));
         }
 
-        return ArrayᐸObjectᐳ.$makeArray(ctx, TypeParameter.$xvmType, values);
+        return Array.$makeArray(ctx, TypeParameter.$xvmType, values);
     }
 
     /**
      * The native getter method for the property:
      * {@code @RO ClassTemplate![] classes}.
      */
-    public ArrayᐸObjectᐳ classes$get(Ctx ctx) {
+    public Array classes$get(Ctx ctx) {
         ClassStructure      clz    = (ClassStructure) $component;
         List<ClassTemplate> values = new ArrayList<>();
 
@@ -174,14 +174,14 @@ public class nClassTemplate
             }
         }
 
-        return ArrayᐸObjectᐳ.$makeArray(ctx, nClassTemplate.$xvmType, values);
+        return Array.$makeArray(ctx, nClassTemplate.$xvmType, values);
     }
 
     /**
      * The native getter method for the property:
      * {@code @RO MultiMethodTemplate[] multimethods}.
      */
-    public ArrayᐸObjectᐳ multimethods$get(Ctx ctx) {
+    public Array multimethods$get(Ctx ctx) {
         ClassStructure            clz    = (ClassStructure) $component;
         List<MultiMethodTemplate> values = new ArrayList<>();
 
@@ -191,14 +191,14 @@ public class nClassTemplate
             }
         }
 
-        return ArrayᐸObjectᐳ.$makeArray(ctx, nMultiMethodTemplate.$xvmType, values);
+        return Array.$makeArray(ctx, nMultiMethodTemplate.$xvmType, values);
     }
 
     /**
      * The native getter method for the property:
      * {@code @RO PropertyTemplate[] properties}.
      */
-    public ArrayᐸObjectᐳ properties$get(Ctx ctx) {
+    public Array properties$get(Ctx ctx) {
         ClassStructure         clz    = (ClassStructure) $component;
         List<PropertyTemplate> values = new ArrayList<>();
 
@@ -208,7 +208,7 @@ public class nClassTemplate
             }
         }
 
-        return ArrayᐸObjectᐳ.$makeArray(ctx, nPropertyTemplate.$xvmType, values);
+        return Array.$makeArray(ctx, nPropertyTemplate.$xvmType, values);
     }
 
     /**
@@ -255,7 +255,7 @@ public class nClassTemplate
     }
 
     @Override
-    public Class ensureClass(Ctx ctx, ArrayᐸObjectᐳ actualTypes) {
+    public Class ensureClass(Ctx ctx, Array actualTypes) {
         throw Exception.$unsupported(ctx,
                 "TODO: This Composition has not been loaded into a container");
     }

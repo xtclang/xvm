@@ -132,7 +132,10 @@ public class PureBuilder extends CommonBuilder {
             // - nested properties, which belong to their enclosing member
             // - constant properties, which are static
             // - formal type properties, which represent type parameters
-            if (entry.getKey().isTopLevel() && !prop.isConstant() && !prop.isFormalType()) {
+            // - inherited accessors, since redeclaring e.g. List.indexed on iArray would
+            //   hide the inherited default getter
+            if (entry.getKey().isTopLevel() && !prop.isConstant() && !prop.isFormalType()
+                    && shouldGenerate(prop.getIdentity())) {
                 addAbstractMethod(classBuilder, prop.ensureGetterJitMethodName(typeSystem),
                         prop.getGetterJitDesc(this, thisType));
                 if (prop.isVar()) {

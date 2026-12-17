@@ -8,7 +8,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
-import org.xtclang.ecstasy.collections.ArrayᐸObjectᐳ;
+import org.xtclang.ecstasy.collections.Array;
 import org.xtclang.ecstasy.collections.Hashable;
 
 import org.xtclang.ecstasy.numbers.*;
@@ -230,7 +230,7 @@ public class nType
      * The native implementation of the property
      * {@code @RO Type!<>[] underlyingTypes}.
      */
-    public ArrayᐸObjectᐳ underlyingTypes$get(Ctx ctx) {
+    public Array underlyingTypes$get(Ctx ctx) {
         // TODO what about foreign types?
         nType[] underlying;
         if ($dataType.isModifyingType()) {
@@ -246,14 +246,14 @@ public class nType
             underlying = NO_TYPES;
         }
 
-        return ArrayᐸObjectᐳ.$makeArray(ctx, ctx.pool().typeType(), underlying);
+        return Array.$makeArray(ctx, ctx.pool().typeType(), underlying);
     }
 
     /**
      * The native implementation of the property
      * {@code @RO Property<DataType>[] properties}.
      */
-    public ArrayᐸObjectᐳ properties$get(Ctx ctx) {
+    public Array properties$get(Ctx ctx) {
         // TODO what about foreign types?
         var             props = $dataType.ensureTypeInfo().sortedProperties();
         List<nProperty> list  = new ArrayList<>(props.length);
@@ -265,11 +265,11 @@ public class nType
                 list.add(new nProperty(ctx, $dataType, infoProp));
             }
         }
-        return ArrayᐸObjectᐳ.$makeArray(ctx, ctx.pool().typeProperty(), list);
+        return Array.$makeArray(ctx, ctx.pool().typeProperty(), list);
     }
 
     @Override
-    public ArrayᐸObjectᐳ constants$get(Ctx ctx) {
+    public Array constants$get(Ctx ctx) {
         // TODO what about foreign types?
         var             props = $dataType.ensureTypeInfo().sortedProperties();
         List<nProperty> list  = new ArrayList<>(props.length);
@@ -280,17 +280,17 @@ public class nType
                 list.add(new nProperty(ctx, $dataType, infoProp));
             }
         }
-        return ArrayᐸObjectᐳ.$makeArray(ctx, ctx.pool().typeProperty(), list);
+        return Array.$makeArray(ctx, ctx.pool().typeProperty(), list);
     }
 
-    public ArrayᐸObjectᐳ methods$get(Ctx ctx) {
+    public Array methods$get(Ctx ctx) {
         // TODO
-        return ArrayᐸObjectᐳ.$makeArray(ctx, ctx.pool().typeMethod());
+        return Array.$makeArray(ctx, ctx.pool().typeMethod());
     }
 
-    public ArrayᐸObjectᐳ functions$get(Ctx ctx)  {
+    public Array functions$get(Ctx ctx)  {
         // TODO
-        return ArrayᐸObjectᐳ.$makeArray(ctx, ctx.pool().typeFunction());
+        return Array.$makeArray(ctx, ctx.pool().typeFunction());
     }
 
     @Override
@@ -396,7 +396,7 @@ public class nType
             List<nType> params = Arrays.stream($dataType.getParamTypesArray())
                                        .map(type -> $ensureType(ctx, type))
                                        .toList();
-            ctx.o0 = ArrayᐸObjectᐳ.$makeArray(ctx, ctx.pool().typeType(), params);
+            ctx.o0 = Array.$makeArray(ctx, ctx.pool().typeType(), params);
             return true;
         }
         return false;
@@ -450,7 +450,7 @@ public class nType
     }
 
     @Override
-    public nType parameterize(Ctx ctx, ArrayᐸObjectᐳ paramTypes) {
+    public nType parameterize(Ctx ctx, Array paramTypes) {
         TypeConstant[] types;
 
         if (paramTypes != null) {

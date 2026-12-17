@@ -12,7 +12,7 @@ import org.xtclang.ecstasy.Exception;
 import org.xtclang.ecstasy.nEnum;
 import org.xtclang.ecstasy.nType;
 
-import org.xtclang.ecstasy.collections.ArrayᐸObjectᐳ;
+import org.xtclang.ecstasy.collections.Array;
 
 import org.xtclang.ecstasy.reflect.Class;
 import org.xtclang.ecstasy.reflect.Enumeration;
@@ -97,7 +97,7 @@ public class nCommandLineInjector {
             String[] allValues = values.stream()
                     .map(s -> String.of(ctx, s))
                     .toArray(String[]::new);
-            return _ -> ArrayᐸObjectᐳ.$makeStringArray(ctx, allValues);
+            return _ -> Array.$makeStringArray(ctx, allValues);
         }
 
         if (type.isEnum()) {
@@ -130,7 +130,7 @@ public class nCommandLineInjector {
         TypeSystem       typeSystem = ctx.container.typeSystem;
         java.lang.String className  = type.getJitCCName(typeSystem);
         java.lang.String enumClass  = TypeSystem.enumerationClass(className);
-        ArrayᐸObjectᐳ values;
+        Array            values;
 
         try {
             var         clz         = typeSystem.loader.loadClass(enumClass);
@@ -138,7 +138,7 @@ public class nCommandLineInjector {
             Enumeration enumeration = (Enumeration) field.get(null);
             Method      method      = clz.getDeclaredMethod("values$get", Ctx.class);
 
-            values = (ArrayᐸObjectᐳ) method.invoke(enumeration, ctx);
+            values = (Array) method.invoke(enumeration, ctx);
 
             for (long i = 0, c = values.size$get$p(ctx); i < c; i++) {
                 nEnum e = (nEnum) values.getElement$p(ctx, i);

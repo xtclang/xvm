@@ -7,7 +7,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
-import org.xtclang.ecstasy.collections.ArrayᐸObjectᐳ;
+import org.xtclang.ecstasy.collections.Array;
 
 import org.xtclang.ecstasy.numbers.BFloat16;
 import org.xtclang.ecstasy.numbers.Bit;
@@ -187,7 +187,7 @@ public class nMethod
                 .map(type -> (FormalConstant) type.getDefiningConstant())
                 .map(formal -> String.of(ctx, formal.getName()))
                 .toList();
-        ctx.o0 = ArrayᐸObjectᐳ.$makeStringArray(ctx, names);
+        ctx.o0 = Array.$makeStringArray(ctx, names);
         return true;
     }
 

@@ -16,10 +16,6 @@ public abstract class nLongLongBasedArray<ArrayType extends nLongLongBasedArray<
         super(ctx, type);
     }
 
-    public long getElement$p(Ctx ctx, long index) {
-        return $getElement$pi(ctx, index);
-    }
-
     public long getElement$pi(Ctx ctx, long index) {
         return $getElement$pi(ctx, index);
     }

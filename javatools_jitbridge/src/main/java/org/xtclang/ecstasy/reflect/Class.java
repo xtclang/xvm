@@ -6,7 +6,7 @@ import java.util.List;
 
 import org.xtclang.ecstasy.AppenderᐸCharᐳ;
 import org.xtclang.ecstasy.Exception;
-import org.xtclang.ecstasy.collections.ArrayᐸObjectᐳ;
+import org.xtclang.ecstasy.collections.Array;
 import org.xtclang.ecstasy.nConst;
 import org.xtclang.ecstasy.nType;
 import org.xtclang.ecstasy.nUtil;
@@ -169,10 +169,10 @@ public class Class
             if (annotations.size() > 1) {
                 Collections.reverse(annotations);
             }
-            ctx.o0 = ArrayᐸObjectᐳ.$makeArray(ctx, Annotation.$xvmType, annotations);
+            ctx.o0 = Array.$makeArray(ctx, Annotation.$xvmType, annotations);
             return clz;
         }
-        ctx.o0 = ArrayᐸObjectᐳ.$makeArray(ctx, Annotation.$xvmType, annotations);
+        ctx.o0 = Array.$makeArray(ctx, Annotation.$xvmType, annotations);
         return this;
     }
 
