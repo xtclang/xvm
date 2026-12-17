@@ -75,12 +75,35 @@ export function runtimeLogArguments(): string[] {
     return Object.entries(runtimeLogOptions()).map(([key, value]) => `-Dxtc.logs.${key}=${value}`);
 }
 /**
- * Whether the server compiles an opened XDK source's whole library, and whether the workspace's own modules replace
- * bundled libraries of their names, machine-local like the other runtime settings.
+ * Whether the server compiles an opened XDK source's whole library, whether the workspace's own modules replace bundled
+ * libraries of their names, and the XDK of the folders without a Gradle build, machine-local like the other runtime
+ * settings.
  */
 export function runtimeLibraryArguments(): string[] {
     const settings = vscode.workspace.getConfiguration('xtc');
     const compile = settings.inspect<boolean>('server.compileLibraries')?.globalValue;
     const replace = settings.inspect<boolean>('server.replaceLibraries')?.globalValue;
-    return [`-Dxtc.lsp.compileLibraries=${compile !== false}`, `-Dxtc.lsp.replaceLibraries=${replace !== false}`];
+    return [`-Dxtc.lsp.compileLibraries=${compile !== false}`, `-Dxtc.lsp.replaceLibraries=${replace !== false}`,
+        ...folderXdkArguments(runtimeFolderXdk())];
+}
+
+/** The user's xtc.server.folderXdk, as a settings file holds it, which need not be text. */
+function runtimeFolderXdk(): unknown {
+    return vscode.workspace.getConfiguration('xtc').inspect<unknown>('server.folderXdk')?.globalValue;
+}
+
+/**
+ * The XDK of the folders without a Gradle build, xtc.server.folderXdk, as the server's xtc.lsp.folderXdk takes it: none
+ * while blank, and none for a value that is not text, which validateFolderXdk rejects before a restart.
+ */
+export function folderXdkArguments(path: unknown): string[] {
+    const named = typeof path === 'string' ? path.trim() : '';
+    return named === '' ? [] : [`-Dxtc.lsp.folderXdk=${named}`];
+}
+
+/** Rejects an xtc.server.folderXdk that is not text, which a settings file can hold, as the other runtime settings' checks do. */
+export function validateFolderXdk(path: unknown = runtimeFolderXdk()): void {
+    if (path !== undefined && path !== null && typeof path !== 'string') {
+        throw new Error(`xtc.server.folderXdk must be the directory of an XDK, as text, not ${JSON.stringify(path)}.`);
+    }
 }

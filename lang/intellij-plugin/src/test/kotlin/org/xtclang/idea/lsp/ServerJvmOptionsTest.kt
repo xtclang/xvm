@@ -79,4 +79,14 @@ class ServerJvmOptionsTest {
         store.install(before, before.copy(replaceLibraries = false))
         assertThat(store.launchArguments()).contains("-Dxtc.lsp.replaceLibraries=false").doesNotContain("-Dxtc.lsp.replaceLibraries=true")
     }
+
+    @Test fun `the XDK of the folders without a Gradle build reaches the server only where one is named`() {
+        val store = ServerRuntimeSettings()
+        val before = store.state
+        assertThat(store.launchArguments()).noneMatch { it.startsWith("-Dxtc.lsp.folderXdk") }
+        store.install(before, before.copy(folderXdk = "/opt/xdk with space"))
+        assertThat(store.launchArguments()).contains("-Dxtc.lsp.folderXdk=/opt/xdk with space")
+        store.install(store.state, store.state.copy(folderXdk = "  "))
+        assertThat(store.launchArguments()).noneMatch { it.startsWith("-Dxtc.lsp.folderXdk") }
+    }
 }

@@ -39,6 +39,15 @@ class ServerRuntimeConfigurable : Configurable {
                 "replaces the bundled one, so code is checked against the workspace's version, and builds and runs " +
                 "use Gradle. Off: the bundled libraries stay, and such modules are not compiled."
         }
+    private val folderXdk =
+        JBTextField(40).apply {
+            name = "xtc.lsp.folderXdk"
+            emptyText.text = "none"
+            toolTipText =
+                "The directory of the XDK that the folders without a Gradle build compile with, such as /opt/xdk, which " +
+                "holds lib and javatools. The server says when it is not the bundled XDK, which it analyzes, builds and " +
+                "runs with; a folder with a Gradle build has its build's XDK. Empty: none."
+        }
     private val policy = ComboBox(MemoryPolicy.entries.toTypedArray()).apply { name = "xtc.runtime.memoryPolicy" }
     private val maxHeap =
         JBTextField(12).apply {
@@ -96,6 +105,10 @@ class ServerRuntimeConfigurable : Configurable {
                     replacement,
                 ).comment("For working on the XDK's own libraries, as in the XVM repository.", MAX_LINE_LENGTH_WORD_WRAP)
             }
+            row("XDK of folders without a Gradle build:") { cell(folderXdk) }.rowComment(
+                "The language server says when it is not the bundled XDK, which it analyzes, builds and runs with.",
+                MAX_LINE_LENGTH_WORD_WRAP,
+            )
             row {
                 comment(
                     "Active processes are protected. Old sessions are pruned on server start. " +
@@ -116,6 +129,7 @@ class ServerRuntimeConfigurable : Configurable {
             replaceLibraries = replacement.isSelected,
             memoryPolicy = policy.selectedItem as MemoryPolicy,
             maxHeap = maxHeap.text.trim(),
+            folderXdk = folderXdk.text.trim(),
         )
 
     override fun isModified(): Boolean = draft() != original
@@ -131,6 +145,7 @@ class ServerRuntimeConfigurable : Configurable {
         replacement.isSelected = original.replaceLibraries
         policy.selectedItem = original.memoryPolicy
         maxHeap.text = original.maxHeap
+        folderXdk.text = original.folderXdk
     }
 
     override fun apply() {

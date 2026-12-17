@@ -199,7 +199,9 @@ and JVM options and `xtcTest`'s JVM options apply, once the Gradle model is impo
 builds and runs in such a folder say so in their terminal, and a run's terminal says which of
 Gradle's settings it took. A folder whose Gradle build has another XDK than the bundled one, or whose
 modules replace bundled libraries, builds and runs with Gradle whatever the mode; the picker and the
-status bar say why.
+status bar say why. For folders without a Gradle build, the machine-scoped `xtc.server.folderXdk`
+names the XDK they build with, and the server says when that is not the bundled one; they still
+build and run embedded, with the bundled XDK.
 Choose **Gradle** with **Ecstasy: Select Build Mode** or the status bar, or set `xtc.build.mode` to
 `gradle`, to use Gradle. The folder's Gradle **Test** and **Clean** tasks stay
 available in embedded mode, since it has no counterpart for them.
