@@ -410,11 +410,10 @@ service RequestInfoImpl(RTServer       server,
     conditional String[] getHeaderValuesForName(String name) =
             server.getHeaderValuesForName(context, name);
 
-    // an observer and an endpoint can request the same body concurrently across services
-    private @Lazy Byte[] bodyBytes.calc() = server.readBody(context, MaxValue);
-
     @Override
     conditional Byte[] getBodyBytes() {
+        private @Lazy Byte[] bodyBytes.calc() = server.readBody(context, MaxValue);
+
         Byte[] bytes = bodyBytes;
         return bytes.empty ? False : True, bytes;
     }
