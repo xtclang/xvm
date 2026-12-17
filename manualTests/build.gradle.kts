@@ -202,12 +202,15 @@ xtcCompile {
 
     /*
      * Execution mode controls how the compiler runs:
-     *   - DIRECT: In-process via ServiceLoader (fastest, shares JVM)
      *   - ATTACHED: Forked JVM with inherited I/O (default, isolated)
+     *   - EMBEDDED: In the Gradle daemon, through the embedding API's module-set call, byte-identical to ATTACHED;
+     *     forks instead where the daemon cannot compile (see the plugin's README)
+     *   - DIRECT: In the Gradle daemon, through the launcher; to be deprecated once EMBEDDED lands, with
+     *     compiles mapped to EMBEDDED (see the plugin's README)
      *   - DETACHED: Not supported for compile tasks
      *
      * Override per-task:
-     *   executionMode = ExecutionMode.DIRECT
+     *   executionMode = ExecutionMode.EMBEDDED
      *
      * Default is ATTACHED (forked JVM with console output).
      */
@@ -318,9 +321,11 @@ xtcRun {
      * ============================================================================
      *
      * Execution modes:
-     *   - DIRECT: In-process via ServiceLoader
      *   - ATTACHED: Forked JVM with inherited I/O (default)
      *   - DETACHED: Forked JVM running in background with file redirects
+     *   - DIRECT: In the Gradle daemon; to be deprecated once EMBEDDED lands, when runs fork as ATTACHED
+     *     (see the plugin's README)
+     *   - EMBEDDED: A compile mode; a run task set to it runs ATTACHED
      *
      * ATTACHED MODE (default):
      *   Default: stdout/stderr inherit from console

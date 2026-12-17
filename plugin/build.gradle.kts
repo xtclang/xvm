@@ -69,9 +69,9 @@ repositories {
 
 /**
  * The javatools jar, consumed as the XDK's build consumes it for DIRECT tasks (xdkJavaTools), and the compiled XDK
- * modules that a runtime boots with, for DirectRuntimeThreadsTest, which compiles and runs a module in an isolated
- * class loader as a DIRECT task does. Both go into the test resources as files, so javatools stays off the tests' own
- * class path.
+ * modules that a runtime boots with, for the tests that compile and run in an isolated class loader as EMBEDDED and
+ * DIRECT tasks do, such as DirectRuntimeThreadsTest. Both go into the test resources as files, so javatools stays off
+ * the tests' own class path.
  */
 val testDirectJavatools = configurations.register("testDirectJavatools") {
     isCanBeConsumed = false
@@ -174,6 +174,31 @@ gradlePlugin {
 tasks.withType<Javadoc>().configureEach {
     enabled = false
     // TODO: Write JavaDocs for plugin.
+}
+
+/**
+ * EmbeddedByteIdentityTest compiles ecstasy and mack from this repository's sources, with the javatools jar of the test
+ * resources, ATTACHED and then EMBEDDED.
+ */
+abstract class EmbeddedIdentityTestInputs : CommandLineArgumentProvider {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val coreSources: ConfigurableFileCollection
+
+    @get:Internal
+    abstract val repository: DirectoryProperty
+
+    // not an xtc. property, which the test's Gradle daemon would get, and for which EMBEDDED compiles would fork
+    override fun asArguments(): List<String> = listOf("-DembeddedIdentity.repository=" + repository.get().asFile.absolutePath)
+}
+
+val embeddedIdentityTestInputs = objects.newInstance<EmbeddedIdentityTestInputs>().apply {
+    coreSources.from(layout.projectDirectory.dir("../lib_ecstasy/src/main"), layout.projectDirectory.dir("../javatools_turtle/src/main/resources"))
+    repository.set(layout.projectDirectory.dir(".."))
+}
+
+tasks.withType<Test>().configureEach {
+    jvmArgumentProviders.add(embeddedIdentityTestInputs)
 }
 
 tasks.named<ProcessResources>("processTestResources") {
