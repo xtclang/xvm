@@ -97,7 +97,7 @@ public class AugmentingBuilder extends CommonBuilder {
         // AugmentingBuilder uses the native class attributes except of the "ABSTRACT" flag
         // that is driven by the type
         int flags = model.flags().flagsMask();
-        if ((flags & ClassFile.ACC_ABSTRACT) != 0 && !typeInfo.isAbstract()) {
+        if ((flags & ClassFile.ACC_ABSTRACT) != 0 && !typeInfo.isAbstract() && !isCentralClass()) {
             flags &= ~ClassFile.ACC_ABSTRACT;
         }
         classBuilder.withFlags(flags);
@@ -306,6 +306,38 @@ public class AugmentingBuilder extends CommonBuilder {
             return;
         }
 
+        if (mm == null && !method.isCtorOrValidator()) {
+            String         name         = jmd.isOptimized ? jitName + OPT : jitName;
+            MethodTypeDesc nativeMD     = jmd.nativeArrayMD(jmd.isOptimized);
+            MethodModel    nativeMethod = findDeclaredMethod(name, nativeMD);
+            if (isNativeElement(nativeMethod)) {
+                // bridge the generated array signature to the one declared in Java source
+                MethodTypeDesc md = jmd.isOptimized ? jmd.optimizedMD : jmd.standardMD;
+                int flags = nativeMethod.flags().flagsMask();
+                classBuilder.withMethodBody(name, md, flags, code -> {
+                    if (!method.isFunction()) {
+                        code.aload(0);
+                    }
+                    for (int i = 0; i < md.parameterCount(); i++) {
+                        load(code, md.parameterType(i), code.parameterSlot(i));
+                    }
+                    if (method.isFunction()) {
+                        code.invokestatic(art.CD(), name, nativeMD);
+                    } else {
+                        code.invokevirtual(art.CD(), name, nativeMD);
+                    }
+                    if (!md.returnType().equals(nativeMD.returnType())) {
+                        code.checkcast(md.returnType());
+                    }
+                    addReturn(code, md.returnType());
+                });
+                if (jmd.isOptimized && !isNativeMethod(jitName, jmd.standardMD)) {
+                    assembleMethodWrapper(classBuilder, jitName, jmd);
+                }
+                return;
+            }
+        }
+
         if (method.getHead().isNative()) {
             // throw new IllegalStateException(...);
             System.err.println("*** Native implementation is missing " + art.className() + "#" + jitName +
@@ -442,6 +474,11 @@ public class AugmentingBuilder extends CommonBuilder {
             }
         }
         return null;
+    }
+
+    @Override
+    protected boolean hasNativeBridge(String name, MethodTypeDesc md) {
+        return isNativeElement(findDeclaredMethod(name, md));
     }
 
     @Override

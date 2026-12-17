@@ -1,7 +1,9 @@
 package org.xtclang.ecstasy.collections;
 
+import java.util.Arrays;
+import java.util.List;
+
 import org.xtclang.ecstasy.AppenderᐸCharᐳ;
-import org.xtclang.ecstasy.IterableᐸCharᐳ;
 import org.xtclang.ecstasy.Iterator;
 import org.xtclang.ecstasy.nEnum;
 import org.xtclang.ecstasy.nFunction;
@@ -89,7 +91,7 @@ public abstract class Array
      */
     protected long $hashEtc;
 
-    // ---- inner enum FreezableArray --------------------------------------------------------------
+    // ---- inner mixin FreezableArray -------------------------------------------------------------
 
     /**
      * The native implementation of the inner mixin type:
@@ -211,6 +213,61 @@ public abstract class Array
     }
 
     /**
+     * The part of the generated sArray instantiator interface used by native code.
+     */
+    public interface nInstantiator {
+        Array $new$p(Ctx ctx, TypeConstant type, long capacity, boolean useDefault);
+    }
+
+    public static Array $makeStringArray(Ctx ctx, String... values) {
+        return $makeArray(ctx, ctx.pool().typeString(), values);
+    }
+
+    public static Array $makeStringArray(Ctx ctx, Mutability mutability, String... values) {
+        return $makeArray(ctx, ctx.pool().typeString(), mutability, values);
+    }
+
+    public static Array $makeStringArray(Ctx ctx, List<String> values) {
+        return $makeArray(ctx, ctx.pool().typeString(), values);
+    }
+
+    public static Array $makeStringArray(Ctx ctx, Mutability mutability, List<String> values) {
+        return $makeArray(ctx, ctx.pool().typeString(), mutability, values);
+    }
+
+    public static Array $makeArray(Ctx ctx, Object... values) {
+        return $makeArray(ctx, ctx.pool().typeObject(), values);
+    }
+
+    /**
+     * Construct a constant array using the storage selected by the runtime element type.
+     */
+    public static Array $makeArray(Ctx ctx, TypeConstant element, Object... values) {
+        return $makeArray(ctx, element, Arrays.asList(values));
+    }
+
+    public static Array $makeArray(Ctx ctx, TypeConstant element, Mutability mutability,
+                                   Object... values) {
+        return $makeArray(ctx, element, mutability, Arrays.asList(values));
+    }
+
+    public static Array $makeArray(Ctx ctx, TypeConstant element, List<? extends Object> values) {
+        return $makeArray(ctx, element, Mutability.Constant.$INSTANCE, values);
+    }
+
+    public static Array $makeArray(Ctx ctx, TypeConstant element, Mutability mutability,
+                                   List<? extends Object> values) {
+        TypeConstant  type    = ctx.pool().ensureArrayType(element);
+        nInstantiator factory = (nInstantiator) nType.$ensureType(ctx, type).$xvmClass(ctx);
+        Array         array   = factory.$new$p(ctx, type, values.size(), false);
+        for (Object value : values) {
+            array.add(ctx, value);
+        }
+        array.$mut((int) mutability.ordinal$get$p(ctx));
+        return array;
+    }
+
+    /**
      * Array Constructor: construct(Int capacity = 0)
      */
     public static Array $new$p(Ctx ctx, TypeConstant type, long capacity, boolean _capacity) {
@@ -228,39 +285,7 @@ public abstract class Array
      * Array Constructor: {@code construct(Mutability mutability, Iterable<Element> elements = [])}
      */
     public static Array $new$2(Ctx ctx, TypeConstant type, Mutability mutability, Iterable elements) {
-        // TODO this is temporary; review and if possible remove the overrides
-        TypeConstant elementType = type.getParamType(0);
-        if (!elementType.isJitPrimitive()) {
-            return ArrayᐸObjectᐳ.$new$2(ctx, type, mutability, elements);
-        }
-
-        return switch(elementType.getSingleUnderlyingClass(true).getName()) {
-            case "Bit"      -> ArrayᐸBitᐳ.$new$2$p(ctx, type, mutability, elements);
-            case "Boolean"  -> ArrayᐸBooleanᐳ.$new$2$p(ctx, type, mutability, elements);
-            case "Char"     -> ArrayᐸCharᐳ.$new$2(ctx, type, mutability, (IterableᐸCharᐳ) elements);
-            case "Dec32"    -> ArrayᐸDec32ᐳ.$new$2$p(ctx, type, mutability, elements);
-            case "Dec64"    -> ArrayᐸDec64ᐳ.$new$2$p(ctx, type, mutability, elements);
-            case "Dec128"   -> ArrayᐸDec128ᐳ.$new$2$p(ctx, type, mutability, elements);
-            case "Float8e4" -> ArrayᐸFloat8e4ᐳ.$new$2$p(ctx, type, mutability, elements);
-            case "Float8e5" -> ArrayᐸFloat8e5ᐳ.$new$2$p(ctx, type, mutability, elements);
-            case "BFloat16" -> ArrayᐸBFloat16ᐳ.$new$2$p(ctx, type, mutability, elements);
-            case "Float32"  -> ArrayᐸFloat32ᐳ.$new$2$p(ctx, type, mutability, elements);
-            case "Float64"  -> ArrayᐸFloat64ᐳ.$new$2$p(ctx, type, mutability, elements);
-            case "Int8"     -> ArrayᐸInt8ᐳ.$new$2$p(ctx, type, mutability, elements);
-            case "Int16"    -> ArrayᐸInt16ᐳ.$new$2$p(ctx, type, mutability, elements);
-            case "Int32"    -> ArrayᐸInt32ᐳ.$new$2$p(ctx, type, mutability, elements);
-            case "Int64"    -> ArrayᐸInt64ᐳ.$new$2$p(ctx, type, mutability, elements);
-            case "Int128"   -> ArrayᐸInt128ᐳ.$new$2$p(ctx, type, mutability, elements);
-            case "Nibble"   -> ArrayᐸNibbleᐳ.$new$2$p(ctx, type, mutability, elements);
-            case "UInt8"    -> ArrayᐸUInt8ᐳ.$new$2$p(ctx, type, mutability, elements);
-            case "UInt16"   -> ArrayᐸUInt16ᐳ.$new$2$p(ctx, type, mutability, elements);
-            case "UInt32"   -> ArrayᐸUInt32ᐳ.$new$2$p(ctx, type, mutability, elements);
-            case "UInt64"   -> ArrayᐸUInt64ᐳ.$new$2$p(ctx, type, mutability, elements);
-            case "UInt128"  -> ArrayᐸUInt128ᐳ.$new$2$p(ctx, type, mutability, elements);
-            case "Date"     -> ArrayᐸDateᐳ.$new$2$p(ctx, type, mutability, elements);
-            case "Duration" -> ArrayᐸDurationᐳ.$new$2$p(ctx, type, mutability, elements);
-            default -> throw new UnsupportedOperationException("Unsupported array type " + type);
-        };
+        throw new UnsupportedOperationException(); // must be implemented by subclasses
     }
 
     /**
@@ -397,9 +422,17 @@ public abstract class Array
      * }</pre>
      */
     @JitName
-    @JitGenerated
-    public Object getElement(Ctx ctx, Int64 index) {
-        return null;
+    public abstract Object getElement(Ctx ctx, Int64 index);
+
+    public Object getElement$p(Ctx ctx, long index) {
+        return getElement(ctx, Int64.$box(index));
+    }
+
+    @JitName
+    public abstract void setElement(Ctx ctx, Int64 index, Object value);
+
+    public void setElement$p(Ctx ctx, long index, Object value) {
+        setElement(ctx, Int64.$box(index), value);
     }
 
     /**

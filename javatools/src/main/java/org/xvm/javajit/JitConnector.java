@@ -107,14 +107,15 @@ public class JitConnector
                 assert methodStructure.getParamCount() == 1 &&
                     methodStructure.getParam(0).getType().equals(stringArrayType);
 
-                // ArrayᐸObjectᐳ stringArray = ArrayᐸObjectᐳ.new$p(ctx, arrayType, capacity, false);
-                Class       arrayClass  = loader.loadClass(Builder.N_ArrayObj);
+                // String[] stringArray = new String[](args.length);
+                // use the same specialization for construction and the run(String[]) parameter
+                Class       arrayClass  = loader.loadClass(stringArrayType.getJitICName(ts));
                 Method      newMethod   = arrayClass.getDeclaredMethod("$new$p", Ctx.class, TypeConstant.class, Long.TYPE, Boolean.TYPE);
                 Object      stringArray = newMethod.invoke(null, ctx, stringArrayType, (long) args.length, false);
                 Class       stringClass = loader.loadClass(Builder.N_String);
                 Class       objectClass = loader.loadClass(Builder.N_Object);
                 Constructor stringCtor  = stringClass.getDeclaredConstructor(Ctx.class, String.class);
-                Method      addMethod   = arrayClass.getDeclaredMethod("add", Ctx.class, objectClass);
+                Method      addMethod   = arrayClass.getMethod("add", Ctx.class, objectClass);
                 for (String arg : args) {
                     // stringArray.add(arg);
                     addMethod.invoke(stringArray, ctx, stringCtor.newInstance(ctx, arg));

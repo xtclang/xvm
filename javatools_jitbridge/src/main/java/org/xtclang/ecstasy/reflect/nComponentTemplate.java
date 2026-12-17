@@ -8,7 +8,7 @@ import org.xtclang.ecstasy.nConst;
 import org.xtclang.ecstasy.Nullable;
 import org.xtclang.ecstasy.Object;
 
-import org.xtclang.ecstasy.collections.ArrayᐸObjectᐳ;
+import org.xtclang.ecstasy.collections.Array;
 
 import org.xtclang.ecstasy.text.String;
 
@@ -133,12 +133,12 @@ public abstract class nComponentTemplate
     }
 
     @Override
-    public ArrayᐸObjectᐳ children(Ctx ctx) {
+    public Array children(Ctx ctx) {
         List<ComponentTemplate> values = new ArrayList<>();
         for (var child : $component.children()) {
             values.add($createComponent(ctx, child));
         }
-        return ArrayᐸObjectᐳ.$makeArray(ctx, $getChildType(ctx), values);
+        return Array.$makeArray(ctx, $getChildType(ctx), values);
     }
 
     // ----- JIT helper methods --------------------------------------------------------------------

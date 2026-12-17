@@ -10,7 +10,7 @@ import org.xtclang.ecstasy.nUtil;
 import org.xtclang.ecstasy.Nullable;
 import org.xtclang.ecstasy.Object;
 
-import org.xtclang.ecstasy.collections.ArrayᐸObjectᐳ;
+import org.xtclang.ecstasy.collections.Array;
 
 import org.xvm.asm.ClassStructure;
 import org.xvm.asm.Constant;
@@ -45,7 +45,7 @@ public class Annotation extends nConst {
     /**
      * The native field for the {@code arguments} property.
      */
-    public ArrayᐸObjectᐳ arguments;
+    public Array arguments;
 
     /**
      * The {@link TypeConstant type} for {@link Annotation}.
@@ -71,7 +71,7 @@ public class Annotation extends nConst {
      */
     @JitGenerated
     @JitName
-    public static Annotation $new(Ctx ctx, Class annoClass, ArrayᐸObjectᐳ arguments) {
+    public static Annotation $new(Ctx ctx, Class annoClass, Array arguments) {
         return null;
     }
 
@@ -81,7 +81,7 @@ public class Annotation extends nConst {
      */
     @JitGenerated
     @JitName
-    public static void construct(Ctx ctx, Annotation thi$, Class annoClass, ArrayᐸObjectᐳ arguments) {
+    public static void construct(Ctx ctx, Annotation thi$, Class annoClass, Array arguments) {
     }
 
     // TODO remove when the JIT can compile and execute this from natural code
@@ -144,7 +144,7 @@ public class Annotation extends nConst {
             Object value = nUtil.loadConstant(ctx, arg);
             list.add(Argument.$newInstance(ctx, arg.getType(), value, Nullable.Null.$INSTANCE));
         }
-        ArrayᐸObjectᐳ args = ArrayᐸObjectᐳ.$makeArray(ctx, Argument.$baseType, list);
+        Array args = Array.$makeArray(ctx, Argument.$baseType, list);
 
         return $new(ctx, clz, args);
     }

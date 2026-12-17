@@ -10,7 +10,7 @@ import java.util.Arrays;
 import org.xtclang.ecstasy.Exception;
 import org.xtclang.ecstasy.nService;
 
-import org.xtclang.ecstasy.collections.ArrayᐸObjectᐳ;
+import org.xtclang.ecstasy.collections.Array;
 
 import org.xtclang.ecstasy.fs.Directory;
 
@@ -103,12 +103,12 @@ public class OSStorage extends nService {
      * The native implementation of the method {@code String[] names(String pathString)}.
      */
     @JitName
-    public ArrayᐸObjectᐳ names(Ctx ctx, String pathString) {
+    public Array names(Ctx ctx, String pathString) {
         Path     path  = OSFileNode.$toOsPath(ctx, pathString);
         String[] names = Arrays.stream(listNames(path))
                                .map(name -> String.of(ctx, name))
                                .toArray(String[]::new);
-        return ArrayᐸObjectᐳ.$makeStringArray(ctx, names);
+        return Array.$makeStringArray(ctx, names);
     }
 
     /**

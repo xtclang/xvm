@@ -70,7 +70,7 @@ public class ArrayᐸNibbleᐳ
         throw new UnsupportedOperationException();
     }
 
-    public static ArrayᐸNibbleᐳ $new$2$p(Ctx ctx, TypeConstant type, Mutability mutability, Iterable elements) {
+    public static ArrayᐸNibbleᐳ $new$2(Ctx ctx, TypeConstant type, Mutability mutability, Iterable elements) {
         long size = elements.size$get$p(ctx);
         ctx.alloc(size / 2); // REVIEW + HEADER_SIZE?
         ArrayᐸNibbleᐳ array = new ArrayᐸNibbleᐳ(ctx, type);
@@ -80,17 +80,13 @@ public class ArrayᐸNibbleᐳ
         return array;
     }
 
-    public static ArrayᐸNibbleᐳ $new$3$p(Ctx ctx, TypeConstant type, ArrayᐸNibbleᐳ that) {
+    public static ArrayᐸNibbleᐳ $new$3(Ctx ctx, TypeConstant type, ArrayᐸNibbleᐳ that) {
         // TODO
         throw new UnsupportedOperationException();
     }
 
     public Nibble getElement(Ctx ctx, Int64 index) {
         return Nibble.$box(getElement$pi(ctx, index.$value));
-    }
-
-    public int getElement$p(Ctx ctx, long index) {
-        return getElement$pi(ctx, index);
     }
 
     public int getElement$pi(Ctx ctx, long index) {
@@ -140,7 +136,7 @@ public class ArrayᐸNibbleᐳ
 
     @Override
     protected String $elementToString(Ctx ctx, long index) {
-        Nibble c = Nibble.$box(getElement$p(ctx, index));
+        Nibble c = Nibble.$box(getElement$pi(ctx, index));
         return c.toString(ctx).toString();
     }
 

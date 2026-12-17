@@ -8,7 +8,7 @@ import org.xtclang.ecstasy.nConst;
 import org.xtclang.ecstasy.Nullable;
 import org.xtclang.ecstasy.Object;
 
-import org.xtclang.ecstasy.collections.ArrayᐸObjectᐳ;
+import org.xtclang.ecstasy.collections.Array;
 import org.xtclang.ecstasy.nType;
 import org.xtclang.ecstasy.text.String;
 
@@ -103,7 +103,7 @@ public class nTypeTemplate
      * The native getter for the property:
      * {@code @RO TypeTemplate[] underlyingTypes}.
      */
-    public ArrayᐸObjectᐳ underlyingTypes$get(Ctx ctx) {
+    public Array underlyingTypes$get(Ctx ctx) {
         List<TypeTemplate> underlying;
         if ($type.isModifyingType()) {
             underlying = List.of($create(ctx, $type.getUnderlyingType()));
@@ -115,7 +115,7 @@ public class nTypeTemplate
         } else {
             underlying = List.of();
         }
-        return ArrayᐸObjectᐳ.$makeArray(ctx, $xvmType, underlying);
+        return Array.$makeArray(ctx, $xvmType, underlying);
     }
 
     /**
@@ -273,7 +273,7 @@ public class nTypeTemplate
             for (TypeConstant param : $type.getParamTypesArray()) {
                 list.add(nTypeTemplate.$create(ctx, param));
             }
-            ctx.o0 = ArrayᐸObjectᐳ.$makeArray(ctx, $xvmType, list);
+            ctx.o0 = Array.$makeArray(ctx, $xvmType, list);
             return true;
         }
         return false;
@@ -286,7 +286,7 @@ public class nTypeTemplate
     }
 
     @Override
-    public TypeTemplate parameterize(Ctx ctx, ArrayᐸObjectᐳ paramTypes) {
+    public TypeTemplate parameterize(Ctx ctx, Array paramTypes) {
         if ($type.isParamsSpecified()) {
             throw InvalidType.$create(ctx, "Already parameterized " + $type.getValueString());
         }
@@ -323,7 +323,7 @@ public class nTypeTemplate
             if (thisType.isA(typeInto) ||
                     pool.ensureParameterizedTypeConstant(pool.typeClass(), thisType).isA(typeInto)) {
 
-                ArrayᐸObjectᐳ args  = anno.arguments$get(ctx);
+                Array args  = anno.arguments$get(ctx);
                 long          count = args.size$get$p(ctx);
                 Constant[]    constants;
                 if (count > 0) {
