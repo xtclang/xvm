@@ -868,12 +868,12 @@ service ChainBundle {
             switch (type.is(_), cond) {
             case (Type<File>, False):
                 return (request, result) ->
-                    createFileResponse(result[0].as(File), mediaType, union);
+                    createFileResponse(request, result[0], mediaType, union);
 
             case (Type<File>, True):
                 return (request, result) ->
                     (result[0].as(Boolean)
-                        ? createFileResponse(result[1].as(File), mediaType, union)
+                        ? createFileResponse(request, result[1], mediaType, union)
                         : new SimpleResponse(NotFound));
 
             case (Type<BinaryInput>, False):
@@ -938,7 +938,8 @@ service ChainBundle {
     /**
      * Create a streaming response for a file.
      */
-    private static ResponseOut createFileResponse(Object result, MediaType mediaType, Boolean union) {
+    private static ResponseOut createFileResponse(RequestIn request, Object result,
+                                                  MediaType mediaType, Boolean union) {
         if (union) {
             if (result.is(ResponseOut)) {
                 return result;
@@ -948,9 +949,17 @@ service ChainBundle {
         }
 
         File file = result.as(File);
-        return file.exists
-                ? new StreamResponse(OK, mediaType, new FileInputStream(file))
-                : new SimpleResponse(NotFound);
+        if (!file.exists) {
+            return new SimpleResponse(NotFound);
+        }
+
+        // FileInputStream starts prefetching as soon as it is constructed
+        if (request.method == HEAD) {
+            StreamResponse response = new StreamResponse(OK, mediaType);
+            response.header.add(Header.ContentLength, file.size.toString());
+            return response;
+        }
+        return new StreamResponse(OK, mediaType, new FileInputStream(file));
     }
 
     /**

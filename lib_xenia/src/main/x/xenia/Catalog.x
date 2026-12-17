@@ -80,10 +80,32 @@ const Catalog(WebApp webApp, WebServiceInfo[] services, Class[] sessionAnnos) {
                                 MethodInfo[]   observers,
                                 MethodInfo?    onError
                                 ) {
+        construct(Int id, String path, WSConstructor constructor, EndpointInfo[] endpoints,
+                  EndpointInfo?  defaultGet, MethodInfo[] interceptors, MethodInfo[] observers,
+                  MethodInfo?    onError) {
+            this.id           = id;
+            this.path         = path;
+            this.constructor  = constructor;
+            this.endpoints    = endpoints;
+            this.defaultGet   = defaultGet;
+            this.interceptors = interceptors;
+            this.observers    = observers;
+            this.onError      = onError;
+
+            // pre-compute some useful state
+            endpointCount = endpoints.size + (defaultGet == Null ? 0 : 1);
+            headEndpoints = endpoints.filter(e -> e.httpMethod.name == "HEAD").toArray(Constant);
+        }
+
         /**
          * The number of endpoints for this WebService.
          */
-        Int endpointCount.get() = endpoints.size + (defaultGet == Null ? 0 : 1);
+        Int endpointCount;
+
+        /**
+         * Cached HEAD endpoints.
+         */
+        EndpointInfo[] headEndpoints;
     }
 
     /**
@@ -556,11 +578,16 @@ const Catalog(WebApp webApp, WebServiceInfo[] services, Class[] sessionAnnos) {
             MethodInfo[]   observers    = new MethodInfo[];
             MethodInfo?    onError      = Null;
 
-            static void validateEndpoint(Method method) {
+            static void validateEndpoint(Endpoint method) {
                 Int returnCount = method.returns.size;
                 assert returnCount <= 1 ||
                        returnCount == 2 && method.conditionalResult
                             as $"endpoint \"{method}\" has multiple returns";
+
+                if (method.httpMethod.name == "HEAD" && method.is(StreamingResponse)) {
+                    throw new IllegalState($|HEAD endpoint "{method}" cannot use @StreamingResponse
+                                          );
+                }
             }
 
             Set<String> templates = new HashSet();
@@ -662,14 +689,12 @@ const Catalog(WebApp webApp, WebServiceInfo[] services, Class[] sessionAnnos) {
             String[]    restrictVars     = restrictTemplate.vars;
             if (permission == Null) {
                 // the permission is not specified by the Restrict; compute the default value
-                if (restrictVars.empty) {
+                String action = restrict.httpMethod.name;
+                return restrictVars.empty
                     // e.g. "GET:/api/accounts"
-                    return new Permission(restrictTarget, restrict.httpMethod.name);
-                } else {
+                    ? new Permission(restrictTarget, action)
                     // e.g. "GET:/api/accounts{/id}"
-                    return (request) -> new Permission(request.template.format(request.matchResult),
-                                                       request.method.name);
-                }
+                    : (request) -> new Permission(request.template.format(request.matchResult), action);
             }
 
             // permission target can be parameterized; we need to resolve it at run time

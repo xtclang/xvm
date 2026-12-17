@@ -326,6 +326,16 @@ module web.xtclang.org {
             extends Endpoint(GET, template, api);
 
     /**
+     * An HTTP `HEAD` method. An explicit match takes precedence over the [Get] endpoint that
+     * would otherwise handle the request.
+     *
+     * @param template  an optional URI template describing a path to reach this endpoint
+     * @param api       the version or range of versions for this endpoint
+     */
+    annotation Head(String template = "", Version?|Range<Version> api = Null)
+            extends Endpoint(HEAD, template, api);
+
+    /**
      * An HTTP `POST` method.
      *
      * @param template  an optional URI Template describing a path to reach this endpoint

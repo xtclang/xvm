@@ -43,6 +43,7 @@ import javax.net.ssl.X509ExtendedKeyManager;
 import org.eclipse.jetty.http.HostPortHttpField;
 import org.eclipse.jetty.http.HttpFields;
 import org.eclipse.jetty.http.HttpHeader;
+import org.eclipse.jetty.http.HttpMethod;
 
 import org.eclipse.jetty.io.Content;
 
@@ -1275,7 +1276,17 @@ public class xRTServer
                     }
                     m_stage = fFinal ? Stage.FINAL_WRITE_PENDING : Stage.HEADERS_SET;
                 }
-                f_response.write(fFinal, ab.length == 0 ? null : ByteBuffer.wrap(ab),
+
+                // fFinal marks Xenia's last write and tells us to complete the handler callback;
+                // when the GET length is unknown, we send the HEAD response without the
+                // "Content-Length" header by passing last=false to Jetty even when fFinal is true,
+                // which prevents Jetty from computing a length of zero from the empty write
+                boolean fEmpty        = ab.length == 0;
+                boolean fCanMarkFinal = !fEmpty
+                        || !HttpMethod.HEAD.is(f_request.getMethod())
+                        || f_response.getHeaders().contains(HttpHeader.CONTENT_LENGTH);
+                f_response.write(fFinal && fCanMarkFinal,
+                        fEmpty ? null : ByteBuffer.wrap(ab),
                         Callback.from(() -> {
                             if (fFinal) {
                                 complete(null);

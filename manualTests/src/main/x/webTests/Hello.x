@@ -224,6 +224,26 @@ module Hello {
                     : NotFound;
             }
 
+            @Head("size{/name}")
+            ResponseOut|HttpStatus fileSize(String name) {
+                // the first two requests fall back to @Get and the third uses explicit @Head;
+                // the last two obtain the file size without opening the file
+                //
+                //  curl -I {uri}/hello
+                //  curl -I {uri}/streamFile/README.md
+                //  curl -I {uri}/size/README.md
+
+                @Inject Directory curDir;
+                File file = curDir.fileFor(name);
+                if (!file.exists) {
+                    return NotFound;
+                }
+
+                SimpleResponse response = new SimpleResponse(OK, mediaType=Binary);
+                response.header.add(Header.ContentLength, file.size.toString());
+                return response;
+            }
+
             @Default @Get
             @Produces(Text)
             String askWhat() {
