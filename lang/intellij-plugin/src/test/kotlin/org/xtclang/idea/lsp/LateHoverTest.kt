@@ -19,7 +19,6 @@ import org.junit.jupiter.api.extension.RegisterExtension
 import org.xtclang.idea.LightEditor
 import org.xtclang.idea.StubLanguageServer
 import java.util.concurrent.CompletableFuture
-import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Quick Documentation (Ctrl+Q) in an Ecstasy file shows the server's hover however long the server takes to answer:
@@ -46,9 +45,12 @@ class LateHoverTest {
 
     @Test
     fun `Quick Documentation that IntelliJ cancels while it waits shows the hover at the next one`() {
-        // the server holds its first answer, which the cancellation ends, and answers the next request at once
-        val asked = AtomicInteger()
-        editor.server.hovers = { if (asked.getAndIncrement() == 0) CompletableFuture() else CompletableFuture.completedFuture(hover()) }
+        // the server answers when the test says, after IntelliJ has canceled the documentation that waited for it: the
+        // cancellation leaves LSP4IJ's request in place, and the next Quick Documentation here takes that request again,
+        // or asks again if the start of a language server, such as this test's, has made it out of date in between
+        // (redhat-developer/lsp4ij#2208), so the server answers every request
+        val answer = CompletableFuture<Hover?>()
+        editor.server.hovers = { answer }
         val targets = editor.open("Late.x", SOURCE) { file -> documentationTargets(file) }
         runBlocking(Dispatchers.Default) {
             val computing = computeDocumentationAsync(targets.single().createPointer())
@@ -56,6 +58,7 @@ class LateHoverTest {
             // as IntelliJ cancels it, such as when the popup closes
             computing.cancelAndJoin()
         }
+        answer.complete(hover())
         val next = runInEdtAndGet { editor.fixture.documentationTargets(editor.fixture.file) }
         assertThat(documentation(next))
             .describedAs("the documentation of the next targets %s", next.map { it.javaClass.name })
