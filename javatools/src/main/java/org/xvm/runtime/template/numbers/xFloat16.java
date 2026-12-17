@@ -35,12 +35,12 @@ public class xFloat16
     @Override
     protected byte[] getBits(double d) {
         return xConstrainedInteger.toByteArray(
-            Float16Constant.toHalf((float) d) & 0xFFFFL, 2);
+            Float.floatToFloat16((float) d), 2);
     }
 
     @Override
     protected double fromLong(long l) {
-        return Float16Constant.toFloat((int) (l & 0xFFFF));
+        return Float.float16ToFloat((short) (l & 0xFFFF));
     }
 
     @Override
