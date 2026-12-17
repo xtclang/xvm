@@ -1327,6 +1327,8 @@ jobs:
                   copy_if_exists "$PWD/lang/lsp-server/build/test-results" "$DIAG_DIR/lang/lsp-server/build/test-results"
                   copy_if_exists "$PWD/lang/intellij-plugin/build/reports" "$DIAG_DIR/lang/intellij-plugin/build/reports"
                   copy_if_exists "$PWD/lang/intellij-plugin/build/test-results" "$DIAG_DIR/lang/intellij-plugin/build/test-results"
+                  # the extension suite's runs, with VS Code's own logs and the server's
+                  copy_if_exists "$PWD/lang/vscode-extension/build/reports" "$DIAG_DIR/lang/vscode-extension/build/reports"
 
                   find "$DIAG_DIR" -maxdepth 5 -type f | sed -n '1,200p'
 
