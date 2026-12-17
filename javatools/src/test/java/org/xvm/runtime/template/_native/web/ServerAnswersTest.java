@@ -13,6 +13,7 @@ import org.xvm.api.Connector;
 import org.xvm.api.EmbeddingSupport;
 import org.xvm.api.XdkModules;
 
+import org.xvm.runtime.template._native.web.xRTServer.ConnectionSettings;
 import org.xvm.runtime.template._native.web.xRTServer.ErrorAnswers;
 import org.xvm.runtime.template._native.web.xRTServer.HttpContextHandle;
 import org.xvm.runtime.template._native.web.xRTServer.RequestHandler;
@@ -25,7 +26,9 @@ import static org.eclipse.jetty.http.HttpStatus.EXPECTATION_FAILED_417;
 import static org.eclipse.jetty.http.HttpStatus.HTTP_VERSION_NOT_SUPPORTED_505;
 import static org.eclipse.jetty.http.HttpStatus.INTERNAL_SERVER_ERROR_500;
 import static org.eclipse.jetty.http.HttpStatus.MISDIRECTED_REQUEST_421;
+import static org.eclipse.jetty.http.HttpStatus.REQUEST_HEADER_FIELDS_TOO_LARGE_431;
 import static org.eclipse.jetty.http.HttpStatus.UPGRADE_REQUIRED_426;
+import static org.eclipse.jetty.http.HttpStatus.URI_TOO_LONG_414;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -49,7 +52,8 @@ class ServerAnswersTest {
 
     // the requests that no handler sees, with the status of the application's answer. Jetty
     // refuses an Upgrade header that comes without "Connection: Upgrade", whatever it names, and
-    // keeps the connection open after its own 400 for an illegal path, unless the request closes it
+    // keeps the connection open after its own 400 for an illegal path and its 414, unless the
+    // request closes it
     private static final List<Unrouted> UNROUTED = List.of(
             new Unrouted(NO_ROUTE, MISDIRECTED_REQUEST_421),
             new Unrouted(NO_HOST_11, BAD_REQUEST_400),
@@ -57,8 +61,14 @@ class ServerAnswersTest {
             new Unrouted(get("/x/../../y", ""), BAD_REQUEST_400),
             new Unrouted(get("/<script>x</script>", CLOSE), BAD_REQUEST_400),
             new Unrouted(get("/x", "Upgrade: websocket\r\n"), BAD_REQUEST_400),
+            new Unrouted(get("/" + "x".repeat(2_048), CLOSE), URI_TOO_LONG_414),
             new Unrouted(get("/x", "Expect: unknown\r\n"), EXPECTATION_FAILED_417),
-            new Unrouted("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n", UPGRADE_REQUIRED_426));
+            new Unrouted("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n", UPGRADE_REQUIRED_426),
+            new Unrouted(get("/x", "X-Large: " + "x".repeat(2_048) + "\r\n"),
+                    REQUEST_HEADER_FIELDS_TOO_LARGE_431));
+
+    // 1 KiB, so that the 414 and the 431 come from the setting: Jetty's 8 KiB would route them
+    private static final ConnectionSettings SMALL_HEADERS = new ConnectionSettings(-1, 1_024);
 
     private static final ServerAnswers WITH_HEADERS = new ServerAnswers(
             HttpFields.build().add("X-Test", "one").add("Date", DATE).asImmutable(), false);
@@ -87,7 +97,7 @@ class ServerAnswersTest {
 
     @Test
     void byDefaultTheAnswersAreJettys() throws Exception {
-        try (RouterServer server = new RouterServer()) {
+        try (RouterServer server = new RouterServer(SMALL_HEADERS)) {
             String answer = server.exchange(get("/x", CLOSE));
             assertTrue(answer.startsWith(RouterServer.statusLine(MISDIRECTED_REQUEST_421)), answer);
             assertFalse(answer.contains("\r\nContent-Type:"), answer);
@@ -100,7 +110,7 @@ class ServerAnswersTest {
 
     @Test
     void theApplicationsChoiceAppliesToEveryUnroutedRequest() throws Exception {
-        try (RouterServer server = new RouterServer()) {
+        try (RouterServer server = new RouterServer(SMALL_HEADERS)) {
             for (Unrouted unrouted : UNROUTED) {
                 server.router().setAnswers(WITH_HEADERS);
                 assertAnswer(server.exchange(unrouted.request()), unrouted.status());

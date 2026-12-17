@@ -143,6 +143,32 @@ package http {
     }
 
     /**
+     * `ConnectionSettings` holds the settings of the connections that an HTTP server accepts on a
+     * binding, which are fixed when the server binds. A setting that is `Null` keeps the server's
+     * default.
+     *
+     * @param idleTimeout        (optional) how long a connection may stay silent before the server
+     *                           closes it, at least one second; the default is 30 seconds
+     * @param requestHeaderSize  (optional) the most bytes that the request line and the headers of
+     *                           a request may take together, from 1 KiB to 1 MiB; the default is
+     *                           8 KiB. The server answers a request whose line alone is longer with
+     *                           a 414 (URI Too Long), and one whose headers take it over with a 431
+     *                           (Request Header Fields Too Large)
+     */
+    const ConnectionSettings(Duration? idleTimeout = Null, Int? requestHeaderSize = Null) {
+        assert() {
+            if (Duration timeout ?= idleTimeout) {
+                assert:arg timeout >= Duration.Second
+                        as $"Idle timeout {timeout} is less than one second";
+            }
+            if (Int size ?= requestHeaderSize) {
+                assert:arg 1Ki <= size <= 1Mi
+                        as $"Request header size {size} is not from 1 KiB to 1 MiB";
+            }
+        }
+    }
+
+    /**
      * `ServerAnswers` says how an HTTP server sends the answers that it gives by itself, before
      * routing a request, which no handler sees: the 421 (Misdirected Request) for a request that no
      * route takes, which includes an HTTP/1.0 request with no "Host" header, and the error answers

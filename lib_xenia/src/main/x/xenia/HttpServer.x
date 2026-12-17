@@ -11,6 +11,7 @@ import web.Protocol;
 import web.Scheme;
 import web.WebSocket;
 
+import web.http.ConnectionSettings;
 import web.http.HostInfo;
 import web.http.ServerAnswers;
 
@@ -46,8 +47,12 @@ interface HttpServer
      *                      proxies, but only if the server cannot be reached by a client without
      *                      going through these reverse proxies; the default is that there are no
      *                      trusted reverse proxies (or that a client can reach the server directly)
+     * @param settings      (optional) the settings of the connections that the server accepts on
+     *                      the binding, such as how long one may stay silent before the server
+     *                      closes it; `Null` keeps the defaults (see [ConnectionSettings])
      */
-    void bind(HostInfo binding, ProxyCheck reverseProxy = NoTrustedProxies);
+    void bind(HostInfo binding, ProxyCheck reverseProxy = NoTrustedProxies,
+              ConnectionSettings? settings = Null);
 
     /**
      * Unbind the server from the specified address and ports.

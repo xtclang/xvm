@@ -25,6 +25,7 @@ module xenia.xtclang.org {
     import web.WebApp;
     import web.WebService;
 
+    import web.http.ConnectionSettings;
     import web.http.HostInfo;
     import web.http.ServerAnswers;
 
@@ -99,6 +100,9 @@ module xenia.xtclang.org {
      *                       not specified, the first key pair will be used
      * @param extras         (optional) a map of WebService classes for processing requests for the
      *                       corresponding paths (see [HttpHandler])
+     * @param settings       (optional) the settings of the connections that the server accepts,
+     *                       such as how long one may stay silent before the server closes it;
+     *                       `Null` keeps the defaults (see [ConnectionSettings])
      * @param serverAnswers  (optional) how the server sends the answers that it gives by itself,
      *                       before routing a request; `Null` keeps its own (see
      *                       [HttpServer.configureServerAnswers])
@@ -112,12 +116,13 @@ module xenia.xtclang.org {
                                   String?                   tlsKey         = Null,
                                   HttpHandler.CatalogExtras extras         = [],
                                   HttpServer.ProxyCheck     isTrustedProxy = HttpServer.NoTrustedProxies,
+                                  ConnectionSettings?       settings       = Null,
                                   ServerAnswers?            serverAnswers  = Null,
                                  ) {
         @Inject HttpServer server;
         binding ?:= route;
         try {
-            server.bind(binding, isTrustedProxy);
+            server.bind(binding, isTrustedProxy, settings);
             server.configureServerAnswers(serverAnswers);
 
             EnsureKeystore:

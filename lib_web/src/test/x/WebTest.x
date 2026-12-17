@@ -5,9 +5,31 @@ module WebTest {
     package web   import web.xtclang.org;
     package xunit import xunit.xtclang.org;
 
+    import web.http.ConnectionSettings;
     import web.http.ServerAnswers;
 
     import xunit.assertions.assertThrows;
+
+    /**
+     * [ConnectionSettings] take only settings in their ranges.
+     */
+    class ConnectionSettingsTest {
+        @Test
+        void theRangesEndsAreTaken() {
+            ConnectionSettings settings = new ConnectionSettings(Duration.Second, 1Ki);
+            assert settings.idleTimeout == Duration.Second && settings.requestHeaderSize == 1Ki;
+            assert new ConnectionSettings(requestHeaderSize=1Mi).requestHeaderSize == 1Mi;
+        }
+
+        @Test
+        void settingsOutsideTheRangesAreRejected() {
+            for (Int size : [1Ki - 1, 1Mi + 1]) {
+                IllegalArgument e = assertThrows(
+                        () -> new ConnectionSettings(requestHeaderSize=size));
+            }
+            IllegalArgument e = assertThrows(() -> new ConnectionSettings(Duration.ofMillis(999)));
+        }
+    }
 
     /**
      * [ServerAnswers] take only headers that a server can send as they are.

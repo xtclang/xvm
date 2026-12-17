@@ -312,8 +312,8 @@ public class xRTServer
     // ----- native implementations ----------------------------------------------------------------
 
     /**
-     * Implementation of
-     * "void bindImpl(HostInfo binding, String bindAddr, UInt16 httpPort, UInt16 httpsPort)" method.
+     * Implementation of "void bindImpl(HostInfo binding, String bindAddr, UInt16 httpPort,
+     * UInt16 httpsPort, Int idleMillis, Int requestHeaderSize)" method.
      */
     private int invokeBind(Frame frame, HttpServerHandle hServer, ObjectHandle[] ahArg) {
         if (hServer.getBinding() != null) {
@@ -324,17 +324,20 @@ public class xRTServer
         String       sBindAddr  = ((StringHandle)   ahArg[1]).getStringValue();
         int          nHttpPort  = (int) ((JavaLong) ahArg[2]).getValue();
         int          nHttpsPort = (int) ((JavaLong) ahArg[3]).getValue();
+        long         cIdleMs    = ((JavaLong) ahArg[4]).getValue();
+        int          cbHeader   = (int) ((JavaLong) ahArg[5]).getValue(); // at most 1 MiB
         Container    container  = frame.f_context.f_container;
 
-        Router  router  = new Router(hBinding);
-        Server  server  = createServer(router);
-        Binding binding = new Binding(server, router, null);
+        Router             router   = new Router(hBinding);
+        Server             server   = createServer(router);
+        Binding            binding  = new Binding(server, router, null);
+        ConnectionSettings settings = new ConnectionSettings(cIdleMs, cbHeader);
 
         hServer.setBinding(binding);
 
         try {
-            configureHttpServer (binding, new InetSocketAddress(sBindAddr, nHttpPort));
-            configureHttpsServer(binding, new InetSocketAddress(sBindAddr, nHttpsPort));
+            configureHttpServer (binding, new InetSocketAddress(sBindAddr, nHttpPort), settings);
+            configureHttpsServer(binding, new InetSocketAddress(sBindAddr, nHttpsPort), settings);
         } catch (GeneralSecurityException e) {
             hServer.setBinding(null);
             return frame.raiseException(xException.obscureIoException(frame, e.getMessage()));
@@ -395,7 +398,8 @@ public class xRTServer
         return server;
     }
 
-    private void configureHttpServer(Binding binding, InetSocketAddress addr) {
+    static void configureHttpServer(Binding binding, InetSocketAddress addr,
+                                    ConnectionSettings settings) {
         HttpConfiguration config    = new HttpConfiguration();
         Server            server    = binding.server();
         ServerConnector   connector = new ServerConnector(server, new HttpConnectionFactory(config));
@@ -403,10 +407,12 @@ public class xRTServer
         config.setSendServerVersion(false);
         connector.setHost(addr.getHostString());
         connector.setPort(addr.getPort());
+        settings.applyTo(connector, config);
         server.addConnector(connector);
     }
 
-    private void configureHttpsServer(Binding binding, InetSocketAddress addr)
+    static void configureHttpsServer(Binding binding, InetSocketAddress addr,
+                                     ConnectionSettings settings)
             throws GeneralSecurityException {
         SSLContext ctxSSL = SSLContext.getInstance("TLS");
         Server     server = binding.server();
@@ -431,6 +437,7 @@ public class xRTServer
                 new SslConnectionFactory(ssl, http11.getProtocol()), http11);
         connector.setHost(addr.getHostString());
         connector.setPort(addr.getPort());
+        settings.applyTo(connector, config);
         server.addConnector(connector);
     }
 
@@ -1184,6 +1191,33 @@ public class xRTServer
                     nStatus == HttpStatus.HTTP_VERSION_NOT_SUPPORTED_505
                             ? HttpStatus.BAD_REQUEST_400
                             : nStatus);
+        }
+    }
+
+    /**
+     * The settings of a binding's connections, as {@code HttpServer.bind} passes them in its
+     * {@code ConnectionSettings}: each is set only if it is positive, and the negative value that
+     * a bind without the setting passes keeps Jetty's default, as zero would, which Jetty takes as
+     * no limit.
+     *
+     * @param cIdleMs          how long a connection may stay idle before it is closed, in
+     *                         milliseconds
+     * @param cbRequestHeader  the most bytes that a request's line and headers may take together
+     */
+    protected record ConnectionSettings(long cIdleMs, int cbRequestHeader) {
+        /**
+         * Set the settings on a connector and on the HTTP configuration of its connections.
+         *
+         * @param connector  the connector
+         * @param config     the HTTP configuration of the connector's connections
+         */
+        void applyTo(ServerConnector connector, HttpConfiguration config) {
+            if (cIdleMs > 0) {
+                connector.setIdleTimeout(cIdleMs);
+            }
+            if (cbRequestHeader > 0) {
+                config.setRequestHeaderSize(cbRequestHeader);
+            }
         }
     }
 

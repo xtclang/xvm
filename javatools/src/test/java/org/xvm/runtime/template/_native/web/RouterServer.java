@@ -13,13 +13,14 @@ import org.eclipse.jetty.server.HttpConnectionFactory;
 import org.eclipse.jetty.server.Server;
 import org.eclipse.jetty.server.ServerConnector;
 
+import org.xvm.runtime.template._native.web.xRTServer.ConnectionSettings;
 import org.xvm.runtime.template._native.web.xRTServer.Router;
 
 /**
  * A Jetty server made by {@link xRTServer#createServer}, as {@code xRTServer.invokeBind()} makes
  * it, with a {@link Router} that has no routes, on an ephemeral loopback port, for the tests of the
- * native web server. Its connector has no idle timeout, so only the code under test closes a
- * connection.
+ * native web server. Its connector has no idle timeout unless its settings give one, so only the
+ * code under test closes a connection.
  */
 final class RouterServer
         implements AutoCloseable {
@@ -36,6 +37,16 @@ final class RouterServer
      * Start a server.
      */
     RouterServer() throws Exception {
+        this(null);
+    }
+
+    /**
+     * Start a server whose connections have the specified settings.
+     *
+     * @param settings  the settings, as {@code HttpServer.bind} passes them, or null for Jetty's
+     *                  defaults
+     */
+    RouterServer(ConnectionSettings settings) throws Exception {
         var server = xRTServer.createServer(router);
 
         var config = new HttpConfiguration();
@@ -45,6 +56,9 @@ final class RouterServer
         connector.setHost(HOST);
         connector.setPort(0);
         connector.setIdleTimeout(0);
+        if (settings != null) {
+            settings.applyTo(connector, config);
+        }
         server.addConnector(connector);
         try {
             server.start();

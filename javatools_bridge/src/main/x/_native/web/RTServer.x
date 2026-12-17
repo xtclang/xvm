@@ -17,6 +17,7 @@ import libweb.Protocol;
 import libweb.Scheme;
 import libweb.WebSocket;
 
+import libweb.http.ConnectionSettings;
 import libweb.http.HostInfo;
 import libweb.http.ServerAnswers;
 
@@ -35,7 +36,8 @@ service RTServer
     // ----- network bindings ----------------------------------------------------------------------
 
     @Override
-    void bind(HostInfo binding, ProxyCheck reverseProxy=NoTrustedProxies) {
+    void bind(HostInfo binding, ProxyCheck reverseProxy=NoTrustedProxies,
+              ConnectionSettings? settings=Null) {
         // at the moment we only support a single mapping
         assert bindings.empty as "Multiple bindings are not supported";
 
@@ -44,7 +46,11 @@ service RTServer
             bindAddr = bindAddr.toString();
         }
 
-        bindImpl(binding, bindAddr, binding.httpPort, binding.httpsPort);
+        // a negative value keeps Jetty's default
+        Int idleMillis        = settings?.idleTimeout?.milliseconds : -1;
+        Int requestHeaderSize = settings?.requestHeaderSize? : -1;
+        bindImpl(binding, bindAddr, binding.httpPort, binding.httpsPort, idleMillis,
+                 requestHeaderSize);
         bindings = bindings.put(binding, reverseProxy);
         assert bindings.is(immutable);
     }
@@ -265,7 +271,8 @@ service RTServer
 
     // ----- native implementations all run on the service context ---------------------------------
 
-    private void bindImpl(HostInfo binding, String bindAddr, UInt16 httpPort, UInt16 httpsPort)      = TODO("Native");
+    private void bindImpl(HostInfo binding, String bindAddr, UInt16 httpPort, UInt16 httpsPort,
+                          Int idleMillis, Int requestHeaderSize)                                     = TODO("Native");
     private void addRouteImpl(String hostName, UInt16 httpPort, UInt16 httpsPort,
                               HandlerWrapper wrapper, KeyStore? keystore, String? tlsKey)            = TODO("Native");
     private Boolean replaceRouteImpl(String hostName, HandlerWrapper wrapper)                        = TODO("Native");
@@ -327,7 +334,8 @@ service RTServer
 
         static ProxyCheck NoTrustedProxies = _ -> False;
 
-        void bind(HostInfo binding, ProxyCheck reverseProxy=NoTrustedProxies);
+        void bind(HostInfo binding, ProxyCheck reverseProxy=NoTrustedProxies,
+                  ConnectionSettings? settings=Null);
         Boolean unbind(HostInfo binding);
         @RO Map<HostInfo, ProxyCheck> bindings;
 
