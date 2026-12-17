@@ -1416,6 +1416,10 @@ public class Compiler {
      */
     public static final String CONSTRUCTOR_PARAM_DEFAULT_INVALID  = "COMPILER-212";
     /**
+     * Variable {0} is assigned to itself.
+     */
+    public static final String VAR_SELF_ASSIGNED                   = "COMPILER-213";
+    /**
      * {0} is not yet implemented.
      */
     public static final String NOT_IMPLEMENTED                     = "COMPILER-NI";
