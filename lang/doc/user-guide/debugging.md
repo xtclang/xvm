@@ -203,7 +203,9 @@ other fibers runs out of time; to let them run too, check **Let the program run 
 Expression runs code** (IntelliJ) or set `"evaluationRunsProgram": true` (VS Code).
 
 While the program runs, a line typed in the Debug Console (VS Code) or the Debug window's console
-(IntelliJ) is the program's input.
+(IntelliJ) is the program's input. IntelliJ's Evaluate Expression stays enabled then, but the debug
+adapter refuses it ("cannot evaluate while the program is running"): pause the program, or stop at a
+breakpoint, to evaluate.
 
 <table><tr><td width="50%">
 

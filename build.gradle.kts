@@ -221,10 +221,12 @@ dockerTaskAliases.forEach { (alias, target) ->
  * -Porg.xtclang.docker.command=podman). -PplaybookCases=X303,X337 selects cases, all of them without it. The first
  * run builds the image. Cases that run the XDK's tools or a Gradle project's build, such as X303, X336 and X337, need
  * what containerPlaybookBuild builds, which every run that tests builds first when the slot's XDK is of other sources.
+ * -PintellijPlaybookHang=<seconds> reaches IntelliJ's playbook in the container, as it does a native run.
  */
 val playbookScript = layout.projectDirectory.file("lang/intellij-plugin/container/playbook.sh").asFile.absolutePath
 val containerCommand = xdkProperties.string("org.xtclang.docker.command", "docker")
 val playbookCases = providers.gradleProperty("playbookCases").orElse("all")
+val intellijPlaybookHang = providers.gradleProperty("intellijPlaybookHang")
 
 fun containerPlaybookTask(name: String, description: String, vararg mode: String) =
     tasks.register<Exec>(name) {
@@ -250,7 +252,12 @@ val containerPlaybookVsCode = containerPlaybookTask(
     "Run VS Code's playbook in the container, for -PplaybookCases or all cases.",
     "vscode", playbookCases.get()
 )
-containerPlaybookIntellij.configure { mustRunAfter(containerPlaybookBuild) }
+containerPlaybookIntellij.configure {
+    mustRunAfter(containerPlaybookBuild)
+    // playbook.sh passes the Gradle arguments after the cases on to the playbook's Gradle run in the container
+    val hang = intellijPlaybookHang
+    argumentProviders.add(CommandLineArgumentProvider { listOfNotNull(hang.orNull?.let { "-PintellijPlaybookHang=$it" }) })
+}
 containerPlaybookVsCode.configure { mustRunAfter(containerPlaybookBuild, containerPlaybookIntellij) }
 tasks.register("containerPlaybook") {
     group = "playbook"

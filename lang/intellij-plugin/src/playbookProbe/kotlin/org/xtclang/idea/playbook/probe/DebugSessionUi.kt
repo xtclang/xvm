@@ -657,9 +657,34 @@ object DebugSessionUi {
         session: XDebugSession,
         expression: String,
         origin: XEvaluationOrigin?,
+    ): String =
+        evaluate(
+            checkNotNull(session.currentStackFrame?.evaluator) { "The debug session ${session.sessionName} has no frame evaluator" },
+            expression,
+            origin,
+        )
+
+    /**
+     * Evaluates [expression] as the Evaluate Expression dialog does while the module's program runs, without a paused
+     * frame: with the evaluator that the debug process gives then, as IntelliJ's action takes it. Answers as [evaluate].
+     */
+    @JvmStatic
+    fun evaluateRunning(
+        project: Project,
+        module: String,
+        expression: String,
     ): String {
-        val evaluator =
-            checkNotNull(session.currentStackFrame?.evaluator) { "The debug session ${session.sessionName} has no frame evaluator" }
+        val session = checkNotNull(session(module)) { "No debug session of $module" }
+        check(!session.isSuspended) { "The program of $module is paused" }
+        val evaluator = checkNotNull(session.debugProcess.evaluator) { "No Evaluate Expression while the program of $module runs" }
+        return evaluate(evaluator, expression, XEvaluationOrigin.DIALOG)
+    }
+
+    private fun evaluate(
+        evaluator: XDebuggerEvaluator,
+        expression: String,
+        origin: XEvaluationOrigin?,
+    ): String {
         val result = CompletableFuture<JsonObject>()
         val callback =
             object : XDebuggerEvaluator.XEvaluationCallback {

@@ -145,8 +145,8 @@
  *   modules, loadedSources                          the card (UP45); playbook X326
  *   valueFormattingOptions (hex), xtc/valueFormat   the card (UP36); playbook X317
  *   variables: pages, lazy values                   the card (UP42, UP35); playbook X316, X318
- *   invalidated event, cancel                       invalidated: the card (UP40); playbook X314; LSP4IJ sends no cancel (UP41):
- *                                                   VS Code's playbook
+ *   invalidated event, cancel                       invalidated: the card (UP40); playbook X314; cancel: VS Code's playbook, as
+ *                                                   IntelliJ never says that the Evaluate dialog abandoned an evaluation (UP41)
  *   singleThreadExecutionRequests                   LSP4IJ 0.30.1 sends it with Step Only the Current Thread (UP49), which no
  *                                                   step or playbook case selects yet: dap-server's tests
  *

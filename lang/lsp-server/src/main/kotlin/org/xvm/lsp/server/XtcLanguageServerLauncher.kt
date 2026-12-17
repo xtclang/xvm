@@ -37,12 +37,16 @@ import kotlin.system.exitProcess
  * - Use 'mock' for regex-based features (no native dependencies)
  *
  * Important: This LSP server uses stdio for communication. No logging goes to stdout, which carries
- * the JSON-RPC protocol: stderr gets warnings, errors and the startup banner, and server.log the rest.
+ * the JSON-RPC protocol: stderr gets warnings, errors, the startup banner and the line once the client has initialized
+ * the server, and server.log the rest.
  */
 private val logger = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass())
 
-/** The logger of the startup banner, which logback.xml sends to stderr at any threshold. */
-private const val STARTUP_LOGGER = "org.xvm.lsp.startup"
+/**
+ * The logger of the startup banner and of the line once the client has initialized the server, which logback.xml sends
+ * to stderr at any threshold.
+ */
+internal const val STARTUP_LOGGER = "org.xvm.lsp.startup"
 
 // Static initializer runs before any SLF4J initialization to suppress
 // SLF4J's informational messages that would otherwise go to stdout and

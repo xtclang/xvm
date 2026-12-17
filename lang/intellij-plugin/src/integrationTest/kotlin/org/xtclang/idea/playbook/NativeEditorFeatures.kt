@@ -209,7 +209,8 @@ internal fun ParityWorkspace.nativeLinkClick(
     val browser = utility(BrowserRequestsProbe::class)
     val editor = document.editor
     val at = ParityWorkspace.offset(document.text, link["range"].asJsonObject["start"].asJsonObject) + 1
-    val resolves = trace.requests("documentLink/resolve").size
+    // the resolves so far, by their ids and params, not their count, which a full LSP console can keep where it was
+    val resolves = trace.identifiedRequests("documentLink/resolve").toSet()
     browser.record()
     try {
         focusEditor(editor)
@@ -220,7 +221,7 @@ internal fun ParityWorkspace.nativeLinkClick(
         }
         // the console's trace can show the request a little after its answer
         awaitUi("Ctrl+Click resolves the link", HANG_LIMIT, errorMessage = { "Ctrl+Click opened $url without documentLink/resolve" }) {
-            trace.requests("documentLink/resolve").size > resolves
+            trace.identifiedRequests("documentLink/resolve").any { it !in resolves }
         }
     } finally {
         browser.restore()

@@ -10,12 +10,16 @@ import com.intellij.openapi.actionSystem.CommonDataKeys
 import com.intellij.openapi.actionSystem.DataContext
 import org.xtclang.idea.XtcFileType
 
-// TODO LSP4IJ: UP102 — IntelliJ's own actions ask the server through LSPTargetElementEvaluator, which LSP4IJ registers
+// TODO LSP4IJ: UP107 — IntelliJ's own actions ask the server through LSPTargetElementEvaluator, which LSP4IJ registers
 // for language="" only, while IntelliJ looks an evaluator up by the file's language (redhat-developer/lsp4ij#2537); a
-// language with its own PSI registers it for itself (redhat-developer/lsp4ij#2539). That isn't enough yet: Go to
-// Implementation then also lists the word at the caret, as the evaluator keeps includeSelfInGotoImplementation true for
-// its own elements (redhat-developer/lsp4ij#2596). Drop these actions and register the evaluator for Ecstasy once a
-// release fixes that.
+// language with its own PSI registers it for itself, as LSP4IJ 0.31.0 documents (redhat-developer/lsp4ij#2539).
+// Registered for Ecstasy, it answers every word with an element of LSP4IJ's own, a keyword, a number and a word of a
+// comment or a string as well, also when IntelliJ asks for a referenced element only. Go to Declaration asks that
+// wherever the language server has no definition, as at a declaration: Ctrl+hover then underlines the word as a link,
+// and Ctrl+B or Ctrl+click goes to the word itself. Go to Type Declaration asks the same, so an evaluator of our own
+// cannot leave Go to Declaration nowhere to go and still let Go to Type Declaration reach the server
+// (redhat-developer/lsp4ij#2722). Drop these actions and register the evaluator for Ecstasy once a release gives a
+// word that the language server has no definition of no link and nowhere to go.
 
 /**
  * The keys of IntelliJ's Go to Type Declaration and Go to Implementation, Ctrl+Shift+B and Ctrl+Alt+B (Cmd+Shift+B and

@@ -5,7 +5,6 @@ import com.intellij.openapi.application.AccessToken
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.fileEditor.FileDocumentManager
-import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiFile
@@ -62,8 +61,6 @@ class LightEditor(
     override fun afterEach(context: ExtensionContext) {
         val project = fixture.project
         val accessor = LanguageServiceAccessor.getInstance(project)
-        // the removal of this test's server, in the fixture's tearDown, disposes and forgets the wrappers it started
-        val started = accessor.startedServers.toSet()
         try {
             runInEdtAndWait { fixture.tearDown() }
         } finally {
@@ -71,12 +68,7 @@ class LightEditor(
                 runInEdtAndWait {
                     // the next test reuses the light project, and the wrappers that LSP4IJ keeps for it: the removal of
                     // this test's server disposes only its own, and a failed test can leave more
-                    val left = accessor.startedServers.toSet()
                     accessor.projectClosing(project)
-                    // TODO LSP4IJ: UP104 — projectClosing and the removal of a server dispose its wrappers with their own
-                    // dispose, which leaves each registered under the project in the Disposer tree, with its client and
-                    // server, until the project goes, and the light project lives as long as the JVM
-                    (started + left).forEach(Disposer::dispose)
                 }
             } finally {
                 errors.finish()

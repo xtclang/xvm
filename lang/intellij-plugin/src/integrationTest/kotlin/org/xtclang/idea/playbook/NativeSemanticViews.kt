@@ -51,7 +51,13 @@ internal fun Driver.nativeLocations(
         focusEditor(editor)
         withContext(OnDispatcher.EDT) { editor.editor.getCaretModel().moveToOffset(at) }
         editor.scrollToCaretNow()
-        invokeAction(action, component = editor.component)
+        // in dumb mode, as for a moment when a change on disk is pushed, LSP4IJ disables its Go to actions
+        // (ProjectIndexingManager.canExecuteLSPFeature), as X38 found once in a full catalog
+        awaitUi("native $kind runs", HANG_LIMIT) {
+            runCatching { invokeAction(action, component = editor.component) }
+                .onFailure { if (it.message?.contains("action is disabled") != true) throw it }
+                .isSuccess
+        }
     }
 
     if (expected.isEmpty()) {
