@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test
  */
 class ServerSettingsPersistenceTest {
     @Test fun `runtime options survive IntelliJ XML serialization`() {
-        val options = ServerRuntimeSettings.Options("-Xmx768M", 2, 1, 3, 2)
+        val options = ServerRuntimeSettings.Options("-Xmx768M", 2, 1, 3, 2, folderXdk = "/opt/xdk")
         val restored = XmlSerializer.deserialize(XmlSerializer.serialize(options), ServerRuntimeSettings.Options::class.java)
         assertThat(restored).isEqualTo(options)
     }

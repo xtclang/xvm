@@ -387,11 +387,7 @@ class CompilerConfigurationTest {
                 null
             }.`when`(client)
                 .publishDiagnostics(any())
-            doAnswer {
-                messages.add(it.getArgument(0))
-                null
-            }.`when`(client)
-                .showMessage(any())
+            shownMessages(client, messages)
             doAnswer { call ->
                 if (
                     call

@@ -130,7 +130,7 @@ internal object XdkLibraries {
     ): Boolean = this.javatools != null && javatools == this.javatools && modules.toSet() == revisions
 
     /** The SHA-256 of a module's file, [bytes], in hex: the module's revision. */
-    private fun revision(bytes: ByteArray): String = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes))
+    internal fun revision(bytes: ByteArray): String = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes))
 
     /** One revision for the modules whose [revisions] these are, by module name, in name order. */
     private fun combined(revisions: Map<String, String>): String =

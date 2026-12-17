@@ -1,5 +1,8 @@
 import * as assert from 'node:assert';
-import { ADAPTIVE_JVM_OPTIONS, memoryJvmOptions, runtimeLibraryArguments, validateJvmOptions, validateLogRetention } from '../../runtime-settings';
+import * as vscode from 'vscode';
+import {
+    ADAPTIVE_JVM_OPTIONS, folderXdkArguments, memoryJvmOptions, runtimeLibraryArguments, validateFolderXdk, validateJvmOptions, validateLogRetention
+} from '../../runtime-settings';
 
 suite('Machine-local JVM options', () => {
     test('supported tuning remains separate arguments', () => {
@@ -22,5 +25,28 @@ suite('Machine-local JVM options', () => {
     });
     test('the server compiles opened XDK libraries and takes the workspace\'s own in their place unless the settings turn it off', () => {
         assert.deepStrictEqual(runtimeLibraryArguments(), ['-Dxtc.lsp.compileLibraries=true', '-Dxtc.lsp.replaceLibraries=true']);
+    });
+    test('the XDK of the folders without a Gradle build reaches the server only where one is named', () => {
+        for (const path of [undefined, '', '  ', 5, ['/opt/xdk']]) assert.deepStrictEqual(folderXdkArguments(path), []);
+        assert.deepStrictEqual(folderXdkArguments(' /opt/xdk with space '), ['-Dxtc.lsp.folderXdk=/opt/xdk with space']);
+    });
+    test('a folder XDK that is not text is rejected, as the checks before a restart reject it', () => {
+        for (const path of [undefined, null, '', '/opt/xdk']) assert.doesNotThrow(() => validateFolderXdk(path));
+        for (const path of [5, true, ['/opt/xdk'], { path: '/opt/xdk' }]) assert.throws(() => validateFolderXdk(path), /xtc\.server\.folderXdk/);
+    });
+    test('the user\'s folder XDK reaches the server, and a workspace cannot set it', async () => {
+        const settings = vscode.workspace.getConfiguration('xtc');
+        const previous = settings.inspect('server.folderXdk')?.globalValue;
+        const libraries = ['-Dxtc.lsp.compileLibraries=true', '-Dxtc.lsp.replaceLibraries=true'];
+        try {
+            await settings.update('server.folderXdk', '/opt/xdk', vscode.ConfigurationTarget.Global);
+            assert.deepStrictEqual(runtimeLibraryArguments(), [...libraries, '-Dxtc.lsp.folderXdk=/opt/xdk']);
+            await settings.update('server.folderXdk', undefined, vscode.ConfigurationTarget.Global);
+            // a machine setting, which VS Code writes only into the user's settings
+            await assert.rejects(Promise.resolve(settings.update('server.folderXdk', '/workspace/xdk', vscode.ConfigurationTarget.Workspace)));
+            assert.deepStrictEqual(runtimeLibraryArguments(), libraries);
+        } finally {
+            await settings.update('server.folderXdk', previous, vscode.ConfigurationTarget.Global);
+        }
     });
 });

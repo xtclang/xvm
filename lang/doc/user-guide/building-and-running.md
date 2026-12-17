@@ -65,6 +65,22 @@ Gradle when one of the window's folders does. IntelliJ, with one language server
 applies again once the cause goes, as after the build moves to the bundled XDK and the model is
 refreshed.
 
+### A folder without a Gradle build that names its XDK
+
+A folder without a Gradle build, which you build with `xtc build` from an XDK of your own, has no
+model that says which XDK that is. Name its directory, the one that holds `lib` and `javatools`, in
+**Settings | Languages & Frameworks | Ecstasy | Server Runtime and Logs**, **XDK of folders without
+a Gradle build**, in IntelliJ, or in the `xtc.server.folderXdk` user setting in VS Code; a client
+without an editor starts the server with `-Dxtc.lsp.folderXdk=<directory>`. It applies to every
+folder of the window that has no `build.gradle(.kts)` or `settings.gradle(.kts)`, and takes effect
+when the server restarts. The language server compares that XDK with its own as it compares a Gradle
+build's, and where they differ, says so once for those folders, in the same words, as in *The folder
+app builds with XDK 0.5.0 (9ef548a066, master), not the bundled XDK 0.4.4 (c459577e98, master), and
+the language server analyzes, builds and runs only with the bundled XDK*. It still analyzes, builds
+and runs them with its own XDK, as there is no Gradle build to hand them to, so its errors there can
+differ from what that XDK's compiler reports. A directory that is not an XDK gets a warning that says why. The
+same XDK as the bundled one is not mentioned.
+
 ## Build
 
 <kbd>Ctrl+F9</kbd> builds (<kbd>Cmd+F9</kbd> on macOS): IntelliJ's **Build | Build Project**, VS Code's **Ecstasy: Build**.

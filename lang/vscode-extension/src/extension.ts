@@ -23,7 +23,7 @@ import { editorUi, heapReport } from './heap-report';
 import { registerCompilerPaths } from './compiler-paths';
 import { readServiceSettings } from './editor-settings';
 import { compilerSettingsLocation } from './rename-proposal';
-import { runtimeJvmOptions, runtimeLogArguments } from './runtime-settings';
+import { runtimeJvmOptions, runtimeLogArguments, validateFolderXdk } from './runtime-settings';
 import { configuredSettings, configurationProperties } from './settings-report';
 import { supportLogs } from './support-logs';
 import { serviceFailure } from './service-notifications';
@@ -207,11 +207,12 @@ export function activate(context: vscode.ExtensionContext): void {
         }),
         vscode.workspace.onDidChangeConfiguration(event => {
             if (event.affectsConfiguration('xtc.java.vmOptions') || event.affectsConfiguration('xtc.server.logs') || event.affectsConfiguration('xtc.server.compileLibraries')
-                || event.affectsConfiguration('xtc.server.replaceLibraries')
+                || event.affectsConfiguration('xtc.server.replaceLibraries') || event.affectsConfiguration('xtc.server.folderXdk')
                 || event.affectsConfiguration('xtc.server.memoryPolicy') || event.affectsConfiguration('xtc.server.maxHeap')) {
                 try {
                     runtimeJvmOptions();
                     runtimeLogArguments();
+                    validateFolderXdk();
                     void vscode.window.showInformationMessage('Ecstasy runtime/log settings saved. Restart the language server to apply them.', 'Restart now', 'Open Settings')
                         .then(choice => choice === 'Restart now' ? vscode.commands.executeCommand('xtc.restartServer')
                             : choice === 'Open Settings' ? vscode.commands.executeCommand('workbench.action.openSettings', 'xtc.java.vmOptions') : undefined);

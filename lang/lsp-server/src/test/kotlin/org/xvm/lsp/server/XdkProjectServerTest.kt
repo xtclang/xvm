@@ -12,6 +12,10 @@ import org.eclipse.lsp4j.DidCloseTextDocumentParams
 import org.eclipse.lsp4j.DidOpenTextDocumentParams
 import org.eclipse.lsp4j.FileChangeType
 import org.eclipse.lsp4j.FileEvent
+import org.eclipse.lsp4j.InitializeParams
+import org.eclipse.lsp4j.InitializedParams
+import org.eclipse.lsp4j.MessageParams
+import org.eclipse.lsp4j.MessageType
 import org.eclipse.lsp4j.Position
 import org.eclipse.lsp4j.PublishDiagnosticsParams
 import org.eclipse.lsp4j.TextDocumentContentChangeEvent
@@ -36,6 +40,7 @@ import org.xvm.lsp.Slow
 import org.xvm.lsp.adapter.CompilerTestSupport
 import org.xvm.lsp.adapter.hookedAdapter
 import org.xvm.lsp.adapter.xdk.XdkAdapter
+import org.xvm.lsp.adapter.xdk.XdkInstallation
 import org.xvm.lsp.adapter.xdk.XdkLibraries
 import org.xvm.lsp.adapter.xdk.XdkSourceModule
 import org.xvm.lsp.adapter.xdk.toDependency
@@ -48,6 +53,7 @@ import org.xvm.lsp.protocol.RunOutputParams
 import org.xvm.lsp.protocol.RunParams
 import org.xvm.lsp.protocol.XtcClientProtocol
 import org.xvm.lsp.run.LIVELOCK_LIMITS
+import org.xvm.lsp.run.RunWorkerProcess
 import org.xvm.testing.awaitAsserted
 import org.xvm.testing.awaitUntil
 import org.xvm.testing.awaited
@@ -687,6 +693,129 @@ class XdkProjectServerTest {
             )
             awaitAsserted { assertThat(heard.lastOrNull()).isEqualTo(ReplacedLibrariesParams()) }
             assertThat(server.languageServiceStatus().awaited()["gradleFolders"]).isEqualTo(emptyMap<String, String>())
+        }
+    }
+
+    @Test
+    fun `a folder without a Gradle build hears that the XDK it names is another than the bundled one, and still builds embedded`() {
+        CompilerTestSupport.configure()
+        val root = directory.toRealPath().toFile()
+        val plain = root.resolve("plain").also { it.mkdirs() }
+        val gradle = root.resolve("gradle").also { it.mkdirs() }
+        val more = root.resolve("more").also { it.mkdirs() }
+        plain.resolve("App.x").writeText("module App { void run() {} }")
+        gradle.resolve("build.gradle.kts").writeText("")
+        // the XDK that a folder without Gradle names, as `xtc.lsp.folderXdk` does: another build than the bundled one
+        val xdk = CompilerTestSupport.installedXdk(root.resolve("xdk"), CompilerTestSupport.javatools("xdk.version=9.9.9\n"))
+        val client = mock(LanguageClient::class.java)
+        val heard = shownMessages(client)
+        val plainUri = plain.toURI().toString()
+        val other = "XDK 9.9.9, not the bundled XDK ${XdkLibraries.version}${XdkLibraries.build.noted}"
+        val analyzed = "and the language server analyzes, builds and runs only with the bundled XDK"
+        XtcLanguageServer(XdkAdapter(), workerLimits = RunWorkerProcess.Limits(), folderXdk = FolderXdk(xdk.path)).use { server ->
+            server.connect(client)
+            server
+                .initialize(
+                    InitializeParams().apply {
+                        workspaceFolders = listOf(WorkspaceFolder(plainUri, "plain"), WorkspaceFolder(gradle.toURI().toString(), "gradle"))
+                    },
+                ).awaited()
+            server.initialized(InitializedParams())
+            // the folder with a Gradle build is left to its build's model
+            awaitAsserted {
+                assertThat(heard).containsExactly(MessageParams(MessageType.Info, "The folder plain builds with $other, $analyzed"))
+            }
+            assertThat(server.languageServiceStatus().awaited()["folderXdk"])
+                .isEqualTo(mapOf("path" to xdk.path, "bundled" to false, "folders" to mapOf(plainUri to "builds with $other")))
+            // a folder that comes into the window hears of it alone
+            server.workspaceService.didChangeWorkspaceFolders(
+                DidChangeWorkspaceFoldersParams(
+                    WorkspaceFoldersChangeEvent(listOf(WorkspaceFolder(more.toURI().toString(), "more")), emptyList()),
+                ),
+            )
+            awaitAsserted {
+                assertThat(heard.last()).isEqualTo(MessageParams(MessageType.Info, "The folder more builds with $other, $analyzed"))
+            }
+            // the server builds the folder with the bundled XDK, as it says, where a Gradle build's other XDK refuses it
+            awaitAsserted {
+                val built = server.build(BuildParams(folder = plainUri)).awaited()
+                assertThat(built.succeeded).describedAs(built.toString()).isTrue()
+                assertThat(built.modules.map { it.name }).containsExactly("App")
+            }
+        }
+    }
+
+    @Test
+    fun `a folder XDK that names none warns once, when the handshake completes, and not again for a folder that joins`() {
+        val client = mock(LanguageClient::class.java)
+        val heard = shownMessages(client)
+        val more =
+            directory
+                .toRealPath()
+                .resolve("more")
+                .toFile()
+                .also { it.mkdirs() }
+        XtcLanguageServer(XdkAdapter(), workerLimits = RunWorkerProcess.Limits(), folderXdk = FolderXdk("xdk")).use { server ->
+            server.connect(client)
+            server.initialize(InitializeParams()).awaited()
+            server.initialized(InitializedParams())
+            val problem = "xdk is not an absolute path"
+            val warning =
+                MessageParams(
+                    MessageType.Warning,
+                    "The XDK of the folders without a Gradle build, which xtc.lsp.folderXdk names, cannot be used: $problem",
+                )
+            server.folderXdkTold().awaited()
+            assertThat(heard).containsExactly(warning)
+            assertThat(server.languageServiceStatus().awaited()["folderXdk"]).isEqualTo(mapOf("path" to "xdk", "problem" to problem))
+            server.workspaceService.didChangeWorkspaceFolders(
+                DidChangeWorkspaceFoldersParams(
+                    WorkspaceFoldersChangeEvent(listOf(WorkspaceFolder(more.toURI().toString(), "more")), emptyList()),
+                ),
+            )
+            server.folderXdkTold().awaited()
+            assertThat(heard).containsExactly(warning)
+        }
+    }
+
+    @Test
+    fun `the service status answers while the folder XDK is read, and the notice waits for the read`() {
+        val root = directory.toRealPath().toFile()
+        val plain = root.resolve("plain").also { it.mkdirs() }
+        val xdk = CompilerTestSupport.installedXdk(root.resolve("xdk"), CompilerTestSupport.javatools("xdk.version=9.9.9\n"))
+        val reading = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        // reads the XDK once the test releases it, as a large XDK on a slow disk keeps the server reading
+        val folderXdk =
+            FolderXdk(xdk.path) { installed ->
+                reading.countDown()
+                check(release.awaited())
+                XdkInstallation.read(installed)
+            }
+        val client = mock(LanguageClient::class.java)
+        val heard = shownMessages(client)
+        val plainUri = plain.toURI().toString()
+        XtcLanguageServer(XdkAdapter(), workerLimits = RunWorkerProcess.Limits(), folderXdk = folderXdk).use { server ->
+            try {
+                server.connect(client)
+                server
+                    .initialize(InitializeParams().apply { workspaceFolders = listOf(WorkspaceFolder(plainUri, "plain")) })
+                    .awaited()
+                // the handshake starts the read, and neither it nor the status request waits for it
+                server.initialized(InitializedParams())
+                assertThat(reading.awaited()).isTrue()
+                assertThat(server.languageServiceStatus().awaited()["folderXdk"]).isEqualTo(mapOf("path" to xdk.path, "reading" to true))
+                assertThat(server.folderXdkTold()).isNotDone()
+                assertThat(heard).isEmpty()
+            } finally {
+                release.countDown()
+            }
+            server.folderXdkTold().awaited()
+            val other = "XDK 9.9.9, not the bundled XDK ${XdkLibraries.version}${XdkLibraries.build.noted}"
+            val analyzed = "and the language server analyzes, builds and runs only with the bundled XDK"
+            assertThat(heard).containsExactly(MessageParams(MessageType.Info, "The folder plain builds with $other, $analyzed"))
+            assertThat(server.languageServiceStatus().awaited()["folderXdk"])
+                .isEqualTo(mapOf("path" to xdk.path, "bundled" to false, "folders" to mapOf(plainUri to "builds with $other")))
         }
     }
 

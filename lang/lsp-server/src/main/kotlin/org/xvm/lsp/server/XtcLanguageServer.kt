@@ -157,6 +157,8 @@ class XtcLanguageServer internal constructor(
     workerLimits: RunWorkerProcess.Limits,
     /** How long, in seconds, a workspace diagnostic pull waits at most ([WorkspacePulls]); [PULL_INTERVAL_PROPERTY] sets it. */
     pullSeconds: Long = System.getProperty(PULL_INTERVAL_PROPERTY)?.toLongOrNull() ?: DEFAULT_PULL_INTERVAL_SECONDS,
+    /** The XDK of the workspace folders without a Gradle build, which `xtc.lsp.folderXdk` names; a test names its own. */
+    private val folderXdk: FolderXdk = FolderXdk(),
 ) : XtcServerProtocol,
     LanguageClientAware,
     AutoCloseable {
@@ -169,6 +171,12 @@ class XtcLanguageServer internal constructor(
     ) : this(adapter, onExit, startupWarning, rescans, RunWorkerProcess.Limits())
 
     private val connectedClient = AtomicReference<LanguageClient?>()
+
+    /**
+     * What the client has been told, or is told next, of the XDK of the folders without a Gradle build ([tellFolderXdk]),
+     * in the order the server asked: the handshake's messages before those of a folder that joins the window.
+     */
+    private val folderXdkMessages = AtomicReference<CompletableFuture<Void>>(CompletableFuture.completedFuture(null))
 
     /** The Gradle project of each source module that the applied build model names, as the client last heard them. */
     private val gradleProjects = AtomicReference<Map<String, String>>(emptyMap())
@@ -816,7 +824,43 @@ class XtcLanguageServer internal constructor(
         }
         requestFormattingConfig()
         requestCompilerConfig()
+        if (adapter is XdkAdapter) {
+            val folders = compilerSettings.get().folders
+            tellFolderXdk { listOfNotNull(folderXdk.warning(), folderXdk.notice(folders)) }
+        } else {
+            folderXdk.setting?.let {
+                logger.warn(
+                    "{}={} has no effect with the {} adapter, which compiles nothing",
+                    ServerProperties.FOLDER_XDK,
+                    it,
+                    adapter.displayName,
+                )
+            }
+        }
     }
+
+    /**
+     * Tells the user of the XDK of the folders without a Gradle build ([FolderXdk]), what [messages] say of it, once the
+     * server has read the XDK's files, which the first call starts ([FolderXdk.read]), off the reader thread, after what it
+     * was asked to tell before.
+     */
+    private fun tellFolderXdk(messages: () -> List<MessageParams>) {
+        if (adapter !is XdkAdapter) return
+        synchronized(folderXdkMessages) {
+            folderXdkMessages.set(
+                folderXdkMessages
+                    .get()
+                    .thenAcceptBothAsync(folderXdk.read()) { _, _ -> messages().forEach { client?.showMessage(it) } }
+                    .exceptionally { failure ->
+                        logger.warn("{}: cannot tell the XDK of the folders without a Gradle build", ServerProperties.FOLDER_XDK, failure)
+                        null
+                    },
+            )
+        }
+    }
+
+    /** Completes once the client has been told what [tellFolderXdk] was asked to tell so far; for tests. */
+    internal fun folderXdkTold(): CompletableFuture<Void> = folderXdkMessages.get()
 
     /** Apply explicit notification settings, or pull them from configuration-capable clients. */
     fun changeCompilerConfig(raw: Any?) {
@@ -1531,6 +1575,8 @@ class XtcLanguageServer internal constructor(
                 "replacedFolders" to (adapter as? XdkAdapter)?.replacedFolders().orEmpty(),
                 // the folders that build and run with Gradle, as the server builds and runs only with the bundled XDK, and why
                 "gradleFolders" to (adapter as? XdkAdapter)?.gradleFolders().orEmpty(),
+                // the XDK of the folders without a Gradle build, and those that build with it while it is not the bundled one
+                "folderXdk" to (adapter as? XdkAdapter)?.let { folderXdk.status(compilerSettings.get().folders) },
                 // the Gradle project of each source module, which the client runs its tasks in, from the build model
                 "gradleProjects" to gradleProjects.get().toSortedMap(),
                 "compilerQueue" to (adapter as? XdkAdapter)?.compilerQueueSnapshot(),
@@ -1670,6 +1716,8 @@ class XtcLanguageServer internal constructor(
         }
         compiler.updateWorkspaceFolders(added, removed)
         folderDiscovery = discoveryRefresh.request()
+        // the notice names only the added folders
+        tellFolderXdk { listOfNotNull(folderXdk.notice(added)) }
     }
 
     /**

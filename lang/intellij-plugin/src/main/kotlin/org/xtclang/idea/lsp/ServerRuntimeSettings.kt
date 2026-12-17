@@ -27,7 +27,9 @@ internal class ServerRuntimeSettings : SerializablePersistentStateComponent<Serv
     /**
      * Persisted JVM, log-retention and library settings used when launching the language server. [compileLibraries]: an
      * opened XDK source is compiled with its whole library, for navigation in it. [replaceLibraries]: a workspace module
-     * of a bundled library's name replaces that library, as the XVM repository's replace them all.
+     * of a bundled library's name replaces that library, as the XVM repository's replace them all. [folderXdk]: the
+     * directory of the XDK that the folders without a Gradle build compile with, which the server says when it is not
+     * the bundled one; blank for none.
      */
     data class Options(
         // Explicit bindings preserve immutable fields in IntelliJ's XML serializer.
@@ -41,6 +43,7 @@ internal class ServerRuntimeSettings : SerializablePersistentStateComponent<Serv
         @field:OptionTag @JvmField val memoryPolicy: MemoryPolicy = MemoryPolicy.DEFAULT,
         /** The maximum heap of [MemoryPolicy.DEFAULT], as `4G`; blank for the JVM's own. */
         @field:OptionTag @JvmField val maxHeap: String = "",
+        @field:OptionTag @JvmField val folderXdk: String = "",
     ) {
         fun arguments(): List<String> =
             ServerJvmOptions.validate(
@@ -84,11 +87,16 @@ internal class ServerRuntimeSettings : SerializablePersistentStateComponent<Serv
 }
 
 /**
- * Whether the server compiles an opened XDK source's whole library, and whether the workspace's own modules replace
- * bundled libraries of their names, as the server's `xtc.lsp.compileLibraries` and `xtc.lsp.replaceLibraries` take them.
+ * Whether the server compiles an opened XDK source's whole library, whether the workspace's own modules replace bundled
+ * libraries of their names, and the XDK of the folders without a Gradle build, where one is named, as the server's
+ * `xtc.lsp.compileLibraries`, `xtc.lsp.replaceLibraries` and `xtc.lsp.folderXdk` take them.
  */
 internal fun ServerRuntimeSettings.Options.libraryArguments(): List<String> =
-    listOf("-D${ServerProperties.COMPILE_LIBRARIES}=$compileLibraries", "-D${ServerProperties.REPLACE_LIBRARIES}=$replaceLibraries")
+    listOfNotNull(
+        "-D${ServerProperties.COMPILE_LIBRARIES}=$compileLibraries",
+        "-D${ServerProperties.REPLACE_LIBRARIES}=$replaceLibraries",
+        folderXdk.trim().takeIf { it.isNotEmpty() }?.let { "-D${ServerProperties.FOLDER_XDK}=$it" },
+    )
 
 internal fun ServerRuntimeSettings.Options.logArguments(): List<String> {
     require(logHistoryDays in 1..90 && logMaxFileMb in 1..100 && logTotalSizeMb in logMaxFileMb..1000 && logRetainedSessions in 1..20) {

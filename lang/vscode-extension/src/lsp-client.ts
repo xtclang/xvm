@@ -26,7 +26,7 @@ import { attachGradleProjects, forgetGradleProjects } from './gradle-projects';
 import { buildJvmArgs, findJavaExecutable } from './java';
 import { compilerSourceModules, moveWithConfiguration, renameWithConfiguration } from './rename-proposal';
 import { updateStatusBar } from './status-bar';
-import { runtimeJvmOptions, runtimeLibraryArguments, runtimeLogArguments, runtimeMemoryOptions } from './runtime-settings';
+import { runtimeJvmOptions, runtimeLibraryArguments, runtimeLogArguments, runtimeMemoryOptions, validateFolderXdk } from './runtime-settings';
 import { supportLogs } from './support-logs';
 import { serviceFailure } from './service-notifications';
 
@@ -419,6 +419,7 @@ export function restartLanguageClient(context: vscode.ExtensionContext, serverJa
     readServiceSettings();
     runtimeJvmOptions(); // Validate before stopping a working connection.
     runtimeLogArguments();
+    validateFolderXdk();
     formattingSettings(); // Reject malformed settings before stopping a valid connection.
     restartRevision++;
     restarting ??= (async () => {

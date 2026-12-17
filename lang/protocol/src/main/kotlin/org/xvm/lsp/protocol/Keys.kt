@@ -29,6 +29,9 @@ object ServerProperties {
     /** Whether a workspace module named as a bundled XDK library replaces it. */
     const val REPLACE_LIBRARIES: String = "xtc.lsp.replaceLibraries"
 
+    /** The directory of the XDK that the workspace folders without a Gradle build compile with; the server says when it is another. */
+    const val FOLDER_XDK: String = "xtc.lsp.folderXdk"
+
     /** Whether the server offers semantic tokens. */
     const val SEMANTIC_TOKENS: String = "xtc.lsp.semanticTokens"
 
