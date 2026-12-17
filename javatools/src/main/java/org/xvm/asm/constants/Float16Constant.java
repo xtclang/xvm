@@ -29,7 +29,7 @@ public class Float16Constant
     public Float16Constant(ConstantPool pool, Format format, DataInput in)
             throws IOException {
         super(pool);
-        m_flVal = toFloat(in.readUnsignedShort());
+        m_flVal = Float.float16ToFloat(in.readShort());
     }
 
     /**
@@ -41,7 +41,7 @@ public class Float16Constant
     public Float16Constant(ConstantPool pool, float flVal) {
         super(pool);
 
-        float flVal16 = toFloat(toHalf(flVal));
+        float flVal16 = Float.float16ToFloat(Float.floatToFloat16(flVal));
 
         if (Float.isFinite(flVal) && !Float.isFinite(flVal16)) {
             throw new ArithmeticException("value out of range: " + flVal);
@@ -104,7 +104,7 @@ public class Float16Constant
     protected void assemble(DataOutput out)
             throws IOException {
         out.writeByte(getFormat().ordinal());
-        out.writeShort(toHalf(m_flVal));
+        out.writeShort(Float.floatToFloat16(m_flVal));
     }
 
     @Override
@@ -117,33 +117,6 @@ public class Float16Constant
     @Override
     public int computeHashCode() {
         return Hash.of(m_flVal);
-    }
-
-    // ----- helpers -------------------------------------------------------------------------------
-
-    /**
-     * Convert a 16-bit "half precision" floating point stored in the least significant 16 bits of a
-     * Java int, to a "full precision" 32-bit Java float.
-     *
-     * @param nHalf  the 16-bit floating point value stored in the least significant 16 bits of a
-     *               Java int, in the IEEE-754 binary-radix floating point format
-     *
-     * @return a 32-bit float
-     */
-    public static float toFloat(int nHalf) {
-        return Float.float16ToFloat((short) nHalf);
-    }
-
-    /**
-     * Convert a "full precision" 32-bit float to a 16-bit "half precision" floating point value.
-     *
-     * @param flVal  a 32-bit float
-     *
-     * @return a 16-bit floating point value stored in the least significant 16 bits of a Java int,
-     *         in the IEEE-754 binary-radix floating point format
-     */
-    public static int toHalf(float flVal) {
-        return Float.floatToFloat16(flVal) & 0xFFFF;
     }
 
     // ----- fields --------------------------------------------------------------------------------
