@@ -8,6 +8,7 @@ import java.net.SocketException;
 
 import java.nio.charset.StandardCharsets;
 
+import org.eclipse.jetty.server.Handler;
 import org.eclipse.jetty.server.HttpConfiguration;
 import org.eclipse.jetty.server.HttpConnectionFactory;
 import org.eclipse.jetty.server.Request;
@@ -22,8 +23,9 @@ import org.xvm.runtime.template._native.web.xRTServer.Router;
 
 /**
  * A Jetty server set up as {@code xRTServer.invokeBind()} sets it up, with a {@link Router} that
- * has no routes, on an ephemeral loopback port, for the tests of the native web server. Its
- * connector has no idle timeout, so only the code under test closes a connection.
+ * has no routes, or another handler in its place, on an ephemeral loopback port, for the tests of
+ * the native web server. Its connector has no idle timeout, so only the code under test closes a
+ * connection.
  */
 final class RouterServer
         implements AutoCloseable {
@@ -50,12 +52,31 @@ final class RouterServer
      *                 TLS does, without a certificate
      */
     RouterServer(boolean fSecure) throws Exception {
+        this(null, fSecure);
+    }
+
+    /**
+     * Start a server whose requests go to the specified handler instead of its router.
+     *
+     * @param handler  the handler for every request
+     */
+    RouterServer(Handler handler) throws Exception {
+        this(handler, false);
+    }
+
+    /**
+     * Start a server.
+     *
+     * @param handler  the handler for every request, or null for the router
+     * @param fSecure  true to have every request report itself as secure
+     */
+    private RouterServer(Handler handler, boolean fSecure) throws Exception {
         var pool = new QueuedThreadPool();
         pool.setName("HttpHandler");
         pool.setDaemon(true);
 
         var server = new Server(pool);
-        server.setHandler(router);
+        server.setHandler(handler == null ? router : handler);
         ServerWebSocketContainer.ensure(server);
 
         var config = new HttpConfiguration();

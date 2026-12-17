@@ -44,6 +44,7 @@ import org.eclipse.jetty.http.HostPortHttpField;
 import org.eclipse.jetty.http.HttpFields;
 import org.eclipse.jetty.http.HttpHeader;
 import org.eclipse.jetty.http.HttpMethod;
+import org.eclipse.jetty.http.HttpStatus;
 
 import org.eclipse.jetty.io.Content;
 
@@ -57,6 +58,7 @@ import org.eclipse.jetty.server.Server;
 import org.eclipse.jetty.server.ServerConnector;
 import org.eclipse.jetty.server.SslConnectionFactory;
 
+import org.eclipse.jetty.util.BufferUtil;
 import org.eclipse.jetty.util.Callback;
 import org.eclipse.jetty.util.IO;
 
@@ -1292,7 +1294,7 @@ public class xRTServer
                 boolean fCanMarkFinal = !fEmpty
                         || !HttpMethod.HEAD.is(f_request.getMethod())
                         || f_response.getHeaders().contains(HttpHeader.CONTENT_LENGTH);
-                f_response.write(fFinal && fCanMarkFinal,
+                writeResponse(f_response, fFinal && fCanMarkFinal,
                         fEmpty ? null : ByteBuffer.wrap(ab),
                         Callback.from(() -> {
                             if (fFinal) {
@@ -1308,6 +1310,31 @@ public class xRTServer
                 cf.completeExceptionally(e);
             }
             return cf;
+        }
+
+        /**
+         * Write to the response as {@code Response.write} does, except for the last write of a
+         * 304 (Not Modified) answer that has no bytes. When the last write commits a response with
+         * no Content-Length, Jetty adds one with the number of bytes written, here 0, but RFC 9110
+         * section 8.6 allows a Content-Length on a 304 only if it equals the length that a 200
+         * answer would have had. So such an answer has its headers committed by an empty write
+         * that is not the last, which sends them as they are: with no Content-Length, or with the
+         * one that the application set. Every other write goes to Jetty unchanged.
+         *
+         * @param response  the response to write to
+         * @param fFinal    true if this is the last write
+         * @param buf       the bytes to write, or null for none
+         * @param callback  the callback to complete when the write finishes
+         */
+        static void writeResponse(Response response, boolean fFinal, ByteBuffer buf,
+                                  Callback callback) {
+            if (fFinal && BufferUtil.isEmpty(buf) && !response.isCommitted()
+                    && response.getStatus() == HttpStatus.NOT_MODIFIED_304) {
+                response.write(false, null, Callback.from(
+                        () -> response.write(true, null, callback), callback::failed));
+            } else {
+                response.write(fFinal, buf, callback);
+            }
         }
 
         /**
