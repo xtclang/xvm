@@ -61,7 +61,7 @@ internal class DebugSessions(
     ) {
         val messages: ExecutorService =
             Executors.newSingleThreadExecutor { task -> Thread(task, "xtc-debug-$id").apply { isDaemon = true } }
-        val server = XtcDebugServer(Launches(id), messages, limits)
+        val server = XtcDebugServer(Launches(runs, id), messages, limits)
         val endpoint =
             DebugMessageEndpoint(server) { message ->
                 (client() as? XtcClientProtocol)?.debugMessage(DebugMessageParams(id, JsonParser.parseString(message).asJsonObject))
@@ -105,8 +105,9 @@ internal class DebugSessions(
     /** Sessions started and not yet ended, for tests. */
     internal fun tracked(): Int = sessions.size
 
-    /** A session's launches, as embedded runs. */
-    private inner class Launches(
+    /** A session's launches, as [runs]' embedded runs; the debug adapter's stdio mode has its session's so too. */
+    internal class Launches(
+        private val runs: EmbeddedRuns,
         private val session: String,
     ) : DebugRuns {
         override fun launch(

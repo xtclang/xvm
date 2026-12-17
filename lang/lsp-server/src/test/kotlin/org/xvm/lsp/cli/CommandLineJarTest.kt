@@ -1,0 +1,228 @@
+package org.xvm.lsp.cli
+
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.InstanceOfAssertFactories.STRING
+import org.eclipse.lsp4j.ClientCapabilities
+import org.eclipse.lsp4j.InitializeParams
+import org.eclipse.lsp4j.services.LanguageServer
+import org.junit.jupiter.api.Tag
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
+import org.xvm.debug.DebugStream
+import org.xvm.lsp.run.currentJava
+import org.xvm.lsp.run.event
+import org.xvm.lsp.run.requestJson
+import org.xvm.lsp.run.response
+import org.xvm.lsp.server.NoOpLanguageClient
+import org.xvm.lsp.server.PackagedServer
+import org.xvm.testing.awaited
+import java.io.InputStream
+import java.nio.file.Files
+import java.nio.file.Path
+import kotlin.io.path.listDirectoryEntries
+import kotlin.io.path.readBytes
+import kotlin.io.path.readText
+
+/**
+ * The packaged server's command line, each run in a JVM of its own with a home folder of its own: the formatter checks,
+ * rewrites and prints a folder's files, with its exit codes, and writes nothing else, no log file either; the debug
+ * adapter's stdio mode, `--dap`, puts nothing but DAP's frames on standard output, with any logging configuration,
+ * finds its sources in its working directory where it is given no folder, and ends once it has answered `disconnect`,
+ * its input still open; it exits with 2 and says why for a folder that is not one, and for input that is not framed as
+ * DAP says or is not DAP; `--help` and `-h` print the usage; and the language server starts with the arguments that a
+ * client adds, such as `--stdio`, and with others, which it warns of.
+ */
+@Tag("compiler-stdio")
+class CommandLineJarTest {
+    @TempDir lateinit var directory: Path
+
+    private val jar = PackagedServer.jar().toString()
+
+    @Test
+    fun `the formatter checks, rewrites and prints a folder's files in UTF-8, and writes nothing else`() {
+        val home = Files.createDirectory(directory.resolve("home"))
+        val sources = Files.createDirectory(directory.resolve("sources"))
+        Files.writeString(sources.resolve(".editorconfig"), "root = true\n")
+        val file = Files.writeString(sources.resolve("Demo.x"), "module Demo {\nvoid run() {} // Grüße ✓\n}")
+        val formatted = "module Demo {\n    void run() {} // Grüße ✓\n}\n"
+
+        // a platform encoding that has none of the file's own characters
+        fun format(vararg args: String) =
+            outcome(currentJava(), "-Duser.home=$home", "-Dstdout.encoding=US-ASCII", "-cp", jar, "org.xvm.lsp.cli.XtcFormatter", *args)
+        assertThat(format("--check", "$sources")).isEqualTo(Outcome(1, "$file$EOL", ""))
+        assertThat(format("--write", "$sources")).isEqualTo(Outcome(0, "$file$EOL", ""))
+        assertThat(file.readText()).isEqualTo(formatted)
+        assertThat(format("--check", "$sources")).isEqualTo(Outcome(0, "", ""))
+        assertThat(format("$file")).isEqualTo(Outcome(0, formatted, ""))
+        assertThat(home.listDirectoryEntries()).isEmpty()
+    }
+
+    @ParameterizedTest(name = "{displayName} [{index}] logging to standard output: {0}")
+    @ValueSource(booleans = [true, false])
+    fun `the debug adapter's stdio mode puts only DAP's frames on standard output, and ends once it has answered disconnect`(
+        loggingToStdout: Boolean,
+    ) {
+        val home = Files.createDirectory(directory.resolve("home"))
+        val out = directory.resolve("out.bin")
+        val err = directory.resolve("err.txt")
+        val options =
+            buildList {
+                add("-Duser.home=$home")
+                // every INFO line to standard output, which the adapter has go to standard error; or the jar's own logging
+                if (loggingToStdout) {
+                    val logging = Files.writeString(directory.resolve("logback-stdout.xml"), LOGGING_TO_STDOUT)
+                    add("-Dlogback.configurationFile=$logging")
+                }
+            }
+        // no folder: the working directory has the sources
+        val process =
+            ProcessBuilder(listOf(currentJava()) + options + listOf("-jar", jar, "--dap"))
+                .directory(directory.toFile())
+                .redirectOutput(out.toFile())
+                .redirectError(err.toFile())
+                .start()
+        try {
+            val requests = DebugStream(InputStream.nullInputStream(), process.outputStream)
+            requests.write(requestJson(1, "initialize", """{"adapterID": "xtc"}"""))
+            requests.write(requestJson(2, "disconnect", null))
+            // the input stays open: the adapter ends on its own once it has answered disconnect
+            assertThat(process.awaited("the debug adapter to end after disconnect, its input still open")).isTrue()
+        } finally {
+            if (process.isAlive) process.destroyForcibly()
+            process.outputStream.close()
+        }
+        assertThat(process.exitValue()).describedAs(err.readText()).isZero()
+        val messages = frames(out.readBytes())
+        assertThat(messages.mapNotNull { it.response }).containsExactly("initialize", "disconnect")
+        assertThat(messages.filter { it.response != null }.map { it["success"].asBoolean }).containsOnly(true)
+        assertThat(messages.mapNotNull { it.event }).containsExactly("initialized")
+        if (loggingToStdout) {
+            assertThat(err.readText()).contains("with the sources under [${directory.toFile().canonicalFile}]")
+        } else {
+            assertThat(err.readText()).isEmpty()
+        }
+    }
+
+    @Test
+    fun `the debug adapter's stdio mode exits with 2 for a folder that is not one, for unframed input, and for a message not DAP`() {
+        val home = Files.createDirectory(directory.resolve("home"))
+        val absent = directory.resolve("absent")
+        val folder = outcome(currentJava(), "-Duser.home=$home", "-jar", jar, "--dap", "$absent")
+        assertThat(folder.code).isEqualTo(2)
+        assertThat(folder.out).isEmpty()
+        assertThat(folder.err).startsWith("Not a folder: ${absent.toFile().canonicalFile}$EOL")
+
+        fun stops(input: String): String {
+            val file = Files.writeString(directory.resolve("input.txt"), input)
+            val stopped = outcome(currentJava(), "-Duser.home=$home", "-jar", jar, "--dap", "$directory", input = file)
+            assertThat(stopped.code).isEqualTo(2)
+            assertThat(stopped.out).isEmpty()
+            return stopped.err
+        }
+        assertThat(stops("Content-Type: text/plain\r\n\r\n{}"))
+            .isEqualTo("The debug adapter stops: A message has no Content-Length header: [Content-Type: text/plain]$EOL")
+        assertThat(stops("Content-Length: 2\r\n\r\n{}"))
+            .isEqualTo("The debug adapter stops: A message is not DAP: Unable to identify the input message. Missing 'type' field.$EOL")
+    }
+
+    @Test
+    fun `help prints the usage, and starts nothing`() {
+        val home = Files.createDirectory(directory.resolve("home"))
+        val help = outcome(currentJava(), "-Duser.home=$home", "-jar", jar, "--help")
+        assertThat(help.code).isZero()
+        assertThat(help.out).startsWith("Usage:").contains("--dap [<folder>...]", "org.xvm.lsp.cli.XtcFormatter")
+        assertThat(help.err).isEmpty()
+        assertThat(outcome(currentJava(), "-Duser.home=$home", "-jar", jar, "-h")).isEqualTo(help)
+    }
+
+    @Test
+    fun `the language server starts with the arguments that a client adds, such as --stdio, and with others, which it warns of`() {
+        assertThat(languageServer("--stdio")).doesNotContain("ignoring")
+        // as vscode-languageclient adds --stdio after a user's own arguments
+        assertThat(languageServer("--log=verbose", "--stdio").lines().filter { "ignoring" in it })
+            .singleElement(STRING)
+            .endsWith("ignoring the arguments that the server does not take: --log=verbose")
+    }
+
+    /** Runs [command] to its end, with [input] as its standard input, or none. */
+    private fun outcome(
+        vararg command: String,
+        input: Path? = null,
+    ): Outcome {
+        val out = directory.resolve("out.txt")
+        val err = directory.resolve("err.txt")
+        val process =
+            ProcessBuilder(*command)
+                .apply { if (input != null) redirectInput(input.toFile()) }
+                .redirectOutput(out.toFile())
+                .redirectError(err.toFile())
+                .start()
+        if (input == null) process.outputStream.close()
+        assertThat(process.awaited(command.last())).isTrue()
+        return Outcome(process.exitValue(), String(out.readBytes(), Charsets.UTF_8), err.readText())
+    }
+
+    /** Starts the language server with [args], has it answer `initialize`, shuts it down, and answers its standard error. */
+    private fun languageServer(vararg args: String): String {
+        val home = Files.createDirectories(directory.resolve("home"))
+        val err = directory.resolve("server-err.txt")
+        PackagedServer(
+            LanguageServer::class.java,
+            NoOpLanguageClient(),
+            err,
+            listOf("-Duser.home=$home", "-Dxtc.lsp.adapter=mock"),
+            args.toList(),
+        ).use { packaged ->
+            val server = packaged.server
+            val initialized = server.initialize(InitializeParams().apply { capabilities = ClientCapabilities() }).awaited()
+            assertThat(initialized.capabilities).isNotNull()
+            server.shutdown().awaited()
+            server.exit()
+            assertThat(packaged.process.awaited("the language server to exit")).isTrue()
+            assertThat(packaged.process.exitValue()).isZero()
+        }
+        return err.readText()
+    }
+
+    /**
+     * [output] as DAP's messages, read strictly: each one `Content-Length: <n>`, a blank line, and n bytes of JSON, one
+     * after another, and nothing else.
+     */
+    private fun frames(output: ByteArray): List<JsonObject> =
+        buildList {
+            // a character a byte, so that a frame's length in bytes is its length here
+            val text = String(output, Charsets.ISO_8859_1)
+            var at = 0
+            while (at < text.length) {
+                val header = FRAME.matchAt(text, at)
+                assertThat(header).describedAs("a DAP frame at byte %d of %s", at, text).isNotNull()
+                val start = header!!.range.last + 1
+                val end = start + header.groupValues[1].toInt()
+                assertThat(end).describedAs("the end of the frame at byte %d of %s", at, text).isLessThanOrEqualTo(text.length)
+                val json = String(text.substring(start, end).toByteArray(Charsets.ISO_8859_1), Charsets.UTF_8)
+                add(JsonParser.parseString(json).asJsonObject)
+                at = end
+            }
+        }
+
+    private companion object {
+        /** A frame's header, as the adapter writes it. */
+        val FRAME = Regex("Content-Length: (\\d+)\r\n\r\n")
+
+        /** A logback configuration that logs every INFO line to standard output. */
+        val LOGGING_TO_STDOUT =
+            """
+            <configuration>
+                <statusListener class="ch.qos.logback.core.status.NopStatusListener"/>
+                <appender name="OUT" class="ch.qos.logback.core.ConsoleAppender">
+                    <encoder><pattern>%msg%n</pattern></encoder>
+                </appender>
+                <root level="INFO"><appender-ref ref="OUT"/></root>
+            </configuration>
+            """.trimIndent()
+    }
+}

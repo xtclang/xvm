@@ -2,19 +2,14 @@ package org.xvm.lsp.server
 
 import org.assertj.core.api.Assertions.assertThat
 import org.eclipse.lsp4j.ClientCapabilities
-import org.eclipse.lsp4j.ConfigurationParams
 import org.eclipse.lsp4j.DidOpenTextDocumentParams
 import org.eclipse.lsp4j.InitializeParams
 import org.eclipse.lsp4j.InitializedParams
-import org.eclipse.lsp4j.MessageActionItem
-import org.eclipse.lsp4j.MessageParams
 import org.eclipse.lsp4j.PublishDiagnosticsParams
-import org.eclipse.lsp4j.ShowMessageRequestParams
 import org.eclipse.lsp4j.TextDocumentItem
 import org.eclipse.lsp4j.WorkspaceFolder
 import org.eclipse.lsp4j.jsonrpc.messages.CancelParams
-import org.eclipse.lsp4j.launch.LSPLauncher
-import org.eclipse.lsp4j.services.LanguageClient
+import org.eclipse.lsp4j.services.LanguageServer
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.api.parallel.Execution
@@ -25,8 +20,6 @@ import org.junit.jupiter.params.provider.MethodSource
 import org.xvm.testing.awaited
 import java.nio.file.Files
 import java.nio.file.Path
-import java.util.concurrent.CompletableFuture
-import java.util.concurrent.Executors
 import java.util.concurrent.LinkedBlockingQueue
 
 /** Runs the production launcher in child JVMs; fallback cleanup must not hide a failure to exit. */
@@ -50,60 +43,32 @@ class LspProcessLifecycleTest {
         backend: String,
         termination: Termination,
     ) {
-        val jar =
-            Path.of(requireNotNull(System.getProperty("xtc.lsp.jar")) { "Run compilerStdioTest" })
         // Exercise the same runtime override used by IDE adapter switching, from one packaged JAR.
         val workspace = Files.createDirectory(directory.resolve("workspace"))
         val source = "module Lifecycle { Int value = 1; }"
         val file = Files.writeString(workspace.resolve("Lifecycle.x"), source)
         val stderr = directory.resolve("stderr.log")
-        val process =
-            ProcessBuilder(
-                ProcessHandle
-                    .current()
-                    .info()
-                    .command()
-                    .orElseThrow(),
+        val diagnostics = LinkedBlockingQueue<PublishDiagnosticsParams>()
+        val client =
+            object : NoOpLanguageClient() {
+                override fun publishDiagnostics(params: PublishDiagnosticsParams) {
+                    diagnostics.add(params)
+                }
+            }
+        PackagedServer(
+            LanguageServer::class.java,
+            client,
+            stderr,
+            listOf(
                 "--enable-native-access=ALL-UNNAMED",
                 "-Xmx${requireNotNull(System.getProperty("xtc.lsp.serverHeap")) { "Run compilerStdioTest" }}",
                 "-Duser.home=$directory",
                 "-Dxtc.lsp.adapter=$backend",
-                "-jar",
-                jar.toString(),
-            ).redirectError(stderr.toFile())
-                .start()
-        val executor = Executors.newVirtualThreadPerTaskExecutor()
-        val diagnostics = LinkedBlockingQueue<PublishDiagnosticsParams>()
-        val client =
-            object : LanguageClient {
-                override fun publishDiagnostics(params: PublishDiagnosticsParams) {
-                    diagnostics.add(params)
-                }
-
-                override fun telemetryEvent(value: Any?) = Unit
-
-                override fun showMessage(params: MessageParams) = Unit
-
-                override fun showMessageRequest(params: ShowMessageRequestParams): CompletableFuture<MessageActionItem> =
-                    CompletableFuture.completedFuture(null)
-
-                override fun logMessage(params: MessageParams) = Unit
-
-                override fun configuration(params: ConfigurationParams): CompletableFuture<List<Any>> =
-                    CompletableFuture.completedFuture(params.items.map { emptyMap<String, Any>() })
-            }
-        try {
-            val launcher =
-                LSPLauncher.createClientLauncher(
-                    client,
-                    process.inputStream,
-                    process.outputStream,
-                    executor,
-                ) {
-                    it
-                }
-            launcher.startListening()
-            val server = launcher.remoteProxy
+            ),
+        ).use { packaged ->
+            val process = packaged.process
+            val launcher = packaged.launcher
+            val server = packaged.server
             if (termination != Termination.EOF_BEFORE_INITIALIZE) {
                 server
                     .initialize(
@@ -157,14 +122,6 @@ class LspProcessLifecycleTest {
                 assertThat(Files.readString(stderr)).doesNotContain(INITIALIZED, UNMATCHED_CANCEL)
                 assertThat(Files.readString(log)).contains(INITIALIZED).doesNotContain(UNMATCHED_CANCEL)
             }
-        } finally {
-            // Only after the exit assertion: never count forcibly reaping a leaked child as
-            // success.
-            if (process.isAlive) process.destroyForcibly()
-            check(process.awaited()) { "Could not reap test server ${process.pid()}" }
-            process.outputStream.close()
-            process.inputStream.close()
-            executor.shutdownNow()
         }
     }
 

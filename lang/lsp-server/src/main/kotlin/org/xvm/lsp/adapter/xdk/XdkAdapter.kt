@@ -2862,12 +2862,7 @@ class XdkAdapter
             if (isLibraryDocument(uri)) {
                 emptyList()
             } else {
-                val formatting = EditorConfig.formatting(uri, options, editorFormattingConfig)
-                FormatterTags.kept(
-                    formatting.config,
-                    { XdkLexical.commentsOf(content) },
-                    XdkLexical.format(content, formatting.config, formatting.options),
-                )
+                XdkLexical.formatDocument(content, EditorConfig.formatting(uri, options, editorFormattingConfig)).edits
             }
 
         override fun formatRange(

@@ -11,6 +11,7 @@ import org.xvm.lsp.adapter.Adapter
 import org.xvm.lsp.adapter.mock.MockAdapter
 import org.xvm.lsp.adapter.treesitter.TreeSitterAdapter
 import org.xvm.lsp.adapter.xdk.XdkAdapter
+import org.xvm.lsp.cli.debugAdapter
 import org.xvm.lsp.protocol.XtcClientProtocol
 import org.xvm.lsp.util.ServerLogs
 import java.io.InputStream
@@ -23,10 +24,13 @@ import kotlin.system.exitProcess
 /**
  * Launcher for the Ecstasy Language Server.
  *
- * Usage: `java -jar xtc-lsp.jar`, which speaks LSP over stdio; the launcher takes no arguments.
+ * Usage: `java -jar lsp-server-<version>-all.jar`, which speaks LSP over stdio. With `--dap [<folder>...]`, the process
+ * is the debug adapter instead, which speaks DAP over stdio and only attaches ([debugAdapter]); `--help` prints the
+ * usage. Other arguments start the language server as none do: a client adds its own, as vscode-languageclient adds
+ * `--stdio`, and one that the server does not know is warned of, so that an editor's setup that passes one keeps working.
  *
  * Adapter Selection:
- * - Select at startup with `java -Dxtc.lsp.adapter=treesitter -jar xtc-lsp.jar`.
+ * - Select at startup with `java -Dxtc.lsp.adapter=treesitter -jar lsp-server-<version>-all.jar`.
  * - Otherwise use the build default, configured with `-Plsp.adapter=compiler`.
  * - The shipped default is 'compiler'; both real adapters are bundled in the same JAR.
  * - Use 'compiler' for real diagnostics from the Ecstasy compiler and its bundled XDK libraries
@@ -144,7 +148,7 @@ internal fun fallbackWarning(
         null
     }
 
-fun main() {
+fun main(args: Array<String>) {
     // Ensure init block runs
     @Suppress("UNUSED_EXPRESSION")
     initBlock
@@ -153,6 +157,15 @@ fun main() {
     // logback instead, which keeps lsp4j's errors only, as logback.xml says, and writes them to server.log too
     SLF4JBridgeHandler.removeHandlersForRootLogger()
     SLF4JBridgeHandler.install()
+
+    // the command line's other modes, which start no language server
+    when (args.firstOrNull()) {
+        "--dap" -> exitProcess(debugAdapter(args.drop(1)))
+        "--help", "-h" -> exitProcess(0.also { print(USAGE) })
+    }
+    // a client's own arguments start the language server too, such as vscode-languageclient's --stdio
+    val unknown = args.filter { it != "--stdio" }
+    if (unknown.isNotEmpty()) logger.warn("ignoring the arguments that the server does not take: {}", unknown.joinToString(" "))
 
     // Read the process override before constructing any adapter or negotiating capabilities.
     val buildProps = loadBuildProperties()
@@ -206,6 +219,19 @@ fun main() {
         server.exit()
     }
 }
+
+private val USAGE =
+    """
+    |Usage:
+    |  java -jar lsp-server-<version>-all.jar [--stdio]
+    |      the Ecstasy language server, over standard input and output
+    |  java -jar lsp-server-<version>-all.jar --dap [<folder>...]
+    |      the debug adapter, over standard input and output: it attaches to a program run with
+    |      --debug listen:<host>:<port>, whose sources are under the folders (the working directory)
+    |  java -cp lsp-server-<version>-all.jar org.xvm.lsp.cli.XtcFormatter [--check | --write] <file or folder>...
+    |      the formatter
+    |
+    """.trimMargin()
 
 /** Launch the server using stdio for communication. This is what VS Code and most editors use. */
 fun launchStdio(
