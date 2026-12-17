@@ -809,6 +809,17 @@ class XtcLanguageServer internal constructor(
         clientReady.complete(null)
         refresh.initialized()
         logger.info("initialized: handshake complete, requesting editor configuration")
+        // TODO LSP4IJ: UP108 — LSP4IJ drops the stderr lines that come before its Language Servers console has a node for
+        //  the server's process, as the startup banner does when the window was not opened before the server started;
+        //  this line comes after the handshake, when the node is there, so the window's log says where the full log is
+        LoggerFactory
+            .getLogger(STARTUP_LOGGER)
+            .info(
+                "Ecstasy Language Server v{} ({}) is ready; its log is {}",
+                version,
+                adapter.displayName,
+                ServerLogs.directory.resolve("server.log"),
+            )
         startupWarning?.let(::showWarning)
         if (
             editCapabilities
