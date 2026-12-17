@@ -1042,10 +1042,17 @@ public class xRTServer
             RouteInfo         route = sName == null ? null : getRoute(sName);
 
             if (route == null || nPort != (fTls ? route.nHttpsPort : route.nHttpPort)) {
-                String sHost = host == null ? null : host.getValue();
-                System.err.println(Handy.logTime() + " Trace: Request for unregistered route: "
-                    + (fTls ? "https://" : "http://") + sHost + request.getHttpURI().getPathQuery() + " from "
-                    + Request.getRemoteAddr(request));
+                // the Host header, the path and the query are the client's text, so they stay out
+                // of the log; what the server knows of the request says where it went astray
+                String sReason = host == null  ? "no Host header"
+                               : route == null ? "no route for its host"
+                               : "its host's route takes port " +
+                                     (fTls ? route.nHttpsPort : route.nHttpPort);
+                System.err.println(
+                        "%s Trace: Request for unregistered route: %s at %s:%d from %s (%s)"
+                        .formatted(Handy.logTime(), fTls ? "https" : "http",
+                                Request.getLocalAddr(request), Request.getLocalPort(request),
+                                Request.getRemoteAddr(request), sReason));
                 response.setStatus(421); // HttpStatus.MisdirectedRequest
                 response.write(true, null, callback);
             } else {
