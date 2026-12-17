@@ -26,11 +26,12 @@ import kotlin.io.path.writeText
 /**
  * The formatter's command line formats as the language server does: `--check` lists the files that formatting would
  * change and fails for them with 1, `--write` rewrites them in place, keeping their permissions, without an option it
- * prints one file's formatted text, and each file's `.editorconfig` files set its settings. A folder stands for its
- * `.x` files that are not links, and a file named twice counts once. Everything else fails with 2 and says why: a
- * command line it cannot take, a file that is not UTF-8, may not be written or that it does not format, as the lexer
- * refuses it, which it leaves as it is, a folder it cannot list, a run without `.x` files, and standard output that
- * cannot be written. A folder without `.x` files among others is only warned of.
+ * prints one file's formatted text, and each file's `.editorconfig` files set its settings. `--write` replaces a file
+ * with a new one, but writes into a file whose folder may not be written or that has other hard links. A folder stands
+ * for its `.x` files that are not links, and a file named twice counts once. Everything else fails with 2 and says
+ * why: a command line it cannot take, a file that is not UTF-8, may not be written or that it does not format, as the
+ * lexer refuses it, which it leaves as it is, a folder it cannot list, a run without `.x` files, and standard output
+ * that cannot be written. A folder without `.x` files among others is only warned of.
  */
 class XtcFormatterTest {
     @TempDir lateinit var directory: Path
@@ -181,6 +182,39 @@ class XtcFormatterTest {
         } finally {
             closed.setPosixFilePermissions(PosixFilePermissions.fromString("rwx------"))
         }
+    }
+
+    @Test
+    fun `a write rewrites a file in a folder that may not be written by writing into it, after which a check passes`() {
+        assumeTrue("posix" in FileSystems.getDefault().supportedFileAttributeViews(), "POSIX permissions")
+        val file = write("closed/Unformatted.x", UNFORMATTED)
+        val folder = file.parent.apply { setPosixFilePermissions(PosixFilePermissions.fromString("r-x------")) }
+        try {
+            assumeFalse(Files.isWritable(folder), "a user who may write any folder")
+
+            assertThat(run("--write", "$folder")).isEqualTo(Outcome(0, listed(file), ""))
+            assertThat(file.readText()).isEqualTo(FORMATTED)
+            assertThat(run("--check", "$folder")).isEqualTo(Outcome(0, "", ""))
+        } finally {
+            folder.setPosixFilePermissions(PosixFilePermissions.fromString("rwx------"))
+        }
+    }
+
+    @Test
+    fun `a write replaces a file with a new one, but writes into a file with other hard links, so that they have the new text too`() {
+        assumeTrue("unix" in FileSystems.getDefault().supportedFileAttributeViews(), "hard links")
+        val single = write("Single.x", UNFORMATTED)
+        val linked = write("Linked.x", UNFORMATTED)
+        val link = Files.createLink(directory.resolve("other/Linked.txt").createParentDirectories(), linked)
+        val before = listOf(single, linked).map { Files.getAttribute(it, "unix:ino") }
+
+        assertThat(run("--write", "$single", "$linked")).isEqualTo(Outcome(0, listed(single, linked), ""))
+        assertThat(single.readText()).isEqualTo(FORMATTED)
+        assertThat(link.readText()).isEqualTo(FORMATTED)
+        // the file without other links is a new one; the linked one is the same file
+        val after = listOf(single, linked).map { Files.getAttribute(it, "unix:ino") }
+        assertThat(after[0]).isNotEqualTo(before[0])
+        assertThat(after[1]).isEqualTo(before[1])
     }
 
     @Test
