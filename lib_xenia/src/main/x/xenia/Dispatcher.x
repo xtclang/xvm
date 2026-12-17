@@ -216,7 +216,7 @@ service Dispatcher {
                     // TODO GG: remove
                     @Inject Console console;
                     console.print($|Dispatcher: unhandled exception for \
-                                   |"{requestInfo.uriString}": {e}
+                                   |"{HttpHandler.uriPath(requestInfo.uriString)}": {e}
                                  );
 
                     requestInfo.respond(InternalServerError, [], [], []);

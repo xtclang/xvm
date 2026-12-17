@@ -51,7 +51,16 @@ service RequestInfoImpl(RTServer       server,
     @Override
     @Lazy Uri uri.calc() {
         return Uri.fromString(uriString, noAuthority=True) ?:
-            assert as $"Invalid request path: {uriString.quoted()}";
+            assert as $"Invalid request URI; its path: {uriPath.quoted()}";
+    }
+
+    /**
+     * The request URI up to its query or fragment, for diagnostic messages; the query and fragment
+     * can hold secrets, such as tokens.
+     */
+    private String uriPath.get() {
+        Int end = uriString.chars.indexOf(ch -> ch == '?' || ch == '#') ?: uriString.size;
+        return uriString[0 ..< end];
     }
 
     @Override
@@ -531,5 +540,5 @@ service RequestInfoImpl(RTServer       server,
     }
 
     @Override
-    String toString() = $"({uriString=}, {method.name=}, {tls=})";
+    String toString() = $"({uriPath=}, {method.name=}, {tls=})";
 }

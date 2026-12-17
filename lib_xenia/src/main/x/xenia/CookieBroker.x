@@ -449,8 +449,9 @@ service CookieBroker
                                SessionImpl.Match_ failure,
                               ) {
         // TODO CP
+        // the value stays out of the log, since it is a session credential
         @Inject Console console;
-        console.print($|Suspect cookie {value.quoted()} with {failure=}\
+        console.print($|Suspect cookie with {failure=}\
                        | for session {session.internalId_}
                        | with known cookies {CookieId.from(session.knownCookies_)}
                      );

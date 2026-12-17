@@ -112,7 +112,9 @@ service HttpHandler
             if (e != Null) {
                 // TODO GG: remove
                 @Inject Console console;
-                console.print($"HttpHandler: unhandled exception for {request.uriString.quoted()}: {e}");
+                console.print($|HttpHandler: unhandled exception for \
+                               |{uriPath(request.uriString).quoted()}: {e}
+                             );
 
                 request.respond(InternalServerError, [], [], []);
             }
@@ -155,6 +157,19 @@ service HttpHandler
     }
 
     // ----- internal helpers ----------------------------------------------------------------------
+
+    /**
+     * The request URI up to its query or fragment, for diagnostic messages; the query and fragment
+     * can hold secrets, such as tokens.
+     *
+     * @param uriString  the request URI
+     *
+     * @return the request URI up to its first '?' or '#'
+     */
+    static String uriPath(String uriString) {
+        Int end = uriString.chars.indexOf(ch -> ch == '?' || ch == '#') ?: uriString.size;
+        return uriString[0 ..< end];
+    }
 
     /**
      * Find an existing or add a new non-busy dispatcher and mark it as busy.
