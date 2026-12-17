@@ -6,6 +6,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.InstanceOfAssertFactories.STRING
 import org.eclipse.lsp4j.ClientCapabilities
 import org.eclipse.lsp4j.InitializeParams
+import org.eclipse.lsp4j.InitializeResult
 import org.eclipse.lsp4j.services.LanguageServer
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
@@ -13,6 +14,7 @@ import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import org.xvm.debug.DebugStream
+import org.xvm.lsp.protocol.XtcProtocol
 import org.xvm.lsp.run.currentJava
 import org.xvm.lsp.run.event
 import org.xvm.lsp.run.requestJson
@@ -33,8 +35,9 @@ import kotlin.io.path.readText
  * adapter's stdio mode, `--dap`, puts nothing but DAP's frames on standard output, with any logging configuration,
  * finds its sources in its working directory where it is given no folder, and ends once it has answered `disconnect`,
  * its input still open; it exits with 2 and says why for a folder that is not one, and for input that is not framed as
- * DAP says or is not DAP; `--help` and `-h` print the usage; and the language server starts with the arguments that a
- * client adds, such as `--stdio`, and with others, which it warns of.
+ * DAP says or is not DAP; `--help` and `-h` print the usage, and `--version` the versions that a client of the server
+ * gets, each writing nothing else; and the language server starts with the arguments that a client adds, such as
+ * `--stdio`, and with others, which it warns of.
  */
 @Tag("compiler-stdio")
 class CommandLineJarTest {
@@ -137,6 +140,25 @@ class CommandLineJarTest {
         assertThat(help.out).startsWith("Usage:").contains("--dap [<folder>...]", "org.xvm.lsp.cli.XtcFormatter")
         assertThat(help.err).isEmpty()
         assertThat(outcome(currentJava(), "-Duser.home=$home", "-jar", jar, "-h")).isEqualTo(help)
+        assertThat(home.listDirectoryEntries()).isEmpty()
+    }
+
+    @Test
+    fun `version prints the versions that a client of the server gets, and writes nothing else`() {
+        val home = Files.createDirectory(directory.resolve("home"))
+        val printed = outcome(currentJava(), "-Duser.home=$home", "-jar", jar, "--version")
+        assertThat(printed.code).isZero()
+        assertThat(printed.err).isEmpty()
+        assertThat(home.listDirectoryEntries()).isEmpty()
+
+        lateinit var result: InitializeResult
+        languageServer(onInitialized = { result = it })
+        // serverInfo's version adds the bundled XDK's commit, where its build names one
+        val version = result.serverInfo.version.substringBefore('+')
+        val commit = result.serverInfo.version.substringAfter('+', "?")
+        val protocol = (result.capabilities.experimental as JsonObject)[XtcProtocol.CAPABILITY].asInt
+        assertThat(printed.out.lines())
+            .containsExactly("${result.serverInfo.name} $version", "xdkCommit $commit", "xtcProtocol $protocol", "")
     }
 
     @Test
@@ -166,8 +188,14 @@ class CommandLineJarTest {
         return Outcome(process.exitValue(), String(out.readBytes(), Charsets.UTF_8), err.readText())
     }
 
-    /** Starts the language server with [args], has it answer `initialize`, shuts it down, and answers its standard error. */
-    private fun languageServer(vararg args: String): String {
+    /**
+     * Starts the language server with [args], has it answer `initialize`, which it hands [onInitialized], shuts it down,
+     * and answers its standard error.
+     */
+    private fun languageServer(
+        vararg args: String,
+        onInitialized: (InitializeResult) -> Unit = {},
+    ): String {
         val home = Files.createDirectories(directory.resolve("home"))
         val err = directory.resolve("server-err.txt")
         PackagedServer(
@@ -180,6 +208,7 @@ class CommandLineJarTest {
             val server = packaged.server
             val initialized = server.initialize(InitializeParams().apply { capabilities = ClientCapabilities() }).awaited()
             assertThat(initialized.capabilities).isNotNull()
+            onInitialized(initialized)
             server.shutdown().awaited()
             server.exit()
             assertThat(packaged.process.awaited("the language server to exit")).isTrue()

@@ -460,8 +460,8 @@ class XtcLanguageServer internal constructor(
         private val logger = LoggerFactory.getLogger(XtcLanguageServer::class.java)
         private const val SEMANTIC_TOKENS_ENV = "XTC_LSP_SEMANTIC_TOKENS"
 
-        /** The server's name, as the `initialize` result's `serverInfo` gives it. */
-        private const val NAME = "Ecstasy Language Server"
+        /** The server's name, as the `initialize` result's `serverInfo` gives it and `--version` prints it. */
+        internal const val NAME = "Ecstasy Language Server"
 
         private fun loadBuildInfo(): Properties =
             Properties().apply {

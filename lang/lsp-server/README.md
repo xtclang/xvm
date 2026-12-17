@@ -713,7 +713,8 @@ server and the tools write, and what moves each.
    it started from, so only a build from a clean tree, as CI's and the releases' are, carries
    exactly that commit's compiler. `capabilities.experimental.xtcProtocol` is the
    version of the `xtc/` messages (`XtcProtocol` in `lang/protocol`), raised with any
-   incompatible change to one of them.
+   incompatible change to one of them. `--version` prints the three without starting the server
+   ([Versions](#versions)).
 2. **Pull every diagnostic once.** `workspace/diagnostic` with `{"identifier": "xtc",
    "previousResultIds": []}` compiles the source graph and answers with a full report for each of
    its documents, open or closed. Each pull reads the sources that the client has not opened from
@@ -869,6 +870,23 @@ Besides the language server, which `java -jar lsp-server-<version>-all.jar` star
 any argument it does not know, which it warns of, start it too), the fat JAR,
 `build/libs/lsp-server-<version>-all.jar`, has two entry points that need no editor: a formatter
 and a debug adapter. Neither starts the language server.
+
+### Versions
+
+```bash
+java -jar lsp-server-<version>-all.jar --version
+```
+
+prints what a client of the server gets, without starting the server or writing a file: its name
+and version, as `serverInfo` has them; `xdkCommit`, the commit that the bundled XDK, the compiler
+that analyzes the code, was built at, `?` where the build names none; and `xtcProtocol`, the version
+of the `xtc/` messages:
+
+```text
+Ecstasy Language Server 0.5.1-SNAPSHOT
+xdkCommit 0123456789abcdef0123456789abcdef01234567
+xtcProtocol 1
+```
 
 ### Formatting files
 
