@@ -71,7 +71,7 @@ public class ArrayᐸUInt64ᐳ
     /**
      * @see Array#$new$2
      */
-    public static ArrayᐸUInt64ᐳ $new$2$p(Ctx ctx, TypeConstant type, Mutability mutability, Iterable elements) {
+    public static ArrayᐸUInt64ᐳ $new$2(Ctx ctx, TypeConstant type, Mutability mutability, Iterable elements) {
         long size = elements.size$get$p(ctx);
         ctx.alloc(size * 8); // REVIEW + HEADER_SIZE?
         ArrayᐸUInt64ᐳ array = new ArrayᐸUInt64ᐳ(ctx, type);
@@ -84,17 +84,13 @@ public class ArrayᐸUInt64ᐳ
     /**
      * @see Array#$new$3
      */
-    public static ArrayᐸUInt64ᐳ $new$3$p(Ctx ctx, TypeConstant type, ArrayᐸUInt64ᐳ that) {
+    public static ArrayᐸUInt64ᐳ $new$3(Ctx ctx, TypeConstant type, ArrayᐸUInt64ᐳ that) {
         // TODO
         throw new UnsupportedOperationException();
     }
 
     public UInt64 getElement(Ctx ctx, Int64 index) {
         return UInt64.$box(getElement$pi(ctx, index.$value));
-    }
-
-    public long getElement$p(Ctx ctx, long index) {
-        return getElement$pi(ctx, index);
     }
 
     public long getElement$pi(Ctx ctx, long index) {

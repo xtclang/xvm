@@ -65,7 +65,7 @@ public class ArrayᐸFloat64ᐳ
         throw new UnsupportedOperationException();
     }
 
-    public static ArrayᐸFloat64ᐳ $new$2$p(Ctx ctx, TypeConstant type, Mutability mutability, Iterable elements) {
+    public static ArrayᐸFloat64ᐳ $new$2(Ctx ctx, TypeConstant type, Mutability mutability, Iterable elements) {
         long size = elements.size$get$p(ctx);
         ctx.alloc(size * 8); // REVIEW + HEADER_SIZE?
         ArrayᐸFloat64ᐳ array = new ArrayᐸFloat64ᐳ(ctx, type);
@@ -75,17 +75,13 @@ public class ArrayᐸFloat64ᐳ
         return array;
     }
 
-    public static ArrayᐸFloat64ᐳ $new$3$p(Ctx ctx, TypeConstant type, ArrayᐸFloat64ᐳ that) {
+    public static ArrayᐸFloat64ᐳ $new$3(Ctx ctx, TypeConstant type, ArrayᐸFloat64ᐳ that) {
         // TODO
         throw new UnsupportedOperationException();
     }
 
     public Float64 getElement(Ctx ctx, Int64 index) {
         return Float64.$box(getElement$pi(ctx, index.$value));
-    }
-
-    public double getElement$p(Ctx ctx, long index) {
-        return getElement$pi(ctx, index);
     }
 
     public double getElement$pi(Ctx ctx, long index) {

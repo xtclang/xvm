@@ -73,7 +73,7 @@ public class ArrayᐸInt16ᐳ
     /**
      * @see Array#$new$2
      */
-    public static ArrayᐸInt16ᐳ $new$2$p(Ctx ctx, TypeConstant type, Mutability mutability, Iterable elements) {
+    public static ArrayᐸInt16ᐳ $new$2(Ctx ctx, TypeConstant type, Mutability mutability, Iterable elements) {
         long size = elements.size$get$p(ctx);
         ctx.alloc(size * 2); // REVIEW + HEADER_SIZE?
         ArrayᐸInt16ᐳ array = new ArrayᐸInt16ᐳ(ctx, type);
@@ -86,17 +86,13 @@ public class ArrayᐸInt16ᐳ
     /**
      * @see Array#$new$3
      */
-    public static ArrayᐸInt16ᐳ $new$3$p(Ctx ctx, TypeConstant type, ArrayᐸInt16ᐳ that) {
+    public static ArrayᐸInt16ᐳ $new$3(Ctx ctx, TypeConstant type, ArrayᐸInt16ᐳ that) {
         // TODO
         throw new UnsupportedOperationException();
     }
 
     public Int16 getElement(Ctx ctx, Int64 index) {
         return Int16.$box(getElement$pi(ctx, index.$value));
-    }
-
-    public int getElement$p(Ctx ctx, long index) {
-        return getElement$pi(ctx, index);
     }
 
     public int getElement$pi(Ctx ctx, long index) {
@@ -121,7 +117,7 @@ public class ArrayᐸInt16ᐳ
     }
 
     public ArrayᐸInt16ᐳ add$p(Ctx ctx, int value) {
-        return super.add$p(ctx, (long) value);
+        return super.add$p(ctx, value);
     }
 
     public ArrayᐸInt16ᐳ insert$p(Ctx ctx, long index, int value) {

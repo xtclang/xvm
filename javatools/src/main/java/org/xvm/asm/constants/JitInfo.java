@@ -245,7 +245,12 @@ public class JitInfo {
     }
 
     /**
-     * @return the Java descriptor for the instantiable class, or {@code null} for runtime selection
+     * For {@link JICForm#Dynamic}, the descriptor represents the canonical type. The actual
+     * class to instantiate is selected at runtime from the resolved type arguments.
+     *
+     * @return the Java instance class descriptor for the canonical JIT type
+     *
+     * @throws IllegalStateException if the type is not newable
      */
     public ClassDesc jicDesc() {
         if (!isNewable()) {

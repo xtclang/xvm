@@ -14,6 +14,7 @@ import java.math.BigInteger;
 
 import java.util.function.Consumer;
 
+import org.xvm.asm.ClassStructure;
 import org.xvm.asm.Component.Format;
 import org.xvm.asm.Constant;
 import org.xvm.asm.ConstantPool;
@@ -713,7 +714,7 @@ public abstract class Builder {
             Constant[]   values    = arrayConst.getValue();
             return arrayConst.getFormat() == Tuple
                     ? loadTuple(bctx, code, arrayType, values)
-                    : loadArray(bctx, code, arrayType, values);
+                    : loadArray(bctx, code, arrayType, arrayType, values);
         }
 
         case MapConstant mapConstant: {
@@ -742,8 +743,12 @@ public abstract class Builder {
             // call construct(Key[] keys, Value[]? vals, Boolean inPlace = False)
             loadCtx(bctx, code);
             loadTypeConstant(bctx, code, mapType);
-            loadArray(bctx, code, keysType, constMap.keySet().toArray(Constant.NO_CONSTS));
-            loadArray(bctx, code, valsType, constMap.values().toArray(Constant.NO_CONSTS));
+            // ListMap may retain fewer conditional mixins than its keys, so use the
+            // constructor's storage specialization while preserving the actual element type
+            loadArray(bctx, code, keysType, newJmd.standardParams[0].type,
+                    constMap.keySet().toArray(Constant.NO_CONSTS));
+            loadArray(bctx, code, valsType, newJmd.standardParams[1].type.removeNullable(),
+                    constMap.values().toArray(Constant.NO_CONSTS));
 
             code.iconst_1() // inPlace = True
                 .iconst_0() // dflt = False
@@ -1076,189 +1081,51 @@ public abstract class Builder {
     }
 
     private SingleSlot loadArray(BuildContext bctx, CodeBuilder code, TypeConstant arrayType,
-                                 Constant[] values) {
-        TypeConstant   elType = arrayType.getParamType(0);
-        ClassDesc      cdArray;
-        String         addMethod;
-        MethodTypeDesc mdAdd;
+                                 TypeConstant storageType, Constant[] values) {
+        TypeConstant elType = storageType.getParamType(0);
+        TypeConstant type   = pool().ensureArrayType(elType);
+        boolean      direct = elType.isJitPrimitive() && !elType.isNullable();
 
         // TODO: how/where to cache the result
-        if (elType.isJitPrimitive() && !elType.isNullable()) {
-            addMethod = "add$p";
-
-            switch (elType.getSingleUnderlyingClass(false).getName()) {
-            case "Bit":
-                // ArrayᐸBitᐳ array = ArrayᐸBitᐳ.$new$p(ctx, type, capacity, false);
-                cdArray = CD_ArrayBit;
-                mdAdd   = mdx(cdArray, CD_int);
-                break;
-
-            case "Boolean":
-                // ArrayᐸBooleanᐳ array = ArrayᐸBooleanᐳ.$new$p(ctx, type, capacity, false);
-                cdArray = CD_ArrayBoolean;
-                mdAdd   = mdx(cdArray, CD_boolean);
-                break;
-
-            case "Char":
-                // ArrayᐸCharᐳ array = ArrayᐸCharᐳ.$new$p(ctx, type, capacity, false);
-                cdArray = CD_ArrayChar;
-                mdAdd   = mdx(cdArray, CD_int);
-                break;
-
-            case "Dec32":
-                // ArrayᐸDec32ᐳ array = ArrayᐸDec32ᐳ.$new$p(ctx, type, capacity, false);
-                cdArray = CD_ArrayDec32;
-                mdAdd   = mdx(cdArray, CD_int);
-                break;
-
-            case "Dec64":
-                // ArrayᐸDec64ᐳ array = ArrayᐸDec64ᐳ.$new$p(ctx, type, capacity, false);
-                cdArray = CD_ArrayDec64;
-                mdAdd   = mdx(cdArray, CD_long);
-                break;
-
-            case "Dec128":
-                // ArrayᐸDec128ᐳ array = ArrayᐸDec128ᐳ.$new$p(ctx, type, capacity, false);
-                cdArray = CD_ArrayDec128;
-                mdAdd   = mdx(cdArray, CD_long, CD_long);
-                break;
-
-            case "Float8e4":
-                cdArray = CD_ArrayFloat8e4;
-                mdAdd   = mdx(cdArray, CD_int);
-                break;
-
-            case "Float8e5":
-                cdArray = CD_ArrayFloat8e5;
-                mdAdd   = mdx(cdArray, CD_int);
-                break;
-
-            case "BFloat16":
-                cdArray = CD_ArrayBFloat16;
-                mdAdd   = mdx(cdArray, CD_float);
-                break;
-
-            case "Float32":
-                // ArrayᐸFloat32ᐳ array = ArrayᐸFloat32ᐳ.$new$p(ctx, type, capacity, false);
-                cdArray = CD_ArrayFloat32;
-                mdAdd   = mdx(cdArray, CD_float);
-                break;
-
-            case "Float64":
-                // ArrayᐸFloat64ᐳ array = ArrayᐸFloat64ᐳ.$new$p(ctx, type, capacity, false);
-                cdArray = CD_ArrayFloat64;
-                mdAdd   = mdx(cdArray, CD_double);
-                break;
-
-            case "Int8":
-                // ArrayᐸInt8ᐳ array = ArrayᐸInt8ᐳ.$new$p(ctx, type, capacity, false);
-                cdArray = CD_ArrayInt8;
-                mdAdd   = mdx(cdArray, CD_int);
-                break;
-
-            case "Int16":
-                // ArrayᐸInt16ᐳ array = ArrayᐸInt16ᐳ.$new$p(ctx, type, capacity, false);
-                cdArray = CD_ArrayInt16;
-                mdAdd   = mdx(cdArray, CD_int);
-                break;
-
-            case "Int32":
-                // ArrayᐸInt32ᐳ array = ArrayᐸInt32ᐳ.$new$p(ctx, type, capacity, false);
-                cdArray = CD_ArrayInt32;
-                mdAdd   = mdx(cdArray, CD_int);
-                break;
-
-            case "Int64":
-                // ArrayᐸIntᐳ array = ArrayᐸIntᐳ.$new$p(ctx, type, capacity, false);
-                cdArray = CD_ArrayInt64;
-                mdAdd   = mdx(cdArray, CD_long);
-                break;
-
-            case "Int128":
-                // ArrayᐸInt128ᐳ array = ArrayᐸInt128ᐳ.$new$p(ctx, type, capacity, false);
-                cdArray = CD_ArrayInt128;
-                mdAdd   = mdx(cdArray, CD_long, CD_long);
-                break;
-
-            case "Nibble":
-                // ArrayᐸNibbleᐳ array = ArrayᐸNibbleᐳ.$new$p(ctx, type, capacity, false);
-                cdArray = CD_ArrayNibble;
-                mdAdd   = mdx(cdArray, CD_int);
-                break;
-
-            case "UInt8":
-                // ArrayᐸUInt8ᐳ array = ArrayᐸUInt8ᐳ.$new$p(ctx, type, capacity, false);
-                cdArray = CD_ArrayUInt8;
-                mdAdd   = mdx(cdArray, CD_int);
-                break;
-
-            case "UInt16":
-                // ArrayᐸUInt16ᐳ array = ArrayᐸUInt16ᐳ.$new$p(ctx, type, capacity, false);
-                cdArray = CD_ArrayUInt16;
-                mdAdd   = mdx(cdArray, CD_int);
-                break;
-
-            case "UInt32":
-                // ArrayᐸUInt32ᐳ array = ArrayᐸUInt32ᐳ.$new$p(ctx, type, capacity, false);
-                cdArray = CD_ArrayUInt32;
-                mdAdd   = mdx(cdArray, CD_int);
-                break;
-
-            case "UInt64":
-                // ArrayᐸUIntᐳ array = ArrayᐸUIntᐳ.$new$p(ctx, type, capacity, false);
-                cdArray = CD_ArrayUInt64;
-                mdAdd   = mdx(cdArray, CD_long);
-                break;
-
-            case "UInt128":
-                // ArrayᐸUInt128ᐳ array = ArrayᐸUInt128ᐳ.$new$p(ctx, type, capacity, false);
-                cdArray = CD_ArrayUInt128;
-                mdAdd   = mdx(cdArray, CD_long, CD_long);
-                break;
-
-            case "Date":
-                // array = ArrayᐸDateᐳ.$new$p(ctx, type, capacity, false);
-                cdArray = CD_ArrayDate;
-                mdAdd   = mdx(cdArray, CD_int);
-                break;
-
-            case "Duration":
-                // array = ArrayᐸDurationᐳ.$new$p(ctx, type, capacity, false);
-                cdArray = CD_ArrayDuration;
-                mdAdd   = mdx(cdArray, CD_long, CD_long);
-                break;
-
-            default:
-                throw new UnsupportedOperationException("TODO");
-            }
+        // Note: we remove the immutability here; it will be added back upon "$makeImmut"
+        if (type.ensureJitInfo(typeSystem).jicForm() == JitInfo.JICForm.Dynamic) {
+            // new Array<Element>(capacity) selects the implementation using the resolved Element
+            assert bctx != null : "Out of context";
+            MethodConstant ctor = ((ClassStructure) pool().clzArray().getComponent())
+                    .findMethod("construct", 1, pool().typeInt64()).getIdentityConstant();
+            callNew(bctx, code, type, ctor,
+                    _ -> code.loadConstant((long) values.length).iconst_0(), bctx.ctxSlot(code));
         } else {
-            // ArrayᐸObjectᐳ array = ArrayᐸObjectᐳ.$new$p(ctx, type, capacity, false);
-            cdArray   = CD_ArrayObj;
-            addMethod = "add";
-            mdAdd     = mdx(cdArray, CD_Object);
+            ClassDesc cdArray = getICDesc(type);
+            loadCtx(bctx, code);
+            loadTypeConstant(bctx, code, arrayType.removeImmutable());
+            code.loadConstant((long) values.length)
+                .iconst_0()
+                .invokestatic(cdArray, "$new$p", mdx(cdArray, CD_TypeConstant, CD_long, CD_boolean));
         }
 
-        // Note: we remove the immutability here; it will be added back upon "$makeImmut"
-        loadCtx(bctx, code);
-        loadTypeConstant(bctx, code, arrayType.removeImmutable());
-        code.loadConstant((long) values.length)
-            .iconst_0()
-            .invokestatic(cdArray, "$new$p", mdx(cdArray, CD_TypeConstant, CD_long, CD_boolean));
-
+        ClassDesc      owner     = direct ? getICDesc(type) : CD_Array;
+        String         addMethod = direct ? "add$p" : "add";
+        MethodTypeDesc mdAdd     = direct
+                ? mdx(owner, JitTypeDesc.getXvmPrimitiveClasses(elType))
+                : mdx(owner, CD_Object);
         for (Constant value : values) {
             // array.add(ctx, loadConstant(constValue));
             code.dup();
             loadCtx(bctx, code);
-            loadConstant(bctx, code, value);
-            code.invokevirtual(cdArray, addMethod, mdAdd)
+            RegisterInfo reg = loadConstant(bctx, code, value);
+            if (!direct && reg.flavor().isOptimized) {
+                box(code, reg);
+            }
+            code.invokevirtual(owner, addMethod, mdAdd)
                 .pop();
         }
 
         // array.makeImmutable();
         code.dup();
         loadCtx(bctx, code);
-        code.invokevirtual(cdArray, "$makeImmut", MD_xvmVoid);
-        return new SingleSlot(arrayType, Specific, getCCDesc(arrayType), "");
+        code.invokevirtual(CD_Array, "$makeImmut", MD_xvmVoid);
+        return new SingleSlot(arrayType, Specific, getCCDesc(storageType), "");
     }
 
     private SingleSlot loadRange(BuildContext bctx, CodeBuilder code, RangeConstant rangeConst) {
@@ -2283,6 +2150,17 @@ public abstract class Builder {
     }
 
     /**
+     * Obtain the constructor signature shared by all specializations of a class.
+     * For example, sBag.$new accepts an Object even when cBag<Int> routes it to Bag<Int>.
+     */
+    protected JitCtorDesc getSpecializationConstructorDesc(ClassStructure clz, MethodInfo ctor) {
+        TypeConstant formal = clz.getFormalType();
+        ClassDesc    cd     = getCCDesc(clz.getIdentityConstant().getType());
+        return (JitCtorDesc) convertConstructToNew(formal.ensureTypeInfo(), cd,
+                (JitCtorDesc) ctor.getJitDesc(this, formal));
+    }
+
+    /**
      * Call the "new$" [static] method.
      *
      * @param argsLoader the function (consumer) that is responsible for loading the arguments
@@ -2316,6 +2194,35 @@ public abstract class Builder {
         if (ctor == null) {
             throw new RuntimeException("Unresolvable constructor \"" +
                     ctorId.getValueString() + "\" for " + targetType.getValueString());
+        }
+
+        // new Array<Element> must select the factory for the resolved Element. Instance
+        // children take their enclosing object through the child instantiator below.
+        if (targetType.ensureJitInfo(typeSystem).jicForm() == JitInfo.JICForm.Dynamic &&
+                targetType.jitHasCenterColumn(typeSystem) && !targetType.isInstanceChild() &&
+                !targetType.isAnnotated()) {
+            assert bctx != null : "Out of context";
+
+            ClassStructure clz    = targetInfo.getClassStructure();
+            JitMethodDesc  router = getSpecializationConstructorDesc(clz, ctor);
+            ClassDesc      iface  = targetType.getJitInstantiatorDesc(typeSystem);
+            String         name   = ctor.ensureJitMethodName(typeSystem).replace("construct", NEW);
+
+            // ((sArray) nType.$ensureType(ctx, type).$xvmClass(ctx)).$new(ctx, type, args...)
+            code.aload(ctxSlot);
+            loadTypeConstant(bctx, code, targetType);
+            int typeSlot = bctx.storeTempValue(code, CD_TypeConstant);
+            code.aload(typeSlot)
+                .invokestatic(CD_nType, "$ensureType", MD_EnsureType)
+                .aload(ctxSlot)
+                .invokevirtual(CD_nType, "$xvmClass", MD_xvmClass)
+                .checkcast(iface)
+                .aload(ctxSlot)
+                .aload(typeSlot);
+            argsLoader.accept(router);
+            code.invokeinterface(iface, router.isOptimized ? name + OPT : name,
+                    router.isOptimized ? router.optimizedMD : router.standardMD);
+            return router;
         }
 
         ClassDesc targetCD = targetType.isVirtualChild()

@@ -266,13 +266,13 @@ public class CommonBuilder
         //
         classBuilder.withSuperclass(CD_Class);
 
-        // the class of class needs to declare funky interfaces and virtual-child instantiator
-        // interfaces and generate respective routing methods
+        // the class-of-class implements the interfaces for static abstract functions, virtual
+        // constructors, virtual children and generic specializations selected at runtime
 
         Set<ClassDesc>   interfaces = new HashSet<>();
         Set<MethodInfo>  virtCtors  = new HashSet<>();
         List<MethodInfo> funkyImpls = new ArrayList<>();
-        List<MethodInfo> childCtors = new ArrayList<>();
+        List<MethodInfo> instors    = new ArrayList<>();
 
         for (MethodInfo method : typeInfo.getMethods().values()) {
             if (method.getVirtualConstructor() instanceof MethodBody virtCtor) {
@@ -301,7 +301,13 @@ public class CommonBuilder
                 String        targetName   = instorRouter.typeTarget.getJitImplName(typeSystem);
 
                 interfaces.add(ClassDesc.of(TypeSystem.funkyInterface(targetName)));
-                childCtors.add(ctor);
+                instors.add(ctor);
+            }
+        } else if (isSpecialized && !classStruct.isInstanceChild() && !typeInfo.isAbstract()) {
+            // cBag<Int> implements sBag so new Bag<Element> can select Bag<Int> at runtime
+            interfaces.add(thisType.getJitInstantiatorDesc(typeSystem));
+            for (MethodConstant id : typeInfo.findMethods("construct", -1, MethodKind.Constructor)) {
+                instors.add(typeInfo.getMethodById(id));
             }
         }
 
@@ -384,9 +390,9 @@ public class CommonBuilder
             }
         }
 
-        for (MethodInfo ctor : childCtors) {
-            MethodInfo    origin       = ctor.getChildConstructorOrigin();
-            JitCtorDesc   instorRouter = getChildConstructorDesc(origin, thisType);
+        for (MethodInfo ctor : instors) {
+            MethodInfo    origin       = classStruct.isVirtualChild() ? ctor.getChildConstructorOrigin() : ctor;
+            JitCtorDesc   instorRouter = getInstantiatorDesc(origin);
             JitMethodDesc targetJmd    = convertConstructToNew(typeInfo, targetCD,
                     (JitCtorDesc) ctor.getJitDesc(this, targetType));
 
@@ -506,9 +512,9 @@ public class CommonBuilder
     }
 
     /**
-     * Assemble an instantiator router for a virtual constructor or a virtual-child constructor.
-     * This instance method on the class-of-class implements an instantiator-interface declaration
-     * by forwarding to the corresponding static instantiator.
+     * Generate an instance method on the class-of-class that forwards a virtual constructor,
+     * virtual-child instantiator or generic instantiator call to the corresponding static method.
+     * For example, {@code cBag<Int>} implements {@code sBag.$new} by calling {@code Bag<Int>.$new}.
      */
     private void assembleVirtualConstructorRouting(ClassBuilder classBuilder,
             String ctorName, MethodTypeDesc ctorMD, JitParamDesc[] ctorParams,
@@ -527,8 +533,8 @@ public class CommonBuilder
             int ctxSlot = code.parameterSlot(ctxIndex);
             code.aload(ctxSlot);
             if (hasType) {
-                if (hasOuter) {
-                    // virtual-child instantiator routers receive the resolved runtime type explicitly
+                if (ctorExtra > 1) {
+                    // virtual-child and generic instantiators pass the resolved type after the context
                     code.aload(code.parameterSlot(1));
                 } else {
                     // generic virtual constructors use the type held by the class-of-class
@@ -559,16 +565,26 @@ public class CommonBuilder
         });
     }
 
+    /**
+     * The instantiator interface and its routers must agree on the signature before specialization.
+     */
+    private JitCtorDesc getInstantiatorDesc(MethodInfo origin) {
+        return classStruct.isVirtualChild()
+                ? getChildConstructorDesc(origin, thisType)
+                : getSpecializationConstructorDesc(classStruct, origin);
+    }
+
     @Override
     public void buildFunkyInterface(ClassBuilder classBuilder) {
         int flags = ClassFile.ACC_PUBLIC | ClassFile.ACC_ABSTRACT;
 
         classBuilder.withFlags(flags | ClassFile.ACC_INTERFACE);
 
-        if (classStruct.isVirtualChild() && !isInterface()) {
+        if (!isInterface() && (classStruct.isVirtualChild() || isCentralColumn())) {
             for (MethodConstant ctorId : typeInfo.findMethods("construct", -1, MethodKind.Constructor)) {
-                MethodInfo    origin = typeInfo.getMethodById(ctorId).getChildConstructorOrigin();
-                JitMethodDesc jmd    = getChildConstructorDesc(origin, thisType);
+                MethodInfo    ctor   = typeInfo.getMethodById(ctorId);
+                MethodInfo    origin = classStruct.isVirtualChild() ? ctor.getChildConstructorOrigin() : ctor;
+                JitMethodDesc jmd    = getInstantiatorDesc(origin);
                 String        name   = origin.ensureJitMethodName(typeSystem).replace("construct", NEW);
 
                 for (AnnotationVariant variant : collectVariants(jmd)) {
@@ -2700,13 +2716,22 @@ public class CommonBuilder
         }
     }
 
+    /**
+     * @return true if the native implementation already declares this router
+     */
+    protected boolean hasNativeBridge(String name, MethodTypeDesc md) {
+        return false;
+    }
+
     private void assembleSpecializationRouter(ClassBuilder builder, String name, String targetName,
                                               JitMethodDesc source, JitMethodDesc target, boolean conditional) {
-        if (!source.standardMD.equals(target.standardMD)) {
+        // javac may already have emitted a covariant bridge, e.g. Array<Int>.getElement
+        if (!source.standardMD.equals(target.standardMD) && !hasNativeBridge(name, source.standardMD)) {
             assembleStandardCap(builder, name, targetName, source, target);
         }
         if (source.isOptimized && target.isOptimized
-                && !source.optimizedMD.equals(target.optimizedMD)) {
+                && !source.optimizedMD.equals(target.optimizedMD)
+                && !hasNativeBridge(name + OPT, source.optimizedMD)) {
             assembleOptimizedCap(builder, name + OPT, targetName + OPT, source, target, conditional);
         }
     }

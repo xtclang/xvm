@@ -210,7 +210,7 @@ II. Ecstasy to Java Classfile compiler (JIT) class naming conventions:
      HashMap<Int, Int[]>  | HashMap<Int,Object>         | same as JIC          | specialized
      HashMap<String, Int> | HashMap<Object,Int>         | same as JIC          | specialized
      Array<Element>       | [computed at run-time]      | Array                | Central class
-     Array<Person>        | Array<Object>               | same as JIC          | generalized
+     Array<Person>        | Array<Object>               | Array                | generalized
      Array<Int>           | Array<Int>                  | same as JIC          | specialized
 
      In the above examples:

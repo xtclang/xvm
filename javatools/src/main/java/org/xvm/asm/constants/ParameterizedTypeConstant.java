@@ -842,10 +842,6 @@ public class ParameterizedTypeConstant
         }
 
         TypeConstant typeOrig = m_constType;
-        // TODO: REMOVE - compensation for Array handling in TypeConstant#buildJitClassName
-        if (typeOrig.isArray() && !getParamType(0).isJitPrimitive()) {
-            return new JitInfo(loader, pool.ensureArrayType(pool.typeObject()), true);
-        }
 
         boolean fFunction;
         if ((fFunction = typeOrig.isFunction()) || typeOrig.isMethod()) {

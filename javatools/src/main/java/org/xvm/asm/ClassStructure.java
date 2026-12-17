@@ -2820,11 +2820,6 @@ public class ClassStructure
             if (id.equals(pool.clzClass()) || id.equals(pool.clzEnumeration())) {
                 return false;
             }
-
-            // TODO remove this exclusion when native Array supports long-arm specialization
-            if (id.equals(pool.clzArray())) {
-                return false;
-            }
         }
 
         for (TypeConstant typeConstraint : getNormalizedType().getParamTypes()) {

@@ -999,11 +999,7 @@ public class MethodStructure
         // function targets always use the central nFunction interface
         if (getTypeParamCount() > 0 &&
                 (isLambda() || typeJit.isJitPrimitive() ||
-                 !typeJit.isFunction() && (typeJit.isJitPrimitiveL2Specialized(ts) ||
-                    // TODO remove when Array has a central column
-                    // Array<Int>.equals must resolve CompileType to Array<Int>
-                    typeJit.isParamsSpecified() && typeJit.isArray() &&
-                    typeJit.getParamType(0).isJitPrimitive()))) {
+                 !typeJit.isFunction() && typeJit.isJitPrimitiveL2Specialized(ts))) {
             SignatureConstant sigOrig = sig;
 
             sig = sig.resolveGenericTypes(pool, formalConst -> {
