@@ -264,4 +264,13 @@ module TestCompilerErrors {
             String pick(String first, Object last) = "last widened";
         }
     }
+
+    // a property assigned to itself, reported in code generation
+    class Person {
+        Int age = 0;
+
+        void touch() {
+            age = age;  // expect-error: COMPILER-201 (age)
+        }
+    }
 }

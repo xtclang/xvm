@@ -2881,6 +2881,17 @@ public class NameExpression
     }
 
     /**
+     * @return the register of the local variable or parameter that this name refers to, without
+     *         any narrowing of its type, or null if the name refers to anything else
+     */
+    public Register getVariableRegister() {
+        return left == null && m_plan == Plan.None && m_arg instanceof Register reg &&
+                getMeaning() == Meaning.Variable
+                ? reg.getOriginalRegister()
+                : null;
+    }
+
+    /**
      * REVIEW: the "soft" concept is ugly; Cam to review
      * @param fSoft  if true, allow this expression to return true if the name expression could
      *               potentially represent a class identity (e.g. package or module)

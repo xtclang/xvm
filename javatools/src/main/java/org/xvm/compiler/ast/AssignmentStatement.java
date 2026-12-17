@@ -480,6 +480,17 @@ public class AssignmentStatement
                     //      @Future Int i = svc.f^();
                     addFutureAnnotation(ctxLValue, exprName);
                 }
+
+                // "x = x" for a local variable or parameter is almost always a missing "this.",
+                // e.g. a parameter that hides the property it was meant to set; the right side
+                // may read a narrowed shadow of the variable's register, so compare the originals
+                if (exprLeft instanceof NameExpression exprNameLeft &&
+                        exprRight instanceof NameExpression exprNameRight) {
+                    Register regVar = exprNameRight.getVariableRegister();
+                    if (regVar != null && regVar == exprNameLeft.getVariableRegister()) {
+                        log(errs, Severity.ERROR, Compiler.VAR_SELF_ASSIGNED, exprNameLeft.getName());
+                    }
+                }
             } else {
                 // (LVal0, LVal1, ..., LValN) = RVal
                 exprRight = rvalue.validateMulti(ctxRValue, exprLeft.getTypes(), errs);
