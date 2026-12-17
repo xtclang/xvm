@@ -36,7 +36,7 @@ public class BFloat16ConstantTest {
             if (Float.isNaN(flVal)) {
                 continue;                               // NaN payloads need not survive verbatim
             }
-            assertEquals(nBits, BFloat16Constant.toHalf(flVal) & 0xFFFF,
+            assertEquals(nBits, BFloat16Constant.toBf16(flVal) & 0xFFFF,
                     () -> String.format("0x%04X did not round trip", nBits));
         }
     }
@@ -54,7 +54,7 @@ public class BFloat16ConstantTest {
                 continue;
             }
             final float flTest = flVal;
-            assertEquals(reference(flTest), BFloat16Constant.toHalf(flTest) & 0xFFFF,
+            assertEquals(reference(flTest), BFloat16Constant.toBf16(flTest) & 0xFFFF,
                     () -> "wrong neighbour for " + flTest);
         }
     }
@@ -63,26 +63,26 @@ public class BFloat16ConstantTest {
     public void tiesGoToEven() {
         // exactly halfway between 0x3F80 (1.0) and 0x3F81: the even neighbour is 0x3F80
         float flDown = Float.intBitsToFloat(0x3F808000);
-        assertEquals(0x3F80, BFloat16Constant.toHalf(flDown) & 0xFFFF);
+        assertEquals(0x3F80, BFloat16Constant.toBf16(flDown) & 0xFFFF);
 
         // halfway between 0x3F81 and 0x3F82: the even neighbour is 0x3F82
         float flUp = Float.intBitsToFloat(0x3F818000);
-        assertEquals(0x3F82, BFloat16Constant.toHalf(flUp) & 0xFFFF);
+        assertEquals(0x3F82, BFloat16Constant.toBf16(flUp) & 0xFFFF);
     }
 
     @Test
     public void knownValues() {
-        assertEquals(0x3F80, BFloat16Constant.toHalf(1.0f) & 0xFFFF);
-        assertEquals(0x4000, BFloat16Constant.toHalf(2.0f) & 0xFFFF);
-        assertEquals(0xBF80, BFloat16Constant.toHalf(-1.0f) & 0xFFFF);
+        assertEquals(0x3F80, BFloat16Constant.toBf16(1.0f) & 0xFFFF);
+        assertEquals(0x4000, BFloat16Constant.toBf16(2.0f) & 0xFFFF);
+        assertEquals(0xBF80, BFloat16Constant.toBf16(-1.0f) & 0xFFFF);
         assertEquals(1.0f, BFloat16Constant.toFloat(0x3F80));
         assertEquals(-1.0f, BFloat16Constant.toFloat(0xBF80));
     }
 
     @Test
     public void signedZeroSurvives() {
-        assertEquals(0x0000, BFloat16Constant.toHalf(0.0f) & 0xFFFF);
-        assertEquals(0x8000, BFloat16Constant.toHalf(-0.0f) & 0xFFFF);
+        assertEquals(0x0000, BFloat16Constant.toBf16(0.0f) & 0xFFFF);
+        assertEquals(0x8000, BFloat16Constant.toBf16(-0.0f) & 0xFFFF);
         assertEquals(Float.floatToRawIntBits(0.0f),
                 Float.floatToRawIntBits(BFloat16Constant.toFloat(0x0000)));
         assertEquals(Float.floatToRawIntBits(-0.0f),
@@ -91,14 +91,14 @@ public class BFloat16ConstantTest {
 
     @Test
     public void infinitiesAndNaNsKeepTheirSign() {
-        assertEquals(0x7F80, BFloat16Constant.toHalf(Float.POSITIVE_INFINITY) & 0xFFFF);
-        assertEquals(0xFF80, BFloat16Constant.toHalf(Float.NEGATIVE_INFINITY) & 0xFFFF);
+        assertEquals(0x7F80, BFloat16Constant.toBf16(Float.POSITIVE_INFINITY) & 0xFFFF);
+        assertEquals(0xFF80, BFloat16Constant.toBf16(Float.NEGATIVE_INFINITY) & 0xFFFF);
 
-        int nNaN = BFloat16Constant.toHalf(Float.NaN) & 0xFFFF;
+        int nNaN = BFloat16Constant.toBf16(Float.NaN) & 0xFFFF;
         assertTrue(Float.isNaN(BFloat16Constant.toFloat(nNaN)), "positive NaN must stay a NaN");
         assertEquals(0, nNaN & 0x8000, "positive NaN must stay positive");
 
-        int nNegNaN = BFloat16Constant.toHalf(Float.intBitsToFloat(0xFFC00000)) & 0xFFFF;
+        int nNegNaN = BFloat16Constant.toBf16(Float.intBitsToFloat(0xFFC00000)) & 0xFFFF;
         assertTrue(Float.isNaN(BFloat16Constant.toFloat(nNegNaN)), "negative NaN must stay a NaN");
         assertEquals(0x8000, nNegNaN & 0x8000, "negative NaN must keep its sign");
     }
@@ -109,8 +109,8 @@ public class BFloat16ConstantTest {
      */
     @Test
     public void overflowBecomesInfinity() {
-        assertEquals(0x7F80, BFloat16Constant.toHalf(Float.MAX_VALUE) & 0xFFFF);
-        assertEquals(0xFF80, BFloat16Constant.toHalf(-Float.MAX_VALUE) & 0xFFFF);
-        assertEquals(0x7F7F, BFloat16Constant.toHalf(BFloat16Constant.toFloat(0x7F7F)) & 0xFFFF);
+        assertEquals(0x7F80, BFloat16Constant.toBf16(Float.MAX_VALUE) & 0xFFFF);
+        assertEquals(0xFF80, BFloat16Constant.toBf16(-Float.MAX_VALUE) & 0xFFFF);
+        assertEquals(0x7F7F, BFloat16Constant.toBf16(BFloat16Constant.toFloat(0x7F7F)) & 0xFFFF);
     }
 }
