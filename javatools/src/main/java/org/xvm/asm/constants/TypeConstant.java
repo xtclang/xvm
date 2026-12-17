@@ -5996,7 +5996,7 @@ public abstract class TypeConstant
         List<Contribution> listProcess = new ArrayList<>(infoSource.getContributionList());
         if (annotation == null) {
             // we don't pass the constraints since the type is known to satisfy the "condition"
-            listProcess.add(structBase.new Contribution(typeMixin, (ListMap<StringConstant, TypeConstant>) null));
+            listProcess.add(structBase.new Contribution(Composition.Incorporates, typeMixin));
         } else {
             listProcess.add(structBase.new Contribution(annotation, typeMixin));
         }
