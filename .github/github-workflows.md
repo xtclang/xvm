@@ -35,10 +35,9 @@ commit.yml (Verify Commit)                          nightly.yml (Nightly)
 │      snapshot-maven-repo                          │    build, the Plugin Verifier → intellij-plugin-dist
 ├─ integration-test: the Gradle plugin, consumed    ├─ vscode: tests and VSIXs → vscode-extension,
 ├─ lang, lsp-tests: the lang checks a change needs  │    vscode-pre-release
-│    → intellij-plugin-dist, vscode-extension,      └─ publish: on master, when dispatched with publish
-│      vscode-pre-release                                     │
-└─ trigger-publishing: a master push, or a dispatch           │
-   with a publish input                                       │
+│    → vscode-extension                             └─ publish: a scheduled run, or a dispatch on
+└─ trigger-publishing: a master push, or a dispatch      master with publish
+   with publish-snapshots                                     │
         │ gh workflow run … -f ci-run-id=<run> -f commit=<commit>
         ├──────────────────────┬──────────────────────┐       │
         ▼                      ▼                      ▼       ▼
@@ -58,13 +57,12 @@ GitHub release v<version>, then homebrew-update.yml (the formula xdk) and publis
 1. **`commit.yml`** runs on every push to master, on every pull request into master (or `JIT`), and when dispatched.
    It builds and tests the XDK, runs the lang checks the change needs, and uploads the
    [build artifacts](#build-artifacts-handed-between-workflows).
-2. **Publishing after `commit.yml`**: on a master push, or a dispatch with a publish input, its `trigger-publishing`
-   job starts `publish-snapshot.yml`, `publish-docker.yml` and `homebrew-update.yml` with `gh workflow run`, passing
-   `ci-run-id` and `commit`. `publish-snapshot.yml` publishes the IntelliJ plugin and the VS Code extension only when
-   the change touched them (or a dispatch forced it).
+2. **Publishing after `commit.yml`**: on a master push, or a dispatch with `publish-snapshots`, its
+   `trigger-publishing` job starts `publish-snapshot.yml` for the XDK's snapshots, `publish-docker.yml` and
+   `homebrew-update.yml` with `gh workflow run`, passing `ci-run-id` and `commit`.
 3. **`nightly.yml`** runs once a day on master's head, and when dispatched on any branch: the LSP server's whole test
-   set and the editor plugins' checks. Dispatched on master with `publish`, it starts `publish-snapshot.yml` for its
-   own IntelliJ plugin and VSIXs.
+   set and the editor plugins' checks, which master pushes leave out. A scheduled run, and a dispatch on master with
+   `publish`, then starts `publish-snapshot.yml` for its own IntelliJ plugin and VSIXs.
 4. **`release.yml`**, only when dispatched, releases the XDK, the Gradle plugin, the IntelliJ plugin and the VS Code
    extension from master; a dry run by default. See [github-release-process.md](github-release-process.md).
 
@@ -84,9 +82,9 @@ the commit the run built, all 40 characters: for a pull request its head, not th
 | `xdk-dist-<commit>` | `commit.yml`'s `build-and-test`, on Ubuntu | `xdk-<version>.zip` | `publish-snapshot.yml`, `publish-docker.yml`, `homebrew-update.yml` (through the `download-ci-artifact` action) | 10 days |
 | `snapshot-maven-repo-<commit>` | `build-and-test`, on a master push or a dispatch with `publish-snapshots` | the XDK's and the Gradle plugin's Maven publications | `publish-snapshot.yml`, for Maven Central Snapshots and GitHub Packages | 10 days |
 | `consumer-maven-repo-<commit>` | `build-and-test`, on Ubuntu | the XDK and the Gradle plugin as a Maven repository | `commit.yml`'s `integration-test`, a build that consumes them | 10 days |
-| `intellij-plugin-dist-<commit>` | `commit.yml`'s `lang` job when it publishes the plugin; `nightly.yml`'s `intellij` | the plugin's ZIP, `SHA256SUMS.txt`, `intellij-plugin-metadata.json` (its Marketplace version and channel) and the Plugin Verifier's reports | `publish-snapshot.yml`'s IntelliJ job | 10 days |
-| `vscode-extension-<commit>` | the `lang` job whenever it checks the extension; `nightly.yml`'s `vscode` | `xtc-language-<version>.vsix` | `publish-snapshot.yml`'s VS Code snapshot job | 14 days |
-| `vscode-pre-release-<commit>` | the `lang` job when it publishes the extension; `nightly.yml`'s `vscode` | the pre-release VSIX, whose patch is master's commit count | `publish-snapshot.yml`'s pre-release job | 14 days |
+| `intellij-plugin-dist-<commit>` | `nightly.yml`'s `intellij` | the plugin's ZIP, `SHA256SUMS.txt`, `intellij-plugin-metadata.json` (its Marketplace version and channel) and the Plugin Verifier's reports | `publish-snapshot.yml`'s IntelliJ job | 10 days |
+| `vscode-extension-<commit>` | `commit.yml`'s `lang` job whenever it checks the extension; `nightly.yml`'s `vscode` | `xtc-language-<version>.vsix` | `publish-snapshot.yml`'s VS Code snapshot job, from the nightly's | 14 days |
+| `vscode-pre-release-<commit>` | `nightly.yml`'s `vscode` | the pre-release VSIX, whose patch is master's commit count | `publish-snapshot.yml`'s pre-release job | 14 days |
 | `lsp-test-results-part-<n>-<commit>` | `commit.yml`'s and `nightly.yml`'s `lsp-tests` | the part's JUnit XML and timings | `commit.yml`'s `lang-complete`, `nightly.yml`'s `lsp-results`: the required suites ran and passed | 7 days |
 
 The other artifacts are for people, and no workflow reads them: `lsp-stdio-test-results-<commit>` (7 days),
@@ -147,7 +145,7 @@ xdk.version=0.5.1-SNAPSHOT
    ├─ Build XDK (distZip, check)
    ├─ Run manual tests (unless skip-tests)
    ├─ Upload artifacts: xdk-dist, snapshot-maven-repo, consumer-maven-repo
-   ├─ The lang checks the push needs, uploading the plugins it publishes
+   ├─ The lang core checks, when the push changed lang core's inputs (the plugins' checks are the nightly's)
    └─ trigger-publishing: start the three workflows below
    ```
 
@@ -181,11 +179,14 @@ xdk.version=0.5.1-SNAPSHOT
    │  ├─ Publish Maven snapshots to GitHub Packages + Maven Central Snapshots
    │  ├─ Clean up old Maven package versions (keep 50)
    │  └─ Recreate the xdk-snapshots release
-   ├─ IntelliJ plugin, when the push changed it: intellij-plugin-dist → the Marketplace's alpha channel and
-   │  the intellij-plugin-snapshots release
-   └─ VS Code extension, when the push changed it: vscode-extension → the vscode-extension-snapshots release;
-      vscode-pre-release → a VS Code Marketplace pre-release
+   └─ (the editor plugins' jobs skip: the nightly starts publish-snapshot.yml for them)
    ```
+
+3. **The nightly** (`nightly.yml`, at 04:17 UTC, when master has moved since the last nightly that published) checks
+   the editor plugins and runs the LSP server's whole test set on master's head, then starts `publish-snapshot.yml`
+   for the editors whose package changed since then: the IntelliJ plugin to the Marketplace's alpha channel and the
+   `intellij-plugin-snapshots` release, the VSIX to the `vscode-extension-snapshots` release and the pre-release VSIX
+   to the VS Code Marketplace.
 
 ### Manual Execution
 
@@ -201,8 +202,8 @@ once its file is on master.
 
 | Workflow | Dispatched, it | Branch | Publishes |
 |---|---|---|---|
-| `commit.yml` | builds and tests the XDK, and runs the lang checks the branch's changes need, or all of them (`include-lang`) | any | only with a publish input: then what a master push publishes, from that branch |
-| `nightly.yml` | runs the LSP server's whole test set and both editor plugins' checks, and builds them | any | the editors' snapshots, on master with `publish` |
+| `commit.yml` | builds and tests the XDK, and runs the lang checks the branch's changes need, or all of them (`include-lang`) | any | only with `publish-snapshots`: then what a master push publishes (the XDK's snapshots, Docker, Homebrew), from that branch |
+| `nightly.yml` | runs the LSP server's whole test set and both editor plugins' checks, and builds them | any | the editors' snapshots, on master with `publish` (a scheduled run publishes them too) |
 | `publish-snapshot.yml` | publishes what a given CI run built: the XDK's snapshots, the IntelliJ plugin, the VS Code extension | any | yes |
 | `publish-docker.yml` | builds, tests and pushes the Docker image of a given CI run, or of a release | any | yes |
 | `homebrew-update.yml` | writes the formula `xdk-latest` from a given CI run, or `xdk` from a release | any | yes, to the tap |
@@ -226,9 +227,6 @@ gh workflow run nightly.yml --ref <branch>
 
 # Publish the editors' snapshots now: master's head, after every nightly check passed
 gh workflow run nightly.yml -f publish=true
-
-# Publish one editor's snapshot from master's head, whether or not its inputs changed
-gh workflow run commit.yml -f force-publish-intellij-plugin=true     # or force-publish-vscode-extension
 
 # Publish what an earlier run built again: a commit.yml or nightly.yml run whose artifacts haven't expired
 gh workflow run publish-snapshot.yml -f ci-run-id=<run> -f commit=<commit> -f publish-xdk-snapshots=false \
@@ -257,14 +255,14 @@ it built, full or its first characters. Each workflow's inputs are in its sectio
 
 ## Lang Checks & Plugin Gating
 
-The lang composite build (`lang/`) is gated separately from the rest of the XDK build, because resolving it (the IntelliJ plugin in particular) makes Gradle noticeably slower. `commit.yml` runs three kinds of lang checks, each only when a change needs it:
+The lang composite build (`lang/`) is gated separately from the rest of the XDK build, because resolving it (the IntelliJ plugin in particular) makes Gradle noticeably slower. `commit.yml` runs three kinds of lang checks, each only when a change needs it, and on a master push only the lang core checks: the plugins' are `nightly.yml`'s (see [Plugin publishing](#plugin-publishing)):
 
 | Check | Runs | Where |
 |-------|------|-------|
 | **Lang core** | native libraries, DSL tests, the packaged server's stdio tests; with `tree-sitter-tests`, the grammar and the XDK corpus parse | the `lang` job's Gradle step |
-| **LSP server tests** | the server's own tests, for the core and IntelliJ checks: the default set in 2 parts on pull requests, every test in 4 parts on master pushes and with `lsp-heavy-tests` | the `lsp-tests` job, beside `lang` |
-| **IntelliJ plugin** | lang's check, which leaves out the plugin's own tests (only `nightly.yml` runs them), and the Plugin Verifier; when it publishes, the release-grade plugin | the `lang` job's Gradle step |
-| **VS Code extension** | headless tests, the VSIX and the pre-release VSIX | the `lang` job's Gradle step |
+| **LSP server tests** | the server's own tests, for the core and IntelliJ checks: the default set in 2 parts, every test in 4 parts with `lsp-heavy-tests` (`nightly.yml` runs every test each night) | the `lsp-tests` job, beside `lang` |
+| **IntelliJ plugin** | lang's check, which leaves out the plugin's own tests (only `nightly.yml` runs them), and the Plugin Verifier; not on master pushes | the `lang` job's Gradle step |
+| **VS Code extension** | headless tests, the VSIX and the pre-release VSIX; not on master pushes | the `lang` job's Gradle step |
 
 ### What each check reads
 
@@ -293,36 +291,27 @@ A pull request re-ran its lang checks on every push while its diff touched lang,
 
 ### Plugin publishing
 
-Each plugin publishes from its own inputs (a `build` change counts for both):
+A pull request that changes a plugin's inputs (a `build` change counts for both) runs that plugin's checks, and skips
+them on later pushes once they passed on the same inputs. A master push runs neither plugin's checks: `nightly.yml`
+checks both on master's head each night, so a change elsewhere that breaks a plugin shows there the next morning (D7 in
+[the release plan](../doc/release-plan.md#decisions)). A dispatch of `commit.yml` with `include-lang` runs both.
 
-| # | Event | Plugin inputs changed | Workflow inputs | Plugin checks | Plugin published (GitHub release) |
-|---|-------|-----------------------|-----------------|---------------|-----------------------------------|
-| 1 | `push` to `master` | yes | — | yes | yes (auto on merge) |
-| 2 | `push` to `master` | no | — | no | no |
-| 3 | `pull_request` | yes | n/a | yes (unless already passed) | no |
-| 4 | `workflow_dispatch` | yes | `publish-<plugin>=true` | yes | yes |
-| 5 | `workflow_dispatch` | no | `publish-<plugin>=true` | yes | no (reason logged) |
-| 6 | `workflow_dispatch` | either | `force-publish-<plugin>=true` | yes | yes (override) |
-| 7 | `workflow_dispatch` | either | `include-lang=true` | yes | no |
+`commit.yml` publishes neither plugin. `nightly.yml` publishes the plugins' snapshots from its own builds, once every
+check passed: a scheduled run on master, which runs when master has moved since the last nightly that published, and a
+dispatch on master with `publish`. A scheduled run publishes only a plugin whose package changed since that nightly:
+its own sources, the build, or the compiler, which the LSP server in each package bundles; a test source changes no
+package (`ci-changes.py`'s packages). A dispatch with `publish` publishes both. A dispatch on another branch, or on
+master without `publish`, checks and builds them and publishes nothing.
 
-`<plugin>` is `intellij-plugin` or `vscode-extension`. A plugin's publish inputs also run the lang core checks, so nothing publishes without its checks.
-
-Besides these, `nightly.yml` dispatched on master with `publish` publishes both plugins' snapshots from its own builds,
-whatever changed, once its checks passed.
-
-### Why two `workflow_dispatch` inputs per plugin (`publish-…` vs. `force-publish-…`)?
-
-These two booleans look similar but mean different things; they are not redundant.
-
-| Input | Effect | Respects the changed-inputs gate? | When to use |
-|-------|--------|-----------------------------------|-------------|
-| `publish-intellij-plugin=true`, `publish-vscode-extension=true` | "Publish the plugin **if** there's something new to publish." Treats this manual run the same way a master push does: publishes only when the plugin's inputs changed. | Yes — no-op when they are untouched. | Testing the publication pipeline from a branch with plugin changes. |
-| `force-publish-intellij-plugin=true`, `force-publish-vscode-extension=true` | "Publish the plugin no matter what." Skips the changed-inputs check entirely. | No — always publishes. | Emergency re-publish without a code change (corrupted artifact, broken release, manual version bump, etc.). An escape hatch, not the default knob. |
-
-In short: `publish-…` mirrors the natural master-push policy and is **safe to leave on** — it self-suppresses when there's nothing to publish. `force-publish-…` is the **override** that ignores all gating and should be used sparingly.
+| `nightly.yml` run | Plugin checks | Plugins published |
+|---|---|---|
+| scheduled, master moved since the last nightly that published | yes | those whose package changed |
+| scheduled, master at the last nightly that published | no | no |
+| dispatched on master with `publish` | yes | both |
+| dispatched without `publish`, or on another branch | yes | no |
 
 The lang checks run on Linux: on our own runner (`.github/runner`, labeled `xvm-self-hosted`) when one is online, and
-otherwise on GitHub's; a `lang` job that builds a plugin to publish always runs on GitHub's. The `lang` job's Gradle
+otherwise on GitHub's. The `lang` job's Gradle
 step passes `-PincludeBuildLang=true -PincludeBuildAttachLang=true` to its own `./gradlew` invocation rather than
 relying on the job-level env, so the lang composite build is included only for that command.
 
@@ -334,8 +323,8 @@ relying on the job-level env, so the lang composite build is included only for t
 | XDK snapshot zip | every `push` to `master` | the `xdk-snapshots` release |
 | Docker image | every `push` to `master` | `ghcr.io/xtclang/xvm`, tagged `latest`, `<version>-SNAPSHOT` and `<commit>` |
 | Homebrew formula `xdk-latest` | every `push` to `master` | the tap `xtclang/homebrew-xvm` |
-| **IntelliJ plugin snapshot** | a `push` to `master` that changes it (`effective-publish-intellij=true`, per the table above); `nightly.yml` dispatched with `publish` | the JetBrains Marketplace, in the channel `xdk.intellij.release.channel` in `version.properties` names (currently `alpha`), as a timestamped version (`0.5.1-SNAPSHOT.20261213000814`); the `intellij-plugin-snapshots` release |
-| **VS Code extension snapshot** | a `push` to `master` that changes it (`effective-publish-vscode=true`); `nightly.yml` dispatched with `publish` | the `vscode-extension-snapshots` release; for a commit on `master`, the VS Code Marketplace, as a pre-release whose patch is master's commit count (`0.5.9698`) |
+| **IntelliJ plugin snapshot** | each scheduled `nightly.yml` on master that finds its package changed, and a dispatch of it on master with `publish` ([Plugin publishing](#plugin-publishing)) | the JetBrains Marketplace, in the channel `xdk.intellij.release.channel` in `version.properties` names (currently `alpha`), as a timestamped version (`0.5.1-SNAPSHOT.20261213000814`); the `intellij-plugin-snapshots` release |
+| **VS Code extension snapshot** | each scheduled `nightly.yml` on master that finds its package changed, and a dispatch of it on master with `publish` | the `vscode-extension-snapshots` release; for a commit on `master`, the VS Code Marketplace, as a pre-release whose patch is master's commit count (`0.5.9698`) |
 | A release | `release.yml`, dispatched | Maven Central, the Gradle Plugin Portal, both Marketplaces' release channels, the GitHub release `v<version>`, the formula `xdk` and the image tag `<version>`: see [github-release-process.md](github-release-process.md#what-a-release-publishes) |
 
 Note on Marketplace: the snapshot pipeline (`publish-snapshot.yml`) uploads to JetBrains Marketplace's `alpha` channel; `release.yml` uploads releases to its stable channel. Each snapshot gets its own timestamped version because Marketplace versions are immutable.
@@ -368,9 +357,7 @@ those who switched to them.
 **Manual Trigger Inputs**:
 - `publish-snapshots`: Trigger snapshot, Docker, and Homebrew publishing after build (default: false)
   - Set `true` to test the existing snapshot publication pipeline on non-master branches
-- `publish-intellij-plugin`, `publish-vscode-extension`: Publish that plugin's snapshot if its inputs changed (default: false)
-- `force-publish-intellij-plugin`, `force-publish-vscode-extension`: Publish that plugin's snapshot regardless (default: false)
-  - See [Lang Checks & Plugin Gating](#lang-checks--plugin-gating)
+  - The editor plugins' snapshots are `nightly.yml`'s; see [Lang Checks & Plugin Gating](#lang-checks--plugin-gating)
 - `include-lang`: Run every lang check (default: false)
 - `lsp-heavy-tests`: Run every LSP test and case, including the ones that start processes (default: false; also
   enable `include-lang`)
@@ -411,8 +398,8 @@ gh workflow run commit.yml \
 ### publish-snapshot.yml (Publish Snapshots)
 
 **Trigger**:
-- Automatic: `commit.yml`'s `trigger-publishing` starts it after a master push; `nightly.yml`'s `publish` job starts it
-  for the editors
+- Automatic: `commit.yml`'s `trigger-publishing` starts it after a master push, for the XDK's snapshots; `nightly.yml`'s
+  `publish` job starts it for the editors
 - Manual: Any branch via workflow_dispatch
 
 **Purpose**: Publish what a CI run built: the XDK's Maven snapshots and snapshot zip, the IntelliJ plugin, the VS Code
@@ -644,21 +631,21 @@ run after one that passed on the same head does nothing); manual (`workflow_disp
 **Purpose**: Runs the checks that per-commit CI is to leave out (section 2 of
 [doc/release-plan.md](../doc/release-plan.md)), and publishes the editors' snapshots when asked
 
-- `plan`: a scheduled run does nothing when the last successful nightly ran on master's head, as the API answers.
-  It publishes only on master, when dispatched with `publish`
-- `lsp-tests`: the LSP server's whole test set (`-PlspTests=all`) in four parts, as master pushes run it, and
+- `plan`: a scheduled run does nothing when the last successful nightly that published (a scheduled one, or a
+  dispatch with `publish`) ran on master's head, as the API answers; otherwise it publishes only the editors whose
+  package changed since that nightly (`ci-changes.py`). It publishes only on master: a scheduled run, or a dispatch
+  with `publish`
+- `lsp-tests`: the LSP server's whole test set (`-PlspTests=all`) in four parts, which `commit.yml` leaves out, and
   `lsp-results`, which requires the suites that drive the compiler, as `commit.yml`'s `lang-complete` does
 - `intellij`: lang's check with the IntelliJ plugin attached (`-PincludeBuildAttachIntellijPlugin=true`), so its own
   tests run, which `commit.yml` doesn't run; the release-grade plugin and the Plugin Verifier on the catalog's pinned
-  IDEs. It uploads `intellij-plugin-dist-{commit}`, as `commit.yml`'s lang job does
+  IDEs. It uploads `intellij-plugin-dist-{commit}`
 - `vscode`: the VS Code extension's headless tests, its VSIX and the Marketplace pre-release VSIX, uploaded as
   `vscode-extension-{commit}` and `vscode-pre-release-{commit}`
 - `publish`: after every check passed, starts `publish-snapshot.yml` for this run's IntelliJ plugin and VSIX, with
   `publish-xdk-snapshots=false`, so the Marketplaces' policies for `publish-snapshot.yml` cover it
 - `report`: a failed scheduled run opens the issue "The nightly build fails", or comments on it while it is open
 - Every job restores the Actions cache read-only: only master's per-commit CI writes it
-- A scheduled run publishes nothing until section 3 of the release plan moves the editors' snapshots off master
-  pushes, which publish them through `commit.yml` until then
 
 **Manual Trigger Inputs**:
 - `publish`: Publish the editors' snapshots once every check passed; only on master (default: false)
@@ -951,7 +938,8 @@ When you manually trigger Verify Commit from a non-master branch:
 **GitHub Release**: Updates `xdk-snapshots` prerelease
 - Overwrites master's snapshot, until master's next push
 
-**Editor plugins**, only with `publish-intellij-plugin` or `publish-vscode-extension` (or their `force-` forms):
+**Editor plugins**: not from Verify Commit, and `nightly.yml` publishes only on master. A branch's builds publish only
+by hand: `publish-snapshot.yml` with `ci-run-id` naming a nightly run on the branch (see [Common tasks](#common-tasks))
 - The IntelliJ plugin goes to the JetBrains Marketplace's alpha channel and the `intellij-plugin-snapshots` release
 - The VSIX goes to the `vscode-extension-snapshots` release; the VS Code Marketplace pre-release is master's alone
 

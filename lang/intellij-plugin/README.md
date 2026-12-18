@@ -627,8 +627,8 @@ What matters is the Gradle task outcome:
 
 ### Publishing
 
-CI publishes the plugin to the JetBrains Marketplace when a push to `master` changes its inputs, or on a
-manual dispatch, as the [workflow guide](../../.github/github-workflows.md#plugin-publishing) describes.
+The nightly build publishes master's plugin to the JetBrains Marketplace each night master has moved, or when
+dispatched with `publish`, as the [workflow guide](../../.github/github-workflows.md#plugin-publishing) describes.
 A publish by hand runs `publishPlugin` with `-PenablePublish=true` and a Marketplace token in
 `JETBRAINS_TOKEN`; a snapshot gets a unique timestamped version. The plugin goes to the Marketplace
 channel that `xdk.intellij.release.channel` names, `alpha` by default, which

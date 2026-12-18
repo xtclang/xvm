@@ -854,10 +854,10 @@ case. The focused tasks, such as `graphQueryTest`, follow it too. A test that st
 `@Slow`, and a long workload is `@Heavy`; a test may be both. A run from the IDE runs every case.
 `-Plsp.retentionCycles=N` controls the extended retention workload's length.
 
-PR CI runs the default tier and the packaged-server stdio tests (`compilerStdioTest`, tagged
-`compiler-stdio`, which only that task runs). Master pushes run every tier. Neither runs the
-Tree-sitter tests or parses the XDK corpus with the Tree-sitter grammar: dispatch **Verify
-Commit** with **include-lang** and **tree-sitter-tests** for those.
+PR CI and master pushes run the default tier and the packaged-server stdio tests
+(`compilerStdioTest`, tagged `compiler-stdio`, which only that task runs). The nightly build runs
+every tier. None of them runs the Tree-sitter tests or parses the XDK corpus with the Tree-sitter
+grammar: dispatch **Verify Commit** with **include-lang** and **tree-sitter-tests** for those.
 For a fresh run, add `--rerun-tasks --no-build-cache` and inspect the JUnit XML under
 `build/test-results/test` and `build/test-results/compilerStdioTest`.
 

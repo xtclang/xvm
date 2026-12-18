@@ -1,16 +1,14 @@
-# The nightly build, section 2 of doc/release-plan.md: the checks that per-commit CI is to leave out, on master's head
-# once a day. The LSP server's whole test set in four parts, the IntelliJ plugin's check and tests with the Plugin
-# Verifier on the catalog's pinned IDEs, and the VS Code extension's tests and package. A run on master that publishes
-# starts publish-snapshot.yml for this run's IntelliJ plugin and VSIX, which publishes them as it publishes
-# commit.yml's: the IntelliJ plugin to the Marketplace's alpha channel, the VSIX to the snapshot release and the VS Code
-# Marketplace as a pre-release. A failed scheduled run opens an issue, or comments on the one that is open.
+# The nightly build, section 2 of doc/release-plan.md: the checks that per-commit CI leaves out, on master's head once a
+# day. The LSP server's whole test set in four parts, the IntelliJ plugin's check and tests with the Plugin Verifier on
+# the catalog's pinned IDEs, and the VS Code extension's tests and package. A scheduled run, and a dispatch on master
+# with publish, then starts publish-snapshot.yml for this run's IntelliJ plugin and VSIX, which publishes them: the
+# IntelliJ plugin to the Marketplace's alpha channel, the VSIX to the snapshot release and the VS Code Marketplace as a
+# pre-release. A scheduled run publishes only an editor whose package changed since the last nightly that published.
+# A failed scheduled run opens an issue, or comments on the one that is open.
 #
 #   gh workflow run nightly.yml                       # master, publishes nothing
 #   gh workflow run nightly.yml --ref <branch>        # a branch's checks, before it merges; never publishes
 #   gh workflow run nightly.yml -f publish=true       # master, and publishes the editors' snapshots
-#
-# A scheduled run publishes nothing yet: master pushes publish the editors' snapshots through commit.yml until section 3
-# moves that here.
 name: Nightly
 run-name: ${{ format('Nightly on {0}{1}', github.ref_name, inputs.publish && ', publishing' || '') }}
 
@@ -39,7 +37,7 @@ concurrency:
     cancel-in-progress: false
 
 env:
-    # every test and every case of each parameterized test, as master pushes run them today
+    # every test and every case of each parameterized test; commit.yml runs the default set
     ORG_GRADLE_PROJECT_lspTests: all
     # three server-test JVMs on the runner's four cores, as in commit.yml
     ORG_GRADLE_PROJECT_lspTestForks: 3
@@ -52,8 +50,18 @@ jobs:
         outputs:
             run: ${{ steps.plan.outputs.run }}
             publish: ${{ steps.plan.outputs.publish }}
+            publish-intellij: ${{ steps.plan.outputs.publish-intellij }}
+            publish-vscode: ${{ steps.plan.outputs.publish-vscode }}
         steps:
-            - name: Decide whether to run, and whether to publish
+            # a scheduled run compares master's head with the last nightly that published
+            - name: Fetch Sources
+              if: github.event_name == 'schedule'
+              uses: actions/checkout@v7
+              with:
+                  fetch-depth: 0  # The last nightly's commit must be in the history
+                  persist-credentials: false
+
+            - name: Decide whether to run, and what to publish
               id: plan
               shell: bash
               env:
@@ -62,8 +70,12 @@ jobs:
                   SCHEDULE: ${{ github.event.schedule }}
               run: |
                   RUN=true
-                  # a scheduled run has nothing to do when the last successful nightly ran on master's head; the
-                  # API answers, so no cache entry records it
+                  INTELLIJ=true
+                  VSCODE=true
+                  # a scheduled run publishes the editors' snapshots, and has nothing to do when the last successful
+                  # nightly that published, a scheduled one or a dispatch with publish, ran on master's head (a
+                  # dispatch without publish doesn't count, or it would hold back that night's snapshots). The API
+                  # answers, so no cache entry records it.
                   if [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
                       # name the cron line that started this run and how long after its slot GitHub started it; both
                       # lines are daily, so the slot is the last time of day the line names, up to a day back. A line
@@ -79,12 +91,21 @@ jobs:
                       else
                           echo "🕓 Started by the schedule '$SCHEDULE'"
                       fi
+                      PUBLISH=true
                       RUNS="repos/$GITHUB_REPOSITORY/actions/workflows/nightly.yml/runs"
-                      LAST=$(gh api "$RUNS?branch=master&status=success&per_page=1" \
-                          --jq '.workflow_runs[0].head_sha // ""')
+                      PUBLISHED='.event == "schedule" or (.display_title | endswith(", publishing"))'
+                      LAST=$(gh api "$RUNS?branch=master&status=success&per_page=30" \
+                          --jq "[.workflow_runs[] | select($PUBLISHED)][0].head_sha // \"\"")
                       if [ "$LAST" = "$GITHUB_SHA" ]; then
                           RUN=false
-                          echo "⏭️ The last successful nightly ran on master's head, $GITHUB_SHA: nothing to do"
+                          echo "⏭️ The last nightly that published ran on master's head, $GITHUB_SHA: nothing to do"
+                      else
+                          # it checks every commit, but publishes only an editor whose package changed since that
+                          # nightly, or every editor when there is none: ci-changes.py defines what each package holds
+                          CHANGES=$(python3 .github/scripts/ci-changes.py "$LAST" "$GITHUB_SHA")
+                          INTELLIJ=$(sed -n 's/^intellij-package=//p' <<< "$CHANGES")
+                          VSCODE=$(sed -n 's/^vscode-package=//p' <<< "$CHANGES")
+                          echo "Changed since ${LAST:-no earlier nightly}: IntelliJ plugin $INTELLIJ, VS Code extension $VSCODE"
                       fi
                   fi
                   if [ "$PUBLISH" = "true" ] && [ "$GITHUB_REF" != "refs/heads/master" ]; then
@@ -93,9 +114,18 @@ jobs:
                   fi
                   [ "$PUBLISH" = "true" ] || PUBLISH=false
                   [ "$RUN" = "true" ] || PUBLISH=false
-                  echo "run=$RUN" >> "$GITHUB_OUTPUT"
-                  echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"
-                  echo "Nightly on $GITHUB_REF_NAME at $GITHUB_SHA: run $RUN, publish $PUBLISH"
+                  [ "$PUBLISH" = "true" ] || { INTELLIJ=false; VSCODE=false; }
+                  [ "$INTELLIJ" = "true" ] || INTELLIJ=false
+                  [ "$VSCODE" = "true" ] || VSCODE=false
+                  [ "$INTELLIJ" = "true" ] || [ "$VSCODE" = "true" ] || PUBLISH=false
+                  {
+                      echo "run=$RUN"
+                      echo "publish=$PUBLISH"
+                      echo "publish-intellij=$INTELLIJ"
+                      echo "publish-vscode=$VSCODE"
+                  } >> "$GITHUB_OUTPUT"
+                  echo "Nightly on $GITHUB_REF_NAME at $GITHUB_SHA: run $RUN, publish IntelliJ plugin $INTELLIJ," \
+                      "VS Code extension $VSCODE"
 
     # The LSP server's own tests, both adapters', every test and case, in four parts side by side, as commit.yml's
     # lsp-tests splits them: the slow classes by their durations in CI, every other test method by a hash of its name.
@@ -187,7 +217,7 @@ jobs:
               run: python3 .github/scripts/lsp-test-results.py consumers lsp-test-results/*
 
     # lang's check with the IntelliJ plugin's tests, the release-grade plugin and the Plugin Verifier on the catalog's
-    # pinned IDEs, built and verified in one invocation, as commit.yml's lang job builds the plugin it publishes
+    # pinned IDEs, built and verified in one invocation, so the plugin it publishes is the one verified
     intellij:
         name: IntelliJ plugin
         needs: plan
@@ -381,8 +411,8 @@ jobs:
                   if-no-files-found: ignore
                   retention-days: 7
 
-    # once every check passed: publish-snapshot.yml publishes this run's editor builds, as it publishes commit.yml's, so
-    # the VS Code Marketplace's trusted publishing policy for publish-snapshot.yml covers the pre-release
+    # once every check passed: publish-snapshot.yml publishes this run's editor builds, so the VS Code Marketplace's
+    # trusted publishing policy for publish-snapshot.yml covers the pre-release
     publish:
         name: Publish the editors' snapshots
         needs: [plan, lsp-results, intellij, vscode]
@@ -396,13 +426,15 @@ jobs:
               shell: bash
               env:
                   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  PUBLISH_INTELLIJ: ${{ needs.plan.outputs.publish-intellij }}
+                  PUBLISH_VSCODE: ${{ needs.plan.outputs.publish-vscode }}
               run: |
                   gh workflow run publish-snapshot.yml --repo "$GITHUB_REPOSITORY" --ref master \
                       --field ci-run-id="$GITHUB_RUN_ID" --field commit="${GITHUB_SHA::10}" \
-                      --field publish-xdk-snapshots=false --field publish-intellij-plugin=true \
-                      --field publish-vscode-extension=true
-                  echo "- Started publish-snapshot.yml for the editors' snapshots of \`${GITHUB_SHA::10}\`" \
-                      >> "$GITHUB_STEP_SUMMARY"
+                      --field publish-xdk-snapshots=false --field publish-intellij-plugin="$PUBLISH_INTELLIJ" \
+                      --field publish-vscode-extension="$PUBLISH_VSCODE"
+                  echo "- Started publish-snapshot.yml for the editors' snapshots of \`${GITHUB_SHA::10}\`:" \
+                      "IntelliJ plugin $PUBLISH_INTELLIJ, VS Code extension $PUBLISH_VSCODE" >> "$GITHUB_STEP_SUMMARY"
 
     # a failed scheduled nightly opens one issue, and each later failure comments on it while it is open
     report:

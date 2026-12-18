@@ -6,7 +6,8 @@ a tier: a class's seconds, summed over the parts, as a part may run some of a cl
 
     lsp-test-durations.py TIER DIR...
 
-TIER is default, which pull requests run, or all, which pushes and a dispatch with lsp-heavy-tests run. Download the
+TIER is default, which pull requests and master pushes run, or all, which nightly.yml and a dispatch of commit.yml with
+lsp-heavy-tests run. Download the
 run's lsp-test-results-part-* artifacts (gh run download RUN --pattern 'lsp-test-results-part-*') and pass their
 directories; the script writes lang/lsp-server/src/test/resources/test-durations/TIER.txt.
 """

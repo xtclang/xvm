@@ -7,9 +7,9 @@
 [![Latest snapshot](https://img.shields.io/maven-metadata/v?metadataUrl=https%3A%2F%2Fcentral.sonatype.com%2Frepository%2Fmaven-snapshots%2Forg%2Fxtclang%2Fxdk%2Fmaven-metadata.xml&label=snapshot)](https://github.com/xtclang/xvm/releases/tag/xdk-snapshots)
 
 Every release is published to all of the places below. Every push to master that passes CI publishes a snapshot of the
-XDK, and of the IntelliJ plugin and the VS Code extension when it changes them; the nightly build, dispatched to
-publish, publishes both editors' snapshots of master's head. The links always lead to the newest version. Each
-release's notes, and each snapshot release's notes, give that build's exact versions and direct download links.
+XDK, and the nightly build publishes snapshots of the IntelliJ plugin and the VS Code extension of master's head, each
+night master has moved. The links always lead to the newest version. Each release's notes, and each snapshot release's
+notes, give that build's exact versions and direct download links.
 
 | | Latest release | Latest snapshot, from master |
 |---|---|---|
