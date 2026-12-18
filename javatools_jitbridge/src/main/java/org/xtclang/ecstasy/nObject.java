@@ -75,7 +75,7 @@ public abstract class nObject
     /**
      * Resolve a named generic parameter against this object's runtime type.
      *
-     * @throws nException wrapping an {@link XvmError} if the runtime type has no formal with the
+     * @throws nException wrapping an {@link nXvmError} if the runtime type has no formal with the
      *         specified name
      *
      * @see org.xvm.javajit.builders.CommonBuilder#assembleGenericProperty

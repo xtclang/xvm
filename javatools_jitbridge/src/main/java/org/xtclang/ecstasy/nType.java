@@ -85,7 +85,7 @@ public class nType
      * Resolve a named generic parameter against the represented {@link #$dataType} rather than the
      * {@link #$xvmType}, which {@link #$typeForName} would do.
      *
-     * @throws nException wrapping an {@link XvmError} if the represented type has no formal with
+     * @throws nException wrapping an {@link nXvmError} if the represented type has no formal with
      *         the specified name
      *
      * @see org.xvm.javajit.BuildContext#loadResolvedFormalType
