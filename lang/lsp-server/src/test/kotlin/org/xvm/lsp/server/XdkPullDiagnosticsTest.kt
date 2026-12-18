@@ -13,12 +13,14 @@ import org.eclipse.lsp4j.DocumentDiagnosticParams
 import org.eclipse.lsp4j.DocumentSymbolParams
 import org.eclipse.lsp4j.FileChangeType
 import org.eclipse.lsp4j.FileEvent
+import org.eclipse.lsp4j.FileRename
 import org.eclipse.lsp4j.HoverParams
 import org.eclipse.lsp4j.InitializeParams
 import org.eclipse.lsp4j.InitializedParams
 import org.eclipse.lsp4j.Position
 import org.eclipse.lsp4j.PreviousResultId
 import org.eclipse.lsp4j.PublishDiagnosticsParams
+import org.eclipse.lsp4j.RenameFilesParams
 import org.eclipse.lsp4j.ServerCapabilities
 import org.eclipse.lsp4j.TextDocumentClientCapabilities
 import org.eclipse.lsp4j.TextDocumentContentChangeEvent
@@ -1240,6 +1242,52 @@ class XdkPullDiagnosticsTest {
             part.writeText("class Piece {}\n")
             session.open(part.toURI().toString(), part.readText(), 1)
             assertThat(session.pull(appUri).left.items).isNotEmpty()
+        }
+    }
+
+    @Test
+    fun `a member that opens with its file's text, which a consumer's analysis found missing, analyzes the consumer again`() {
+        CompilerTestSupport.configure()
+        directory = directory.toRealPath()
+        val appText = "module App { class Box {} }\n"
+        val old =
+            directory.resolve("old/App.x").toFile().apply {
+                parentFile.mkdirs()
+                writeText(appText)
+            }
+        val moved = directory.resolve("assets/old/App.x").toFile()
+        val consumerText = "module Consumer { package app import App; app.Box make() = new app.Box(); }\n"
+        val consumer = directory.resolve("Consumer.x").toFile().apply { writeText(consumerText) }
+        Session().use { session ->
+            val oldUri = old.toURI().toString()
+            val movedUri = moved.toURI().toString()
+            val consumerUri = consumer.toURI().toString()
+
+            fun graph(app: String) =
+                session.server.replaceCompilerSourceModules(
+                    listOf(XdkSourceModule("App", app), XdkSourceModule("Consumer", consumerUri, setOf("App"))),
+                )
+            graph(oldUri)
+            session.open(oldUri, appText, 1)
+            session.open(consumerUri, consumerText, 1)
+            assertThat(session.pull(consumerUri).left.items).isEmpty()
+            // a Redo of a move of App's root, as X219's: its settings edit names App's new place before VS Code moves the
+            // file there, and Consumer's analysis, which a pull asks for in between, finds no App to compile
+            graph(movedUri)
+            session.server.textDocumentService.didClose(DidCloseTextDocumentParams(TextDocumentIdentifier(oldUri)))
+            assertThat(
+                session
+                    .pull(consumerUri)
+                    .left.items
+                    .map { it.code.left },
+            ).contains("DEPENDENCY-FAILED")
+            // then VS Code moves the file and opens it there with its text; the watcher's report of it, for an open
+            // document, changes nothing
+            moved.parentFile.mkdirs()
+            check(old.renameTo(moved))
+            session.open(movedUri, appText, 1)
+            session.server.workspaceService.didRenameFiles(RenameFilesParams(listOf(FileRename(oldUri, movedUri))))
+            assertThat(session.pull(consumerUri).left.items).isEmpty()
         }
     }
 

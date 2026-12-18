@@ -721,7 +721,9 @@ class XtcTextDocumentService(
                             openDocuments.any { (it, now) ->
                                 it !in documents && waitsFor(it) && (reportsOutOfSync || now.basis !== opened[it])
                             } ||
-                                documents.any { (it, then) -> !kept(it, then) }
+                                // of the documents that it waits for as the change comes: one that has left the graph since, as
+                                // of a file deleted minutes before an editor releases its document, changes nothing it reads
+                                documents.any { (it, then) -> waitsFor(it) && !kept(it, then) }
                         )
                 )
 
@@ -2149,6 +2151,7 @@ class XtcTextDocumentService(
                 ).mapFailureCancellable(RenameRefused::asResponseError)
             },
             workspace = true,
+            waitsFor = proofReads(listOf(uri)),
             progress = params,
         ) { proposal ->
             proposal?.let { protocolEdit(it.edit)?.to(it) }
@@ -2177,6 +2180,7 @@ class XtcTextDocumentService(
                     ).mapFailureCancellable(RenameRefused::asResponseError)
             },
             workspace = true,
+            waitsFor = proofReads(listOf(params.textDocument.uri)),
         ) { proposal -> proposal?.let { protocolProposal(it)?.to(it) } }.mapCancellable { answer ->
             answer?.let { (protocol, proposal) -> notes("rename", proposal, protocol) }
         }
@@ -2251,9 +2255,21 @@ class XtcTextDocumentService(
                     .mapFailureCancellable { RenameRefused.asResponseError(it, fileOperation(params)) }
             },
             workspace = true,
+            waitsFor = proofReads(params.files.map { it.oldUri }),
         ) { proposal -> proposal?.let { protocolProposal(it)?.to(it.outsideUses) } }.mapCancellable { answer ->
             answer?.let { (protocol, names) -> outsideUses(fileOperation(params), names, protocol) }
         }
+    }
+
+    /**
+     * The documents that a rename's or a move's proof of [asked] reads: those and the documents of the graph's members.
+     * It waits for their analyses alone, and only their changes overtake it. The release of another document outside the
+     * graph with text that its file does not have, as VS Code releases an earlier case's three minutes after it opened
+     * it, once the case deleted the file, leaves it be (#1040).
+     */
+    private fun proofReads(asked: Collection<String>): (String) -> Boolean {
+        val compiler = adapter as? XdkAdapter ?: return { true }
+        return { it in asked || compiler.hasProject(it) }
     }
 
     /** A rename when every file of [params] stays in its folder, as a type or module renamed with its file; else a move. */
@@ -2282,6 +2298,7 @@ class XtcTextDocumentService(
                     .mapFailureCancellable { RenameRefused.asResponseError(it, fileOperation(params)) }
             },
             workspace = true,
+            waitsFor = proofReads(params.files.map { it.oldUri }),
         ) { proposal ->
             proposal?.let { protocolEdit(it.edit)?.to(it.outsideUses) }
         }.mapCancellable { answer -> answer?.let { (edit, names) -> outsideUses(fileOperation(params), names, edit) } }

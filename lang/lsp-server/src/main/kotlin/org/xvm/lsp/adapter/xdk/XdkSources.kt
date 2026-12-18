@@ -56,6 +56,11 @@ internal class XdkSources
              * query's compile of its module, whose reports a client takes by either spelling.
              */
             fun unaliased(): Inputs = if (aliases.isEmpty()) this else copy(aliases = emptyMap())
+
+            companion object {
+                /** What a capture read of a module whose root it did not find: nothing, which the root's creation changes. */
+                val NONE = Inputs(emptyMap(), emptySet(), emptyMap(), XdkResources.NONE)
+            }
         }
 
         private val entries: Map<File, List<SourceEntry>> =

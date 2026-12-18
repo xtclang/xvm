@@ -1479,9 +1479,9 @@ class XdkAdapter
         }
 
         /**
-         * Called under lifecycle; future callbacks must run after releasing it. The graph's queries go too when [scope] is
-         * a module of the graph, whose sources they read; a document outside it, as an earlier case's file that the editor
-         * releases, changes nothing that they read.
+         * Called under lifecycle; future callbacks must run after releasing it. The graph's queries that read [scope] go
+         * too when it is a module of the graph; a document outside it, as an earlier case's file that the editor releases,
+         * changes nothing that they read, and nor does a module outside the part of the graph that a query reads.
          */
         private fun retireQueries(scope: String): List<QueryWork> =
             (
@@ -1493,15 +1493,27 @@ class XdkAdapter
                             is RenameRequest -> renames.remove(it.uri, it)
                         }
                         compiles.remove(it.task)
-                    } + if (project.modules.values.any { it.uri == scope }) retireProjectQueries() else emptyList()
+                    } +
+                    if (project.modules.values.any { it.uri == scope }) {
+                        retireProjectQueries { graph -> graph.modules.values.any { it.uri == scope } }
+                    } else {
+                        emptyList()
+                    }
             ).also { if (it.isNotEmpty()) retirements++ }
 
-        /** Every graph query owns a complete configured snapshot, so any source change retires it. */
-        private fun retireProjectQueries(): List<QueryWork> =
-            projectQueries.values.snapshot().also { retired ->
-                projectQueries.clear()
+        /**
+         * Every graph query owns a complete configured snapshot of the graph it reads, all of it or the part that a rename
+         * reaches, so a change of that graph retires it: the queries whose graph [reads] says the change reaches. A query
+         * of part of the graph goes on through a change outside that part, as a rename through the release of a document
+         * of another module, whose file a test or a user deleted minutes before.
+         */
+        private fun retireProjectQueries(reads: (XdkProject) -> Boolean = { true }): List<QueryWork> =
+            projectQueries.values.filter { reads(it.project) }.also { retired ->
+                retired.forEach {
+                    projectQueries.remove(it.key, it)
+                    compiles.remove(it.task)
+                }
                 navigationIndex.retire(project.modules.values.mapTo(hashSetOf()) { it.uri })
-                retired.forEach { compiles.remove(it.task) }
                 if (retired.isNotEmpty()) retirements++
             }
 
@@ -2108,11 +2120,13 @@ class XdkAdapter
             artifacts: XdkDependencies,
             force: Boolean = false,
         ): Pair<List<Request>, List<QueryWork>> {
-            val changed =
-                project.changedModules(replacement) +
-                    (dependencies.modules.keys + artifacts.modules.keys).filter {
-                        dependencies.modules[it]?.revision != artifacts.modules[it]?.revision
-                    }
+            val previous = project
+            val sources = project.changedModules(replacement)
+            val binaries =
+                (dependencies.modules.keys + artifacts.modules.keys).filter {
+                    dependencies.modules[it]?.revision != artifacts.modules[it]?.revision
+                }
+            val changed = sources + binaries
             val retired =
                 requests.values
                     .filter { request ->
@@ -2128,8 +2142,14 @@ class XdkAdapter
             dependencies = artifacts
             if (replaced) replacedLibrariesChanged()
             if (force) builds.clear() else builds.keys.removeAll { it in changed || it !in replacement.modules }
-            // a new graph, also one that retires no analysis, is a new snapshot for each of the graph's queries
-            return retireRequests(retired).let { (requests, queries) -> requests to queries + retireProjectQueries() }
+            // a new graph, also one that retires no analysis, is a new snapshot for each query of all of the graph, and for
+            // each query of a part of it that the change reaches
+            return retireRequests(retired).let { (requests, queries) ->
+                requests to queries +
+                    retireProjectQueries { graph ->
+                        force || binaries.isNotEmpty() || graph === previous || replacement.reaches(sources, graph)
+                    }
+            }
         }
 
         /**
@@ -2578,15 +2598,16 @@ class XdkAdapter
                 }
             synchronized(lifecycle) {
                 if (isStale(request)) throw CancellationException()
-                if (key != null) {
-                    builds[module.name] =
-                        CachedBuild(
-                            key,
-                            analysis.artifact,
-                            analysis.diagnostics,
-                            analysis.documentUris,
-                        )
-                }
+                // what the closure read of the module, which the module's open with its file's text is judged against
+                // ([opensUnchanged]): its sources, or nothing, as of a root that a move had not put in place yet, which its
+                // consumer's analysis then compiled against no artifact of it
+                builds[module.name] =
+                    CachedBuild(
+                        key ?: BuildKey(XdkSources.Inputs.NONE, inputs.modules.mapValues { (_, artifact) -> artifact.revision }),
+                        analysis.artifact,
+                        analysis.diagnostics,
+                        analysis.documentUris,
+                    )
             }
             return analysis to (cached != null)
         }
