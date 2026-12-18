@@ -208,7 +208,7 @@ project/workspace limits. No external XDK installation is required.
 
 - [LSP server](./lsp-server/README.md): adapter capabilities, runtime and configuration.
 - [Configuration reference](./doc/configuration.md): every editor setting, server property, environment variable,
-  build property and path of the tooling, with the code that reads each.
+  build property and path of the tooling, and how each setting reaches the language server.
 - [Manual playbook](./doc/manual-test-plan.md): runnable examples, native IDE tests and feature limits.
 - [Compiler architecture](../javatools/lsp-compiler.md):
   why tooling needs compiler facts, diagnostic ownership and bounded partial analysis.

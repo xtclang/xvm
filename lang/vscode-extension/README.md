@@ -432,7 +432,7 @@ Type a prefix in any `.x` file to insert a snippet:
 
 ## Extension Settings
 
-The [configuration reference](../doc/configuration.md) lists every setting, what each becomes for the language server, and the code that reads it.
+The [configuration reference](../doc/configuration.md) lists every setting and what each becomes for the language server.
 
 All settings live under the `xtc` namespace (`Cmd+,` / `Ctrl+,`):
 
@@ -445,7 +445,7 @@ All settings live under the `xtc` namespace (`Cmd+,` / `Ctrl+,`):
 | `xtc.sourceRoots`                          | string[] | `[]`             | Extra absolute directories indexed by the language server (e.g. XDK standard-library sources).                      |
 | `xtc.formatting.indentSize`                | integer  | `4`              | Spaces per indentation level.                                                                                       |
 | `xtc.formatting.continuationIndentSize`    | integer  | `8`              | Spaces for continuation lines.                                                                                      |
-| `xtc.formatting.tabSize`                   | integer  | `4`              | Deprecated and unread: the formatter uses `indentSize`; `editor.tabSize` sets the visual tab width.                 |
+| `xtc.formatting.editorConfig`              | boolean  | `true`           | Let a file's `.editorconfig` override these settings when formatting.                                               |
 | `xtc.formatting.insertSpaces`              | boolean  | `true`           | Insert spaces instead of tabs.                                                                                      |
 | `xtc.formatting.maxLineWidth`              | integer  | `120`            | Right-margin column.                                                                                                |
 | `xtc.formatting.wrapComments`              | boolean  | `false`          | Refill doc and block comment paragraphs that run past the right margin.                                             |
@@ -671,8 +671,7 @@ this is separate from incremental compilation. `xtc.languageService.saveFormatti
 `editor` (default) or `server`; native `editor.formatOnSave` takes precedence for each document.
 Connection changes restart the service without saving buffers. Formatting and inlay settings apply
 live. **Ecstasy: Show Effective Language Service Configuration** shows configured values/origins,
-the running PID/adapter, negotiated features and compiler queue. The legacy `xtc.formatting.tabSize`
-is deprecated, since it does not affect the formatter.
+the running PID/adapter, negotiated features and compiler queue.
 
 For the visible progress-cancellation check, select X145 with `-PcompilerPlaybookCancelUi=true`.
 The test clicks the actual Cancel button through the isolated Electron renderer using

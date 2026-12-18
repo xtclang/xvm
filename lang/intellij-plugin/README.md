@@ -6,7 +6,7 @@ The bundled language server uses the compiler adapter by default. Tree-sitter is
 syntax-only alternative. Compiler features include diagnostics, navigation, references, completion,
 theme-based semantic highlighting and compiler-checked refactorings over configured source and library inputs.
 See the [manual playbook](../doc/manual-test-plan.md) for feature limits and native tests.
-The [configuration reference](../doc/configuration.md) lists the plugin's settings pages and Gradle properties, with the code that reads each.
+The [configuration reference](../doc/configuration.md) lists the plugin's settings pages and Gradle properties, and how each setting reaches the language server.
 
 ## Features
 

@@ -71,7 +71,7 @@ A folder without a Gradle build, which you build with `xtc build` from an XDK of
 model that says which XDK that is. Name its directory, the one that holds `lib` and `javatools`, in
 **Settings | Languages & Frameworks | Ecstasy | Server Runtime and Logs**, **XDK of folders without
 a Gradle build**, in IntelliJ, or in the `xtc.server.folderXdk` user setting in VS Code; a client
-without an editor starts the server with `-Dxtc.lsp.folderXdk=<directory>`. It applies to every
+without an editor sends it as `folderXdk` in the `xtcServer` initialization option. It applies to every
 folder of the window that has no `build.gradle(.kts)` or `settings.gradle(.kts)`, and takes effect
 when the server restarts. The language server compares that XDK with its own as it compares a Gradle
 build's, and where they differ, says so once for those folders, in the same words, as in *The folder
@@ -158,7 +158,7 @@ compile settings and its other run settings, such as `xtcRun`'s module path. A b
 than the bundled one builds and runs with Gradle instead (see
 [When builds and runs use Gradle whatever the mode](#when-builds-and-runs-use-gradle-whatever-the-mode)).
 After you change the build, refresh the model for the next run. Which JVM options a run leaves out, and how their
-relative paths resolve, is in the [configuration reference](../configuration.md#33-child-processes).
+relative paths resolve, is in the [configuration reference](../configuration.md#child-processes).
 
 ---
 
