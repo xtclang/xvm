@@ -987,6 +987,20 @@ public class Context {
     /**
      * Determine if the name refers to a writable variable.
      *
+     * <p>{@link #getVar(String)} searches the enclosing scopes. If the variable's type has been
+     * narrowed, the shadow register delegates {@link Register#isWritable()} and
+     * {@link Register#isMarkedFinal()} to the original register.
+     *
+     * <p>{@link NameExpression#isAssignable(Context)} allows assignment to a property's value
+     * only if {@code PropertyInfo.isVar()} returns true. {@link NameExpression#markAssignment}
+     * skips {@link #markVarWrite(Token, boolean, ErrorListener)} for properties, even when
+     * {@code this} is implicit.
+     *
+     * <p>An {@code @Final} variable must be unassigned on every path to this write. Check
+     * {@link #getVarAssignment(String)} in the current context because the declaring scope may
+     * still see the variable as unassigned. For example, in {@code if (i := next())}, the true
+     * branch already knows that {@code i} has been assigned.
+     *
      * <p>Note: This can only be used during the validate() stage.
      *
      * @param sName  the variable name
@@ -994,24 +1008,10 @@ public class Context {
      * @return true iff the name refers to a variable, and the variable can be written to
      */
     public boolean isVarWritable(String sName) {
-        if ("$".equals(sName)) {
-            return false;
-        }
-
-        if (isVarDeclaredInThisScope(sName)) {
-            Argument arg = getVar(sName);
-            if (arg instanceof Register reg && reg.isWritable()) {
-                return !reg.isMarkedFinal() ||
-                        getVarAssignment(sName).isDefinitelyUnassigned();
-            }
-            return false;
-        }
-
-        // we don't actually explicitly check for reserved names, but this has the effect of
-        // reporting them as "not writable" by walking up to the root and then rejecting them
-        // (since no context will answer "yes" to this question along the way)
-        Context ctxOuter = getOuterContext();
-        return ctxOuter != null && ctxOuter.isVarWritable(sName);
+        return !"$".equals(sName)
+                && getVar(sName) instanceof Register reg
+                && reg.isWritable()
+                && (!reg.isMarkedFinal() || getVarAssignment(sName).isDefinitelyUnassigned());
     }
 
     /**

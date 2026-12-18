@@ -178,6 +178,21 @@ module TestCompilerErrors {
         i = 2;  // expect-error: COMPILER-82 (cannot be assigned to)
     }
 
+    void testFinalInCondition() {
+        @Final Int index;
+        if (index := "abc".indexOf('b')) {
+            index = -2;  // expect-error: COMPILER-82 (cannot be assigned to)
+        }
+    }
+
+    void testFinalInBranch(Boolean f) {
+        @Final Int i;
+        if (f) {
+            i = 1;
+            i = 2;  // expect-error: COMPILER-82 (cannot be assigned to)
+        }
+    }
+
     enum Group {A, B, C, D, E, F}
     Int testDuplicateCase(Group g) {
         return switch (g) // expect-error: COMPILER-76 (default is missing)
