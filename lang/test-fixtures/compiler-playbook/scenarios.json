@@ -11189,7 +11189,7 @@
       }
     },
     "X361": {
-      "title": ".editorconfig over the editor's settings: Reformat Code or Format Document follows the indent_size and max_line_length that the file's .editorconfig sets for *.x; a later section's unset takes them out again, so that indent_style = tab indents by its tab_width and the margin is the editor's; and in IntelliJ, turning off its EditorConfig support gives the editor's settings back",
+      "title": ".editorconfig over the editor's settings: Reformat Code or Format Document follows the indent_size and max_line_length that the file's .editorconfig sets for *.x; a later section's unset takes them out again, so that indent_style = tab indents by its tab_width and the margin is the editor's; and turning off the editor's EditorConfig support (IntelliJ's Enable EditorConfig support, VS Code's xtc.formatting.editorConfig) gives the editor's settings back",
       "manual": [
         "Editing .editorconfig in the editor, and IntelliJ's Code Style | General | Enable EditorConfig support clicked by hand: the case writes the file on disk and turns the switch through that page's own component."
       ],

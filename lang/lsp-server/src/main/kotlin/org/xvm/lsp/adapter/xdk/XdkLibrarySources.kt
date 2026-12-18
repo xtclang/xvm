@@ -11,7 +11,6 @@ import org.xvm.asm.constants.MultiMethodConstant
 import org.xvm.lsp.adapter.ReadOnlyDocument
 import org.xvm.lsp.model.Location
 import org.xvm.lsp.model.SymbolInfo
-import org.xvm.lsp.protocol.ServerProperties
 import org.xvm.lsp.util.ProcessDirectories
 import org.xvm.lsp.util.UserTemporary
 import java.io.File
@@ -76,16 +75,6 @@ internal object XdkLibrarySources {
 
     /** The read-only files of the bundled sources written so far, by source path. */
     private val copies = ConcurrentHashMap<String, Path>()
-
-    /** The system property that turns off compiling a library source's copy with its whole library. */
-    const val COMPILE_LIBRARIES = ServerProperties.COMPILE_LIBRARIES
-
-    /**
-     * Whether a library source's read-only copy is compiled with its whole library ([libraryRoot]), which answers for
-     * every name in it, or else on its own: `-Dxtc.lsp.compileLibraries=false` turns it off, which the editors' setting
-     * gives.
-     */
-    fun compilesLibraries(): Boolean = System.getProperty(COMPILE_LIBRARIES)?.toBooleanStrictOrNull() ?: true
 
     /**
      * The least maximum heap with which a library is compiled as a whole: ecstasy's compile holds about 450 MB of live

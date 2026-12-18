@@ -53,6 +53,14 @@ export function formattingCases(): void {
             // the margin is the editor's
             await write(data.unset);
             await formatted(document, data.fromUnset, 'unset takes indent_size and max_line_length out');
+            await workspace.replace(document, data.source);
+            await write(data.settings);
+            await formattingSetting('editorConfig', false, false);
+            try {
+                await formatted(document, data.fromEditor, "With xtc.formatting.editorConfig off, the editor's settings");
+            } finally {
+                await formattingSetting('editorConfig', undefined, true);
+            }
         });
     });
 

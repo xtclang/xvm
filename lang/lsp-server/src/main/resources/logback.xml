@@ -39,15 +39,19 @@
     </appender>
 
     <define name="LOG_DIRECTORY" class="org.xvm.lsp.util.ServerLogDirectory"/>
+    <!-- The rolling limits, xtc.logs.*, as the server checks them against lang/protocol's server-launch.json -->
+    <define name="LOG_MAX_FILE_MB" class="org.xvm.lsp.util.ServerLogLimit"><limit>maxFileMb</limit></define>
+    <define name="LOG_HISTORY_DAYS" class="org.xvm.lsp.util.ServerLogLimit"><limit>historyDays</limit></define>
+    <define name="LOG_TOTAL_SIZE_MB" class="org.xvm.lsp.util.ServerLogLimit"><limit>totalSizeMb</limit></define>
     <!-- Each process owns both appenders; old inactive sessions are pruned at startup. -->
     <appender name="FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
         <file>${LOG_DIRECTORY}/server.log</file>
         <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
             <fileNamePattern>${LOG_DIRECTORY}/server.%d{yyyy-MM-dd}.%i.log</fileNamePattern>
-            <maxFileSize>${xtc.logs.maxFileMb:-10}MB</maxFileSize>
-            <maxHistory>${xtc.logs.historyDays:-7}</maxHistory>
+            <maxFileSize>${LOG_MAX_FILE_MB}MB</maxFileSize>
+            <maxHistory>${LOG_HISTORY_DAYS}</maxHistory>
             <cleanHistoryOnStart>true</cleanHistoryOnStart>
-            <totalSizeCap>${xtc.logs.totalSizeMb:-50}MB</totalSizeCap>
+            <totalSizeCap>${LOG_TOTAL_SIZE_MB}MB</totalSizeCap>
         </rollingPolicy>
         <encoder>
             <pattern>%d{HH:mm:ss.SSS} %-5level %logger{0} - %msg%n</pattern>
@@ -60,6 +64,8 @@
     <!-- Precedence: system property > environment variable > default -->
     <variable name="LOG_LEVEL" value="${xtc.logLevel:-${XTC_LOG_LEVEL:-INFO}}"/>
     <logger name="org.xvm.lsp" level="${LOG_LEVEL}"/>
+    <!-- The debug adapter runs in the server's process, also when the jar starts for DAP alone, and logs here at the same level -->
+    <logger name="org.xvm.debug" level="${LOG_LEVEL}"/>
 
     <!-- Per-process JSON lines retain ordering, queue contents and timing without source text; at DEBUG, details such
          as what each diagnostic pull answered. Their total size is the logs' unless xtc.trace.totalSizeMb sets it, as a
@@ -70,10 +76,10 @@
         <file>${TRACE_DIRECTORY}/lsp-trace-${TRACE_PROCESS}.jsonl</file>
         <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
             <fileNamePattern>${TRACE_DIRECTORY}/lsp-trace-${TRACE_PROCESS}.%d{yyyy-MM-dd}.%i.jsonl</fileNamePattern>
-            <maxFileSize>${xtc.logs.maxFileMb:-10}MB</maxFileSize>
-            <maxHistory>${xtc.logs.historyDays:-7}</maxHistory>
+            <maxFileSize>${LOG_MAX_FILE_MB}MB</maxFileSize>
+            <maxHistory>${LOG_HISTORY_DAYS}</maxHistory>
             <cleanHistoryOnStart>true</cleanHistoryOnStart>
-            <totalSizeCap>${xtc.trace.totalSizeMb:-${xtc.logs.totalSizeMb:-50}}MB</totalSizeCap>
+            <totalSizeCap>${xtc.trace.totalSizeMb:-${LOG_TOTAL_SIZE_MB}}MB</totalSizeCap>
         </rollingPolicy>
         <encoder><pattern>%msg%n</pattern></encoder>
     </appender>

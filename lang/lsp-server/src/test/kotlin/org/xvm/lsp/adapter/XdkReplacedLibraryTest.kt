@@ -176,14 +176,9 @@ class XdkReplacedLibraryTest {
             val own = "builds with XDK ${XdkLibraries.version} that the build's own project :xdk makes"
             assertThatThrownBy { adapter.buildAsync("ManualTest", false).get() }.hasMessageContaining("The module ManualTest $own")
             // with every library bundled, manualTests alone keeps the folder on Gradle, for the repository's own XDK
-            System.setProperty(XdkLibraryReplacement.PROPERTY, "false")
-            try {
-                adapter.replaceBuildInputs(model.resolve())
-                assertThat(adapter.replacedLibraries()).isEmpty()
-                assertThat(adapter.gradleFolders().getValue(root)).startsWith(own)
-            } finally {
-                System.clearProperty(XdkLibraryReplacement.PROPERTY)
-            }
+            adapter.replaceBuildInputs(model.resolve(replaceLibraries = false))
+            assertThat(adapter.replacedLibraries()).isEmpty()
+            assertThat(adapter.gradleFolders().getValue(root)).startsWith(own)
         }
     }
 

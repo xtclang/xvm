@@ -2,6 +2,7 @@ package org.xvm.lsp.util
 
 import ch.qos.logback.core.PropertyDefinerBase
 import com.google.gson.GsonBuilder
+import org.xvm.lsp.protocol.ServerLaunch
 import org.xvm.lsp.protocol.ServerProperties
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -34,24 +35,32 @@ import kotlin.jvm.optionals.getOrNull
  * which preserves live sessions even when those retention targets are exceeded.
  */
 internal data class LogRetention(
-    val historyDays: Int = 7,
-    private val maxFileMb: Int = 10,
-    val totalSizeMb: Int = 50,
-    val retainedSessions: Int = 5,
+    val historyDays: Int = ServerLaunch.logDefault("historyDays"),
+    private val maxFileMb: Int = ServerLaunch.logDefault("maxFileMb"),
+    val totalSizeMb: Int = ServerLaunch.logDefault("totalSizeMb"),
+    val retainedSessions: Int = ServerLaunch.logDefault("retainedSessions"),
 ) {
+    /**
+     * The limits by their names, `xtc.logs.<name>`, which [ServerLaunch.logRetention] gives the ranges of. Computed, with no
+     * field, so that the service status, which serializes this class, carries the four limits only.
+     */
+    val values: Map<String, Int>
+        get() =
+            mapOf(
+                "historyDays" to historyDays,
+                "maxFileMb" to maxFileMb,
+                "totalSizeMb" to totalSizeMb,
+                "retainedSessions" to retainedSessions,
+            )
+
     init {
-        require(historyDays in 1..90 && maxFileMb in 1..100 && totalSizeMb in maxFileMb..1000 && retainedSessions in 1..20) {
-            "Invalid server log retention limits"
-        }
+        require(ServerLaunch.logRetentionValid(values)) { "Invalid server log retention limits $values: ${ServerLaunch.logRetentionRule}" }
     }
 
     companion object {
         fun read(): LogRetention {
-            fun value(
-                name: String,
-                fallback: Int,
-            ) = System.getProperty("xtc.logs.$name")?.toIntOrNull() ?: fallback
-            return LogRetention(value("historyDays", 7), value("maxFileMb", 10), value("totalSizeMb", 50), value("retainedSessions", 5))
+            fun value(name: String) = System.getProperty("xtc.logs.$name")?.toIntOrNull() ?: ServerLaunch.logDefault(name)
+            return LogRetention(value("historyDays"), value("maxFileMb"), value("totalSizeMb"), value("retainedSessions"))
         }
     }
 }
@@ -580,4 +589,18 @@ internal object ServerLogs {
 /** Logback evaluates this before opening either process-owned rolling appender. */
 class ServerLogDirectory : PropertyDefinerBase() {
     override fun getPropertyValue(): String = ServerLogs.directory.toString()
+}
+
+/**
+ * Logback evaluates this for each rolling limit that its `<define>` names in `<limit>`, such as `maxFileMb`: the value of
+ * the server's checked [LogRetention].
+ */
+class ServerLogLimit : PropertyDefinerBase() {
+    /** The name of the limit, which logback sets from the `<limit>` element. */
+    var limit: String = ""
+
+    override fun getPropertyValue(): String =
+        ServerLogs.retention.values
+            .getValue(limit)
+            .toString()
 }

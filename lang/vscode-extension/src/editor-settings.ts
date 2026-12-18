@@ -40,6 +40,7 @@ export function formattingSettings(): object {
         maxLineWidth: integer('maxLineWidth', 120, 1000),
         insertSpaces: boolean('insertSpaces', true),
         wrapComments: boolean('wrapComments', false),
+        editorConfig: boolean('editorConfig', true),
         formatterTagsEnabled: boolean('formatterTagsEnabled', false),
         formatterOffTag: string('formatterOffTag', '@formatter:off'),
         formatterOnTag: string('formatterOnTag', '@formatter:on'),

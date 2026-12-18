@@ -164,9 +164,10 @@ internal class XdkBuildModel private constructor(
         val xdks: Map<String, Xdk> = emptyMap(),
     )
 
-    fun resolve(): Inputs =
+    /** The model's inputs, under the library replacement ([XdkLibraryReplacement]) that [replaceLibraries] turns off. */
+    fun resolve(replaceLibraries: Boolean = true): Inputs =
         try {
-            resolveFiles()
+            resolveFiles(replaceLibraries)
         } catch (failure: IOException) {
             throw IllegalArgumentException(
                 "Cannot read evaluated compiler inputs: ${failure.message}",
@@ -174,7 +175,7 @@ internal class XdkBuildModel private constructor(
             )
         }
 
-    private fun resolveFiles(): Inputs {
+    private fun resolveFiles(replaceLibraries: Boolean): Inputs {
         val sources = sourceSets.flatMap { it.sources }.distinct()
         // the reads of the build's sources are one discovery for the trace
         val catalog =
@@ -184,7 +185,7 @@ internal class XdkBuildModel private constructor(
                 }
             }
         val roots = sourceSets.flatMap { it.roots }.toSet()
-        val discovered = catalog.modules(emptyList()).filter { it.root in roots }
+        val discovered = catalog.modules(emptyList(), replaceLibraries = replaceLibraries).filter { it.root in roots }
         val owners =
             discovered.associateWith { module ->
                 sourceSets.singleOrNull { module.root in it.sources }
@@ -222,6 +223,7 @@ internal class XdkBuildModel private constructor(
                         owner.resources.ifEmpty { null },
                     )
                 },
+                replace = replaceLibraries,
             )
         // Validate the complete source graph before a live configuration is replaced.
         XdkProject(modules)

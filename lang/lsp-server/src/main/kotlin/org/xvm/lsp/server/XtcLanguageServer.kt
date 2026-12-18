@@ -1,5 +1,6 @@
 package org.xvm.lsp.server
 
+import com.google.gson.Gson
 import com.google.gson.JsonPrimitive
 import org.eclipse.lsp4j.ApplyWorkspaceEditParams
 import org.eclipse.lsp4j.ApplyWorkspaceEditResponse
@@ -72,6 +73,7 @@ import org.xvm.lsp.adapter.FormattingConfig
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.adapter.xdk.XdkBuildModel
 import org.xvm.lsp.adapter.xdk.XdkDependency
+import org.xvm.lsp.adapter.xdk.XdkInstallation
 import org.xvm.lsp.adapter.xdk.XdkLibraries
 import org.xvm.lsp.adapter.xdk.XdkRunSettings
 import org.xvm.lsp.adapter.xdk.XdkSourceModule
@@ -97,6 +99,7 @@ import org.xvm.lsp.protocol.RunInputParams
 import org.xvm.lsp.protocol.RunLens
 import org.xvm.lsp.protocol.RunParams
 import org.xvm.lsp.protocol.RunResponse
+import org.xvm.lsp.protocol.ServerOptions
 import org.xvm.lsp.protocol.ServerProperties
 import org.xvm.lsp.protocol.SourceModuleConfiguration
 import org.xvm.lsp.protocol.StopRunParams
@@ -108,6 +111,7 @@ import org.xvm.lsp.treesitter.SemanticTokenLegend
 import org.xvm.lsp.util.ExecutionTrace
 import org.xvm.lsp.util.ProgressLabels
 import org.xvm.lsp.util.ServerLogs
+import java.io.File
 import java.io.IOException
 import java.lang.management.ManagementFactory
 import java.net.URI
@@ -159,8 +163,8 @@ class XtcLanguageServer internal constructor(
     workerLimits: RunWorkerProcess.Limits,
     /** How long, in seconds, a workspace diagnostic pull waits at most ([WorkspacePulls]); [PULL_INTERVAL_PROPERTY] sets it. */
     pullSeconds: Long = System.getProperty(PULL_INTERVAL_PROPERTY)?.toLongOrNull() ?: DEFAULT_PULL_INTERVAL_SECONDS,
-    /** The XDK of the workspace folders without a Gradle build, which `xtc.lsp.folderXdk` names; a test names its own. */
-    private val folderXdk: FolderXdk = FolderXdk(),
+    /** Reads the XDK that the server's `folderXdk` option names ([FolderXdk]); a test holds it back. */
+    private val folderXdkInstallation: (File) -> XdkBuildModel.Xdk = XdkInstallation::read,
     /** Where the bundled XDK was built, as its javatools' build information names it; a test names its own. */
     private val xdkBuild: XdkBuildModel.Build = XdkLibraries.build,
 ) : XtcServerProtocol,
@@ -483,6 +487,15 @@ class XtcLanguageServer internal constructor(
      */
     private val xdkCommit = xdkBuild.knownCommit
 
+    /** The XDK of the workspace folders without a Gradle build, which the handshake's `folderXdk` names; none until then. */
+    private val folderXdk = AtomicReference(FolderXdk(null, folderXdkInstallation))
+
+    /**
+     * Whether the workspace's modules may replace the bundled libraries of their names ([ServerOptions.replaceLibraries]),
+     * as the compiler adapter, the only one with a compiler configuration, holds it.
+     */
+    private fun replacesLibraries(): Boolean = (adapter as XdkAdapter).replacesLibraries()
+
     private val semanticTokensEnabled =
         (
             System.getProperty(ServerProperties.SEMANTIC_TOKENS)
@@ -591,6 +604,21 @@ class XtcLanguageServer internal constructor(
         logWorkspaceFolders(params)
         logClientCapabilities(params)
 
+        val initialization = Gson().toJsonTree(params.initializationOptions)
+        val options =
+            try {
+                ServerOptions.read(initialization)
+            } catch (e: IllegalArgumentException) {
+                return CompletableFuture.failedFuture(
+                    ResponseErrorException(ResponseError(ResponseErrorCode.InvalidParams, e.message, null)),
+                )
+            }
+        ServerOptions.unread(initialization).takeIf { it.isNotEmpty() }?.let {
+            logger.warn("initialize: ignoring the fields of {} that the server does not read: {}", ServerOptions.KEY, it.joinToString())
+        }
+        folderXdk.set(FolderXdk(options.folderXdk, folderXdkInstallation))
+        (adapter as? XdkAdapter)?.configure(options)
+
         if (adapter is XdkAdapter) {
             val folders = ClientPresentation.workspaceUris(params)
             val settings =
@@ -603,14 +631,14 @@ class XtcLanguageServer internal constructor(
                     if (applyLibraryConfiguration(raw, folders, model)) {
                         // All source and binary inputs were validated and installed together.
                     } else if (model != null) {
-                        val inputs = model.resolve()
+                        val inputs = model.resolve(options.replaceLibraries)
                         gradleModel(inputs)
                         textDocumentService.refreshDependencies(XtcTextDocumentService.BUILD_CHANGED) {
                             adapter.replaceBuildInputs(inputs)
                         }
                     } else {
                         CompilerConfiguration
-                            .modules(raw, folders)
+                            .modules(raw, folders, options.replaceLibraries)
                             ?.let(::replaceCompilerSourceModules)
                     }
                 } catch (e: IllegalArgumentException) {
@@ -853,12 +881,12 @@ class XtcLanguageServer internal constructor(
         requestCompilerConfig()
         if (adapter is XdkAdapter) {
             val folders = compilerSettings.get().folders
-            tellFolderXdk { listOfNotNull(folderXdk.warning(), folderXdk.notice(folders)) }
+            tellFolderXdk { listOfNotNull(folderXdk.get().warning(), folderXdk.get().notice(folders)) }
         } else {
-            folderXdk.setting?.let {
+            folderXdk.get().setting?.let {
                 logger.warn(
                     "{}={} has no effect with the {} adapter, which compiles nothing",
-                    ServerProperties.FOLDER_XDK,
+                    "${ServerOptions.KEY}.folderXdk",
                     it,
                     adapter.displayName,
                 )
@@ -877,9 +905,9 @@ class XtcLanguageServer internal constructor(
             folderXdkMessages.set(
                 folderXdkMessages
                     .get()
-                    .thenAcceptBothAsync(folderXdk.read()) { _, _ -> messages().forEach { client?.showMessage(it) } }
+                    .thenAcceptBothAsync(folderXdk.get().read()) { _, _ -> messages().forEach { client?.showMessage(it) } }
                     .exceptionally { failure ->
-                        logger.warn("{}: cannot tell the XDK of the folders without a Gradle build", ServerProperties.FOLDER_XDK, failure)
+                        logger.warn("folderXdk: cannot tell the XDK of the folders without a Gradle build", failure)
                         null
                     },
             )
@@ -940,7 +968,7 @@ class XtcLanguageServer internal constructor(
                 if (applyLibraryConfiguration(raw, settings.folders, model)) {
                     updateResourceWatchers()
                 } else if (model != null) {
-                    val inputs = model.resolve()
+                    val inputs = model.resolve(replacesLibraries())
                     gradleModel(inputs)
                     textDocumentService.refreshDependencies(XtcTextDocumentService.BUILD_CHANGED) {
                         (adapter as XdkAdapter).replaceBuildInputs(inputs)
@@ -955,7 +983,7 @@ class XtcLanguageServer internal constructor(
                 } else {
                     gradleModel(null)
                     CompilerConfiguration
-                        .modules(raw, settings.folders)
+                        .modules(raw, settings.folders, replacesLibraries())
                         ?.let(::replaceCompilerSourceModules)
                 }
             } catch (e: IllegalArgumentException) {
@@ -971,10 +999,10 @@ class XtcLanguageServer internal constructor(
     ): Boolean {
         val libraries = CompilerLibraries.read(raw, folders) ?: return false
         val compiler = adapter as XdkAdapter
-        val explicit = CompilerConfiguration.modules(raw, folders)
+        val explicit = CompilerConfiguration.modules(raw, folders, replacesLibraries())
         val evaluated =
-            model?.resolve()
-                ?: if (libraries.modulePath == null) CompilerConfiguration.buildModel(raw, includeExplicit = true)?.resolve() else null
+            (model ?: if (libraries.modulePath == null) CompilerConfiguration.buildModel(raw, includeExplicit = true) else null)
+                ?.resolve(replacesLibraries())
         gradleModel(evaluated)
         val inputs =
             XdkBuildModel.Inputs(
@@ -1612,7 +1640,7 @@ class XtcLanguageServer internal constructor(
                 // the folders that build and run with Gradle, as the server builds and runs only with the bundled XDK, and why
                 "gradleFolders" to (adapter as? XdkAdapter)?.gradleFolders().orEmpty(),
                 // the XDK of the folders without a Gradle build, and those that build with it while it is not the bundled one
-                "folderXdk" to (adapter as? XdkAdapter)?.let { folderXdk.status(compilerSettings.get().folders) },
+                "folderXdk" to (adapter as? XdkAdapter)?.let { folderXdk.get().status(compilerSettings.get().folders) },
                 // the Gradle project of each source module, which the client runs its tasks in, from the build model
                 "gradleProjects" to gradleProjects.get().toSortedMap(),
                 "compilerQueue" to (adapter as? XdkAdapter)?.compilerQueueSnapshot(),
@@ -1754,7 +1782,7 @@ class XtcLanguageServer internal constructor(
         compiler.updateWorkspaceFolders(added, removed)
         folderDiscovery = discoveryRefresh.request()
         // the notice names only the added folders
-        tellFolderXdk { listOfNotNull(folderXdk.notice(added)) }
+        tellFolderXdk { listOfNotNull(folderXdk.get().notice(added)) }
     }
 
     /**

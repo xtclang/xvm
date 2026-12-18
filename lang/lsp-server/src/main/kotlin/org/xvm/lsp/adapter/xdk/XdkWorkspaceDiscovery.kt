@@ -109,10 +109,14 @@ internal object XdkWorkspaceDiscovery {
                 }
             }
 
-        /** The catalog's modules, under the library replacement of the workspace [folders] ([XdkLibraryReplacement]). */
+        /**
+         * The catalog's modules, under the library replacement of the workspace [folders] ([XdkLibraryReplacement]), which
+         * [replaceLibraries] turns off.
+         */
         fun modules(
             previous: Collection<XdkSourceModule>,
             folders: List<File> = emptyList(),
+            replaceLibraries: Boolean = true,
         ): List<XdkSourceModule> {
             val declared =
                 files
@@ -136,7 +140,7 @@ internal object XdkWorkspaceDiscovery {
                                 }
                         XdkSourceModule(name, root.toURI().toString(), imports.filterTo(linkedSetOf()) { it in names && it != name })
                     }
-            return XdkLibraryReplacement.apply(modules, folders)
+            return XdkLibraryReplacement.apply(modules, folders, replaceLibraries)
         }
 
         /**
@@ -283,8 +287,9 @@ internal object XdkWorkspaceDiscovery {
         folders: List<File>,
         overlays: Map<String, String>,
         previous: Collection<XdkSourceModule>,
+        replaceLibraries: Boolean = true,
         cancelled: () -> Boolean,
-    ): List<XdkSourceModule> = Catalog().rescan(folders, overlays, cancelled).modules(previous, folders)
+    ): List<XdkSourceModule> = Catalog().rescan(folders, overlays, cancelled).modules(previous, folders, replaceLibraries)
 
     /**
      * [file]'s header, from its open buffer or its text on disk; null when the file cannot be read, as one deleted

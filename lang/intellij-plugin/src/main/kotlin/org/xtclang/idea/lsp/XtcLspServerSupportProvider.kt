@@ -131,7 +131,6 @@ class XtcLspConnectionProvider(
     companion object {
         internal const val LSP_SERVER_JAR = "xtc-lsp-server.jar"
         private const val LANGUAGE_SERVER_ID = "xtcLanguageServer"
-        private const val SEMANTIC_TOKENS_ENV = "XTC_LSP_SEMANTIC_TOKENS"
 
         /** Ensures the "started" notification shows once per IDE session, and again only at a restart that a user asks for. */
         private val startNotificationShown = AtomicBoolean(false)
@@ -165,16 +164,6 @@ class XtcLspConnectionProvider(
     private fun configureCommand() {
         val serverJar = findServerJar()
 
-        // Log level: system property > environment variable > INFO default
-        val logLevel =
-            System.getProperty("xtc.logLevel")?.uppercase()
-                ?: System.getenv("XTC_LOG_LEVEL")?.uppercase()
-                ?: "INFO"
-        val semanticTokens =
-            System.getProperty(ServerProperties.SEMANTIC_TOKENS)
-                ?: System.getenv(SEMANTIC_TOKENS_ENV)
-                ?: "true"
-
         // JavaProcessCommandBuilder resolves IntelliJ's JBR java binary automatically
         // and handles debug port configuration from LSP4IJ's per-server settings.
         val commands =
@@ -191,11 +180,12 @@ class XtcLspConnectionProvider(
                 addAll(adapter.launchArguments())
                 add("-Dapple.awt.UIElement=true") // macOS: no dock icon
                 add("-Djava.awt.headless=true") // No GUI components
-                add("-Dxtc.logLevel=$logLevel") // Pass log level to LSP server
-                add("-D${ServerProperties.SEMANTIC_TOKENS}=$semanticTokens")
-                // the IDE's trace and log settings, and xtc.lsp.test.holdReferences, a test seam that only the IntelliJ
-                // playbook's X145 sets
+                // the server's own properties that the IDE runs with, as runIde and the playbooks set them: the log level, the
+                // trace and log settings, semantic tokens, and xtc.lsp.test.holdReferences, a test seam that only the
+                // IntelliJ playbook's X145 sets; the server reads its XTC_* environment variables itself, as it inherits them
                 listOf(
+                    "xtc.logLevel",
+                    ServerProperties.SEMANTIC_TOKENS,
                     ServerProperties.TRACE_DIRECTORY,
                     "xtc.trace.level",
                     "xtc.trace.totalSizeMb",
@@ -220,7 +210,7 @@ class XtcLspConnectionProvider(
 
         logger.info(
             "Ecstasy LSP command configured (v${LspBuildProperties.version}, " +
-                "adapter=$adapterName, semanticTokens=$semanticTokens): ${commandLine.commandLineString}",
+                "adapter=$adapterName): ${commandLine.commandLineString}",
         )
     }
 
@@ -230,6 +220,7 @@ class XtcLspConnectionProvider(
             .initializationOptions(
                 // native Actions on Save owns formatting while it reformats Ecstasy files
                 FormatOnSaveOptions.getInstance(project).let { it.isRunOnSaveEnabled && it.isFileTypeSelected(XtcFileType) },
+                ServerRuntimeSettings.getInstance().state.serverOptions(),
             ) + ADD_CONSUMERS
 
     override fun start() {

@@ -1,5 +1,6 @@
 package org.xvm.lsp.server
 
+import com.google.gson.Gson
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.eclipse.lsp4j.ClientCapabilities
@@ -28,6 +29,7 @@ import org.xvm.lsp.adapter.CompilerTestSupport
 import org.xvm.lsp.adapter.mock.MockAdapter
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.model.CompilationResult
+import org.xvm.lsp.protocol.ServerOptions
 import org.xvm.testing.awaited
 import java.util.concurrent.CompletableFuture
 import org.xvm.lsp.adapter.FormattingOptions as AdapterFormattingOptions
@@ -286,6 +288,23 @@ class DocumentSynchronizationTest {
                         },
                     ).awaited()
             }.hasMessageContaining("must be a boolean")
+            listOf(
+                mapOf("replaceLibraries" to "no") to "xtcServer.replaceLibraries must be a boolean",
+                mapOf("folderXdk" to 5) to "xtcServer.folderXdk must be a string",
+                "on" to "xtcServer must be an object",
+            ).forEach { (fields, reason) ->
+                assertThatThrownBy {
+                    server.initialize(InitializeParams().apply { initializationOptions = mapOf(ServerOptions.KEY to fields) }).awaited()
+                }.hasMessageContaining(reason)
+            }
+            // a field the server does not read, such as a misspelling, is named in the log and keeps no value
+            assertThat(
+                ServerOptions.unread(
+                    Gson().toJsonTree(
+                        mapOf(ServerOptions.KEY to mapOf("folderXDK" to "/opt/xdk", "replaceLibraries" to false)),
+                    ),
+                ),
+            ).containsExactly("folderXDK")
             server.initialize(InitializeParams()).awaited()
             assertThatThrownBy {
                 server.textDocumentService.willSaveWaitUntil(save).awaited()

@@ -6,7 +6,6 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.adapter.xdk.XdkConsumerDiscovery
-import org.xvm.lsp.adapter.xdk.XdkLibraryReplacement
 import org.xvm.lsp.adapter.xdk.XdkSourceModule
 import org.xvm.lsp.adapter.xdk.XdkWorkspaceDiscovery
 import org.xvm.lsp.server.TraceRecording
@@ -94,21 +93,16 @@ class XdkWorkspaceDiscoveryTest {
         directory.source("App", "module App { package json import json.xtclang.org; }")
         directory.source("javatools_turtle/mack", "module mack.xtclang.org {}")
 
-        fun graph() =
+        fun graph(replaceLibraries: Boolean = true) =
             XdkWorkspaceDiscovery
-                .scan(listOf(directory.toFile()), emptyMap(), emptyList()) { false }
+                .scan(listOf(directory.toFile()), emptyMap(), emptyList(), replaceLibraries) { false }
                 .associate { it.name to it.dependencies }
         assertThat(graph()).isEqualTo(mapOf("App" to setOf(json), json to emptySet()))
         // as in the XVM repository: every module imports ecstasy without saying so, and mack stays bundled
         directory.source("lib_ecstasy/ecstasy", "module ecstasy.xtclang.org {}")
         assertThat(graph()).isEqualTo(mapOf("App" to setOf(ecstasy, json), ecstasy to emptySet(), json to setOf(ecstasy)))
         // turned off, the libraries stay bundled, and no module depends on their sources
-        System.setProperty(XdkLibraryReplacement.PROPERTY, "false")
-        try {
-            assertThat(graph()).isEqualTo(mapOf("App" to emptySet<String>()))
-        } finally {
-            System.clearProperty(XdkLibraryReplacement.PROPERTY)
-        }
+        assertThat(graph(replaceLibraries = false)).isEqualTo(mapOf("App" to emptySet<String>()))
     }
 
     @Test

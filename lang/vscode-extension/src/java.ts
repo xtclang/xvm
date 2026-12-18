@@ -282,14 +282,14 @@ async function extractArchive(
 }
 
 /**
- * Common JVM arguments for the Ecstasy server processes (LSP and DAP).
+ * The JVM arguments that end the language server's command line, through `-jar`. The server inherits the extension
+ * host's environment, and reads XTC_LOG_LEVEL and its other variables itself.
  */
-export function buildJvmArgs(serverJar: string, logLevel?: string): string[] {
+export function buildJvmArgs(serverJar: string): string[] {
   return [
     "--enable-native-access=ALL-UNNAMED",
     "-Dapple.awt.UIElement=true",
     "-Djava.awt.headless=true",
-    `-Dxtc.logLevel=${logLevel ?? "INFO"}`,
     "-jar",
     serverJar,
   ];

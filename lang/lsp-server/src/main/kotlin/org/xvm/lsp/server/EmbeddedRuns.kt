@@ -1081,7 +1081,7 @@ internal class EmbeddedRuns(
         val graph = compiler()?.sourceModuleInputs().orEmpty()
         val workspace =
             XdkWorkspaceDiscovery
-                .scan(folders(), emptyMap(), graph) { false }
+                .scan(folders(), emptyMap(), graph, compiler()?.replacesLibraries() ?: true) { false }
                 .groupBy { it.name }
                 .filterValues { it.size == 1 }
                 .mapValues { (_, modules) ->

@@ -25,7 +25,7 @@ class ServerRuntimeConfigurableTest {
             runInEdtAndWait {
                 val page = ServerRuntimeConfigurable()
                 val field =
-                    UIUtil.findComponentsOfType(page.createComponent(), JBTextField::class.java).single { it.name == "xtc.lsp.folderXdk" }
+                    UIUtil.findComponentsOfType(page.createComponent(), JBTextField::class.java).single { it.name == "xtcServer.folderXdk" }
                 assertThat(field.text).isEqualTo(before.folderXdk)
                 assertThat(page.isModified).isFalse()
 

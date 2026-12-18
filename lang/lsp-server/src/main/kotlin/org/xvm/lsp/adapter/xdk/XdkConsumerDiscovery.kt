@@ -21,6 +21,7 @@ internal object XdkConsumerDiscovery {
         roots: List<File>,
         graph: Collection<XdkSourceModule>,
         overlays: Map<String, String>,
+        replaceLibraries: Boolean = true,
         cancelled: () -> Boolean,
     ): Result {
         val folders = roots.map(File::getCanonicalFile)
@@ -37,7 +38,7 @@ internal object XdkConsumerDiscovery {
         val inGraph = graph.mapTo(mutableSetOf()) { it.root.canonicalFile }
         val found =
             catalog
-                .modules(graph, folders)
+                .modules(graph, folders, replaceLibraries)
                 .filter { module -> module.root !in inGraph && folders.any { module.root.toPath().startsWith(it.toPath()) } }
         val repeated =
             found

@@ -7,6 +7,8 @@ import * as assert from 'node:assert';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
+import { formattingSettings } from '../../editor-settings';
+import { serverLaunch } from '../../runtime-settings';
 import { configurationProperties } from '../../settings-report';
 
 const PUBLISHER_AND_NAME = 'xtclang.xtc-language';
@@ -49,16 +51,27 @@ suite('Extension activation surfaces', () => {
         );
     });
 
-    test('connection preferences are window scoped and ineffective formatting fields are explicit', () => {
+    test('connection preferences are window scoped and formatting declares only what the formatter reads', () => {
         const properties = configurationProperties(vscode.extensions.getExtension(PUBLISHER_AND_NAME)!.packageJSON.contributes.configuration);
         for (const key of ['adapter', 'textSynchronization', 'saveFormatting']) {
             assert.strictEqual(properties[`xtc.languageService.${key}`].scope, 'window');
         }
         assert.strictEqual(properties['xtc.languageService.textSynchronization'].default, 'full');
         assert.strictEqual(properties['xtc.languageService.saveFormatting'].default, 'editor');
-        assert.ok(properties['xtc.formatting.tabSize'].deprecationMessage);
+        // each declared formatting setting is one that the server is sent
+        assert.deepStrictEqual(Object.keys(properties).filter(name => name.startsWith('xtc.formatting.')).map(name => name.slice('xtc.formatting.'.length)).sort(),
+            Object.keys(formattingSettings()).sort());
         assert.strictEqual(properties['xtc.formatting.maxLineWidth'].deprecationMessage, undefined);
         assert.strictEqual(properties['xtc.formatting.maxLineWidth'].default, 120);
+    });
+
+    test('the log settings declare the defaults and ranges of the server\'s launch definition', () => {
+        const contributed = vscode.extensions.getExtension(PUBLISHER_AND_NAME)!.packageJSON.contributes.configuration;
+        const logs = configurationProperties(contributed)['xtc.server.logs'] as unknown as
+            { default: Record<string, number>; properties: Record<string, { minimum: number; maximum: number }> };
+        for (const [name, limit] of Object.entries(serverLaunch.logRetention)) {
+            assert.deepStrictEqual([logs.default[name], logs.properties[name].minimum, logs.properties[name].maximum], [limit.default, limit.minimum, limit.maximum], name);
+        }
     });
 
     test('the walkthrough names contributed commands and settings, and shows bundled media', () => {

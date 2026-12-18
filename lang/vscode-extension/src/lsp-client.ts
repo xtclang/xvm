@@ -26,7 +26,7 @@ import { attachGradleProjects, forgetGradleProjects } from './gradle-projects';
 import { buildJvmArgs, findJavaExecutable } from './java';
 import { compilerSourceModules, moveWithConfiguration, renameWithConfiguration } from './rename-proposal';
 import { updateStatusBar } from './status-bar';
-import { runtimeJvmOptions, runtimeLibraryArguments, runtimeLogArguments, runtimeMemoryOptions, validateFolderXdk } from './runtime-settings';
+import { runtimeJvmOptions, runtimeLogArguments, runtimeMemoryOptions, runtimeServerOptions, validateFolderXdk } from './runtime-settings';
 import { supportLogs } from './support-logs';
 import { serviceFailure } from './service-notifications';
 
@@ -36,7 +36,7 @@ let activeConnectionKey: string | undefined;
 function connectionKey(): string {
     const settings = readServiceSettings();
     const config = vscode.workspace.getConfiguration('xtc');
-    return JSON.stringify([settings.adapter, settings.textSynchronization, settings.saveFormatting, config.get('java.home', ''), config.get('sourceRoots', []), runtimeJvmOptions(), runtimeLogArguments(), runtimeLibraryArguments()]);
+    return JSON.stringify([settings.adapter, settings.textSynchronization, settings.saveFormatting, config.get('java.home', ''), config.get('sourceRoots', []), runtimeJvmOptions(), runtimeLogArguments(), runtimeServerOptions()]);
 }
 
 export function connectionSettingsChanged(): boolean { return connectionKey() !== activeConnectionKey; }
@@ -157,10 +157,9 @@ async function startConnection(context: vscode.ExtensionContext, serverJar: stri
         serviceFailure(`Cannot start Ecstasy: ${error}`);
         throw error;
     });
-    const logLevel = process.env.XTC_LOG_LEVEL?.toUpperCase() ?? 'INFO';
     const adapterArgs = preferences.adapter === 'default' ? [] : [`-Dxtc.lsp.adapter=${preferences.adapter}`];
     const jvmOptions = runtimeJvmOptions();
-    const jvmArgs = [...runtimeMemoryOptions(jvmOptions), ...jvmOptions, ...runtimeLogArguments(), ...runtimeLibraryArguments(), ...adapterArgs, ...buildJvmArgs(serverJar, logLevel)];
+    const jvmArgs = [...runtimeMemoryOptions(jvmOptions), ...jvmOptions, ...runtimeLogArguments(), ...adapterArgs, ...buildJvmArgs(serverJar)];
 
     outputChannel.appendLine('Starting Ecstasy Language Server...');
     outputChannel.appendLine(`Java: ${javaExecutable}`);
@@ -192,6 +191,7 @@ async function startConnection(context: vscode.ExtensionContext, serverJar: stri
             xtcDocumentSync: synchronizationOptions(preferences, false),
             xtcSourceRoots: vscode.workspace.getConfiguration('xtc').get<string[]>('sourceRoots', []),
             xtcCompiler: compilerConfiguration(),
+            xtcServer: runtimeServerOptions(),
             // how a user adds the modules of other folders that use the workspace's, which the server names when a
             // rename or safe delete changes what modules outside the workspace may use
             xtcAddConsumers: 'run Ecstasy: Configure Compiler Paths and choose Add consumers from folders'
