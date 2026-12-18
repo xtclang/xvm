@@ -5,7 +5,6 @@ import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 import org.xvm.asm.Argument;
 import org.xvm.asm.Assignment;
@@ -731,38 +730,43 @@ public class AssignmentStatement
                     Assignable LVal = lvalueExpr.generateAssignable(ctx, code, errs);
                     LVal.assign(arg, code, errs);
                 }
-            } else {
-                Assignable[] lValues    = lvalueExpr.generateAssignables(ctx, code, errs);
-                int          cLVals     = lValues.length;
+            } else if (fCompletes &= lvalueExpr.isCompletable()) {
+                int          cLVals     = lvalueExpr.getValueCount();
                 int          cAll       = cLVals + 1;
-                Assignable[] lValuesAll = new Assignable[cAll];
-                boolean      fCond      = isConditional();
+                Assignable[] LValuesAll = new Assignable[cAll];
+                boolean      fCond      = rvalue.isConditionalResult();
                 Register     regCond    = code.createRegister(pool.typeBoolean());
 
-                lValuesAll[0] = lvalueExpr.new Assignable(regCond);
-                if (fCompletes &= lvalueExpr.isCompletable()) {
-                    if (fCond || rvalue.isConditionalResult()) {
-                        System.arraycopy(lValues, 0, lValuesAll, 1, cLVals);
-                        rvalue.generateAssignments(ctx, code, lValuesAll, errs);
+                LValuesAll[0] = lvalueExpr.new Assignable(regCond);
+                if (fCond && isSimpleLValue(lvalueExpr)) {
+                    // we can optimize out the temporary registers because evaluating LValue
+                    // has no side effects and a conditional return writes to them only on True
+                    Assignable[] LValues = lvalueExpr.generateAssignables(ctx, code, errs);
+                    System.arraycopy(LValues, 0, LValuesAll, 1, cLVals);
+                    rvalue.generateAssignments(ctx, code, LValuesAll, errs);
 
-                        assert m_labelCondFalse == null || m_fCondFalseLabelTaken;
-                    } else {
-                        // neither the parent (e.g. "if" or "for") nor the r-value (invocation)
-                        // are conditional; need to generate the conditional check ourselves
-                        for (int i = 1; i < cAll; i++) {
-                            lValuesAll[i] = lvalueExpr.new Assignable(code.createRegister(lValues[i - 1].getType()));
-                        }
-                        rvalue.generateAssignments(ctx, code, lValuesAll, errs);
-
-                        Label label = new Label("skip_copy");
-                        code.add(new JumpFalse(regCond, label));
-                        for (int i = 0; i < cLVals; i++) {
-                            lValues[i].assign(lValuesAll[i + 1].getRegister(), code, errs);
-                        }
-                        code.add(label);
+                    assert m_labelCondFalse == null || m_fCondFalseLabelTaken;
+                } else {
+                    // in the scenario like "a[i++] := f(i)", function f() must see the original
+                    // value of "i", and "i++" must ONLY be evaluated if "f()" succeeds
+                    TypeConstant[] atypeLVal = lvalueExpr.getTypes();
+                    for (int i = 1; i < cAll; i++) {
+                        LValuesAll[i] = lvalueExpr.new Assignable(code.createRegister(atypeLVal[i - 1]));
                     }
-                    fCompletes &= rvalue.isCompletable();
+                    rvalue.generateAssignments(ctx, code, LValuesAll, errs);
+
+                    // a conditional r-value already generates the jump if given a failure label
+                    if (m_labelCondFalse == null || !fCond) {
+                        Label label = m_labelCondFalse == null ? getEndLabel() : getConditionFalseLabel();
+                        code.add(new JumpFalse(regCond, label));
+                    }
+
+                    Assignable[] LValues = lvalueExpr.generateAssignables(ctx, code, errs);
+                    for (int i = 0; i < cLVals; i++) {
+                        LValues[i].assign(LValuesAll[i + 1].getRegister(), code, errs);
+                    }
                 }
+                fCompletes &= rvalue.isCompletable();
             }
             break;
         }
@@ -871,6 +875,16 @@ public class AssignmentStatement
             assert ctxLvalue.getOuterContext() == ctx;
             ctxLvalue.exit();
         }
+    }
+
+    /**
+     * @return true iff every assignment target is a simple name, so that
+     *         {@link Expression#generateAssignables} emits no code with side effects
+     */
+    private static boolean isSimpleLValue(Expression expr) {
+        return expr instanceof NameExpression exprName && exprName.isSimpleName()
+            || expr instanceof MultipleLValueStatement.MultipleLValueExpression exprMulti
+                && exprMulti.ensureExpressions().stream().allMatch(AssignmentStatement::isSimpleLValue);
     }
 
     /**

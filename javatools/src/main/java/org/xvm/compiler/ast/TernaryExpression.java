@@ -354,6 +354,11 @@ public class TernaryExpression
     }
 
     @Override
+    public boolean isConditionalResult() {
+        return exprThen.isConditionalResult() && exprElse.isConditionalResult();
+    }
+
+    @Override
     public void generateAssignments(Context ctx, Code code, Assignable[] aLVal, ErrorListener errs) {
         Label labelElse = new Label("else");
         Label labelEnd  = new Label("end");

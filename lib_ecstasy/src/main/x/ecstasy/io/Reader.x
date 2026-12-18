@@ -320,10 +320,11 @@ interface Reader
      */
     Int nextChars(Char[] chars, Int offset, Int count) {
         assert:arg offset >= 0 && count >= 0;
-        Int last = offset + count;
+        Int first = offset;
+        Int last  = offset + count;
         while (offset < last) {
             if (!(chars[offset++] := next())) {
-                return last - offset;
+                return offset - first;
             }
         }
         return count;

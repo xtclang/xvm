@@ -36,6 +36,16 @@ public abstract class DelegatingExpression
     // ----- compilation ---------------------------------------------------------------------------
 
     @Override
+    protected boolean allowsConditional(Expression exprChild) {
+        return getParent().allowsConditional(this);
+    }
+
+    @Override
+    public boolean isConditionalResult() {
+        return expr.isConditionalResult();
+    }
+
+    @Override
     protected boolean hasMultiValueImpl() {
         return true;
     }
