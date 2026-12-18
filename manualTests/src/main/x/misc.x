@@ -559,6 +559,23 @@ module TestMisc {
             return ok, 17;
         }
 
+        // a failed := leaves the final variable available for the next assignment
+        assert choose(True,  False) == 17;
+        assert choose(False, True)  == 23;
+        assert choose(False, False) == -1;
+
+        private Int choose(Boolean first, Boolean second) {
+            @Final Int n;
+            if (n := result(first)) {
+                return n;
+            }
+            if (n := (second, 23)) {
+                return n;
+            }
+            n = -1;
+            return n;
+        }
+
         class Holder {
             Char value = '-';
         }
