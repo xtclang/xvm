@@ -4,51 +4,51 @@ module TestMisc {
     void run() {
         console.print("hello world!");
 
-//        testBools();
-//        testEqualityChains();
-//        testChars();
-//        testInts();
-//        testStrings();
-//        testCast();
-//        testTernary();
-//        testSpaceship();
-//        testElvis();
-//        testLoop();
-//        testSwitchStmt();
-//        testElseExpr();
-//        testSwitchExpr();
-//        testSwitchExpr3();
-//        testSwitchExpr4();
-//        testSwitchNatural();
-//        testStmtExpr();
-//        testAssignOps();
-//
-//        testAssertTrue();
-//        testAssertTrueExpr();
-//        testAssertFalseExpr();
-//        testAssertDecl();
-//
-//        testInterval();
-//        testException();
-//        testConditional();
+        testBools();
+        testEqualityChains();
+        testChars();
+        testInts();
+        testStrings();
+        testCast();
+        testTernary();
+        testSpaceship();
+        testElvis();
+        testLoop();
+        testSwitchStmt();
+        testElseExpr();
+        testSwitchExpr();
+        testSwitchExpr3();
+        testSwitchExpr4();
+        testSwitchNatural();
+        testStmtExpr();
+        testAssignOps();
+
+        testAssertTrue();
+        testAssertTrueExpr();
+        testAssertFalseExpr();
+        testAssertDecl();
+
+        testInterval();
+        testException();
+        testConditional();
         testConditionalAssignment();
-//        testConditionalFunctionConversion();
-//        testConditionalTernaryAssignment();
-//        testBind();
-//        testNativeTuple();
-//        testConstants();
-//        testImport();
-//        testRecursiveType();
-//        testChild();
-//        testSideEffects();
-//
-//        countdown();
-//
-//        testEnums();
-//        testCircularInitialization();
-//        testImplicitlyAbstract();
-//        testPotentiallyAmbiguous();
-//        testConstructionDispatch();
+        testConditionalFunctionConversion();
+        testConditionalTernaryAssignment();
+        testBind();
+        testNativeTuple();
+        testConstants();
+        testImport();
+        testRecursiveType();
+        testChild();
+        testSideEffects();
+
+        countdown();
+
+        testEnums();
+        testCircularInitialization();
+        testImplicitlyAbstract();
+        testPotentiallyAmbiguous();
+        testConstructionDispatch();
     }
 
     void testInts() {
