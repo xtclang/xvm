@@ -122,6 +122,11 @@ public final class TraceExpression
     }
 
     @Override
+    public boolean isConditionalResult() {
+        return expr.isConditionalResult();
+    }
+
+    @Override
     public void generateAssignments(Context ctx, Code code, Assignable[] aLVal, ErrorListener errs) {
         genCode(ctx, code, errs);
         for (int i = 0, c = aLVal.length; i < c; ++i) {

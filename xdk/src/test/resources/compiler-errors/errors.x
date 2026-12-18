@@ -144,6 +144,15 @@ module TestCompilerErrors {
     annotation Custom<Referent>
             into Var<Referent> {}
 
+    void testParenthesizedConditional(function conditional Int() next) {
+        Int i;
+        if (i := (next())) {
+            return;
+        }
+
+        Int j = i; // expect-error: COMPILER-81 (not definitely assigned)
+    }
+
     void testFinal(Boolean f) {
         @Final Int i;
 

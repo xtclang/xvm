@@ -2827,6 +2827,8 @@ public class InvocationExpression
         }
 
         if (m_fCall) {
+            m_fCondResult = !m_fPack && atypeRequired != null && atypeRequired.length > 1
+                    && pool.isConditionalReturn(typeFn);
             return m_fPack
                 ? new TypeConstant[] {typeFn.getParamType(1)}
                 : pool.extractFunctionReturns(typeFn);

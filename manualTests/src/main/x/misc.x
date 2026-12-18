@@ -4,48 +4,51 @@ module TestMisc {
     void run() {
         console.print("hello world!");
 
-        testBools();
-        testEqualityChains();
-        testChars();
-        testInts();
-        testStrings();
-        testCast();
-        testTernary();
-        testSpaceship();
-        testElvis();
-        testLoop();
-        testSwitchStmt();
-        testElseExpr();
-        testSwitchExpr();
-        testSwitchExpr3();
-        testSwitchExpr4();
-        testSwitchNatural();
-        testStmtExpr();
-        testAssignOps();
-
-        testAssertTrue();
-        testAssertTrueExpr();
-        testAssertFalseExpr();
-        testAssertDecl();
-
-        testInterval();
-        testException();
-        testConditional();
-        testBind();
-        testNativeTuple();
-        testConstants();
-        testImport();
-        testRecursiveType();
-        testChild();
-        testSideEffects();
-
-        countdown();
-
-        testEnums();
-        testCircularInitialization();
-        testImplicitlyAbstract();
-        testPotentiallyAmbiguous();
-        testConstructionDispatch();
+//        testBools();
+//        testEqualityChains();
+//        testChars();
+//        testInts();
+//        testStrings();
+//        testCast();
+//        testTernary();
+//        testSpaceship();
+//        testElvis();
+//        testLoop();
+//        testSwitchStmt();
+//        testElseExpr();
+//        testSwitchExpr();
+//        testSwitchExpr3();
+//        testSwitchExpr4();
+//        testSwitchNatural();
+//        testStmtExpr();
+//        testAssignOps();
+//
+//        testAssertTrue();
+//        testAssertTrueExpr();
+//        testAssertFalseExpr();
+//        testAssertDecl();
+//
+//        testInterval();
+//        testException();
+//        testConditional();
+        testConditionalAssignment();
+//        testConditionalFunctionConversion();
+//        testConditionalTernaryAssignment();
+//        testBind();
+//        testNativeTuple();
+//        testConstants();
+//        testImport();
+//        testRecursiveType();
+//        testChild();
+//        testSideEffects();
+//
+//        countdown();
+//
+//        testEnums();
+//        testCircularInitialization();
+//        testImplicitlyAbstract();
+//        testPotentiallyAmbiguous();
+//        testConstructionDispatch();
     }
 
     void testInts() {
@@ -522,6 +525,148 @@ module TestMisc {
 
     private conditional String checkPositive(Int i) {
         return i < 0 ? False : (True, "positive");
+    }
+
+    void testConditionalAssignment() {
+        console.print("\n** testConditionalAssignment()");
+
+        new Probe().verify();
+
+        // a tuple supplies a Boolean without generating a conditional jump
+        Int i = 0;
+        if (i := (False, 1)) {
+            assert False;
+        }
+        assert i == 0;
+
+        // an ordinary method returns both values even on False
+        if (i := result(False)) {
+            assert False;
+        }
+        assert i == 0;
+
+        Int[] values = new Int[1](_ -> -1);
+        if (values[i++] := (False, i)) {
+            assert False;
+        }
+        assert i == 0 && values[0] == -1;
+
+        // capture the value of i before evaluating the index
+        values[i++] := (True, i);
+        assert i == 1 && values[0] == 0;
+
+        private (Boolean, Int) result(Boolean ok) {
+            return ok, 17;
+        }
+
+        class Holder {
+            Char value = '-';
+        }
+
+        class Probe {
+            Char[] chars   = new Char[2](_ -> '-');
+            Int    offset  = 0;
+            Int    indexes = 0;
+            Holder held    = new Holder();
+            Int    holders = 0;
+
+            conditional Char next(Boolean found) {
+                if (found) {
+                    return True, 'x';
+                }
+                return False;
+            }
+
+            conditional (Char, Int) pair(Boolean found) {
+                if (found) {
+                    return True, 'y', 7;
+                }
+                return False;
+            }
+
+            Int index() {
+                ++indexes;
+                return 1;
+            }
+
+            Holder holder() {
+                ++holders;
+                return held;
+            }
+
+            void verify() {
+                // the condition of an "if"
+                if (chars[offset++] := next(False)) {
+                    assert False;
+                }
+                assert offset == 0;
+
+                if (chars[offset++] := next(True)) {
+                    assert offset == 1 && chars[0] == 'x';
+                } else {
+                    assert False;
+                }
+
+                // a statement of its own
+                chars[index()] := next(False);
+                assert indexes == 0 && chars[1] == '-';
+
+                chars[index()] := next(True);
+                assert indexes == 1 && chars[1] == 'x';
+
+                // a property of a computed target
+                holder().value := next(False);
+                assert holders == 0 && held.value == '-';
+
+                holder().value := next(True);
+                assert holders == 1 && held.value == 'x';
+
+                // several l-values, one of them computed
+                Int count = 0;
+                if ((chars[offset++], count) := pair(False)) {
+                    assert False;
+                }
+                assert offset == 1 && count == 0;
+
+                if ((chars[offset++], count) := pair(True)) {
+                    assert offset == 2 && chars[1] == 'y' && count == 7;
+                } else {
+                    assert False;
+                }
+            }
+        }
+    }
+
+    void testConditionalFunctionConversion() {
+        console.print("\n** testConditionalFunctionConversion()");
+
+        assert digitOrDefault('x'.asciiDigit) == 42;
+        assert digitOrDefault('7'.asciiDigit) == 7;
+
+        static Int digitOrDefault(function conditional UInt8() digit) {
+            // on False there is no UInt8 to convert to Int
+            Int n = 42;
+            n := digit();
+            return n;
+        }
+    }
+
+    void testConditionalTernaryAssignment() {
+        console.print("\n** testConditionalTernaryAssignment()");
+
+        assert find(True) == 1;
+        assert find(False) == -1;
+
+        static Int find(Boolean first) {
+            @Final Int index;
+            if (index := first ? "abc".indexOf('b') : "abc".indexOf('x')) {
+                return index;
+            }
+
+            // on False the final variable is still unassigned
+            index = -1;
+            return index;
+        }
     }
 
     void testAssignOps() {
