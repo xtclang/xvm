@@ -125,7 +125,9 @@ Also found:
   scheduled runs of 2026-12-15 (started at 00:25 the next day, 49683209677), 2026-12-16 (49832487664, 49844583714)
   and 2026-12-17 (50047102723; the first, 50037099770, failed on the `LateHoverTest` race that #1021 fixed). #974
   added a second schedule, at 05:47 UTC, for a night that GitHub drops or starts late.
-- [ ] N10 Later: the editor playbooks, on our own runner when it is online.
+- [x] N10 The editor playbooks, every case, on our own runner when one is online, else on GitHub's: on GitHub's, both
+  passed within the runner's memory, IntelliJ's 364 cases in 43 minutes and VS Code's in 28 (run 50305644978, before
+  #1036 fixed VS Code's X268).
 
 ## 3. Slimmer per-commit CI
 
