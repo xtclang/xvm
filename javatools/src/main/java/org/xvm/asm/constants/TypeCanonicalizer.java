@@ -61,6 +61,21 @@ class TypeCanonicalizer {
      * does not specialize the parent.
      */
     boolean isSpecializable(TypeConstant type) {
+        collectConditions(type);
+        return fSpecializable;
+    }
+
+    /**
+     * Collect the parameter bounds imposed by each reachable conditional incorporation.
+     * Keep the requirements of a single clause together, including its enclosing conditions.
+     */
+    Set<List<TypeConstant>> specializationConditions(TypeConstant type) {
+        conditions = new LinkedHashSet<>();
+        collectConditions(type);
+        return conditions;
+    }
+
+    private void collectConditions(TypeConstant type) {
         fCheckSpecialization = true;
 
         // Leave our own parameters open just like a virtual child's. If two requirements
@@ -71,7 +86,6 @@ class TypeCanonicalizer {
             candidates.put(formal, new Candidate(parameter, mapCanonical.get(formal)));
         }
         collect(type.isAnnotated() ? formalType(type) : clz.getFormalType(), candidates);
-        return fSpecializable;
     }
 
     private TypeConstant formalType(TypeConstant type) {
@@ -135,89 +149,6 @@ class TypeCanonicalizer {
     }
 
     /**
-     * Find the closest wider specializations of the same declaration. Relax one parameter at a
-     * time, retaining the other parameters (including any primitive specializations).
-     */
-    Set<TypeConstant> supertypes(TypeConstant type) {
-        Set<TypeConstant> supers = new LinkedHashSet<>();
-        if (type.isModifyingType() && !(type instanceof ParameterizedTypeConstant)) {
-            for (TypeConstant wider : type.getUnderlyingType().getSpecializationSupertypes()) {
-                supers.add(type.cloneSingle(pool, wider));
-            }
-            return supers;
-        }
-
-        TypeConstant[] params = type.getParamTypesArray();
-        TypeConstant   base   = type.isParamsSpecified() ? type.getUnderlyingType() : type;
-
-        if (type.isVirtualChild()) {
-            for (TypeConstant parent : type.getParentType().getSpecializationSupertypes()) {
-                TypeConstant child = base.cloneSingle(pool, parent);
-                supers.add(params.length == 0 ? child
-                        : pool.ensureParameterizedTypeConstant(child, params));
-            }
-        }
-
-        if (params.length == 0) {
-            return supers;
-        }
-
-        // Keep the individual limits as well as their intersection during the composition walk.
-        TypeConstant[] formals = clz.getFormalType().getParamTypesArray();
-        mapLimits = new HashMap<>();
-        collectActual(type, base.adoptParameters(pool, formals));
-
-        for (int i = 0; i < params.length; ++i) {
-            FormalConstant formal = (FormalConstant) formals[i].getDefiningConstant();
-            // use the declared bound; a formal can have synthetic children (e.g. T#Element)
-            TypeConstant bound = clz.getTypeParamsAsList().get(i).getValue()
-                    .resolveGenerics(pool, type);
-            for (TypeConstant wider : widen(formal, bound, params[i])) {
-                TypeConstant[] args = params.clone();
-                args[i] = wider;
-                supers.add(pool.ensureParameterizedTypeConstant(base, args));
-            }
-        }
-        return supers;
-    }
-
-    /**
-     * An L2 argument first widens to the intersection of all applicable L1 constraints. At that
-     * intersection, keep only the nearest strict supertypes; for example, A+B+C widens to A+B,
-     * A+C and B+C, but not directly to A.
-     */
-    private Set<TypeConstant> widen(FormalConstant formal, TypeConstant bound,
-                                    TypeConstant actual) {
-        if (bound.isA(actual)) {
-            return Set.of();
-        }
-        TypeConstant canonical = bound.combine(pool, mapCanonical.get(formal));
-        if (!canonical.isA(actual) && actual.isA(canonical)) {
-            return Set.of(canonical);
-        }
-
-        Set<TypeConstant> wider = new LinkedHashSet<>();
-        wider.add(bound);
-        for (TypeConstant limit : mapLimits.getOrDefault(formal, Set.of())) {
-            for (TypeConstant previous : List.copyOf(wider)) {
-                TypeConstant next = previous.combine(pool, limit);
-                if (!next.isA(actual) && actual.isA(next)) {
-                    wider.add(next);
-                }
-            }
-        }
-
-        Set<TypeConstant> closest = new LinkedHashSet<>();
-        for (TypeConstant candidate : wider) {
-            if (closest.stream().noneMatch(t -> t.isA(candidate))) {
-                closest.removeIf(candidate::isA);
-                closest.add(candidate);
-            }
-        }
-        return closest;
-    }
-
-    /**
      * Walk composition edges, not property types or static nested classes. An "into" clause is
      * a requirement on the target, not another incorporated implementation.
      */
@@ -256,10 +187,23 @@ class TypeCanonicalizer {
                     fConditional = true;
                     TypeConstant typeMixin = contribution.getTypeConstant().normalizeParameters()
                             .resolveGenerics(pool, resolver);
+                    Map<FormalConstant, TypeConstant> previous = conditions == null
+                            ? null : new HashMap<>(mapCanonical);
                     Map<FormalConstant, Candidate> narrowed = applies(
                             typeMixin, contribution, resolver, candidates);
                     if (narrowed != null) {
+                        if (conditions != null && !mapCanonical.equals(previous)) {
+                            List<TypeConstant> limits = new ArrayList<>();
+                            // express inherited mixin conditions in the root class's parameters
+                            for (TypeConstant param : this.clz.getFormalType().getParamTypes()) {
+                                limits.add(mapCanonical.get(param.getDefiningConstant()));
+                            }
+                            conditions.add(List.copyOf(limits));
+                        }
                         collect(typeMixin, narrowed);
+                        if (conditions != null) {
+                            mapCanonical.putAll(previous);
+                        }
                     }
                     break;
                 }
@@ -417,12 +361,9 @@ class TypeCanonicalizer {
             FormalConstant formal = (FormalConstant) type.getDefiningConstant();
             TypeConstant previous = mapCanonical.get(formal);
             if (previous != null) {
-                if (fCheckSpecialization) {
+                if (fCheckSpecialization && conditions == null) {
                     fSpecializable |= !previous.isA(constraint);
                     return;
-                }
-                if (mapLimits != null) {
-                    mapLimits.computeIfAbsent(formal, _ -> new LinkedHashSet<>()).add(constraint);
                 }
                 mapCanonical.put(formal, previous.combine(pool, constraint));
             }
@@ -447,7 +388,7 @@ class TypeCanonicalizer {
     private boolean fConditional;
     private boolean fCheckSpecialization;
     private boolean fSpecializable;
-    private Map<FormalConstant, Set<TypeConstant>> mapLimits;
+    private Set<List<TypeConstant>> conditions;
 
     private record Candidate(TypeConstant origin, TypeConstant bound) {}
     private record Requirement(TypeConstant origin, TypeConstant limit) {}
