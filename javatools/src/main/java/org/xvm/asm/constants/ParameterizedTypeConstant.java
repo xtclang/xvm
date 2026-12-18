@@ -880,27 +880,7 @@ public class ParameterizedTypeConstant
         TypeConstant   typeL1          = getCanonicalType().normalizeParameters();
         TypeConstant[] aconstOriginal  = normalizeParameters().getParamTypesArray();
         TypeConstant[] aconstL1        = typeL1.getParamTypesArray();
-        TypeConstant[] aconstCanonical = aconstL1;
-        var            listTypeParams  = clz.getTypeParamsAsList();
-
-        // start with the L1 composition and retain primitive arguments for L2
-        for (int i = 0, c = aconstOriginal.length; i < c; ++i) {
-            TypeConstant typeParam = aconstOriginal[i];
-            if (typeParam.isJitPrimitive() && !typeParam.isNullable()) {
-                aconstCanonical = cow(aconstL1, aconstCanonical, i, typeParam);
-            } else {
-                TypeConstant typeConstraint = listTypeParams.get(i).getValue();
-                if (typeConstraint.isFormalTypeSequence()) {
-                    aconstCanonical = cow(aconstL1, aconstCanonical, i, pool.typeObject());
-                } else if (aconstCanonical != aconstL1 && typeConstraint.containsFormalType(true)) {
-                    // an earlier primitive argument can narrow a dependent bound such as Result
-                    TypeConstant typeBound = typeConstraint.resolveGenerics(pool,
-                            clz.new SimpleTypeResolver(pool, Arrays.asList(aconstCanonical)));
-                    aconstCanonical = cow(aconstL1, aconstCanonical, i,
-                            aconstL1[i].combine(pool, typeBound));
-                }
-            }
-        }
+        TypeConstant[] aconstCanonical = specializeParameters(pool, clz, aconstL1, aconstOriginal);
 
         // canonicalize the parent type even when the child's arguments are already canonical;
         // calling getJitType() on terminal type would recurse
@@ -933,6 +913,35 @@ public class ParameterizedTypeConstant
 
         // Bag<Object> can hold a Bag<Int>, so it uses the central Bag for calls
         return new JitInfo(loader, typeJit, fNewable, fDynamic);
+    }
+
+    /**
+     * Apply primitive arguments to an L1 composition, including their effect on dependent bounds.
+     */
+    static TypeConstant[] specializeParameters(ConstantPool pool, ClassStructure clz,
+            TypeConstant[] aconstL1, TypeConstant[] aconstOriginal) {
+        TypeConstant[] aconstCanonical = aconstL1;
+        var            listTypeParams  = clz.getTypeParamsAsList();
+
+        // start with the L1 composition and retain primitive arguments for L2
+        for (int i = 0, c = aconstOriginal.length; i < c; ++i) {
+            TypeConstant typeParam = aconstOriginal[i];
+            if (typeParam.isJitPrimitive() && !typeParam.isNullable()) {
+                aconstCanonical = cow(aconstL1, aconstCanonical, i, typeParam);
+            } else {
+                TypeConstant typeConstraint = listTypeParams.get(i).getValue();
+                if (typeConstraint.isFormalTypeSequence()) {
+                    aconstCanonical = cow(aconstL1, aconstCanonical, i, pool.typeObject());
+                } else if (aconstCanonical != aconstL1 && typeConstraint.containsFormalType(true)) {
+                    // an earlier primitive argument can narrow a dependent bound such as Result
+                    TypeConstant typeBound = typeConstraint.resolveGenerics(pool,
+                            clz.new SimpleTypeResolver(pool, Arrays.asList(aconstCanonical)));
+                    aconstCanonical = cow(aconstL1, aconstCanonical, i,
+                            aconstL1[i].combine(pool, typeBound));
+                }
+            }
+        }
+        return aconstCanonical;
     }
 
     /**

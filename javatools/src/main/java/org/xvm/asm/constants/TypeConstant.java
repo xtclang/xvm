@@ -7755,7 +7755,7 @@ public abstract class TypeConstant
     public Set<TypeConstant> getSpecializationSupertypes() {
         return !isParameterizedDeep() || isNormalized()
                 ? Set.of()
-                : new TypeCanonicalizer(this).supertypes(this);
+                : JitSpecializationGraph.forType(this).node(this).supertypes();
     }
 
     /**

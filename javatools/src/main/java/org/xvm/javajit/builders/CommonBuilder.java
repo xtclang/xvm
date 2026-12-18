@@ -970,7 +970,7 @@ public class CommonBuilder
             return;
         }
 
-        for (TypeConstant type : jitType.getSpecializationSupertypes()) {
+        for (TypeConstant type : thisType.ensureJitInfo(typeSystem).specialization().supertypes()) {
             ClassDesc cd = art.shape() == ClassfileShape.Pure
                     ? getPureImplDesc(type)
                     : getImplDesc(type);

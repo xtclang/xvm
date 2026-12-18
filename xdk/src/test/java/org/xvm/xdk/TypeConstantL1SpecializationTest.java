@@ -267,6 +267,11 @@ public class TypeConstantL1SpecializationTest {
                     new TypeConstant[] {pool.typeString(), pool.typeString()}),
                     bare.adoptParameters(pool,
                             new TypeConstant[] {pool.typeObject().freeze(), pool.typeFreezable()}));
+
+            // relaxing either requirement disables the whole incorporation
+            TypeConstant both = pool.ensureParameterizedTypeConstant(
+                    bare, pool.typeObject().freeze(), pool.typeFreezable());
+            assertEquals(Set.of(unspecialized), both.getSpecializationSupertypes());
         }
     }
 
