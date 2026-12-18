@@ -698,6 +698,10 @@ Java 25 and, started without arguments, speaks LSP over stdin and stdout only:
 java -jar lsp-server-<version>-all.jar
 ```
 
+A small project, such as two modules of about 2,000 lines each, works with a maximum heap of
+256 MB, `java -Xmx256m -jar lsp-server-<version>-all.jar`; the
+[configuration reference](../doc/configuration.md#21-command-line) says what needs more.
+
 The jar is the `fatJar` task's ([Building](#building)). Stderr has the startup banner and warnings;
 the [configuration reference](../doc/configuration.md#4-files-and-directories) lists every file the
 server and the tools write, and what moves each.

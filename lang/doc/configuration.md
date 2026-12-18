@@ -183,6 +183,13 @@ other argument but `--stdio` is ignored with a warning (`:180`). The main class 
 adapter is chosen before anything else (`lsp/server/XtcLanguageServerLauncher.kt:184`), and old log
 sessions are pruned at startup (`:192`).
 
+The heap the server needs grows with the project. A small project, such as two modules of about
+2,000 lines each, works with `-Xmx256m`: `XdkStdioTest`'s small-project test analyzes an opened
+file, pulls every file's diagnostics and builds both modules at that heap, and the server runs out
+of memory with such a project below 96 MB. Compiling an opened XDK source with its whole library
+needs 1 GB less 64 MB (`xtc.lsp.compileLibraries`, section 2.2); with less, each XDK source
+compiles alone.
+
 | Option | Added by | Read at |
 |--------|----------|---------|
 | `--enable-native-access=ALL-UNNAMED`, `-Dapple.awt.UIElement=true`, `-Djava.awt.headless=true` | VS Code | `vsc/java.ts:289` |
