@@ -11,7 +11,7 @@ VS Code extension from master, and the XDK's Homebrew formula and Docker image. 
 | Gradle Plugin Portal | the plugin `org.xtclang.xtc-plugin` |
 | JetBrains Marketplace, stable channel | the IntelliJ plugin, listed once JetBrains has reviewed the upload |
 | VS Code Marketplace | the VS Code extension `xtclang.xtc-language` |
-| GitHub | the release `v<version>`: the XDK zip, the IntelliJ plugin's zip and the VS Code extension's VSIX |
+| GitHub | the release `v<version>`: the XDK zip, the IntelliJ plugin's zip, the VS Code extension's VSIX, and the language server's jar with its `.sha256` |
 | Homebrew, the tap xtclang/homebrew-xvm | the formula `xdk`, from the release's zip; `xdk-latest` stays master's snapshot |
 | GitHub Container Registry | the image `ghcr.io/xtclang/xvm:<version>`; `latest` stays master's snapshot |
 
@@ -58,8 +58,9 @@ dry run again.
      the image is already at the version;
    - "⏭️ Dry run: a release opens a PR that moves master from ... to ...": the version master moves to next.
 
-   Then open the draft release on <https://github.com/xtclang/xvm/releases>: its notes, and its three files (the XDK
-   zip, the IntelliJ plugin's zip and the VS Code VSIX). The release replaces the draft.
+   Then open the draft release on <https://github.com/xtclang/xvm/releases>: its notes, and its five files (the XDK
+   zip, the IntelliJ plugin's zip, the VS Code VSIX, and the language server's jar and its `.sha256`). The release
+   replaces the draft.
 4. Release:
 
    ```bash

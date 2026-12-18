@@ -7,6 +7,7 @@
 # - GitHub Releases (XDK snapshot release)
 # - GitHub Releases (optional IntelliJ plugin snapshot ZIP)
 # - GitHub Releases and the VS Code Marketplace (optional VS Code extension snapshot VSIX, and a pre-release of it)
+# - GitHub Releases (the language server's jar, with either editor's snapshot)
 #
 # Started by:
 # - commit.yml, for the XDK's snapshots: once every check of a master push passed, or by a dispatch of it with
@@ -895,4 +896,154 @@ jobs:
                       echo "- **Extension version:** ${{ steps.publish.outputs.version }}"
                       echo "- **Commit:** ${{ steps.commit.outputs.commit }}"
                       echo "- **Marketplace:** https://marketplace.visualstudio.com/items?itemName=xtclang.xtc-language"
+                  } >> "$GITHUB_STEP_SUMMARY"
+
+    # The language server's self-contained jar, for a client without an editor (java -jar): the one both editors bundle,
+    # as the nightly's server-jar job requires. So a snapshot of either publishes the jar, to a release of its own: the
+    # editors' releases are recreated by their own jobs, which would drop a file that another job added.
+    publish-lsp-server-snapshot:
+        name: Publish language server snapshot
+        if: |
+            github.event.inputs.publish-intellij-plugin == 'true' ||
+            github.event.inputs.publish-vscode-extension == 'true'
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+
+        steps:
+            - name: Determine source CI run and commit
+              id: commit
+              shell: bash
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  INPUT_COMMIT: ${{ inputs.commit }}
+                  RUN_ID: ${{ inputs.ci-run-id }}
+              run: |
+                  if [ -z "$RUN_ID" ]; then
+                      echo "::error::ci-run-id is required: this job publishes the server jar that CI built"
+                      exit 1
+                  fi
+                  GH_COMMIT=$(gh api "/repos/${{ github.repository }}/actions/runs/$RUN_ID" --jq '.head_sha')
+                  echo "📌 Using CI run from input: $RUN_ID (commit: $GH_COMMIT)"
+                  if [[ "$GH_COMMIT" != "$INPUT_COMMIT"* ]]; then
+                      echo "::error::The run is named for $INPUT_COMMIT, but CI run $RUN_ID built $GH_COMMIT"
+                      exit 1
+                  fi
+                  echo "run-id=$RUN_ID" >> "$GITHUB_OUTPUT"
+                  echo "commit=$GH_COMMIT" >> "$GITHUB_OUTPUT"
+
+            - name: Download the language server's jar from CI
+              uses: actions/download-artifact@v8
+              with:
+                  name: lsp-server-jar-${{ steps.commit.outputs.commit }}
+                  path: ./artifacts/lsp-server
+                  github-token: ${{ secrets.GITHUB_TOKEN }}
+                  repository: ${{ github.repository }}
+                  run-id: ${{ steps.commit.outputs.run-id }}
+
+            - name: Prepare release assets
+              id: prepare
+              shell: bash
+              run: |
+                  JAR_FILES=(artifacts/lsp-server/lsp-server-*-all.jar)
+                  if [ "${#JAR_FILES[@]}" -ne 1 ] || [ ! -f "${JAR_FILES[0]}" ]; then
+                      echo "::error::Expected exactly one lsp-server-*-all.jar in the CI artifact, found: ${JAR_FILES[*]}"
+                      exit 1
+                  fi
+                  JAR="${JAR_FILES[0]}"
+                  MANIFEST=$(unzip -p "$JAR" META-INF/MANIFEST.MF 2> /dev/null || true)
+                  if [ ! -s "$JAR" ] || ! grep -q '^Main-Class: [^[:space:]]' <<< "$MANIFEST"; then
+                      echo "::error::$JAR is empty, or not a jar whose manifest names a Main-Class"
+                      exit 1
+                  fi
+                  # the version the server reports, e.g. 0.5.1-SNAPSHOT, which the jar's name carries
+                  VERSION=$(unzip -p "$JAR" lsp-version.properties 2> /dev/null | sed -n 's/^lsp\.version=//p' || true)
+                  ASSET_NAME=$(basename "$JAR")
+                  if [ "$ASSET_NAME" != "lsp-server-$VERSION-all.jar" ]; then
+                      echo "::error::$ASSET_NAME's lsp-version.properties says version '$VERSION'"
+                      exit 1
+                  fi
+                  # The name is stable within a version, so the GitHub release asset is replaced in place instead of
+                  # accumulating.
+                  CHECKSUM_NAME="${ASSET_NAME}.sha256"
+                  cp "$JAR" "$ASSET_NAME"
+                  sha256sum "$ASSET_NAME" > "$CHECKSUM_NAME"
+                  {
+                      echo "asset-name=$ASSET_NAME"
+                      echo "checksum-name=$CHECKSUM_NAME"
+                      echo "version=$VERSION"
+                  } >> "$GITHUB_OUTPUT"
+
+                  echo "📦 Prepared release assets (server version $VERSION):"
+                  ls -lh "$ASSET_NAME" "$CHECKSUM_NAME"
+
+            - name: Publish language server snapshot release
+              shell: bash
+              env:
+                  # Same org-level PAT as the editors' snapshot releases: the workflow GITHUB_TOKEN can be denied
+                  # release creation in downstream runs.
+                  # Secret name: ORG_XTCLANG_GITHUB_RELEASE_TOKEN
+                  GH_TOKEN: ${{ secrets.ORG_XTCLANG_GITHUB_RELEASE_TOKEN }}
+                  REPO: ${{ github.repository }}
+                  VERSION: ${{ steps.prepare.outputs.version }}
+                  COMMIT: ${{ steps.commit.outputs.commit }}
+                  ASSET_NAME: ${{ steps.prepare.outputs.asset-name }}
+                  CHECKSUM_NAME: ${{ steps.prepare.outputs.checksum-name }}
+              run: |
+                  if [ -z "$GH_TOKEN" ]; then
+                      echo "::error::ORG_XTCLANG_GITHUB_RELEASE_TOKEN is required for the language server's GitHub release"
+                      exit 1
+                  fi
+
+                  RELEASE_TAG="lsp-server-snapshots"
+                  DOWNLOAD="https://github.com/$REPO/releases/download/$RELEASE_TAG"
+                  BUILD_DATE=$(date -u +"%Y-%m-%d %H:%M:%S UTC")
+
+                  RELEASE_NOTES="**Automated language server snapshot builds**
+
+                  Server version: **${VERSION}**
+                  Build commit: \`${COMMIT}\`
+                  Build date: ${BUILD_DATE}
+
+                  - Jar: [\`${ASSET_NAME}\`](${DOWNLOAD}/${ASSET_NAME}) ([SHA-256](${DOWNLOAD}/${CHECKSUM_NAME})), the server
+                    that the editor plugins bundle, for a client without an editor: \`java -jar ${ASSET_NAME}\`, with Java 25
+                    or later ([more](https://github.com/$REPO/blob/master/lang/lsp-server/README.md#clients-without-an-editor))
+                  - The editors: [XTC IntelliJ Plugin Snapshots](https://github.com/$REPO/releases/tag/intellij-plugin-snapshots)
+                    and [XTC VS Code Extension Snapshots](https://github.com/$REPO/releases/tag/vscode-extension-snapshots)"
+
+                  echo "📥 Publishing language server snapshot to: $RELEASE_TAG"
+
+                  # Recreate instead of editing: GitHub never moves an existing tag, so an edited
+                  # release would keep pointing at the commit of its first publication. Download
+                  # URLs are keyed by tag and stay stable (same approach as xdk-snapshots).
+                  if gh release view "$RELEASE_TAG" --repo "$REPO" >/dev/null 2>&1; then
+                      echo "Replacing existing language server snapshot release so its tag moves to $COMMIT..."
+                      gh release delete "$RELEASE_TAG" --yes --cleanup-tag --repo "$REPO"
+                  fi
+                  echo "Creating language server snapshot release..."
+                  gh release create "$RELEASE_TAG" \
+                      "$ASSET_NAME" \
+                      "$CHECKSUM_NAME" \
+                      --repo "$REPO" \
+                      --title "XTC Language Server Snapshots" \
+                      --notes "$RELEASE_NOTES" \
+                      --prerelease \
+                      --latest=false \
+                      --target "$COMMIT"
+
+                  echo "✅ Language server snapshot published"
+
+            - name: Summary
+              if: success()
+              shell: bash
+              run: |
+                  {
+                      echo "### ✅ Language Server Snapshot Published"
+                      echo ""
+                      echo "- **Server version:** ${{ steps.prepare.outputs.version }}"
+                      echo "- **Commit:** ${{ steps.commit.outputs.commit }}"
+                      echo "- **Release tag:** lsp-server-snapshots"
+                      echo ""
+                      echo "**Assets:**"
+                      echo "- \`${{ steps.prepare.outputs.asset-name }}\`"
+                      echo "- \`${{ steps.prepare.outputs.checksum-name }}\`"
                   } >> "$GITHUB_STEP_SUMMARY"

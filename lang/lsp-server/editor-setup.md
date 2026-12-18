@@ -29,6 +29,9 @@ lang/lsp-server/build/libs/lsp-server-<version>-all.jar
 ```
 
 where `<version>` is `xdk.version` in `version.properties`. The commands below use the same placeholder.
+Instead of building it, you can download `lsp-server-<version>-all.jar` and its `.sha256` from a
+[release](https://github.com/xtclang/xvm/releases) after 0.5.0, or master's from the
+[language server snapshot release](https://github.com/xtclang/xvm/releases/tag/lsp-server-snapshots).
 
 ### Using the mock adapter
 

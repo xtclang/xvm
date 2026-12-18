@@ -49,6 +49,8 @@ latest, <version>,      xdk-latest              IntelliJ plugin: the Marketplace
 <commit>                                          the intellij-plugin-snapshots release
                                                 VS Code extension: the vscode-extension-snapshots
                                                   release, a Marketplace pre-release (master only)
+                                                Language server: the lsp-server-snapshots release,
+                                                  with either editor
 
 release.yml (dispatch only): Maven Central, the Gradle Plugin Portal, both Marketplaces' release channels and the
 GitHub release v<version>, then homebrew-update.yml (the formula xdk) and publish-docker.yml (the tag <version>)
@@ -84,9 +86,10 @@ the commit the run built, all 40 characters: for a pull request its head, not th
 | `xdk-dist-<commit>` | `commit.yml`'s `build-and-test`, on Ubuntu | `xdk-<version>.zip` | `publish-snapshot.yml`, `publish-docker.yml`, `homebrew-update.yml` (through the `download-ci-artifact` action) | 10 days |
 | `snapshot-maven-repo-<commit>` | `build-and-test`, on a master push or a dispatch with `publish-snapshots` | the XDK's and the Gradle plugin's Maven publications | `publish-snapshot.yml`, for Maven Central Snapshots and GitHub Packages | 10 days |
 | `consumer-maven-repo-<commit>` | `build-and-test`, on Ubuntu | the XDK and the Gradle plugin as a Maven repository | `commit.yml`'s `integration-test`, a build that consumes them | 10 days |
-| `intellij-plugin-dist-<commit>` | `nightly.yml`'s `intellij` | the plugin's ZIP, `SHA256SUMS.txt`, `intellij-plugin-metadata.json` (its Marketplace version and channel) and the Plugin Verifier's reports | `publish-snapshot.yml`'s IntelliJ job | 10 days |
-| `vscode-extension-<commit>` | `commit.yml`'s `lang` job whenever it checks the extension; `nightly.yml`'s `vscode` | `xtc-language-<version>.vsix` | `publish-snapshot.yml`'s VS Code snapshot job, from the nightly's | 14 days |
+| `intellij-plugin-dist-<commit>` | `nightly.yml`'s `intellij` | the plugin's ZIP, `SHA256SUMS.txt`, `intellij-plugin-metadata.json` (its Marketplace version and channel) and the Plugin Verifier's reports | `publish-snapshot.yml`'s IntelliJ job; `nightly.yml`'s `server-jar` | 10 days |
+| `vscode-extension-<commit>` | `commit.yml`'s `lang` job whenever it checks the extension; `nightly.yml`'s `vscode` | `xtc-language-<version>.vsix` | `publish-snapshot.yml`'s VS Code snapshot job, from the nightly's; `nightly.yml`'s `server-jar` | 14 days |
 | `vscode-pre-release-<commit>` | `nightly.yml`'s `vscode` | the pre-release VSIX, whose patch is master's commit count | `publish-snapshot.yml`'s pre-release job | 14 days |
+| `lsp-server-jar-<commit>` | `nightly.yml`'s `intellij`, once it is the jar that the plugin's ZIP bundles | `lsp-server-<version>-all.jar`, the language server's self-contained jar | `publish-snapshot.yml`'s language server job; `nightly.yml`'s `server-jar` | 10 days |
 | `lsp-test-results-part-<n>-<commit>` | `commit.yml`'s and `nightly.yml`'s `lsp-tests` | the part's JUnit XML and timings | `commit.yml`'s `lang-complete`, `nightly.yml`'s `lsp-results`: the required suites ran and passed | 7 days |
 
 The other artifacts are for people, and no workflow reads them: `lsp-stdio-test-results-<commit>` (7 days),
@@ -117,7 +120,8 @@ Releases are permanent and public; their download URLs name the tag and the file
 | `xdk-snapshots` (prerelease) | `xdk-<version>-SNAPSHOT.zip` | `publish-snapshot.yml`, at each XDK snapshot |
 | `intellij-plugin-snapshots` (prerelease) | `xtc-intellij-plugin-<version>-SNAPSHOT.zip` and its `.sha256` | `publish-snapshot.yml`, at each IntelliJ plugin snapshot |
 | `vscode-extension-snapshots` (prerelease) | `xtc-language-<version>.vsix` and its `.sha256` | `publish-snapshot.yml`, at each VS Code extension snapshot |
-| `v<version>` | `xdk-<version>.zip`, `intellij-plugin-<version>.zip`, `xtc-language-<version>.vsix` | `release.yml`; its dry run leaves a draft and no tag |
+| `lsp-server-snapshots` (prerelease) | `lsp-server-<version>-SNAPSHOT-all.jar` and its `.sha256` | `publish-snapshot.yml`, at each snapshot of either editor |
+| `v<version>` | `xdk-<version>.zip`, `intellij-plugin-<version>.zip`, `xtc-language-<version>.vsix`, `lsp-server-<version>-all.jar` and its `.sha256` | `release.yml`; its dry run leaves a draft and no tag |
 
 A snapshot release is recreated at each publish, so its tag follows the build's commit; its notes give that commit
 and the build's versions. For example:
@@ -641,9 +645,11 @@ run after one that passed on the same head does nothing); manual (`workflow_disp
   `lsp-results`, which requires the suites that drive the compiler, as `commit.yml`'s `lang-complete` does
 - `intellij`: lang's check with the IntelliJ plugin attached (`-PincludeBuildAttachIntellijPlugin=true`), so its own
   tests run, which `commit.yml` doesn't run; the release-grade plugin and the Plugin Verifier on the catalog's pinned
-  IDEs. It uploads `intellij-plugin-dist-{commit}`
+  IDEs. It uploads `intellij-plugin-dist-{commit}`, and `lsp-server-jar-{commit}`, the server jar that the plugin bundles
 - `vscode`: the VS Code extension's headless tests, its VSIX and the Marketplace pre-release VSIX, uploaded as
   `vscode-extension-{commit}` and `vscode-pre-release-{commit}`
+- `server-jar`: requires `lsp-server-jar-{commit}` to be the jar that both editors bundle, byte for byte. Both editor
+  jobs give the server the commit's time as its build time (`-PsourceDateEpoch`), so their builds of it are the same
 - `playbooks`: both editors' playbooks, every case, through `editor-playbooks.yml`: on our own runner when one is
   online, which `plan` asks GitHub as `commit.yml` does, else on GitHub's. Each editor's reports are uploaded as
   `<editor>-playbook-reports`
