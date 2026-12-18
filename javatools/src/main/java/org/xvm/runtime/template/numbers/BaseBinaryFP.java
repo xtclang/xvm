@@ -122,7 +122,7 @@ public abstract class BaseBinaryFP
 
             // scale by 2^n, the radix raised to the requested power
             return frame.assignValue(iReturn,
-                    makeHandle(Math.scalb(d, (int) Math.clamp(l, Integer.MIN_VALUE, Integer.MAX_VALUE))));
+                    makeHandle(Math.scalb(d, Math.clamp(l, Integer.MIN_VALUE, Integer.MAX_VALUE))));
         }
 
         case "atan2": {

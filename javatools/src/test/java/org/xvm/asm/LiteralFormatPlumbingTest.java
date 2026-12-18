@@ -45,11 +45,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 public class LiteralFormatPlumbingTest {
     /**
-     * Every format {@code LiteralExpression} converts via {@code pool.ensureLiteralConstant(...)},
-     * with a representative literal string. Adding a literal format to the compiler means adding a
-     * row here, and the row then checks all the stages at once.
-     */
-    /**
      * Stage 3: a literal of every format the pool can build must survive being written and read
      * back. The pool's construction switch and its {@code disassemble} switch are separate lists,
      * so a format can be constructible and still unreadable - which is exactly what
@@ -90,6 +85,11 @@ public class LiteralFormatPlumbingTest {
                 "every literal written must come back with its format and value intact");
     }
 
+    /**
+     * Every format {@code LiteralExpression} converts via {@code pool.ensureLiteralConstant(...)},
+     * with a representative literal string. Adding a literal format to the compiler means adding a
+     * row here, and the row then checks all the stages at once.
+     */
     private static Map<Format, String> literalFormats() {
         var map = new LinkedHashMap<Format, String>();
         map.put(Format.IntLiteral, "42");

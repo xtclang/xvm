@@ -54,7 +54,7 @@ public class PackageStructure
         Contribution contrib = findContribution(Composition.Import);
         return contrib == null
                 ? null
-                : (ModuleStructure) getFileStructure().getChild(contrib.getModuleConstant());
+                : getFileStructure().getChild(contrib.getModuleConstant());
     }
 
     /**

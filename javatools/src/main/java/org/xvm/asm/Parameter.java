@@ -401,7 +401,7 @@ public class Parameter
             throw new IllegalStateException("parameter is not contained by a method");
         }
 
-        MethodStructure methodCopy = (MethodStructure) method.findThisIn(thatFileStructure);
+        MethodStructure methodCopy = method.findThisIn(thatFileStructure);
         return isParameter()
                 ? methodCopy.getParam(getIndex())
                 : methodCopy.getReturn(getIndex());
