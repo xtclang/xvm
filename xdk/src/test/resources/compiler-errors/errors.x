@@ -149,7 +149,22 @@ module TestCompilerErrors {
         if (i := (next())) {
             return;
         }
+        Int j = i; // expect-error: COMPILER-81 (not definitely assigned)
+    }
 
+    void testUnassignedAfterCall(function (Boolean, Int) () next) {
+        Int i;
+        if (i := next()) {
+            return;
+        }
+        Int j = i; // expect-error: COMPILER-81 (not definitely assigned)
+    }
+
+    void testUnassignedAfterTuple(Boolean ok) {
+        Int i;
+        if (i := (ok, 17)) {
+            return;
+        }
         Int j = i; // expect-error: COMPILER-81 (not definitely assigned)
     }
 

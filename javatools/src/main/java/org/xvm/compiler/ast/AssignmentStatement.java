@@ -568,8 +568,7 @@ public class AssignmentStatement
                 // but the initial boolean is discarded
                 merge(ctxRValue, ctxLValue);
 
-                exprLeft.markAssignment(ctxRValue,
-                        fConditional && exprRight != null && exprRight.isConditionalResult(), errs);
+                exprLeft.markAssignment(ctxRValue, fConditional, errs);
 
                 if (exprRight != null) {
                     TypeConstant[] atypeAll = exprRight.getTypes();
