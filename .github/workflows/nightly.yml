@@ -1,6 +1,7 @@
 # The nightly build, section 2 of doc/release-plan.md: the checks that per-commit CI leaves out, on master's head once a
 # day. The LSP server's whole test set in four parts, the IntelliJ plugin's check and tests with the Plugin Verifier on
-# the catalog's pinned IDEs, and the VS Code extension's tests and package. A scheduled run, and a dispatch on master
+# the catalog's pinned IDEs, the VS Code extension's tests and package, and both editors' playbooks
+# (editor-playbooks.yml), on our own runner when one is online. A scheduled run, and a dispatch on master
 # with publish, then starts publish-snapshot.yml for this run's IntelliJ plugin and VSIX, which publishes them: the
 # IntelliJ plugin to the Marketplace's alpha channel, the VSIX to the snapshot release and the VS Code Marketplace as a
 # pre-release. A scheduled run publishes only an editor whose package changed since the last nightly that published.
@@ -52,6 +53,9 @@ jobs:
             publish: ${{ steps.plan.outputs.publish }}
             publish-intellij: ${{ steps.plan.outputs.publish-intellij }}
             publish-vscode: ${{ steps.plan.outputs.publish-vscode }}
+            playbook-runner: ${{ steps.runner.outputs.playbook-runner }}
+        env:
+            PICKER_KEY_SET: ${{ secrets.XVM_RUNNER_APP_KEY != '' }}
         steps:
             # a scheduled run compares master's head with the last nightly that published
             - name: Fetch Sources
@@ -126,6 +130,38 @@ jobs:
                   } >> "$GITHUB_OUTPUT"
                   echo "Nightly on $GITHUB_REF_NAME at $GITHUB_SHA: run $RUN, publish IntelliJ plugin $INTELLIJ," \
                       "VS Code extension $VSCODE"
+
+            # Where the editor playbooks run, as commit.yml chooses lang's runner: on ours (.github/runner, labeled
+            # xvm-self-hosted) when one is online, else on GitHub's. Listing runners needs "Administration: read", which
+            # the XVM Runner Picker app's token has (commit.yml says how); without it, or if minting it fails, they run
+            # on GitHub's.
+            - name: Mint a token to list our runners
+              id: picker-token
+              if: steps.plan.outputs.run == 'true' && env.PICKER_KEY_SET == 'true' && vars.XVM_RUNNER_APP_CLIENT_ID != ''
+              continue-on-error: true
+              uses: actions/create-github-app-token@v3
+              with:
+                  client-id: ${{ vars.XVM_RUNNER_APP_CLIENT_ID }}
+                  private-key: ${{ secrets.XVM_RUNNER_APP_KEY }}
+                  permission-administration: read
+
+            - name: Choose the editor playbooks' runner
+              id: runner
+              if: steps.plan.outputs.run == 'true'
+              shell: bash
+              env:
+                  GH_TOKEN: ${{ steps.picker-token.outputs.token }}
+              run: |
+                  runner=hosted
+                  online=0
+                  if [ -n "$GH_TOKEN" ]; then
+                      online=$(gh api "repos/$GITHUB_REPOSITORY/actions/runners?per_page=100" --jq \
+                          '[.runners[] | select(.status == "online" and any(.labels[]; .name == "xvm-self-hosted"))] | length' \
+                          || echo 0)
+                  fi
+                  if [ "${online:-0}" -gt 0 ]; then runner=self-hosted; fi
+                  echo "playbook-runner=$runner" >> "$GITHUB_OUTPUT"
+                  echo "The editor playbooks run on $runner runners ($online xvm-self-hosted runners online)"
 
     # The LSP server's own tests, both adapters', every test and case, in four parts side by side, as commit.yml's
     # lsp-tests splits them: the slow classes by their durations in CI, every other test method by a hash of its name.
@@ -413,9 +449,21 @@ jobs:
 
     # once every check passed: publish-snapshot.yml publishes this run's editor builds, so the VS Code Marketplace's
     # trusted publishing policy for publish-snapshot.yml covers the pre-release
+    # the IntelliJ and VS Code compiler playbooks, every case, where plan chose; each editor's reports are uploaded as
+    # <editor>-playbook-reports
+    playbooks:
+        name: Editor playbooks
+        needs: plan
+        if: needs.plan.outputs.run == 'true'
+        uses: ./.github/workflows/editor-playbooks.yml
+        with:
+            editors: both
+            cases: all
+            runner: ${{ needs.plan.outputs.playbook-runner || 'hosted' }}
+
     publish:
         name: Publish the editors' snapshots
-        needs: [plan, lsp-results, intellij, vscode]
+        needs: [plan, lsp-results, intellij, vscode, playbooks]
         if: needs.plan.outputs.publish == 'true'
         runs-on: ubuntu-latest
         timeout-minutes: 5
@@ -439,7 +487,7 @@ jobs:
     # a failed scheduled nightly opens one issue, and each later failure comments on it while it is open
     report:
         name: Report a failed nightly
-        needs: [plan, lsp-tests, lsp-results, intellij, vscode, publish]
+        needs: [plan, lsp-tests, lsp-results, intellij, vscode, playbooks, publish]
         if: failure() && github.event_name == 'schedule'
         runs-on: ubuntu-latest
         timeout-minutes: 5

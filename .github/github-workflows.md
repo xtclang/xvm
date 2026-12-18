@@ -35,9 +35,11 @@ commit.yml (Verify Commit)                          nightly.yml (Nightly)
 │      snapshot-maven-repo                          │    build, the Plugin Verifier → intellij-plugin-dist
 ├─ integration-test: the Gradle plugin, consumed    ├─ vscode: tests and VSIXs → vscode-extension,
 ├─ lang, lsp-tests: the lang checks a change needs  │    vscode-pre-release
-│    → vscode-extension                             └─ publish: a scheduled run, or a dispatch on
-└─ trigger-publishing: a master push, or a dispatch      master with publish
-   with publish-snapshots                                     │
+│    → vscode-extension                             ├─ playbooks: both editors', every case, on our
+└─ trigger-publishing: a master push, or a dispatch │    runner or GitHub's
+   with publish-snapshots                           └─ publish: a scheduled run, or a dispatch on
+        │                                                master with publish
+        │                                                     │
         │ gh workflow run … -f ci-run-id=<run> -f commit=<commit>
         ├──────────────────────┬──────────────────────┐       │
         ▼                      ▼                      ▼       ▼
@@ -61,8 +63,8 @@ GitHub release v<version>, then homebrew-update.yml (the formula xdk) and publis
    `trigger-publishing` job starts `publish-snapshot.yml` for the XDK's snapshots, `publish-docker.yml` and
    `homebrew-update.yml` with `gh workflow run`, passing `ci-run-id` and `commit`.
 3. **`nightly.yml`** runs once a day on master's head, and when dispatched on any branch: the LSP server's whole test
-   set and the editor plugins' checks, which master pushes leave out. A scheduled run, and a dispatch on master with
-   `publish`, then starts `publish-snapshot.yml` for its own IntelliJ plugin and VSIXs.
+   set, the editor plugins' checks and both editors' playbooks, which master pushes leave out. A scheduled run, and a
+   dispatch on master with `publish`, then starts `publish-snapshot.yml` for its own IntelliJ plugin and VSIXs.
 4. **`release.yml`**, only when dispatched, releases the XDK, the Gradle plugin, the IntelliJ plugin and the VS Code
    extension from master; a dry run by default. See [github-release-process.md](github-release-process.md).
 
@@ -183,10 +185,10 @@ xdk.version=0.5.1-SNAPSHOT
    ```
 
 3. **The nightly** (`nightly.yml`, at 04:17 UTC, when master has moved since the last nightly that published) checks
-   the editor plugins and runs the LSP server's whole test set on master's head, then starts `publish-snapshot.yml`
-   for the editors whose package changed since then: the IntelliJ plugin to the Marketplace's alpha channel and the
-   `intellij-plugin-snapshots` release, the VSIX to the `vscode-extension-snapshots` release and the pre-release VSIX
-   to the VS Code Marketplace.
+   the editor plugins, runs their playbooks and the LSP server's whole test set on master's head, then starts
+   `publish-snapshot.yml` for the editors whose package changed since then: the IntelliJ plugin to the Marketplace's
+   alpha channel and the `intellij-plugin-snapshots` release, the VSIX to the `vscode-extension-snapshots` release and
+   the pre-release VSIX to the VS Code Marketplace.
 
 ### Manual Execution
 
@@ -203,12 +205,12 @@ once its file is on master.
 | Workflow | Dispatched, it | Branch | Publishes |
 |---|---|---|---|
 | `commit.yml` | builds and tests the XDK, and runs the lang checks the branch's changes need, or all of them (`include-lang`) | any | only with `publish-snapshots`: then what a master push publishes (the XDK's snapshots, Docker, Homebrew), from that branch |
-| `nightly.yml` | runs the LSP server's whole test set and both editor plugins' checks, and builds them | any | the editors' snapshots, on master with `publish` (a scheduled run publishes them too) |
+| `nightly.yml` | runs the LSP server's whole test set, both editor plugins' checks and their playbooks, and builds them | any | the editors' snapshots, on master with `publish` (a scheduled run publishes them too) |
 | `publish-snapshot.yml` | publishes what a given CI run built: the XDK's snapshots, the IntelliJ plugin, the VS Code extension | any | yes |
 | `publish-docker.yml` | builds, tests and pushes the Docker image of a given CI run, or of a release | any | yes |
 | `homebrew-update.yml` | writes the formula `xdk-latest` from a given CI run, or `xdk` from a release | any | yes, to the tap |
 | `release.yml` | releases everything, or rehearses it (`dry-run`, the default) | master, for a release | not in a dry run |
-| `editor-playbooks.yml` | runs the IntelliJ and VS Code compiler playbooks, on GitHub's runners or ours | any | no |
+| `editor-playbooks.yml` | runs the IntelliJ and VS Code compiler playbooks, on GitHub's runners or ours; the nightly calls it | any | no |
 | `dependency-submission.yml` | submits the resolved Gradle dependency graph to GitHub | any | no |
 | `validate-dependabot.yml` | validates `.github/dependabot.yml` | any | no |
 
@@ -642,6 +644,9 @@ run after one that passed on the same head does nothing); manual (`workflow_disp
   IDEs. It uploads `intellij-plugin-dist-{commit}`
 - `vscode`: the VS Code extension's headless tests, its VSIX and the Marketplace pre-release VSIX, uploaded as
   `vscode-extension-{commit}` and `vscode-pre-release-{commit}`
+- `playbooks`: both editors' playbooks, every case, through `editor-playbooks.yml`: on our own runner when one is
+  online, which `plan` asks GitHub as `commit.yml` does, else on GitHub's. Each editor's reports are uploaded as
+  `<editor>-playbook-reports`
 - `publish`: after every check passed, starts `publish-snapshot.yml` for this run's IntelliJ plugin and VSIX, with
   `publish-xdk-snapshots=false`, so the Marketplaces' policies for `publish-snapshot.yml` cover it
 - `report`: a failed scheduled run opens the issue "The nightly build fails", or comments on it while it is open
@@ -666,7 +671,8 @@ gh workflow run nightly.yml -f publish=true     # master, and publishes the edit
 
 ### editor-playbooks.yml (Editor Playbooks)
 
-**Trigger**: Manual only (`workflow_dispatch`), on any branch; no push or pull request runs it
+**Trigger**: The nightly (`workflow_call`), for every case; manual (`workflow_dispatch`), on any branch. No push or
+pull request runs it
 
 **Purpose**: The IntelliJ and VS Code compiler playbooks, on a virtual display, one job per editor: on GitHub's
 runners in the playbook container (`lang/intellij-plugin/container/playbook.sh`), or on our own runner
@@ -679,6 +685,9 @@ runners in the playbook container (`lang/intellij-plugin/container/playbook.sh`)
 
 **Artifacts**: `<editor>-playbook-reports` (14 days): the run directories, which the playbook's report tools read as
 they read a local run's, and the container's log, whether the cases pass or not
+
+**Duration**: on GitHub's runners, every case took 43 minutes for IntelliJ and 28 for VS Code, the image's build
+included (2026-12-18). A job ends at 120 minutes
 
 **Example Manual Trigger**:
 ```bash

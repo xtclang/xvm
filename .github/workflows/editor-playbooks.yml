@@ -1,7 +1,8 @@
 # The IntelliJ and VS Code compiler playbooks, on a virtual display, on a runner of their own for each editor: on
 # GitHub's, in the playbook container (lang/intellij-plugin/container/playbook.sh), or on our own (.github/runner,
 # labeled xvm-self-hosted), whose image is the playbook container's, so that in-container.sh runs there directly. No push or
-# pull request runs them; only a manual dispatch does, for a branch and the cases it names:
+# pull request runs them: the nightly (nightly.yml) calls this workflow for every case, on our own runner when one is
+# online, and a manual dispatch runs them for a branch and the cases it names:
 #
 #   gh workflow run editor-playbooks.yml --ref <branch> -f editors=both -f cases=X259,X324 -f runner=self-hosted
 #   gh api repos/xtclang/xvm/actions/workflows/editor-playbooks.yml/dispatches \
@@ -31,13 +32,26 @@ on:
                 type: choice
                 options: [hosted, self-hosted]
                 default: hosted
+    # the nightly's call, with the same inputs
+    workflow_call:
+        inputs:
+            editors:
+                type: string
+                default: both
+            cases:
+                type: string
+                default: all
+            runner:
+                type: string
+                default: hosted
 
 jobs:
     playbook:
         name: ${{ matrix.editor }} playbook
         runs-on: ${{ inputs.runner == 'self-hosted' && fromJSON('["self-hosted", "xvm-self-hosted"]') || 'ubuntu-latest' }}
-        # a whole catalog's time on a hosted runner is not known yet; GitHub ends a job at 360 minutes
-        timeout-minutes: 330
+        # every case took 43 minutes for IntelliJ and 28 for VS Code on GitHub's runners (2026-12-18, image built
+        # included); a hang that the playbook's limit ends costs 10 minutes more
+        timeout-minutes: 120
         strategy:
             fail-fast: false
             matrix:

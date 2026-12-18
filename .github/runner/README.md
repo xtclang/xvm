@@ -23,8 +23,8 @@ These always run on GitHub's runners:
   runners. The check also looks at whether a pull request's branch is in this repository.
 - **Every other workflow.**
 
-`editor-playbooks.yml` (started by hand only) runs the IntelliJ and VS Code playbooks here when its `runner` input is
-`self-hosted`.
+`editor-playbooks.yml` runs the IntelliJ and VS Code playbooks here when its `runner` input is `self-hosted`: the
+nightly passes that when one of our runners is online, and a manual dispatch when asked.
 
 To ask GitHub which runners are online, the check needs a token with "Administration: read", which a workflow's own
 `GITHUB_TOKEN` can't get. It mints one from the organization's [XVM Runner
