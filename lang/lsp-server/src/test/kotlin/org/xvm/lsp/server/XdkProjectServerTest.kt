@@ -40,6 +40,7 @@ import org.xvm.lsp.Slow
 import org.xvm.lsp.adapter.CompilerTestSupport
 import org.xvm.lsp.adapter.hookedAdapter
 import org.xvm.lsp.adapter.xdk.XdkAdapter
+import org.xvm.lsp.adapter.xdk.XdkBuildModel
 import org.xvm.lsp.adapter.xdk.XdkInstallation
 import org.xvm.lsp.adapter.xdk.XdkLibraries
 import org.xvm.lsp.adapter.xdk.XdkSourceModule
@@ -51,6 +52,7 @@ import org.xvm.lsp.protocol.ReplacedLibrariesParams
 import org.xvm.lsp.protocol.RunExitedParams
 import org.xvm.lsp.protocol.RunOutputParams
 import org.xvm.lsp.protocol.RunParams
+import org.xvm.lsp.protocol.ServerOptions
 import org.xvm.lsp.protocol.XtcClientProtocol
 import org.xvm.lsp.run.LIVELOCK_LIMITS
 import org.xvm.lsp.run.RunWorkerProcess
@@ -600,6 +602,26 @@ class XdkProjectServerTest {
             )
             awaitAsserted { assertThat(heard.lastOrNull()).isEmpty() }
         }
+        // with replaceLibraries off in the client's initialization options, the bundled json stays, and the build goes ahead
+        json.writeText("module json.xtclang.org {}")
+        heard.clear()
+        XtcLanguageServer(XdkAdapter()).use { server ->
+            server.connect(client)
+            server
+                .initialize(
+                    editorInitializeParams().apply {
+                        workspaceFolders = listOf(WorkspaceFolder(workspace.toURI().toString(), "own"))
+                        initializationOptions = mapOf(ServerOptions.KEY to mapOf("replaceLibraries" to false))
+                    },
+                ).awaited()
+            server.textDocumentService.didOpen(
+                DidOpenTextDocumentParams(TextDocumentItem(app.toURI().toString(), "ecstasy", 1, app.readText())),
+            )
+            val built = server.build(BuildParams())
+            awaitUntil { built.isDone }
+            assertThat(built).succeedsWithin(0, SECONDS)
+            assertThat(heard.flatten()).isEmpty()
+        }
     }
 
     @Test
@@ -705,18 +727,19 @@ class XdkProjectServerTest {
         val more = root.resolve("more").also { it.mkdirs() }
         plain.resolve("App.x").writeText("module App { void run() {} }")
         gradle.resolve("build.gradle.kts").writeText("")
-        // the XDK that a folder without Gradle names, as `xtc.lsp.folderXdk` does: another build than the bundled one
+        // the XDK that the folders without Gradle build with, as the client's folderXdk names it: another build than the bundled one
         val xdk = CompilerTestSupport.installedXdk(root.resolve("xdk"), CompilerTestSupport.javatools("xdk.version=9.9.9\n"))
         val client = mock(LanguageClient::class.java)
         val heard = shownMessages(client)
         val plainUri = plain.toURI().toString()
         val other = "XDK 9.9.9, not the bundled XDK ${XdkLibraries.version}${XdkLibraries.build.noted}"
         val analyzed = "and the language server analyzes, builds and runs only with the bundled XDK"
-        XtcLanguageServer(XdkAdapter(), workerLimits = RunWorkerProcess.Limits(), folderXdk = FolderXdk(xdk.path)).use { server ->
+        XtcLanguageServer(XdkAdapter(), workerLimits = RunWorkerProcess.Limits()).use { server ->
             server.connect(client)
             server
                 .initialize(
                     InitializeParams().apply {
+                        initializationOptions = folderXdkOption(xdk.path)
                         workspaceFolders = listOf(WorkspaceFolder(plainUri, "plain"), WorkspaceFolder(gradle.toURI().toString(), "gradle"))
                     },
                 ).awaited()
@@ -755,15 +778,15 @@ class XdkProjectServerTest {
                 .resolve("more")
                 .toFile()
                 .also { it.mkdirs() }
-        XtcLanguageServer(XdkAdapter(), workerLimits = RunWorkerProcess.Limits(), folderXdk = FolderXdk("xdk")).use { server ->
+        XtcLanguageServer(XdkAdapter(), workerLimits = RunWorkerProcess.Limits()).use { server ->
             server.connect(client)
-            server.initialize(InitializeParams()).awaited()
+            server.initialize(InitializeParams().apply { initializationOptions = folderXdkOption("xdk") }).awaited()
             server.initialized(InitializedParams())
             val problem = "xdk is not an absolute path"
             val warning =
                 MessageParams(
                     MessageType.Warning,
-                    "The XDK of the folders without a Gradle build, which xtc.lsp.folderXdk names, cannot be used: $problem",
+                    "The XDK of the folders without a Gradle build, which the folderXdk setting names, cannot be used: $problem",
                 )
             server.folderXdkTold().awaited()
             assertThat(heard).containsExactly(warning)
@@ -786,8 +809,8 @@ class XdkProjectServerTest {
         val reading = CountDownLatch(1)
         val release = CountDownLatch(1)
         // reads the XDK once the test releases it, as a large XDK on a slow disk keeps the server reading
-        val folderXdk =
-            FolderXdk(xdk.path) { installed ->
+        val installation: (File) -> XdkBuildModel.Xdk =
+            { installed ->
                 reading.countDown()
                 check(release.awaited())
                 XdkInstallation.read(installed)
@@ -795,12 +818,16 @@ class XdkProjectServerTest {
         val client = mock(LanguageClient::class.java)
         val heard = shownMessages(client)
         val plainUri = plain.toURI().toString()
-        XtcLanguageServer(XdkAdapter(), workerLimits = RunWorkerProcess.Limits(), folderXdk = folderXdk).use { server ->
+        XtcLanguageServer(XdkAdapter(), workerLimits = RunWorkerProcess.Limits(), folderXdkInstallation = installation).use { server ->
             try {
                 server.connect(client)
                 server
-                    .initialize(InitializeParams().apply { workspaceFolders = listOf(WorkspaceFolder(plainUri, "plain")) })
-                    .awaited()
+                    .initialize(
+                        InitializeParams().apply {
+                            initializationOptions = folderXdkOption(xdk.path)
+                            workspaceFolders = listOf(WorkspaceFolder(plainUri, "plain"))
+                        },
+                    ).awaited()
                 // the handshake starts the read, and neither it nor the status request waits for it
                 server.initialized(InitializedParams())
                 assertThat(reading.awaited()).isTrue()
@@ -1109,4 +1136,7 @@ class XdkProjectServerTest {
             }
             """.trimIndent()
     }
+
+    /** The `initializationOptions` of a client whose folders without a Gradle build compile with the XDK in [path]. */
+    private fun folderXdkOption(path: String) = mapOf(ServerOptions.KEY to mapOf("folderXdk" to path))
 }

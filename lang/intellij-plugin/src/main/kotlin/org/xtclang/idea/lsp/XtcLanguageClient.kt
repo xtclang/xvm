@@ -256,7 +256,6 @@ class XtcLanguageClient(
                 mapOf(
                     "indentSize" to indentOptions.INDENT_SIZE,
                     "continuationIndentSize" to indentOptions.CONTINUATION_INDENT_SIZE,
-                    "tabSize" to indentOptions.TAB_SIZE,
                     "insertSpaces" to !indentOptions.USE_TAB_CHARACTER,
                     "maxLineWidth" to commonSettings.RIGHT_MARGIN,
                     "wrapComments" to commonSettings.WRAP_COMMENTS,
@@ -265,7 +264,6 @@ class XtcLanguageClient(
                 mapOf(
                     "indentSize" to 4,
                     "continuationIndentSize" to 8,
-                    "tabSize" to 4,
                     "insertSpaces" to true,
                     "maxLineWidth" to 120,
                     "wrapComments" to false,

@@ -8,7 +8,10 @@ object ConfigurationSections {
     /** The compiler's source modules, build models and libraries, which a client's settings hold under `xtc` and `compiler`. */
     const val COMPILER: String = "xtc.compiler"
 
-    /** The editor's formatting options: indent, continuation indent and tab sizes, spaces or tabs, and line width. */
+    /**
+     * The editor's formatting options: indent and continuation indent sizes, spaces or tabs, line width, comment
+     * wrapping, the EditorConfig switch and the formatter tags.
+     */
     const val FORMATTING: String = "xtc.formatting"
 }
 
@@ -22,15 +25,6 @@ object ServerProperties {
 
     /** Where the server writes its protocol and execution traces; its session's log directory without it. */
     const val TRACE_DIRECTORY: String = "xtc.trace.directory"
-
-    /** Whether an XDK source opened in an editor is compiled with its whole library, for navigation in it. */
-    const val COMPILE_LIBRARIES: String = "xtc.lsp.compileLibraries"
-
-    /** Whether a workspace module named as a bundled XDK library replaces it. */
-    const val REPLACE_LIBRARIES: String = "xtc.lsp.replaceLibraries"
-
-    /** The directory of the XDK that the workspace folders without a Gradle build compile with; the server says when it is another. */
-    const val FOLDER_XDK: String = "xtc.lsp.folderXdk"
 
     /** Whether the server offers semantic tokens. */
     const val SEMANTIC_TOKENS: String = "xtc.lsp.semanticTokens"

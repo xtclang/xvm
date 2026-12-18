@@ -6,7 +6,7 @@ import org.slf4j.LoggerFactory
 import org.xvm.lsp.adapter.xdk.XdkBuildModel
 import org.xvm.lsp.adapter.xdk.XdkInstallation
 import org.xvm.lsp.adapter.xdk.XdkSources
-import org.xvm.lsp.protocol.ServerProperties
+import org.xvm.lsp.protocol.ServerOptions
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.CompletableFuture
@@ -14,7 +14,7 @@ import java.util.concurrent.CompletionException
 
 /**
  * The XDK that the workspace folders without a Gradle build compile with, as `xtc build` does with the XDK that runs it,
- * which [path], the value of `xtc.lsp.folderXdk`, names: the directory of an installed XDK ([XdkInstallation]). A folder
+ * which [path], the server's `folderXdk` option ([ServerOptions]), names: the directory of an installed XDK ([XdkInstallation]). A folder
  * with a Gradle build has its build's XDK, as the build's model says it ([XdkBuildModel.Xdk]). The server compares the
  * named XDK with the bundled one as it compares a Gradle build's, by the SHA-256 of their files
  * ([XdkBuildModel.Xdk.bundled]), and says when it is another, in a Gradle build's words ([XdkBuildModel.Xdk.described]),
@@ -23,7 +23,7 @@ import java.util.concurrent.CompletionException
  * answers while it reads them, so that the JSON-RPC reader thread never waits for them.
  */
 internal class FolderXdk(
-    path: String? = System.getProperty(ServerProperties.FOLDER_XDK),
+    path: String?,
     /** Reads the XDK installed in a directory, as [XdkInstallation.read] does; a test holds it back. */
     private val installation: (File) -> XdkBuildModel.Xdk = XdkInstallation::read,
 ) {
@@ -60,7 +60,7 @@ internal class FolderXdk(
             require(root.exists()) { "$text does not exist" }
             val xdk = installation(root.canonicalFile)
             Installed(text, xdk.bundled, xdk.described()).also {
-                logger.info("{}: {} has {}", ServerProperties.FOLDER_XDK, text, if (it.bundled) "the bundled XDK" else it.described)
+                logger.info("folderXdk {} has {}", text, if (it.bundled) "the bundled XDK" else it.described)
             }
         } catch (failure: IllegalArgumentException) {
             unusable(text, failure.message.orEmpty(), failure)
@@ -72,7 +72,7 @@ internal class FolderXdk(
         text: String,
         problem: String,
         failure: Throwable,
-    ): Unusable = Unusable(text, problem).also { logger.warn("{}: {}", ServerProperties.FOLDER_XDK, problem, failure) }
+    ): Unusable = Unusable(text, problem).also { logger.warn("folderXdk: {}", problem, failure) }
 
     /**
      * Why [setting] names no XDK, as a warning that the user hears once; none where it names one, or without one. It waits
@@ -82,7 +82,7 @@ internal class FolderXdk(
         (named.join() as? Unusable)?.let {
             MessageParams(
                 MessageType.Warning,
-                "The XDK of the folders without a Gradle build, which ${ServerProperties.FOLDER_XDK} names, cannot be used: ${it.problem}",
+                "The XDK of the folders without a Gradle build, which the folderXdk setting names, cannot be used: ${it.problem}",
             )
         }
 

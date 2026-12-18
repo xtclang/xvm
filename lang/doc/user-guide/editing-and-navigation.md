@@ -197,8 +197,8 @@ ij_ecstasy_wrap_comments = true
 
 In IntelliJ, the formatter reads `.editorconfig` files only while IntelliJ applies them itself, that is, while
 **Code Style | General | Enable EditorConfig support** is on and the bundled EditorConfig plugin is enabled. In VS Code
-it always reads them: VS Code has no such switch, and its EditorConfig extension applies the files only to VS Code's
-own typing, such as the <kbd>Tab</kbd> key. A document that is not a file on disk, such as an unsaved new one, takes
+it reads them while `xtc.formatting.editorConfig` is on, as it is by default; VS Code's EditorConfig extension applies
+the files only to VS Code's own typing, such as the <kbd>Tab</kbd> key. A document that is not a file on disk, such as an unsaved new one, takes
 the editor's settings.
 
 ## Errors and warnings

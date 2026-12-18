@@ -11,7 +11,7 @@ import java.io.File
 import java.nio.file.Path
 
 /**
- * The XDK that `xtc.lsp.folderXdk` names for the workspace folders without a Gradle build: what the user hears of it, and
+ * The XDK that the server's `folderXdk` option names for the workspace folders without a Gradle build: what the user hears of it, and
  * what the service status says, for each value it can have. Without it, or with a blank one, nothing; one that names no
  * XDK, as one whose javatools.jar is no jar, says why; the bundled XDK says nothing; another says which folders build with it, as a Gradle build's folder is said
  * to, and leaves out the folders with a Gradle build, whose model says their XDK.
@@ -61,7 +61,7 @@ class FolderXdkTest {
             assertThat(folderXdk.warning()).isEqualTo(
                 MessageParams(
                     MessageType.Warning,
-                    "The XDK of the folders without a Gradle build, which xtc.lsp.folderXdk names, cannot be used: $problem",
+                    "The XDK of the folders without a Gradle build, which the folderXdk setting names, cannot be used: $problem",
                 ),
             )
             assertThat(folderXdk.notice(folders)).isNull()

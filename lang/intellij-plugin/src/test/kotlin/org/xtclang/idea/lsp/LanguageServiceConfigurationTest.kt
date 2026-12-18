@@ -3,6 +3,7 @@ package org.xtclang.idea.lsp
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import org.xvm.lsp.protocol.ServerOptions
 
 /**
  * Checks inheritance, validation and concurrent updates of language-service settings. Applying a stale
@@ -87,13 +88,14 @@ class LanguageServiceConfigurationTest {
                 .isInstanceOf(IllegalArgumentException::class.java)
         }
         val server = LanguageServiceConfiguration("incremental", "server")
-        assertThat(server.initializationOptions(true))
+        val options = ServerOptions(compileLibraries = false, replaceLibraries = false, folderXdk = "/opt/xdk")
+        assertThat(server.initializationOptions(true, options))
             .isEqualTo(
-                mapOf("xtcDocumentSync" to mapOf("incremental" to true, "formatOnSave" to false)),
+                mapOf("xtcDocumentSync" to mapOf("incremental" to true, "formatOnSave" to false), "xtcServer" to options),
             )
         assertThat(server.initializationOptions(false))
             .isEqualTo(
-                mapOf("xtcDocumentSync" to mapOf("incremental" to true, "formatOnSave" to true)),
+                mapOf("xtcDocumentSync" to mapOf("incremental" to true, "formatOnSave" to true), "xtcServer" to ServerOptions()),
             )
     }
 }

@@ -66,7 +66,7 @@ interface Contributions {
 /** A group of an extension's settings, as its package.json contributes it. */
 interface SettingsGroup {
     title?: string;
-    properties?: Record<string, { scope?: string }>;
+    properties?: Record<string, { scope?: string; deprecationMessage?: string }>;
 }
 
 /** The groups of settings that the extensions contribute, with their titles and settings. */

@@ -1,5 +1,6 @@
 package org.xvm.lsp.util
 
+import com.google.gson.Gson
 import com.google.gson.JsonParser
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -212,6 +213,16 @@ class ServerLogsTest {
         assertThatThrownBy { LogRetention(totalSizeMb = 1) }.isInstanceOf(IllegalArgumentException::class.java)
         assertThatThrownBy { LogRetention(historyDays = 0) }.isInstanceOf(IllegalArgumentException::class.java)
         assertThatThrownBy { LogRetention(retainedSessions = 0) }.isInstanceOf(IllegalArgumentException::class.java)
+    }
+
+    @Test fun `the status carries the four retention limits and nothing else`() {
+        assertThat(
+            Gson()
+                .toJsonTree(LogRetention(2, 1, 3, 2))
+                .asJsonObject
+                .entrySet()
+                .associate { (key, value) -> key to value.asInt },
+        ).isEqualTo(mapOf("historyDays" to 2, "maxFileMb" to 1, "totalSizeMb" to 3, "retainedSessions" to 2))
     }
 
     /** Dates a session's files and directory [time], so that only its liveness keeps it from expiring. */

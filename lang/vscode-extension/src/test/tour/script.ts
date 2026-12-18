@@ -128,7 +128,7 @@
  * Extension: settings
  * | xtc.build.mode                            | step "The build mode", and the Gradle steps                       |
  * | xtc.languageService.adapter               | step "Switch the language adapter"                                |
- * | xtc.formatting.* (indentSize, continuationIndentSize, tabSize, insertSpaces, maxLineWidth) | check "Formatting settings" |
+ * | xtc.formatting.* (indentSize, continuationIndentSize, insertSpaces, maxLineWidth) | check "Formatting settings" |
  * | xtc.inlayHints.enabled                    | check "Inlay hint setting"                                        |
  * | xtc.codeLens.references                   | check "Reference lens setting"                                    |
  * | xtc.trace.server                          | check "Trace the server"                                          |
@@ -3194,12 +3194,14 @@ async function settings(tour: Tour): Promise<void> {
         act: async () => { await command('xtc.openLanguageSettings'); },
         until: async () => (await tour.ui.text('css:.settings-editor')).includes('Build'),
         check: async () => {
-            // the editor draws the settings the window has room for, but its count of those found, and its table of
-            // contents, the extension's groups, whatever the window's size
+            // the editor draws the settings the window has room for, but its table of contents whatever the window's
+            // size: each of the extension's groups with the number of its settings, not counting deprecated ones,
+            // which it hides while they are unset. Its "Settings Found" count is not checked: it adds one setting
+            // that is in no group.
             const groups = settingsGroups().filter(group => Object.keys(group.properties ?? {}).some(name => name.startsWith('xtc.')));
-            const count = groups.reduce((sum, group) => sum + Object.keys(group.properties ?? {}).length, 0);
-            const shown = await tour.ui.text('css:.settings-editor');
-            expect(shown.includes(`${count} Settings Found`) && groups.every(group => shown.includes(group.title ?? '')), () => shown.slice(0, 400));
+            const shown = (await tour.ui.text('css:.settings-editor')).replace(/\s+/g, ' ');
+            expect(groups.every(group => shown.includes(`${group.title} (${Object.values(group.properties ?? {}).filter(setting => !setting.deprecationMessage).length})`)),
+                () => shown.slice(0, 400));
         },
         after: async () => { await command('workbench.action.closeActiveEditor'); },
     });

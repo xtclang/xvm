@@ -10,6 +10,7 @@ import com.intellij.ui.components.JBTextField
 import com.intellij.ui.dsl.builder.Align
 import com.intellij.ui.dsl.builder.MAX_LINE_LENGTH_WORD_WRAP
 import com.intellij.ui.dsl.builder.panel
+import org.xvm.lsp.protocol.ServerLaunch
 import javax.swing.JComponent
 import javax.swing.JSpinner
 import javax.swing.JTextArea
@@ -18,13 +19,13 @@ import javax.swing.SpinnerNumberModel
 /** Editing a draft never restarts an active compiler. Restart is an explicit separate action. */
 class ServerRuntimeConfigurable : Configurable {
     private val options = JTextArea(8, 65).apply { name = "xtc.runtime.vmOptions" }
-    private val history = JSpinner(SpinnerNumberModel(7, 1, 90, 1)).apply { name = "xtc.logs.historyDays" }
-    private val fileSize = JSpinner(SpinnerNumberModel(10, 1, 100, 1)).apply { name = "xtc.logs.maxFileMb" }
-    private val totalSize = JSpinner(SpinnerNumberModel(50, 1, 1000, 1)).apply { name = "xtc.logs.totalSizeMb" }
-    private val sessions = JSpinner(SpinnerNumberModel(5, 1, 20, 1)).apply { name = "xtc.logs.retainedSessions" }
+    private val history = logSpinner("historyDays")
+    private val fileSize = logSpinner("maxFileMb")
+    private val totalSize = logSpinner("totalSizeMb")
+    private val sessions = logSpinner("retainedSessions")
     private val libraries =
         JBCheckBox("Compile an XDK library as a whole when one of its sources is opened").apply {
-            name = "xtc.lsp.compileLibraries"
+            name = "xtcServer.compileLibraries"
             toolTipText =
                 "Go to Definition, hover and references then work for every name in an XDK source, also in method " +
                 "bodies. The compile takes about 10 seconds when a library's first source opens, and some hundred MB " +
@@ -33,7 +34,7 @@ class ServerRuntimeConfigurable : Configurable {
         }
     private val replacement =
         JBCheckBox("Use the workspace's own modules in place of the bundled XDK libraries of their names").apply {
-            name = "xtc.lsp.replaceLibraries"
+            name = "xtcServer.replaceLibraries"
             toolTipText =
                 "As in the XVM repository: a workspace module named as an XDK library, such as json.xtclang.org, " +
                 "replaces the bundled one, so code is checked against the workspace's version, and builds and runs " +
@@ -41,7 +42,7 @@ class ServerRuntimeConfigurable : Configurable {
         }
     private val folderXdk =
         JBTextField(40).apply {
-            name = "xtc.lsp.folderXdk"
+            name = "xtcServer.folderXdk"
             emptyText.text = "none"
             toolTipText =
                 "The directory of the XDK that the folders without a Gradle build compile with, such as /opt/xdk, which " +
@@ -160,4 +161,10 @@ class ServerRuntimeConfigurable : Configurable {
             )
         }
     }
+
+    /** A spinner for the log-retention setting [name], with the default and range of lang/protocol's server-launch.json. */
+    private fun logSpinner(name: String): JSpinner =
+        ServerLaunch.logRetention.getValue(name).let { limit ->
+            JSpinner(SpinnerNumberModel(limit.default, limit.minimum, limit.maximum, 1)).apply { this.name = "xtc.logs.$name" }
+        }
 }

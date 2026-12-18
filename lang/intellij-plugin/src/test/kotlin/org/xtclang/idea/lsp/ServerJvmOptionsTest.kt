@@ -3,6 +3,7 @@ package org.xtclang.idea.lsp
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import org.xvm.lsp.protocol.ServerOptions
 
 /**
  * Validates server launch options and retention limits before publishing machine settings. Rejects launch
@@ -64,29 +65,12 @@ class ServerJvmOptionsTest {
         assertThat(store.state).isEqualTo(next)
     }
 
-    @Test fun `an opened XDK source is compiled with its whole library unless the setting turns it off`() {
+    @Test fun `the library settings and a named folder XDK become the server options, not JVM options`() {
         val store = ServerRuntimeSettings()
-        val before = store.state
-        assertThat(store.launchArguments()).contains("-Dxtc.lsp.compileLibraries=true")
-        store.install(before, before.copy(compileLibraries = false))
-        assertThat(store.launchArguments()).contains("-Dxtc.lsp.compileLibraries=false").doesNotContain("-Dxtc.lsp.compileLibraries=true")
-    }
-
-    @Test fun `a workspace module replaces the bundled library of its name unless the setting turns it off`() {
-        val store = ServerRuntimeSettings()
-        val before = store.state
-        assertThat(store.launchArguments()).contains("-Dxtc.lsp.replaceLibraries=true")
-        store.install(before, before.copy(replaceLibraries = false))
-        assertThat(store.launchArguments()).contains("-Dxtc.lsp.replaceLibraries=false").doesNotContain("-Dxtc.lsp.replaceLibraries=true")
-    }
-
-    @Test fun `the XDK of the folders without a Gradle build reaches the server only where one is named`() {
-        val store = ServerRuntimeSettings()
-        val before = store.state
-        assertThat(store.launchArguments()).noneMatch { it.startsWith("-Dxtc.lsp.folderXdk") }
-        store.install(before, before.copy(folderXdk = "/opt/xdk with space"))
-        assertThat(store.launchArguments()).contains("-Dxtc.lsp.folderXdk=/opt/xdk with space")
-        store.install(store.state, store.state.copy(folderXdk = "  "))
-        assertThat(store.launchArguments()).noneMatch { it.startsWith("-Dxtc.lsp.folderXdk") }
+        assertThat(store.state.serverOptions()).isEqualTo(ServerOptions())
+        assertThat(store.launchArguments()).noneMatch { it.startsWith("-Dxtc.lsp.") }
+        val off = store.state.copy(compileLibraries = false, replaceLibraries = false, folderXdk = " /opt/xdk with space ")
+        assertThat(off.serverOptions()).isEqualTo(ServerOptions(false, false, "/opt/xdk with space"))
+        assertThat(off.copy(folderXdk = "  ").serverOptions().folderXdk).isNull()
     }
 }

@@ -13,6 +13,7 @@ import org.xvm.lsp.adapter.treesitter.TreeSitterAdapter
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.adapter.xdk.bundledXdkBuild
 import org.xvm.lsp.cli.debugAdapter
+import org.xvm.lsp.protocol.ServerOptions
 import org.xvm.lsp.protocol.XtcClientProtocol
 import org.xvm.lsp.protocol.XtcProtocol
 import org.xvm.lsp.util.ServerLogs
@@ -178,6 +179,10 @@ fun main(args: Array<String>) {
     // a client's own arguments start the language server too, such as vscode-languageclient's --stdio
     val unknown = args.filter { it != "--stdio" }
     if (unknown.isNotEmpty()) logger.warn("ignoring the arguments that the server does not take: {}", unknown.joinToString(" "))
+    // the library settings that 0.5.0 read as system properties, which the client now sends at initialize
+    listOf("compileLibraries", "replaceLibraries").filter { System.getProperty("xtc.lsp.$it") != null }.forEach {
+        logger.warn("ignoring -Dxtc.lsp.{}: send initializationOptions.{}.{} instead", it, ServerOptions.KEY, it)
+    }
 
     // Read the process override before constructing any adapter or negotiating capabilities.
     val buildProps = loadBuildProperties()

@@ -79,6 +79,14 @@ val copyLspServer =
         outputFile.set(layout.projectDirectory.file("server/lsp-server.jar"))
     }
 
+// Copy the server's launch definition, its JVM option and log limits, beside the jar, where runtime-settings.ts reads it
+val copyServerLaunch =
+    tasks.register<CopyFileTask>("copyServerLaunch") {
+        description = "Copy the language server's launch definition from lang/protocol"
+        sourceFile.set(rootProject.layout.projectDirectory.file("protocol/src/main/resources/org/xvm/lsp/protocol/server-launch.json"))
+        outputFile.set(layout.projectDirectory.file("server/server-launch.json"))
+    }
+
 // Copy LICENSE from repository root
 val copyLicense =
     tasks.register<CopyFileTask>("copyLicense") {
@@ -236,6 +244,7 @@ val stagePackage =
         from(copyCompilerModelImport) { into("resources") }
         from(copyTextMateGrammar) { into("syntaxes") }
         from(copyLspServer) { into("server") }
+        from(copyServerLaunch) { into("server") }
         from(generateIcons) { into("icons") }
         from(npmBundle) { into("out") }
         from(rootProject.layout.projectDirectory.file("scripts/xtc-lsp")) { into("bin") }
@@ -362,7 +371,7 @@ val testVscodeExtension =
     tasks.register<NpmTask>("testVscodeExtension") {
         group = "verification"
         description = "Run headless integration tests for the VS Code extension"
-        dependsOn(npmCompile, copyTextMateGrammar, copyLanguageConfig, copyLspServer, copyLicense, generateIcons)
+        dependsOn(npmCompile, copyTextMateGrammar, copyLanguageConfig, copyLspServer, copyServerLaunch, copyLicense, generateIcons)
         args.set(listOf("run", "test:vscode"))
         finalizedBy(pruneTestReports)
         // Cache directory used by @vscode/test-electron to keep the downloaded
@@ -378,7 +387,7 @@ val testPlaybookHarness =
     tasks.register<NpmTask>("testPlaybookHarness") {
         group = "verification"
         description = "Run the VS Code playbook and tour harness's own tests"
-        dependsOn(npmCompile, copyTextMateGrammar, copyLanguageConfig, copyLspServer, copyLicense, generateIcons)
+        dependsOn(npmCompile, copyTextMateGrammar, copyLanguageConfig, copyLspServer, copyServerLaunch, copyLicense, generateIcons)
         args.set(listOf("run", "test:harness"))
         finalizedBy(pruneTestReports)
         // its own VS Code window, as the extension suite's: see testCompilerPlaybook
@@ -449,7 +458,7 @@ val build =
 // Assemble prepares all resources without packaging
 val assemble =
     tasks.named("assemble") {
-        dependsOn(copyTextMateGrammar, copyLanguageConfig, copyLspServer, copyLicense, npmCompile, generateIcons)
+        dependsOn(copyTextMateGrammar, copyLanguageConfig, copyLspServer, copyServerLaunch, copyLicense, npmCompile, generateIcons)
     }
 
 // Launch VS Code with extension loaded for testing

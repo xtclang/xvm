@@ -1,9 +1,12 @@
 package org.xtclang.idea.lsp
 
+import org.xvm.lsp.protocol.ServerLaunch
+
 /** A bounded set of tuning flags; process entry points, agents and protocol properties stay owned by the launcher. */
 internal object ServerJvmOptions {
-    private val memory = Regex("(-Xms|-Xmx|-Xss|-XX:MaxMetaspaceSize=|-XX:ReservedCodeCacheSize=)([1-9][0-9]*)([kKmMgG])")
-    private val collector = Regex("-XX:\\+Use(G1|Serial|Parallel|Z)GC")
+    // the options that the editors accept, and the adaptive policy's, as lang/protocol's server-launch.json gives them
+    private val memory = Regex("(${ServerLaunch.sizeOptions.joinToString("|", transform = Regex::escape)})([1-9][0-9]*)([kKmMgG])")
+    private val collector = Regex("-XX:\\+Use(${ServerLaunch.collectors.joinToString("|")})GC")
 
     /**
      * The adaptive policy's flags: ZGC, which starts with a small heap, keeps it near a 1 GB soft target, grows past it
@@ -11,8 +14,7 @@ internal object ServerJvmOptions {
      * machine's memory, only guards the machine, as the JVM has none that adapts (ZGC's automatic heap sizing, JDK-8329758,
      * is not in a release).
      */
-    val ADAPTIVE =
-        listOf("-XX:+UseZGC", "-Xms64m", "-XX:SoftMaxHeapSize=1G", "-XX:MaxRAMPercentage=75", "-XX:ZUncommitDelay=60")
+    val ADAPTIVE = ServerLaunch.adaptiveMemory
 
     /**
      * The memory flags of [policy], unless the free-form [options] choose a collector or a maximum heap, which then win.
@@ -42,7 +44,9 @@ internal object ServerJvmOptions {
                     collector.matches(option) -> "collector"
 
                     Regex("-XX:ActiveProcessorCount=[1-9][0-9]*").matches(option) -> {
-                        require(option.substringAfter('=').toIntOrNull() in 1..1024) { "ActiveProcessorCount must be between 1 and 1024" }
+                        require(option.substringAfter('=').toIntOrNull() in 1..ServerLaunch.maxProcessors) {
+                            "ActiveProcessorCount must be between 1 and ${ServerLaunch.maxProcessors}"
+                        }
                         "processors"
                     }
 

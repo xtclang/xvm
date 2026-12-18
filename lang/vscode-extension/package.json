@@ -578,15 +578,6 @@
                         "minimum": 1,
                         "maximum": 32
                     },
-                    "xtc.formatting.tabSize": {
-                        "type": "integer",
-                        "default": 4,
-                        "description": "Tab width in spaces",
-                        "scope": "window",
-                        "minimum": 1,
-                        "maximum": 32,
-                        "deprecationMessage": "This legacy value does not affect the formatter. Use editor.tabSize for visual tab width."
-                    },
                     "xtc.formatting.insertSpaces": {
                         "type": "boolean",
                         "default": true,
@@ -605,6 +596,12 @@
                         "type": "boolean",
                         "default": false,
                         "description": "Refill the paragraphs of doc and block comments that run past xtc.formatting.maxLineWidth, keeping @param lines, lists and code as they are laid out (compiler adapter).",
+                        "scope": "window"
+                    },
+                    "xtc.formatting.editorConfig": {
+                        "type": "boolean",
+                        "default": true,
+                        "description": "Read each file's .editorconfig files when formatting; what they set wins over these settings.",
                         "scope": "window"
                     },
                     "xtc.formatting.formatterTagsEnabled": {

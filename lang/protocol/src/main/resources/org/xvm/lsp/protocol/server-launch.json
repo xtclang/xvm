@@ -1,0 +1,14 @@
+{
+    "adaptiveMemory": ["-XX:+UseZGC", "-Xms64m", "-XX:SoftMaxHeapSize=1G", "-XX:MaxRAMPercentage=75", "-XX:ZUncommitDelay=60"],
+    "jvmOptions": {
+        "sizes": ["-Xms", "-Xmx", "-Xss", "-XX:MaxMetaspaceSize=", "-XX:ReservedCodeCacheSize="],
+        "collectors": ["G1", "Serial", "Parallel", "Z"],
+        "maxProcessors": 1024
+    },
+    "logRetention": {
+        "historyDays": { "default": 7, "minimum": 1, "maximum": 90 },
+        "maxFileMb": { "default": 10, "minimum": 1, "maximum": 100 },
+        "totalSizeMb": { "default": 50, "minimum": 1, "maximum": 1000, "atLeast": "maxFileMb" },
+        "retainedSessions": { "default": 5, "minimum": 1, "maximum": 20 }
+    }
+}

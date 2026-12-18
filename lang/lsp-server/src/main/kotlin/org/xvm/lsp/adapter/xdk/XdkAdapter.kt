@@ -56,6 +56,7 @@ import org.xvm.lsp.model.CompilationResult
 import org.xvm.lsp.model.Diagnostic
 import org.xvm.lsp.model.Location
 import org.xvm.lsp.model.SymbolInfo
+import org.xvm.lsp.protocol.ServerOptions
 import org.xvm.lsp.util.ExecutionTrace
 import org.xvm.lsp.util.snapshot
 import org.xvm.tool.ModuleInfo
@@ -324,6 +325,15 @@ class XdkAdapter
 
         private val discovery = AtomicReference(Discovery())
 
+        /** The server's own settings, which [configure] gives at the handshake; the defaults until then. */
+        private val serverOptions = AtomicReference(ServerOptions())
+
+        /** Takes the server's own [options], before the workspace is initialized. */
+        internal fun configure(options: ServerOptions) = serverOptions.set(options)
+
+        /** Whether the workspace's modules may replace the bundled libraries of their names ([XdkLibraryReplacement]). */
+        internal fun replacesLibraries(): Boolean = serverOptions.get().replaceLibraries
+
         override fun initializeWorkspace(
             workspaceFolders: List<String>,
             progressReporter: ((String, Int) -> Unit)?,
@@ -434,7 +444,7 @@ class XdkAdapter
             current: () -> Boolean,
         ): Set<String>? {
             if (synchronized(lifecycle) { closed }) return null
-            val discovered = catalog.modules(previous.modules.values, settings.folders)
+            val discovered = catalog.modules(previous.modules.values, settings.folders, replacesLibraries())
             // a name that two module files declare leaves the graph, so that the rest of the workspace stays in it:
             // each of those files is analyzed on its own, and a warning names the others
             val duplicates =
@@ -896,7 +906,7 @@ class XdkAdapter
          * fits the compile. A heap that does not is logged, once.
          */
         private fun compilesLibraries(): Boolean {
-            if (!XdkLibrarySources.compilesLibraries()) return false
+            if (!serverOptions.get().compileLibraries) return false
             if (XdkLibrarySources.fitsLibraries()) return true
             if (!smallHeapLogged) {
                 smallHeapLogged = true
@@ -3441,7 +3451,9 @@ class XdkAdapter
         /** Modules under [roots] that consume the current graph, for the host to add; nothing is installed. */
         internal fun discoverConsumers(roots: List<File>): XdkConsumerDiscovery.Result {
             val (buffers, graph) = synchronized(lifecycle) { overlays.toMap() to project.modules.values.toList() }
-            return XdkConsumerDiscovery.discover(roots, graph, buffers) { synchronized(lifecycle) { closed } }
+            return XdkConsumerDiscovery.discover(roots, graph, buffers, replacesLibraries()) {
+                synchronized(lifecycle) { closed }
+            }
         }
 
         /**

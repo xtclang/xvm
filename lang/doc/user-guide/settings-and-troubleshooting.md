@@ -82,9 +82,10 @@ When something doesn't work as you expect, look at the language server first.
   LSP4IJ's **Language Servers** window its state and traces.
 - **Its log.** <kbd>Ctrl+Alt+X</kbd>, then <kbd>L</kbd> shows the server's log, and again hides it: IntelliJ's **Tools |
   Toggle Ecstasy Language Server Log**, VS Code's **Ecstasy: Show Language Server Output**. Each
-  server also writes its log to `~/.xtc/logs/lsp/server-<pid>-<start>/server.log`. VS Code marks
-  every line of the server's log `[error]`, as the server writes it to its standard error; the level
-  after the time, such as `INFO`, is the line's real one.
+  server also writes its log, debug sessions' included, to
+  `~/.xtc/logs/lsp/server-<pid>-<start>/server.log`. VS Code marks every line of the server's log
+  `[error]`, as the server writes it to its standard error; the level after the time, such as `INFO`,
+  is the line's real one.
 - **Restart it.** <kbd>Ctrl+Alt+X</kbd>, then <kbd>R</kbd>: IntelliJ's **Tools | Restart Ecstasy Language Server**, VS
   Code's **Ecstasy: Restart Language Server**. Unsaved changes are kept. If the server's process
   dies, both editors start it again; should VS Code give up after it fails again and again, a click on the status

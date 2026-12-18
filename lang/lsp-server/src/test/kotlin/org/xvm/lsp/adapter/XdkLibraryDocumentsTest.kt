@@ -1,9 +1,11 @@
 package org.xvm.lsp.adapter
 
+import com.google.gson.JsonParser
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.adapter.xdk.XdkLibrarySources
+import org.xvm.lsp.protocol.ServerOptions
 import org.xvm.lsp.server.TraceRecording
 import org.xvm.testing.awaited
 import java.net.URI
@@ -81,30 +83,28 @@ class XdkLibraryDocumentsTest {
 
     @Test
     fun `a library source's imports and type names go to their declarations in the library`() {
-        compiledAlone {
-            // the copy that navigation or a stack frame opens, which is compiled on its own here
-            val uri = copy("ecstasy/mgmt/Container.x")
-            val text = Files.readString(Path.of(URI(uri)))
-            val lines = text.lines()
-            XdkAdapter().use { adapter ->
-                adapter.compile(uri, text)
-                val template = "ecstasy/reflect/ModuleTemplate.x" to "ModuleTemplate"
-                assertThat(adapter.target(uri, lines, "import reflect.ModuleTemplate;", "ModuleTemplate")).isEqualTo(template)
-                assertThat(
-                    adapter.target(uri, lines, "import reflect.ModuleTemplate;", "reflect"),
-                ).isEqualTo("ecstasy/reflect.x" to "reflect")
-                // by the file's import
-                assertThat(adapter.target(uri, lines, "collectInjections(ModuleTemplate template", "ModuleTemplate")).isEqualTo(template)
-                // by an implicit import
-                assertThat(adapter.target(uri, lines, "limitCompute(Duration max", "Duration"))
-                    .isEqualTo("ecstasy/temporal/Duration.x" to "Duration")
-                assertThat(adapter.target(uri, lines, "extends Service.ServiceControl", "ServiceControl"))
-                    .isEqualTo("ecstasy/Service.x" to "ServiceControl")
-                // a declaration's own name
-                assertThat(
-                    adapter.target(uri, lines, "Tuple invoke(String methodName", "invoke"),
-                ).isEqualTo("ecstasy/mgmt/Container.x" to "invoke")
-            }
+        // the copy that navigation or a stack frame opens, which is compiled on its own here
+        val uri = copy("ecstasy/mgmt/Container.x")
+        val text = Files.readString(Path.of(URI(uri)))
+        val lines = text.lines()
+        compilingAlone().use { adapter ->
+            adapter.compile(uri, text)
+            val template = "ecstasy/reflect/ModuleTemplate.x" to "ModuleTemplate"
+            assertThat(adapter.target(uri, lines, "import reflect.ModuleTemplate;", "ModuleTemplate")).isEqualTo(template)
+            assertThat(
+                adapter.target(uri, lines, "import reflect.ModuleTemplate;", "reflect"),
+            ).isEqualTo("ecstasy/reflect.x" to "reflect")
+            // by the file's import
+            assertThat(adapter.target(uri, lines, "collectInjections(ModuleTemplate template", "ModuleTemplate")).isEqualTo(template)
+            // by an implicit import
+            assertThat(adapter.target(uri, lines, "limitCompute(Duration max", "Duration"))
+                .isEqualTo("ecstasy/temporal/Duration.x" to "Duration")
+            assertThat(adapter.target(uri, lines, "extends Service.ServiceControl", "ServiceControl"))
+                .isEqualTo("ecstasy/Service.x" to "ServiceControl")
+            // a declaration's own name
+            assertThat(
+                adapter.target(uri, lines, "Tuple invoke(String methodName", "invoke"),
+            ).isEqualTo("ecstasy/mgmt/Container.x" to "invoke")
         }
     }
 
@@ -128,9 +128,7 @@ class XdkLibraryDocumentsTest {
             assertThat(adapter.getHoverInfo(string, row, lines[row].indexOf("add"))).contains("add")
         }
         // with the setting off, each copy is compiled on its own
-        compiledAlone {
-            XdkAdapter().use { adapter -> assertThat(adapter.analysisScope(string)).endsWith("/ecstasy/text/String.x") }
-        }
+        compilingAlone().use { adapter -> assertThat(adapter.analysisScope(string)).endsWith("/ecstasy/text/String.x") }
     }
 
     @Test
@@ -214,18 +212,10 @@ class XdkLibraryDocumentsTest {
             declared.substring(location.startColumn, location.endColumn)
     }
 
-    /** Runs [test] with each library source's copy compiled on its own, as the editors' setting turns the library compile off. */
-    private fun <T> compiledAlone(test: () -> T): T {
-        val previous = System.getProperty(XdkLibrarySources.COMPILE_LIBRARIES)
-        System.setProperty(XdkLibrarySources.COMPILE_LIBRARIES, "false")
-        try {
-            return test()
-        } finally {
-            if (previous == null) {
-                System.clearProperty(XdkLibrarySources.COMPILE_LIBRARIES)
-            } else {
-                System.setProperty(XdkLibrarySources.COMPILE_LIBRARIES, previous)
-            }
-        }
-    }
+    /**
+     * An adapter that compiles each library source's copy on its own, as the server's `compileLibraries` option, off, has
+     * it, which a client turns off in its initialization options.
+     */
+    private fun compilingAlone() =
+        XdkAdapter().also { it.configure(ServerOptions.read(JsonParser.parseString("""{"xtcServer": {"compileLibraries": false}}"""))) }
 }

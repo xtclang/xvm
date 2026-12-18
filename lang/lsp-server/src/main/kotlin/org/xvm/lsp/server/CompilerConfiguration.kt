@@ -53,6 +53,7 @@ internal object CompilerConfiguration {
     fun modules(
         raw: Any?,
         workspaceUris: List<String>,
+        replaceLibraries: Boolean = true,
     ): List<XdkSourceModule>? {
         val config = objectValue(raw) ?: return null
         val entries = config.get("sourceModules") ?: return null
@@ -101,7 +102,7 @@ internal object CompilerConfiguration {
                             values.asJsonArray.map { string(it, "dependency") }.toSet()
                         }.orEmpty()
                 XdkSourceModule(name, uri, dependencies, resources)
-            }.let { XdkLibraryReplacement.apply(it, workspaceUris.mapNotNull(XdkSources::file)) }
+            }.let { XdkLibraryReplacement.apply(it, workspaceUris.mapNotNull(XdkSources::file), replaceLibraries) }
     }
 
     private fun objectValue(raw: Any?) =

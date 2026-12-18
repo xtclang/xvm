@@ -2,8 +2,8 @@
 
 How the Ecstasy IntelliJ plugin (`lang/intellij-plugin`) is tested: its unit and light tests, the
 compiler playbook, which runs the shared catalog of editor scenarios in a real IntelliJ, the harness's
-own tests and the Plugin Verifier. The [configuration reference](../doc/configuration.md#6-tests-playbooks-tours-and-the-container)
-lists every playbook, tour and container property and environment variable, with the code that reads each.
+own tests and the Plugin Verifier. The [configuration reference](../doc/configuration.md#tests-playbooks-tours-and-the-container)
+lists every playbook, tour and container property and environment variable.
 
 ## Unit and light tests
 

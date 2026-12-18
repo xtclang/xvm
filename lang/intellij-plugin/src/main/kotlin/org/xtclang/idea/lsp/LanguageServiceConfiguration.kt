@@ -3,6 +3,7 @@ package org.xtclang.idea.lsp
 import com.google.gson.GsonBuilder
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import org.xvm.lsp.protocol.ServerOptions
 
 /** Immutable language-service preferences; source graphs remain owned by CompilerSettings. */
 internal data class LanguageServiceConfiguration(
@@ -28,13 +29,17 @@ internal data class LanguageServiceConfiguration(
             textSynchronization != previous.textSynchronization ||
             saveFormatting != previous.saveFormatting
 
-    fun initializationOptions(nativeFormatOnSave: Boolean = false): Map<String, Any> =
+    fun initializationOptions(
+        nativeFormatOnSave: Boolean = false,
+        server: ServerOptions = ServerOptions(),
+    ): Map<String, Any> =
         mapOf(
             "xtcDocumentSync" to
                 mapOf(
                     "incremental" to (textSynchronization == "incremental"),
                     "formatOnSave" to (saveFormatting == "server" && !nativeFormatOnSave),
                 ),
+            ServerOptions.KEY to server,
         )
 
     companion object {

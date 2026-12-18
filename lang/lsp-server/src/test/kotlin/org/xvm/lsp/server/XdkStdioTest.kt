@@ -69,6 +69,7 @@ import org.eclipse.lsp4j.WillSaveTextDocumentParams
 import org.eclipse.lsp4j.WorkspaceClientCapabilities
 import org.eclipse.lsp4j.WorkspaceDiagnosticParams
 import org.eclipse.lsp4j.WorkspaceEditCapabilities
+import org.eclipse.lsp4j.WorkspaceFolder
 import org.eclipse.lsp4j.jsonrpc.ResponseErrorException
 import org.eclipse.lsp4j.jsonrpc.messages.Either
 import org.eclipse.lsp4j.jsonrpc.messages.ResponseErrorCode
@@ -82,6 +83,8 @@ import org.junit.jupiter.api.parallel.Execution
 import org.junit.jupiter.api.parallel.ExecutionMode
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
+import org.xvm.lsp.protocol.BuildParams
+import org.xvm.lsp.protocol.BuildResponse
 import org.xvm.testing.awaited
 import org.xvm.testing.what
 import java.nio.file.FileSystem
@@ -105,10 +108,13 @@ import java.util.jar.JarFile
 class XdkStdioTest {
     @TempDir lateinit var directory: Path
 
-    /** Adds the language-service status request to the packaged server's test-side JSON-RPC proxy. */
+    /** Adds the language-service status and build requests to the packaged server's test-side JSON-RPC proxy. */
     interface ServiceStatusServer : LanguageServer {
         @JsonRequest("xtc/languageServiceStatus")
         fun languageServiceStatus(): CompletableFuture<Map<String, Any?>>
+
+        @JsonRequest("xtc/build")
+        fun build(params: BuildParams): CompletableFuture<BuildResponse>
     }
 
     @Test
@@ -1697,6 +1703,35 @@ class XdkStdioTest {
     }
 
     /**
+     * The smallest heap that the guides give for a small project, [SMALL_PROJECT_HEAP]: the packaged server analyzes an
+     * opened file of a project of two modules, of about 2,000 lines each, reports every file's diagnostics and builds
+     * both modules with that maximum heap, and it exits at its first OutOfMemoryError.
+     */
+    @Test
+    fun `a small project is analyzed, reported and built within the smallest heap the guides give`(
+        @TempDir directory: Path,
+    ) {
+        val project = smallProject(directory.toRealPath().resolve("project"))
+        val folder = project.toUri().toString()
+        val options = aotCacheOptions(packagedJar()) + listOf("-XX:+ExitOnOutOfMemoryError", "-XX:+DisplayVMOutputToStderr")
+        Session(packagedJar(), directory, heap = "-Xmx$SMALL_PROJECT_HEAP", jvmOptions = options).use { session ->
+            session.initialize(pullDiagnostics = true, folder = project)
+            val opened = project.resolve("App/Use0.x")
+            val uri = opened.toUri().toString()
+            session.open(Files.readString(opened), uri)
+            val report = session.await(session.server.textDocumentService.diagnostic(DocumentDiagnosticParams(TextDocumentIdentifier(uri))))
+            assertThat(report.left.items).isEmpty()
+            val reports = session.await(session.server.workspaceService.diagnostic(WorkspaceDiagnosticParams(emptyList()))).items
+            assertThat(reports).hasSize(2 + 2 * SMALL_PROJECT_CLASSES)
+            assertThat(reports.flatMap { it.workspaceFullDocumentDiagnosticReport.items }).isEmpty()
+            val built = session.await(session.server.build(BuildParams(folder = folder)))
+            assertThat(built.succeeded).describedAs("$built ${session.log()}").isTrue()
+            assertThat(built.modules.map { it.name }).containsExactlyInAnyOrder("App", "Lib")
+            session.shutdownAndExit()
+        }
+    }
+
+    /**
      * Owns the packaged server process, protocol connection and captured events, closing them together after
      * each test.
      */
@@ -1705,6 +1740,7 @@ class XdkStdioTest {
         directory: Path,
         invalidXdkHome: Boolean = false,
         jvmOptions: List<String> = aotCacheOptions(jar),
+        heap: String = heapOption(),
     ) : AutoCloseable {
         // Keep child traces after JUnit deletes its temporary workspace, without mixing sessions.
         val traceDirectory =
@@ -1728,7 +1764,7 @@ class XdkStdioTest {
                 directory.resolve("stderr.log"),
                 listOf(
                     "-ea",
-                    heapOption(),
+                    heap,
                     "-Duser.home=$directory",
                     "-Dxtc.trace.directory=$traceDirectory",
                     "-Dxtc.trace.level=INFO",
@@ -1759,11 +1795,13 @@ class XdkStdioTest {
             documentSync: Map<String, Boolean> = emptyMap(),
             richPresentation: Boolean = true,
             libraryContent: Boolean = false,
+            folder: Path? = null,
         ) {
             val initialized =
                 await(
                     server.initialize(
                         InitializeParams().apply {
+                            folder?.let { workspaceFolders = listOf(WorkspaceFolder(it.toUri().toString(), it.fileName.toString())) }
                             initializationOptions =
                                 buildMap {
                                     sourceModules?.let {
@@ -1887,10 +1925,12 @@ class XdkStdioTest {
             assertThat(highlights.map { it.range }).containsExactly(declaredRange, usedRange)
         }
 
-        fun open(content: String) =
-            server.textDocumentService.didOpen(
-                DidOpenTextDocumentParams(TextDocumentItem(URI, "xtc", 1, content)),
-            )
+        fun open(
+            content: String,
+            uri: String = URI,
+        ) = server.textDocumentService.didOpen(
+            DidOpenTextDocumentParams(TextDocumentItem(uri, "xtc", 1, content)),
+        )
 
         fun change(
             content: String,
@@ -1936,7 +1976,7 @@ class XdkStdioTest {
             assertThat(process.exitValue()).describedAs(log()).isEqualTo(status)
         }
 
-        private fun log(): String = packaged.log()
+        fun log(): String = packaged.log()
 
         override fun close() = packaged.close()
     }
@@ -1948,6 +1988,74 @@ class XdkStdioTest {
             "module Stdio { String run() { String label = \"ok\"; return label; } }"
         const val BROKEN = "module Stdio { Int run() { return missing; } }"
         const val BOOTSTRAP = "org/xvm/lsp/xdk/mack.xtc"
+
+        /** The smallest heap for a small project that lang/doc/configuration.md and the server's README give. */
+        const val SMALL_PROJECT_HEAP = "256m"
+
+        /** The classes of each module of the small project, in a file each, of about 100 lines. */
+        const val SMALL_PROJECT_CLASSES = 20
+
+        /**
+         * Writes a small project into [folder]: a module `Lib` of [SMALL_PROJECT_CLASSES] classes, and a module `App` of
+         * as many that use them, each in a file of its own.
+         */
+        fun smallProject(folder: Path): Path {
+            val methods = 0 until 9
+            val files =
+                buildMap {
+                    put("Lib.x", "module Lib {}\n")
+                    put("App.x", "module App {\n    package lib import Lib;\n}\n")
+                    repeat(SMALL_PROJECT_CLASSES) { i ->
+                        put("Lib/Item$i.x", methods.joinToString("", itemHead(i), "}\n", transform = ::itemMethod))
+                        put("App/Use$i.x", methods.joinToString("", "class Use$i {\n", "}\n") { useMethod(i, it) })
+                    }
+                }
+            files.forEach { (path, text) -> Files.writeString(folder.resolve(path).also { Files.createDirectories(it.parent) }, text) }
+            return folder
+        }
+
+        private fun itemHead(i: Int) =
+            """
+            |class Item$i(Int id, String name) {
+            |    Int weight() = id * ${i + 2};
+            |
+            |    String label() = name + "-" + id.toString();
+            |
+            """.trimMargin()
+
+        private fun itemMethod(j: Int) =
+            """
+            |
+            |    Int score$j(Int factor) {
+            |        Int total = 0;
+            |        for (Int k : 0 ..< factor) {
+            |            total += k * weight() + $j;
+            |        }
+            |        if (total > 1000) {
+            |            return total / 2;
+            |        }
+            |        return total;
+            |    }
+            |
+            """.trimMargin()
+
+        private fun useMethod(
+            i: Int,
+            j: Int,
+        ) = """
+            |
+            |    Int sum$j(lib.Item$i item, lib.Item${(i + 1) % SMALL_PROJECT_CLASSES} other) {
+            |        Int total = item.score$j($j + 1) + other.weight();
+            |        for (String part : [item.label(), other.label()]) {
+            |            total += part.size;
+            |        }
+            |        if (total % 2 == 0) {
+            |            return total / 2;
+            |        }
+            |        return total;
+            |    }
+            |
+            """.trimMargin()
 
         // stdout carries the protocol: the JVM's own warnings, such as a cache it cannot use, go to stderr
         val JVM_WARNINGS_TO_STDERR = listOf("-Xlog:disable", "-Xlog:all=warning:stderr")
