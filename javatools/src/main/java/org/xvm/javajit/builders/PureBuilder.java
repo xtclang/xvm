@@ -76,11 +76,7 @@ public class PureBuilder extends CommonBuilder {
     protected void assembleInterfaces(ClassBuilder classBuilder) {
         List<ClassDesc> interfaces = new ArrayList<>();
 
-        if (art.shape() == ClassfileShape.Pure && isSpecializedInterface()) {
-            // both iHBag<Object> and iHBag<Int> extend iHBag
-            interfaces.add(getCentralInterfaceDesc(thisType));
-        }
-
+        addSpecializationInterfaces(interfaces);
         addContributionInterfaces(typeInfo, interfaces, true);
 
         if (interfaces.isEmpty()) {
