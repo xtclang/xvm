@@ -22,7 +22,10 @@ import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
+import java.nio.file.attribute.FileOwnerAttributeView
+import java.nio.file.attribute.GroupPrincipal
 import java.nio.file.attribute.PosixFileAttributeView
+import java.nio.file.attribute.UserPrincipal
 import kotlin.io.path.extension
 import kotlin.io.path.isDirectory
 import kotlin.io.path.isRegularFile
@@ -36,8 +39,9 @@ import kotlin.system.exitProcess
  *
  * `java -cp lsp-server-<version>-all.jar org.xvm.lsp.cli.XtcFormatter [--check | --write] <file or folder>...`:
  * without an option, it prints one file's formatted text, in UTF-8; `--check` lists the files that formatting would
- * change and exits with 1 if there are any; `--write` rewrites those in place, each at once, and lists them. A folder
- * stands for the `.x` files under it that are not links, and a file named twice is formatted once.
+ * change and exits with 1 if there are any; `--write` rewrites those in place, each at once where it can ([rewrite]),
+ * and lists them. A folder stands for the `.x` files under it that are not links, and a file named twice is formatted
+ * once.
  *
  * Exit code 1 only ever means that files would change; 2 means that the command failed, and the first line on standard
  * error says why. A command line it cannot take, a path that is not one, a run without `.x` files, a file that cannot
@@ -202,34 +206,75 @@ private fun formattedFile(file: Path): FormattedFile {
 }
 
 /**
- * Replaces the text of [file], or of the file it links to, with [text] at once: a new file in its folder, with [text],
- * takes its place, so that it never has part of one text and part of the other. It keeps the file's permissions where
- * they are POSIX ones. A file that may not be written fails, although its folder would let another take its place, and
- * so does one whose folder may not be written, which takes no other file.
+ * Replaces the text of [file], or of the file it links to, with [text]: at once where [replace] can, and otherwise by
+ * writing [text] into the file itself, which keeps everything the file has but may leave part of [text] if it fails
+ * partway. It writes into the file where its folder may not be written, so that it takes no other file, and where the
+ * file has other hard links, which a new file would not have. A file that may not be written fails, although its folder
+ * would let another take its place.
  */
 private fun rewrite(
     file: Path,
     text: String,
 ) {
     val target = file.toRealPath()
-    val folder = target.parent
     if (!Files.isWritable(target)) throw AccessDeniedException("$file", null, "not writable")
-    if (!Files.isWritable(folder)) throw AccessDeniedException("$file", null, "its folder is not writable")
-    val replacement = Files.createTempFile(folder, ".${target.fileName}.", ".tmp")
+    if (links(target) > 1 || !Files.isWritable(target.parent) || !replace(target, text)) Files.writeString(target, text)
+}
+
+/**
+ * Replaces [target] with a new file in its folder, with [text], at once, so that it never has part of one text and part
+ * of the other, and answers true. The new file keeps the group and permissions of [target] where they are POSIX ones,
+ * but not its ACLs or extended attributes. Where the new file would have another owner, as the user running the
+ * formatter does not own [target], or may not have the group of [target], as that user is not in it, it answers false
+ * and leaves [target] as it is.
+ */
+private fun replace(
+    target: Path,
+    text: String,
+): Boolean {
+    val replacement = Files.createTempFile(target.parent, ".${target.fileName}.", ".tmp")
     try {
+        if (owner(replacement) != owner(target)) return false
+        val kept = Files.getFileAttributeView(target, PosixFileAttributeView::class.java)?.readAttributes()
+        if (kept != null && !regroup(replacement, kept.group())) return false
         Files.writeString(replacement, text)
-        Files.getFileAttributeView(target, PosixFileAttributeView::class.java)?.let { view ->
-            Files.setPosixFilePermissions(replacement, view.readAttributes().permissions())
-        }
+        // the permissions last, as changing the group or writing may clear the setuid and setgid bits
+        kept?.let { Files.setPosixFilePermissions(replacement, it.permissions()) }
         try {
             Files.move(replacement, target, ATOMIC_MOVE)
         } catch (_: AtomicMoveNotSupportedException) {
             Files.move(replacement, target, REPLACE_EXISTING)
         }
+        return true
     } finally {
         Files.deleteIfExists(replacement)
     }
 }
+
+/**
+ * Gives [file] the [group], where it does not have it yet, and answers whether it has it; a file's owner may give it
+ * only a group that the owner is in.
+ */
+private fun regroup(
+    file: Path,
+    group: GroupPrincipal,
+): Boolean {
+    val view = Files.getFileAttributeView(file, PosixFileAttributeView::class.java)
+    if (view.readAttributes().group() == group) return true
+    return try {
+        view.setGroup(group)
+        true
+    } catch (_: FileSystemException) {
+        false
+    }
+}
+
+/** The owner of [file], where its file system has owners. */
+private fun owner(file: Path): UserPrincipal? = Files.getFileAttributeView(file, FileOwnerAttributeView::class.java)?.owner
+
+/** How many hard links [file] has, where its file system counts them, as a Unix one does; 1 where it does not. */
+private fun links(file: Path): Int =
+    if ("unix" in file.fileSystem.supportedFileAttributeViews()) Files.getAttribute(file, "unix:nlink") as Int else 1
 
 /**
  * What [action] answers; its failure fails the command, saying [what] it was doing, and why it failed. A failure of the

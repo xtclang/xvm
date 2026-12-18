@@ -13,6 +13,7 @@ import java.io.PrintStream
 import java.nio.file.FileSystems
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.attribute.GroupPrincipal
 import java.nio.file.attribute.PosixFilePermissions
 import kotlin.io.path.createParentDirectories
 import kotlin.io.path.getPosixFilePermissions
@@ -25,12 +26,13 @@ import kotlin.io.path.writeText
 
 /**
  * The formatter's command line formats as the language server does: `--check` lists the files that formatting would
- * change and fails for them with 1, `--write` rewrites them in place, keeping their permissions, without an option it
- * prints one file's formatted text, and each file's `.editorconfig` files set its settings. A folder stands for its
- * `.x` files that are not links, and a file named twice counts once. Everything else fails with 2 and says why: a
- * command line it cannot take, a file that is not UTF-8, may not be written or that it does not format, as the lexer
- * refuses it, which it leaves as it is, a folder it cannot list, a run without `.x` files, and standard output that
- * cannot be written. A folder without `.x` files among others is only warned of.
+ * change and fails for them with 1, `--write` rewrites them in place, keeping their group and permissions, without an
+ * option it prints one file's formatted text, and each file's `.editorconfig` files set its settings. `--write`
+ * replaces a file with a new one, but writes into a file whose folder may not be written or that has other hard links.
+ * A folder stands for its `.x` files that are not links, and a file named twice counts once. Everything else fails with
+ * 2 and says why: a command line it cannot take, a file that is not UTF-8, may not be written or that it does not
+ * format, as the lexer refuses it, which it leaves as it is, a folder it cannot list, a run without `.x` files, and
+ * standard output that cannot be written. A folder without `.x` files among others is only warned of.
  */
 class XtcFormatterTest {
     @TempDir lateinit var directory: Path
@@ -184,6 +186,59 @@ class XtcFormatterTest {
     }
 
     @Test
+    fun `a write rewrites a file in a folder that may not be written by writing into it, after which a check passes`() {
+        assumeTrue("posix" in FileSystems.getDefault().supportedFileAttributeViews(), "POSIX permissions")
+        val file = write("closed/Unformatted.x", UNFORMATTED)
+        val folder = file.parent.apply { setPosixFilePermissions(PosixFilePermissions.fromString("r-x------")) }
+        try {
+            assumeFalse(Files.isWritable(folder), "a user who may write any folder")
+
+            assertThat(run("--write", "$folder")).isEqualTo(Outcome(0, listed(file), ""))
+            assertThat(file.readText()).isEqualTo(FORMATTED)
+            assertThat(run("--check", "$folder")).isEqualTo(Outcome(0, "", ""))
+        } finally {
+            folder.setPosixFilePermissions(PosixFilePermissions.fromString("rwx------"))
+        }
+    }
+
+    @Test
+    fun `a write replaces a file with a new one, but writes into a file with other hard links, so that they have the new text too`() {
+        assumeTrue("unix" in FileSystems.getDefault().supportedFileAttributeViews(), "hard links")
+        val single = write("Single.x", UNFORMATTED)
+        val linked = write("Linked.x", UNFORMATTED)
+        val link = Files.createLink(directory.resolve("other/Linked.txt").createParentDirectories(), linked)
+        val before = listOf(single, linked).map { Files.getAttribute(it, "unix:ino") }
+
+        assertThat(run("--write", "$single", "$linked")).isEqualTo(Outcome(0, listed(single, linked), ""))
+        assertThat(single.readText()).isEqualTo(FORMATTED)
+        assertThat(link.readText()).isEqualTo(FORMATTED)
+        // the file without other links is a new one; the linked one is the same file
+        val after = listOf(single, linked).map { Files.getAttribute(it, "unix:ino") }
+        assertThat(after[0]).isNotEqualTo(before[0])
+        assertThat(after[1]).isEqualTo(before[1])
+    }
+
+    @Test
+    fun `a write gives the new file the group of the file it replaces`() {
+        assumeTrue("unix" in FileSystems.getDefault().supportedFileAttributeViews(), "POSIX groups")
+        val file = write("Grouped.x", UNFORMATTED)
+        // a group of the user's other than the one a new file in the folder gets, which the file is given
+        val own = Files.getAttribute(file, "posix:group")
+        val other =
+            groups()
+                .filter { it != own }
+                .firstOrNull { runCatching { Files.setAttribute(file, "posix:group", it) }.isSuccess }
+        assumeTrue(other != null, "a user in a second group")
+        val before = Files.getAttribute(file, "unix:ino")
+
+        assertThat(run("--write", "$file")).isEqualTo(Outcome(0, listed(file), ""))
+        assertThat(file.readText()).isEqualTo(FORMATTED)
+        assertThat(Files.getAttribute(file, "posix:group")).isEqualTo(other)
+        // replaced, not written into
+        assertThat(Files.getAttribute(file, "unix:ino")).isNotEqualTo(before)
+    }
+
+    @Test
     fun `standard output that cannot be written fails with 2`() {
         val file = write("Formatted.x", FORMATTED)
         val closed =
@@ -209,6 +264,18 @@ class XtcFormatterTest {
                 PrintStream(err, true, Charsets.UTF_8).use { stderr -> format(args.toList(), stdout, stderr) }
             }
         return Outcome(code, out.toString(Charsets.UTF_8), err.toString(Charsets.UTF_8))
+    }
+
+    /** The groups of the user running the tests, as `id -Gn` names them; none where it cannot say. */
+    private fun groups(): List<GroupPrincipal> {
+        val names =
+            runCatching {
+                val id = ProcessBuilder("id", "-Gn").redirectErrorStream(true).start()
+                val output = id.inputStream.bufferedReader().readText()
+                if (id.waitFor() == 0) output.split(Regex("\\s+")).filter { it.isNotEmpty() } else emptyList()
+            }.getOrDefault(emptyList())
+        val lookup = directory.fileSystem.userPrincipalLookupService
+        return names.mapNotNull { runCatching { lookup.lookupPrincipalByGroupName(it) }.getOrNull() }
     }
 
     /** The files as the command lists them, a line each. */
