@@ -130,10 +130,21 @@ async function withGradleWrapper(data: GradleWrapperValues,
         await fs.writeFile(root(data.gradleFile), data.gradleSource);
         await fs.writeFile(root(data.wrapper), data.wrapperSource, { mode: 0o755 });
         await fs.writeFile(root(data.windowsWrapper), data.windowsWrapperSource);
+        await showBuildFile(root(data.gradleFile));
         await body(folder, invocations);
     } finally {
         await settings.update('build.mode', original, vscode.ConfigurationTarget.Workspace);
         await Promise.all([data.gradleFile, data.wrapper, data.windowsWrapper, data.invocations].map(file => fs.rm(root(file), { force: true })));
+    }
+}
+
+/**
+ * Opens a Gradle case's build [file] in a multi-root workspace: the build mode's status bar item shows the active
+ * editor's folder, or the only folder, so with two folders and no editor in the case's it is hidden.
+ */
+async function showBuildFile(file: string): Promise<void> {
+    if ((vscode.workspace.workspaceFolders?.length ?? 0) > 1) {
+        await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(file));
     }
 }
 
@@ -1392,6 +1403,7 @@ async function withGradleProject(id: string, data: GradleProjectValues,
         const version = new RegExp(data.versionPattern, 'm').exec(await fs.readFile(root(data.catalog), 'utf8'))?.[1];
         assert.ok(version, `An XTC version in ${data.catalog}`);
         await requireMavenLocal(id, data.mavenLocal, version);
+        await showBuildFile(root('build.gradle.kts'));
         await body(folder, root);
     } finally {
         await settings.update('build.mode', original, vscode.ConfigurationTarget.Workspace);
