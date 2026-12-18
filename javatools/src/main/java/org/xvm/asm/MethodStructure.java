@@ -33,6 +33,7 @@ import org.xvm.asm.constants.FrameDependentConstant;
 import org.xvm.asm.constants.IdentityConstant;
 import org.xvm.asm.constants.MethodConstant;
 import org.xvm.asm.constants.PendingTypeConstant;
+import org.xvm.asm.constants.PropertyConstant;
 import org.xvm.asm.constants.RegisterConstant;
 import org.xvm.asm.constants.SignatureConstant;
 import org.xvm.asm.constants.SingletonConstant;
@@ -40,6 +41,7 @@ import org.xvm.asm.constants.StringConstant;
 import org.xvm.asm.constants.TypeConstant;
 import org.xvm.asm.constants.TypeInfo;
 import org.xvm.asm.constants.TypeParameterConstant;
+import org.xvm.asm.constants.UnionTypeConstant;
 
 import org.xvm.asm.op.Construct_0;
 import org.xvm.asm.op.Nop;
@@ -873,18 +875,25 @@ public final class MethodStructure
         NextParameter:
         for (int iT = 0; iT < cTypeParams; iT++) {
             Parameter param = getParam(iT);
-            String    sName = param.getName(); // type parameter name (formal)
 
             TypeParameterConstant constParam = param.asTypeParameterConstant(getIdentityConstant());
+
+            // an argument that a union's type without type parameters takes, such as Null for E?
+            // or an Int for E | Int, resolves the type parameter to its own type, which is only a
+            // fallback: any other argument or return says more about it
+            TypeConstant typeFallback = null;
 
             for (int iA = 0; iA < cArgs; iA++) {
                 TypeConstant typeActual = atypeArgs[iA];
                 if (typeActual != null) {
                     TypeConstant typeFormal   = atypeMethodParams[cTypeParams + iA];
-                    TypeConstant typeResolved = typeFormal.resolveTypeParameter(typeActual, sName);
-                    if (typeResolved != null && !typeResolved.containsUnresolved() &&
-                            checkConflict(typeResolved, constParam, true, mapTypeParams)) {
-                        continue NextParameter;
+                    TypeConstant typeResolved = resolveTypeParameter(pool, typeFormal, typeActual, constParam);
+                    if (typeResolved != null && !typeResolved.containsUnresolved()) {
+                        if (isTakenByUnionType(typeFormal, typeActual)) {
+                            typeFallback = typeResolved;
+                        } else if (checkConflict(typeResolved, constParam, true, mapTypeParams)) {
+                            continue NextParameter;
+                        }
                     }
 
                     resolveGenericTypes(pool, typeFormal, typeActual, mapTypeGeneric);
@@ -895,7 +904,7 @@ public final class MethodStructure
                 TypeConstant typeActual = iR < cReturns ? atypeReturns[iR] : null;
                 if (typeActual != null) {
                     TypeConstant typeFormal   = atypeMethodReturns[iR];
-                    TypeConstant typeResolved = typeFormal.resolveTypeParameter(typeActual, sName);
+                    TypeConstant typeResolved = resolveTypeParameter(pool, typeFormal, typeActual, constParam);
                     if (typeResolved != null && !typeResolved.containsUnresolved() &&
                             checkConflict(typeResolved, constParam, false, mapTypeParams)) {
                         continue NextParameter;
@@ -903,6 +912,10 @@ public final class MethodStructure
 
                     resolveGenericTypes(pool, typeFormal, typeActual, mapTypeGeneric);
                 }
+            }
+
+            if (typeFallback != null && !mapTypeParams.containsKey(constParam)) {
+                checkConflict(typeFallback, constParam, true, mapTypeParams);
             }
 
             if (mapTypeParams.containsKey(constParam)) {
@@ -914,8 +927,7 @@ public final class MethodStructure
                     for (Iterator<TypeParameterConstant> iter = setPending.iterator(); iter.hasNext();) {
                         TypeParameterConstant constPending = iter.next();
 
-                        TypeConstant typeResolved =
-                                typeFormal.resolveTypeParameter(typeActual, constPending.getName());
+                        TypeConstant typeResolved = resolveTypeParameter(pool, typeFormal, typeActual, constPending);
                         if (typeResolved != null) {
                             mapTypeParams.put(constPending, typeResolved);
                             iter.remove();
@@ -951,6 +963,54 @@ public final class MethodStructure
     }
 
     /**
+     * Resolve a method type parameter from the actual type or one of its contributions.
+     * For example, matching {@code Iterable<E>} against {@code String} infers {@code E} as
+     * {@code Char} because {@code String} implements {@code Iterable<Char>}. A nullable formal
+     * type resolves it by its non-nullable part, so {@code Iterable<E>?} does the same against
+     * {@code String} or {@code String?}.
+     *
+     * @return the resolved type, or null if the parameter cannot be resolved
+     */
+    private static TypeConstant resolveTypeParameter(ConstantPool pool, TypeConstant typeFormal,
+            TypeConstant typeActual, TypeParameterConstant constParam) {
+        TypeConstant typeResolved = typeFormal.resolveTypeParameter(typeActual, constParam);
+        if (typeResolved != null) {
+            return typeResolved;
+        }
+
+        if (typeFormal.isNullable()) {
+            // Nullable resolves no type parameter
+            typeFormal = typeFormal.removeNullable();
+            typeActual = typeActual.removeNullable();
+        }
+        if (typeActual.isParamsSpecified() || !typeFormal.isParamsSpecified() ||
+                !typeFormal.isSingleUnderlyingClass(true)) {
+            return null;
+        }
+
+        TypeConstant typeClass = typeFormal.getSingleUnderlyingClass(true).getFormalType().
+                resolveGenerics(pool, typeActual);
+        return typeActual.isA(typeClass)
+                ? typeFormal.resolveTypeParameter(typeClass, constParam)
+                : null;
+    }
+
+    /**
+     * Check whether the formal type is a union, one of whose types contains no type parameter and
+     * takes the actual type, directly or by an automatic conversion: Nullable in {@code E?} takes
+     * {@code Null}, and Int in {@code E | Int} takes an {@code Int} or an integer literal. Such an
+     * actual type says nothing about the type parameters in the union's other types.
+     *
+     * @return true iff a type of the formal union type without type parameters takes the actual type
+     */
+    private static boolean isTakenByUnionType(TypeConstant typeFormal, TypeConstant typeActual) {
+        return typeFormal.resolveTypedefs() instanceof UnionTypeConstant typeUnion &&
+                Stream.of(typeUnion.getUnderlyingType(), typeUnion.getUnderlyingType2()).anyMatch(type ->
+                        isTakenByUnionType(type, typeActual) ||
+                        (!type.containsTypeParameter(true) && typeActual.isAssignableTo(type)));
+    }
+
+    /**
      * Use the specified formal and actual type to resolve any generic types for the parent class
      * and if so, place them into the specified map. This may be necessary if the type parameter
      * constraints depend on the generic types.
@@ -961,9 +1021,10 @@ public final class MethodStructure
         ClassStructure clzParent = getContainingClass();
         if (clzParent.isParameterized()) {
             for (Map.Entry<StringConstant, TypeConstant> entry : clzParent.getTypeParams().entrySet()) {
-                String sName = entry.getKey().getValue();
+                String           sName   = entry.getKey().getValue();
+                PropertyConstant idParam = ((PropertyStructure) clzParent.getChild(sName)).getIdentityConstant();
 
-                TypeConstant typeResolved = typeFormal.resolveTypeParameter(typeActual, sName);
+                TypeConstant typeResolved = typeFormal.resolveTypeParameter(typeActual, idParam);
                 if (typeResolved == null) {
                     // save off a resolved constraint
                     mapTypeGeneric.computeIfAbsent(sName, _ ->

@@ -10,6 +10,9 @@ module TestGenerics {
         testGenericPropertyVariance();
         testTurtleType();
         testConditionalMixins();
+        testGenericResultArray();
+        testTypeParameterByContribution();
+        testUnionArgument();
     }
 
     void testArrayType() {
@@ -204,5 +207,87 @@ module TestGenerics {
         }
 
         class Simple(String text);
+    }
+
+    void testGenericResultArray() {
+        console.print("testGenericResultArray");
+
+        // a function whose type parameter is named as Array's is, but stands for another type
+        // than the returned array's elements; a target type of Int[] used to resolve it to Int
+        // (#901)
+        static <Element, Result> Result[] each(Iterable<Element> items, function Result(Element) f) {
+            Result[] results = new Result[];
+            for (Element e : items) {
+                results.add(f(e));
+            }
+            return results;
+        }
+
+        String[] words = ["a", "bb"];
+
+        Int[] sizes = each(words, s -> s.size);
+        assert sizes == [1, 2];
+
+        Int[] typed = each(words, (String s) -> s.size);
+        assert typed == [1, 2];
+
+        Int[] sizesOf(String[] words) = each(words, s -> s.size);
+        assert sizesOf(words) == [1, 2];
+
+        Int[] typedSizesOf(String[] words) = each(words, (String s) -> s.size);
+        assert typedSizesOf(words) == [1, 2];
+    }
+
+    void testTypeParameterByContribution() {
+        console.print("testTypeParameterByContribution");
+
+        // String isn't parameterized, but it is an Iterable<Char>, which resolves a function's
+        // type parameter, whether or not it is named as Iterable's
+        static <E> E first(Iterable<E> items) {
+            assert E e := items.iterator().next();
+            return e;
+        }
+
+        static <Element> Element firstElement(Iterable<Element> items) {
+            assert Element e := items.iterator().next();
+            return e;
+        }
+
+        val c = first("ab");
+        Char ch = c;
+        assert ch == 'a';
+
+        val e = firstElement("ab");
+        ch = e;
+        assert ch == 'a';
+
+        // a nullable formal type resolves it by its non-nullable part
+        static <E> Type extractType(Iterable<E>? items) = E;
+
+        assert extractType("ab") == Char;
+        String? s = "ab";
+        assert extractType(s) == Char;
+        assert extractType(['a']) == Char;
+    }
+
+    void testUnionArgument() {
+        console.print("testUnionArgument");
+
+        // an argument that a union's type without type parameters takes, such as Null for E? or
+        // an Int for E | Int, leaves E to the other arguments, and resolves it to that type only
+        // when nothing else does
+        static <E> Type typeOf(E? a, E? b) = E;
+
+        assert typeOf('c', Null) == Char;
+        assert typeOf(Null, 'c') == Char;
+        assert typeOf(Null, Null) == Nullable;
+
+        static <E> Type elementOf(Iterable<E> items, E? extra) = E;
+
+        assert elementOf(['a'], Null) == Char;
+
+        static <E> Type orInt(E | Int a, E b) = E;
+
+        assert orInt(1, 'c') == Char;
     }
 }
