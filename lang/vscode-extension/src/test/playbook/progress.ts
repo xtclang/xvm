@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import { promisify } from 'node:util';
 import * as vscode from 'vscode';
 import { LSPErrorCodes, ProgressType, WorkDoneProgressBegin, WorkDoneProgressEnd, WorkDoneProgressReport } from 'vscode-languageclient/node';
+import { getClient } from '../../lsp-client';
 import { happenedCount } from '../uiWait';
 import { caseSignal } from '../wait';
 import { WorkbenchUi } from '../workbenchUi';
@@ -19,6 +20,18 @@ export function progressCases(): void {
         const workload = (methods: number) => `module ${data.module} {\n    static Int value = 1;\n${Array.from({ length: methods }, (_, i) =>
             `    Int read${i}() { return value; }`).join('\n')}\n}\n`;
         const large = workload(data.methods);
+        // the reference searches in this file wait until they are canceled, so that the case acts on work that has not
+        // finished however fast the machine is: the server it restarts holds them
+        process.env.XTC_LSP_TEST_HOLD_REFERENCES = path.basename(data.file);
+        const unheld = getClient();
+        try {
+            await vscode.commands.executeCommand('xtc.restartServer');
+            await eventually(async () => getClient() !== unheld && !!getClient()?.initializeResult, ready => ready,
+                'The server that holds the searches starts');
+        } catch (error) {
+            delete process.env.XTC_LSP_TEST_HOLD_REFERENCES;
+            throw error;
+        }
         const connection = client();
         const titles = new Map<string | number, string>();
         const messages: string[] = [];
@@ -108,6 +121,8 @@ export function progressCases(): void {
             await noErrors(document.uri);
             const before = await client().sendRequest<{ pid: number }>('xtc/languageServiceStatus', {});
             const pending = await start(large + '// unsaved restart\n');
+            // the server that the restart starts holds no search, as the rest of the run's do not
+            delete process.env.XTC_LSP_TEST_HOLD_REFERENCES;
             const script = path.resolve(__dirname, '../../../../scripts/xtc-lsp');
             // As long as the case goes on, which the server's restart keeps under way; a case given up on ends it.
             // The script waits for the restart's answer at most its longest, 600 s, as a last resort.
@@ -123,6 +138,7 @@ export function progressCases(): void {
             await noErrors(document.uri);
             await eventually(async () => active().length, size => size === 0, 'Disconnected progress disappears');
         } finally {
+            delete process.env.XTC_LSP_TEST_HOLD_REFERENCES;
             connection.onProgress = original;
             if (cancelUi) { await vscode.commands.executeCommand('notifications.hideList'); }
             await ui?.close();
