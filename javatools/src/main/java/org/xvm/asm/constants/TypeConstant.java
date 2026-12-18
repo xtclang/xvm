@@ -7363,9 +7363,9 @@ public abstract class TypeConstant
      */
     public JitInfo ensureJitInfo(TypeSystem ts) {
         // first, check the cache
-        JitInfo jitInfo = m_jitInfo;
-        if (jitInfo != null && jitInfo.isValidIn(ts)) {
-            return jitInfo;
+        JitInfo cached = m_jitInfo;
+        if (cached != null && cached.isValidIn(ts)) {
+            return cached;
         }
 
         // while this type must be "in" the passed TypeSystem, it's possible that a TypeSystem
@@ -7375,6 +7375,7 @@ public abstract class TypeConstant
 
         // obtain the same TypeConstant from the "most specific ModuleLoader's ConstantPool"
         TypeConstant that = loader.module.getConstantPool().register(this);
+        JitInfo      jitInfo;
         if (this == that) {
             // this is the right place to create and cache the JitInfo for this type
             jitInfo = buildJitInfo(loader);
@@ -7384,7 +7385,13 @@ public abstract class TypeConstant
             jitInfo = that.ensureJitInfo(ts);
         }
 
-        m_jitInfo = jitInfo;
+        // if another thread published a valid result first, share that same instance
+        while (!s_jitInfo.compareAndSet(this, cached, jitInfo)) {
+            cached = m_jitInfo;
+            if (cached != null && cached.isValidIn(ts)) {
+                return cached;
+            }
+        }
         return jitInfo;
     }
 
@@ -8535,6 +8542,7 @@ public abstract class TypeConstant
         // clear any cached constants
         m_cInvalidations  = 0;
         m_typeinfo        = null;
+        m_jitInfo         = null;
         m_mapRelations    = null;
         m_handle          = null;
         m_typeNormalized  = null;
@@ -8897,7 +8905,9 @@ public abstract class TypeConstant
     /**
      * Cached JIT information.
      */
-    private transient JitInfo m_jitInfo;
+    private transient volatile JitInfo m_jitInfo;
+    private static final AtomicReferenceFieldUpdater<TypeConstant, JitInfo> s_jitInfo =
+            AtomicReferenceFieldUpdater.newUpdater(TypeConstant.class, JitInfo.class, "m_jitInfo");
 
     /**
      * Cached normalized representation.
