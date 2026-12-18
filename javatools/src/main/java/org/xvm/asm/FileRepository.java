@@ -299,7 +299,7 @@ public class FileRepository
         } catch (Exception e) {
             if (!reportedFileStructureError) {
                 reportedFileStructureError = true;
-                System.out.println("Error loading FileInfo from file: " + file + "; " + e.getMessage());
+                System.err.println("Error loading FileInfo from file: " + file + "; " + e.getMessage());
             }
             return null;
         }
@@ -314,7 +314,7 @@ public class FileRepository
         } catch (Exception e) {
             if (!reportedFileInfoError) {
                 reportedFileInfoError = true;
-                System.out.println("Error loading FileStructure from file: " + file + "; " + e.getMessage());
+                System.err.println("Error loading FileStructure from file: " + file + "; " + e.getMessage());
             }
             return null;
         }

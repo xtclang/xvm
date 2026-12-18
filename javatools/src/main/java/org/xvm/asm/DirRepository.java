@@ -489,7 +489,7 @@ public class DirRepository
                 FileStructure struct = new FileStructure(file);
                 return struct.getModule();
             } catch (Exception e) {
-                System.out.println("Error loading module from file: " + file + "; " + e.getMessage());
+                System.err.println("Error loading module from file: " + file + "; " + e.getMessage());
             }
 
             return null;
