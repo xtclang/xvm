@@ -7688,6 +7688,29 @@ public abstract class TypeConstant
     }
 
     /**
+     * A type is layer one specializable if varying its type parameters or those of a virtual
+     * parent can change which conditional mixins are incorporated. For example, both
+     * {@code Range<Orderable>} and {@code Range<Sequential>} are specializable, even though
+     * only the latter incorporates the conditional mixin.
+     *
+     * @return {@code true} iff this type is "layer one specializable"
+     *
+     * @see "doc/jit-class-names.txt"
+     */
+    public boolean isJitL1Specializable() {
+        if (!isSingleUnderlyingClass(true)) {
+            return false;
+        }
+
+        if (isVirtualChild() && getParentType().isJitL1Specializable()) {
+            return true;
+        }
+
+        ClassStructure clz = (ClassStructure) getSingleUnderlyingClass(true).getComponent();
+        return clz.isParameterized() && new TypeCanonicalizer(this).isSpecializable(this);
+    }
+
+    /**
      * An Ecstasy type is called "layer two specializable" iff:
      * <ul>
      *   <li>it is parameterized (has generic types); and</li>
@@ -7695,7 +7718,7 @@ public abstract class TypeConstant
      *       JIT-Primitive type.</li>
      * </ul>
      *
-     * @return {@code true} iff this type is Specializable
+     * @return {@code true} iff this type is "layer two specializable"
      *
      * @see "doc/jit-class-names.txt"
      */
@@ -7727,6 +7750,16 @@ public abstract class TypeConstant
             }
         }
         return false;
+    }
+
+    /**
+     * @return the immediate wider parameterizations of this specialized type, prior to mapping
+     *         them to JIT artifacts; for example, {@code List<Int>} widens to {@code List<Object>}
+     */
+    public Set<TypeConstant> getSpecializationSupertypes() {
+        return !isParameterizedDeep() || isNormalized()
+                ? Set.of()
+                : new TypeCanonicalizer(this).supertypes(this);
     }
 
     /**

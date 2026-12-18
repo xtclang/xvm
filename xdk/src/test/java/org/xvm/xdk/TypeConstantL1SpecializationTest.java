@@ -127,6 +127,79 @@ public class TypeConstantL1SpecializationTest {
     }
 
     @Test
+    public void specializationSupertypes()
+            throws IOException {
+        ConstantPool pool = loadConstantPool();
+        try (Auto ignored = ConstantPool.withPool(pool)) {
+            TypeConstant integer = pool.typeInt64();
+            TypeConstant object  = pool.typeObject();
+            TypeConstant ints    = pool.ensureArrayType(integer);
+            TypeConstant numbers = pool.ensureArrayType(pool.typeNumber());
+            TypeConstant whole   = pool.ensureArrayType(pool.typeIntNumber());
+
+            // The primitive specialization first widens to its L1 composition.
+            assertEquals(Set.of(whole), ints.getSpecializationSupertypes());
+            assertEquals(Set.of(numbers), whole.getSpecializationSupertypes());
+            assertEquals(Set.of(whole), pool.ensureArrayType(pool.typeByte())
+                    .getSpecializationSupertypes());
+
+            TypeConstant hashable  = pool.typeHashable();
+            TypeConstant orderable = pool.typeOrderable();
+            TypeConstant both      = pool.ensureArrayType(hashable.combine(pool, orderable));
+            assertEquals(Set.of(pool.ensureArrayType(hashable), pool.ensureArrayType(orderable)),
+                    both.getSpecializationSupertypes());
+
+            // Interfaces with no conditional incorporations still have L2 specializations.
+            TypeConstant list    = pool.ensureParameterizedTypeConstant(pool.typeList(), object);
+            TypeConstant intList = pool.ensureParameterizedTypeConstant(pool.typeList(), integer);
+            assertTrue(list.getSpecializationSupertypes().isEmpty());
+            assertEquals(Set.of(list), intList.getSpecializationSupertypes());
+            assertEquals(Set.of(pool.ensureMapType(integer, object),
+                                pool.ensureMapType(object, integer)),
+                    pool.ensureMapType(integer, integer).getSpecializationSupertypes());
+        }
+    }
+
+    @Test
+    public void l1SpecializabilityDoesNotDependOnActualArguments()
+            throws IOException {
+        ConstantPool pool = loadConstantPool();
+        try (Auto ignored = ConstantPool.withPool(pool)) {
+            TypeConstant array = pool.typeArray();
+            assertTrue(array.isJitL1Specializable());
+            assertTrue(pool.ensureArrayType(pool.typeObject()).isJitL1Specializable());
+            assertTrue(pool.ensureArrayType(pool.typeInt64()).isJitL1Specializable());
+            assertTrue(pool.ensureEcstasyTypeConstant("maps.ListMap").isJitL1Specializable());
+
+            assertFalse(pool.typeString().isJitL1Specializable());
+            assertFalse(pool.typeList().isJitL1Specializable());
+            assertFalse(pool.ensureParameterizedTypeConstant(pool.typeList(), array)
+                    .isJitL1Specializable());
+            assertFalse(pool.ensureUnionTypeConstant(array, pool.typeNumber())
+                    .isJitL1Specializable());
+        }
+    }
+
+    @Test
+    public void specializationWithoutPrimitiveArguments()
+            throws IOException {
+        ConstantPool pool = testPool();
+        try (Auto ignored = ConstantPool.withPool(pool)) {
+            ClassStructure base = pool.getFileStructure().getModule().createClass(
+                    Access.PUBLIC, Format.CLASS, "Base", null);
+            base.addTypeParam("T", pool.typeList());
+            addCondition(pool, base, base.getFormalType().getParamType(0), pool.typeArray());
+
+            TypeConstant arrays = pool.ensureParameterizedTypeConstant(
+                    base.getIdentityConstant().getType(), pool.typeArray());
+            assertFalse(base.isJitL2Specializable());
+            assertTrue(base.getNormalizedType().isJitL1Specializable());
+            assertTrue(arrays.isJitL1Specializable());
+            assertEquals(Set.of(base.getNormalizedType()), arrays.getSpecializationSupertypes());
+        }
+    }
+
+    @Test
     public void classesWithoutConditionalIncorporationsKeepBareTypes()
             throws IOException {
         ConstantPool pool = loadConstantPool();
@@ -198,6 +271,25 @@ public class TypeConstantL1SpecializationTest {
     }
 
     @Test
+    public void repeatedFormalMustSatisfyBothConstraints()
+            throws IOException {
+        ConstantPool pool = testPool();
+        ClassStructure base = parameterizedClass(pool, "Base", Format.CLASS, "T");
+        ClassStructure mixin = parameterizedClass(pool, "Mixin", Format.MIXIN, "A");
+        mixin.addTypeParam("B", pool.typeObject());
+        TypeConstant formal = base.getFormalType().getParamType(0);
+        Map<String, TypeConstant> conditions = new LinkedHashMap<>();
+        conditions.put("A", pool.typeNumber());
+        conditions.put("B", pool.typeString());
+        base.addIncorporates(pool.ensureParameterizedTypeConstant(
+                mixin.getIdentityConstant().getType(), formal, formal), conditions);
+
+        try (Auto ignored = ConstantPool.withPool(pool)) {
+            assertFalse(base.getNormalizedType().isJitL1Specializable());
+        }
+    }
+
+    @Test
     public void conditionalMixinsAreFollowedOnlyWhenApplicable()
             throws IOException {
         ConstantPool pool = testPool();
@@ -228,8 +320,13 @@ public class TypeConstantL1SpecializationTest {
         ClassStructure derived = parameterizedClass(pool, "Derived", Format.CLASS, "U");
         derived.addContribution(Composition.Extends, base.getIdentityConstant().getType()
                 .adoptParameters(pool, derived.getFormalType().getParamTypesArray()));
+        ClassStructure fixed = parameterizedClass(pool, "Fixed", Format.CLASS, "U");
+        fixed.addContribution(Composition.Extends, pool.ensureParameterizedTypeConstant(
+                base.getIdentityConstant().getType(), pool.typeInt64()));
         TypeConstant bare = derived.getIdentityConstant().getType();
         try (Auto _ = ConstantPool.withPool(pool)) {
+            assertTrue(bare.isJitL1Specializable());
+            assertFalse(fixed.getNormalizedType().isJitL1Specializable());
             assertCanonical(bare.adoptParameters(pool, new TypeConstant[] {pool.typeInt64()}),
                     bare.adoptParameters(pool, new TypeConstant[] {pool.typeNumber()}));
         }
@@ -284,6 +381,8 @@ public class TypeConstantL1SpecializationTest {
 
         TypeConstant bare = base.getIdentityConstant().getType();
         try (Auto _ = ConstantPool.withPool(pool)) {
+            assertTrue(bare.isJitL1Specializable());
+            assertTrue(child.getIdentityConstant().getType().isJitL1Specializable());
             assertCanonical(bare.adoptParameters(pool, new TypeConstant[] {pool.typeInt64()}),
                     bare.adoptParameters(pool, new TypeConstant[] {pool.typeNumber()}));
             assertCanonical(bare.adoptParameters(pool, new TypeConstant[] {pool.typeString()}),
@@ -310,6 +409,7 @@ public class TypeConstantL1SpecializationTest {
 
         TypeConstant bare = parent.getIdentityConstant().getType();
         try (Auto _ = ConstantPool.withPool(pool)) {
+            assertTrue(bare.isJitL1Specializable());
             assertCanonical(bare.adoptParameters(pool, new TypeConstant[] {pool.typeInt64()}),
                     bare.adoptParameters(pool, new TypeConstant[] {pool.typeNumber()}));
             assertCanonical(bare.adoptParameters(pool, new TypeConstant[] {pool.typeNumber()}),
@@ -340,6 +440,7 @@ public class TypeConstantL1SpecializationTest {
 
         TypeConstant bare = parent.getIdentityConstant().getType();
         try (Auto _ = ConstantPool.withPool(pool)) {
+            assertFalse(bare.isJitL1Specializable());
             assertCanonical(bare.adoptParameters(pool, new TypeConstant[] {pool.typeInt64()}),
                     bare.adoptParameters(pool, new TypeConstant[] {pool.typeObject()}));
         }
@@ -460,6 +561,8 @@ public class TypeConstantL1SpecializationTest {
         addCondition(pool, child, child.getFormalType().getParamType(0), pool.typeNumber());
         TypeConstant bare = base.getIdentityConstant().getType();
         try (Auto _ = ConstantPool.withPool(pool)) {
+            assertFalse(bare.isJitL1Specializable());
+            assertTrue(child.getIdentityConstant().getType().isJitL1Specializable());
             assertCanonical(bare.adoptParameters(pool, new TypeConstant[] {pool.typeInt64()}),
                     bare.adoptParameters(pool, new TypeConstant[] {pool.typeObject()}));
         }
@@ -489,6 +592,8 @@ public class TypeConstantL1SpecializationTest {
                     null, original.ensureAccess(Access.PRIVATE));
             TypeConstant wrappedExpected = pool.ensureAnnotatedTypeConstant(marker.getIdentityConstant(),
                     null, expected.ensureAccess(Access.PRIVATE));
+            assertFalse(bare.isJitL1Specializable());
+            assertTrue(wrapped.isJitL1Specializable());
             assertCanonical(wrapped, wrappedExpected);
             assertEquals(wrappedExpected, wrapped.getCanonicalType());
 
