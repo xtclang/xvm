@@ -64,6 +64,20 @@ public class JitSpecializationTest {
             assertExtends(ts, both, pool.ensureParameterizedTypeConstant(map, string, object));
             assertExtends(ts, both,
                     pool.ensureParameterizedTypeConstant(map, object.freeze(), string));
+
+            // ListMap.Values specializes on Shareable even when ListMap itself does not
+            TypeConstant mapString = pool.ensureParameterizedTypeConstant(map, object, string);
+            TypeConstant mapInt    = pool.ensureParameterizedTypeConstant(map, object, integer);
+            TypeConstant typeL1    = mapString.getCanonicalType();
+            assert mapString.getJitType(ts).equals(typeL1) : mapString.getJitType(ts);
+            assert mapInt.getCanonicalType().equals(typeL1);
+            assert mapInt.getJitType(ts).equals(mapInt) : mapInt.getJitType(ts);
+
+            // the omitted Result bound depends on the L2 specialization of Key
+            TypeConstant collector = pool.ensureParameterizedTypeConstant(
+                    pool.ensureEcstasyTypeConstant("maps.MapCollector"), integer, object);
+            assert collector.getJitType(ts).equals(collector.normalizeParameters())
+                    : collector.getJitType(ts);
         }
     }
 
