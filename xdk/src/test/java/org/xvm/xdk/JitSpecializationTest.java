@@ -83,6 +83,8 @@ public class JitSpecializationTest {
             assert mapInt.getJitType(ts).equals(mapInt) : mapInt.getJitType(ts);
             TypeConstant values = pool.ensureVirtualChildTypeConstant(mapInt, "Values");
             TypeConstant wider  = pool.ensureVirtualChildTypeConstant(typeL1, "Values");
+            assert values.isJitPrimitiveL2Specialized(ts);
+            assert !wider.isJitPrimitiveL2Specialized(ts);
             assert values.ensureJitInfo(ts).specialization().supertypes().equals(Set.of(wider));
             assert wider.ensureJitInfo(ts).specialization().subtypes().contains(values);
 
@@ -177,6 +179,22 @@ public class JitSpecializationTest {
 
         TypeConstant integer = pool.typeInt64();
         TypeConstant object  = pool.typeObject();
+        assert ints.isJitPrimitiveL2Specialized(ts);
+        assert !pool.ensureArrayType(integer.ensureNullable()).isJitPrimitiveL2Specialized(ts);
+        TypeConstant dates = pool.ensureArrayType(pool.typeDate());
+        assert dates.isJitPrimitiveL2Specialized(ts);
+        assert seen.contains(dates);
+
+        // ByteArray.Element is constrained to Byte, but is not itself the Byte constant
+        TypeConstant bytes = pool.ensureEcstasyTypeConstant("collections.arrays.ByteArray");
+        ClassStructure clz = (ClassStructure) bytes.getSingleUnderlyingClass(true).getComponent();
+        assert clz.getFormalType().isJitPrimitiveL2Specialized(ts);
+
+        // only a primitive target counts, not a primitive inside the return tuple
+        assert pool.buildMethodType(integer, TypeConstant.NO_TYPES).isJitPrimitiveL2Specialized(ts);
+        assert !pool.buildMethodType(object, TypeConstant.NO_TYPES, integer)
+                .isJitPrimitiveL2Specialized(ts);
+
         JitInfo map = pool.ensureMapType(integer, integer).ensureJitInfo(ts);
         assert !map.specializationGraph().isL1Specializable();
         assert map.specializationGraph().isL2Specializable();

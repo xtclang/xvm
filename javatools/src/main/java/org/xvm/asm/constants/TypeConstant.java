@@ -7730,22 +7730,15 @@ public abstract class TypeConstant
      *         not qualify.
      */
     public boolean isJitPrimitiveL2Specialized(TypeSystem ts) {
-        if (!jitHasCenterColumn(ts)) {
-            return false;
+        JitInfo info = ensureJitInfo(ts);
+        JitSpecializationGraph.Node node = info.specialization();
+        if (node.graph() != JitSpecializationGraph.NONE) {
+            return node.isL2Specialized();
         }
 
-        // a child uses its parent's formal parameters even if it declares none of its own
-        if (isVirtualChild() && getParentType().isJitPrimitiveL2Specialized(ts)) {
-            return true;
-        }
-
-        TypeConstant jitType = getJitType(ts);
-        for (TypeConstant param : jitType.getParamTypesArray()) {
-            if (param.isJitPrimitive()) {
-                return true;
-            }
-        }
-        return false;
+        // Method preserves its target type but has no specialization graph
+        TypeConstant type = info.jitType();
+        return type.isParamsSpecified() && type.isMethod() && type.getParamType(0).isJitPrimitive();
     }
 
     /**
