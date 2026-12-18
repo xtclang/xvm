@@ -87,13 +87,7 @@ internal object XdkLibraries {
      * `build-info.properties`, names it: the commit and the branch, each none where it does not say. Messages show it
      * beside the version, which every build of a snapshot has; it takes no part in telling XDKs apart ([bundles]).
      */
-    internal val build: XdkBuildModel.Build by lazy {
-        val info = Properties()
-        BuildInfo::class.java.getResourceAsStream("/build-info.properties")?.use { info.load(it) }
-
-        fun text(key: String) = info.getProperty(key)?.trim()?.takeIf { it.isNotEmpty() }
-        XdkBuildModel.Build(text("git.commit"), text("git.status"))
-    }
+    internal val build: XdkBuildModel.Build by lazy { bundledXdkBuild() }
 
     /**
      * The revision of each bundled module's file, as [revision] has it, by the file's name: read from the bundle's files
@@ -255,4 +249,16 @@ internal object XdkLibraries {
         checkNotNull(XdkLibraries::class.java.getResourceAsStream("/org/xvm/lsp/xdk/$name")) {
             "Bundled XDK resource is missing: $name"
         }
+}
+
+/**
+ * Where the bundled XDK was built, as [XdkLibraries.build] has it: read on its own, outside [XdkLibraries], so that the
+ * server's `--version` starts no logging.
+ */
+internal fun bundledXdkBuild(): XdkBuildModel.Build {
+    val info = Properties()
+    BuildInfo::class.java.getResourceAsStream("/build-info.properties")?.use { info.load(it) }
+
+    fun text(key: String) = info.getProperty(key)?.trim()?.takeIf { it.isNotEmpty() }
+    return XdkBuildModel.Build(text("git.commit"), text("git.status"))
 }

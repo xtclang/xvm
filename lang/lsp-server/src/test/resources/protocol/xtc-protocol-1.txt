@@ -1,0 +1,145 @@
+client notification xtc/debugMessage(DebugMessageParams)
+client notification xtc/gradleProjects(GradleProjectsParams)
+client notification xtc/replacedLibraries(ReplacedLibrariesParams)
+client notification xtc/runExited(RunExitedParams)
+client notification xtc/runOutput(RunOutputParams)
+client notification xtc/testEvent(TestEventParams)
+client request xtc/debugTask(DebugTaskParams) -> DebugTaskResult
+server notification xtc/debugEnd(DebugSessionParams)
+server notification xtc/debugMessage(DebugMessageParams)
+server request xtc/build(BuildParams) -> BuildResponse
+server request xtc/busy() -> Map<String, Object>
+server request xtc/compilerSourceModules() -> List<SourceModuleConfiguration>
+server request xtc/debugStart() -> DebugSessionResponse
+server request xtc/discoverConsumers(DiscoverConsumersParams) -> ConsumerDiscovery
+server request xtc/endOfLine(org.eclipse.lsp4j.TextDocumentIdentifier) -> String
+server request xtc/exportLogs() -> Map<String, String>
+server request xtc/healthCheck() -> Map<String, Object>
+server request xtc/heapReport(HeapReportParams) -> HeapReportResponse
+server request xtc/languageServiceStatus() -> Map<String, Object>
+server request xtc/rename(org.eclipse.lsp4j.RenameParams) -> RenameProposal
+server request xtc/renameFiles(org.eclipse.lsp4j.RenameFilesParams) -> RenameProposal
+server request xtc/run(RunParams) -> RunResponse
+server request xtc/runInput(RunInputParams) -> Boolean
+server request xtc/runLenses(org.eclipse.lsp4j.TextDocumentIdentifier) -> List<RunLens>
+server request xtc/stopRun(StopRunParams) -> Boolean
+server request xtc/tests() -> List<ModuleTests>
+type BuildDiagnostic code: String
+type BuildDiagnostic message: String
+type BuildDiagnostic range: BuildRange
+type BuildDiagnostic relatedInformation: List<BuildRelatedInformation>
+type BuildDiagnostic severity: Integer
+type BuildDiagnostic source: String
+type BuildDiagnostic tags: List<Integer>
+type BuildLocation range: BuildRange
+type BuildLocation uri: String
+type BuildParams folder: String
+type BuildParams module: String
+type BuildParams rebuild: Boolean
+type BuildPosition character: int
+type BuildPosition line: int
+type BuildRange end: BuildPosition
+type BuildRange start: BuildPosition
+type BuildRelatedInformation location: BuildLocation
+type BuildRelatedInformation message: String
+type BuildResponse cancelled: boolean
+type BuildResponse diagnostics: List<DocumentDiagnostics>
+type BuildResponse modules: List<BuiltModule>
+type BuildResponse outputDirectory: String
+type BuildResponse succeeded: boolean
+type BuiltModule artifact: String
+type BuiltModule name: String
+type BuiltModule reused: boolean
+type BuiltModule revision: String
+type BuiltModule skipped: boolean
+type BuiltModule succeeded: boolean
+type BuiltModule uri: String
+type ConsumerDiscovery conflicts: List<SourceModuleConfiguration>
+type ConsumerDiscovery modules: List<SourceModuleConfiguration>
+type DebugMessageParams message: com.google.gson.JsonObject
+type DebugMessageParams sessionId: String
+type DebugSessionParams sessionId: String
+type DebugSessionResponse sessionId: String
+type DebugTaskParams args: List<String>
+type DebugTaskParams buildMode: String
+type DebugTaskParams debug: String
+type DebugTaskParams method: String
+type DebugTaskParams module: String
+type DebugTaskParams sessionId: String
+type DebugTaskParams tests: List<TestSelector>
+type DebugTaskResult exitCode: Integer
+type DiscoverConsumersParams roots: List<String>
+type DocumentDiagnostics diagnostics: List<BuildDiagnostic>
+type DocumentDiagnostics uri: String
+type GradleProjectsParams projects: Map<String, String>
+type HeapReportParams dump: Boolean
+type HeapReportParams keepDump: Boolean
+type HeapReportResponse dump: String
+type HeapReportResponse dumpPath: String
+type HeapReportResponse path: String
+type HeapReportResponse summary: String
+type ModuleTests module: String
+type ModuleTests tests: ServerTest
+type ModuleTests uri: String
+type RenameProposal edit: org.eclipse.lsp4j.WorkspaceEdit
+type RenameProposal graph: SourceGraphReplacement
+type RenameProposal scope: RenameScope
+type RenameProposal textHashes: Map<String, String>
+type RenameScope boundary: String
+type RenameScope modules: List<SourceModuleConfiguration>
+type RenameScope revision: String
+type RenameScope sourceUris: List<String>
+type ReplacedLibrariesParams folders: List<String>
+type ReplacedLibrariesParams libraries: List<String>
+type ReplacedLibrariesParams reasons: Map<String, String>
+type RunExitedParams error: String
+type RunExitedParams exitCode: Long
+type RunExitedParams runId: String
+type RunInputParams end: Boolean
+type RunInputParams runId: String
+type RunInputParams text: String
+type RunLens line: int
+type RunLens module: String
+type RunOutputParams runId: String
+type RunOutputParams text: String
+type RunParams args: List<String>
+type RunParams method: String
+type RunParams module: String
+type RunParams moduleName: String
+type RunParams runId: String
+type RunParams tests: List<TestSelector>
+type RunParams workingDirectory: String
+type RunResponse build: BuildResponse
+type RunResponse runId: String
+type ServerTest children: List<ServerTest>
+type ServerTest kind: String
+type ServerTest location: TestLocation
+type ServerTest name: String
+type ServerTest selector: String
+type SourceGraphReplacement after: List<SourceModuleConfiguration>
+type SourceGraphReplacement before: List<SourceModuleConfiguration>
+type SourceModuleConfiguration dependencies: List<String>
+type SourceModuleConfiguration name: String
+type SourceModuleConfiguration resourceRoots: List<String>
+type SourceModuleConfiguration uri: String
+type StopRunParams runId: String
+type TestEvent container: Boolean
+type TestEvent details: String
+type TestEvent durationMillis: Long
+type TestEvent event: String
+type TestEvent id: String
+type TestEvent message: String
+type TestEvent name: String
+type TestEvent parent: String
+type TestEvent selector: String
+type TestEvent status: String
+type TestEvent version: Integer
+type TestEventParams event: TestEvent
+type TestEventParams runId: String
+type TestLocation endColumn: int
+type TestLocation endLine: int
+type TestLocation startColumn: int
+type TestLocation startLine: int
+type TestLocation uri: String
+type TestSelector kind: String
+type TestSelector selector: String

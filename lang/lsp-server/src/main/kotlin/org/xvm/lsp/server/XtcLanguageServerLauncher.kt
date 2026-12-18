@@ -11,8 +11,10 @@ import org.xvm.lsp.adapter.Adapter
 import org.xvm.lsp.adapter.mock.MockAdapter
 import org.xvm.lsp.adapter.treesitter.TreeSitterAdapter
 import org.xvm.lsp.adapter.xdk.XdkAdapter
+import org.xvm.lsp.adapter.xdk.bundledXdkBuild
 import org.xvm.lsp.cli.debugAdapter
 import org.xvm.lsp.protocol.XtcClientProtocol
+import org.xvm.lsp.protocol.XtcProtocol
 import org.xvm.lsp.util.ServerLogs
 import java.io.InputStream
 import java.io.OutputStream
@@ -25,9 +27,10 @@ import kotlin.system.exitProcess
  * Launcher for the Ecstasy Language Server.
  *
  * Usage: `java -jar lsp-server-<version>-all.jar`, which speaks LSP over stdio. With `--dap [<folder>...]`, the process
- * is the debug adapter instead, which speaks DAP over stdio and only attaches ([debugAdapter]); `--help` prints the
- * usage. Other arguments start the language server as none do: a client adds its own, as vscode-languageclient adds
- * `--stdio`, and one that the server does not know is warned of, so that an editor's setup that passes one keeps working.
+ * is the debug adapter instead, which speaks DAP over stdio and only attaches ([debugAdapter]); `--version` prints the
+ * versions that a client of the server gets ([versionText]), and `--help` the usage. Other arguments start the language
+ * server as none do: a client adds its own, as vscode-languageclient adds `--stdio`, and one that the server does not
+ * know is warned of, so that an editor's setup that passes one keeps working.
  *
  * Adapter Selection:
  * - Select at startup with `java -Dxtc.lsp.adapter=treesitter -jar lsp-server-<version>-all.jar`.
@@ -40,7 +43,11 @@ import kotlin.system.exitProcess
  * the JSON-RPC protocol: stderr gets warnings, errors, the startup banner and the line once the client has initialized
  * the server, and server.log the rest.
  */
-private val logger = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass())
+private val logger by lazy { LoggerFactory.getLogger(launcherClass) }
+
+// the logger's class, read outside the lambda, whose lookup class is its own; the logger is lazy so that --help and
+//  --version, which log nothing, start no logging and write no log files
+private val launcherClass: Class<*> = MethodHandles.lookup().lookupClass()
 
 /**
  * The logger of the startup banner and of the line once the client has initialized the server, which logback.xml sends
@@ -166,6 +173,7 @@ fun main(args: Array<String>) {
     when (args.firstOrNull()) {
         "--dap" -> exitProcess(debugAdapter(args.drop(1)))
         "--help", "-h" -> exitProcess(0.also { print(USAGE) })
+        "--version" -> exitProcess(0.also { print(versionText()) })
     }
     // a client's own arguments start the language server too, such as vscode-languageclient's --stdio
     val unknown = args.filter { it != "--stdio" }
@@ -232,8 +240,24 @@ private val USAGE =
     |  java -jar lsp-server-<version>-all.jar --dap [<folder>...]
     |      the debug adapter, over standard input and output: it attaches to a program run with
     |      --debug listen:<host>:<port>, whose sources are under the folders (the working directory)
+    |  java -jar lsp-server-<version>-all.jar --version
+    |      the server's version, the commit of the XDK that it bundles, and the version of its xtc/ messages
     |  java -cp lsp-server-<version>-all.jar org.xvm.lsp.cli.XtcFormatter [--check | --write] <file or folder>...
     |      the formatter
+    |
+    """.trimMargin()
+
+/**
+ * What `--version` prints, each as a client of the running server gets it: the server's name and version, as the
+ * `initialize` result's `serverInfo` has them, without the commit; `xdkCommit`, the commit that the bundled XDK was built
+ * at, as `xtc/languageServiceStatus` has it, `?` where its build names none; and `xtcProtocol`, the version of the `xtc/`
+ * messages, as the `initialize` result's `capabilities.experimental` has it.
+ */
+private fun versionText(): String =
+    """
+    |${XtcLanguageServer.NAME} ${loadBuildProperties().getProperty("lsp.version", "?")}
+    |xdkCommit ${bundledXdkBuild().knownCommit ?: "?"}
+    |${XtcProtocol.CAPABILITY} ${XtcProtocol.VERSION}
     |
     """.trimMargin()
 

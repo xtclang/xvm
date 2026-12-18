@@ -688,6 +688,70 @@ that launch ends the task. A
 run without the debugger, such as `xtc/run` or a `noDebug` launch, passes `assert:debug`, since an
 embedding host has no terminal for the command-line debugger.
 
+## Clients without an editor
+
+A client without an editor, such as a coding agent in a terminal or a CI script, can ask the server
+for every error and warning in a folder, and tell when nothing more is coming. The server needs
+Java 25 and, started without arguments, speaks LSP over stdin and stdout only:
+
+```bash
+java -jar lsp-server-<version>-all.jar
+```
+
+The jar is the `fatJar` task's ([Building](#building)). Stderr has the startup banner and warnings;
+the [configuration reference](../doc/configuration.md#4-files-and-directories) lists every file the
+server and the tools write, and what moves each.
+
+1. **Initialize.** Send `initialize` with the folder in `workspaceFolders` (or `rootUri`), and with
+   `capabilities.textDocument.diagnostic` set, as `{}`, to declare pull diagnostics; then
+   `initialized`. The result's `serverInfo` is `{"name": "Ecstasy Language Server", "version":
+   "<version>+<commit>"}`, where the commit is the one the bundled XDK, the compiler that analyzes
+   the code, was built at; `xtc/languageServiceStatus` and `xtc/healthCheck` give it alone, as
+   `xdkCommit`. Where the build names no commit, as a build outside git does, the version has no
+   `+<commit>` part, and `xdkCommit` is `?`. The commit is the checkout's `HEAD` when the XDK was
+   built, with uncommitted changes or without: a local build from a modified tree names the commit
+   it started from, so only a build from a clean tree, as CI's and the releases' are, carries
+   exactly that commit's compiler. `capabilities.experimental.xtcProtocol` is the
+   version of the `xtc/` messages (`XtcProtocol` in `lang/protocol`), raised with any
+   incompatible change to one of them. `--version` prints the three without starting the server
+   ([Versions](#versions)).
+2. **Pull every diagnostic once.** `workspace/diagnostic` with `{"identifier": "xtc",
+   "previousResultIds": []}` compiles the source graph and answers with a full report for each of
+   its documents, open or closed. Each pull reads the sources that the client has not opened from
+   disk again, and a pull writes nothing. Pulls need the compiler adapter, the default, and the
+   declared capability; without it, the server refuses them. A pull with an earlier answer's
+   `previousResultIds` waits until the diagnostics change, or until `xtc.lsp.workspacePullSeconds`
+   (30) have passed since that answer, and reports `unchanged` for each document whose result ID is
+   still current.
+3. **Know that analysis is done.** `xtc/busy` answers `{"requests": n, "compilerJobs": m}`: the
+   client's requests that the server has not answered, this one left out, and its compiler's jobs,
+   running, queued or waiting out their 100 ms debounce. Both 0 means that the server has nothing
+   in hand. `xtc/languageServiceStatus` adds the detail: `openRequests`, their methods;
+   `compilerQueue`; `unreportedDiagnostics`, the documents whose current diagnostics no report has
+   given the client yet; and `watchedFileChanges`, when the server received each file's latest
+   watched-file event, recorded once it has acted on it, by URI, in milliseconds since the epoch.
+4. **After a file changes on disk,** send `workspace/didChangeWatchedFiles` with the file's URI and
+   its `type` (1 created, 2 changed, 3 deleted). The server has no file watcher of its own: it asks
+   the client to watch only when the client declares
+   `workspace.didChangeWatchedFiles.dynamicRegistration`. It applies an event before it reads the
+   next message, so a pull sent after the event sees the change. Without the event, a pull still
+   reads the sources it knows again, but the server may miss new and deleted files and modules.
+   Once `watchedFileChanges` has the file at or after the time of the change, and `xtc/busy`
+   reports 0, the diagnostics are current.
+5. **Build, if the client wants the modules too.** `xtc/build` with `{"folder": "<folder URI>"}`
+   compiles the folder's modules and their dependencies. Its answer has `succeeded`, `cancelled`,
+   each module's outcome in `modules` (`name`, `uri`, `succeeded`, `skipped`, `artifact`,
+   `reused`, `revision`), `outputDirectory`, and the diagnostics grouped by document in
+   `diagnostics`, each a `uri` with its `diagnostics` in the shape of `publishDiagnostics`. Unlike
+   a pull, a build writes: `<folder>/build/xtc/embedded/lib/<module>.xtc`, `dependencies/` and
+   `manifest.json` ([Embedded build and run](#embedded-build-and-run)).
+
+Of the `xtc/` messages, other clients may rely on `xtc/busy`, `xtc/healthCheck`, `xtc/build`,
+`xtc/run` with `xtc/runOutput`, `xtc/runExited`, `xtc/runInput` and `xtc/stopRun`, `xtc/tests` with
+`xtc/testEvent`, and the `xtc/languageServiceStatus` fields named here. The others serve the
+editors' own features and change with them. An incompatible change to any `xtc/` message raises
+`xtcProtocol`; a new message, or a new field that a client may ignore, keeps it.
+
 ## Context-Aware Completion
 
 The tree-sitter adapter classifies the cursor context before returning completions,
@@ -806,6 +870,23 @@ Besides the language server, which `java -jar lsp-server-<version>-all.jar` star
 any argument it does not know, which it warns of, start it too), the fat JAR,
 `build/libs/lsp-server-<version>-all.jar`, has two entry points that need no editor: a formatter
 and a debug adapter. Neither starts the language server.
+
+### Versions
+
+```bash
+java -jar lsp-server-<version>-all.jar --version
+```
+
+prints what a client of the server gets, without starting the server or writing a file: its name
+and version, as `serverInfo` has them; `xdkCommit`, the commit that the bundled XDK, the compiler
+that analyzes the code, was built at, `?` where the build names none; and `xtcProtocol`, the version
+of the `xtc/` messages:
+
+```text
+Ecstasy Language Server 0.5.1-SNAPSHOT
+xdkCommit 0123456789abcdef0123456789abcdef01234567
+xtcProtocol 1
+```
 
 ### Formatting files
 

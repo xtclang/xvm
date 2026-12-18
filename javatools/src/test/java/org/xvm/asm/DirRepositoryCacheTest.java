@@ -3,9 +3,12 @@ package org.xvm.asm;
 import java.io.File;
 import java.io.IOException;
 
+import java.lang.management.ManagementFactory;
+
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
@@ -14,7 +17,10 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import org.xvm.testing.Await;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
@@ -38,6 +44,87 @@ public class DirRepositoryCacheTest {
 
         assertNull(DirRepository.getUserCacheDir("relative"));
         assertNull(DirRepository.getUserCacheDir(null));
+    }
+
+    /**
+     * The setting moves the cache into the root it names, the system property's before the
+     * environment variable's, and a blank value is no setting. {@code off} turns the cache off;
+     * so does any other value that is not an absolute path, {@code ~/...} too, as nothing expands
+     * it, and one that is no path at all, each with a warning that names the setting and its
+     * value. Without a setting, the cache stays in the home directory.
+     */
+    @Test
+    public void settingMovesTheCacheOrTurnsItOff() {
+        String       home     = temp.resolve("home").toString();
+        Path         moved    = temp.resolve("moved");
+        Path         other    = temp.resolve("other");
+        List<String> warnings = new ArrayList<>();
+
+        assertEquals(moved.resolve("dir-repository"),
+                DirRepository.getCacheDir(moved.toString(), null, home, warnings::add));
+        assertEquals(moved.resolve("dir-repository"),
+                DirRepository.getCacheDir(null, moved.toString(), home, warnings::add));
+        assertEquals(moved.resolve("dir-repository"),
+                DirRepository.getCacheDir(moved.toString(), other.toString(), home, warnings::add));
+        assertEquals(moved.resolve("dir-repository"),
+                DirRepository.getCacheDir(" ", moved.toString(), home, warnings::add));
+
+        assertNull(DirRepository.getCacheDir("off", moved.toString(), home, warnings::add));
+        assertNull(DirRepository.getCacheDir(null, "off", home, warnings::add));
+
+        Path dirDefault = DirRepository.getUserCacheDir(home);
+        assertEquals(dirDefault, DirRepository.getCacheDir(null, null, home, warnings::add));
+        assertEquals(dirDefault, DirRepository.getCacheDir(null, "", home, warnings::add));
+        assertEquals(dirDefault, DirRepository.getCacheDir("", " ", home, warnings::add));
+        assertEquals(List.of(), warnings);
+
+        assertNull(DirRepository.getCacheDir(null, "relative", home, warnings::add));
+        assertNull(DirRepository.getCacheDir("~/cache", moved.toString(), home, warnings::add));
+        assertNull(DirRepository.getCacheDir(null, "/x\0y", home, warnings::add));
+        assertEquals(List.of(
+                "WARNING: XTC_CACHE_DIR=\"relative\" is not an absolute path, so the module index"
+                        + " cache is off; \"off\" turns it off without this warning",
+                "WARNING: xtc.cache.directory=\"~/cache\" is not an absolute path, so the module"
+                        + " index cache is off; \"off\" turns it off without this warning",
+                "WARNING: XTC_CACHE_DIR=\"/x\0y\" is not an absolute path, so the module index"
+                        + " cache is off; \"off\" turns it off without this warning"),
+                warnings);
+    }
+
+    /**
+     * The setting reaches the repositories of a JVM that a process starts: the environment
+     * variable {@code XTC_CACHE_DIR} moves the cache out of the home directory, {@code off} turns
+     * it off, so that nothing is written, a relative path turns it off with one warning on
+     * standard error, and the system property {@code xtc.cache.directory} wins over the variable.
+     * Each run is a JVM of its own, as the setting is read when the class loads.
+     */
+    @Test
+    public void settingReachesAStartedJvm() throws IOException, InterruptedException {
+        Path   dirRepo = repository("repo", "one");
+        Path   home    = temp.resolve("home");
+        Path   moved   = temp.resolve("moved");
+        String listed  = "[" + name("one") + "]";
+
+        assertEquals(listed, probe(dirRepo, null, moved.toString()));
+        assertEquals(1, cacheFiles(moved.resolve("dir-repository")).size());
+        assertFalse(Files.exists(home));
+
+        List<Path> before = paths();
+        assertEquals(listed, probe(dirRepo, null, "off"));
+        assertEquals(before, paths());
+
+        // the warning and the listing share the output, in either order
+        assertEquals(List.of("WARNING: XTC_CACHE_DIR=\"relative\" is not an absolute path, so the"
+                        + " module index cache is off; \"off\" turns it off without this warning", listed),
+                probe(dirRepo, null, "relative").lines().sorted().toList());
+        assertEquals(before, paths());
+
+        Path property = temp.resolve("property");
+        Path other    = temp.resolve("other");
+        assertEquals(listed, probe(dirRepo, property.toString(), other.toString()));
+        assertEquals(1, cacheFiles(property.resolve("dir-repository")).size());
+        assertFalse(Files.exists(other));
+        assertFalse(Files.exists(home));
     }
 
     /**
@@ -93,6 +180,64 @@ public class DirRepositoryCacheTest {
     // ----- helpers -------------------------------------------------------------------------------
 
     /**
+     * The main class of the JVMs that {@link #probe} starts: it prints the module names of the
+     * repository in the directory {@code args[0]}, which the constructor that a tool uses reads.
+     */
+    public static final class Probe {
+        public static void main(String[] args) {
+            System.out.println(new DirRepository(new File(args[0]), true).getModuleNames());
+        }
+    }
+
+    /**
+     * Run {@link Probe} over a repository in a JVM of its own, with {@code home} in the test's
+     * directory as its home directory, {@code tmp} as its temporary directory, which
+     * {@link #paths} leaves out, and the cache setting: {@code xtc.cache.directory} and
+     * {@code XTC_CACHE_DIR}, each null for none. Its wait ends only when the JVM does, or when
+     * nothing has used CPU for a while, which fails the test, so no speed of the machine decides
+     * the result.
+     *
+     * @param dirRepo    the repository directory
+     * @param sProperty  the system property's value, or null
+     * @param sEnv       the environment variable's value, or null
+     *
+     * @return what the JVM wrote to standard output and standard error, stripped
+     */
+    private String probe(Path dirRepo, String sProperty, String sEnv)
+            throws IOException, InterruptedException {
+        Path         dirTmp  = Files.createDirectories(temp.resolve("tmp"));
+        List<String> command = new ArrayList<>();
+        command.add(Path.of(System.getProperty("java.home"), "bin", "java").toString());
+        if (ManagementFactory.getRuntimeMXBean().getInputArguments().contains("--enable-preview")) {
+            command.add("--enable-preview");
+        }
+        command.addAll(List.of("-cp", System.getProperty("java.class.path"),
+                "-Duser.home=" + temp.resolve("home"), "-Djava.io.tmpdir=" + dirTmp));
+        if (sProperty != null) {
+            command.add("-Dxtc.cache.directory=" + sProperty);
+        }
+        command.addAll(List.of(Probe.class.getName(), dirRepo.toString()));
+
+        Path           output  = Files.createTempFile(dirTmp, "probe", ".out");
+        ProcessBuilder builder = new ProcessBuilder(command)
+                .redirectErrorStream(true)
+                .redirectOutput(output.toFile());
+        builder.environment().remove("XTC_CACHE_DIR");
+        if (sEnv != null) {
+            builder.environment().put("XTC_CACHE_DIR", sEnv);
+        }
+
+        Process process = builder.start();
+        try {
+            Await.waitFor(process, "the cache probe");
+        } finally {
+            process.destroyForcibly();
+        }
+        assertEquals(0, process.exitValue());
+        return Files.readString(output).strip();
+    }
+
+    /**
      * A repository with the test's cache directory, and {@code tmp} in the test's directory as its
      * temporary directory, that counts the module files it loads to index them.
      */
@@ -126,6 +271,17 @@ public class DirRepositoryCacheTest {
 
     private static String name(String module) {
         return module + ".test.xtclang.org";
+    }
+
+    /**
+     * @return every file and directory in the test's directory, in order, but those in the
+     *         temporary directory of the JVMs that {@link #probe} starts
+     */
+    private List<Path> paths() throws IOException {
+        Path dirTmp = temp.resolve("tmp");
+        try (Stream<Path> paths = Files.walk(temp)) {
+            return paths.filter(path -> !path.startsWith(dirTmp)).sorted().toList();
+        }
     }
 
     private static List<Path> cacheFiles(Path dirCache) throws IOException {
