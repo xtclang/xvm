@@ -99,9 +99,14 @@ export function runtimeSettingsCases(): void {
         await withPlaybookCleanup(async () => {
             if (id === 'X271') await stopLanguageClient();
             else {
+                // the failed launch's one notification must be the only one, among toasts that an earlier
+                // case's can fill
+                await vscode.commands.executeCommand('notifications.clearAll');
                 await settings.update('java.vmOptions', data.startupFailureOptions, vscode.ConfigurationTarget.Global);
+                // the JVM exits at once: the client's initialize finds its input closed (EPIPE), or the connection
+                // closing, as the exit comes before or after the write
                 await assert.rejects(async () => vscode.commands.executeCommand('xtc.restartServer'),
-                    /initialization|connection|start/i);
+                    /initialization|connection|start|EPIPE/i);
                 await ui.shows(ui.page.locator('.notification-list-item').filter({ hasText: 'Ecstasy Language Server could not start' }),
                     'The notification that the server could not start');
                 const failures = (await ui.page.locator('.notification-list-item').allTextContents())

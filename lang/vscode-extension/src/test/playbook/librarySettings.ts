@@ -1,4 +1,5 @@
 import * as assert from 'node:assert';
+import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { normalizeLibraries } from '../../library-configuration';
@@ -101,7 +102,10 @@ export function librarySettingsCases(): void {
                         await settings.update('sourceModules', [{ name: 'LibraryConsumer', uri: document.uri.toString(), resourceRoots: resources }], vscode.ConfigurationTarget.Workspace);
                         await updateCompilerConfiguration();
                         const modules = await client().sendRequest<{ resourceRoots: string[] }[]>('xtc/compilerSourceModules');
-                        assert.deepStrictEqual(modules[0].resourceRoots.map(uri => path.resolve(vscode.Uri.parse(uri).fsPath)), resources.map(uri => path.resolve(vscode.Uri.parse(uri).fsPath)));
+                        // the configured roots in their order, then the module's own folder, as the compiler
+                        // searches them
+                        const roots = [...resources.map(uri => vscode.Uri.parse(uri).fsPath), path.dirname(document.uri.fsPath)];
+                        assert.deepStrictEqual(modules[0].resourceRoots.map(uri => fs.realpathSync(vscode.Uri.parse(uri).fsPath)), roots.map(root => fs.realpathSync(root)));
                         await noErrors(document.uri);
                     }
                     await apply([]);

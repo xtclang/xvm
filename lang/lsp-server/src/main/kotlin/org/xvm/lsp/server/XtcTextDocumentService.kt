@@ -169,10 +169,12 @@ class XtcTextDocumentService(
 
         /**
          * A test seam: the name of the file whose reference searches wait until they are canceled, from the system
-         * property `xtc.lsp.test.holdReferences`. The IntelliJ playbook's X145 sets it, so that no machine finishes
-         * a search before the case shows its progress and cancels it. Unset, as outside that case, every search runs.
+         * property `xtc.lsp.test.holdReferences`, or else the environment variable `XTC_LSP_TEST_HOLD_REFERENCES`.
+         * The IntelliJ playbook's X145 sets the property and VS Code's the variable, so that no machine finishes a
+         * search before the case shows its progress and cancels it. Unset, as outside that case, every search runs.
          */
-        private val heldReferences: String? = System.getProperty(ServerProperties.HOLD_REFERENCES)
+        private val heldReferences: String? =
+            System.getProperty(ServerProperties.HOLD_REFERENCES) ?: System.getenv("XTC_LSP_TEST_HOLD_REFERENCES")
 
         /** The fields of a query's traced answer that say what it was asked, which a repeated answer keeps. */
         private val ASKED = setOf("previousResultId")

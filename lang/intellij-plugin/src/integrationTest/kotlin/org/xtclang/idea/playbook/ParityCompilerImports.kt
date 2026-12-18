@@ -264,6 +264,9 @@ internal fun ParityScenarios.compilerImportCases() {
         Files.writeString(control.resolve("model.json"), model)
         Files.writeString(control.resolve("request.properties"), "operation=$operation\noutput=valid\noutcome=success\n")
         val first = ClientProtocol(driver) { primary }
+        // a document of the first project stays open through the case: LSP4IJ stops a server some seconds after its
+        // last document closes, and the case checks that the first project's server outlives the second project
+        val survivor = open("Survivor.x", "module Survivor {}\n")
         val firstPid = first.server().getCurrentProcessId()
         val probe = with(driver) { utility(ProjectLifecycle::class) }
         val opening = probe.open(root.toString())
@@ -286,8 +289,7 @@ internal fun ParityScenarios.compilerImportCases() {
             }
             check(first.server().getCurrentProcessId() == firstPid)
             first.query("xtc/healthCheck", emptyMap<String, Any>())
-            write("Survivor.x", "module Survivor {}\n")
-            clean(open("Survivor.x"))
+            clean(survivor)
         } finally {
             Files.writeString(control.resolve("$operation.release"), "cleanup\n")
             runCatching { probe.close(secondary) }
