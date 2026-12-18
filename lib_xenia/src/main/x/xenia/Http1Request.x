@@ -138,8 +138,13 @@ const Http1Request(RequestInfo   info,
 
     @Override
     AcceptList accepts.get() {
+        List<String> values = valuesOf(Header.Accept);
+        if (values.empty) {
+            return Everything;
+        }
+
         String accept = "";
-        Loop: for (String add : valuesOf(Header.Accept)) {
+        for (String add : values) {
             add = add.trim();
             if (add != "") {
                 accept = accept == ""
@@ -148,8 +153,7 @@ const Http1Request(RequestInfo   info,
             }
         }
 
-        assert AcceptList list := AcceptList.of(accept);
-        return list;
+        return AcceptList.of(accept) ?: Nothing;
     }
 
     // ----- RequestIn Interface -------------------------------------------------------------------

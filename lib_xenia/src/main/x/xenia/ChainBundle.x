@@ -992,11 +992,9 @@ service ChainBundle {
             }
         }
 
-        if (!request.accepts.matches(mediaType)) {
-            TODO find a converter and convert
-        }
-
-        return new SimpleResponse(OK, mediaType, codec.encode(result));
+        return request.accepts.matches(mediaType)
+                ? new SimpleResponse(OK, mediaType, codec.encode(result))
+                : new SimpleResponse(NotAcceptable);
     }
 
     /**
@@ -1013,20 +1011,12 @@ service ChainBundle {
             }
         }
 
-        (MediaType, Codec) resolveContentType(
-                MediaType[] mediaTypes, Codec[] codecs, AcceptList accepts) {
-
-            Loop: for (MediaType mediaType : mediaTypes) {
-                if (accepts.matches(mediaType)) {
-                    return mediaType, codecs[Loop.count];
-                }
+        AcceptList accepts = request.accepts;
+        Loop: for (MediaType mediaType : mediaTypes) {
+            if (accepts.matches(mediaType)) {
+                return new SimpleResponse(OK, mediaType, codecs[Loop.count].encode(result));
             }
-
-            TODO find a converter and convert
         }
-
-        (MediaType mediaType, Codec codec) = resolveContentType(mediaTypes, codecs, request.accepts);
-
-        return new SimpleResponse(OK, mediaType, codec.encode(result));
+        return new SimpleResponse(NotAcceptable);
     }
 }
