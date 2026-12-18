@@ -3,10 +3,6 @@ package org.xtclang.ecstasy.numbers;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 
-import org.xtclang.ecstasy.Orderable;
-import org.xtclang.ecstasy.Ordered;
-import org.xtclang.ecstasy.nType;
-
 import org.xtclang.ecstasy.text.String;
 
 import org.xvm.asm.constants.TypeConstant;
@@ -149,30 +145,6 @@ public class UInt128 extends UIntNumber {
         int nLow  = (int) value;
         return (BigInteger.valueOf(Integer.toUnsignedLong(nHigh))).shiftLeft(32).
                 add(BigInteger.valueOf(Integer.toUnsignedLong(nLow)));
-    }
-
-    // ----- Orderable interface -------------------------------------------------------------------
-
-    /**
-     * The primitive implementation of:
-     *
-     * <p>{@code static <CompileType extends Orderable> Ordered compare(CompileType value1, CompileType value2);}
-     */
-    public static Ordered compare(Ctx ctx, nType type, Orderable value1, Orderable value2) {
-        UInt128 i1        = (UInt128) value1;
-        UInt128 i2        = (UInt128) value2;
-        long    unsigned1 = i1.$highValue + Long.MIN_VALUE;
-        long    unsigned2 = i2.$highValue + Long.MIN_VALUE;
-        if (unsigned1 != unsigned2) {
-            return (unsigned1 < unsigned2)
-                    ? Ordered.Lesser.$INSTANCE
-                    : Ordered.Greater.$INSTANCE;
-        }
-        unsigned1 = i1.$lowValue + Long.MIN_VALUE;
-        unsigned2 = i2.$lowValue + Long.MIN_VALUE;
-        return (unsigned1 < unsigned2)
-                ? Ordered.Lesser.$INSTANCE
-                : unsigned1 == unsigned2 ? Ordered.Equal.$INSTANCE : Ordered.Greater.$INSTANCE;
     }
 
     // ----- internal JIT support ------------------------------------------------------------------

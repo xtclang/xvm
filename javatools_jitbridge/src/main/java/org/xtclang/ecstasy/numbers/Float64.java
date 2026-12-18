@@ -4,10 +4,6 @@ import java.math.BigDecimal;
 import java.math.MathContext;
 
 import org.xtclang.ecstasy.AppenderᐸCharᐳ;
-import org.xtclang.ecstasy.Object;
-import org.xtclang.ecstasy.Orderable;
-import org.xtclang.ecstasy.Ordered;
-import org.xtclang.ecstasy.nType;
 
 import org.xtclang.ecstasy.text.String;
 
@@ -70,36 +66,6 @@ public class Float64 extends BinaryFPNumber {
     @Override
     public boolean $isSigned() {
         return Double.doubleToRawLongBits($value) < 0L;
-    }
-
-    // ----- Orderable interface -------------------------------------------------------------------
-
-    /**
-     * The primitive implementation of:
-     *
-     * <pre>{@code
-     *     static <CompileType extends Orderable> Ordered compare(CompileType value1, CompileType value2);
-     * }</pre>
-     */
-    public static Ordered compare(Ctx ctx, nType type, Orderable value1, Orderable value2) {
-        double l1 = ((Float64) value1).$value;
-        double l2 = ((Float64) value2).$value;
-        return l1 < l2    ? Ordered.Lesser.$INSTANCE
-                : l1 == l2 ? Ordered.Equal.$INSTANCE
-                : Ordered.Greater.$INSTANCE;
-    }
-
-    /**
-     * The primitive implementation of:
-     *
-     * <pre>{@code
-     *     static <CompileType extends Orderable> Boolean equals(CompileType value1, CompileType value2);
-     * }</pre>
-     */
-    public static Boolean equals(Ctx ctx, nType type, Object value1, Object value2) {
-        double l1 = ((Float64) value1).$value;
-        double l2 = ((Float64) value2).$value;
-        return l1 == l2 ? Boolean.TRUE : Boolean.FALSE;
     }
 
     // ----- conversion ----------------------------------------------------------------------------

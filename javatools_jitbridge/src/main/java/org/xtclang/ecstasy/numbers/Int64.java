@@ -3,8 +3,6 @@ package org.xtclang.ecstasy.numbers;
 import java.math.BigDecimal;
 
 import org.xtclang.ecstasy.Exception;
-import org.xtclang.ecstasy.Ordered;
-import org.xtclang.ecstasy.nType;
 
 import org.xtclang.ecstasy.text.String;
 
@@ -117,45 +115,6 @@ public class Int64 extends IntNumber {
             throw Exception.$oob(ctx, "64-bit min value exceeded");
         }
         return n - 1;
-    }
-
-    // ----- Orderable interface -------------------------------------------------------------------
-
-    /**
-     * The primitive implementation of:
-     *
-     * <pre>{@code
-     *     static <CompileType extends Orderable> Ordered compare(CompileType value1, CompileType value2);
-     * }</pre>
-     */
-    public static Ordered compare(Ctx ctx, nType type, Int64 value1, Int64 value2) {
-        long l1 = value1.$value;
-        long l2 = value2.$value;
-        return l1 < l2  ? Ordered.Lesser.$INSTANCE
-             : l1 == l2 ? Ordered.Equal.$INSTANCE
-                        : Ordered.Greater.$INSTANCE;
-    }
-
-    /**
-     * The primitive implementation of:
-     *
-     * <pre>{@code
-     *     static <CompileType extends Orderable> Boolean equals(CompileType value1, CompileType value2);
-     * }</pre>
-     */
-    public static Boolean equals(Ctx ctx, nType type, Int64 value1, Int64 value2) {
-        return value1.$value == value2.$value ? Boolean.TRUE : Boolean.FALSE;
-    }
-
-    /**
-     * The primitive implementation of:
-     *
-     * <pre>{@code
-     *     static <CompileType extends Orderable> Boolean equals(CompileType value1, CompileType value2);
-     * }</pre>
-     */
-    public static boolean equals$p(Ctx ctx, nType type, long value1, long value2) {
-        return value1 == value2;
     }
 
     // ----- debugging support ---------------------------------------------------------------------
