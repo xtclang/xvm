@@ -2598,15 +2598,16 @@ class XdkAdapter
                 }
             synchronized(lifecycle) {
                 if (isStale(request)) throw CancellationException()
-                if (key != null) {
-                    builds[module.name] =
-                        CachedBuild(
-                            key,
-                            analysis.artifact,
-                            analysis.diagnostics,
-                            analysis.documentUris,
-                        )
-                }
+                // what the closure read of the module, which the module's open with its file's text is judged against
+                // ([opensUnchanged]): its sources, or nothing, as of a root that a move had not put in place yet, which its
+                // consumer's analysis then compiled against no artifact of it
+                builds[module.name] =
+                    CachedBuild(
+                        key ?: BuildKey(XdkSources.Inputs.NONE, inputs.modules.mapValues { (_, artifact) -> artifact.revision }),
+                        analysis.artifact,
+                        analysis.diagnostics,
+                        analysis.documentUris,
+                    )
             }
             return analysis to (cached != null)
         }

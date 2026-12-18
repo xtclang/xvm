@@ -35,6 +35,9 @@ internal data class XdkResources
         fun directory(): ResourceDir = object : ResourceDir(null, "", roots.filter(File::exists)) {}
 
         companion object {
+            /** No roots and no entries: what a capture that found no sources read of resources. */
+            val NONE = XdkResources(emptyList(), emptyMap())
+
             /**
              * The module's resource roots, in the order the compiler searches them when a build gives it [configured]
              * with `-r`: those first, then the ones it [deduces][deduce] from [root], the module's source directory and
