@@ -120,8 +120,9 @@ public final class JitSpecializationGraph {
             this.outer = type == null || parent == NONE ? null : parent.node(type.getParentType());
             this.l1 = type != null && (compositions.size() > 1
                     && compositions.contains(type.getParamTypes()) || outer != null && outer.l1);
-            this.l2 = type != null && (type.getParamTypes().stream().anyMatch(primitives::contains)
-                    || outer != null && outer.l2);
+            // a formal argument can be constrained to a primitive without being in the list
+            this.l2 = type != null && isL2Specializable() && (outer != null && outer.l2
+                    || type.getParamTypes().stream().anyMatch(TypeConstant::isJitPrimitive));
         }
 
         public JitSpecializationGraph graph() {
@@ -173,7 +174,7 @@ public final class JitSpecializationGraph {
                 // keep existing primitive arguments in their positions
                 for (int i = 0; i < args.size(); ++i) {
                     TypeConstant arg = args.get(i);
-                    if (primitives.contains(arg) && !arg.isA(composition.get(i))) {
+                    if (l2 && arg.isJitPrimitive() && !arg.isA(composition.get(i))) {
                         continue NextComposition;
                     }
                 }
@@ -183,7 +184,7 @@ public final class JitSpecializationGraph {
                     if (up) {
                         // relax just one primitive at a time (e.g. Map<Int, Int> has two parents)
                         for (int i = 0; i < args.size(); ++i) {
-                            if (primitives.contains(args.get(i))
+                            if (l2 && args.get(i).isJitPrimitive()
                                     && !args.get(i).equals(composition.get(i))) {
                                 List<TypeConstant> relaxed = new ArrayList<>(args);
                                 relaxed.set(i, composition.get(i));
