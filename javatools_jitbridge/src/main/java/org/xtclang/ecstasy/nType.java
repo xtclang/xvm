@@ -320,31 +320,29 @@ public class nType
         if ($dataType.isJitPrimitive() ) {
             ByteHashCollector collector = ctx.createHashCollector();
             collector = switch (value) {
-                case Bit n1     -> collector.addInt8(n1.$value);
+                case Bit     n1 -> collector.addInt8(n1.$value);
                 case Boolean b  -> collector.addInt8(b.$value ? 1 : 0);
-                case Char c     -> collector.addInt32(c.codepoint);
+                case Char    c  -> collector.addInt32(c.codepoint);
                 case Nibble n1  -> collector.addInt8(n1.$value);
-                case Int8 n1    -> collector.addInt8(n1.$value);
-                case Int16 n1   -> collector.addInt16(n1.$value);
-                case Int32 n1   -> collector.addInt32(n1.$value);
-                case Int64 n1   -> collector.addLong(n1.$value);
-                case UInt8 n1   -> collector.addInt8(n1.$value);
+                case Int8   n1  -> collector.addInt8(n1.$value);
+                case Int16  n1  -> collector.addInt16(n1.$value);
+                case Int32  n1  -> collector.addInt32(n1.$value);
+                case Int64  n1  -> collector.addLong(n1.$value);
+                case UInt8  n1  -> collector.addInt8(n1.$value);
                 case UInt16 n1  -> collector.addInt16(n1.$value);
                 case UInt32 n1  -> collector.addInt32(n1.$value);
                 case UInt64 n1  -> collector.addLong(n1.$value);
 
-                case Int128 n1  -> collector.addLong(n1.$lowValue).addLong(n1.$highValue);
+                case Int128  n1 -> collector.addLong(n1.$lowValue).addLong(n1.$highValue);
                 case UInt128 n1 -> collector.addLong(n1.$lowValue).addLong(n1.$highValue);
 
                 case BFloat16 n1 -> collector.addInt16(Float.floatToIntBits(n1.$value) >>> 16);
                 case Float8e4 n1 -> collector.addInt8(Float8e4.$NaN(n1.$value) ? 0x7F : n1.$value);
                 case Float8e5 n1 -> collector.addInt8(Float8e5.$NaN(n1.$value) ? 0x7F : n1.$value);
-                case Float32 n1 -> collector.addInt32(Float.floatToRawIntBits(n1.$value));
-                case Float64 n1 -> collector.addLong(Double.doubleToRawLongBits(n1.$value));
+                case Float32  n1 -> collector.addInt32(Float.floatToRawIntBits(n1.$value));
+                case Float64  n1 -> collector.addLong(Double.doubleToRawLongBits(n1.$value));
 
-                case Dec32 n1 -> collector.addInt32(n1.$bits);
-                case Dec64 n1 -> collector.addLong(n1.$bits);
-                case Dec128 n1 -> collector.addLong(n1.$lowBits).addLong(n1.$highBits);
+                case DecimalFPNumber n1 -> collector.addInt32(n1.$numericHashCode());
 
                 case Date     d -> collector.addInt32(d.epochDay);
                 case Duration d -> collector.addLong(d.picoseconds$0).addLong(d.picoseconds$1);
