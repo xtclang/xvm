@@ -67,6 +67,11 @@ public class JitInfo {
     private final TypeConstant jitType;
 
     /**
+     * Shared by all specializations of the normalized declaration, including negative results.
+     */
+    private volatile JitSpecializationGraph.Node specialization;
+
+    /**
      * Is this type newable.
      */
     private final boolean isNewable;
@@ -156,6 +161,38 @@ public class JitInfo {
      */
     public TypeConstant jitType() {
         return jitType;
+    }
+
+    /**
+     * @return the specialization graph owned by the normalized declaration's JitInfo
+     */
+    public JitSpecializationGraph specializationGraph() {
+        return specialization().graph();
+    }
+
+    /**
+     * @return this JIT type's position in its declaration's specialization graph
+     */
+    public JitSpecializationGraph.Node specialization() {
+        JitSpecializationGraph.Node node = specialization;
+        if (node == null) {
+            TypeConstant root = JitSpecializationGraph.rootOf(jitType);
+            JitSpecializationGraph graph = root == null
+                    ? JitSpecializationGraph.NONE
+                    : root.ensureJitInfo(typeSystem()).ensureGraph();
+            specialization = node = graph.node(jitType);
+        }
+        return node;
+    }
+
+    private synchronized JitSpecializationGraph ensureGraph() {
+        if (specialization == null) {
+            JitSpecializationGraph parent = jitType.isVirtualChild()
+                    ? jitType.getParentType().ensureJitInfo(typeSystem()).specializationGraph()
+                    : JitSpecializationGraph.NONE;
+            specialization = JitSpecializationGraph.build(jitType, parent).node(jitType);
+        }
+        return specialization.graph();
     }
 
     /**

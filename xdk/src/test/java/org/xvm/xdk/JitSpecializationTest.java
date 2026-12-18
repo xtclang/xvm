@@ -2,6 +2,10 @@ package org.xvm.xdk;
 
 import java.io.File;
 
+import java.util.ArrayDeque;
+import java.util.HashSet;
+import java.util.Set;
+
 import org.junit.jupiter.api.Test;
 
 import org.xvm.asm.ClassStructure;
@@ -10,6 +14,7 @@ import org.xvm.asm.DirRepository;
 import org.xvm.asm.LinkedRepository;
 
 import org.xvm.asm.constants.JitInfo;
+import org.xvm.asm.constants.JitSpecializationGraph;
 import org.xvm.asm.constants.TypeConstant;
 
 import org.xvm.javajit.TypeSystem;
@@ -50,6 +55,8 @@ public class JitSpecializationTest {
             TypeConstant object  = pool.typeObject();
             TypeConstant string  = pool.typeString();
 
+            checkSpecializationGraph(ts, pool);
+
             TypeConstant ints    = pool.ensureArrayType(integer);
             TypeConstant whole   = pool.ensureArrayType(pool.typeIntNumber());
             TypeConstant numbers = pool.ensureArrayType(pool.typeNumber());
@@ -74,12 +81,20 @@ public class JitSpecializationTest {
             assert mapString.getJitType(ts).equals(typeL1) : mapString.getJitType(ts);
             assert mapInt.getCanonicalType().equals(typeL1);
             assert mapInt.getJitType(ts).equals(mapInt) : mapInt.getJitType(ts);
+            TypeConstant values = pool.ensureVirtualChildTypeConstant(mapInt, "Values");
+            TypeConstant wider  = pool.ensureVirtualChildTypeConstant(typeL1, "Values");
+            assert values.ensureJitInfo(ts).specialization().supertypes().equals(Set.of(wider));
+            assert wider.ensureJitInfo(ts).specialization().subtypes().contains(values);
 
             // the omitted Result bound depends on the L2 specialization of Key
             TypeConstant collector = pool.ensureParameterizedTypeConstant(
                     pool.ensureEcstasyTypeConstant("maps.MapCollector"), integer, object);
             assert collector.getJitType(ts).equals(collector.normalizeParameters())
                     : collector.getJitType(ts);
+            JitSpecializationGraph.Node node = collector.ensureJitInfo(ts).specialization();
+            assert node.supertypes().equals(Set.of(node.graph().root()));
+            assert node.graph().root().ensureJitInfo(ts).specialization().subtypes()
+                    .contains(collector.getJitType(ts));
 
             checkJitInfoSharing(ts, pool);
         }
@@ -96,6 +111,7 @@ public class JitSpecializationTest {
         JitInfo        formal  = array.getFormalType().ensureJitInfo(ts);
         JitInfo        objects = pool.ensureArrayType(pool.typeObject()).ensureJitInfo(ts);
         assert formal.jitType() == objects.jitType();
+        assert formal.specializationGraph() == objects.specializationGraph();
         assert formal.jicForm() == JitInfo.JICForm.Dynamic;
         assert objects.jicForm() == JitInfo.JICForm.Generic;
 
@@ -107,6 +123,66 @@ public class JitSpecializationTest {
         assert info.jitType() == objects.jitType();
         assert info.loader() == ts.findOwnerLoader(builders);
         assert info.loader() != objects.loader();
+        assert info.specializationGraph() == objects.specializationGraph();
+    }
+
+    private static void checkSpecializationGraph(TypeSystem ts, ConstantPool pool) {
+        // start in the middle, before any of the narrower classes have been requested
+        TypeConstant numbers = pool.ensureArrayType(pool.typeNumber());
+        TypeConstant whole   = pool.ensureArrayType(pool.typeIntNumber());
+        TypeConstant ints    = pool.ensureArrayType(pool.typeInt64());
+        JitInfo      info    = numbers.ensureJitInfo(ts);
+        JitSpecializationGraph graph = info.specializationGraph();
+        assert graph.root().equals(pool.ensureArrayType(pool.typeObject()));
+        assert graph == pool.typeArray().ensureJitInfo(ts).specializationGraph();
+        assert info.specialization().hasMoreSpecializedForm();
+        assert info.specialization().subtypes().equals(Set.of(whole, pool.ensureArrayType(
+                pool.typeFPNumber())));
+        assert whole.ensureJitInfo(ts).specialization().supertypes().equals(Set.of(numbers));
+        assert ints.ensureJitInfo(ts).specialization().supertypes().equals(Set.of(whole));
+        assert !ints.ensureJitInfo(ts).specialization().hasMoreSpecializedForm();
+
+        // every edge must be reversible and every node must already be JIT canonical
+        Set<TypeConstant> seen = new HashSet<>();
+        ArrayDeque<TypeConstant> work = new ArrayDeque<>();
+        work.add(graph.root());
+        int l1 = 0;
+        while (!work.isEmpty()) {
+            TypeConstant type = work.removeFirst();
+            if (!seen.add(type)) {
+                continue;
+            }
+            JitInfo current = type.ensureJitInfo(ts);
+            assert current.jitType().equals(type) : type;
+            assert current.specializationGraph() == graph;
+            JitSpecializationGraph.Node node = current.specialization();
+            if (node.isL1Specialized()) {
+                ++l1;
+            }
+            assert node.isL2Specialized() == type.getParamType(0).isJitPrimitive();
+            for (TypeConstant sub : node.subtypes()) {
+                assert sub.ensureJitInfo(ts).specialization().supertypes().contains(type) : sub;
+                work.add(sub);
+            }
+            for (TypeConstant sup : node.supertypes()) {
+                assert sup.ensureJitInfo(ts).specialization().subtypes().contains(type) : sup;
+            }
+        }
+        assert l1 == 14 : l1;
+        for (TypeConstant primitive : pool.getJitPrimitiveTypes()) {
+            if (!primitive.isNullable()) {
+                assert seen.contains(pool.ensureArrayType(primitive)) : primitive;
+            }
+        }
+
+        TypeConstant integer = pool.typeInt64();
+        TypeConstant object  = pool.typeObject();
+        JitInfo map = pool.ensureMapType(integer, integer).ensureJitInfo(ts);
+        assert !map.specializationGraph().isL1Specializable();
+        assert map.specializationGraph().isL2Specializable();
+        assert map.specialization().supertypes().equals(Set.of(
+                pool.ensureMapType(integer, object), pool.ensureMapType(object, integer)));
+        assert !object.ensureJitInfo(ts).specialization().hasMoreSpecializedForm();
     }
 
     private static void assertExtends(TypeSystem ts, TypeConstant sub, TypeConstant sup)
