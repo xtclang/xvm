@@ -937,9 +937,8 @@ public class CommonBuilder
             interfaces.add(getCentralInterfaceDesc(thisType));
         } else if (isShoulderClass() || isLongArmClass()) {
             interfaces.add(getPureImplDesc(thisType));
-        } else if (isSpecializedInterface()) {
-            // make the specialized interface to extend the canonical interface
-            interfaces.add(getCCDesc(classStruct.getNormalizedType()));
+        } else if (isInterface()) {
+            addSpecializationInterfaces(interfaces);
         }
 
         // mixins and annotations are represented as Java interfaces
@@ -953,6 +952,31 @@ public class CommonBuilder
             }
         } else {
             classBuilder.withInterfaceSymbols(interfaces);
+        }
+    }
+
+    /**
+     * Extend the central interface (if any) and the nearest wider variants of the same
+     * declaration. Ecstasy interfaces use their Impl shape; classes use the Pure shape.
+     */
+    protected void addSpecializationInterfaces(List<ClassDesc> interfaces) {
+        if (isSpecializedInterface()) {
+            // both iHBag<Object> and iHBag<Int> extend iHBag
+            interfaces.add(getCentralInterfaceDesc(thisType));
+        }
+
+        // L1 specializations need not have an L2 center column
+        if (!jitType.isParameterizedDeep() || thisType.containsFormalType(true)) {
+            return;
+        }
+
+        for (TypeConstant type : jitType.getSpecializationSupertypes()) {
+            ClassDesc cd = art.shape() == ClassfileShape.Pure
+                    ? getPureImplDesc(type)
+                    : getImplDesc(type);
+            if (!cd.equals(art.CD()) && !interfaces.contains(cd)) {
+                interfaces.add(cd);
+            }
         }
     }
 
