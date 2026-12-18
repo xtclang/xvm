@@ -350,19 +350,20 @@ const AcceptList {
      * @return (conditional) the AcceptType that matched the MediaType
      */
     conditional (MediaType selected, AcceptType matched) matches(MediaType required) {
-        Boolean mightMatch = True;
+        // a more specific media range overrides a broader exclusion (RFC 9110, section 12.5.1)
+        static Int specificity(AcceptType accept) =
+                accept.type == "*" ? 0 : accept.subtype == "*" ? 1 : 2;
+
+        Int excluded = -1;
         for (AcceptType accept : nevers) {
             if (accept.matches(required)) {
-                mightMatch = False;
-                break;
+                excluded = excluded.maxOf(specificity(accept));
             }
         }
 
-        if (mightMatch) {
-            for (AcceptType accept : always) {
-                if (accept.matches(required)) {
-                    return True, required, accept;
-                }
+        for (AcceptType accept : always) {
+            if (accept.matches(required) && specificity(accept) > excluded) {
+                return True, required, accept;
             }
         }
 
@@ -380,13 +381,11 @@ const AcceptList {
             }
         }
 
-        if (mightMatch) {
-            for (AcceptType accept : maybes) {
-                if (accept.matches(required)) {
-                    return altMatched != Null && altMatched.quality > accept.quality
-                            ? (True, bestAlt.as(MediaType), altMatched)
-                            : (True, required, accept);
-                }
+        for (AcceptType accept : maybes) {
+            if (accept.matches(required) && specificity(accept) > excluded) {
+                return altMatched != Null && altMatched.quality > accept.quality
+                        ? (True, bestAlt.as(MediaType), altMatched)
+                        : (True, required, accept);
             }
         }
 
