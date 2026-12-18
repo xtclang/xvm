@@ -189,7 +189,8 @@ jobs:
                   ./gradlew --stop
                   df -h / | awk 'NR == 2 {print "💾 " $4 " free on the runner"}'
 
-            # One invocation, as in CI: another would build the plugin's zip again with its own properties.
+            # One invocation, as in CI: another would build the plugin's zip again with its own properties. The language
+            # server's build time is the release commit's, which the tag names, so the tag builds the same server jar.
             - name: Build and verify the IntelliJ plugin and the VS Code extension
               env:
                   GRADLE_OPTS: ${{ steps.versions.outputs.gradle-jvm-opts }}
@@ -197,6 +198,7 @@ jobs:
                   ./gradlew ${{ steps.versions.outputs.gradle-options }} --no-build-cache \
                       -PincludeBuildLang=true -PincludeBuildAttachLang=true \
                       -PenablePublish=true -Plsp.buildSearchableOptions=true \
+                      -PsourceDateEpoch="$(git log -1 --format=%ct HEAD)" \
                       :lang:intellij-plugin:buildSearchableOptions :lang:intellij-plugin:buildPlugin \
                       :lang:intellij-plugin:verifyPlugin :lang:vscode-extension:packageExtension
                   ./gradlew --stop
@@ -210,7 +212,8 @@ jobs:
                   XDK_ZIP="xdk/build/distributions/xdk-$VERSION.zip"
                   PLUGIN_ZIP="lang/intellij-plugin/build/distributions/intellij-plugin-$VERSION.zip"
                   VSIX="lang/vscode-extension/build/distributions/xtc-language-$VERSION.vsix"
-                  for file in "$XDK_ZIP" "$PLUGIN_ZIP" "$VSIX"; do
+                  SERVER_JAR="lang/lsp-server/build/libs/lsp-server-$VERSION-all.jar"
+                  for file in "$XDK_ZIP" "$PLUGIN_ZIP" "$VSIX" "$SERVER_JAR"; do
                       if [ ! -f "$file" ]; then
                           echo "::error::The build made no $file"
                           exit 1
@@ -235,12 +238,43 @@ jobs:
                       echo "::error::The VSIX's package.json says '$VSIX_ID', not 'xtclang.xtc-language $VERSION'"
                       exit 1
                   fi
+                  # the language server's self-contained jar, for a client without an editor (java -jar), is the one
+                  # that both editors bundle; its checksum is in sha256sum's format, which names the jar as the release
+                  # does
+                  MANIFEST=$(unzip -p "$SERVER_JAR" META-INF/MANIFEST.MF 2> /dev/null || true)
+                  if [ ! -s "$SERVER_JAR" ] || ! grep -q '^Main-Class: [^[:space:]]' <<< "$MANIFEST"; then
+                      echo "::error::$SERVER_JAR is empty, or not a jar whose manifest names a Main-Class"
+                      exit 1
+                  fi
+                  SERVER_VERSION=$(unzip -p "$SERVER_JAR" lsp-version.properties 2> /dev/null \
+                      | sed -n 's/^lsp\.version=//p' || true)
+                  if [ "$SERVER_VERSION" != "$VERSION" ]; then
+                      echo "::error::The server jar's lsp-version.properties says version '$SERVER_VERSION', not $VERSION"
+                      exit 1
+                  fi
+                  for bundled in "$VSIX:extension/server/lsp-server.jar" "$PLUGIN_ZIP:intellij-plugin/bin/xtc-lsp-server.jar"; do
+                      archive=${bundled%%:*}
+                      entry=${bundled#*:}
+                      if ! unzip -Z1 "$archive" | grep -x -F "$entry" > /dev/null; then
+                          echo "::error::$archive has no $entry"
+                          exit 1
+                      fi
+                      unzip -p "$archive" "$entry" > "$RUNNER_TEMP/bundled-server.jar"
+                      if ! cmp -s "$RUNNER_TEMP/bundled-server.jar" "$SERVER_JAR"; then
+                          echo "::error::$archive's $entry is not $SERVER_JAR"
+                          exit 1
+                      fi
+                  done
+                  (cd "$(dirname "$SERVER_JAR")" &&
+                      sha256sum "lsp-server-$VERSION-all.jar" > "lsp-server-$VERSION-all.jar.sha256")
                   {
                       echo "xdk-zip=$XDK_ZIP"
                       echo "plugin-zip=$PLUGIN_ZIP"
                       echo "vsix=$VSIX"
+                      echo "server-jar=$SERVER_JAR"
+                      echo "server-checksum=$SERVER_JAR.sha256"
                   } >> "$GITHUB_OUTPUT"
-                  ls -l "$XDK_ZIP" "$PLUGIN_ZIP" "$VSIX"
+                  ls -l "$XDK_ZIP" "$PLUGIN_ZIP" "$VSIX" "$SERVER_JAR" "$SERVER_JAR.sha256"
 
             # Central validates each deployment (signatures, POM, files) before the step ends, and fails it when
             # Central refuses it. A dry run asks Central for its verdict and then drops the deployments; a release
@@ -456,6 +490,8 @@ jobs:
                   XDK_ZIP: ${{ steps.files.outputs.xdk-zip }}
                   PLUGIN_ZIP: ${{ steps.files.outputs.plugin-zip }}
                   VSIX: ${{ steps.files.outputs.vsix }}
+                  SERVER_JAR: ${{ steps.files.outputs.server-jar }}
+                  SERVER_CHECKSUM: ${{ steps.files.outputs.server-checksum }}
               run: |
                   NOTES="$RUNNER_TEMP/release-notes.md"
                   # each file's link, by the name it has among the release's assets
@@ -463,6 +499,8 @@ jobs:
                   XDK_NAME=$(basename "$XDK_ZIP")
                   PLUGIN_NAME=$(basename "$PLUGIN_ZIP")
                   VSIX_NAME=$(basename "$VSIX")
+                  SERVER_NAME=$(basename "$SERVER_JAR")
+                  SERVER_CHECKSUM_NAME=$(basename "$SERVER_CHECKSUM")
                   cat > "$NOTES" << EOF
                   The XDK $VERSION.
 
@@ -476,6 +514,8 @@ jobs:
                     on the JetBrains Marketplace, listed once JetBrains has reviewed it, and [\`$PLUGIN_NAME\`]($DOWNLOAD/$PLUGIN_NAME)
                   - VS Code extension: [Ecstasy Language Support](https://marketplace.visualstudio.com/items?itemName=xtclang.xtc-language)
                     on the VS Code Marketplace, and [\`$VSIX_NAME\`]($DOWNLOAD/$VSIX_NAME)
+                  - Language server: [\`$SERVER_NAME\`]($DOWNLOAD/$SERVER_NAME) ([SHA-256]($DOWNLOAD/$SERVER_CHECKSUM_NAME)),
+                    the jar that both editors bundle, for a client without an editor: \`java -jar\`, with Java 25 or later
 
                   Built from master's $BASE_SHA, with version.properties at $VERSION ($RELEASE_SHA).
                   EOF
@@ -485,11 +525,11 @@ jobs:
                   fi
                   if [ "$DRY_RUN" = "true" ]; then
                       gh release create "$TAG" --draft --target "$BASE_SHA" --title "XDK $VERSION" --notes-file "$NOTES" \
-                          "$XDK_ZIP" "$PLUGIN_ZIP" "$VSIX"
+                          "$XDK_ZIP" "$PLUGIN_ZIP" "$VSIX" "$SERVER_JAR" "$SERVER_CHECKSUM"
                       echo "📝 Draft release $TAG created; it makes no tag, and a release run replaces it"
                   else
                       gh release create "$TAG" --verify-tag --latest --title "XDK $VERSION" --notes-file "$NOTES" \
-                          "$XDK_ZIP" "$PLUGIN_ZIP" "$VSIX"
+                          "$XDK_ZIP" "$PLUGIN_ZIP" "$VSIX" "$SERVER_JAR" "$SERVER_CHECKSUM"
                       echo "✅ Released $TAG"
                   fi
 

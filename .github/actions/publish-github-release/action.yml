@@ -96,9 +96,10 @@ runs:
                 Maven Central's snapshot repository, \`https://central.sonatype.com/repository/maven-snapshots/\`
                 ([how to use it](https://github.com/${REPO}/blob/master/doc/build.md#maven-artifacts-and-ide-integration))
               - Homebrew: \`brew install xtclang/xvm/xdk-latest\`, and Docker: \`ghcr.io/xtclang/xvm:latest\`
-              - The IntelliJ plugin and the VS Code extension:
-                [XTC IntelliJ Plugin Snapshots](https://github.com/${REPO}/releases/tag/intellij-plugin-snapshots) and
-                [XTC VS Code Extension Snapshots](https://github.com/${REPO}/releases/tag/vscode-extension-snapshots)"
+              - The IntelliJ plugin, the VS Code extension and the language server's jar:
+                [XTC IntelliJ Plugin Snapshots](https://github.com/${REPO}/releases/tag/intellij-plugin-snapshots),
+                [XTC VS Code Extension Snapshots](https://github.com/${REPO}/releases/tag/vscode-extension-snapshots) and
+                [XTC Language Server Snapshots](https://github.com/${REPO}/releases/tag/lsp-server-snapshots)"
 
               # Create or update snapshot release
               if gh release view "$RELEASE_TAG" --repo "$REPO" >/dev/null 2>&1; then

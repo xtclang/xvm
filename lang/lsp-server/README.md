@@ -151,8 +151,11 @@ java -jar lsp-server-<version>-all.jar
 A small project, such as two modules of about 2,000 lines each, works with a 256 MB heap:
 `java -Xmx256m -jar lsp-server-<version>-all.jar`. The configuration reference says what needs more.
 
-The jar comes from the `fatJar` task (see [Building and testing](#building-and-testing)). Stderr
-carries the startup banner and warnings. Stdout carries only the protocol.
+The jar comes from the `fatJar` task (see [Building and testing](#building-and-testing)). Each
+[release](https://github.com/xtclang/xvm/releases) after 0.5.0 also has it as
+`lsp-server-<version>-all.jar`, with its `.sha256`, as does master's
+[language server snapshot release](https://github.com/xtclang/xvm/releases/tag/lsp-server-snapshots).
+Stderr carries the startup banner and warnings. Stdout carries only the protocol.
 
 1. **Initialize.** Send `initialize` with the folder in `workspaceFolders`. Set
    `capabilities.textDocument.diagnostic` to `{}` to declare pull diagnostics. Then send
