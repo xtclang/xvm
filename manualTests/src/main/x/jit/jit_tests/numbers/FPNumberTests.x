@@ -12,6 +12,7 @@ class FPNumberTests {
         testEMin();
         testBias();
         testPiConversions();
+        testGenericDecimalEquality(Dec32:1.0, Dec32:1.00);
         testDecimalHashCode();
         testFloat16toArray();
         testFloat16ConstantLoading();
@@ -33,6 +34,10 @@ class FPNumberTests {
         assert pi32 > 3.0 && pi32 < 3.2;
         assert pi64 > 3.0 && pi64 < 3.2;
         assert piDec > 3.0 && piDec < 3.2;
+    }
+
+    <T extends DecimalFPNumber> void testGenericDecimalEquality(T a, T b) {
+        assert a == b;
     }
 
     void testDecimalHashCode() {
