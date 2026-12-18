@@ -8,6 +8,7 @@ import org.eclipse.lsp4j.CodeActionContext
 import org.eclipse.lsp4j.CodeActionParams
 import org.eclipse.lsp4j.CodeActionResolveSupportCapabilities
 import org.eclipse.lsp4j.DidChangeWatchedFilesParams
+import org.eclipse.lsp4j.DidCloseTextDocumentParams
 import org.eclipse.lsp4j.DidOpenTextDocumentParams
 import org.eclipse.lsp4j.DocumentSymbolParams
 import org.eclipse.lsp4j.ExecuteCommandParams
@@ -699,6 +700,53 @@ class XdkRenameServerTest {
                 .isInstanceOfSatisfying(ResponseErrorException::class.java) {
                     assertThat(it.responseError.code).isEqualTo(ResponseErrorCode.ContentModified.value)
                 }
+        } finally {
+            release.countDown()
+            server.shutdown().awaited()
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = [false, true])
+    fun `a rename goes on while the editor releases a deleted file of a module that the rename does not reach`(discovered: Boolean) {
+        CompilerTestSupport.configure()
+        directory = directory.toRealPath()
+        val text = "module Library { class Box { Int pick(Int value) = value; } }"
+        val library = directory.resolve("Library.x").toFile().apply { writeText(text) }
+        val otherText = "module Other { class Extract {} }"
+        val other = directory.resolve("Other.x").toFile().apply { writeText(otherText) }
+        val uri = library.toURI().toString()
+        val otherUri = other.toURI().toString()
+        val hold = AtomicBoolean()
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val adapter =
+            hookedAdapter {
+                if (hold.compareAndSet(true, false)) {
+                    entered.countDown()
+                    check(release.awaited())
+                }
+            }
+        val server = XtcLanguageServer(adapter)
+        server.connect(mock(LanguageClient::class.java))
+        try {
+            // configured, Other is outside the graph, as X340's Gradle project was once it deleted its files, when VS Code
+            // released their documents during X353 (#1040); discovered, Other is a member, and the release takes it out
+            server.initialize(if (discovered) workspace(directory.toFile()) else parameters()).awaited()
+            if (!discovered) server.replaceCompilerSourceModules(listOf(XdkSourceModule("Library", uri)))
+            val documents = server.textDocumentService
+            listOf(uri to text, otherUri to otherText).forEach { (opened, content) ->
+                documents.didOpen(DidOpenTextDocumentParams(TextDocumentItem(opened, "xtc", 1, content)))
+                documents.documentSymbol(DocumentSymbolParams(TextDocumentIdentifier(opened))).awaited()
+            }
+            hold.set(true)
+            val renamed = documents.rename(RenameParams(TextDocumentIdentifier(uri), Position(0, text.indexOf("pick")), "choose"))
+            assertThat(entered.awaited()).isTrue()
+            // a case's cleanup deletes Other's file, and VS Code releases its document three minutes after it opened it
+            check(other.delete())
+            documents.didClose(DidCloseTextDocumentParams(TextDocumentIdentifier(otherUri)))
+            release.countDown()
+            assertThat(renamed.awaited().documentChanges.map { it.left.textDocument.uri }).containsExactly(uri)
         } finally {
             release.countDown()
             server.shutdown().awaited()

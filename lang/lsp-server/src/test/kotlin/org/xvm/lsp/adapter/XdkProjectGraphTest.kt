@@ -102,6 +102,34 @@ class XdkProjectGraphTest {
     }
 
     @Test
+    fun `a new graph reaches the part of the old one that a query read only through its modules and their consumers`() {
+        fun module(
+            name: String,
+            vararg dependencies: String,
+        ) = XdkSourceModule(
+            name,
+            directory.resolve("$name.x").toUri().toString(),
+            dependencies.toSet(),
+        )
+
+        val base = module("Base")
+        val left = module("Left", "Base")
+        val other = module("Other")
+        val project = XdkProject(listOf(base, left, other))
+        // what a rename of a member of Left reads: Left, its consumers, and what they build on
+        val part = project.reach(left.uri)
+        assertThat(part.modules.keys).containsExactly("Base", "Left")
+        // Other goes, as an earlier case's file does, or changes
+        assertThat(XdkProject(listOf(base, left)).reaches(project.changedModules(XdkProject(listOf(base, left))), part)).isFalse()
+        assertThat(project.reaches(setOf("Other"), part)).isFalse()
+        // a module of the part changes, as Base under Left does
+        assertThat(project.reaches(setOf("Base"), part)).isTrue()
+        // Other comes to use Left: a consumer that the rename did not read
+        val user = XdkProject(listOf(base, left, module("Other", "Left")))
+        assertThat(user.reaches(project.changedModules(user), part)).isTrue()
+    }
+
+    @Test
     fun `the build order is the graph's whatever the order of the modules it is made from`() {
         fun module(
             name: String,

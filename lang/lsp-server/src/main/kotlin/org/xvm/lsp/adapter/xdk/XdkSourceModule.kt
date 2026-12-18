@@ -247,6 +247,19 @@ internal class XdkProject(
             }
         }
 
+    /**
+     * Whether the [changed] modules, by name, of this graph, which replaces an older one, reach [part], a part of the older
+     * graph that a query read, as [reach] makes one, with the build order of each of its modules: a module of [part]
+     * changed, its dependencies too, or one that changed depends on one of [part]'s modules, as a new consumer of a
+     * renamed member's module does.
+     */
+    fun reaches(
+        changed: Set<String>,
+        part: XdkProject,
+    ): Boolean =
+        part.modules.keys.any(changed::contains) ||
+            changed.any { name -> modules[name]?.let { module -> buildOrder(module.uri).any { it.name in part.modules } } == true }
+
     fun orderedScopes(scopes: Set<String>): Set<String> =
         ordered.map { it.uri }.filterTo(linkedSetOf()) { it in scopes }.apply { addAll(scopes) }
 }

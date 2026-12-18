@@ -86,6 +86,8 @@ class XdkReleaseServerTest {
      */
     enum class Request(
         val of: String? = null,
+        /** Whether it reads the graph's modules alone, as a rename's or a move's proof, which no change outside them ends. */
+        val graphOnly: Boolean = false,
     ) {
         /** X143's ordinary workspace symbols. */
         SYMBOLS {
@@ -141,7 +143,7 @@ class XdkReleaseServerTest {
         },
 
         /** X352's rename, as VS Code's extension asks for it with xtc/rename. */
-        RENAME("Node0") {
+        RENAME("Node0", graphOnly = true) {
             override fun ask(session: Session): CompletableFuture<*> {
                 val root = SOURCES.getValue("Node0").lines()
                 val line = root.indexOfFirst { "class Box" in it }
@@ -159,7 +161,7 @@ class XdkReleaseServerTest {
         },
 
         /** X172's move proposal, which xtc/renameFiles asks for: the server answers it, here with the move's edits. */
-        MOVE("Node0/Part") {
+        MOVE("Node0/Part", graphOnly = true) {
             override fun ask(session: Session) =
                 session.server.renameFilesProposal(
                     RenameFilesParams(listOf(FileRename(session.uri("Node0/Part"), session.uri("Node0/Crate")))),
@@ -184,13 +186,14 @@ class XdkReleaseServerTest {
 
     /**
      * A close or an open as it comes while the requests wait, which they outlast unless it [overtakes] them, as their
-     * ContentModified then says; one that [compilesNothing] submits no compile, and one that [publishesNothing] publishes
-     * no diagnostics.
+     * ContentModified then says, or, of a document [outside] the graph, the requests that read more than the graph; one
+     * that [compilesNothing] submits no compile, and one that [publishesNothing] publishes no diagnostics.
      */
     enum class Event(
         val overtakes: String? = null,
         val compilesNothing: Boolean = false,
         val publishesNothing: Boolean = false,
+        val outside: Boolean = false,
     ) {
         /** VS Code's release of a document outside the graph, with its text as the file has it. */
         RELEASE {
@@ -212,8 +215,12 @@ class XdkReleaseServerTest {
             override fun of(session: Session) = session.uri("Consumer")
         },
 
-        /** The close of a document outside the graph with unsaved text, which gives the analyses its file's text again. */
-        UNSAVED(overtakes = "Other.x closed with text that its file does not have") {
+        /**
+         * The close of a document outside the graph with unsaved text, which gives the analyses its file's text again: a
+         * rename's or a move's proof, which reads only the graph, goes on, as it does through the release of a document
+         * whose file a case deleted minutes before (#1040).
+         */
+        UNSAVED(overtakes = "Other.x closed with text that its file does not have", outside = true) {
             override fun prepare(session: Session) = session.edit("Other")
 
             override fun of(session: Session) = session.uri("Other")
@@ -1067,7 +1074,10 @@ class XdkReleaseServerTest {
         if (event.publishesNothing) assertThat(session.published.drop(published)).isEmpty()
         val answer = if (again) request.ask(session) else first
         session.release.countDown()
-        event.overtakes?.let { assertContentModified(answer, it) } ?: request.check(session, answer.awaited())
+        event.overtakes
+            ?.takeUnless { event.outside && request.graphOnly }
+            ?.let { assertContentModified(answer, it) }
+            ?: request.check(session, answer.awaited())
     }
 
     /**
