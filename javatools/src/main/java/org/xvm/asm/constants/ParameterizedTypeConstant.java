@@ -922,6 +922,15 @@ public class ParameterizedTypeConstant
         // once the rest of the long-arm changes are in place
         boolean fDynamic = fFormal && fNewable && !fNativeRef;
 
+        // erasing type arguments can change the owning loader or how the type is instantiated
+        if (typeJit != this) {
+            JitInfo info = typeJit.ensureJitInfo(ts);
+            if (info.loader() == loader && info.jitType() == typeJit
+                    && info.isNewable() == fNewable && info.isDynamic() == fDynamic) {
+                return info;
+            }
+        }
+
         // Bag<Object> can hold a Bag<Int>, so it uses the central Bag for calls
         return new JitInfo(loader, typeJit, fNewable, fDynamic);
     }

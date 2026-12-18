@@ -4,10 +4,12 @@ import java.io.File;
 
 import org.junit.jupiter.api.Test;
 
+import org.xvm.asm.ClassStructure;
 import org.xvm.asm.ConstantPool;
 import org.xvm.asm.DirRepository;
 import org.xvm.asm.LinkedRepository;
 
+import org.xvm.asm.constants.JitInfo;
 import org.xvm.asm.constants.TypeConstant;
 
 import org.xvm.javajit.TypeSystem;
@@ -78,7 +80,33 @@ public class JitSpecializationTest {
                     pool.ensureEcstasyTypeConstant("maps.MapCollector"), integer, object);
             assert collector.getJitType(ts).equals(collector.normalizeParameters())
                     : collector.getJitType(ts);
+
+            checkJitInfoSharing(ts, pool);
         }
+    }
+
+    private static void checkJitInfoSharing(TypeSystem ts, ConstantPool pool) {
+        JitInfo strings = pool.ensureArrayType(pool.typeString()).ensureJitInfo(ts);
+        JitInfo times   = pool.ensureArrayType(pool.typeTime()).ensureJitInfo(ts);
+        assert strings == times;
+        assert strings == strings.jitType().ensureJitInfo(ts);
+
+        // Array<Element> and Object[] have the same representation but different constructors
+        ClassStructure array   = (ClassStructure) pool.clzArray().getComponent();
+        JitInfo        formal  = array.getFormalType().ensureJitInfo(ts);
+        JitInfo        objects = pool.ensureArrayType(pool.typeObject()).ensureJitInfo(ts);
+        assert formal.jitType() == objects.jitType();
+        assert formal.jicForm() == JitInfo.JICForm.Dynamic;
+        assert objects.jicForm() == JitInfo.JICForm.Generic;
+
+        // erasing a parameter from another module can change the owning loader
+        ClassStructure builder = (ClassStructure) pool.getFileStructure()
+                .getChild("json.xtclang.org").getChild("JsonArrayBuilder");
+        TypeConstant builders = pool.ensureArrayType(builder.getIdentityConstant().getType());
+        JitInfo      info     = builders.ensureJitInfo(ts);
+        assert info.jitType() == objects.jitType();
+        assert info.loader() == ts.findOwnerLoader(builders);
+        assert info.loader() != objects.loader();
     }
 
     private static void assertExtends(TypeSystem ts, TypeConstant sub, TypeConstant sup)
