@@ -411,6 +411,18 @@ module TestMisc {
         }
     }
 
+    static void testSwitchNatural2() {
+        static Int classify(Dec value) = switch (value) {
+            case 0.0: 0;
+            case 1.0: 1;
+            default: -1;
+        };
+
+        assert classify(0.000) == 0;
+        assert classify(1.00) == 1;
+        assert classify(0.5) == -1;
+    }
+
     void testStmtExpr() {
         console.print("\n** testStmtExpr()");
         console.print("5+3=" + {return Int:5 + 3;});

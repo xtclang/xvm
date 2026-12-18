@@ -140,7 +140,7 @@ public abstract class BaseDecFP
 
             // scale by 10^n, the radix raised to the requested power
             return frame.assignValue(iReturn, makeHandle(
-                    dec.scaleByPow((int) Math.clamp(lPow, Integer.MIN_VALUE, Integer.MAX_VALUE))));
+                    dec.scaleByPow(Math.clamp(lPow, Integer.MIN_VALUE, Integer.MAX_VALUE))));
         }
 
         case "atan2": {
@@ -398,9 +398,7 @@ public abstract class BaseDecFP
 
     @Override
     protected int buildHashCode(Frame frame, TypeComposition clazz, ObjectHandle hTarget, int iReturn) {
-        Decimal dec = ((DecimalHandle) hTarget).getValue();
-
-        return frame.assignValue(iReturn, xInt64.makeHandle(dec.hashCode()));
+        return frame.assignValue(iReturn, xInt64.makeHandle(hTarget.hashCode()));
     }
 
     @Override
@@ -539,7 +537,10 @@ public abstract class BaseDecFP
 
         @Override
         public int hashCode() {
-            return f_decValue.hashCode();
+            // compareForObjectOrder ignores scale and treats all NaNs as equal
+            return f_decValue.isFinite()
+                ? f_decValue.toBigDecimal().stripTrailingZeros().hashCode()
+                : f_decValue.isNaN() ? -2 : f_decValue.isSigned() ? -1 : 1;
         }
 
         @Override
