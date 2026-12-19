@@ -56,6 +56,13 @@ org.gradle.workers.max=4
 org.gradle.vfs.watch=false
 org.gradle.console=plain
 EOF
+# Maven Central's artifacts from Google's mirror of it, as CI's builds take them: a run on a GitHub runner downloads
+# all that its read-only dependency cache lacks
+mkdir -p /gradle/init.d
+cp gradle/maven-central-mirror.init.gradle /gradle/init.d/
+if [ -n "${GRADLE_RO_DEP_CACHE:-}" ]; then
+    echo "gradle: reading dependencies from the read-only cache in $GRADLE_RO_DEP_CACHE before downloading any"
+fi
 
 start_display() {
     export DISPLAY=:99

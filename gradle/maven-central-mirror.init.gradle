@@ -1,0 +1,46 @@
+// Takes Maven Central's artifacts from Google's mirror of it: Maven Central answers GitHub's runners, whose addresses
+// many builds share, with 429 Too Many Requests. CI installs this in the Gradle home's init.d
+// (.github/actions/setup-xvm-project), as the playbook container does (lang/intellij-plugin/container/in-container.sh);
+// a build without it lists only Maven Central and the Gradle Plugin Portal, which hands Maven Central's artifacts to
+// Maven Central. The mirror goes just ahead of the first of the two in each list of repositories, so that a module the
+// mirror lacks still comes from the repositories after it; a version range, which Gradle looks up in every repository,
+// still asks Maven Central too. A mirror that fails, as Maven Central can, fails the build.
+
+def mirrorUrl = 'https://maven-central.storage-download.googleapis.com/maven2/'
+def mirrorHost = URI.create(mirrorUrl).host
+def centralHosts = ['repo.maven.apache.org', 'repo1.maven.org', 'plugins.gradle.org']
+
+def mirrorAhead = { RepositoryHandler repositories ->
+    def maven = repositories.withType(MavenArtifactRepository)
+    def first = maven.find { it.url.host in centralHosts }
+    if (first == null || maven.any { it.url.host == mirrorHost }) {
+        return
+    }
+    def index = repositories.indexOf(first)
+    def mirror = repositories.maven {
+        name = 'MavenCentralMirror'
+        url = mirrorUrl
+    }
+    repositories.remove(mirror)
+    repositories.add(index, mirror)
+}
+
+// a build's plugins, from the Gradle Plugin Portal when its settings list no repository for them, and its settings'
+// plugins resolve before settingsEvaluated
+beforeSettings { settings ->
+    settings.pluginManagement.repositories {
+        maven {
+            name = 'MavenCentralMirror'
+            url = mirrorUrl
+        }
+        gradlePluginPortal()
+    }
+}
+
+settingsEvaluated { settings ->
+    mirrorAhead(settings.dependencyResolutionManagement.repositories)
+}
+
+afterProject { project ->
+    mirrorAhead(project.repositories)
+}

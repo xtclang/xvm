@@ -216,6 +216,18 @@ runs:
               GRADLE_BUILD_ACTION_CACHE_DEBUG_ENABLED: ${{ inputs.enable-debug }}
               ACTIONS_STEP_DEBUG: ${{ inputs.enable-debug }}
 
+        # Maven Central answers GitHub's runners, whose addresses many builds share, with 429 Too Many Requests, and
+        # Gradle gives up on a repository after a few: every build of the job takes Maven Central's artifacts from
+        # Google's mirror of it, which the init script puts ahead of Maven Central and the Gradle Plugin Portal
+        - name: Take Maven Central's artifacts from Google's mirror
+          if: ${{ inputs.setup-build == 'true' }}
+          shell: bash
+          run: |
+              init_d="${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
+              mkdir -p "$init_d"
+              cp gradle/maven-central-mirror.init.gradle "$init_d/"
+              echo "📋 Maven Central mirror     : $init_d/maven-central-mirror.init.gradle"
+
         - name: Validate Gradle Wrapper
           if: ${{ inputs.setup-build == 'true' }}
           uses: gradle/actions/wrapper-validation@v6

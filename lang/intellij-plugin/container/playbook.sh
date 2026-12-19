@@ -23,7 +23,9 @@
 # container mounts as /out/runs and prunes as a native run's report retention does, and the
 # VS Code extension's reports to lang/vscode-extension/build/reports. The
 # volumes xvm-playbook-gradle, xvm-playbook-work and xvm-playbook-m2 (each with -sN in slot N) keep Gradle's
-# caches, the build and mavenLocal between runs.
+# caches, the build and mavenLocal between runs. $XTC_CONTAINER_GRADLE_CACHE may name a Gradle home's caches
+# directory, such as the one a CI runner restored, whose dependencies the container's Gradle then reads, read-only,
+# before it downloads any (Gradle's GRADLE_RO_DEP_CACHE).
 # The container is aarch64 Linux on an Apple machine: its fonts and timing are not macOS's. The export
 # has no .git: its commit and branch are passed in as XTC_COMMIT and XTC_BRANCH, for javatools' build info
 # and the VS Code playbook, with the uncommitted paths. A run's container may use $XTC_CONTAINER_MEMORY, 14g by
@@ -257,6 +259,16 @@ while grep -q "$running" <<< "$("$engine" ps --format '{{.Names}}')"; do
     sleep 15
 done
 
+# the read-only dependency cache: Gradle reads the modules-2 directory of GRADLE_RO_DEP_CACHE without locking it
+ro_cache=()
+if [ -n "${XTC_CONTAINER_GRADLE_CACHE:-}" ]; then
+    if [ -d "$XTC_CONTAINER_GRADLE_CACHE/modules-2" ]; then
+        ro_cache=(-v "$XTC_CONTAINER_GRADLE_CACHE/modules-2:/gradle-ro/modules-2:ro" -e GRADLE_RO_DEP_CACHE=/gradle-ro)
+    else
+        echo "gradle: no read-only dependency cache, as $XTC_CONTAINER_GRADLE_CACHE has no modules-2"
+    fi
+fi
+
 stamp="$(date +%Y%m%d-%H%M%S)"
 status=0
 # --init makes PID 1 reap orphans: without it, a Gradle daemon that exits on a cancel stays a zombie, which Java
@@ -269,6 +281,7 @@ status=0
     -v "xvm-playbook-gradle$volume:/gradle" \
     -v "xvm-playbook-work$volume:/work" \
     -v "xvm-playbook-m2$volume:/home/playbook/.m2" \
+    ${ro_cache[@]+"${ro_cache[@]}"} \
     -v "$source:/src:ro" \
     -v "$out:/out" \
     -v "$reports:/out/runs" \
