@@ -19,19 +19,7 @@ class NumberTests {
         testAbsMinValue();
         testNarrowed(7, UInt64.MaxValue, 1.5);
         testConverterFor();
-    }
-
-    void testConverterFor() {
-        function Byte(Int) toByte = Number.converterFor(Int, Byte);
-        assert toByte(3) == 3;
-        assert toByte(45) == 45;
-
-        function Float64(Int) toFloat64 = Number.converterFor(Int, Float64);
-        assert toFloat64(42) == 42.0;
-
-        function Int128(Int) toInt128 = Number.converterFor(Int, Int128);
-        Int128 converted = toInt128(3);
-        assert converted == 3;
+        testGenericEquality();
     }
 
     void testBitLength() {
@@ -1445,5 +1433,31 @@ class NumberTests {
         } else {
             assert;
         }
+    }
+
+    void testConverterFor() {
+        function Byte(Int) toByte = Number.converterFor(Int, Byte);
+        assert toByte(3) == 3;
+        assert toByte(45) == 45;
+
+        function Float64(Int) toFloat64 = Number.converterFor(Int, Float64);
+        assert toFloat64(42) == 42.0;
+
+        function Int128(Int) toInt128 = Number.converterFor(Int, Int128);
+        Int128 converted = toInt128(3);
+        assert converted == 3;
+    }
+
+    void testGenericEquality() {
+        assert equal(Int32:1, Int32:1);
+        assert equal(UInt64:1, UInt64:1);
+        assert equal(Int128:1, Int128:1);
+        assert equal(Float32:1.0, Float32:1.0);
+
+        // even if the low halves match equality must account for the high halves
+        assert !equal(UInt64:1, UInt64:0x1_0000_0001);
+        assert !equal(Int128:1, Int128:0x1_0000_0000_0000_0001);
+
+        static <T extends Number> Boolean equal(T a, T b) = a == b;
     }
 }

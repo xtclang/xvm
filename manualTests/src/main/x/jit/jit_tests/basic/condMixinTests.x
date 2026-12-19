@@ -26,6 +26,12 @@ package condMixinTests {
                                     |
                                     ;
         assert ti.value() == 42;
+
+        // Number satisfies both constraints without taking the primitive path used by Int.
+        console.reset();
+        Test<Number> tn = new Test<Number>(Int:42);
+        assert console.output() == "MixN\nMixS\n";
+        assert tn.value() == 42;
     }
 
     void test2() {

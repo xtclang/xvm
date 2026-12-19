@@ -88,6 +88,12 @@ public class NativeModelInfo {
             jitName = jitNames.get(new MethodKey(name, jmd.standardMD));
         }
 
+        if (jitName == null && jmd.isOptimized) {
+            jitName = jitNames.get(new MethodKey(name + OPT, jmd.nativeArrayMD(true)));
+        }
+        if (jitName == null) {
+            jitName = jitNames.get(new MethodKey(name, jmd.nativeArrayMD(false)));
+        }
         return jitName;
     }
 

@@ -53,8 +53,6 @@ public class NativeNames {
         reservedMethodName.put("numbers.Bit/or/1",  "or");
         reservedMethodName.put("numbers.Bit/xor/1", "xor");
 
-        reservedMethodName.put("numbers.Nibble.values/=/0", "values$init");
-
         reservedMethodName.put("numbers.Random/bit/0",     "bit");
         reservedMethodName.put("numbers.Random/bits/1",    "bits");
         reservedMethodName.put("numbers.Random/boolean/0", "boolean");
@@ -91,6 +89,7 @@ public class NativeNames {
         reservedMethodName.put("collections.Array/makeImmutable/0",         "makeImmutable");
         reservedMethodName.put("collections.Array/reify/1",                 "reify");
         reservedMethodName.put("collections.Array/removeAll/1",             "removeAll");
+        reservedMethodName.put("collections.Array/setElement/2",            "setElement");
         reservedMethodName.put("collections.Array/slice/1",                 "slice");
         reservedMethodName.put("collections.Array.FreezableArray/freeze/1", "freeze");
         reservedMethodName.put("collections.Collection/reify/0",            "reify");

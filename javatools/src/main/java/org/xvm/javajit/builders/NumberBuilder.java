@@ -24,6 +24,7 @@ import org.xvm.asm.constants.MethodConstant;
 import org.xvm.asm.constants.MethodInfo;
 import org.xvm.asm.constants.PropertyConstant;
 import org.xvm.asm.constants.PropertyInfo;
+import org.xvm.asm.constants.SignatureConstant;
 import org.xvm.asm.constants.TypeConstant;
 
 import org.xvm.javajit.JitMethodDesc;
@@ -81,6 +82,7 @@ public class NumberBuilder extends AugmentingBuilder {
     protected void assembleMethods(ClassBuilder classBuilder) {
         super.assembleMethods(classBuilder);
         if (thisType.isJitPrimitive()) {
+            generateEquals(classBuilder);
             generateCompare(classBuilder);
         }
     }
@@ -101,8 +103,9 @@ public class NumberBuilder extends AugmentingBuilder {
                 var    generator = getPropertyCodeGenerator(jitName);
 
                 if (generator == null) {
-                    JitMethodDesc jmd = actualProp.getGetterJitDesc(this, thisType);
-                    if (!jmd.standardMD.equals(prop.getGetterJitDesc(this).standardMD)) {
+                    TypeConstant  baseType = prop.getIdentity().getClassIdentity().getType();
+                    JitMethodDesc jmd      = actualProp.getGetterJitDesc(this, thisType);
+                    if (!jmd.standardMD.equals(prop.getGetterJitDesc(this, baseType).standardMD)) {
                         // naturally compiled covariant getters still need the base signature;
                         // e.g. Dec32.emax returns Int, while FPNumber.emax returns IntNumber
                         generatePrimitiveGetterWrapper(classBuilder, prop,
@@ -1115,76 +1118,85 @@ public class NumberBuilder extends AugmentingBuilder {
                 .areturn();
     }
 
-    protected void generateCompare(ClassBuilder classBuilder) {
-        ClassDesc      thisCD    = art.CD();
-        MethodTypeDesc mdCompare = mdx(CD_Ordered, CD_nType, thisCD, thisCD);
-        int            flags     = ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC;
-        String         jitName   = "compare";
+    /**
+     * Generate the equality functions called by the class-of-class routers for a formal type.
+     * Use the same primitive comparison as a direct "==" on the concrete type.
+     */
+    protected void generateEquals(ClassBuilder classBuilder) {
+        assembleComparison(classBuilder, pool().sigEquals(), (code, md) -> {
+            if (thisType.isXvmPrimitive()) {
+                code.invokestatic(art.CD(), XVM_PRIMITIVE_EQUALS, md)
+                    .ireturn();
+                return;
+            }
 
-        if (isNativeMethod(jitName, mdCompare)) {
+            Label notEqual = code.newLabel();
+            switch (thisType.getSingleUnderlyingClass(false).getName()) {
+            case "Float8e4", "Float8e5" ->
+                code.invokestatic(art.CD(), XVM_PRIMITIVE_COMPARE, MD_FP8Binary).ifne(notEqual);
+            case "BFloat16", "Float16", "Float32" -> code.fcmpl().ifne(notEqual);
+            case "Float64"                        -> code.dcmpl().ifne(notEqual);
+            case "Int64", "UInt64"                -> code.lcmp().ifne(notEqual);
+            default                               -> code.if_icmpne(notEqual);
+            }
+            code.iconst_1()
+                .ireturn()
+                .labelBinding(notEqual)
+                .iconst_0()
+                .ireturn();
+        });
+    }
+
+    /**
+     * Generate the comparison function called by the class-of-class router for a formal type.
+     * The standard wrapper unboxes both operands; compare$p converts the comparison result to Ordered.
+     */
+    protected void generateCompare(ClassBuilder classBuilder) {
+        assembleComparison(classBuilder, pool().sigCompare(), (code, md) -> {
+            MethodTypeDesc mdCompare = md.changeReturnType(CD_int);
+            String         name      = thisType.getSingleUnderlyingClass(false).getName();
+            switch (name) {
+            case "Bit", "Nibble", "Int8", "Int16", "UInt8", "UInt16" -> code.isub();
+            case "Int32"   -> code.invokestatic(CD_Integer, "compare", mdCompare);
+            case "UInt32"  -> code.invokestatic(CD_Integer, "compareUnsigned", mdCompare);
+            case "Int64"   -> code.lcmp();
+            case "UInt64"  -> code.invokestatic(CD_Long, "compareUnsigned", mdCompare);
+            case "Float64" -> code.invokestatic(CD_Double, "compare", mdCompare);
+            case "Float8e4", "Float8e5", "Dec32", "Dec64", "Dec128", "Int128", "UInt128" ->
+                    code.invokestatic(art.CD(), XVM_PRIMITIVE_COMPARE, mdCompare);
+            case "BFloat16", "Float16", "Float32" ->
+                    code.invokestatic(CD_Float, "compare", mdCompare);
+            default -> throw new UnsupportedOperationException("Unsupported number type " + name);
+            }
+            returnIntToOrdered(code);
+        });
+    }
+
+    /**
+     * Assemble the standard wrapper and the optimized comparison function. The generator receives
+     * both unboxed operands on the stack and the method descriptor without Ctx and CompileType.
+     */
+    private void assembleComparison(ClassBuilder classBuilder, SignatureConstant signature,
+                                    BiConsumer<CodeBuilder, MethodTypeDesc> generator) {
+        MethodInfo     method  = typeInfo.getMethodBySignature(signature);
+        JitMethodDesc  jmd     = method.getJitDesc(this);
+        String         jitName = method.ensureJitMethodName(typeSystem);
+        MethodTypeDesc md      = jmd.optimizedMD;
+
+        if (!isNativeMethod(jitName, jmd.standardMD)) {
+            assembleMethodWrapper(classBuilder, jitName, jmd);
+        }
+        if (isNativeMethod(jitName + OPT, md)) {
             return;
         }
 
-        classBuilder.withMethodBody(jitName, mdCompare, flags, code -> {
-            code.aload(code.parameterSlot(2));
-            unbox(code, thisType);
-            code.aload(code.parameterSlot(3));
-            unbox(code, thisType);
-
-            String name = thisType.getSingleUnderlyingClass(false).getName();
-            switch (name) {
-            case "Bit", "Nibble", "Int8", "Int16", "Int32", "UInt8", "UInt16", "UInt32":
-                code.isub();
-                break;
-
-            case "Int64", "UInt64":
-                code.lsub()
-                    .l2i();
-                break;
-
-            case "Float8e4":
-                code.invokestatic(CD_Float8e4, "$compare", MD_FP8Binary);
-                break;
-
-            case "Float8e5":
-                code.invokestatic(CD_Float8e5, "$compare", MD_FP8Binary);
-                break;
-
-            case "BFloat16", "Float16", "Float32":
-                code.invokestatic(CD_Float, "compare", md(CD_int, CD_float, CD_float));
-                break;
-
-            case "Float64":
-                code.invokestatic(CD_Double, "compare", md(CD_int, CD_double, CD_double));
-                break;
-
-            case "Dec32":
-                code.invokestatic(CD_Dec32, "$compare", md(CD_int, CD_int, CD_int));
-                break;
-
-            case "Dec64":
-                code.invokestatic(CD_Dec64, "$compare", md(CD_int, CD_long, CD_long));
-                break;
-
-            case "Dec128":
-                MethodTypeDesc d128Cmp = md(CD_int, CD_long, CD_long, CD_long, CD_long);
-                code.invokestatic(CD_Dec128, "$compare", d128Cmp);
-                break;
-
-            case "Int128":
-                MethodTypeDesc i128Cmp = md(CD_int, CD_long, CD_long, CD_long, CD_long);
-                code.invokestatic(CD_Int128, "$compare", i128Cmp);
-                break;
-
-            case "UInt128":
-                MethodTypeDesc u128Cmp = md(CD_int, CD_long, CD_long, CD_long, CD_long);
-                code.invokestatic(CD_UInt128, "$compare", u128Cmp);
-                break;
-
-            default:
-                throw new UnsupportedOperationException("Unsupported number type " + name);
+        int flags = ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC;
+        classBuilder.withMethodBody(jitName + OPT, md, flags, code -> {
+            // skip Ctx and CompileType; each operand can span multiple parameters
+            for (int i = 2, count = md.parameterCount(); i < count; i++) {
+                load(code, md.parameterType(i), code.parameterSlot(i));
             }
-            returnIntToOrdered(code);
+            generator.accept(code, md.dropParameterTypes(0, 2));
         });
     }
 }

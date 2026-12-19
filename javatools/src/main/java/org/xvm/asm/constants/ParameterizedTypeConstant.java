@@ -15,7 +15,6 @@ import java.util.concurrent.locks.StampedLock;
 import java.util.function.Consumer;
 
 import org.xvm.asm.ClassStructure;
-import org.xvm.asm.Component.Contribution;
 import org.xvm.asm.ComponentResolver.ResolutionResult;
 import org.xvm.asm.ComponentResolver.ResolutionCollector;
 import org.xvm.asm.Constant;
@@ -833,33 +832,15 @@ public class ParameterizedTypeConstant
 
     @Override
     protected JitInfo buildJitInfo(ModuleLoader loader) {
-        TypeConstant type = buildJitCCType(loader.typeSystem);
-        boolean fNewable = type.isNativeRef() || !type.isInterfaceType()
-                && !type.isTuple() && !type.isTypeOfType()
-                && !type.isFunction() && !type.isMethod()
-                && !type.getSingleUnderlyingClass(true).equals(getConstantPool().clzClass())
-                && type.ensureTypeInfo().isNewable(false, silent(PROBE));
-        return new JitInfo(this, loader, type, fNewable);
-    }
+        TypeSystem   ts   = loader.typeSystem;
+        ConstantPool pool = loader.module.getConstantPool();
 
-    private TypeConstant buildJitCCType(TypeSystem ts) {
-        assert isSingleUnderlyingClass(true);
-
-        ConstantPool pool = getConstantPool();
         if (isTuple()) {
             // Tuple has a variable number of parameters; every specialization uses nTuple
-            return pool.typeTuple();
+            return new JitInfo(loader, pool.typeTuple(), false);
         }
-
-        ClassStructure clz            = (ClassStructure) getSingleUnderlyingClass(true).getComponent();
-        var            listTypeParams = clz.getTypeParamsAsList();
-        var            listContribs   = clz.collectConditionalIncorporates(this);
 
         TypeConstant typeOrig = m_constType;
-        // TODO: REMOVE - compensation for Array handling in TypeConstant#buildJitClassName
-        if (typeOrig.isArray() && !getParamType(0).isJitPrimitive()) {
-            return pool.ensureArrayType(pool.typeObject());
-        }
 
         boolean fFunction;
         if ((fFunction = typeOrig.isFunction()) || typeOrig.isMethod()) {
@@ -880,66 +861,87 @@ public class ParameterizedTypeConstant
                 fDiff        = true;
             }
 
-            return fDiff
+            TypeConstant typeJit = fDiff
                     ? fFunction
                         ? pool.buildFunctionType(atypeParams, atypeReturns)
                         : pool.buildMethodType(m_atypeParams[0], atypeParams, atypeReturns)
                     : this;
+            return new JitInfo(loader, typeJit, false, false);
         }
 
-        TypeConstant typeResolved = typeOrig.getJitType(ts);
-        boolean      fTrivial     = true;
+        // TODO GG a formal parameterization keeps its unspecialized callable class
+        ClassStructure clz     = (ClassStructure) getSingleUnderlyingClass(true).getComponent();
+        boolean        fFormal = containsFormalType(true);
 
         // we need to normalize the parameters, since omitted defaults must produce the same JCC as
         // the normalized type; take for example MapCollector's declaration:
         //      MapCollector<Key, Value, Result extends Map<Key, Value>>
         // naturally JCC for MC<Int, Object> must be identical to MC<Int, Object, Map<Int, Object>>
+        TypeConstant   typeL1          = getCanonicalType().normalizeParameters();
         TypeConstant[] aconstOriginal  = normalizeParameters().getParamTypesArray();
-        TypeConstant[] aconstCanonical = aconstOriginal;
-        for (int i = 0, c = aconstOriginal.length; i < c; ++i) {
-            TypeConstant typeParamOriginal = aconstOriginal[i];
-            if (typeParamOriginal.isJitPrimitive()) {
-                aconstCanonical = cow(aconstOriginal, aconstCanonical, i, aconstOriginal[i].getJitType(ts));
-                fTrivial = false;
-            } else {
-                var            entryParam     = listTypeParams.get(i);
-                StringConstant constName      = entryParam.getKey();
-                TypeConstant   typeConstraint = entryParam.getValue().resolveGenerics(pool,
-                        clz.new SimpleTypeResolver(pool, Arrays.asList(aconstCanonical)));
+        TypeConstant[] aconstL1        = typeL1.getParamTypesArray();
+        TypeConstant[] aconstCanonical = specializeParameters(pool, clz, aconstL1, aconstOriginal);
 
-                // drop the actual type down to the constraint
-                if (typeConstraint.isFormalTypeSequence()) {
-                    aconstCanonical = cow(aconstOriginal, aconstCanonical, i, pool.typeObject());
-                } else if (!typeConstraint.equals(typeParamOriginal)) {
-                    aconstCanonical = cow(aconstOriginal, aconstCanonical, i, typeConstraint);
-                }
+        // canonicalize the parent type even when the child's arguments are already canonical;
+        // calling getJitType() on terminal type would recurse
+        TypeConstant typeBase = typeOrig instanceof TerminalTypeConstant
+                ? typeOrig
+                : typeOrig.getJitType(ts);
+        TypeConstant typeJit = aconstCanonical == aconstL1 && typeBase == typeL1.getUnderlyingType()
+                ? typeL1
+                : pool.ensureParameterizedTypeConstant(typeBase, aconstCanonical);
 
-                if (listContribs == null) {
-                    continue;
-                }
+        boolean fNativeRef = isNativeRef();
+        boolean fNewable   = fNativeRef ||
+                     !clz.getIdentityConstant().equals(pool.clzClass())
+                  && ensureTypeInfo().isNewable(false, silent(PROBE));
 
-                // narrow the actual type up to the conditional contribution's constraint
-                for (Contribution contrib : listContribs) {
-                    TypeConstant typeContrib = contrib.getTypeParams().get(constName);
-                    if (typeContrib == null) {
-                        // indicates a non-constrained formal type
-                        typeContrib = pool.typeObject();
-                    }
-                    aconstCanonical = cow(aconstOriginal, aconstCanonical, i, typeContrib);
+        // a newable type with unresolved formals can use a central call type; for example,
+        // Bag<Element> calls through Bag and selects its JIC at runtime from Element
+        // TODO re-evaluate the instance-child and L2 specialization checks for dynamic JICs
+        // once the rest of the long-arm changes are in place
+        boolean fDynamic = fFormal && fNewable && !fNativeRef;
 
-                    if (!typeContrib.equals(pool.typeObject())) {
-                        fTrivial = false;
-                    }
-                }
+        // erasing type arguments can change the owning loader or how the type is instantiated
+        if (typeJit != this) {
+            JitInfo info = typeJit.ensureJitInfo(ts);
+            if (info.loader() == loader && info.jitType() == typeJit
+                    && info.isNewable() == fNewable && info.isDynamic() == fDynamic) {
+                return info;
             }
         }
 
-        TypeConstant type = fTrivial
-                ? typeResolved // TerminalTypeConstant
-                : typeResolved == typeOrig && aconstCanonical == m_atypeParams
-                        ? this
-                        : pool.ensureParameterizedTypeConstant(typeResolved, aconstCanonical);
-        return type == this ? this : type.getJitType(ts);
+        // Bag<Object> can hold a Bag<Int>, so it uses the central Bag for calls
+        return new JitInfo(loader, typeJit, fNewable, fDynamic);
+    }
+
+    /**
+     * Apply primitive arguments to an L1 composition, including their effect on dependent bounds.
+     */
+    static TypeConstant[] specializeParameters(ConstantPool pool, ClassStructure clz,
+            TypeConstant[] aconstL1, TypeConstant[] aconstOriginal) {
+        TypeConstant[] aconstCanonical = aconstL1;
+        var            listTypeParams  = clz.getTypeParamsAsList();
+
+        // start with the L1 composition and retain primitive arguments for L2
+        for (int i = 0, c = aconstOriginal.length; i < c; ++i) {
+            TypeConstant typeParam = aconstOriginal[i];
+            if (typeParam.isJitPrimitive() && !typeParam.isNullable()) {
+                aconstCanonical = cow(aconstL1, aconstCanonical, i, typeParam);
+            } else {
+                TypeConstant typeConstraint = listTypeParams.get(i).getValue();
+                if (typeConstraint.isFormalTypeSequence()) {
+                    aconstCanonical = cow(aconstL1, aconstCanonical, i, pool.typeObject());
+                } else if (aconstCanonical != aconstL1 && typeConstraint.containsFormalType(true)) {
+                    // an earlier primitive argument can narrow a dependent bound such as Result
+                    TypeConstant typeBound = typeConstraint.resolveGenerics(pool,
+                            clz.new SimpleTypeResolver(pool, Arrays.asList(aconstCanonical)));
+                    aconstCanonical = cow(aconstL1, aconstCanonical, i,
+                            aconstL1[i].combine(pool, typeBound));
+                }
+            }
+        }
+        return aconstCanonical;
     }
 
     /**

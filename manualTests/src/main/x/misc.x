@@ -20,6 +20,7 @@ module TestMisc {
         testSwitchExpr3();
         testSwitchExpr4();
         testSwitchNatural();
+        testSwitchNatural2();
         testStmtExpr();
         testAssignOps();
 

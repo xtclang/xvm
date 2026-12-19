@@ -178,7 +178,7 @@ public class Exception extends nConst {
     }
 
     public static nException $xvmError(Ctx ctx, java.lang.String text, Throwable cause) {
-        return new XvmError(ctx).$init(ctx, text, cause);
+        return new nXvmError(ctx).$init(ctx, text, cause);
     }
 
     // ----- Const interface -----------------------------------------------------------------------

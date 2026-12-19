@@ -136,6 +136,11 @@ II. Ecstasy to Java Classfile compiler (JIT) class naming conventions:
        interfaces) may be completely avoided in cases where, for each type parameter, it is provable
        that all possible types for that type parameter will share the same exact single JIT-Shape.
 
+   For a virtual child, the long arms model considers the type parameters of its enclosing
+   virtual parents, outermost first, followed by the child's own type parameters. Thus, P<E>.C
+   specializes like X<E>, and P<E1>.C<E2> specializes like Y<E1, E2>. For example, P<Int>.C
+   and P<Object>.C share a central column even though C declares no type parameters of its own.
+
 10. With respect to specialization, the JIT will generate the following Java classes:
    a) when at least one generic type parameter is a JIT-Primitive type, the corresponding Java class
       or interface is called a "Specialized class" or "Specialized interface"; each Specialized
@@ -205,7 +210,7 @@ II. Ecstasy to Java Classfile compiler (JIT) class naming conventions:
      HashMap<Int, Int[]>  | HashMap<Int,Object>         | same as JIC          | specialized
      HashMap<String, Int> | HashMap<Object,Int>         | same as JIC          | specialized
      Array<Element>       | [computed at run-time]      | Array                | Central class
-     Array<Person>        | Array<Object>               | same as JIC          | generalized
+     Array<Person>        | Array<Object>               | Array                | generalized
      Array<Int>           | Array<Int>                  | same as JIC          | specialized
 
      In the above examples:

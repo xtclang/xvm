@@ -124,10 +124,6 @@ public class ArrayᐸCharᐳ
         return Char.$box(getElement$pi(ctx, index.$value));
     }
 
-    public int getElement$p(Ctx ctx, long index) {
-        return getElement$pi(ctx, index);
-    }
-
     /**
      * Optimized "primitive intrinsic" form of the getElement() method. The JIT will use this method
      * in lieu of getElement$p() whenever it has enough information to do so.
@@ -150,7 +146,7 @@ public class ArrayᐸCharᐳ
     }
 
     public ArrayᐸCharᐳ add$p(Ctx ctx, int ch) {
-        return super.add$p(ctx, (long) ch);
+        return super.add$p(ctx, ch);
     }
 
     public ArrayᐸCharᐳ insert$p(Ctx ctx, long index, int value) {

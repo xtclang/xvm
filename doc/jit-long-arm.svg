@@ -1,0 +1,254 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="2024" height="1010" viewBox="0 0 2024 1010" role="img" aria-labelledby="title description">
+  <title id="title">Long-arm specialization of Bagged, Bag and HBag</title>
+  <desc id="description">In Ecstasy, Bag implements Bagged. HBag extends Bag and conditionally incorporates BagHasher when E extends Hashable. Java artifacts follow section II.10 of doc/jit-class-names.txt. Each solid arrow points to a superclass or parent interface. Wavy arrows point from a class to the interface it implements. The central (generalized) column has an abstract Bag and an iHBag interface. The left column shows specialization for non JIT-primitives such as Object, and the right column shows specialization for Int. Each concrete HBag extends Bag in its own column.</desc>
+    <rect x="0" y="0" width="2024" height="1010" rx="0" fill="#ffffff" stroke="none" stroke-width="2"/>
+  <g id="page">
+    <text x="52" y="69" fill="#152c46" font-family="Helvetica, Arial, sans-serif" font-size="48" font-weight="700" text-anchor="start" letter-spacing="-1.2">Long-arm specialization</text>
+  <g id="key-extends">
+    <title>Java extends</title>
+    <path d="M1446 52 H1505" stroke="#334e67" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M1521 52 L1505 60 L1505 44 Z" stroke="#334e67" stroke-width="2.8" fill="#fff" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+    <text x="1541" y="60" fill="#334e67" font-family="Menlo, Consolas, monospace" font-size="23" font-weight="600" text-anchor="start">extends</text>
+  <g id="key-implements">
+    <title>Java implements</title>
+    <path d="M1688 52 L1692 52 Q1696.25 60.2 1700.5 52 Q1704.75 43.8 1709 52 Q1713.25 60.2 1717.5 52 Q1721.75 43.8 1726 52 Q1730.25 60.2 1734.5 52 Q1738.75 43.8 1743 52 L1747 52" stroke="#be550c" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M1763 52 L1747 60 L1747 44 Z" stroke="#be550c" stroke-width="2.8" fill="#fff" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+    <text x="1783" y="60" fill="#be550c" font-family="Menlo, Consolas, monospace" font-size="23" font-weight="600" text-anchor="start">implements</text>
+    <path d="M52 105 H1972" stroke="#b8c9d6" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="1025" y="133" width="310" height="809" rx="20" fill="#eff4fa" stroke="none" stroke-width="2"/>
+    <path d="M348 135 V941" stroke="#cfdae4" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="52" y="170" fill="#152c46" font-family="Helvetica, Arial, sans-serif" font-size="28" font-weight="700" text-anchor="start">Ecstasy</text>
+    <text x="679" y="170" fill="#152c46" font-family="Helvetica, Arial, sans-serif" font-size="28" font-weight="700" text-anchor="middle">Specialized</text>
+    <text x="679" y="198" fill="#334e67" font-family="Helvetica, Arial, sans-serif" font-size="21" font-weight="400" text-anchor="middle">(non JIT-primitives)</text>
+    <text x="1180" y="170" fill="#152c46" font-family="Helvetica, Arial, sans-serif" font-size="28" font-weight="700" text-anchor="middle">Central</text>
+    <text x="1180" y="198" fill="#334e67" font-family="Helvetica, Arial, sans-serif" font-size="21" font-weight="400" text-anchor="middle">(Generalized)</text>
+    <text x="1681" y="170" fill="#152c46" font-family="Helvetica, Arial, sans-serif" font-size="28" font-weight="700" text-anchor="middle">Specialized</text>
+    <text x="1681" y="198" fill="#334e67" font-family="Helvetica, Arial, sans-serif" font-size="21" font-weight="400" text-anchor="middle">(JIT primitives)</text>
+    <path d="M52 345 H315" stroke="#cfdae4" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M52 669 H315" stroke="#cfdae4" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="52" y="249" fill="#537086" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="start" letter-spacing="1.6">INTERFACE</text>
+    <text x="52" y="291" fill="#152c46" font-family="Menlo, Consolas, monospace" font-size="29" font-weight="700" text-anchor="start" letter-spacing="-0.7">Bagged&lt;E&gt;</text>
+    <text x="52" y="465" fill="#537086" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="start" letter-spacing="1.6">SHOULDERS</text>
+    <text x="52" y="507" fill="#152c46" font-family="Menlo, Consolas, monospace" font-size="29" font-weight="700" text-anchor="start" letter-spacing="-1">class Bag&lt;E&gt;</text>
+    <text x="52" y="544" fill="#334e67" font-family="Menlo, Consolas, monospace" font-size="16" font-weight="400" text-anchor="start" letter-spacing="-0.5">implements Bagged&lt;E&gt;</text>
+    <text x="52" y="750" fill="#537086" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="start" letter-spacing="1.6">LONG ARMS</text>
+    <text x="52" y="793" fill="#152c46" font-family="Menlo, Consolas, monospace" font-size="29" font-weight="700" text-anchor="start" letter-spacing="-1">class HBag&lt;E&gt;</text>
+    <g fill="#334e67" font-family="Menlo, Consolas, monospace" font-size="16" font-weight="400" text-anchor="start" letter-spacing="-0.5">
+      <text x="52" y="830">extends Bag&lt;E&gt;</text>
+      <text x="52" y="857">incorporates conditional</text>
+      <g transform="translate(66 884)">
+        <text x="0" y="0">BagHasher&lt;E extends</text>
+        <text x="183" y="0" transform="skewX(-11)">Hashable</text>
+        <text x="257" y="0">&gt;</text>
+      </g>
+    </g>
+    <path d="M52 958 H1972" stroke="#cfdae4" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="52" y="991" fill="#537086" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="700" text-anchor="start" letter-spacing="1.6">XVM   /   JIT</text>
+    <text x="1972" y="991" fill="#537086" font-family="Menlo, Consolas, monospace" font-size="16" font-weight="400" text-anchor="end">doc/jit-class-names.txt   § II.10   ·   Long-arm specialization examples</text>
+  </g>
+  <g id="level-Bagged">
+    <g id="obj-Bagged-central">
+      <title>Bagged&lt;Object&gt; extends Bagged</title>
+      <path d="M644 268 H1034" stroke="#334e67" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M1050 268 L1034 276 L1034 260 Z" stroke="#334e67" stroke-width="2.8" fill="#fff" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g id="int-Bagged-central">
+      <title>Bagged&lt;Int&gt; extends Bagged</title>
+      <path d="M1716 268 H1326" stroke="#334e67" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M1310 268 L1326 260 L1326 276 Z" stroke="#334e67" stroke-width="2.8" fill="#fff" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g id="type-Bagged">
+      <title>interface Bagged</title>
+      <rect x="1052" y="224" width="256" height="88" rx="14" fill="#f2fbf8" stroke="#1a8679" stroke-width="2.5"/>
+      <text x="1180" y="255" fill="#00695e" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="700" text-anchor="middle" letter-spacing="0.4">Central Interface</text>
+      <text x="1180" y="288" fill="#07584f" font-family="Menlo, Consolas, monospace" font-size="24" font-weight="700" text-anchor="middle" letter-spacing="-0.65">Bagged</text>
+    </g>
+    <g id="type-Bagged-Object">
+      <title>interface Bagged&lt;Object&gt;</title>
+      <rect x="388" y="224" width="256" height="88" rx="14" fill="#f2fbf8" stroke="#1a8679" stroke-width="2.5"/>
+      <text x="516" y="255" fill="#00695e" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="700" text-anchor="middle" letter-spacing="0.4">Specialized Interface</text>
+      <text x="516" y="288" fill="#07584f" font-family="Menlo, Consolas, monospace" font-size="24" font-weight="700" text-anchor="middle" letter-spacing="-0.65">Bagged&lt;Object&gt;</text>
+    </g>
+    <g id="type-Bagged-Int">
+      <title>interface Bagged&lt;Int&gt;</title>
+      <rect x="1716" y="224" width="256" height="88" rx="14" fill="#f2fbf8" stroke="#1a8679" stroke-width="2.5"/>
+      <text x="1844" y="255" fill="#00695e" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="700" text-anchor="middle" letter-spacing="0.4">Specialized Interface</text>
+      <text x="1844" y="288" fill="#07584f" font-family="Menlo, Consolas, monospace" font-size="24" font-weight="700" text-anchor="middle" letter-spacing="-0.65">Bagged&lt;Int&gt;</text>
+    </g>
+  </g>
+  <g id="level-Bag">
+    <g id="center-iBag-Bagged">
+      <title>iBag extends Bagged</title>
+      <path d="M1180 387 V330" stroke="#334e67" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M1180 314 L1188 330 L1172 330 Z" stroke="#334e67" stroke-width="2.8" fill="#fff" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g id="center-Bag-iBag">
+      <title>Bag implements iBag</title>
+      <path d="M1180 538 L1180 534 Q1188.2 529.38 1180 524.75 Q1171.8 520.13 1180 515.5 Q1188.2 510.88 1180 506.25 Q1171.8 501.63 1180 497 L1180 493" stroke="#be550c" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M1180 477 L1188 493 L1172 493 Z" stroke="#be550c" stroke-width="2.8" fill="#fff" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g id="obj-iBag-central">
+      <title>iBag&lt;Object&gt; extends iBag</title>
+      <path d="M592 538 V449 Q592 431 610 431 H1034" stroke="#334e67" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M1050 431 L1034 439 L1034 423 Z" stroke="#334e67" stroke-width="2.8" fill="#fff" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g id="obj-Bag-iBag">
+      <title>Bag&lt;Object&gt; implements iBag&lt;Object&gt;</title>
+      <path d="M726 582 L722 582 Q718.5 573.8 715 582 Q711.5 590.2 708 582 Q704.5 573.8 701 582 Q697.5 590.2 694 582 Q690.5 573.8 687 582 Q683.5 590.2 680 582 Q676.5 573.8 673 582 Q669.5 590.2 666 582 L662 582" stroke="#be550c" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M646 582 L662 574 L662 590 Z" stroke="#be550c" stroke-width="2.8" fill="#fff" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g id="obj-Bag-central">
+      <title>Bag&lt;Object&gt; extends Bag</title>
+      <path d="M958 582 H1046" stroke="#334e67" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M1062 582 L1046 590 L1046 574 Z" stroke="#334e67" stroke-width="2.8" fill="#fff" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g id="obj-iBag-Bagged">
+      <title>iBag&lt;Object&gt; extends Bagged&lt;Object&gt;</title>
+      <path d="M516 538 V330" stroke="#334e67" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M516 314 L524 330 L508 330 Z" stroke="#334e67" stroke-width="2.8" fill="#fff" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g id="int-iBag-central">
+      <title>iBag&lt;Int&gt; extends iBag</title>
+      <path d="M1768 538 V449 Q1768 431 1750 431 H1326" stroke="#334e67" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M1310 431 L1326 423 L1326 439 Z" stroke="#334e67" stroke-width="2.8" fill="#fff" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g id="int-Bag-iBag">
+      <title>Bag&lt;Int&gt; implements iBag&lt;Int&gt;</title>
+      <path d="M1634 582 L1638 582 Q1641.5 590.2 1645 582 Q1648.5 573.8 1652 582 Q1655.5 590.2 1659 582 Q1662.5 573.8 1666 582 Q1669.5 590.2 1673 582 Q1676.5 573.8 1680 582 Q1683.5 590.2 1687 582 Q1690.5 573.8 1694 582 L1698 582" stroke="#be550c" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M1714 582 L1698 590 L1698 574 Z" stroke="#be550c" stroke-width="2.8" fill="#fff" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g id="int-Bag-central">
+      <title>Bag&lt;Int&gt; extends Bag</title>
+      <path d="M1402 582 H1314" stroke="#334e67" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M1298 582 L1314 574 L1314 590 Z" stroke="#334e67" stroke-width="2.8" fill="#fff" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g id="int-iBag-Bagged">
+      <title>iBag&lt;Int&gt; extends Bagged&lt;Int&gt;</title>
+      <path d="M1844 538 V330" stroke="#334e67" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M1844 314 L1852 330 L1836 330 Z" stroke="#334e67" stroke-width="2.8" fill="#fff" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g id="type-iBag">
+      <title>interface iBag</title>
+      <rect x="1052" y="387" width="256" height="88" rx="14" fill="#f2fbf8" stroke="#1a8679" stroke-width="2.5"/>
+      <text x="1180" y="418" fill="#00695e" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="700" text-anchor="middle" letter-spacing="0.4">Central Interface</text>
+      <text x="1180" y="451" fill="#07584f" font-family="Menlo, Consolas, monospace" font-size="24" font-weight="700" text-anchor="middle" letter-spacing="-0.65">iBag</text>
+    </g>
+    <g id="type-Bag">
+      <title>abstract class Bag</title>
+      <rect x="1064" y="538" width="232" height="88" rx="5" fill="#e1eaf6" stroke="#1d3d62" stroke-width="2.5"/>
+      <text x="1180" y="569" fill="#1d3d62" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="700" text-anchor="middle" letter-spacing="0.4">Central Abstract Class</text>
+      <text x="1180" y="602" fill="#152c46" font-family="Menlo, Consolas, monospace" font-size="24" font-weight="700" text-anchor="middle" letter-spacing="-0.65">Bag</text>
+    </g>
+    <g id="type-iBag-Object">
+      <title>interface iBag&lt;Object&gt;</title>
+      <rect x="388" y="538" width="256" height="88" rx="14" fill="#f2fbf8" stroke="#1a8679" stroke-width="2.5"/>
+      <text x="516" y="569" fill="#00695e" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="700" text-anchor="middle" letter-spacing="0.4">Specialized Interface</text>
+      <text x="516" y="602" fill="#07584f" font-family="Menlo, Consolas, monospace" font-size="24" font-weight="700" text-anchor="middle" letter-spacing="-0.65">iBag&lt;Object&gt;</text>
+    </g>
+    <g id="type-Bag-Object">
+      <title>class Bag&lt;Object&gt;</title>
+      <rect x="726" y="538" width="232" height="88" rx="5" fill="#1d3d62" stroke="#1d3d62" stroke-width="2.5"/>
+      <text x="842" y="569" fill="#bdd7ee" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="700" text-anchor="middle" letter-spacing="0.4">Shoulder Class</text>
+      <text x="842" y="602" fill="#ffffff" font-family="Menlo, Consolas, monospace" font-size="24" font-weight="700" text-anchor="middle" letter-spacing="-0.65">Bag&lt;Object&gt;</text>
+    </g>
+    <g id="type-iBag-Int">
+      <title>interface iBag&lt;Int&gt;</title>
+      <rect x="1716" y="538" width="256" height="88" rx="14" fill="#f2fbf8" stroke="#1a8679" stroke-width="2.5"/>
+      <text x="1844" y="569" fill="#00695e" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="700" text-anchor="middle" letter-spacing="0.4">Specialized Interface</text>
+      <text x="1844" y="602" fill="#07584f" font-family="Menlo, Consolas, monospace" font-size="24" font-weight="700" text-anchor="middle" letter-spacing="-0.65">iBag&lt;Int&gt;</text>
+    </g>
+    <g id="type-Bag-Int">
+      <title>class Bag&lt;Int&gt;</title>
+      <rect x="1402" y="538" width="232" height="88" rx="5" fill="#1d3d62" stroke="#1d3d62" stroke-width="2.5"/>
+      <text x="1518" y="569" fill="#bdd7ee" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="700" text-anchor="middle" letter-spacing="0.4">Shoulder Class</text>
+      <text x="1518" y="602" fill="#ffffff" font-family="Menlo, Consolas, monospace" font-size="24" font-weight="700" text-anchor="middle" letter-spacing="-0.65">Bag&lt;Int&gt;</text>
+    </g>
+  </g>
+  <g id="level-HBag">
+    <g id="obj-iHBag-central">
+      <title>iHBag&lt;Object&gt; extends iHBag</title>
+      <path d="M592 831 V742 Q592 724 610 724 H1034" stroke="#334e67" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M1050 724 L1034 732 L1034 716 Z" stroke="#334e67" stroke-width="2.8" fill="#fff" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g id="obj-HBag-iHBag">
+      <title>HBag&lt;Object&gt; implements iHBag&lt;Object&gt;</title>
+      <path d="M726 875 L722 875 Q718.5 866.8 715 875 Q711.5 883.2 708 875 Q704.5 866.8 701 875 Q697.5 883.2 694 875 Q690.5 866.8 687 875 Q683.5 883.2 680 875 Q676.5 866.8 673 875 Q669.5 883.2 666 875 L662 875" stroke="#be550c" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M646 875 L662 867 L662 883 Z" stroke="#be550c" stroke-width="2.8" fill="#fff" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g id="obj-iHBag-iBag">
+      <title>iHBag&lt;Object&gt; extends iBag&lt;Object&gt;</title>
+      <path d="M516 831 V644" stroke="#334e67" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M516 628 L524 644 L508 644 Z" stroke="#334e67" stroke-width="2.8" fill="#fff" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <path d="M842 710 V738" stroke="#ffffff" stroke-width="13" fill="none" stroke-linecap="round"/>
+    <g id="obj-HBag-Bag">
+      <title>HBag&lt;Object&gt; extends Bag&lt;Object&gt;</title>
+      <path d="M842 831 V644" stroke="#334e67" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M842 628 L850 644 L834 644 Z" stroke="#334e67" stroke-width="2.8" fill="#fff" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g id="int-iHBag-central">
+      <title>iHBag&lt;Int&gt; extends iHBag</title>
+      <path d="M1768 831 V742 Q1768 724 1750 724 H1326" stroke="#334e67" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M1310 724 L1326 716 L1326 732 Z" stroke="#334e67" stroke-width="2.8" fill="#fff" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g id="int-HBag-iHBag">
+      <title>HBag&lt;Int&gt; implements iHBag&lt;Int&gt;</title>
+      <path d="M1634 875 L1638 875 Q1641.5 883.2 1645 875 Q1648.5 866.8 1652 875 Q1655.5 883.2 1659 875 Q1662.5 866.8 1666 875 Q1669.5 883.2 1673 875 Q1676.5 866.8 1680 875 Q1683.5 883.2 1687 875 Q1690.5 866.8 1694 875 L1698 875" stroke="#be550c" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M1714 875 L1698 883 L1698 867 Z" stroke="#be550c" stroke-width="2.8" fill="#fff" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g id="int-iHBag-iBag">
+      <title>iHBag&lt;Int&gt; extends iBag&lt;Int&gt;</title>
+      <path d="M1844 831 V644" stroke="#334e67" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M1844 628 L1852 644 L1836 644 Z" stroke="#334e67" stroke-width="2.8" fill="#fff" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <path d="M1518 710 V738" stroke="#ffffff" stroke-width="13" fill="none" stroke-linecap="round"/>
+    <g id="int-HBag-Bag">
+      <title>HBag&lt;Int&gt; extends Bag&lt;Int&gt;</title>
+      <path d="M1518 831 V644" stroke="#334e67" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M1518 628 L1526 644 L1510 644 Z" stroke="#334e67" stroke-width="2.8" fill="#fff" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <path d="M1349 562 V602" stroke="#ffffff" stroke-width="13" fill="none" stroke-linecap="round"/>
+    <g id="center-iHBag-iBag">
+      <title>iHBag extends iBag</title>
+      <path d="M1262 680 V670 Q1262 651 1281 651 H1330 Q1349 651 1349 632 V535 Q1349 516 1330 516 H1281 Q1262 516 1262 497 V493" stroke="#334e67" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M1262 477 L1270 493 L1254 493 Z" stroke="#334e67" stroke-width="2.8" fill="#fff" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g id="type-iHBag">
+      <title>interface iHBag</title>
+      <rect x="1052" y="680" width="256" height="88" rx="14" fill="#f2fbf8" stroke="#1a8679" stroke-width="2.5"/>
+      <text x="1180" y="711" fill="#00695e" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="700" text-anchor="middle" letter-spacing="0.4">Central Interface</text>
+      <text x="1180" y="744" fill="#07584f" font-family="Menlo, Consolas, monospace" font-size="24" font-weight="700" text-anchor="middle" letter-spacing="-0.65">iHBag</text>
+    </g>
+    <g id="type-iHBag-Object">
+      <title>interface iHBag&lt;Object&gt;</title>
+      <rect x="388" y="831" width="256" height="88" rx="14" fill="#f2fbf8" stroke="#1a8679" stroke-width="2.5"/>
+      <text x="516" y="862" fill="#00695e" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="700" text-anchor="middle" letter-spacing="0.4">Specialized Interface</text>
+      <text x="516" y="895" fill="#07584f" font-family="Menlo, Consolas, monospace" font-size="24" font-weight="700" text-anchor="middle" letter-spacing="-0.65">iHBag&lt;Object&gt;</text>
+    </g>
+    <g id="type-HBag-Object">
+      <title>class HBag&lt;Object&gt;</title>
+      <rect x="726" y="831" width="232" height="88" rx="5" fill="#1d3d62" stroke="#1d3d62" stroke-width="2.5"/>
+      <text x="842" y="862" fill="#bdd7ee" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="700" text-anchor="middle" letter-spacing="0.4">Long Arm Class</text>
+      <text x="842" y="895" fill="#ffffff" font-family="Menlo, Consolas, monospace" font-size="24" font-weight="700" text-anchor="middle" letter-spacing="-0.65">HBag&lt;Object&gt;</text>
+    </g>
+    <g id="type-iHBag-Int">
+      <title>interface iHBag&lt;Int&gt;</title>
+      <rect x="1716" y="831" width="256" height="88" rx="14" fill="#f2fbf8" stroke="#1a8679" stroke-width="2.5"/>
+      <text x="1844" y="862" fill="#00695e" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="700" text-anchor="middle" letter-spacing="0.4">Specialized Interface</text>
+      <text x="1844" y="895" fill="#07584f" font-family="Menlo, Consolas, monospace" font-size="24" font-weight="700" text-anchor="middle" letter-spacing="-0.65">iHBag&lt;Int&gt;</text>
+    </g>
+    <g id="type-HBag-Int">
+      <title>class HBag&lt;Int&gt;</title>
+      <rect x="1402" y="831" width="232" height="88" rx="5" fill="#1d3d62" stroke="#1d3d62" stroke-width="2.5"/>
+      <text x="1518" y="862" fill="#bdd7ee" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="700" text-anchor="middle" letter-spacing="0.4">Long Arm Class</text>
+      <text x="1518" y="895" fill="#ffffff" font-family="Menlo, Consolas, monospace" font-size="24" font-weight="700" text-anchor="middle" letter-spacing="-0.65">HBag&lt;Int&gt;</text>
+    </g>
+  </g>
+  <g id="central-note">
+    <text x="1180" y="863" fill="#334e67" font-family="Helvetica, Arial, sans-serif" font-size="21" font-weight="500" text-anchor="middle">Only Bag has a</text>
+    <text x="1180" y="894" fill="#334e67" font-family="Helvetica, Arial, sans-serif" font-size="21" font-weight="500" text-anchor="middle">central class.</text>
+  </g>
+</svg>

@@ -211,8 +211,8 @@ public class FinallyEnd
                     case NullablePrimitive:
                         assert fOptimized;
                         // the extSlot boolean will be on the top of the stack
-                        bctx.storeToContext(code, cd, pdRet.altIndex);
                         bctx.storeToContext(code, CD_boolean, pdExt.altIndex);
+                        bctx.storeToContext(code, cd, pdRet.altIndex);
                         break;
 
                     case XvmPrimitive, NullableXvmPrimitive:

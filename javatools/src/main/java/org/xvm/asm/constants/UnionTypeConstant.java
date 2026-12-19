@@ -990,7 +990,7 @@ public class UnionTypeConstant
     @Override
     protected JitInfo buildJitInfo(ModuleLoader loader) {
         TypeConstant object = loader.typeSystem.pool().typeObject(); // TODO GG
-        return object.ensureJitInfo(loader.typeSystem).withoutJic(this);
+        return object.ensureJitInfo(loader.typeSystem).withoutJic();
     }
 
     // ----- interpreter support -------------------------------------------------------------------

@@ -16,7 +16,7 @@ import java.util.Set;
 
 import org.xtclang.ecstasy.RangeᐸInt64ᐳ;
 
-import org.xtclang.ecstasy.collections.ArrayᐸObjectᐳ;
+import org.xtclang.ecstasy.collections.Array;
 import org.xtclang.ecstasy.collections.ArrayᐸUInt8ᐳ;
 
 import org.xtclang.ecstasy.fs.File;
@@ -188,7 +188,7 @@ public class OSFile
      * The native implementation of
      * {@code RawOSFileChannel openImpl(ReadOption read, WriteOption[] write)}.
      */
-    public RawOSFileChannel openImpl(Ctx ctx, File.ReadOption read, ArrayᐸObjectᐳ write) {
+    public RawOSFileChannel openImpl(Ctx ctx, File.ReadOption read, Array write) {
         if (read == null) {
             read = ReadOption.Read.$INSTANCE;
         }

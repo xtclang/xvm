@@ -2162,6 +2162,7 @@ public class ConstantPool
                     typeDec32(),
                     typeDec64(),
                     typeDec128(),
+                    typeDate(),
                     typeDuration())
                 .flatMap(type -> {
                     assert type.isJitPrimitive();

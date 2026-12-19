@@ -14,7 +14,6 @@ import java.lang.classfile.Superclass;
 
 import java.lang.constant.ClassDesc;
 import java.lang.constant.ConstantDescs;
-import java.lang.constant.MethodTypeDesc;
 
 import java.net.MalformedURLException;
 import java.net.URISyntaxException;
@@ -27,26 +26,19 @@ import java.nio.file.Paths;
 
 import java.util.ArrayList;
 import java.util.Map;
-import java.util.Objects;
 
 import java.util.concurrent.ConcurrentHashMap;
-
-import java.util.stream.Collectors;
 
 import org.xvm.asm.ClassStructure;
 import org.xvm.asm.ConstantPool;
 import org.xvm.asm.FileStructure;
-import org.xvm.asm.MethodStructure;
 import org.xvm.asm.ModuleRepository;
 import org.xvm.asm.ModuleStructure;
 
 import org.xvm.asm.constants.IdentityConstant;
 import org.xvm.asm.constants.MethodConstant;
-import org.xvm.asm.constants.MethodInfo;
 import org.xvm.asm.constants.ModuleConstant;
-import org.xvm.asm.constants.SignatureConstant;
 import org.xvm.asm.constants.TypeConstant;
-import org.xvm.asm.constants.TypeInfo;
 
 import org.xvm.javajit.builders.ArrayBuilder;
 import org.xvm.javajit.builders.AugmentingBuilder;
@@ -186,10 +178,7 @@ public class NativeTypeSystem
         String jitName = findJitName(type, className, methodId);
         if (jitName == null) {
             ConstantPool pool = this.pool();
-            if (type.isArray()) {
-                // TODO Array does not work - needs long arms?
-                return NativeNames.findReservedJitName(methodId);
-            } else if (type.isA(pool.typeNumber())
+            if (type.isA(pool.typeNumber())
                 || type.isA(pool.typeIntConvertible())
                 || type.isA(pool.typeFPConvertible())) {
 
@@ -210,63 +199,12 @@ public class NativeTypeSystem
             }
         }
 
-        // TODO remove this assertion error checking after Arrays are fixed and we know this code
-        //  returns the same as the original NativeNames code
-        String test = NativeNames.findReservedJitName(methodId);
-        if (!Objects.equals(test, jitName)) {
-            TypeInfo        typeInfo  = type.ensureTypeInfo();
-            MethodInfo      method    = typeInfo.getMethodById(methodId);
-            MethodStructure structure = method != null
-                                                ? method.getTopmostMethodStructure(typeInfo)
-                                                : (MethodStructure) methodId.getComponent();
-            String message;
-            if (structure != null) {
-                int               flags      = JitMethodDesc.flagsFor(structure);
-                SignatureConstant signature  = methodId.getSignature();
-                TypeConstant[]    params     = signature.getRawParams();
-                TypeConstant[]    returns    = signature.getRawReturns();
-                int               paramCount = structure.getRequiredParamCount();
-                JitMethodDesc     jmd        = JitMethodDesc.of(this, type, flags,
-                                                        params, returns, paramCount);
-
-                if (jmd.isOptimized) {
-                    message = className
-                            + " test: " + test + ", " + "jitName: " + jitName
-                            + " standard: "
-                            + debugMethodDesc(test, jmd.standardMD)
-                            + " optimized: "
-                            + debugMethodDesc(test + Builder.OPT, jmd.optimizedMD);
-                } else {
-                    message = className
-                            + " test: " + test + ", " + "jitName: " + jitName
-                            + " standard: "
-                            + debugMethodDesc(test, jmd.standardMD);
-                }
-            } else {
-                message = className
-                        + " test: " + test + ", " + "jitName: " + jitName
-                        + " " + className + " " + methodId;
-            }
-            throw new AssertionError("NativeNames mismatch for: " + message);
-        }
-
         return jitName;
     }
 
     private String findJitName(TypeConstant type, String className, MethodConstant methodId) {
         NativeModelInfo info = getNativeModelInfo(className);
         return info == null ? null : info.findReservedJitName(this, type, methodId);
-    }
-
-    private String debugMethodDesc(String name, MethodTypeDesc md) {
-        return md.returnType().displayName() +
-                " " +
-                name +
-                "(" +
-                md.parameterList().stream()
-                        .map(cd -> cd.displayName() + " _")
-                        .collect(Collectors.joining(", ")) +
-                ")";
     }
 
     @Override
@@ -281,18 +219,42 @@ public class NativeTypeSystem
                 // "no-modification" classes that we use "as is" (they must not be augmented)
                 return ClassFile.of().transformClass(info.model, ClassTransform.ACCEPT_ALL);
             }
-            TypeConstant type = computeType(moduleLoader, className);
-            return augmentNativeClass(info.model, className, type);
+            TypeConstant type = computeType(moduleLoader.module, name);
+            // a mixin's native model reserves names (e.g. FreezableArray.freeze), but the
+            // mixin itself is a pure interface and its code belongs to the incorporating class
+            if (!info.isJitGenerated || !Builder.isEmbedded(type.getExplicitClassFormat())) {
+                return augmentNativeClass(info.model, className, type);
+            }
         }
 
         // there is no native class, but there must be a corresponding Ecstasy component
         return super.genClass(moduleLoader, name);
     }
 
-    private TypeConstant computeType(ModuleLoader moduleLoader, String className) {
-        String         path       = className.substring(moduleLoader.prefix.length()).replace('$', '.');
+    @Override
+    protected Builder ensureBuilder(Artifact art) {
+        if (art.clz().getIdentityConstant().equals(pool().clzArray())) {
+            if (art.shape() == ClassfileShape.Funky) {
+                return new ArrayBuilder(this, art, getNativeClassModel(Builder.CD_Array));
+            }
+            if (art.shape() == ClassfileShape.Impl) {
+                // Array<Object> and constrained reference arrays such as String[] share storage,
+                // but each implements its own specialized interfaces
+                return new ArrayBuilder(this, art, getNativeClassModel(ArrayBuilder.CD_ObjectBasedArray));
+            }
+        }
+        return super.ensureBuilder(art);
+    }
+
+    /**
+     * Compute the Ecstasy type for the specified simple name.
+     *
+     * @param name  the suffix of the Java class name to create (sans the module prefix)
+     */
+    TypeConstant computeType(ModuleStructure module, String name) {
+        String         path       = name.replace('$', '.');
         TypeConstant[] params     = null;
-        int            paramStart = path.indexOf(L_ANGLE) ;     // looks like: '<'
+        int            paramStart = path.indexOf(L_ANGLE); // looks like: '<'
         if (paramStart > 0) {
             // assumes only a single type parameter for augmented native types
             int paramEnd = path.length() - 1;
@@ -311,9 +273,9 @@ public class NativeTypeSystem
             path   = path.substring(0, paramStart);
         }
 
-        ClassStructure struct = (ClassStructure) moduleLoader.module.getChildByPath(path);
+        ClassStructure struct = (ClassStructure) module.getChildByPath(path);
         if (struct == null) {
-            throw new RuntimeException("Missing Ecstasy core type: " + moduleLoader.prefix + name);
+            throw new RuntimeException("Missing Ecstasy core type: " + name);
         }
         TypeConstant type = struct.getFormalType();
         if (params != null) {
@@ -332,7 +294,7 @@ public class NativeTypeSystem
         ConstantPool     pool   = pool();
 
         AugmentingBuilder builder;
-        if (type.isArray()) {
+        if (id.equals(pool.clzArray())) {
             builder = new ArrayBuilder(this, art, model);
         } else if (type.isA(pool.typeNumber())) {
             builder = NumberBuilder.builderFor(this, art, model);
@@ -455,10 +417,12 @@ public class NativeTypeSystem
         TypeConstant appenderᐸCharᐳ = pool.ensureParameterizedTypeConstant(pool.typeAppender(), typeChar);
         nativeByType.put(appenderᐸCharᐳ, Builder.N_AppenderChar);
 
+        nativeByType.put(pool.ensureArrayType(pool.typeObject()), Builder.N_ArrayObj);
+
         TypeConstant[] primitiveTypes = new TypeConstant[] {
                 pool.typeBit(), pool.typeBoolean(), typeChar, pool.typeDec32(), pool.typeDec64(),
                 pool.typeDec128(), pool.typeFloat8e4(), pool.typeFloat8e5(), pool.typeBFloat16(),
-                pool.typeFloat32(), pool.typeFloat64(),
+                pool.typeFloat16(), pool.typeFloat32(), pool.typeFloat64(),
                 pool.typeInt8(), pool.typeInt16(), pool.typeInt32(), pool.typeInt64(),
                 pool.typeInt128(), pool.typeNibble(), pool.typeUInt8(), pool.typeUInt16(),
                 pool.typeUInt32(), pool.typeUInt64(), pool.typeUInt128(),
@@ -469,7 +433,8 @@ public class NativeTypeSystem
             TypeConstant typeIter  = pool.ensureParameterizedTypeConstant(pool.typeIterator(), type);
             String       typeName  = type.getSingleUnderlyingClass(false).getName();
             String       className = "org.xtclang.ecstasy.Iterator" + L_ANGLE + typeName + R_ANGLE;
-            nativeByType.put(typeIter,  className);
+            nativeByType.put(typeIter, className);
+            nativeByType.put(pool.ensureArrayType(type), Builder.N_Array + L_ANGLE + typeName + R_ANGLE);
         }
 
         for (TypeConstant type : new TypeConstant[] {

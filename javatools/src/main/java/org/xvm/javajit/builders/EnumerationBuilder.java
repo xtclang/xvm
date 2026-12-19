@@ -20,7 +20,6 @@ import org.xvm.javajit.TypeSystem.Artifact;
 
 import static java.lang.constant.ConstantDescs.CD_MethodHandle;
 import static java.lang.constant.ConstantDescs.CD_long;
-import static java.lang.constant.ConstantDescs.CD_void;
 import static java.lang.constant.ConstantDescs.INIT_NAME;
 
 /**
@@ -89,41 +88,42 @@ public class EnumerationBuilder
         // public static final $INSTANCE;
         classBuilder.withField(Instance, cd, flags);
 
-        // public static final ArrayᐸObjectᐳ $names;
+        // $names must have the same String[] specialization as the names getter
         PropertyInfo  nameProp = typeInfo.findProperty(PROP_NAMES);
-        JitMethodDesc nameJMD  = nameProp.getGetterJitDesc(this);
+        JitMethodDesc nameJMD  = nameProp.getGetterJitDesc(this, thisType);
         classBuilder.withField(FIELD_NAMES, nameJMD.standardMD.returnType(), flags);
+
+        // appendCLInit needs the element type after the pool constants have been initialized
+        if (!enumType.isJitPrimitive()) {
+            constants.computeIfAbsent(enumType, _ -> constants.size());
+        }
 
         // public static final ArrayᐸEnumTypeᐳ $values;
         PropertyInfo  valuesProp = typeInfo.findProperty(PROP_VALUES);
-        JitMethodDesc valuesJMD  = valuesProp.getGetterJitDesc(this);
+        JitMethodDesc valuesJMD  = valuesProp.getGetterJitDesc(this, thisType);
         classBuilder.withField(FIELD_VALUES, valuesJMD.standardMD.returnType(), flags);
     }
 
     private void assembleCountProp(ClassBuilder classBuilder) {
         PropertyInfo  prop       = typeInfo.findProperty(PROP_COUNT);
         String        getterName = prop.ensureGetterJitMethodName(typeSystem);
-        JitMethodDesc jmDesc     = prop.getGetterJitDesc(this);
+        JitMethodDesc jmDesc     = prop.getGetterJitDesc(this, thisType);
         String        jitName    = getterName + OPT;
 
-        classBuilder.withMethodBody(jitName, jmDesc.optimizedMD, ClassFile.ACC_PUBLIC,
-            code -> {
-                code.loadConstant((long) enumValues.length)
-                    .lreturn();
-            });
+        classBuilder.withMethodBody(jitName, jmDesc.optimizedMD, ClassFile.ACC_PUBLIC, code ->
+            code.loadConstant((long) enumValues.length)
+                .lreturn());
 
-        classBuilder.withMethodBody(getterName, jmDesc.standardMD, ClassFile.ACC_PUBLIC,
-            code -> {
-                code.loadConstant((long) enumValues.length)
-                    .invokestatic(CD_Int64, "$box", md(CD_Int64, CD_long))
-                    .areturn();
-            });
+        classBuilder.withMethodBody(getterName, jmDesc.standardMD, ClassFile.ACC_PUBLIC, code ->
+            code.loadConstant((long) enumValues.length)
+                .invokestatic(CD_Int64, "$box", md(CD_Int64, CD_long))
+                .areturn());
     }
 
     private void assembleNamesProp(ClassBuilder classBuilder) {
         PropertyInfo   prop       = typeInfo.findProperty(PROP_NAMES);
         String         getterName = prop.ensureGetterJitMethodName(typeSystem);
-        JitMethodDesc  jmDesc     = prop.getGetterJitDesc(this);
+        JitMethodDesc  jmDesc     = prop.getGetterJitDesc(this, thisType);
         MethodTypeDesc md         = jmDesc.standardMD;
 
         classBuilder.withMethodBody(getterName, md, ClassFile.ACC_PUBLIC, code ->
@@ -134,7 +134,7 @@ public class EnumerationBuilder
     private void assembleValuesProp(ClassBuilder classBuilder) {
         PropertyInfo   prop       = typeInfo.findProperty(PROP_VALUES);
         String         getterName = prop.ensureGetterJitMethodName(typeSystem);
-        JitMethodDesc  jmDesc     = prop.getGetterJitDesc(this);
+        JitMethodDesc  jmDesc     = prop.getGetterJitDesc(this, thisType);
         MethodTypeDesc md         = jmDesc.standardMD;
 
         classBuilder.withMethodBody(getterName, md, ClassFile.ACC_PUBLIC, code ->
@@ -145,7 +145,7 @@ public class EnumerationBuilder
     private void assembleByNameProp(ClassBuilder classBuilder) {
         PropertyInfo   prop       = typeInfo.findProperty(PROP_BY_NAME);
         String         getterName = prop.ensureGetterJitMethodName(typeSystem);
-        JitMethodDesc  jmDesc     = prop.getGetterJitDesc(this);
+        JitMethodDesc  jmDesc     = prop.getGetterJitDesc(this, thisType);
         MethodTypeDesc md         = jmDesc.standardMD;
 
         classBuilder.withMethodBody(getterName, md, ClassFile.ACC_PUBLIC, code -> {
@@ -181,15 +181,19 @@ public class EnumerationBuilder
                 .invokestatic(CD_String, "of", mdx(CD_String, CD_JavaString))
                 .aastore();
         }
-        MethodTypeDesc mdBoxString = mdx(CD_ArrayObj, CD_String.arrayType());
-        code.invokestatic(CD_ArrayObj, "$makeStringArray", mdBoxString)
-            .putstatic(thisCD, FIELD_NAMES, CD_ArrayObj);
+        ClassDesc namesCD = getCCDesc(pool().ensureArrayType(pool().typeString()));
+        code.invokestatic(CD_Array, "$makeStringArray", mdx(CD_Array, CD_String.arrayType()))
+            .checkcast(namesCD)
+            .putstatic(thisCD, FIELD_NAMES, namesCD);
 
         // set the $values array static field
         String    jitName = enumType.getJitCCName(typeSystem);
         ClassDesc paramCD = enumType.isJitPrimitive() ? getCCDesc(enumType) : CD_Object;
-        code.aload(ctxSlot)
-            .loadConstant(count)
+        code.aload(ctxSlot);
+        if (!enumType.isJitPrimitive()) {
+            loadPoolConstant(code, enumType);
+        }
+        code.loadConstant(count)
             .anewarray(paramCD);
         for (int i = 0; i < count; i++) {
             ClassStructure value   = enumValues[i];
@@ -199,25 +203,27 @@ public class EnumerationBuilder
                 .getstatic(cdValue, Instance, cdValue)
                 .aastore();
         }
-        PropertyInfo   propValues = typeInfo.findProperty(PROP_VALUES);
-        JitMethodDesc  jmdValues  = propValues.getGetterJitDesc(this);
-        ClassDesc      arrayCD    = jmdValues.standardMD.returnType();
-        MethodTypeDesc mdBoxObj   = mdx(arrayCD, paramCD.arrayType());
-
-        code.invokestatic(arrayCD, "$makeArray", mdBoxObj)
-            .putstatic(thisCD, FIELD_VALUES, arrayCD);
+        PropertyInfo  propValues = typeInfo.findProperty(PROP_VALUES);
+        JitMethodDesc jmdValues  = propValues.getGetterJitDesc(this, thisType);
+        ClassDesc     arrayCD    = jmdValues.standardMD.returnType();
+        if (enumType.isJitPrimitive()) {
+            code.invokestatic(arrayCD, "$makeArray", mdx(arrayCD, paramCD.arrayType()));
+        } else {
+            code.invokestatic(CD_Array, "$makeArray", mdx(CD_Array, CD_TypeConstant, paramCD.arrayType()))
+                .checkcast(arrayCD);
+        }
+        code.putstatic(thisCD, FIELD_VALUES, arrayCD);
     }
 
     @Override
     protected void assembleMethods(ClassBuilder classBuilder) {
         // don't call super!
 
-        classBuilder.withMethodBody(INIT_NAME, MD_xvmVoid, ClassFile.ACC_PUBLIC, code -> {
+        classBuilder.withMethodBody(INIT_NAME, MD_xvmVoid, ClassFile.ACC_PUBLIC, code ->
             code.aload(0)
                 .aload(code.parameterSlot(0))
                 .getstatic(art.CD(), "$sc0", CD_TypeConstant)
                 .invokespecial(CD_Enumeration, INIT_NAME, MD_xvmInitType)
-                .return_();
-        });
+                .return_());
     }
 }

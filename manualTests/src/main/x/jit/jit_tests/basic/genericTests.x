@@ -34,9 +34,11 @@ package genericTests {
 
         testFormalComparison();
         testFormalType();
+        testResolveMethodTypeParameter();
         testErasedLambdaParameter();
         testGenericLocalClassName();
         testEscapedClassName();
+        testToString();
     }
 
     void testFormalComparison() {
@@ -56,10 +58,21 @@ package genericTests {
         assert iterator.Element.is(Type<Orderable>);
     }
 
+    void testResolveMethodTypeParameter() {
+        static <Element> Type arrayType(Element value) = Array<Element>;
+
+        Type expected = Array<String>;
+        assert arrayType("alpha") == expected;
+    }
+
     void testErasedLambdaParameter() {
         // Int specializes Entry, while Value remains erased at the class level; the lambda's
         // captured String binding must be resolved consistently in its signature and body
         assert new Entry<Int, String>(1, "value").formatValue() == "value";
+
+        // the lambda call must pass a JVM String even when the reference-only Entry stores Value
+        // as Object
+        assert new Entry<String, String>("key", "value").callLambdaWithNarrowedValue() == "value";
 
         class Entry<Key, Value>(Key key, Value value) {
             String formatValue() {
@@ -67,6 +80,14 @@ package genericTests {
                         ? (item -> copy(item))
                         : (item -> "");
                 return render(value);
+            }
+
+            String callLambdaWithNarrowedValue() {
+                if (Value.is(Type<String>)) {
+                    function Value(Value) echo = item -> item;
+                    return echo(value).as(String);
+                }
+                assert;
             }
 
             static String copy(String value) = value;
@@ -98,6 +119,19 @@ package genericTests {
 
     class Valueꖛ1(Int value) {}
     class Value$1(Int value) {}
+
+    void testToString() {
+        Formal<String> ts = new Formal("test");
+        assert ts.toString() == "test";
+
+        Formal<Int> ti = new Formal(1);
+        assert ti.toString() == "1";
+
+        class Formal<Element extends Hashable>(Element value) {
+            @Override
+            String toString() = value.toString();
+        }
+    }
 
     static <Element, Result> Result apply(
             function Result(Element) transform, Element value) = transform(value);

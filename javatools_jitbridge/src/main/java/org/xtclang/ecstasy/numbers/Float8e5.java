@@ -5,10 +5,6 @@ import java.math.BigDecimal;
 import java.util.stream.IntStream;
 
 import org.xtclang.ecstasy.AppenderᐸCharᐳ;
-import org.xtclang.ecstasy.Object;
-import org.xtclang.ecstasy.Orderable;
-import org.xtclang.ecstasy.Ordered;
-import org.xtclang.ecstasy.nType;
 
 import org.xtclang.ecstasy.text.String;
 
@@ -168,36 +164,6 @@ public class Float8e5 extends BinaryFPNumber {
     @Override
     public BigDecimal $toBigDecimal() {
         return new BigDecimal(Float.toString($toFloat($value)));
-    }
-
-    // ----- Orderable interface -------------------------------------------------------------------
-
-    /**
-     * The primitive implementation of:
-     *
-     * <pre>{@code
-     *     static <CompileType extends Orderable> Ordered compare(CompileType value1, CompileType value2);
-     * }</pre>
-     */
-    public static Ordered compare(Ctx ctx, nType type, Orderable value1, Orderable value2) {
-        float l1 = $toFloat(((Float8e5) value1).$value);
-        float l2 = $toFloat(((Float8e5) value2).$value);
-        return l1 < l2    ? Ordered.Lesser.$INSTANCE
-                : l1 == l2 ? Ordered.Equal.$INSTANCE
-                : Ordered.Greater.$INSTANCE;
-    }
-
-    /**
-     * The primitive implementation of:
-     *
-     * <pre>{@code
-     *     static <CompileType extends Orderable> Boolean equals(CompileType value1, CompileType value2);
-     * }</pre>
-     */
-    public static Boolean equals(Ctx ctx, nType type, Object value1, Object value2) {
-        float l1 = $toFloat(((Float8e5) value1).$value);
-        float l2 = $toFloat(((Float8e5) value2).$value);
-        return l1 == l2 ? Boolean.TRUE : Boolean.FALSE;
     }
 
     // ----- conversion ----------------------------------------------------------------------------

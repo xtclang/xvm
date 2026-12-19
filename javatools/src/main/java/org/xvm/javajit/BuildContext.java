@@ -52,7 +52,6 @@ import org.xvm.asm.constants.NativeRebaseConstant;
 import org.xvm.asm.constants.PropertyConstant;
 import org.xvm.asm.constants.PropertyInfo;
 import org.xvm.asm.constants.RegisterConstant;
-import org.xvm.asm.constants.SignatureConstant;
 import org.xvm.asm.constants.StringConstant;
 import org.xvm.asm.constants.TypeConstant;
 import org.xvm.asm.constants.TypeInfo;
@@ -98,6 +97,7 @@ import static org.xvm.javajit.Builder.CD_ConstantPool;
 import static org.xvm.javajit.Builder.CD_CtorCtx;
 import static org.xvm.javajit.Builder.CD_Ctx;
 import static org.xvm.javajit.Builder.CD_Exception;
+import static org.xvm.javajit.Builder.CD_FormalConstant;
 import static org.xvm.javajit.Builder.CD_GenericTypeResolver;
 import static org.xvm.javajit.Builder.CD_JavaObject;
 import static org.xvm.javajit.Builder.CD_JavaString;
@@ -179,9 +179,9 @@ public class BuildContext {
         this.isConstructor   = methodInfo.isCtorOrValidator();
         this.isStatic        = jmd.isStandardStatic && !isConstructor;
         this.isOptimized     = jmd.optimizedMD != null;
-        this.isSpecialized   = jitType.isJitL2Specialized(typeSystem);
         this.typeMatrix      = new TypeMatrix(this);
         this.propertyHosting = hosting;
+        this.isL2Primitive   = jitType.isJitPrimitiveL2Specialized(typeSystem);
     }
 
     /**
@@ -216,9 +216,9 @@ public class BuildContext {
         this.isStatic        = propInfo.isConstant();
         this.isConstructor   = false;
         this.isOptimized     = methodDesc.optimizedMD != null;
-        this.isSpecialized   = jitType.isJitL2Specialized(typeSystem);
         this.typeMatrix      = new TypeMatrix(this);
         this.propertyHosting = hosting;
+        this.isL2Primitive   = jitType.isJitPrimitiveL2Specialized(typeSystem);
     }
 
     /**
@@ -243,9 +243,9 @@ public class BuildContext {
         this.isStatic        = bctx.isStatic;
         this.isConstructor   = bctx.isConstructor;
         this.isOptimized     = methodDesc.optimizedMD != null;
-        this.isSpecialized   = bctx.isSpecialized;
         this.typeMatrix      = new TypeMatrix(this);
         this.propertyHosting = bctx.propertyHosting;
+        this.isL2Primitive   = bctx.isL2Primitive;
     }
 
     /**
@@ -273,9 +273,9 @@ public class BuildContext {
         this.isConstructor   = methodStruct.isConstructor() || methodStruct.isValidator();
         this.isStatic        = jmd.isStandardStatic && !isConstructor;
         this.isOptimized     = methodDesc.optimizedMD != null;
-        this.isSpecialized   = bctx.isSpecialized;
         this.typeMatrix      = new TypeMatrix(this);
         this.propertyHosting = bctx.propertyHosting;
+        this.isL2Primitive   = bctx.isL2Primitive;
     }
 
     public final Builder         builder;
@@ -290,7 +290,7 @@ public class BuildContext {
     public final JitMethodDesc   methodDesc;
     public final String          methodJitName; // standard name
     public final boolean         isOptimized;
-    public final boolean         isSpecialized; // parameterized by primitive type (e.g. List<Int>)
+    public final boolean         isL2Primitive; // parameterized by primitive type (e.g. List<Int>)
     public final boolean         isStatic;      // no "this" register; constructors are tracked below
     public final boolean         isConstructor;
 
@@ -1008,7 +1008,7 @@ public class BuildContext {
             MethodBody    body = new MethodBody(finalizer);
             JitMethodDesc desc = body.getJitDesc(builder, getMethodTargetType());
 
-            if (thisType.isDerivedVirtualChildClass()) {
+            if (thisType.isJitDerivedVirtualChild()) {
                 // a derived child's receiver may not extend the Java class holding the body
                 desc = desc.asDetached(CD_this);
             }
@@ -1331,13 +1331,14 @@ public class BuildContext {
                             : typeMatrix.getType(argId, currOpAddr);
         }
 
+        ConstantPool pool = pool();
         if (argId <= Op.CONSTANT_OFFSET) {
             Constant     constant = getConstant(argId);
             TypeConstant type;
             if (constant instanceof ClassConstant ||
                     constant instanceof DecoratedClassConstant) {
                 IdentityConstant constId = (IdentityConstant) constant;
-                type = constId.getValueType(pool(), null);
+                type = constId.getValueType(pool, null);
             } else if (constant instanceof PropertyConstant propId) {
                 int addr = isReturn ? currOpAddr + 1 : currOpAddr;
 
@@ -1347,15 +1348,11 @@ public class BuildContext {
                 }
                 assert prop != null;
 
-                type = prop.inferImmutable(thisType).resolveAutoNarrowing(pool(), false, thisType, null);
+                type = prop.inferImmutable(thisType).resolveAutoNarrowing(pool, false, thisType, null);
                 type = typeMatrix.augmentPropertyType(type, addr);
-            } else if (isSpecialized &&
-                    constant instanceof MethodConstant methodId && methodId.isLambda()) {
-                MethodStructure   lambda = (MethodStructure) methodId.getComponent();
-                SignatureConstant sig    = lambda.resolveJitSignature(pool(), typeSystem, thisType);
-                type = lambda.isFunction()
-                        ? sig.asFunctionType()
-                        : sig.asMethodType(pool(), thisType);
+            } else if (constant instanceof MethodConstant methodId && methodId.isLambda()) {
+                MethodStructure lambda = (MethodStructure) methodId.getComponent();
+                type = new MethodBody(lambda).asJitFunctionType(pool, typeSystem, thisType);
             } else {
                 type = constant.getType();
 
@@ -1376,10 +1373,10 @@ public class BuildContext {
             case Op.A_SUPER  -> {
                 TypeConstant typeSuper = callChain[callDepth + 1].getIdentity().getType();
                 assert typeSuper.isMethod();
-                yield pool().bindMethodTarget(typeSuper);
+                yield pool.bindMethodTarget(typeSuper);
             }
-            case Op.A_CLASS   -> typeInfo.getIdentity().getValueType(pool(), null);
-            case Op.A_SERVICE -> pool().typeService();
+            case Op.A_CLASS   -> typeInfo.getIdentity().getValueType(pool, null);
+            case Op.A_SERVICE -> pool.typeService();
             default           -> throw new UnsupportedOperationException("id=" + argId);
         };
     }
@@ -1633,7 +1630,38 @@ public class BuildContext {
      * <p>Out: TypeConstant on Java stack
      */
     public void loadTypeConstant(CodeBuilder code, TypeConstant type) {
-        builder.loadTypeConstant(code, type);
+        builder.loadPoolConstant(code, type);
+
+        if (type.containsFormalType(true)) {
+            Set<TypeConstant> formals = new HashSet<>();
+            type.collectFormalTypes(true, formals);
+
+            // for (FormalConstat formal : formals) {
+            //   if (canResolveFromMethodRegisters(formal))
+            //      type = ctx.resolveType(type, formal, loadResolvedFormalType(formal).$dataType)
+            // }
+            for (TypeConstant formalType : formals) {
+                FormalConstant formal = (FormalConstant) formalType.getDefiningConstant();
+                FormalConstant parent = formal;
+                while (parent instanceof FormalTypeChildConstant child) {
+                    parent = child.getParentConstant();
+                }
+
+                // only read register indices owned by this method if:
+                // - T in Array<T> comes from the type argument passed by the caller
+                // - a dynamic formal comes from the register holding the value it describes
+                if (methodStruct.indexOfTypeParameter(parent) >= 0 ||
+                        parent instanceof DynamicFormalConstant dynamic &&
+                            dynamic.getMethod().equals(methodStruct.getIdentityConstant())) {
+                    loadCtx(code).swap();
+                    builder.loadPoolConstant(code, formal);
+                    loadResolvedFormalType(code, formal);
+                    code.getfield(CD_nType, Builder.DataType, CD_TypeConstant)
+                        .invokevirtual(CD_Ctx, "resolveType",
+                                md(CD_TypeConstant, CD_TypeConstant, CD_FormalConstant, CD_TypeConstant));
+                }
+            }
+        }
 
         if (!isStatic && type.containsFormalType(true)) {
             code.dup()
@@ -1673,7 +1701,7 @@ public class BuildContext {
                 dataType = type.resolveConstraints();
                 assert !dataType.isGenericType();
             } else {
-                return loadFormalType(code, (FormalConstant) type.getDefiningConstant());
+                return loadResolvedFormalType(code, (FormalConstant) type.getDefiningConstant());
             }
         } else {
             assert type.isTypeOfType();
@@ -1691,7 +1719,7 @@ public class BuildContext {
                 return new SingleSlot(type, Specific, CD_nType, "");
             }
 
-            return loadFormalType(code, (FormalConstant) dataType.getDefiningConstant());
+            return loadResolvedFormalType(code, (FormalConstant) dataType.getDefiningConstant());
         }
 
         loadType(code, dataType);
@@ -1699,36 +1727,39 @@ public class BuildContext {
     }
 
     /**
-     * Load the {@code nType} represented by the specified formal constant.
+     * Load the actual {@code nType} represented by the specified formal constant. Method type
+     * parameters come from the caller's type arguments. Child and dynamic formals use a runtime
+     * type resolution.
      *
      * @return the register information for the loaded {@code nType}
      */
-    private RegisterInfo loadFormalType(CodeBuilder code, FormalConstant formalConst) {
+    private RegisterInfo loadResolvedFormalType(CodeBuilder code, FormalConstant formalConst) {
         if (formalConst instanceof TypeParameterConstant typeParam) {
             return loadArgument(code, typeParam.getRegister());
         }
 
         if (formalConst instanceof FormalTypeChildConstant child) {
-            RegisterInfo targetReg = loadFormalType(code, child.getParentConstant());
-            return loadFormalType(code, targetReg, child);
+            RegisterInfo targetReg = loadResolvedFormalType(code, child.getParentConstant());
+            return loadResolvedFormalType(code, targetReg, child);
         }
 
         if (formalConst instanceof DynamicFormalConstant dynamic) {
-            return loadArgument(code, dynamic.getRegisterIndex());
+            RegisterInfo targetReg = loadArgument(code, dynamic.getRegisterIndex());
+            return loadResolvedFormalType(code, targetReg, dynamic.getFormalConstant());
         }
 
         throw new UnsupportedOperationException("FormalConstant=" + formalConst);
     }
 
     /**
-     * Load the {@code nType} represented by the specified formal constant from a target that is
-     * already on the Java stack.
+     * Resolve and load the actual {@code nType} for the target already on the Java stack. The
+     * target is either the parent type of a child formal or an object with a formal type property.
      *
      * @return the register information for the loaded {@code nType}
      */
-    private RegisterInfo loadFormalType(CodeBuilder code, RegisterInfo targetReg,
-                                        FormalConstant formalConst) {
-        if (formalConst instanceof FormalTypeChildConstant child) {
+    public RegisterInfo loadResolvedFormalType(CodeBuilder code, RegisterInfo targetReg,
+                                               FormalConstant formal) {
+        if (formal instanceof FormalTypeChildConstant child) {
             assert targetReg.type().isTypeOfType();
 
             // consider a method with a formal type parameter:
@@ -1744,9 +1775,9 @@ public class BuildContext {
         if (targetReg.type().isJitCCInterface(typeSystem)) {
             code.checkcast(CD_nObject);
         }
-        Builder.loadTypeForName(code, formalConst.getName(), ctxSlot(code));
+        Builder.loadTypeForName(code, formal.getName(), ctxSlot(code));
 
-        return new SingleSlot(formalConst.getType(), Specific, CD_nType, "");
+        return new SingleSlot(formal.getType(), Specific, CD_nType, "");
     }
 
     /**
@@ -2671,7 +2702,7 @@ public class BuildContext {
         }
 
         if (propId.isFormalType()) {
-            loadFormalType(code, targetReg, propId);
+            loadResolvedFormalType(code, targetReg, propId);
 
             storeValue(code, retId, propId.getFormalValueType());
             return;
@@ -2716,7 +2747,8 @@ public class BuildContext {
         JitMethodDesc jmdGet     = propInfo.getGetterJitDesc(builder, targetType);
 
         if (targetType.getAccess() == Access.STRUCT && !propInfo.isFormalType()) {
-            buildGetPropertyField(code, targetReg, propInfo, jmdGet, propInfo.ensureJitName(typeSystem));
+            buildGetPropertyField(code, targetReg, propInfo, jmdGet,
+                    propInfo.ensureJitName(typeSystem), null);
         } else {
             builder.loadProperty(code, targetType, propId, true, ctxSlot(code));
         }
@@ -2846,9 +2878,12 @@ public class BuildContext {
      *
      * <p>Before calling this method, the stack contains the target. The first value remains on the
      * stack; any additional values are stored in the context using the getter return convention.
+     *
+     * @param storageOwner  the ClassDesc that declares the backing field, or null to infer it from
+     *                      the property
      */
-    private void buildGetPropertyField(CodeBuilder code, RegisterInfo targetReg,
-                                       PropertyInfo propInfo, JitMethodDesc jmd, String fieldName) {
+    private void buildGetPropertyField(CodeBuilder code, RegisterInfo targetReg, PropertyInfo propInfo,
+                                       JitMethodDesc jmd, String fieldName, ClassDesc storageOwner) {
         if (builder.isPrimitivePseudoField(targetReg.type(), propInfo.getIdentity())) {
             builder.loadPrimitivePseudoField(code, targetReg, propInfo.getIdentity(), ctxSlot(code));
             return;
@@ -2861,18 +2896,15 @@ public class BuildContext {
         ClassDesc      fieldCD = jmd.isOptimized
                 ? JitTypeDesc.getFieldClass(propInfo.getType(), first.cd) : first.cd;
 
-        TypeConstant ownerType = propInfo.getFieldOwnerType(builder, targetReg.type());
+        TypeConstant ownerType = storageOwner == null
+                ? propInfo.getFieldOwnerType(builder, targetReg.type())
+                : null;
 
         for (int i = 0; i < returns.length; i++) {
             JitParamDesc ret = returns[i];
             if (i > 0) {
                 targetReg.load(code);
             }
-            if (!targetReg.type().isJitAssignableTo(typeSystem, ownerType)) {
-                // may happen for a derived child's receiver
-                code.checkcast(builder.getCCDesc(ownerType));
-            }
-
             String name = ret.extension
                     ? fieldName + EXT
                     : ret.flavor == XvmPrimitive || ret.flavor == NullableXvmPrimitive
@@ -2880,7 +2912,18 @@ public class BuildContext {
                         : fieldName;
             ClassDesc cd = i == 0 ? fieldCD : ret.cd;
 
-            builder.loadField(code, ownerType, name, cd);
+            if (storageOwner == null) {
+                if (!targetReg.type().isJitAssignableTo(typeSystem, ownerType)) {
+                    // may happen for a derived child's receiver
+                    code.checkcast(builder.getCCDesc(ownerType));
+                }
+                builder.loadField(code, ownerType, name, cd);
+            } else {
+                if (!targetReg.cd().equals(storageOwner)) {
+                    code.checkcast(storageOwner);
+                }
+                code.getfield(storageOwner, name, cd);
+            }
 
             if (i == 0) {
                 Builder.normalizePrimitiveField(code, propInfo.getType());
@@ -2985,11 +3028,11 @@ public class BuildContext {
         loadPropertyValue(code, propInfo, valueLoader, jmd.getParam(0));
 
         if (useField) {
-            buildSetPropertyField(code, targetReg, propInfo, jmd, propInfo.ensureJitName(typeSystem));
+            buildSetPropertyField(code, targetReg, propInfo, jmd, propInfo.ensureJitName(typeSystem), null);
         } else if (jmd.isOptimizedStatic) {
             code.invokestatic(builder.getCCDesc(jmd.typeTarget), setterName, md);
         } else if (callType.isJitCCInterface(typeSystem)) {
-            code.invokeinterface(callType.isDerivedVirtualChildClass()
+            code.invokeinterface(callType.isJitDerivedVirtualChild()
                     ? callType.getJitCCDesc(typeSystem) : targetCD, setterName, md);
         } else {
             code.invokevirtual(targetCD, setterName, md);
@@ -3117,9 +3160,12 @@ public class BuildContext {
      *
      * <p>Before calling this method, the stack contains the target followed by the converted
      * property value. The value may occupy multiple JVM stack entries.
+     *
+     * @param storageOwner  the JVM class declaring the backing field, or null
+     *                      to infer it from the property
      */
-    private void buildSetPropertyField(CodeBuilder code, RegisterInfo targetReg,
-                                       PropertyInfo propInfo, JitMethodDesc jmd, String fieldName) {
+    private void buildSetPropertyField(CodeBuilder code, RegisterInfo targetReg, PropertyInfo propInfo,
+                                       JitMethodDesc jmd, String fieldName, ClassDesc storageOwner) {
         JitParamDesc[] params;
         ClassDesc      fieldCD;
         if (jmd.isOptimized) {
@@ -3135,14 +3181,18 @@ public class BuildContext {
             slots[i] = storeTempValue(code, params[i].cd);
         }
 
-        TypeConstant typeOwner = propInfo.getFieldOwnerType(builder, targetReg.type());
+        TypeConstant typeOwner = storageOwner == null
+                ? propInfo.getFieldOwnerType(builder, targetReg.type())
+                : null;
 
         for (int i = 0; i < params.length; i++) {
             JitParamDesc param = params[i];
             if (i > 0) {
                 targetReg.load(code);
             }
-            if (!targetReg.type().isJitAssignableTo(typeSystem, typeOwner)) {
+            if (storageOwner != null && !targetReg.cd().equals(storageOwner)) {
+                code.checkcast(storageOwner);
+            } else if (typeOwner != null && !targetReg.type().isJitAssignableTo(typeSystem, typeOwner)) {
                 // may happen for a derived child's receiver
                 code.checkcast(builder.getCCDesc(typeOwner));
             }
@@ -3159,11 +3209,19 @@ public class BuildContext {
                         : fieldName;
             ClassDesc cd = i == 0 ? fieldCD : param.cd;
 
-            builder.storeField(code, typeOwner, name, cd);
+            if (storageOwner == null) {
+                builder.storeField(code, typeOwner, name, cd);
+            } else {
+                code.putfield(storageOwner, name, cd);
+            }
 
             if (setAssigned) {
                 code.iconst_1();
-                builder.storeField(code, typeOwner, fieldName + Builder.Assigned, CD_boolean);
+                if (storageOwner == null) {
+                    builder.storeField(code, typeOwner, fieldName + Builder.Assigned, CD_boolean);
+                } else {
+                    code.putfield(storageOwner, fieldName + Builder.Assigned, CD_boolean);
+                }
             }
         }
     }
@@ -3274,7 +3332,7 @@ public class BuildContext {
         JitMethodDesc jmd    = prop.getGetterJitDesc(builder, thisType);
         RegisterInfo  result = createTempRegister(prop.getType());
 
-        buildGetPropertyField(code, target, prop, jmd, fieldName);
+        buildGetPropertyField(code, target, prop, jmd, fieldName, builder.art.CD());
         assignReturn(code, jmd, jmd.isOptimized, result.regId(), result.type(), result, 0);
         return result.load(code);
     }
@@ -3294,7 +3352,7 @@ public class BuildContext {
         }
 
         loadPropertyValue(code, prop, valueLoader, jmd.getParam(0));
-        buildSetPropertyField(code, targetReg, prop, jmd, fieldName);
+        buildSetPropertyField(code, targetReg, prop, jmd, fieldName, builder.art.CD());
     }
 
     /**
@@ -3730,7 +3788,8 @@ public class BuildContext {
         }
 
         if (inferredType.isJavaPrimitive()) {
-            assert inferredType.isA(baseType) || baseType.isFormalType();
+            // a value carried as Element.as(Object) can still narrow to Int after a type test
+            assert inferredType.isA(baseType.resolveConstraints());
             return inferredType;
         }
 
@@ -3843,11 +3902,13 @@ public class BuildContext {
     }
 
     /**
-     * If this builder is {@link #isSpecialized}, resolve the specified type against the
-     * {@link #jitType}.
+     * Resolve formal and auto-narrowing types against {@link #jitType} when compiling an
+     * instance method or lambda for a {@link #isL2Primitive primitive specialization}
+     * or a hosted property.
      */
     protected TypeConstant resolveSpecialized(TypeConstant type) {
-        if ((isSpecialized || propertyHosting != null) &&
+        // TODO: remove the isL2Primitive guard by resolving only bindings fixed for this body
+        if ((isL2Primitive || propertyHosting != null) &&
                 (!methodStruct.isFunction() || methodStruct.isLambda())) {
             if (type.isAutoNarrowing()) {
                 type = type.resolveAutoNarrowing(pool(), false, jitType, null);

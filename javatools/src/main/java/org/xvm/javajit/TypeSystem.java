@@ -610,7 +610,7 @@ public class TypeSystem {
     public enum ClassfileShape {
         Class    ("" + CLASS ), // class of class
         Pure     ("" + PURE  ), // interface
-        Funky    ("" + FUNKY ), // static-function interface or virtual-child instantiator interface
+        Funky    ("" + FUNKY ), // static-function or instantiator interface
         Proxy    ("" + PROXY ),
         Duck     ("" + DUCK  ),
         Enum     ("" + ENUM  ),
@@ -695,10 +695,10 @@ public class TypeSystem {
 
                 // the type suffix identifies the class even when it is nested inside a method
                 ClassStructure struct = (ClassStructure) type.getSingleUnderlyingClass(true).getComponent();
-                if (struct.isParameterized() && type.getParamsCount() == 0) {
+                if (struct.isParameterizedDeep() && !type.isParamsSpecified()) {
                     // the builder requires the formal type to compile a generic parameterized class;
                     // retain annotations so their constructors and methods are generated
-                    type = type.adoptParameters(pool(), struct.getFormalType().getParamTypesArray());
+                    type = type.adoptParameters(pool(), struct.getFormalType());
                 }
                 return new Artifact(type, struct, shape, className);
             } else {
@@ -706,9 +706,13 @@ public class TypeSystem {
             }
         }
 
-        String xvmName = unescapeJitName(suffix).replace('$', '.');
+        String sansParams = unparameterize(suffix);
+        String xvmName    = unescapeJitName(sansParams).replace('$', '.');
         if (module.getChildByPath(xvmName) instanceof ClassStructure struct) {
-            return new Artifact(struct.getFormalType(), struct, shape, className);
+            TypeConstant type = sansParams.equals(suffix) // those can differ only for native names
+                    ? struct.getFormalType()
+                    : ((NativeTypeSystem) this).computeType(module, suffix);
+            return new Artifact(type, struct, shape, className);
         }
         return null;
     }
@@ -751,8 +755,9 @@ public class TypeSystem {
     }
 
     /**
-     * Build a name for an interface that describes static abstract functions or virtual-child
-     * instantiators as instance methods on the class-of-class (an instantiator interface).
+     * Build the name of an interface that exposes static abstract functions or instantiators
+     * as instance methods on the class-of-class. Instantiators support virtual children and
+     * generic classes whose specialization is selected at runtime.
      *
      * @param name  the JIT name of the class or interface
      *
@@ -816,6 +821,32 @@ public class TypeSystem {
             }
         }
         return (buf == null ? name : buf.toString()).replace(HASH_MARKER, HASH_STRING);
+    }
+
+    /**
+     * Remove non-nested type arguments from a JIT name, e.g. {@code RangeᐸInt64ᐳ$Iterator}
+     * becomes {@code Range$Iterator}.
+     */
+    public static String unparameterize(String name) {
+        if (name.indexOf(L_ANGLE) < 0) {
+            return name;
+        }
+
+        StringBuilder buf      = new StringBuilder(name.length());
+        boolean       escaped  = false;
+        boolean       inParams = false;
+        for (int i = 0; i < name.length(); i = name.offsetByCodePoints(i, 1)) {
+            int ch = name.codePointAt(i);
+            if (!escaped && ch == L_ANGLE) {
+                inParams = true;
+            } else if (inParams && !escaped && ch == R_ANGLE) {
+                inParams = false;
+            } else if (!inParams) {
+                buf.appendCodePoint(ch);
+            }
+            escaped = ch == ESC && !escaped;
+        }
+        return buf.toString();
     }
 
     /**

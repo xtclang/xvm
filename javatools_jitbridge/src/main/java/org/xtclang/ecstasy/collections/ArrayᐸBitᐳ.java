@@ -85,7 +85,7 @@ public class ArrayᐸBitᐳ
     /**
      * @see Array#$new$2
      */
-    public static ArrayᐸBitᐳ $new$2$p(Ctx ctx, TypeConstant type, Mutability mutability, Iterable elements) {
+    public static ArrayᐸBitᐳ $new$2(Ctx ctx, TypeConstant type, Mutability mutability, Iterable elements) {
         long size = elements.size$get$p(ctx);
         ctx.alloc(size / 8); // REVIEW + HEADER_SIZE?
         ArrayᐸBitᐳ array = new ArrayᐸBitᐳ(ctx, type);
@@ -98,17 +98,13 @@ public class ArrayᐸBitᐳ
     /**
      * @see Array#$new$3
      */
-    public static ArrayᐸBitᐳ $new$3$p(Ctx ctx, TypeConstant type, ArrayᐸBitᐳ that) {
+    public static ArrayᐸBitᐳ $new$3(Ctx ctx, TypeConstant type, ArrayᐸBitᐳ that) {
         // TODO
         throw new UnsupportedOperationException();
     }
 
     public Bit getElement(Ctx ctx, Int64 index) {
         return Bit.$box(getElement$pi(ctx, index.$value));
-    }
-
-    public int getElement$p(Ctx ctx, long index) {
-        return getElement$pi(ctx, index);
     }
 
     public int getElement$pi(Ctx ctx, long index) {
@@ -694,7 +690,7 @@ public class ArrayᐸBitᐳ
         byte[] ab       = new byte[cb];
         int    shift    = 0;
         int    idx      = cb - 1;
-        long   bit      = 0;
+        long   bit;
 
         for (int i = bitCount - 1; i >= 0; i--) {
             bit = (($storage[i >>> 6] >>> (63 - (i & 0x3F))) & 1L) << shift;

@@ -104,9 +104,9 @@ public abstract class DecimalFPNumber
      *
      * @param i         the index of the byte, where 0 is the most significant byte, and
      *                  <code>({@link #$getBitLength()}-1)</code> is the least significant byte
-     * @param lowBits   a Java {@code long} containing the low 64-bits of a IEEE-754-2008 formatted
+     * @param lowBits   a Java {@code long} containing the low 64-bits of an IEEE-754-2008 formatted
      *                  decimal
-     * @param highBits  a Java {@code long} containing the high 64-bits of a IEEE-754-2008 formatted
+     * @param highBits  a Java {@code long} containing the high 64-bits of an IEEE-754-2008 formatted
      *                  decimal
      *
      * @return the byte at the specified index
@@ -151,9 +151,9 @@ public abstract class DecimalFPNumber
     /**
      * Obtain an int whose 7 LSBs are (left to right): S, G0, G1, G2, G3, G4, G5
      *
-     * @param lowBits   a Java {@code long} containing the low 64-bits of a IEEE-754-2008 formatted
+     * @param lowBits   a Java {@code long} containing the low 64-bits of an IEEE-754-2008 formatted
      *                  decimal
-     * @param highBits  a Java {@code long} containing the high 64-bits of a IEEE-754-2008 formatted
+     * @param highBits  a Java {@code long} containing the high 64-bits of an IEEE-754-2008 formatted
      *                  decimal
      *
      * @return an int whose 7 LSBs are (left to right): S, G0, G1, G2, G3, G4, G5
@@ -195,7 +195,7 @@ public abstract class DecimalFPNumber
      * Determine whether the 32-bit IEEE-754-2008 formatted decimal is zero, including both
      *         positive and negative zero
      *
-     * @param bits  a Java {@code int} containing the 32-bits of a IEEE-754-2008 formatted decimal
+     * @param bits  a Java {@code int} containing the 32-bits of an IEEE-754-2008 formatted decimal
      *
      * @return true iff the 32-bit IEEE-754-2008 formatted decimal is zero
      */
@@ -209,7 +209,7 @@ public abstract class DecimalFPNumber
      * Determine whether the 64-bit IEEE-754-2008 formatted decimal is zero, including both
      * positive and negative zero
      *
-     * @param bits  a Java {@code long} containing the 64-bits of a IEEE-754-2008 formatted decimal
+     * @param bits  a Java {@code long} containing the 64-bits of an IEEE-754-2008 formatted decimal
      *
      * @return true iff the 64-bit IEEE-754-2008 formatted decimal is zero
      */
@@ -222,9 +222,9 @@ public abstract class DecimalFPNumber
      * Determine whether the 128-bit IEEE-754-2008 formatted decimal is zero, including both
      * positive and negative zero
      *
-     * @param lowBits   a Java {@code long} containing the low 64-bits of a IEEE-754-2008 formatted
+     * @param lowBits   a Java {@code long} containing the low 64-bits of an IEEE-754-2008 formatted
      *                  decimal
-     * @param highBits  a Java {@code long} containing the high 64-bits of a IEEE-754-2008 formatted
+     * @param highBits  a Java {@code long} containing the high 64-bits of an IEEE-754-2008 formatted
      *                  decimal
      *
      * @return true iff the 128-bit IEEE-754-2008 formatted decimal is zero
@@ -440,6 +440,16 @@ public abstract class DecimalFPNumber
         }
 
         return bdecThis.compareTo(bdecThat);
+    }
+
+    /**
+     * @return a hash code consistent with {@link #$compareForObjectOrder}
+     */
+    public int $numericHashCode() {
+        BigDecimal dec = $toBigDecimal();
+        return dec == null
+                ? $isNaN() ? -2 : $isSigned() ? -1 : 1
+                : dec.stripTrailingZeros().hashCode();
     }
 
     /**

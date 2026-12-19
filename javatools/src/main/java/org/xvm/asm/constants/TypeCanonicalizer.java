@@ -3,6 +3,7 @@ package org.xvm.asm.constants;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -25,11 +26,9 @@ class TypeCanonicalizer {
         pool = type.getConstantPool();
         clz  = (ClassStructure) type.getSingleUnderlyingClass(true).getComponent();
 
-        GenericTypeResolver actual = resolver(type.normalizeParameters());
         GenericTypeResolver limits = resolver(clz.getNormalizedType());
         for (TypeConstant parameter : clz.getFormalType().getParamTypes()) {
             FormalConstant formal = (FormalConstant) parameter.getDefiningConstant();
-            mapActual.put(formal, actual.resolveFormalType(formal));
             mapCanonical.put(formal, limits.resolveFormalType(formal));
         }
     }
@@ -57,13 +56,50 @@ class TypeCanonicalizer {
     }
 
     /**
+     * Collect the parameter bounds imposed by each reachable conditional incorporation.
+     * Keep the requirements of a single clause together, including its enclosing conditions.
+     * <p/>
+     * Start at the declared bounds, not the actual arguments. A condition must be possible and
+     * narrow at least one of this class's formals; a condition on a child's own parameter alone
+     * does not specialize the parent.
+     */
+    Set<List<TypeConstant>> specializationConditions(TypeConstant type) {
+        conditions = new LinkedHashSet<>();
+
+        // Leave our own parameters open just like a virtual child's. If two requirements
+        // refer to the same formal, they must be satisfiable by a single choice for it.
+        Map<FormalConstant, Candidate> candidates = new HashMap<>();
+        for (TypeConstant parameter : clz.getFormalType().getParamTypes()) {
+            FormalConstant formal = (FormalConstant) parameter.getDefiningConstant();
+            candidates.put(formal, new Candidate(parameter, mapCanonical.get(formal)));
+        }
+        collect(type.isAnnotated() ? formalType(type) : clz.getFormalType(), candidates);
+        return conditions;
+    }
+
+    private TypeConstant formalType(TypeConstant type) {
+        return withoutParameters(type).adoptParameters(pool,
+                clz.getFormalType().getParamTypesArray());
+    }
+
+    /**
+     * For canonicalization and widening, fix the class parameters to the actual arguments.
+     */
+    private void collectActual(TypeConstant type, TypeConstant typeFormal) {
+        GenericTypeResolver actual = resolver(type.normalizeParameters());
+        for (FormalConstant formal : mapCanonical.keySet()) {
+            mapActual.put(formal, actual.resolveFormalType(formal));
+        }
+        collect(typeFormal, Map.of());
+    }
+
+    /**
      * Preserve the original type's modifiers, but retain parameters only when the composition
      * has reachable conditional incorporations.
      */
     TypeConstant canonicalize(TypeConstant type) {
-        TypeConstant typeFormal = withoutParameters(type).adoptParameters(pool,
-                clz.getFormalType().getParamTypesArray());
-        collect(typeFormal, Map.of());
+        TypeConstant typeFormal = formalType(type);
+        collectActual(type, typeFormal);
 
         if (!fConditional) {
             return withoutParameters(type);
@@ -141,10 +177,22 @@ class TypeCanonicalizer {
                     fConditional = true;
                     TypeConstant typeMixin = contribution.getTypeConstant().normalizeParameters()
                             .resolveGenerics(pool, resolver);
+                    Map<FormalConstant, TypeConstant> previous = conditions == null
+                            ? null : new HashMap<>(mapCanonical);
                     Map<FormalConstant, Candidate> narrowed = applies(
                             typeMixin, contribution, resolver, candidates);
                     if (narrowed != null) {
+                        if (conditions != null && !mapCanonical.equals(previous)) {
+                            List<TypeConstant> limits = new ArrayList<>();
+                            for (TypeConstant param : clz.getFormalType().getParamTypes()) {
+                                limits.add(mapCanonical.get(param.getDefiningConstant()));
+                            }
+                            conditions.add(List.copyOf(limits));
+                        }
                         collect(typeMixin, narrowed);
+                        if (conditions != null) {
+                            mapCanonical.putAll(previous);
+                        }
                     }
                     break;
                 }
@@ -209,7 +257,10 @@ class TypeCanonicalizer {
                         ? narrowed.get((FormalConstant) parameter.getDefiningConstant())
                         : null;
                 if (candidate == null) {
-                    if (!actualType(parameter, narrowed).isA(actualLimit)) {
+                    TypeConstant actual = actualType(parameter, narrowed);
+                    if (conditions != null && parameter.containsFormalType(true)
+                            ? actual.isIncompatibleCombo(actualLimit)
+                            : !actual.isA(actualLimit)) {
                         return null;
                     }
                     requirements.add(new Requirement(parameter, limit));
@@ -218,7 +269,7 @@ class TypeCanonicalizer {
                     if (bound.isIncompatibleCombo(actualLimit)) {
                         return null;
                     }
-                    if (bound.isA(actualLimit)) {
+                    if (conditions != null || bound.isA(actualLimit)) {
                         requirements.add(new Requirement(candidate.origin(), limit));
                     }
                     narrowed.put((FormalConstant) parameter.getDefiningConstant(),
@@ -245,9 +296,8 @@ class TypeCanonicalizer {
             Map<FormalConstant, Candidate> candidates) {
         if (origin.isFormalType()) {
             Candidate candidate = candidates.get((FormalConstant) origin.getDefiningConstant());
-            if (candidate != null) {
-                if (candidate.bound().isA(actualType(limit, candidates))
-                        && !candidate.origin().equals(origin)) {
+            if (candidate != null && !candidate.origin().equals(origin)) {
+                if (conditions != null || candidate.bound().isA(actualType(limit, candidates))) {
                     project(candidate.origin(), limit, candidates);
                 }
                 return;
@@ -316,6 +366,7 @@ class TypeCanonicalizer {
     private final Map<FormalConstant, TypeConstant> mapCanonical = new HashMap<>();
     private final Set<Visit> setVisited = new HashSet<>();
     private boolean fConditional;
+    private Set<List<TypeConstant>> conditions;
 
     private record Candidate(TypeConstant origin, TypeConstant bound) {}
     private record Requirement(TypeConstant origin, TypeConstant limit) {}

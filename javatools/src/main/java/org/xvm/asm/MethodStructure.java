@@ -76,7 +76,7 @@ import static org.xvm.util.Handy.writePackedLong;
 /**
  * An XVM Structure that represents a method or a function.
  */
-public final class MethodStructure
+public class MethodStructure
         extends Component {
     // ----- constructors --------------------------------------------------------------------------
 
@@ -994,12 +994,12 @@ public final class MethodStructure
         SignatureConstant sig     = getIdentityConstant().getSignature();
         TypeConstant      typeJit = typeTarget.getJitType(ts);
 
-        // resolve captured lambda type parameters and method type parameters on primitive or
-        // layer-two specialized targets, including both primitive and reference bindings;
-        // function targets always use the central nFunction interface, not a specialized wrapper
+        // resolve captured type parameters for lambdas and method formals for JIT primitives
+        // and primitive L2 specializations
+        // function targets always use the central nFunction interface
         if (getTypeParamCount() > 0 &&
                 (isLambda() || typeJit.isJitPrimitive() ||
-                 !typeJit.isFunction() && typeJit.isJitL2Specialized(ts))) {
+                 !typeJit.isFunction() && typeJit.isJitPrimitiveL2Specialized(ts))) {
             SignatureConstant sigOrig = sig;
 
             sig = sig.resolveGenericTypes(pool, formalConst -> {
