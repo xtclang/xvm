@@ -837,7 +837,7 @@ public class MethodBody {
         TypeConstant     typeBase = typeJit.removeAnnotations();
         IdentityConstant ownerId  = method.getIdentityConstant().getClassIdentity();
 
-        if (ownerId.getType().isJitL2Specializable() && !typeBase.isNormalized()) {
+        if (ownerId.getType().isJitL2Specializable(ts) && !typeBase.isNormalized()) {
             // resolve inherited signatures using the declaring class's canonical JIT type;
             // for example HBag<String> canonicalizes to HBag<Hashable> and inherits the
             // generated get() from Bag<Object>, so the Java return type is Object
