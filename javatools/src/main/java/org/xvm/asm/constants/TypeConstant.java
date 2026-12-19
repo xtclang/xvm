@@ -7805,18 +7805,19 @@ public abstract class TypeConstant
             return false;
         }
 
-        if (this.getParamsCount() < typeNormalized.getParamsCount()) {
+        // omitted arguments are a property of the original type, not the shared JitInfo
+        if (getParamsCount() < typeNormalized.getParamsCount()) {
             // as an optimization, we could check the missing params to see if each missing param
             // has the possibility of any L2 specialization, and if not we can ignore them
             return true;
         }
 
-        // at this point, we know that this type is fully parameterized, will be L2 specialized by
-        // the JIT, and the JIT will create a center column, so we need to identify if the type
-        // parameters specified for this type are such that it creates confusion between the
-        // normalized type of the class and the L2 specialization that implements the normalized
-        // type of the class
-        return getJitType(ts).removeAnnotations().removeAutoNarrowing().isNormalized();
+        // TODO GG REVIEW: Chet says "Method has a center column but no specialization graph"
+        JitInfo                     info = ensureJitInfo(ts);
+        JitSpecializationGraph.Node node = info.specialization();
+        return node.graph() == JitSpecializationGraph.NONE
+                ? info.jitType().removeAnnotations().removeAutoNarrowing().isNormalized()
+                : node.isRoot();
     }
 
     /**
