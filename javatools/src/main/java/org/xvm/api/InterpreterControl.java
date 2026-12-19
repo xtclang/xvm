@@ -12,6 +12,12 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import java.util.function.Consumer;
+
+import org.xvm.api.EmbeddingSupport.ConsoleInput;
+import org.xvm.api.EmbeddingSupport.Control;
+import org.xvm.api.EmbeddingSupport.EntryPoint;
+
 import org.xvm.asm.ErrorListener;
 import org.xvm.asm.FileStructure;
 import org.xvm.asm.MethodStructure;
@@ -68,12 +74,14 @@ class InterpreterControl
      *                    used only with a console
      * @param debugger    the run's debugger, or null; it is set before the task starts and
      *                    replaced by {@link Debugger#NONE} when the run ends or is closed
+     * @param onClose     told of the control once its first {@link #close()} has released the
+     *                    run, on the thread that closed it, before another close returns
      */
     static EmbeddingSupport.Control create(Connector connector, ModuleStructure module,
-                                           ModuleRepository repository,
-                                           EmbeddingSupport.EntryPoint entry, PrintWriter console,
-                                           EmbeddingSupport.ConsoleInput consoleIn, File rootDir,
-                                           Debugger debugger, ErrorListener errs) {
+                                           ModuleRepository repository, EntryPoint entry,
+                                           PrintWriter console, ConsoleInput consoleIn,
+                                           File rootDir, Debugger debugger, ErrorListener errs,
+                                           Consumer<Control> onClose) {
         if (!(connector instanceof InterpreterConnector interpreter)) {
             throw new IllegalArgumentException("An InterpreterConnector is required");
         }
@@ -122,8 +130,8 @@ class InterpreterControl
             long taskId = ((JavaLong) hTaskId).getValue();
 
             CompletableFuture<Void> completion = new CompletableFuture<>();
-            InterpreterControl      control    = new InterpreterControl(interpreter, module, rootDir,
-                    errs, taskId, consoleId, debugger, started, completion);
+            InterpreterControl      control    = new InterpreterControl(interpreter, module, entry,
+                    rootDir, errs, taskId, consoleId, debugger, started, completion, onClose);
             if (debugger != null) {
                 // the runner's own code is not the program; breakpoints are in place before the
                 // program's first op
@@ -180,11 +188,12 @@ class InterpreterControl
     }
 
     private InterpreterControl(InterpreterConnector connector, ModuleStructure module,
-                               File rootDir, ErrorListener errs, long taskId, Long consoleId,
-                               Debugger debugger, Instant started,
-                               CompletableFuture<Void> completion) {
+                               EntryPoint entry, File rootDir, ErrorListener errs, long taskId,
+                               Long consoleId, Debugger debugger, Instant started,
+                               CompletableFuture<Void> completion, Consumer<Control> onClose) {
         this.connector  = connector;
         this.module     = module;
+        this.entry      = entry;
         this.rootDir    = rootDir;
         this.errs       = errs;
         this.taskId     = taskId;
@@ -192,6 +201,7 @@ class InterpreterControl
         this.debugger   = debugger;
         this.started    = started;
         this.completion = completion;
+        this.onClose    = onClose;
     }
 
     /**
@@ -227,6 +237,11 @@ class InterpreterControl
     }
 
     @Override
+    public EntryPoint entryPoint() {
+        return entry;
+    }
+
+    @Override
     public boolean running() {
         return running;
     }
@@ -256,7 +271,7 @@ class InterpreterControl
         if (!closed.compareAndSet(false, true)) {
             // another close stops and releases the run: return once it is done, not while the
             // run may still be going
-            released.join();
+            whenClosed.join();
             return;
         }
 
@@ -285,7 +300,11 @@ class InterpreterControl
                         xString.makeHandle(module.getSimpleName())).join();
             }
         } finally {
-            released.complete(null);
+            try {
+                onClose.accept(this);
+            } finally {
+                whenClosed.complete(null);
+            }
         }
     }
 
@@ -300,6 +319,7 @@ class InterpreterControl
 
     private final InterpreterConnector    connector;
     private final ModuleStructure         module;
+    private final EntryPoint              entry;
     private final File                    rootDir;
     private final ErrorListener           errs;
     private final long                    taskId;
@@ -307,8 +327,9 @@ class InterpreterControl
     private final Debugger                debugger;
     private final Instant                 started;
     private final CompletableFuture<Void> completion;
-    private final AtomicBoolean           closed   = new AtomicBoolean();
-    private final CompletableFuture<Void> released = new CompletableFuture<>();
+    private final Consumer<Control>       onClose;
+    private final AtomicBoolean           closed     = new AtomicBoolean();
+    private final CompletableFuture<Void> whenClosed = new CompletableFuture<>();
 
     private volatile boolean running = true;
     private volatile Instant stopped;
