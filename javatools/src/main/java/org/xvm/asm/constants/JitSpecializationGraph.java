@@ -58,7 +58,9 @@ public final class JitSpecializationGraph {
             }
         }
 
-        List<TypeConstant> primitives = root.isJitL2Specializable()
+        // consult the declaration directly; the JIT lookup would re-enter graph construction
+        ClassStructure clz = (ClassStructure) root.getSingleUnderlyingClass(true).getComponent();
+        List<TypeConstant> primitives = clz.isJitL2Specializable()
                 ? pool.getJitPrimitiveTypes().stream()
                         .filter(t -> !t.isNullable()).sorted().toList()
                 : List.of();
