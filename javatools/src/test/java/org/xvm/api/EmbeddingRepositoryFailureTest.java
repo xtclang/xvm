@@ -57,14 +57,14 @@ class EmbeddingRepositoryFailureTest {
 
     @BeforeEach
     void captureRepositoryOutput() {
-        original = System.out;
+        original = System.err;
         captured = new PrintStream(output, true, StandardCharsets.UTF_8);
-        System.setOut(captured);
+        System.setErr(captured);
     }
 
     @AfterEach
     void restoreOutput() {
-        System.setOut(original);
+        System.setErr(original);
         captured.close();
     }
 
