@@ -11,7 +11,9 @@ import web.Protocol;
 import web.Scheme;
 import web.WebSocket;
 
+import web.http.ConnectionSettings;
 import web.http.HostInfo;
+import web.http.ServerAnswers;
 
 /**
  * An injectable HTTP/HTTPS server.
@@ -45,8 +47,12 @@ interface HttpServer
      *                      proxies, but only if the server cannot be reached by a client without
      *                      going through these reverse proxies; the default is that there are no
      *                      trusted reverse proxies (or that a client can reach the server directly)
+     * @param settings      (optional) the settings of the connections that the server accepts on
+     *                      the binding, such as how long one may stay silent before the server
+     *                      closes it; `Null` keeps the defaults (see [ConnectionSettings])
      */
-    void bind(HostInfo binding, ProxyCheck reverseProxy = NoTrustedProxies);
+    void bind(HostInfo binding, ProxyCheck reverseProxy = NoTrustedProxies,
+              ConnectionSettings? settings = Null);
 
     /**
      * Unbind the server from the specified address and ports.
@@ -137,6 +143,22 @@ interface HttpServer
      * surfaced here.
      */
     @RO Map<HostInfo, Handler> routes;
+
+    /**
+     * Choose how the server sends the answers that it gives by itself, before routing a request,
+     * which no [Handler] sees (see [ServerAnswers]). By default, they are the server's own: they
+     * carry none of the application's headers, and an error answer has an HTML body.
+     *
+     * The answers of a request that a route has taken stay as they are, whether the server or the
+     * application sends them: the server's error answers, such as the 500 when the handler fails
+     * before it answers, and xenia's own, such as the 400 for a URI that xenia cannot parse, the
+     * 500 for an unhandled exception and the 410 (Gone) while the handler closes.
+     *
+     * The server must be bound.
+     *
+     * @param answers  how the server sends those answers, or `Null` for its own
+     */
+    void configureServerAnswers(ServerAnswers? answers);
 
     // ----- request handling ----------------------------------------------------------------------
 
