@@ -7693,17 +7693,9 @@ public abstract class TypeConstant
      *
      * @see "doc/jit-class-names.txt"
      */
-    public boolean isJitL1Specializable() {
-        if (!isSingleUnderlyingClass(true)) {
-            return false;
-        }
-
-        if (isVirtualChild() && getParentType().isJitL1Specializable()) {
-            return true;
-        }
-
-        ClassStructure clz = (ClassStructure) getSingleUnderlyingClass(true).getComponent();
-        return clz.isParameterized() && new TypeCanonicalizer(this).isSpecializable(this);
+    public boolean isJitL1Specializable(TypeSystem ts) {
+        return isSingleUnderlyingClass(true) &&
+                normalizeParameters().ensureJitInfo(ts).specializationGraph().isL1Specializable();
     }
 
     /**
@@ -7718,9 +7710,17 @@ public abstract class TypeConstant
      *
      * @see "doc/jit-class-names.txt"
      */
-    public boolean isJitL2Specializable() {
-        return isSingleUnderlyingClass(true) &&
-                ((ClassStructure) getSingleUnderlyingClass(true).getComponent()).isJitL2Specializable();
+    public boolean isJitL2Specializable(TypeSystem ts) {
+        if (!isSingleUnderlyingClass(true)) {
+            return false;
+        }
+
+        // unlike terminal types, bare child types don't normalize their parameters in buildJitInfo
+        JitSpecializationGraph graph = normalizeParameters().ensureJitInfo(ts).specializationGraph();
+
+        // Method retains its target parameter but has no specialization graph
+        return graph.isL2Specializable() ||
+                getSingleUnderlyingClass(true).equals(getConstantPool().clzMethod()); // TODO GG review "method" thing
     }
 
     /**
@@ -7782,13 +7782,11 @@ public abstract class TypeConstant
     }
 
     /**
-     * @return {@code true} iff this type uses JIT specialization that results in the central
-     *         interface be created.
+     * @return {@code true} iff the declaration has a center column, whether or not this
+     *         particular type {@link #jitUsesCenterColumn uses it} for calls
      */
     public boolean jitHasCenterColumn(TypeSystem ts) {
-        // this type has the central column iff the (naked) declaration type does
-        return isSingleUnderlyingClass(true) &&
-                getSingleUnderlyingClass(true).getType().jitUsesCenterColumn(ts);
+        return isJitL2Specializable(ts);
     }
 
     /**
@@ -7798,7 +7796,7 @@ public abstract class TypeConstant
      *         {@code iHBag} because it {@link #jitUsesCentralInterface}
      */
     public boolean jitUsesCenterColumn(TypeSystem ts) {
-        if (!isJitL2Specializable()) {
+        if (!isJitL2Specializable(ts)) {
             return false;
         }
 

@@ -83,6 +83,8 @@ public class JitSpecializationTest {
             assert mapInt.getJitType(ts).equals(mapInt) : mapInt.getJitType(ts);
             TypeConstant values = pool.ensureVirtualChildTypeConstant(mapInt, "Values");
             TypeConstant wider  = pool.ensureVirtualChildTypeConstant(typeL1, "Values");
+            assert values.isJitL1Specializable(ts);
+            assert values.jitHasCenterColumn(ts);
             assert values.isJitPrimitiveL2Specialized(ts);
             assert !wider.isJitPrimitiveL2Specialized(ts);
             assert values.ensureJitInfo(ts).specialization().supertypes().equals(Set.of(wider));
@@ -137,6 +139,8 @@ public class JitSpecializationTest {
         JitSpecializationGraph graph = info.specializationGraph();
         assert graph.root().equals(pool.ensureArrayType(pool.typeObject()));
         assert graph == pool.typeArray().ensureJitInfo(ts).specializationGraph();
+        assert pool.typeArray().isJitL1Specializable(ts);
+        assert ints.jitHasCenterColumn(ts) && !ints.jitUsesCenterColumn(ts);
         assert info.specialization().hasMoreSpecializedForm();
         assert info.specialization().subtypes().equals(Set.of(whole, pool.ensureArrayType(
                 pool.typeFPNumber())));
@@ -191,11 +195,15 @@ public class JitSpecializationTest {
         assert clz.getFormalType().isJitPrimitiveL2Specialized(ts);
 
         // only a primitive target counts, not a primitive inside the return tuple
+        assert pool.typeMethod().jitHasCenterColumn(ts);
+        assert !pool.typeFunction().jitHasCenterColumn(ts);
         assert pool.buildMethodType(integer, TypeConstant.NO_TYPES).isJitPrimitiveL2Specialized(ts);
         assert !pool.buildMethodType(object, TypeConstant.NO_TYPES, integer)
                 .isJitPrimitiveL2Specialized(ts);
 
         JitInfo map = pool.ensureMapType(integer, integer).ensureJitInfo(ts);
+        assert !map.jitType().isJitL1Specializable(ts);
+        assert map.jitType().isJitL2Specializable(ts);
         assert !map.specializationGraph().isL1Specializable();
         assert map.specializationGraph().isL2Specializable();
         assert map.specialization().supertypes().equals(Set.of(
