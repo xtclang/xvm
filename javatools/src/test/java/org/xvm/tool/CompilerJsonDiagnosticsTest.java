@@ -166,6 +166,24 @@ class CompilerJsonDiagnosticsTest {
                 errs.getErrors().stream().map(ErrorInfo::getCode).toList());
     }
 
+    @Test
+    void aModuleFileThatTheModulePathCannotReadIsAWarningOfTheDocument() throws Exception {
+        Path     lib     = Files.createDirectory(work.resolve("lib"));
+        Path     broken  = Files.writeString(lib.resolve("broken.xtc"), "not a compiled module");
+        Captured console = new Captured();
+        assertEquals(0, build(console, write("module Hello {}\n"), "-L", lib.toString()));
+
+        // the reason is the reading's own, which the document's end follows
+        String document = String.join("\n", console.stdout());
+        String reported = """
+                {"succeeded":true,"diagnostics":[{"uri":"","diagnostics":[\
+                {"range":{"start":{"line":0,"character":0},"end":{"line":0,"character":0}},\
+                "severity":2,"code":"REPOSITORY-01","source":"Ecstasy","message":\
+                "REPOSITORY-01: Unable to read the module file \\"%s\\":\s""".formatted(broken);
+        assertEquals(1, console.stdout().size(), document);
+        assertTrue(document.startsWith(reported) && document.endsWith("\"}]}]}"), document);
+    }
+
     private static void assertPrinted(List<String> lines, String sText, String sWhat) {
         assertTrue(lines.stream().anyMatch(line -> line.contains(sText)), () -> sWhat + ": " + lines);
     }
@@ -177,10 +195,13 @@ class CompilerJsonDiagnosticsTest {
         return source;
     }
 
-    private int build(Console console, Path source) {
-        return Launcher.launch(Launcher.CMD_BUILD, new String[] {"--diagnostics", "json",
-                "-L", XdkModules.directory().getPath(), "-o", work.resolve("out").toString(),
-                source.toString()}, console, new ErrorList(25));
+    private int build(Console console, Path source, String... modulePath) {
+        List<String> listArgs = new ArrayList<>(List.of("--diagnostics", "json",
+                "-L", XdkModules.directory().getPath(), "-o", work.resolve("out").toString()));
+        listArgs.addAll(List.of(modulePath));
+        listArgs.add(source.toString());
+        return Launcher.launch(Launcher.CMD_BUILD, listArgs.toArray(String[]::new), console,
+                new ErrorList(25));
     }
 
     private int report(Captured console, Consumer<Compiler> reports, String... args)

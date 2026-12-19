@@ -702,7 +702,7 @@ public abstract class Launcher<T extends LauncherOptions>
         var repos = new java.util.ArrayList<ModuleRepository>(path.size() + 1);
         repos.add(makeBuildRepo());
         for (File file : path) {
-            repos.add(ModuleRepository.of(file, true));
+            repos.add(ModuleRepository.of(file, true, this));
         }
         return new LinkedRepository(true, repos.toArray(ModuleRepository[]::new));
     }
@@ -743,7 +743,7 @@ public abstract class Launcher<T extends LauncherOptions>
      * @return a module repository that will store to the specified destination
      */
     protected ModuleRepository configureResultRepo(File fileDest) {
-        return ModuleRepository.of(resolveFile(fileDest), false);
+        return ModuleRepository.of(resolveFile(fileDest), false, this);
     }
 
     /**

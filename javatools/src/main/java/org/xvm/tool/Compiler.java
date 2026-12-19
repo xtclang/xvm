@@ -345,7 +345,7 @@ public class Compiler extends Launcher<CompilerOptions> {
         prevLibs = repoLib;
         checkErrors("system library linking");
 
-        ModuleInfoRepository repoOutput = new ModuleInfoRepository(infoByName, false);
+        ModuleInfoRepository repoOutput = new ModuleInfoRepository(infoByName, false, this);
         prevOutput = repoOutput;
         checkErrors("output repository setup");
 

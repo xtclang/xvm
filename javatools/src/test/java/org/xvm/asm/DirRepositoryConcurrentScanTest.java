@@ -13,6 +13,8 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.Test;
 
+import org.xvm.api.XdkModules;
+
 import static org.junit.jupiter.api.Assertions.fail;
 
 /**
@@ -56,7 +58,7 @@ public class DirRepositoryConcurrentScanTest {
 
         try {
             for (int iter = 0; iter < 80 && failure.get() == null; iter++) {
-                var repo    = new DirRepository(dir.toFile(), true);
+                var repo    = new DirRepository(dir.toFile(), true, XdkModules.FAIL_ON_UNREADABLE);
                 var start   = new CountDownLatch(1);
                 var futures = new ArrayList<Future<?>>();
                 for (int t = 0; t < threads; t++) {

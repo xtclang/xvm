@@ -28,6 +28,14 @@ import java.util.TreeMap;
 
 import java.util.function.Consumer;
 
+import org.jetbrains.annotations.NotNull;
+
+import static java.util.Objects.requireNonNull;
+
+import static org.xvm.asm.ErrorListener.NOWHERE;
+
+import static org.xvm.util.Severity.WARNING;
+
 /**
  * A simple ModuleRepository that manages its contents in a directory.
  */
@@ -59,9 +67,10 @@ public class DirRepository
      *
      * @param dir        the directory that contains the repository contents
      * @param fReadOnly  true to make the repository "read-only"
+     * @param errs       the ErrorListener to report a module file that cannot be read to
      */
-    public DirRepository(File dir, boolean fReadOnly) {
-        this(dir, fReadOnly, CACHE_DIR, TEMP_DIR);
+    public DirRepository(File dir, boolean fReadOnly, @NotNull ErrorListener errs) {
+        this(dir, fReadOnly, CACHE_DIR, TEMP_DIR, errs);
     }
 
     /**
@@ -73,14 +82,17 @@ public class DirRepository
      * @param dirCache   the directory to save the index in, or null to save none
      * @param dirTemp    the real path of the temporary directory, or null; a repository in it, such
      *                   as a test's, is deleted soon after it is used, so its index is not saved
+     * @param errs       the ErrorListener to report a module file that cannot be read to
      */
-    DirRepository(File dir, boolean fReadOnly, Path dirCache, Path dirTemp) {
+    DirRepository(File dir, boolean fReadOnly, Path dirCache, Path dirTemp,
+                  @NotNull ErrorListener errs) {
         assert dir != null && dir.isDirectory();
 
         m_dir      = dir;
         m_fRO      = fReadOnly;
         m_dirCache = dirCache;
         m_dirTemp  = dirTemp;
+        m_errs     = requireNonNull(errs, "errs");
     }
 
     // ----- accessors -----------------------------------------------------------------------------
@@ -233,7 +245,7 @@ public class DirRepository
      * @return the module information
      */
     protected ModuleInfo createModuleInfo(File file) {
-        return new ModuleInfo(file);
+        return new ModuleInfo(file, m_errs);
     }
 
     /**
@@ -275,7 +287,7 @@ public class DirRepository
                 String  name      = err ? null : in.readUTF();
 
                 if (modulesByFile.put(file,
-                        new ModuleInfo(file, name, timestamp, size, err)) != null) {
+                        new ModuleInfo(file, name, timestamp, size, err, m_errs)) != null) {
                     return null;
                 }
             }
@@ -458,10 +470,15 @@ public class DirRepository
     // ----- inner class: ModuleInfo ---------------------------------------------------------------
 
     protected static class ModuleInfo {
-        public ModuleInfo(File file) {
+        /**
+         * @param file  the module file
+         * @param errs  the ErrorListener to report the file to if it cannot be read
+         */
+        public ModuleInfo(File file, ErrorListener errs) {
             this.file      = file;
             this.timestamp = file.lastModified();
             this.size      = file.length();
+            this.errs      = errs;
 
             ModuleStructure module = tryLoad();
             if (module == null) {
@@ -475,13 +492,15 @@ public class DirRepository
             }
         }
 
-        private ModuleInfo(File file, String name, long timestamp, long size, boolean err) {
+        private ModuleInfo(File file, String name, long timestamp, long size, boolean err,
+                           ErrorListener errs) {
             this.file      = file;
             this.name      = name;
             this.versions  = null;
             this.timestamp = timestamp;
             this.size      = size;
             this.err       = err;
+            this.errs      = errs;
         }
 
         ModuleStructure tryLoad() {
@@ -489,7 +508,7 @@ public class DirRepository
                 FileStructure struct = new FileStructure(file);
                 return struct.getModule();
             } catch (Exception e) {
-                System.err.println("Error loading module from file: " + file + "; " + e.getMessage());
+                errs.log(WARNING, UNREADABLE_MODULE, NOWHERE, file, e.getMessage());
             }
 
             return null;
@@ -513,6 +532,11 @@ public class DirRepository
         public final long                 timestamp;
         public final long                 size;
         public final boolean              err;
+
+        /**
+         * The repository's ErrorListener, which a file that cannot be read is reported to.
+         */
+        private final ErrorListener errs;
 
         /**
          * Cached instance of the module struct. If the caller changes it, we will detect it and
@@ -547,6 +571,11 @@ public class DirRepository
     private final boolean m_fRO;
     private final Path    m_dirCache;
     private final Path    m_dirTemp;
+
+    /**
+     * The ErrorListener to report a module file that cannot be read to.
+     */
+    private final ErrorListener m_errs;
 
     private       Map<File  , ModuleInfo> modulesByFile = new HashMap<>();
     private final Map<String, ModuleInfo> modulesByName = new TreeMap<>();

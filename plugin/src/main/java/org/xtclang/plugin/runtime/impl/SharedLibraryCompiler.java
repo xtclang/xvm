@@ -23,6 +23,6 @@ final class SharedLibraryCompiler extends Compiler {
 
     @Override
     protected ModuleRepository configureLibraryRepo(final List<File> path) {
-        return libraries.libraryRepository(path);
+        return libraries.libraryRepository(path, this);
     }
 }

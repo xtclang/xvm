@@ -18,6 +18,7 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 import org.xvm.api.ModuleCompiler;
+import org.xvm.api.XdkModules;
 
 import org.xvm.asm.constants.TypeConstant;
 
@@ -73,7 +74,7 @@ class CopiedModuleTest {
      */
     @Test
     void twoCompilationsCopiesOfTheCoreTypesShareNoRebuildCount() throws Exception {
-        var core   = new DirRepository(modules(), true);
+        var core   = new DirRepository(modules(), true, XdkModules.FAIL_ON_UNREADABLE);
         var first  = rebuildCounts(compile(core, SHAPES));
         var second = rebuildCounts(compile(core, COUNTS));
         assertTrue(first.size() > 1000, () -> "the core types of a compilation: " + first.size());
@@ -89,7 +90,7 @@ class CopiedModuleTest {
      */
     @Test
     void writingACopyOfAModuleAddsNothingToTheOriginalsPool() throws Exception {
-        var module = compile(new DirRepository(modules(), true), SHAPES);
+        var module = compile(new DirRepository(modules(), true, XdkModules.FAIL_ON_UNREADABLE), SHAPES);
         // a source that is not written yet, as the compiler gives a method as it compiles it
         var run = module.findMethod("run", method -> true);
         assertNotNull(run, "the module's run method");

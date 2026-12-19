@@ -166,7 +166,7 @@ object RunWorker {
             val input = ConsoleInput().also { inputs[id] = it }
             val control =
                 try {
-                    val repositories = command.strings("modulePath").map { ModuleRepository.of(File(it), true) }
+                    val repositories = command.strings("modulePath").map { ModuleRepository.of(File(it), true, errors) }
                     val debugger =
                         command["setup"]?.let(DebugProtocol::setup)?.let {
                             debugger(id, repositories, it, output, command["onDemandMillis"]?.asLong)
