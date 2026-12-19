@@ -110,16 +110,17 @@ internal class UserTemporary(
         val root = root()
         val absolute = path.toAbsolutePath().normalize()
         check(absolute.startsWith(root) && absolute != root) { "$path is not in this user's temporary root, $root" }
-        root.relativize(absolute.parent).filter { it.toString().isNotEmpty() }.fold(root) { folder, name ->
-            folder.resolve(name).also { next ->
-                try {
-                    if (!Files.isDirectory(next, NOFOLLOW_LINKS)) Files.createDirectory(next)
-                } catch (failure: FileAlreadyExistsException) {
-                    // another thread's, unless it is a link or a file
-                    if (!Files.isDirectory(next, NOFOLLOW_LINKS)) throw failure
+        val _ =
+            root.relativize(absolute.parent).filter { it.toString().isNotEmpty() }.fold(root) { folder, name ->
+                folder.resolve(name).also { next ->
+                    try {
+                        if (!Files.isDirectory(next, NOFOLLOW_LINKS)) Files.createDirectory(next)
+                    } catch (failure: FileAlreadyExistsException) {
+                        // another thread's, unless it is a link or a file
+                        if (!Files.isDirectory(next, NOFOLLOW_LINKS)) throw failure
+                    }
                 }
             }
-        }
         return Files.write(absolute, bytes, CREATE_NEW, WRITE, NOFOLLOW_LINKS)
     }
 

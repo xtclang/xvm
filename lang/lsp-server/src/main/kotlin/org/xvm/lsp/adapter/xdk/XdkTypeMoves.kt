@@ -65,8 +65,8 @@ internal object XdkTypeMoves {
                 val owner =
                     facts.typePaths.singleOrNull {
                         val target = it.target as? ProofIdentity.Source
-                        target?.location?.sourceName == source.path && target.name == source.nameWithoutExtension &&
-                            target.format == Constant.Format.Class
+                        target != null && target.location.sourceName == source.path &&
+                            target.name == source.nameWithoutExtension && target.format == Constant.Format.Class
                     } ?: return null
                 val targetModule = project.modules.values.singleOrNull { it.uri == project.scope(destination.path) } ?: return null
                 val namespace = namespace(facts, targetModule.name, destination.parentFile, texts, directories) ?: return null

@@ -109,7 +109,7 @@ class HprofAnalyzerTest {
     /** The exit code of the analyzer that [command] runs. */
     private fun analyze(command: List<String>): Int {
         val process = ProcessBuilder(command).redirectErrorStream(true).start()
-        process.inputStream.bufferedReader().readText()
+        val _ = process.inputStream.bufferedReader().readText()
         assertThat(process.waitFor(LIMIT, TimeUnit.MINUTES)).isTrue()
         return process.exitValue()
     }

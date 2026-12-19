@@ -43,7 +43,7 @@ class XtcSyntaxHighlighterFactoryTest {
                         return Action.NONE
                     }
                 },
-            ) { rebuilt() }
+            ) { val _ = rebuilt() }
             assertThat(logged).isNotEmpty.allSatisfy { assertThat(it).contains("is not registered") }
 
             factory.unload()

@@ -235,7 +235,7 @@ object CompilerBuildModel {
         prepare: Boolean,
     ): CompilerImport.Result {
         // A malformed existing report must not prevent an explicit refresh from repairing it.
-        runCatching { model.current() }
+        val _ = runCatching { model.current() }
         val operation = model.begin(prepare)
         val result =
             try {

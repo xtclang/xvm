@@ -365,14 +365,14 @@ internal class RunWorkerProcess(
                         environment()[RunWorker.TOKEN] = token
                     }.start()
             } catch (failure: IOException) {
-                runCatching { server.close() }
+                val _ = runCatching { server.close() }
                 logger.error("execution worker could not be started", failure)
                 return null
             }
         val worker = Worker(process, ++generations, options, line)
         workers += worker
         // a worker that ends before it connects ends the wait for its connection
-        process.onExit().thenRun { runCatching { server.close() } }
+        process.onExit().thenRun { val _ = runCatching { server.close() } }
         val streams = listOf(Triple("output", process.inputStream, false), Triple("errors", process.errorStream, true))
         val open = AtomicInteger(streams.size)
         streams.forEach { (name, stream, errors) ->
@@ -467,7 +467,7 @@ internal class RunWorkerProcess(
             // a worker still running exits once its input ends
             worker.input.close()
             // what its JVM printed last, as why it stopped, reaches its run ahead of the run's end: its streams end with it
-            runCatching { worker.drained.get(limits.stop.inWholeMilliseconds, TimeUnit.MILLISECONDS) }
+            val _ = runCatching { worker.drained.get(limits.stop.inWholeMilliseconds, TimeUnit.MILLISECONDS) }
             synchronized(lock) { worker.run }?.let(listeners::get)?.let { synchronized(worker.delivery) { release(worker, it) } }
             if (worker.strays.get() > STRAYS_LOGGED) {
                 logger.info(
@@ -549,13 +549,13 @@ internal class RunWorkerProcess(
                 null
             }
         if (shown == token && runCatching { candidate.soTimeout = 0 }.isSuccess && connection.complete(candidate)) {
-            runCatching { server.close() }
+            val _ = runCatching { server.close() }
             return
         }
         if (shown != token) {
             logger.warn("execution worker connection refused: {} reason={}", worker, if (shown == null) "no token" else "a wrong token")
         }
-        runCatching { candidate.close() }
+        val _ = runCatching { candidate.close() }
     }
 
     /** The first line of [input], read byte by byte so that nothing after it is taken; null for none within [TOKEN_LIMIT]. */

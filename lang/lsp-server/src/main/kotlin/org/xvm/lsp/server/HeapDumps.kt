@@ -129,7 +129,7 @@ internal class HeapDumps(
                 process.onExit().whenComplete { _, _ ->
                     synchronized(lock) { processes.remove(process) }
                     release(report, keep = false)
-                    outcome.fold(analyzed::complete, analyzed::completeExceptionally)
+                    val _ = outcome.fold(analyzed::complete, analyzed::completeExceptionally)
                 }
             }
         return analyzed

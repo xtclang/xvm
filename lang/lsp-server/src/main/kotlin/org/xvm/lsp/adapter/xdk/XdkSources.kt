@@ -67,7 +67,7 @@ internal class XdkSources
             buildMap<File, MutableMap<File, SourceEntry>> {
                 val boundary = File(root.parentFile, root.nameWithoutExtension)
                 for (directory in directories) {
-                    getOrPut(directory) { linkedMapOf() }
+                    val _ = getOrPut(directory) { linkedMapOf() }
                     if (directory != boundary) {
                         getOrPut(directory.parentFile) { linkedMapOf() }[directory] =
                             SourceEntry(directory, true)

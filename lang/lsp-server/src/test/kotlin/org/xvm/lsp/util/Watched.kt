@@ -164,7 +164,7 @@ class Watched {
             val steps = generateSequence(target) { parents[it]?.takeUnless { parent -> parent === root } }.toList().asReversed()
             return buildString {
                 append(steps.first().let { if (it is Class<*>) "static ${nameOf(it)}" else nameOf(it.javaClass) })
-                steps.zipWithNext { holder, held -> append(member(holder, held)).append(": ").append(nameOf(held.javaClass)) }
+                val _ = steps.zipWithNext { holder, held -> append(member(holder, held)).append(": ").append(nameOf(held.javaClass)) }
             }
         }
 

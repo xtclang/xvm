@@ -76,13 +76,13 @@ internal class AttachedProgram private constructor(
     fun detach() {
         detaching = true
         command(DebugProtocol.Detach(RUN))
-        runCatching { socket.shutdownOutput() }
+        val _ = runCatching { socket.shutdownOutput() }
     }
 
     /** Ends the connection; the program runs on, as after a detach. */
     override fun close() {
         detaching = true
-        runCatching { socket.close() }
+        val _ = runCatching { socket.close() }
     }
 
     /** Delivers the program's events until the connection ends, which is the run's end for the listener. */
@@ -111,7 +111,7 @@ internal class AttachedProgram private constructor(
         } catch (_: IOException) {
             // the connection closed
         } finally {
-            runCatching { socket.close() }
+            val _ = runCatching { socket.close() }
             abandon(RUN)
             val lost = "The connection to the program was lost"
             started.completeExceptionally(IOException(lost))
@@ -144,7 +144,7 @@ internal class AttachedProgram private constructor(
             try {
                 socket.connect(InetSocketAddress(host, port), limit.inWholeMilliseconds.toInt())
             } catch (failure: IOException) {
-                runCatching { socket.close() }
+                val _ = runCatching { socket.close() }
                 throw failure
             }
             return answer(socket, "at $host:$port", token, listener, limit)
@@ -194,7 +194,7 @@ internal class AttachedProgram private constructor(
                 logger.info("attached to a program: module={} pid={} {}", module, ready.pid(), where)
                 return AttachedProgram(socket, lines, listener, module)
             } catch (failure: IOException) {
-                runCatching { socket.close() }
+                val _ = runCatching { socket.close() }
                 throw failure
             }
         }

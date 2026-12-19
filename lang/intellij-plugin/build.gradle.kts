@@ -12,6 +12,7 @@ import org.jetbrains.intellij.platform.gradle.TestFrameworkType
 import org.jetbrains.intellij.platform.gradle.tasks.PrepareSandboxTask
 import org.jetbrains.intellij.platform.gradle.tasks.VerifyPluginTask
 import org.jetbrains.kotlin.gradle.dsl.JvmDefaultMode
+import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 import java.io.File
 import java.util.jar.JarInputStream
@@ -1274,6 +1275,8 @@ intellijPlatformTesting.testIdeUi.register("testCompilerPlaybook") {
 // ours that implements one a compatibility bridge for each default method it does not override, which the Plugin
 // Verifier reports as our use of them, deprecated ones included (EditorTabTitleProvider.getEditorTabTooltipText). No
 // Java code implements this plugin's own interfaces, so nothing needs their DefaultImpls either.
+// The plugin runs on the IDE's Kotlin stdlib, which is 2.4 in 2026.2, its since-build: it may call no newer stdlib API.
 tasks.withType<KotlinCompile>().configureEach {
     compilerOptions.jvmDefault.set(JvmDefaultMode.NO_COMPATIBILITY)
+    compilerOptions.apiVersion.set(KotlinVersion.KOTLIN_2_4)
 }

@@ -158,7 +158,7 @@ internal class PlaybookIde(
                     try {
                         body(phase)
                     } finally {
-                        runCatching { Files.writeString(run.resolve("memory-$phase.txt"), utility(MemoryProbe::class).report()) }
+                        val _ = runCatching { Files.writeString(run.resolve("memory-$phase.txt"), utility(MemoryProbe::class).report()) }
                     }
                 }
             }

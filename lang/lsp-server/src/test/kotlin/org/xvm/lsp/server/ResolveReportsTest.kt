@@ -21,7 +21,7 @@ class ResolveReportsTest {
             { ResolveReports<String>().resolve(handle, 7, "entry") },
             { reports.resolve(mapOf("id" to handle), 7, "entry") },
         ).forEach { request ->
-            assertThatThrownBy { request() }.hasMessageContaining("expired or changed")
+            assertThatThrownBy { val _ = request() }.hasMessageContaining("expired or changed")
         }
         assertThat(reports.remember(7, "large", "oversized", 21)).isNull()
         assertThat(reports.resolve(handle, 7, "entry")).isEqualTo("payload")

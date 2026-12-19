@@ -292,7 +292,7 @@ internal fun ParityScenarios.compilerImportCases() {
             clean(survivor)
         } finally {
             Files.writeString(control.resolve("$operation.release"), "cleanup\n")
-            runCatching { probe.close(secondary) }
+            val _ = runCatching { probe.close(secondary) }
         }
     }
 }
