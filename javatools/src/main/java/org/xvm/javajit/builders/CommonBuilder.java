@@ -640,36 +640,15 @@ public class CommonBuilder
     }
 
     /**
-     * In the long arms design, the first level of class specialization is known as the shoulders
-     * level.
-     *
-     * @return true if this builder emits a class at the level in the class hierarchy at which the
-     *         central class and the shoulder classes are created for specialized forms of the Ecstasy type
-     *
      * Determine whether this builder emits a class at the shoulder of the long-arm hierarchy,
      * where layer-two specialization begins. For example, the central class {@code Bag} and
      * its variants {@code Bag<Object>} and {@code Bag<Int>} are shoulder classes.
      * {@code HBag<Int>} continues the specialization along the arm.
-     *
-     * Use {@link #getSuperType()} so a construction-site annotation sees the unannotated base as
-     * its superclass.
      */
     public boolean isShoulderLevel() {
-        // eliminate everything not covered by the "long arms" design
-        if (!thisType.jitHasCenterColumn(typeSystem)) {
-            return false;
-        }
-
-        // eliminate interfaces, e.g. Bagged
-        TypeConstant nakedType = thisId.getType();
-        if (nakedType.isInterfaceType()) {
-            return false;
-        }
-
-        // only the first level in the "long arms" design has a central class, so it has no super;
-        // e.g. "Bag" has no super, but "HBag" does, so only "Bag" is at shoulder level
-        TypeConstant superType = getSuperType();
-        return superType == null || !superType.jitHasCenterColumn(typeSystem);
+        // a construction-site annotation extends the unannotated base, one level below it
+        return !hasConstructionSiteAnnotations() &&
+                thisType.ensureJitInfo(typeSystem).specializationGraph().hasCentralClass();
     }
 
     /**

@@ -7831,26 +7831,16 @@ public abstract class TypeConstant
     }
 
     /**
-     * @return {@code true} iff this type will be stored in (fields and registers of) and invoked on
-     *         (ClassDesc of) a Java interface representation of the Ecstasy type
+     * @return {@code true} iff calls on this type use the central Java interface
      *
      * @see "doc/jit-class-names.txt II.10(d)"
      */
     public boolean jitUsesCentralInterface(TypeSystem ts) {
-        if (!jitUsesCenterColumn(ts)) {
-            return false;
-        }
-
-        if (isInterfaceType()) {
-            return true;
-        }
-
         // Bag has a central class and a central interface, but calls are made against the class and
         // not the interface; on the other hand, HBag produces a central interface but no central
         // class, so calls are necessarily made against the interface
-        ClassStructure clz      = getSingleUnderlyingClass(false).getClassStructure();
-        ClassStructure clzSuper = clz.getSuper();
-        return clzSuper != null && clzSuper.getFormalType().jitHasCenterColumn(ts);
+        return jitUsesCenterColumn(ts) &&
+                !normalizeParameters().ensureJitInfo(ts).specializationGraph().hasCentralClass();
     }
 
     /**

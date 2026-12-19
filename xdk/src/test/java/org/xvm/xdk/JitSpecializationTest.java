@@ -140,6 +140,8 @@ public class JitSpecializationTest {
         assert graph.root().equals(pool.ensureArrayType(pool.typeObject()));
         assert graph == pool.typeArray().ensureJitInfo(ts).specializationGraph();
         assert pool.typeArray().isJitL1Specializable(ts);
+        assert graph.hasCentralClass();
+        assert !graph.root().jitUsesCentralInterface(ts);
         assert ints.jitHasCenterColumn(ts) && !ints.jitUsesCenterColumn(ts);
         assert info.specialization().hasMoreSpecializedForm();
         assert info.specialization().subtypes().equals(Set.of(whole, pool.ensureArrayType(
@@ -183,6 +185,16 @@ public class JitSpecializationTest {
 
         TypeConstant integer = pool.typeInt64();
         TypeConstant object  = pool.typeObject();
+
+        // HashMap continues HasherMap's specialization, so only its central interface exists
+        TypeConstant hashMap = pool.ensureEcstasyTypeConstant("maps.HashMap");
+        TypeConstant intKeys = pool.ensureParameterizedTypeConstant(hashMap, integer, object);
+        assert !hashMap.ensureJitInfo(ts).specializationGraph().hasCentralClass();
+        assert hashMap.jitUsesCentralInterface(ts);
+        assert !intKeys.jitUsesCentralInterface(ts);
+        assert pool.typeMap().jitUsesCentralInterface(ts);
+        assert pool.typeMethod().jitUsesCentralInterface(ts);
+
         assert ints.isJitPrimitiveL2Specialized(ts);
         assert !pool.ensureArrayType(integer.ensureNullable()).isJitPrimitiveL2Specialized(ts);
         TypeConstant dates = pool.ensureArrayType(pool.typeDate());
