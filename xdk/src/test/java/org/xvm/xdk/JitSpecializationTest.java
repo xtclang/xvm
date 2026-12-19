@@ -96,6 +96,10 @@ public class JitSpecializationTest {
             assert collector.getJitType(ts).equals(collector.normalizeParameters())
                     : collector.getJitType(ts);
             JitSpecializationGraph.Node node = collector.ensureJitInfo(ts).specialization();
+            assert node == collector.normalizeParameters().ensureJitInfo(ts).specialization();
+            assert !node.isRoot();
+            assert collector.jitUsesCenterColumn(ts);
+            assert !collector.normalizeParameters().jitUsesCenterColumn(ts);
             assert node.supertypes().equals(Set.of(node.graph().root()));
             assert node.graph().root().ensureJitInfo(ts).specialization().subtypes()
                     .contains(collector.getJitType(ts));
@@ -141,6 +145,17 @@ public class JitSpecializationTest {
         assert graph == pool.typeArray().ensureJitInfo(ts).specializationGraph();
         assert pool.typeArray().isJitL1Specializable(ts);
         assert graph.hasCentralClass();
+        assert graph.root().ensureJitInfo(ts).specialization().isRoot();
+        assert graph.root().jitUsesCenterColumn(ts);
+        assert !numbers.jitUsesCenterColumn(ts);
+
+        // an auto-narrowing return type, as in Array.insertAll
+        TypeConstant self = pool.ensureThisTypeConstant(pool.clzArray(), null);
+        assert pool.ensureParameterizedTypeConstant(self, pool.typeObject())
+                .jitUsesCenterColumn(ts);
+        assert !pool.ensureParameterizedTypeConstant(self, pool.typeInt64())
+                .jitUsesCenterColumn(ts);
+
         assert !graph.root().jitUsesCentralInterface(ts);
         assert ints.jitHasCenterColumn(ts) && !ints.jitUsesCenterColumn(ts);
         assert info.specialization().hasMoreSpecializedForm();
@@ -208,6 +223,7 @@ public class JitSpecializationTest {
 
         // only a primitive target counts, not a primitive inside the return tuple
         assert pool.typeMethod().jitHasCenterColumn(ts);
+        assert !pool.buildMethodType(integer, TypeConstant.NO_TYPES).jitUsesCenterColumn(ts);
         assert !pool.typeFunction().jitHasCenterColumn(ts);
         assert pool.buildMethodType(integer, TypeConstant.NO_TYPES).isJitPrimitiveL2Specialized(ts);
         assert !pool.buildMethodType(object, TypeConstant.NO_TYPES, integer)
