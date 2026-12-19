@@ -24,7 +24,7 @@ export function xunitCases(): void {
         await workspace.module(data.file, data.source, data.module);
         await watchTests(async tests => {
             await tests.listing(data.items);
-            const running = vscode.commands.executeCommand('testing.runAll');
+            const { running } = await tests.startRunAll();
             // xunit runs the module's tests one at a time, in an order of its own: the stop comes as either waiting test starts
             const blocking: string[] = data.blocking;
             await eventually(async () => blocking.some(id => tests.started.includes(id)), started => started, 'A waiting test starts');
@@ -64,7 +64,7 @@ export function xunitCases(): void {
         await workspace.module(data.file, data.source, data.module);
         await watchTests(async tests => {
             await tests.listing(data.items);
-            await vscode.commands.executeCommand('testing.runAll');
+            await tests.runAll();
             const [failed, errored] = await tests.results([data.failed, data.errored], 'Run All reports both tests');
             assert.ok(failed.state === 'failed' && failed.message === data.failure && failed.line === data.failureLine, JSON.stringify(failed));
             assert.ok(errored.state === 'errored' && errored.message?.includes(data.error) && errored.line === data.errorLine,
@@ -76,7 +76,7 @@ export function xunitCases(): void {
         await workspace.module(data.file, data.source, data.module);
         await watchTests(async tests => {
             await tests.listing(data.items);
-            await vscode.commands.executeCommand('testing.runAll');
+            await tests.runAll();
             const [passed, disabled, precondition] = await tests.results([data.passed, data.disabled, data.precondition], 'Run All reports every test');
             assert.strictEqual(passed.state, 'passed', JSON.stringify(passed));
             assert.ok(disabled.state === 'skipped' && disabled.message?.includes(data.disabledReason), JSON.stringify(disabled));
@@ -88,7 +88,7 @@ export function xunitCases(): void {
         await workspace.module(data.file, data.source, data.module);
         await watchTests(async tests => {
             await tests.listing(data.items);
-            await vscode.commands.executeCommand('testing.runAll');
+            await tests.runAll();
             const first = await tests.results([data.passed, ...data.failed], 'Run All reports every test');
             assert.deepStrictEqual(first.map(report => report.state), ['passed', ...data.failed.map(() => 'failed')], JSON.stringify(first));
             tests.reports.length = 0;
@@ -110,7 +110,7 @@ export function xunitCases(): void {
                     && location.range.start.line + 1 <= line && line <= location.range.end.line + 1,
                 `${id} goes to its declaration, line ${line}: ${JSON.stringify(location)}`);
             }
-            await vscode.commands.executeCommand('testing.runAll');
+            await tests.runAll();
             const [failed] = await tests.results([data.failed], 'Run All reports the nested test');
             assert.ok(failed.state === 'failed' && failed.message === data.failure && failed.line === data.failureLine, JSON.stringify(failed));
         });
@@ -122,7 +122,7 @@ export function xunitCases(): void {
         for (const each of data.modules) await noErrors(workspace.uri(each.file));
         await watchTests(async tests => {
             await tests.listing([...data.passed, data.failed]);
-            await vscode.commands.executeCommand('testing.runAll');
+            await tests.runAll();
             const reports = await tests.results([...data.passed, data.failed], 'Run All reports every module\'s tests');
             assert.deepStrictEqual(reports.map(report => report.state), [...data.passed.map(() => 'passed'), 'failed'], JSON.stringify(reports));
             assert.strictEqual(reports[reports.length - 1].message, data.failure);
@@ -137,7 +137,7 @@ export function xunitCases(): void {
         const output = await fs.mkdtemp(path.join(os.tmpdir(), 'xtc-test-'));
         try {
             await tests.listing(data.items);
-            await vscode.commands.executeCommand('testing.runAll');
+            await tests.runAll();
             const embedded = await tests.results([data.passed, data.failed], 'The embedded run reports both tests');
             // the command line's xunit events: each started test's selector, and its finished status and message
             const printed = await new Promise<string>((resolve, reject) => {

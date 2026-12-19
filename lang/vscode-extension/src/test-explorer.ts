@@ -79,6 +79,11 @@ const starts = new vscode.EventEmitter<string>();
 /** Fires with a test's ID when a run starts it. */
 export const onDidStartTest = starts.event;
 
+const runs = new vscode.EventEmitter<void>();
+
+/** Fires when VS Code asks the controller to run or debug tests, before the run reports any. */
+export const onDidStartTestRun = runs.event;
+
 /** The test controller's items, which [testLocation] looks a test up in. */
 let listed: vscode.TestItemCollection | undefined;
 
@@ -122,6 +127,7 @@ export function registerTestExplorer(context: vscode.ExtensionContext, client: (
     };
 
     const run = async (request: vscode.TestRunRequest, token: vscode.CancellationToken, debug: boolean): Promise<void> => {
+        runs.fire();
         const testRun = controller.createTestRun(request);
         try {
             const chosen = selected(request.include ?? topLevel(controller.items), new Set(request.exclude ?? []));
