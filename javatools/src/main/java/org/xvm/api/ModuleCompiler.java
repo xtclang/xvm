@@ -127,13 +127,15 @@ public class ModuleCompiler {
      * core libraries come from the path's directories and {@code .xtc} files, searched in order.
      *
      * @param path  the module path; each entry must exist
+     * @param errs  the ErrorListener to report a module file of the path that cannot be read to
      *
      * @return a new compiler for that module path
      *
      * @throws IllegalArgumentException if the path is empty or an entry does not exist
      */
-    public static ModuleCompiler forModulePath(@NotNull List<File> path) {
+    public static ModuleCompiler forModulePath(@NotNull List<File> path, @NotNull ErrorListener errs) {
         requireNonNull(path, "path");
+        requireNonNull(errs, "errs");
         if (path.isEmpty()) {
             throw new IllegalArgumentException("The module path is empty");
         }
@@ -141,7 +143,7 @@ public class ModuleCompiler {
             throw new IllegalArgumentException("The module path entry " + file + " does not exist");
         });
         var repos = path.stream()
-                .map(file -> ModuleRepository.of(file, true))
+                .map(file -> ModuleRepository.of(file, true, errs))
                 .toArray(ModuleRepository[]::new);
         return new ModuleCompiler(repos.length == 1 ? repos[0] : new LinkedRepository(repos));
     }

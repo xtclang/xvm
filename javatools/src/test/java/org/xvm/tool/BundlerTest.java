@@ -12,6 +12,8 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import org.xvm.api.XdkModules;
+
 import org.xvm.asm.FileRepository;
 import org.xvm.asm.FileStructure;
 import org.xvm.asm.ModuleStructure.ModuleType;
@@ -97,9 +99,9 @@ class BundlerTest {
     void testFileRepositoryNormalizesModuleFileNames(@TempDir Path tempDir) {
         var fileXtc = tempDir.resolve("sample.xtc").toFile();
 
-        assertEquals(fileXtc, new FileRepository(fileXtc, true).getFile());
-        assertEquals(fileXtc, new FileRepository(tempDir.resolve("sample.x").toFile(), true).getFile());
-        assertEquals(fileXtc, new FileRepository(tempDir.resolve("sample").toFile(), true).getFile());
+        assertEquals(fileXtc, new FileRepository(fileXtc, true, XdkModules.FAIL_ON_UNREADABLE).getFile());
+        assertEquals(fileXtc, new FileRepository(tempDir.resolve("sample.x").toFile(), true, XdkModules.FAIL_ON_UNREADABLE).getFile());
+        assertEquals(fileXtc, new FileRepository(tempDir.resolve("sample").toFile(), true, XdkModules.FAIL_ON_UNREADABLE).getFile());
     }
 
     // ----- multi-module container round-trip -----------------------------------------------------
@@ -135,7 +137,7 @@ class BundlerTest {
         assertFalse(reread.getChild("ModA").isFingerprint());
 
         // the generalized FileRepository exposes and serves both modules by name
-        var repo = new FileRepository(fileOut, true);
+        var repo = new FileRepository(fileOut, true, XdkModules.FAIL_ON_UNREADABLE);
         assertEquals(2, repo.getModuleNames().size());
         assertTrue(repo.getModuleNames().containsAll(Set.of("ModA", "ModB")));
         assertTrue(repo.getAvailableVersions("ModA").contains(verA));
@@ -179,7 +181,7 @@ class BundlerTest {
         assertEquals(Set.of("Solo"), metadata.modules().keySet());
         assertEquals(new VersionTree(version, true), metadata.modules().get("Solo"));
 
-        var repo = new FileRepository(fileOut, true);
+        var repo = new FileRepository(fileOut, true, XdkModules.FAIL_ON_UNREADABLE);
         assertEquals(Set.of("Solo"), repo.getModuleNames());
         assertTrue(repo.getAvailableVersions("Solo").contains(version));
 

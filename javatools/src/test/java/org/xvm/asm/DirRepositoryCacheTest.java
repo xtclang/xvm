@@ -17,6 +17,8 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import org.xvm.api.XdkModules;
+
 import org.xvm.testing.Await;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -185,7 +187,7 @@ public class DirRepositoryCacheTest {
      */
     public static final class Probe {
         public static void main(String[] args) {
-            System.out.println(new DirRepository(new File(args[0]), true).getModuleNames());
+            System.out.println(new DirRepository(new File(args[0]), true, ErrorListener.STDERR).getModuleNames());
         }
     }
 
@@ -245,7 +247,8 @@ public class DirRepositoryCacheTest {
         int loaded;
 
         CountingRepository(Path dirRepo, Path dirCache) throws IOException {
-            super(dirRepo.toFile(), true, dirCache, temp.toRealPath().resolve("tmp"));
+            super(dirRepo.toFile(), true, dirCache, temp.toRealPath().resolve("tmp"),
+                  XdkModules.FAIL_ON_UNREADABLE);
         }
 
         @Override

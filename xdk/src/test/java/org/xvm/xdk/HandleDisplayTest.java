@@ -12,6 +12,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import org.xvm.asm.DirRepository;
+import org.xvm.asm.ErrorListener;
 import org.xvm.asm.LinkedRepository;
 
 import org.xvm.runtime.NativeContainer;
@@ -41,8 +42,8 @@ class HandleDisplayTest {
     static void initializeRuntime() {
         var xdk = Path.of("build/install/xdk");
         var repository = new LinkedRepository(
-                new DirRepository(xdk.resolve("lib").toFile(), true),
-                new DirRepository(xdk.resolve("javatools").toFile(), true));
+                new DirRepository(xdk.resolve("lib").toFile(), true, ErrorListener.STDERR),
+                new DirRepository(xdk.resolve("javatools").toFile(), true, ErrorListener.STDERR));
         runtime = new Runtime();
         new NativeContainer(runtime, repository);
     }
