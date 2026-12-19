@@ -1845,9 +1845,10 @@ class XtcTextDocumentService(
      * What [query] answers, asked again when documents only opened or closed while it ran: a workspace query ends when
      * any document opens or closes, as when an editor releases a document that no editor shows, some minutes after it
      * opened it, and so does the compiler's graph query it waits on. The client did not cancel the request, and an answer
-     * that says the content changed, or that the request was cancelled, shows it nothing, as an empty Find References;
-     * an edit of an open document still ends it so. An attempt after the first is asked without the request's progress,
-     * which the first reported. The client's cancellation of the returned future ends the attempt that runs.
+     * that says the content changed shows it nothing, as an empty Find References; an edit of an open document still
+     * ends it so. An attempt after the first is asked without the request's progress, which the first reported. The
+     * client's cancellation of the returned future ends the attempt that runs, and its Cancel of an attempt's progress,
+     * which cancels the attempt, ends the request: the server ends an attempt only with ContentModified ([queryAsync]).
      */
     private fun <T> askedAgain(query: (first: Boolean) -> CompletableFuture<T>): CompletableFuture<T> {
         val answer = CompletableFuture<T>()
@@ -1858,9 +1859,8 @@ class XtcTextDocumentService(
             answer.whenComplete { _, _ -> attempt.cancel(false) }
             attempt.whenCompleteAsync { value, failure ->
                 val cause = generateSequence(failure) { (it as? CompletionException)?.cause }.lastOrNull()
-                val ended =
-                    cause is CancellationException ||
-                        (cause is ResponseErrorException && cause.responseError.code == ResponseErrorCode.ContentModified.value)
+                // a cancellation is the client's, as its Cancel of the attempt's progress, which ends the request
+                val ended = cause is ResponseErrorException && cause.responseError.code == ResponseErrorCode.ContentModified.value
                 when {
                     answer.isDone -> Unit
                     cause == null -> answer.complete(value)
