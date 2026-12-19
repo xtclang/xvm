@@ -65,7 +65,7 @@ public class nType
             java.lang.String className   = $dataType.getJitImplName(typeSystem);
             java.lang.String classOfType = TypeSystem.classOfClass(className);
             try {
-                java.lang.Class clz;
+                java.lang.Class<?> clz;
                 try {
                     clz = typeSystem.loader.loadClass(classOfType);
                 } catch (ClassNotFoundException cnfe) {

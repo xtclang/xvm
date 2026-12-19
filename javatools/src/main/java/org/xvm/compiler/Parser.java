@@ -392,17 +392,10 @@ public final class Parser {
         long  lStartPos = peek().getStartPosition();
 
         // modifiers (including annotations)
-        List<Token>                modifiers   = null;
-        List<AnnotationExpression> annotations = null;
+        Modifiers mods = parseModifiers();
 
-        List[] twoLists = parseModifiers();
-        if (twoLists != null) {
-            // note to self: this language needs multiple return values
-            modifiers   = twoLists[0];
-            annotations = twoLists[1];
-        }
-
-        return parseTypeDeclarationStatementAfterModifiers(lStartPos, null, doc, modifiers, annotations);
+        return parseTypeDeclarationStatementAfterModifiers(lStartPos, null, doc, mods.modifiers(),
+                mods.annotations());
     }
 
     /**
@@ -791,15 +784,9 @@ public final class Parser {
         // method starts with annotations/modifiers
         // property starts with annotations/modifiers
         // type-composition starts with annotations/modifiers
-        List<Token>                modifiers   = null;
-        List<AnnotationExpression> annotations = null;
-
-        List[] twoLists = parseModifiers(true);
-        if (twoLists != null) {
-            // note to self: this language needs multiple return values
-            modifiers   = twoLists[0];
-            annotations = twoLists[1];
-        }
+        Modifiers                  mods        = parseModifiers(true);
+        List<Token>                modifiers   = mods.modifiers();
+        List<AnnotationExpression> annotations = mods.annotations();
 
         // both constant and property have a TypeExpression next
         // method has "TypeVariableList-opt ReturnList" next (so "<" is a give-away)
@@ -1727,7 +1714,7 @@ public final class Parser {
         // figure out which form of the "for" statement this is:
         // 1) VariableInitializationList-opt ";" Expression-opt ";" VariableModificationList-opt
         // 2) OptionalDeclarationList ":" Expression
-        List<AstNode> init = new ArrayList<>();
+        List<Statement> init = new ArrayList<>();
         if (!peek(Id.SEMICOLON)) {
             boolean fFirst = true;
             do {
@@ -1820,7 +1807,7 @@ public final class Parser {
         }
 
         expect(Id.R_PAREN);
-        return new ForStatement(keyword, (List<Statement>) (List) init, conds, update, parseStatementBlock());
+        return new ForStatement(keyword, init, conds, update, parseStatementBlock());
     }
 
     /**
@@ -4958,9 +4945,9 @@ public final class Parser {
      *     "@" NamedTypeExpression ArgumentList-opt
      * }</pre>
      *
-     * @return a List&lt;Token | Annotation&gt;
+     * @return the modifiers and annotations, either of which is null if there are none
      */
-    List[] parseModifiers() {
+    Modifiers parseModifiers() {
         return parseModifiers(false);
     }
 
@@ -4977,10 +4964,11 @@ public final class Parser {
      *
      * @param couldBeProperty
      *
-     * @return a List&lt;Token | Annotation | '/'&gt; (in the case of a property, there could be
-     *         something like "static, public, '/', private")
+     * @return the modifiers and annotations, either of which is null if there are none; in the
+     *         case of a property, the modifiers could be something like "static, public, '/',
+     *         private"
      */
-    List[] parseModifiers(boolean couldBeProperty) {
+    Modifiers parseModifiers(boolean couldBeProperty) {
         List<Token>                modifiers   = null;
         List<AnnotationExpression> annotations = null;
         boolean                    err         = false;
@@ -5037,12 +5025,19 @@ public final class Parser {
                 break;
 
             default:
-                return (modifiers != null || annotations != null)
-                        ? new List[] {modifiers, annotations}
-                        : null;
+                return new Modifiers(modifiers, annotations);
             }
         }
     }
+
+    /**
+     * The modifiers and annotations that precede a declaration, as {@link #parseModifiers} parses
+     * them.
+     *
+     * @param modifiers    the modifier tokens, in order, or null if there are none
+     * @param annotations  the annotations, in order, or null if there are none
+     */
+    record Modifiers(List<Token> modifiers, List<AnnotationExpression> annotations) {}
 
     /**
      * Parse an annotation.

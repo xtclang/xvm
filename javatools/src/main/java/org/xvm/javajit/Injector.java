@@ -36,7 +36,7 @@ public class Injector {
      *
      * @return a supplier Function, or null if that Resource cannot be supplied
      */
-    public Function supplierOf(Resource res) {
+    public Function<Object, ?> supplierOf(Resource res) {
         return null;
     }
 
@@ -48,7 +48,7 @@ public class Injector {
      *
      * @return a supplier Function, or null if that Resource cannot be supplied
      */
-    public Function supplierOf(TypeConstant resourceType, String resourceName) {
+    public Function<Object, ?> supplierOf(TypeConstant resourceType, String resourceName) {
         return supplierOf(new Resource(resourceType, resourceName));
     }
 
@@ -62,7 +62,7 @@ public class Injector {
      * @return the value of the specified Resource, or null
      */
     public Object valueOf(Resource res, Object opts) {
-        return supplierOf(res) instanceof Function supply ? supply.apply(opts) : null;
+        return supplierOf(res) instanceof Function<Object, ?> supply ? supply.apply(opts) : null;
     }
 
     /**

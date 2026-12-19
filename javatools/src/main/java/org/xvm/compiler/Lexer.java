@@ -1229,9 +1229,10 @@ public class Lexer
     protected Token eatStringChars(long lInitPos, boolean fTemplate, boolean fMultiline) {
         Source source = m_source;
 
-        StringBuilder sb        = new StringBuilder();
-        ArrayList     list      = fTemplate ? new ArrayList<>() : null;
-        long          lPosStart = lInitPos;
+        // a template's parts: a Token for each literal part, and a Token[] for each expression
+        StringBuilder     sb        = new StringBuilder();
+        ArrayList<Object> list      = fTemplate ? new ArrayList<>() : null;
+        long              lPosStart = lInitPos;
         Appending: while (true) {
             if (source.hasNext()) {
                 int ch = source.nextCodePoint();

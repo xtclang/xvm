@@ -70,7 +70,7 @@ public class FileStructureTest {
         var metadata = file.buildFileInfo();
         assertEquals(FileStructure.FileKind.Single, metadata.kind());
         assertEquals(Set.of("Solo"), metadata.modules().keySet());
-        assertEquals(new VersionTree(ver, true), metadata.modules().get("Solo"));
+        assertEquals(new VersionTree<>(ver, true), metadata.modules().get("Solo"));
         assertFalse(metadata.hasMultipleModules());
         assertFalse(metadata.isBundle());
 
@@ -106,8 +106,8 @@ public class FileStructureTest {
         // the order is part of the contract: the main module always comes first, and the module
         // listing must stay deterministic (getModuleNames(), reflection's module list)
         assertEquals(List.of("App", "Lib"), List.copyOf(metadata.modules().keySet()));
-        assertEquals(new VersionTree(verApp, true), metadata.modules().get("App"));
-        assertEquals(new VersionTree(verLib, true), metadata.modules().get("Lib"));
+        assertEquals(new VersionTree<>(verApp, true), metadata.modules().get("App"));
+        assertEquals(new VersionTree<>(verLib, true), metadata.modules().get("Lib"));
         assertFalse(metadata.modules().containsKey("External"));
         assertTrue(metadata.hasMultipleModules());
         assertTrue(metadata.isBundle());

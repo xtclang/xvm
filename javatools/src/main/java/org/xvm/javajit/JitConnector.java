@@ -90,10 +90,10 @@ public class JitConnector
         ConstantPool     pool      = ts.pool();
         Set<String>      dumpNames = new HashSet<>(Arrays.asList(CLASS_DUMP_LIST));
         try {
-            Class  mainClass = loader.loadClass(typeName);
-            Ctx    ctx       = xvm.getCtx();
-            Object module    = mainClass.getDeclaredConstructor(Ctx.class).newInstance(ctx);
-            String runName   = methodStructure.getReturnCount() == 1 &&
+            Class<?> mainClass = loader.loadClass(typeName);
+            Ctx      ctx       = xvm.getCtx();
+            Object   module    = mainClass.getDeclaredConstructor(Ctx.class).newInstance(ctx);
+            String   runName   = methodStructure.getReturnCount() == 1 &&
                     methodStructure.getReturn(0).getType().equals(pool.typeInt64()) ? "run$p" : "run";
 
             // reflection boxes the optimized Java long as Long, which join() uses as the exit code
@@ -108,21 +108,21 @@ public class JitConnector
                     methodStructure.getParam(0).getType().equals(stringArrayType);
 
                 // ArrayᐸObjectᐳ stringArray = ArrayᐸObjectᐳ.new$p(ctx, arrayType, capacity, false);
-                Class       arrayClass  = loader.loadClass(Builder.N_ArrayObj);
-                Method      newMethod   = arrayClass.getDeclaredMethod("$new$p", Ctx.class, TypeConstant.class, Long.TYPE, Boolean.TYPE);
-                Object      stringArray = newMethod.invoke(null, ctx, stringArrayType, (long) args.length, false);
-                Class       stringClass = loader.loadClass(Builder.N_String);
-                Class       objectClass = loader.loadClass(Builder.N_Object);
-                Constructor stringCtor  = stringClass.getDeclaredConstructor(Ctx.class, String.class);
-                Method      addMethod   = arrayClass.getDeclaredMethod("add", Ctx.class, objectClass);
+                Class<?>       arrayClass  = loader.loadClass(Builder.N_ArrayObj);
+                Method         newMethod   = arrayClass.getDeclaredMethod("$new$p", Ctx.class, TypeConstant.class, Long.TYPE, Boolean.TYPE);
+                Object         stringArray = newMethod.invoke(null, ctx, stringArrayType, (long) args.length, false);
+                Class<?>       stringClass = loader.loadClass(Builder.N_String);
+                Class<?>       objectClass = loader.loadClass(Builder.N_Object);
+                Constructor<?> stringCtor  = stringClass.getDeclaredConstructor(Ctx.class, String.class);
+                Method         addMethod   = arrayClass.getDeclaredMethod("add", Ctx.class, objectClass);
                 for (String arg : args) {
                     // stringArray.add(arg);
                     addMethod.invoke(stringArray, ctx, stringCtor.newInstance(ctx, arg));
                 }
 
                 // stringArray.makeImmutable();
-                Class  baseArrayClass  = loader.loadClass(Builder.N_Array);
-                Method makeImmutMethod = baseArrayClass.getDeclaredMethod("makeImmutable", Ctx.class);
+                Class<?> baseArrayClass  = loader.loadClass(Builder.N_Array);
+                Method   makeImmutMethod = baseArrayClass.getDeclaredMethod("makeImmutable", Ctx.class);
                 stringArray = makeImmutMethod.invoke(stringArray, ctx);
 
                 // run(stringArray);

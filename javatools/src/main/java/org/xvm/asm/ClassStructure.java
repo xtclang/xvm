@@ -1866,7 +1866,7 @@ public class ClassStructure
      *
      * @return the specified MethodStructure or null if not found
      */
-    public MethodStructure findMethod(String sName, Predicate<MethodStructure> test) {
+    public MethodStructure findMethod(String sName, Predicate<? super MethodStructure> test) {
         MultiMethodStructure structMM = (MultiMethodStructure) getChild(sName);
         if (structMM != null) {
             for (MethodStructure method : structMM.methods()) {
@@ -1887,7 +1887,7 @@ public class ClassStructure
      *
      * @return the specified MethodStructure or null if not found
      */
-    public MethodStructure findMethodDeep(String sName, Predicate<MethodStructure> test) {
+    public MethodStructure findMethodDeep(String sName, Predicate<? super MethodStructure> test) {
         MethodStructure method = findMethod(sName, test);
         if (method == null) {
             for (Contribution contrib : getContributionsAsList()) {
