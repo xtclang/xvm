@@ -6,15 +6,24 @@ import java.net.URISyntaxException;
 import java.net.URL;
 
 import org.xvm.asm.DirRepository;
+import org.xvm.asm.ErrorListener;
 import org.xvm.asm.ModuleRepository;
 
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.fail;
 
 /**
  * The compiled XDK modules, which the build puts in the test resources ({@code testXtcModules} in
  * javatools/build.gradle.kts), for the tests that compile and run modules.
  */
 public final class XdkModules {
+    /**
+     * The ErrorListener of a test's module repositories, whose module files the build or the test
+     * writes: a file that one of them cannot read fails the test.
+     */
+    public static final ErrorListener FAIL_ON_UNREADABLE =
+            err -> fail("a repository cannot read a module file: " + err);
+
     private XdkModules() {
     }
 
@@ -35,6 +44,6 @@ public final class XdkModules {
      * @return a read-only repository of the compiled XDK modules
      */
     public static ModuleRepository repository() {
-        return new DirRepository(directory(), true);
+        return new DirRepository(directory(), true, FAIL_ON_UNREADABLE);
     }
 }

@@ -78,7 +78,7 @@ class EmbeddingDiagnosticsTest {
         val bytes = file.readBytes()
         ByteBuffer.wrap(bytes).putInt(2 * Int.SIZE_BYTES, FileStructure.getToolMinorVersion() - 1)
         Files.write(file.toPath(), bytes)
-        val repository = ModuleRepository.of(if (singleFile) file else directory.toFile(), true)
+        val repository = ModuleRepository.of(if (singleFile) file else directory.toFile(), true, ErrorList())
         val support = EmbeddingSupport.instance()
 
         for (text in listOf("module Test {}", "module Test { void broken( { }")) {
