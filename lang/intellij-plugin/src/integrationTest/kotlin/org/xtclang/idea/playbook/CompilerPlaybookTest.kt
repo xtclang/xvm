@@ -4,12 +4,28 @@ import com.google.gson.Gson
 import com.google.gson.GsonBuilder
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty
+import org.xvm.lsp.protocol.ServerLaunch
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption.APPEND
 import java.nio.file.StandardOpenOption.CREATE
 import java.time.LocalTime
 import java.time.temporal.ChronoUnit
+
+/**
+ * The IDE's runtime settings, which the playbook's servers start with: their logs kept whole, as their traces are
+ * ([PlaybookIde.TRACE_TOTAL_MB]): a server's are 50 MB by default, of which the oldest files go first. That a server
+ * deletes the sessions that have ended, [KeptServerLogs] stops.
+ */
+private val SERVER_RUNTIME =
+    "ecstasy-server-runtime.xml" to
+        """
+        <application>
+          <component name="EcstasyServerRuntime">
+            <option name="logTotalSizeMb" value="${ServerLaunch.logRetention.getValue("totalSizeMb").maximum}" />
+          </component>
+        </application>
+        """.trimIndent()
 
 /** Opt-in acceptance tests against the packaged plugin, a real IDE and the bundled compiler. */
 class CompilerPlaybookTest {
@@ -155,7 +171,7 @@ class CompilerPlaybookTest {
             }
         var failure: Throwable? = null
         try {
-            ide.run(if (mode == PlaybookMode.SETTINGS_PERSISTENCE) 2 else 1) { phase ->
+            ide.run(if (mode == PlaybookMode.SETTINGS_PERSISTENCE) 2 else 1, mapOf(SERVER_RUNTIME)) { phase ->
                 // the waits that go as the tour's do, such as the Structure view's, which say so every minute and end
                 //  once nothing that could end them is in progress
                 Quiescence.watch(utility(TourProbe::class), run) { line ->

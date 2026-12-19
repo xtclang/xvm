@@ -7,7 +7,7 @@ import { runHarness } from '../harness';
 import { showTestProgress } from '../progress';
 import { leftRunning } from '../wait';
 import { selectedScenarioIds, sharedScenarioHash, sharedScenarioIds, sharedScenarioPath } from './shared';
-import { cases, knownFailures, progress } from './support';
+import { cases, endKeptLogs, knownFailures, progress } from './support';
 
 async function hostResults() {
     const root = path.resolve(__dirname, '../../../../lsp-server/build/test-results');
@@ -96,6 +96,7 @@ export async function run(): Promise<void> {
             summary();
         });
     });
+    endKeptLogs();
     const report = {
         commit: process.env.XTC_COMMIT, dirtyPaths: process.env.XTC_PLAYBOOK_DIRTY,
         vscode: vscode.version, finished: new Date().toISOString(), failures,

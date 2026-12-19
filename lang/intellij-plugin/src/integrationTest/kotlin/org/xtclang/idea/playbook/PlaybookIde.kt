@@ -153,12 +153,17 @@ internal class PlaybookIde(
                         // X336 runs
                         withEnv("PATH", listOfNotNull(XDK_BIN.toString(), System.getenv("PATH")).joinToString(File.pathSeparator))
                     }
-            repeat(phases) { phase ->
-                configured.runIdeWithDriver(runTimeout = 6.hours).useDriverAndCloseIde {
-                    try {
-                        body(phase)
-                    } finally {
-                        val _ = runCatching { Files.writeString(run.resolve("memory-$phase.txt"), utility(MemoryProbe::class).report()) }
+            // every server's logs, which a server that starts would delete but for the newest few that have ended
+            KeptServerLogs(run.resolve("server-logs")).use {
+                repeat(phases) { phase ->
+                    configured.runIdeWithDriver(runTimeout = 6.hours).useDriverAndCloseIde {
+                        try {
+                            body(phase)
+                        } finally {
+                            val _ =
+                                runCatching { Files.writeString(run.resolve("memory-$phase.txt"), utility(MemoryProbe::class).report()) }
+                                    .onFailure { println("[playbook] the memory report of phase $phase could not be written: $it") }
+                        }
                     }
                 }
             }
