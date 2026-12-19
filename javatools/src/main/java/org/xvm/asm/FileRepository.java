@@ -8,14 +8,21 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
+import org.jetbrains.annotations.NotNull;
+
 import org.xvm.asm.FileStructure.FileInfo;
 
 import org.xvm.asm.constants.ModuleConstant;
+
+import static java.util.Objects.requireNonNull;
+
+import static org.xvm.asm.ErrorListener.NOWHERE;
 
 import static org.xvm.util.Handy.BINARY_EXTENSION;
 import static org.xvm.util.Handy.hasBinaryExtension;
 import static org.xvm.util.Handy.removeSourceExtension;
 import static org.xvm.util.Handy.resolveFile;
+import static org.xvm.util.Severity.WARNING;
 
 /**
  * A simple ModuleRepository for a single file. The file is most commonly a single-module .xtc, but
@@ -31,12 +38,14 @@ public class FileRepository
      *
      * @param file      the file that contains the module(s)
      * @param readOnly  true to make the repository "read-only"
+     * @param errs      the ErrorListener to report the file to if it cannot be read
      */
-    public FileRepository(File file, boolean readOnly) {
+    public FileRepository(File file, boolean readOnly, @NotNull ErrorListener errs) {
         assert file != null && !file.isDirectory();
 
         this.file     = moduleFile(file);
         this.readOnly = readOnly;
+        this.errs     = requireNonNull(errs, "errs");
     }
 
     // ----- accessors -----------------------------------------------------------------------------
@@ -299,7 +308,7 @@ public class FileRepository
         } catch (Exception e) {
             if (!reportedFileStructureError) {
                 reportedFileStructureError = true;
-                System.out.println("Error loading FileInfo from file: " + file + "; " + e.getMessage());
+                errs.log(WARNING, UNREADABLE_MODULE, NOWHERE, file, e.getMessage());
             }
             return null;
         }
@@ -314,7 +323,7 @@ public class FileRepository
         } catch (Exception e) {
             if (!reportedFileInfoError) {
                 reportedFileInfoError = true;
-                System.out.println("Error loading FileStructure from file: " + file + "; " + e.getMessage());
+                errs.log(WARNING, UNREADABLE_MODULE, NOWHERE, file, e.getMessage());
             }
             return null;
         }
@@ -355,8 +364,9 @@ public class FileRepository
 
     // ----- fields --------------------------------------------------------------------------------
 
-    private final File    file;
-    private final boolean readOnly;
+    private final File          file;
+    private final boolean       readOnly;
+    private final ErrorListener errs;
 
     private long    timestamp;
     private long    size;

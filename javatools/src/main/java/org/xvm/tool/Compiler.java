@@ -21,6 +21,7 @@ import org.xvm.asm.ConstantPool;
 import org.xvm.asm.Constants;
 import org.xvm.asm.ErrorList;
 import org.xvm.asm.ErrorListener;
+import org.xvm.asm.ErrorListener.ErrorInfo;
 import org.xvm.asm.FileStructure;
 import org.xvm.asm.ModuleRepository;
 import org.xvm.asm.ModuleStructure;
@@ -111,6 +112,8 @@ import static org.xvm.util.Severity.WARNING;
  * <li>{@code --nodoc} - (not implemented) do not include documentation in the compiled module</li>
  * <li>{@code --strict} - convert warnings to errors</li>
  * <li>{@code --nowarn} - suppress warnings</li>
+ * <li>{@code --diagnostics json} - write the diagnostics as one JSON document on standard output,
+ *     and every other message on standard error (see {@link JsonDiagnostics})</li>
  * <li>{@code -v} / {@code --verbose} - provide information about the work being done by the compilation process</li>
  * </ul>
  */
@@ -124,7 +127,73 @@ public class Compiler extends Launcher<CompilerOptions> {
      * @param errs        the ErrorListener to receive errors
      */
     public Compiler(CompilerOptions options, Console console, @NotNull ErrorListener errs) {
-        super(options, console, errs);
+        boolean fJson      = options.isJsonDiagnostics();
+        Console consoleStd = console == null ? DEFAULT_CONSOLE : console;
+        super(options, fJson ? errorStreamOf(consoleStd) : consoleStd, errs);
+        jsonDiagnostics = fJson ? new JsonDiagnostics(consoleStd) : null;
+    }
+
+    /**
+     * @return a console that prints whatever it is asked to print on the error stream of the
+     *         specified one, so that standard output carries the JSON document alone
+     */
+    private static Console errorStreamOf(Console console) {
+        return new Console() {
+            @Override
+            public String out(Object o) {
+                return console.err(o);
+            }
+
+            @Override
+            public String err(Object o) {
+                return console.err(o);
+            }
+        };
+    }
+
+    /**
+     * Run the build. With {@code --diagnostics json}, catch an abort or a failure, report it as
+     * {@code Launcher.launch} would but on the error stream, write the JSON document whatever the
+     * outcome, and return the exit code instead of throwing.
+     */
+    @Override
+    public int run() {
+        if (jsonDiagnostics == null) {
+            return super.run();
+        }
+
+        int nResult;
+        try {
+            nResult = super.run();
+        } catch (LauncherException e) {
+            if (e.isError()) {
+                m_console.log(ERROR, e.getMessage());
+            }
+            nResult = e.getExitCode();
+        } catch (Throwable e) {
+            m_console.log(ERROR, e, "Unhandled exception");
+            nResult = 1;
+        }
+        jsonDiagnostics.write(nResult == 0);
+        return nResult;
+    }
+
+    /**
+     * With {@code --diagnostics json}, keep each diagnostic that the text form prints for the JSON
+     * document too, formatted now, as the text form is. It is kept before the text form prints it,
+     * which aborts the build on a fatal one. One whose message cannot be formatted is not in the
+     * document, which {@link #run()} then writes all the same; the error listener still gets it, but
+     * the text form, which formats it too, does not print it.
+     */
+    @Override
+    public void log(ErrorInfo err) {
+        try {
+            if (jsonDiagnostics != null && isBadEnoughToPrint(err.getSeverity())) {
+                jsonDiagnostics.add(err);
+            }
+        } finally {
+            super.log(err);
+        }
     }
 
     /**
@@ -276,7 +345,7 @@ public class Compiler extends Launcher<CompilerOptions> {
         prevLibs = repoLib;
         checkErrors("system library linking");
 
-        ModuleInfoRepository repoOutput = new ModuleInfoRepository(infoByName, false);
+        ModuleInfoRepository repoOutput = new ModuleInfoRepository(infoByName, false, this);
         prevOutput = repoOutput;
         checkErrors("output repository setup");
 
@@ -741,6 +810,11 @@ public class Compiler extends Launcher<CompilerOptions> {
             strictLevel = Strictness.Suppressed;
         }
 
+        opts.optionValue("diagnostics")
+            .filter(sFormat -> !sFormat.equals("text") && !sFormat.equals("json"))
+            .ifPresent(sFormat -> log(ERROR, "The --diagnostics {} is neither \"text\" nor \"json\"",
+                    quoted(sFormat)));
+
         // Validate the -L path of file(s)/dir(s)
         validateModulePath();
 
@@ -822,4 +896,10 @@ public class Compiler extends Launcher<CompilerOptions> {
     protected List<ModuleInfo> prevModules;
     protected ModuleRepository prevLibs;
     protected ModuleRepository prevOutput;
+
+    /**
+     * With {@code --diagnostics json}, the diagnostics of the JSON document, which goes to the
+     * console that the compiler was given; null otherwise.
+     */
+    private final JsonDiagnostics jsonDiagnostics;
 }

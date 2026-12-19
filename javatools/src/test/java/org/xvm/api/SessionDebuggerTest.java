@@ -3382,7 +3382,7 @@ public class SessionDebuggerTest {
         var sources = new org.xvm.tool.ModuleInfo(file.toFile(), false);
         ModuleStructure module = support.compileModule(sources, null, errs).module();
         assertNotNull(module, () -> "compile failed: " + errs.getErrors());
-        new DirRepository(outputDir.toFile(), false).storeModule(module);
+        new DirRepository(outputDir.toFile(), false, XdkModules.FAIL_ON_UNREADABLE).storeModule(module);
         compiled.put(moduleName, sourceDir.toString());
         return file;
     }
@@ -3413,6 +3413,6 @@ public class SessionDebuggerTest {
     }
 
     private static ModuleRepository input() {
-        return new DirRepository(outputDir.toFile(), true);
+        return new DirRepository(outputDir.toFile(), true, XdkModules.FAIL_ON_UNREADABLE);
     }
 }

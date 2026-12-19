@@ -9,6 +9,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
+import org.jetbrains.annotations.NotNull;
+
+import org.xvm.asm.ErrorListener;
 import org.xvm.asm.FileRepository;
 import org.xvm.asm.ModuleRepository;
 import org.xvm.asm.ModuleStructure;
@@ -27,8 +30,10 @@ public class ModuleInfoRepository
      *
      * @param infos     ModuleInfos, keyed by qualified module names
      * @param readOnly  true to make the repository "read-only"
+     * @param errs      the ErrorListener to report a module file that cannot be read to
      */
-    public ModuleInfoRepository(Map<String, ModuleInfo> infos, boolean readOnly) {
+    public ModuleInfoRepository(Map<String, ModuleInfo> infos, boolean readOnly,
+                                @NotNull ErrorListener errs) {
         assert infos.keySet().stream().allMatch(Objects::nonNull);
         assert infos.values().stream().allMatch(info -> info != null
                 && info.getQualifiedModuleName() != null
@@ -36,6 +41,7 @@ public class ModuleInfoRepository
 
         this.infos    = infos;
         this.readOnly = readOnly;
+        this.errs     = Objects.requireNonNull(errs, "errs");
     }
 
     // ----- accessors -----------------------------------------------------------------------------
@@ -97,7 +103,7 @@ public class ModuleInfoRepository
                     throw new IllegalStateException("could not create directory: " + dir);
                 }
             }
-            repo = new FileRepository(file, readOnly);
+            repo = new FileRepository(file, readOnly, errs);
             repos.put(name, repo);
         }
         return repo;
@@ -129,5 +135,6 @@ public class ModuleInfoRepository
 
     private final Map<String, ModuleInfo>     infos;
     private final boolean                     readOnly;
+    private final ErrorListener               errs;
     private final Map<String, FileRepository> repos = new HashMap<>();
 }

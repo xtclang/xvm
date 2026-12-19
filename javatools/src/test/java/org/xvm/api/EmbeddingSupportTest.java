@@ -455,7 +455,8 @@ public class EmbeddingSupportTest {
                     void run() {}
                 }
                 """);
-        ModuleStructure module = new DirRepository(dirOut.toFile(), true).loadModule("Unlinked");
+        ModuleStructure module = new DirRepository(dirOut.toFile(), true, XdkModules.FAIL_ON_UNREADABLE)
+                .loadModule("Unlinked");
         assertNotNull(module);
         assertFalse(module.getFileStructure().isLinked());
 
@@ -483,7 +484,7 @@ public class EmbeddingSupportTest {
                     import contributions.Runnable;
                 }
                 """, input());
-        new DirRepository(dirOut.toFile(), false).storeModule(module);
+        new DirRepository(dirOut.toFile(), false, XdkModules.FAIL_ON_UNREADABLE).storeModule(module);
 
         // the module declares no run method of its own; its annotation contributes one
         assertFalse(passes(module, "run", new String[0]));
@@ -796,7 +797,7 @@ public class EmbeddingSupportTest {
     @Test
     public void aModuleRunsWithTheCurrentVersionOfItsDependency() throws IOException {
         compileAndStore(libraryModule("v1"));
-        new DirRepository(dirOut.toFile(), false).storeModule(compile("""
+        new DirRepository(dirOut.toFile(), false, XdkModules.FAIL_ON_UNREADABLE).storeModule(compile("""
                 module Consumer {
                     package library import Library;
                     void run() {
@@ -1088,7 +1089,7 @@ public class EmbeddingSupportTest {
     }
 
     private static void compileAndStore(String source) throws IOException {
-        new DirRepository(dirOut.toFile(), false).storeModule(compile(source));
+        new DirRepository(dirOut.toFile(), false, XdkModules.FAIL_ON_UNREADABLE).storeModule(compile(source));
     }
 
     /**
@@ -1097,10 +1098,10 @@ public class EmbeddingSupportTest {
      * load them again for every compile and run.
      */
     private static ModuleRepository input() {
-        return new DirRepository(dirOut.toFile(), true);
+        return new DirRepository(dirOut.toFile(), true, XdkModules.FAIL_ON_UNREADABLE);
     }
 
     private static ModuleRepository repo() {
-        return new DirRepository(xdkModules, true);
+        return new DirRepository(xdkModules, true, XdkModules.FAIL_ON_UNREADABLE);
     }
 }

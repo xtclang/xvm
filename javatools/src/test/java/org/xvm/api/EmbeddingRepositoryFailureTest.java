@@ -1,20 +1,15 @@
 package org.xvm.api;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.PrintStream;
 
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
 import java.util.List;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
@@ -26,24 +21,25 @@ import org.xvm.asm.ModuleRepository;
 import org.xvm.compiler.Parser;
 import org.xvm.compiler.Source;
 
+import org.xvm.util.Severity;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Verifies that repository console reports remain separate from source diagnostics while embedding
- * hosts compile complete or incomplete source. Isolation prevents temporary console capture from
- * affecting other tests; the original stream is restored after each test.
+ * Verifies that a repository reports a module file it cannot read to its own ErrorListener, apart
+ * from the diagnostics of the source that an embedding host compiles, complete or incomplete.
  */
-@Isolated
 class EmbeddingRepositoryFailureTest {
     @TempDir
     Path directory;
 
-    private final ByteArrayOutputStream output = new ByteArrayOutputStream();
-    private PrintStream original;
-    private PrintStream captured;
+    /**
+     * The repository's ErrorListener.
+     */
+    private final ErrorList repositoryErrors = new ErrorList();
 
     /**
      * A file of the repository that is not a compiled module.
@@ -55,39 +51,26 @@ class EmbeddingRepositoryFailureTest {
         broken = Files.writeString(directory.resolve("broken.xtc"), "not a compiled module");
     }
 
-    @BeforeEach
-    void captureRepositoryOutput() {
-        original = System.out;
-        captured = new PrintStream(output, true, StandardCharsets.UTF_8);
-        System.setOut(captured);
-    }
-
-    @AfterEach
-    void restoreOutput() {
-        System.setOut(original);
-        captured.close();
-    }
-
     @Test
     void incompleteSourcePreservesSeparateRepositoryReadReports() {
-        var support = new EmbeddingSupport().configure(new FileRepository(broken.toFile(), true), null);
+        var support = new EmbeddingSupport().configure(new FileRepository(broken.toFile(), true, repositoryErrors), null);
         var errors = new ErrorList();
 
         var result = support.analyzeIncomplete(new Source("module Test { void run() { console."), null, errors);
 
         assertNull(result.pool());
         assertTrue(errors.hasError(Parser.UNEXPECTED_EOF));
-        assertReportedOnTheConsoleOnly(errors);
+        assertReportedByTheRepositoryOnly(errors);
     }
 
     @Test
     void moduleCompilerDoesNotAttributeAnUnreadableFileToAMissingModule() {
-        var compiler = new ModuleCompiler(new FileRepository(broken.toFile(), true));
+        var compiler = new ModuleCompiler(new FileRepository(broken.toFile(), true, repositoryErrors));
         var errors = new ErrorList();
 
         assertNull(compiler.compile("module Test {}", null, errors));
         assertTrue(errors.hasSeriousErrors());
-        assertReportedOnTheConsoleOnly(errors);
+        assertReportedByTheRepositoryOnly(errors);
     }
 
     /**
@@ -102,8 +85,8 @@ class EmbeddingRepositoryFailureTest {
     @EnumSource(Reader.class)
     void embeddingDoesNotAttributeAnUnreadableFileToAMissingModule(Reader reader) {
         ModuleRepository repository = switch (reader) {
-            case FILE      -> new FileRepository(broken.toFile(), true);
-            case DIRECTORY -> new DirRepository(directory.toFile(), true);
+            case FILE      -> new FileRepository(broken.toFile(), true, repositoryErrors);
+            case DIRECTORY -> new DirRepository(directory.toFile(), true, repositoryErrors);
         };
         var support = new EmbeddingSupport().configure(repository, null);
         var errors = new ErrorList();
@@ -112,16 +95,21 @@ class EmbeddingRepositoryFailureTest {
 
         assertFalse(result.succeeded());
         assertTrue(errors.hasSeriousErrors());
-        assertReportedOnTheConsoleOnly(errors);
+        assertReportedByTheRepositoryOnly(errors);
     }
 
     /**
-     * Assert that the repository reported the broken file on the console, and that no diagnostic of the source
-     * names it.
+     * Assert that the repository reported the broken file to its own ErrorListener, as a warning, and
+     * that no diagnostic of the source names it.
      */
-    private void assertReportedOnTheConsoleOnly(ErrorList errors) {
-        String console = output.toString(StandardCharsets.UTF_8);
-        assertTrue(console.contains(broken.toString()), () -> "the console does not name " + broken + ": " + console);
+    private void assertReportedByTheRepositoryOnly(ErrorList errors) {
+        var reports = repositoryErrors.getErrors();
+        assertFalse(reports.isEmpty(), "the repository reports the file it cannot read");
+        reports.forEach(report -> {
+            assertEquals(ModuleRepository.UNREADABLE_MODULE, report.getCode(), report::toString);
+            assertEquals(Severity.WARNING, report.getSeverity(), report::toString);
+            assertTrue(report.getMessage().contains(broken.toString()), report::toString);
+        });
         assertEquals(List.of(), errors.getErrors().stream()
                 .filter(error -> error.getMessage().contains("broken.xtc")).toList());
     }
