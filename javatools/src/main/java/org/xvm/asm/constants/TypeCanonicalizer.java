@@ -56,27 +56,15 @@ class TypeCanonicalizer {
     }
 
     /**
+     * Collect the parameter bounds imposed by each reachable conditional incorporation.
+     * Keep the requirements of a single clause together, including its enclosing conditions.
+     * <p/>
      * Start at the declared bounds, not the actual arguments. A condition must be possible and
      * narrow at least one of this class's formals; a condition on a child's own parameter alone
      * does not specialize the parent.
      */
-    boolean isSpecializable(TypeConstant type) {
-        collectConditions(type);
-        return fSpecializable;
-    }
-
-    /**
-     * Collect the parameter bounds imposed by each reachable conditional incorporation.
-     * Keep the requirements of a single clause together, including its enclosing conditions.
-     */
     Set<List<TypeConstant>> specializationConditions(TypeConstant type) {
         conditions = new LinkedHashSet<>();
-        collectConditions(type);
-        return conditions;
-    }
-
-    private void collectConditions(TypeConstant type) {
-        fCheckSpecialization = true;
 
         // Leave our own parameters open just like a virtual child's. If two requirements
         // refer to the same formal, they must be satisfiable by a single choice for it.
@@ -86,6 +74,7 @@ class TypeCanonicalizer {
             candidates.put(formal, new Candidate(parameter, mapCanonical.get(formal)));
         }
         collect(type.isAnnotated() ? formalType(type) : clz.getFormalType(), candidates);
+        return conditions;
     }
 
     private TypeConstant formalType(TypeConstant type) {
@@ -153,7 +142,7 @@ class TypeCanonicalizer {
      * a requirement on the target, not another incorporated implementation.
      */
     private void collect(TypeConstant type, Map<FormalConstant, Candidate> candidates) {
-        if (fSpecializable || !setVisited.add(new Visit(type, candidates))) {
+        if (!setVisited.add(new Visit(type, candidates))) {
             return;
         }
 
@@ -217,10 +206,6 @@ class TypeCanonicalizer {
             default:
                 break;
             }
-
-            if (fSpecializable) {
-                return;
-            }
         }
 
         collectChildren(clz, type, candidates);
@@ -230,9 +215,6 @@ class TypeCanonicalizer {
             Map<FormalConstant, Candidate> candidates) {
         GenericTypeResolver resolver = resolver(typeParent);
         for (Component child : parent.children()) {
-            if (fSpecializable) {
-                return;
-            }
             if (child instanceof ClassStructure clzChild && clzChild.isVirtualChild()) {
                 // keep child parameters open; their bounds determine which incorporations are
                 // possible without fixing a choice for the child
@@ -276,7 +258,7 @@ class TypeCanonicalizer {
                         : null;
                 if (candidate == null) {
                     TypeConstant actual = actualType(parameter, narrowed);
-                    if (fCheckSpecialization && parameter.containsFormalType(true)
+                    if (conditions != null && parameter.containsFormalType(true)
                             ? actual.isIncompatibleCombo(actualLimit)
                             : !actual.isA(actualLimit)) {
                         return null;
@@ -287,7 +269,7 @@ class TypeCanonicalizer {
                     if (bound.isIncompatibleCombo(actualLimit)) {
                         return null;
                     }
-                    if (fCheckSpecialization || bound.isA(actualLimit)) {
+                    if (conditions != null || bound.isA(actualLimit)) {
                         requirements.add(new Requirement(candidate.origin(), limit));
                     }
                     narrowed.put((FormalConstant) parameter.getDefiningConstant(),
@@ -315,7 +297,7 @@ class TypeCanonicalizer {
         if (origin.isFormalType()) {
             Candidate candidate = candidates.get((FormalConstant) origin.getDefiningConstant());
             if (candidate != null && !candidate.origin().equals(origin)) {
-                if (fCheckSpecialization || candidate.bound().isA(actualType(limit, candidates))) {
+                if (conditions != null || candidate.bound().isA(actualType(limit, candidates))) {
                     project(candidate.origin(), limit, candidates);
                 }
                 return;
@@ -361,10 +343,6 @@ class TypeCanonicalizer {
             FormalConstant formal = (FormalConstant) type.getDefiningConstant();
             TypeConstant previous = mapCanonical.get(formal);
             if (previous != null) {
-                if (fCheckSpecialization && conditions == null) {
-                    fSpecializable |= !previous.isA(constraint);
-                    return;
-                }
                 mapCanonical.put(formal, previous.combine(pool, constraint));
             }
         } else if (type.isParamsSpecified() && type.isSingleUnderlyingClass(true)) {
@@ -386,8 +364,6 @@ class TypeCanonicalizer {
     private final Map<FormalConstant, TypeConstant> mapCanonical = new HashMap<>();
     private final Set<Visit> setVisited = new HashSet<>();
     private boolean fConditional;
-    private boolean fCheckSpecialization;
-    private boolean fSpecializable;
     private Set<List<TypeConstant>> conditions;
 
     private record Candidate(TypeConstant origin, TypeConstant bound) {}

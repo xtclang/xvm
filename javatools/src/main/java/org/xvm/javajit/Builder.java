@@ -1207,7 +1207,7 @@ public abstract class Builder {
         TypeConstant typeReceiver = typeContainer;
 
         // receivers using long-arm dispatch keep their formal arguments for the getter lookup
-        if (typeContainer.containsFormalType(true) && !typeContainer.isJitL2Specializable()) {
+        if (typeContainer.containsFormalType(true) && !typeContainer.isJitL2Specializable(typeSystem)) {
             typeContainer = typeContainer.resolveConstraints().ensureAccess(Access.PRIVATE);
         }
 
