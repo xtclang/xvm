@@ -2992,9 +2992,12 @@ public class ClassStructure
             PropertyInfo infoDelegate = infoPrivate.findProperty(sDelegate);
             TypeConstant typeDelegate = infoDelegate.getType();
 
+            // the delegate's parameters are its own; the method it delegates to keeps its own
             Annotation[] aAnnos   = new Annotation[] {pool.ensureAnnotation(pool.clzOverride())};
-            Parameter[]  aParams  = method.getParamArray().clone();
-            Parameter[]  aReturns = method.getReturnArray().clone();
+            Parameter[]  aParams  = Arrays.stream(method.getParamArray()).map(Parameter::new)
+                                          .toArray(Parameter[]::new);
+            Parameter[]  aReturns = Arrays.stream(method.getReturnArray()).map(Parameter::new)
+                                          .toArray(Parameter[]::new);
 
             methodDelegate = createMethod(false, method.getAccess(), aAnnos,
                     aReturns, method.getName(), aParams, true, false);

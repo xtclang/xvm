@@ -216,6 +216,7 @@ public final class FileStructure
     public void merge(ModuleStructure module, boolean fSynthesize, boolean fTakeFile) {
         verifyMutable();
 
+        ensureCodeWritten(module);
         ModuleStructure moduleClone = module.cloneBody();
         moduleClone.setContaining(this);
 
@@ -286,6 +287,46 @@ public final class FileStructure
             m_idModule = moduleClone.getIdentityConstant();
             m_file     = module.getFileStructure().m_file;
             moduleClone.markPrimary();
+        }
+    }
+
+    /**
+     * Record that code that is not written yet was made for a method in this file.
+     */
+    void markUnwrittenCode() {
+        if (!m_fUnwrittenCode) {
+            m_fUnwrittenCode = true;
+        }
+    }
+
+    /**
+     * Write the code of each method in the module that is not written yet, before the module is
+     * copied into this file. A copy of unwritten code shares its ops, and registering the copy's
+     * constants in this file's pool would rewrite the ops of the method it was copied from; a copy
+     * of written code reads its own. A module whose file never had unwritten code, such as one read
+     * from a file, is not walked.
+     *
+     * @param module  the module that is about to be copied
+     */
+    private static void ensureCodeWritten(ModuleStructure module) {
+        if (module.getFileStructure().m_fUnwrittenCode) {
+            writeCode(module);
+        }
+    }
+
+    /**
+     * Write the code of each method in the component and its children that is not written yet.
+     *
+     * @param component  the component whose code to write
+     */
+    private static void writeCode(Component component) {
+        if (component instanceof MethodStructure method) {
+            method.ensureCodeWritten();
+        }
+        for (Component child : component.children()) {
+            for (Component each = child; each != null; each = each.getNextSibling()) {
+                writeCode(each);
+            }
         }
     }
 
@@ -1013,6 +1054,7 @@ public final class FileStructure
 
         List<ModuleStructure> listLinked = new ArrayList<>();
         for (ModuleStructure moduleUnlinked : listUnlinked) {
+            ensureCodeWritten(moduleUnlinked);
             ModuleStructure moduleLinked = moduleUnlinked.cloneBody();
 
             moduleLinked.setContaining(this);
@@ -1695,6 +1737,12 @@ public final class FileStructure
      * The indicator that deserialization of components should be done lazily (deferred).
      */
     private final boolean m_fLazyDeser;
+
+    /**
+     * True once code that is not written yet has been made for a method in this file, as the
+     * compiler makes it; a file whose code was all read in never sets it. It is never cleared.
+     */
+    private volatile boolean m_fUnwrittenCode;
 
     /**
      * The indicator that the file structure has been linked by the run-time.

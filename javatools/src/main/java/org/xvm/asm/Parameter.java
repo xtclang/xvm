@@ -5,6 +5,8 @@ import java.io.DataOutput;
 import java.io.IOException;
 import java.io.PrintWriter;
 
+import java.util.Arrays;
+
 import org.xvm.asm.constants.AnnotatedTypeConstant;
 import org.xvm.asm.constants.MethodConstant;
 import org.xvm.asm.constants.StringConstant;
@@ -24,8 +26,7 @@ import static org.xvm.util.Handy.writePackedLong;
  * invocation parameter, and a return value.
  */
 public class Parameter
-        extends XvmStructure
-        implements Cloneable {
+        extends XvmStructure {
     // ----- constructors --------------------------------------------------------------------------
 
     /**
@@ -92,6 +93,26 @@ public class Parameter
 
         f_iParam    = fReturn ? -1 - index : index;
         f_fOrdinary = !fSpecial;
+    }
+
+    /**
+     * Copy a parameter for another method. The copy has the type, name, default value, annotations,
+     * index and kind of the parameter that it copies, and none of the state that the parameter's
+     * method gave it: the method that the copy is given to adopts it.
+     *
+     * @param that  the parameter to copy
+     */
+    protected Parameter(Parameter that) {
+        super(that.getConstantPool());
+
+        m_aAnnotations = Arrays.copyOf(that.m_aAnnotations, that.m_aAnnotations.length);
+        m_constType    = that.m_constType;
+        m_constName    = that.m_constName;
+        m_constDefault = that.m_constDefault;
+        m_fHasDefault  = that.m_fHasDefault;
+
+        f_iParam    = that.f_iParam;
+        f_fOrdinary = that.f_fOrdinary;
     }
 
     // ----- accessors -----------------------------------------------------------------------------
@@ -364,25 +385,6 @@ public class Parameter
         }
 
         return m_regDeref;
-    }
-
-    /**
-     * Clone this Parameter.
-     *
-     * @return a clone of this Parameter
-     */
-    protected Parameter cloneBody() {
-        Parameter that;
-        try {
-            that = (Parameter) super.clone();
-        } catch (CloneNotSupportedException e) {
-            throw new IllegalStateException(e);
-        }
-
-        that.m_aAnnotations   = m_aAnnotations.clone();
-        that.m_fImplicitDeref = false;
-        that.m_regDeref       = null;
-        return that;
     }
 
     // ----- XvmStructure methods ------------------------------------------------------------------
