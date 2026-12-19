@@ -14,7 +14,7 @@ import { gradleProjects } from '../../gradle-projects';
 import { getClient, updateCompilerConfiguration } from '../../lsp-client';
 import { createXtcRunTask } from '../../task-provider';
 import { terminateTask } from '../../task-termination';
-import { onDidRefreshTests, onDidReportTest, onDidStartTest, type TestReport } from '../../test-explorer';
+import { onDidRefreshTests, onDidReportTest, onDidStartTest, onDidStartTestRun, type TestReport } from '../../test-explorer';
 import { watchProcess } from '../uiWait';
 import { caseSignal, PlaybookCleanupFailure, withPlaybookCleanup } from '../wait';
 import { WorkbenchUi } from '../workbenchUi';
@@ -1512,6 +1512,33 @@ export class TestWatch implements vscode.Disposable {
         }, listed => ids.every(id => listed.includes(id)), message);
     }
 
+    /**
+     * Starts Run All, and answers its run, which ends as the command does. Run All runs the tests of VS Code's own copy
+     * of the Test Explorer's, which the extension host sends it up to 200 ms after a listing, so Run All just after one
+     * can find no tests there: the command then ends at once, with no run, and is given again.
+     */
+    async startRunAll(): Promise<{ running: Thenable<unknown> }> {
+        const run = await eventually(async () => {
+            let watch: vscode.Disposable | undefined;
+            const started = new Promise<boolean>(resolve => { watch = onDidStartTestRun(() => resolve(true)); });
+            try {
+                const running = vscode.commands.executeCommand('testing.runAll');
+                const ended = Promise.resolve(running).then(() => false);
+                // a failure of the command's is its caller's, who waits for its run
+                ended.catch(() => undefined);
+                return await Promise.race([started, ended]) ? { running } : undefined;
+            } finally {
+                watch?.dispose();
+            }
+        }, started => started !== undefined, 'Run All starts a run of the listed tests');
+        return run!;
+    }
+
+    /** Runs every listed test as Run All does ([startRunAll]), until its run ends. */
+    async runAll(): Promise<void> {
+        await (await this.startRunAll()).running;
+    }
+
     /** Waits until each of [ids] has a report, and answers the latest of each. */
     async results(ids: readonly string[], what: string): Promise<TestReport[]> {
         return eventually(async () => ids.map(id => this.result(id)!), reports => reports.every(Boolean), what);
@@ -1576,7 +1603,7 @@ export function testExplorerCases(): void {
         const document = await workspace.module(data.file, data.source, data.module);
         await watchTests(async tests => {
             await tests.listing(data.items);
-            await vscode.commands.executeCommand('testing.runAll');
+            await tests.runAll();
             await tests.checkRun(data, 'Run All reports every test');
             await tests.debugAtCursor(await vscode.window.showTextDocument(document), data, 'The debugged test stops at the breakpoint');
         });
