@@ -84,9 +84,9 @@ internal class ServerHealth(
     }
 
     override fun close() {
-        runCatching { activity.session(sample(), heap.peak(), maxHeap()) }
+        val _ = runCatching { activity.session(sample(), heap.peak(), maxHeap()) }
         checks.shutdownNow()
-        collectors.filterIsInstance<NotificationEmitter>().forEach { runCatching { it.removeNotificationListener(listener) } }
+        collectors.filterIsInstance<NotificationEmitter>().forEach { val _ = runCatching { it.removeNotificationListener(listener) } }
     }
 
     private fun collected(notification: Notification) {
@@ -102,7 +102,7 @@ internal class ServerHealth(
     }
 
     private fun checkActivity() {
-        runCatching { activity.window(sample(), heap.range(), maxHeap()) }
+        val _ = runCatching { activity.window(sample(), heap.range(), maxHeap()) }
     }
 
     private fun sample() =

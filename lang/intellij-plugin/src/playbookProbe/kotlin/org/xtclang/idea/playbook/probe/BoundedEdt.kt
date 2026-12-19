@@ -36,7 +36,7 @@ internal fun <T> boundedEdt(
     application.invokeLater(
         {
             if (!abandoned.get()) {
-                runCatching(block).fold(result::complete, result::completeExceptionally)
+                val _ = runCatching(block).fold(result::complete, result::completeExceptionally)
             }
         },
         modality,

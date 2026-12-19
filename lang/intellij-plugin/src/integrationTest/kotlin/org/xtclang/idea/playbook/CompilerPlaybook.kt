@@ -99,14 +99,15 @@ class CompilerPlaybook(
                 )
         if (response.isJsonNull) return // A failed parse may produce no semantic report.
         val data = response.asJsonObject["data"].asJsonArray.map { it.asInt }
-        data.chunked(5).runningFold(0 to 0) { (column, previousEnd), token ->
-            val next = if (token[0] == 0) column + token[1] else token[1]
-            check(token[0] > 0 || next >= previousEnd) {
-                "Overlapping semantic tokens at column $next"
+        val _ =
+            data.chunked(5).runningFold(0 to 0) { (column, previousEnd), token ->
+                val next = if (token[0] == 0) column + token[1] else token[1]
+                check(token[0] > 0 || next >= previousEnd) {
+                    "Overlapping semantic tokens at column $next"
+                }
+                check(token[2] > 0)
+                next to next + token[2]
             }
-            check(token[2] > 0)
-            next to next + token[2]
-        }
     }
 
     fun run(

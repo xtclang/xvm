@@ -59,7 +59,7 @@ mockito = "5.25.0"
 # Lang tooling - Kotlin & formatting
 # =============================================================================
 # Everything below is only used when includeBuildLang=true.
-lang-kotlin = "2.4.21"
+lang-kotlin = "2.5.0"
 lang-kotlinx-serialization = "1.13.0"
 lang-ktlint = "1.8.0"
 lang-detekt = "2.0.0-alpha.6"

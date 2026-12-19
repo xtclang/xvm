@@ -129,6 +129,7 @@ object TestRunUi {
             TestStateInfo.Magnitude.TERMINATED_INDEX -> "terminated"
             TestStateInfo.Magnitude.NOT_RUN_INDEX -> "not run"
             TestStateInfo.Magnitude.RUNNING_INDEX -> "running"
+            null -> error("${test.name} has no state")
         }
 
     /** What the console prints of [test]: its output, and an ignored test's reason. */

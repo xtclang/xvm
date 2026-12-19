@@ -38,19 +38,20 @@ internal class ClientTrace(
         CompletableFuture.runAsync {
             val current = level.get()
             if (!closed.get() && current != Level.OFF) {
-                runCatching {
-                    client()
-                        ?.logTrace(
-                            LogTraceParams(
-                                "${span.operation}: ${if (errorCode == null) "replied" else "error $errorCode"} in ${elapsed.toLong()} ms",
-                                if (current == Level.VERBOSE) {
-                                    "request=${span.id}; parent=${span.parent}; boundary=response-written"
-                                } else {
-                                    null
-                                },
-                            ),
-                        )
-                }
+                val _ =
+                    runCatching {
+                        client()
+                            ?.logTrace(
+                                LogTraceParams(
+                                    "${span.operation}: ${if (errorCode == null) "replied" else "error $errorCode"} in ${elapsed.toLong()} ms",
+                                    if (current == Level.VERBOSE) {
+                                        "request=${span.id}; parent=${span.parent}; boundary=response-written"
+                                    } else {
+                                        null
+                                    },
+                                ),
+                            )
+                    }
             }
         }
     }

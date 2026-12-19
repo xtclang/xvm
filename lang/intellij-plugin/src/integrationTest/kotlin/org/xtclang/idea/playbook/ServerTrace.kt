@@ -116,7 +116,7 @@ internal class ServerTrace(
             .getOrDefault(emptyList())
             // a server's rolled files, whose names have the date, before the one it writes, which has the newest events
             .sorted()
-            .forEach { file -> runCatching { read(file) } }
+            .forEach { file -> val _ = runCatching { read(file) } }
     }
 
     private fun read(file: Path) {

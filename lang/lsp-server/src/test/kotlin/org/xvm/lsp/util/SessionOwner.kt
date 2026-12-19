@@ -85,7 +85,7 @@ object SessionOwner {
                 else -> listOf(SessionLock.hold(Path.of(input.readLine())).also { println(it != null) })
             }
         System.out.flush()
-        input.readText()
+        val _ = input.readText()
         held.forEach { it?.channel()?.close() }
     }
 }

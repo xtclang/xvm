@@ -150,16 +150,17 @@ internal class Tour(
         val dumps = Files.createDirectories(run.resolve("dumps"))
         val name = "%03d".format(failures.size)
         val threads = dumpAnswer { probe.ideThreads() } ?: "the IDE did not give its threads within $DUMP_ANSWER"
-        runCatching { Files.writeString(dumps.resolve("$name-ide.txt"), "$why\n\n$threads") }
-        runCatching {
-            val pid =
-                requireNotNull(dumpAnswer { probe.serverState() })
-                    .substringAfter(' ')
-                    .trim()
-                    .toLong()
-            val dump = ProcessBuilder("jcmd", "$pid", "Thread.print").redirectErrorStream(true).start()
-            Files.writeString(dumps.resolve("$name-server.txt"), "$why\n\n${dump.inputStream.bufferedReader().readText()}")
-        }
+        val _ = runCatching { Files.writeString(dumps.resolve("$name-ide.txt"), "$why\n\n$threads") }
+        val _ =
+            runCatching {
+                val pid =
+                    requireNotNull(dumpAnswer { probe.serverState() })
+                        .substringAfter(' ')
+                        .trim()
+                        .toLong()
+                val dump = ProcessBuilder("jcmd", "$pid", "Thread.print").redirectErrorStream(true).start()
+                Files.writeString(dumps.resolve("$name-server.txt"), "$why\n\n${dump.inputStream.bufferedReader().readText()}")
+            }
     }
 
     /**
@@ -335,7 +336,7 @@ internal class Tour(
             cleanUp()
         }
         Quiescence.stuck = null
-        runCatching { ui.after() }
+        val _ = runCatching { ui.after() }
         progress("$number $title: ${if (step.error == null && step.check == null) "ok" else "FAILED"}")
         steps += step.copy(end = System.currentTimeMillis())
     }
@@ -433,12 +434,13 @@ internal class Tour(
     fun restore() {
         if (!recording) return
         Quiescence.begin("the restore of the project's sources")
-        runCatching {
-            ui.dismiss()
-            // a modal dialog holds every call that waits for the EDT outside it, as restoring the files does
-            if (!closeDialogs()) repeat(3) { ui.key("ESCAPE") }
-            ui.stopAll()
-        }
+        val _ =
+            runCatching {
+                ui.dismiss()
+                // a modal dialog holds every call that waits for the EDT outside it, as restoring the files does
+                if (!closeDialogs()) repeat(3) { ui.key("ESCAPE") }
+                ui.stopAll()
+            }
         val sources = project.resolve("src")
         Files.walk(fixture).use { files ->
             files.filter { it.isRegularFile() }.forEach { original ->
@@ -454,7 +456,7 @@ internal class Tour(
             files
                 .filter { it.isRegularFile() && !Files.exists(fixture.resolve(it.relativeTo(sources).toString())) }
                 .toList()
-                .forEach { added -> runCatching { ui.delete(added.toString()) } }
+                .forEach { added -> val _ = runCatching { ui.delete(added.toString()) } }
         }
         // the directories that steps added, such as a package that a class moved to, deepest first
         Files.walk(sources).use { files ->
@@ -462,7 +464,7 @@ internal class Tour(
                 .filter { Files.isDirectory(it) && !Files.exists(fixture.resolve(it.relativeTo(sources).toString())) }
                 .toList()
                 .sortedByDescending { it.nameCount }
-                .forEach { added -> runCatching { ui.delete(added.toString()) } }
+                .forEach { added -> val _ = runCatching { ui.delete(added.toString()) } }
         }
     }
 

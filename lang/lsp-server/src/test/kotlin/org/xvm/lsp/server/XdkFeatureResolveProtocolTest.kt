@@ -115,7 +115,7 @@ class XdkFeatureResolveProtocolTest {
                 { documents.resolveInlayHint(hint).awaited() },
                 { server.workspaceService.resolveWorkspaceSymbol(symbol).awaited() },
             ).forEach { call ->
-                assertThatThrownBy { call() }.hasMessageContaining("expired or changed")
+                assertThatThrownBy { val _ = call() }.hasMessageContaining("expired or changed")
             }
         }
     }

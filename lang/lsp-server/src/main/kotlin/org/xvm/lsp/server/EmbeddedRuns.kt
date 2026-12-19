@@ -153,7 +153,7 @@ internal class EmbeddedRuns(
         fun stop() {
             stopped = true
             task.cancel(true)
-            runCatching { server.close() }
+            val _ = runCatching { server.close() }
         }
     }
 
@@ -348,7 +348,7 @@ internal class EmbeddedRuns(
         val run = TaskRun(kind, task, server)
         taskRuns[runId] = run
         // a task that ends before its program connects ends the wait
-        task.whenComplete { _, _ -> runCatching { server.close() } }
+        task.whenComplete { _, _ -> val _ = runCatching { server.close() } }
         val listener =
             object : ProgramEvents by events {
                 /**
@@ -381,7 +381,7 @@ internal class EmbeddedRuns(
                 } catch (failure: IOException) {
                     throw IOException(neverConnected(run, failure), failure)
                 } finally {
-                    runCatching { server.close() }
+                    val _ = runCatching { server.close() }
                 }
             }, attaching)
             .thenCompose { program ->
@@ -482,7 +482,7 @@ internal class EmbeddedRuns(
                 }
             }
         if (process == null) {
-            runCatching { server?.close() }
+            val _ = runCatching { server?.close() }
             logger.info("tests stopped before they started: run={} build={}", runId, result.id)
             events.exited(null, STOPPED_BEFORE_START)
             return CompletableFuture.completedFuture(Unit)
@@ -496,7 +496,7 @@ internal class EmbeddedRuns(
             return CompletableFuture.completedFuture(Unit)
         }
         // a process that ends before it connects ends the wait
-        process.ended.whenComplete { _, _ -> runCatching { server.close() } }
+        process.ended.whenComplete { _, _ -> val _ = runCatching { server.close() } }
         val over = AtomicBoolean()
 
         // the program's end, over its connection, comes ahead of what it printed last, so it is reported once the
@@ -532,7 +532,7 @@ internal class EmbeddedRuns(
                 } catch (failure: IOException) {
                     throw IOException(testsNeverConnected(process, failure), failure)
                 } finally {
-                    runCatching { server.close() }
+                    val _ = runCatching { server.close() }
                 }
             }, attaching)
             .thenCompose { program ->

@@ -205,7 +205,7 @@ class SharedScenarios(
         dependencyEdit.edit.apply(fixtures.getValue(dependencyEdit.file))
         offset(fixtures.getValue(warning.file), warning.declaration)
         warning.edit.apply(fixtures.getValue(warning.file))
-        files.forEach { fixtures.getValue(it) }
+        files.forEach { val _ = fixtures.getValue(it) }
     }
 
     companion object {

@@ -523,7 +523,7 @@ internal fun closeAll(
     closeables: Collection<AutoCloseable>,
     limit: Duration,
 ): Boolean {
-    val closing = closeables.map { closeable -> Thread.ofVirtual().start { runCatching { closeable.close() } } }
+    val closing = closeables.map { closeable -> Thread.ofVirtual().start { val _ = runCatching { closeable.close() } } }
     val deadline = System.nanoTime() + limit.inWholeNanoseconds
     closing.forEach { it.join((deadline - System.nanoTime()).coerceAtLeast(0).nanoseconds.toJavaDuration()) }
     return closing.none(Thread::isAlive)
