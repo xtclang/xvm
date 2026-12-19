@@ -18,7 +18,7 @@ import org.xvm.asm.ConstantPool;
  */
 public final class JitSpecializationGraph {
     static final JitSpecializationGraph NONE =
-            new JitSpecializationGraph(null, null, Set.of(), List.of());
+            new JitSpecializationGraph(null, null, Set.of(), List.of(), false);
 
     static TypeConstant rootOf(TypeConstant type) {
         if (!type.isParameterizedDeep() || !type.isSingleUnderlyingClass(true)
@@ -64,17 +64,27 @@ public final class JitSpecializationGraph {
                 ? pool.getJitPrimitiveTypes().stream()
                         .filter(t -> !t.isNullable()).sorted().toList()
                 : List.of();
-        return parent == NONE && compositions.size() == 1 && primitives.isEmpty()
-                ? NONE
-                : new JitSpecializationGraph(root, parent, compositions, primitives);
+        if (parent == NONE && compositions.size() == 1 && primitives.isEmpty()) {
+            return NONE;
+        }
+
+        // only the initial specialization of a class has a central class
+        boolean hasCentralClass = false;
+        if (!primitives.isEmpty() && !root.isInterfaceType()) {
+            ClassStructure clzSuper = clz.getSuper();
+            hasCentralClass = clzSuper == null || !clzSuper.isJitL2Specializable();
+        }
+        return new JitSpecializationGraph(root, parent, compositions, primitives, hasCentralClass);
     }
 
     private JitSpecializationGraph(TypeConstant root, JitSpecializationGraph parent,
-            Set<List<TypeConstant>> compositions, List<TypeConstant> primitives) {
-        this.root         = root;
-        this.parent       = parent;
-        this.compositions = compositions;
-        this.primitives   = primitives;
+            Set<List<TypeConstant>> compositions, List<TypeConstant> primitives,
+            boolean hasCentralClass) {
+        this.root            = root;
+        this.parent          = parent;
+        this.compositions    = compositions;
+        this.primitives      = primitives;
+        this.hasCentralClass = hasCentralClass;
     }
 
     /**
@@ -96,6 +106,13 @@ public final class JitSpecializationGraph {
      */
     public boolean isL2Specializable() {
         return !primitives.isEmpty();
+    }
+
+    /**
+     * @return true if the declaration has a central class in addition to its central interface
+     */
+    public boolean hasCentralClass() {
+        return hasCentralClass;
     }
 
     Node node(TypeConstant type) {
@@ -291,6 +308,7 @@ public final class JitSpecializationGraph {
     private final JitSpecializationGraph parent;
     private final Set<List<TypeConstant>> compositions;
     private final List<TypeConstant> primitives;
+    private final boolean hasCentralClass;
     private final ConcurrentHashMap<TypeConstant, Node> nodes = new ConcurrentHashMap<>();
     private final Node empty = new Node(null);
 }
