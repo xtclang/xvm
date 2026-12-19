@@ -135,17 +135,26 @@ public final class JitSpecializationGraph {
      */
     public final class Node {
         private Node(TypeConstant type) {
-            this.type = type;
-            this.outer = type == null || parent == NONE ? null : parent.node(type.getParentType());
-            this.l1 = type != null && (compositions.size() > 1
+            this.type   = type;
+            // an auto-narrowing return type such as this:class(Array)<Object> uses the same root
+            this.isRoot = type != null && type.removeAutoNarrowing().equals(root);
+            this.outer  = type == null || parent == NONE ? null : parent.node(type.getParentType());
+            this.l1     = type != null && (compositions.size() > 1
                     && compositions.contains(type.getParamTypes()) || outer != null && outer.l1);
             // a formal argument can be constrained to a primitive without being in the list
-            this.l2 = type != null && isL2Specializable() && (outer != null && outer.l2
+            this.l2     = type != null && isL2Specializable() && (outer != null && outer.l2
                     || type.getParamTypes().stream().anyMatch(TypeConstant::isJitPrimitive));
         }
 
         public JitSpecializationGraph graph() {
             return JitSpecializationGraph.this;
+        }
+
+        /**
+         * @return true if this node represents the normalized declaration
+         */
+        public boolean isRoot() {
+            return isRoot;
         }
 
         public boolean isL1Specialized() {
@@ -242,9 +251,10 @@ public final class JitSpecializationGraph {
         }
 
         private final TypeConstant type;
-        private final Node outer;
-        private final boolean l1;
-        private final boolean l2;
+        private final boolean      isRoot;
+        private final Node         outer;
+        private final boolean      l1;
+        private final boolean      l2;
         private volatile Set<TypeConstant> wider;
         private volatile Set<TypeConstant> narrower;
     }
