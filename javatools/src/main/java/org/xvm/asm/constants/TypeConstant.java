@@ -7640,8 +7640,12 @@ public abstract class TypeConstant
         // keep legacy names for normalized types that do not participate in L2 specialization
         boolean fParamSuffix = getParamsCount() > 0;
         if (fParamSuffix && id.getComponent() instanceof ClassStructure clz
-                && !clz.isJitL2Specializable() && equals(clz.getNormalizedType())) {
-            fParamSuffix = false;
+                && equals(clz.getNormalizedType())) {
+            // method mixins such as @Op can require a suffix even though they have no graph
+            JitSpecializationGraph graph = ensureJitInfo(ts).specializationGraph();
+            fParamSuffix = graph == JitSpecializationGraph.NONE
+                    ? clz.isJitL2Specializable()
+                    : graph.isL2Specializable();
         }
         if (fParamSuffix || isVirtualChild() ||
                 sb.indexOf(HASH_MARKER) >= 0) {
