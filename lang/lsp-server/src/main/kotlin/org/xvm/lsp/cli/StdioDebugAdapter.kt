@@ -64,8 +64,9 @@ internal fun debugAdapter(args: List<String>): Int {
  * Serves one debug session over [input] and [output] in DAP's framing, with [runs], until [input] ends or the client
  * disconnects: its messages are handled in order on a thread of their own, as the language server's sessions have
  * them, and those read by then get their answers, within [answerLimit] ([DebugStream.serve]), and send their last
- * events, within [eventsLimit], before the session ends. A launch is refused ([ATTACH_ONLY]); the program that the
- * session attached to runs on once it ends.
+ * events, within [eventsLimit], before the session ends; after that nothing goes out ([DebugStream.end]), so that the
+ * output never ends inside a message. A launch is refused ([ATTACH_ONLY]); the program that the session attached to runs
+ * on once it ends.
  */
 internal fun serveDebugAdapter(
     runs: EmbeddedRuns,
@@ -80,15 +81,21 @@ internal fun serveDebugAdapter(
             override val launchRefusal = ATTACH_ONLY
         }
     val server = XtcDebugServer(attachOnly, messages)
+    val stream = DebugStream(input, output, answerLimit)
     try {
-        DebugStream(input, output, answerLimit).serve(server, messages)
+        stream.serve(server, messages)
     } finally {
-        // the events that answered requests send after their answers, as `initialize` sends `initialized`, go out first
-        messages.shutdown()
-        if (!messages.awaitTermination(eventsLimit.inWholeMilliseconds, MILLISECONDS)) {
-            logger.warn("the debug session's last events took over {}", eventsLimit)
+        try {
+            // the events that answered requests send after their answers, as `initialize` sends `initialized`, go out first
+            messages.shutdown()
+            if (!messages.awaitTermination(eventsLimit.inWholeMilliseconds, MILLISECONDS)) {
+                logger.warn("the debug session's last events took over {}", eventsLimit)
+            }
+            server.close()
+        } finally {
+            // the program's later events, from its connection's thread, as its detach's `terminated`, are not sent
+            stream.end(eventsLimit)
         }
-        server.close()
     }
 }
 

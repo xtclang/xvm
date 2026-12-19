@@ -10,6 +10,8 @@ import java.io.OutputStream
 import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit.MILLISECONDS
 import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -33,10 +35,14 @@ class DebugStream(
     private val input = input.buffered()
 
     /** Sends one message at a time: the server sends its answers and events from several threads. */
-    private val sending = Any()
+    private val sending = ReentrantLock()
 
     /** The first failure to write a message, which fails [serve] once it ends. */
     private val writeFailure = AtomicReference<IOException>()
+
+    /** Whether the session's output has ended ([end]), after which no message goes out; set holding [sending]. */
+    @Volatile
+    private var ended = false
 
     /**
      * Handles each message from the client with [server] on [messages], in order and never on the reader, as the
@@ -96,7 +102,11 @@ class DebugStream(
      */
     fun write(message: String) {
         val content = message.toByteArray(Charsets.UTF_8)
-        synchronized(sending) {
+        sending.withLock {
+            if (ended) {
+                logger.debug("the session has ended: a message of {} bytes is not sent", content.size)
+                return
+            }
             try {
                 output.write("Content-Length: ${content.size}\r\n\r\n".toByteArray(Charsets.US_ASCII))
                 output.write(content)
@@ -105,6 +115,26 @@ class DebugStream(
                 writeFailure.compareAndSet(null, failure)
                 throw JsonRpcException(failure)
             }
+        }
+    }
+
+    /**
+     * Ends the session's output: a message that another thread is writing goes out whole first, and none goes out after,
+     * so that the output, which the caller may close next, never ends inside a message. A program's events come on its
+     * connection's thread, as the `terminated` of its end does, and may come after the session has ended. A message that
+     * takes over [limit] to go out, as one to a client that has stopped reading does, is not waited for: the output ends
+     * with a warning, and may then end inside that message.
+     */
+    fun end(limit: Duration) {
+        if (sending.tryLock(limit.inWholeMilliseconds, MILLISECONDS)) {
+            try {
+                ended = true
+            } finally {
+                sending.unlock()
+            }
+        } else {
+            ended = true
+            logger.warn("a message took over {} to send: the session's output ends without it", limit)
         }
     }
 
