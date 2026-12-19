@@ -23,7 +23,7 @@ apache-commons-cli = "1.11.0"
 bouncycastle = "1.87"
 gson = "2.15.0"
 jetbrains-annotations = "26.1.0"
-jetty = "12.1.15"
+jetty = "12.1.16"
 jline = "4.0.16"
 slf4j = "2.0.20"
 
@@ -62,8 +62,8 @@ mockito = "5.25.0"
 lang-kotlin = "2.5.0"
 lang-kotlinx-serialization = "1.13.0"
 lang-ktlint = "1.8.0"
-lang-detekt = "2.0.0-alpha.6"
-lang-pmd = "7.29.0"
+lang-detekt = "2.0.0-alpha.8"
+lang-pmd = "7.30.0"
 
 # =============================================================================
 # Lang tooling - LSP, DAP & logging
@@ -95,7 +95,7 @@ lang-intellij-zip-signer = "0.1.45"
 lang-intellij-junit4-compat = "4.13.2"
 lang-intellij-lsp4ij = "0.31.0"
 # Test launcher libraries aligned with the Starter framework for the selected IDE.
-lang-intellij-kodein = "7.26.1"
+lang-intellij-kodein = "7.33.0"
 lang-intellij-coroutines = "1.10.2-intellij-2"
 lang-intellij-service-messages = "2024.07"
 # The newer IDE the playbook can also drive, with -PintellijPlaybookIde=2026.3: the plugin still compiles against
@@ -117,7 +117,7 @@ lang-jtreesitter = "0.27.0"
 # The tree-sitter CLI, which generates the grammar's parser, and the tree-sitter release whose source builds the
 # runtime library (libtree-sitter) that jtreesitter loads
 lang-tree-sitter-cli = "0.27.2"
-tukaani-xz = "1.12"
+tukaani-xz = "1.13"
 # Zig compiler for cross-compiling native tree-sitter libraries
 lang-zig = "0.17.1"
 
@@ -127,15 +127,15 @@ lang-zig = "0.17.1"
 # Not a project dependency. The IntelliJ Platform and node-gradle Gradle plugins put
 # vulnerable Jackson versions on their build script classpaths, and both are already
 # at their latest release. The Jackson BOM raises that floor without pinning.
-lang-jackson = "2.23.0"
+lang-jackson = "2.23.1"
 lang-jsoup = "1.24.1"
 
 # Align the modules that JetBrains Starter and the IntelliJ test framework resolve. Jackson 3 and lz4-java are
 # raised to their patched releases: the test framework and Starter resolve Jackson 3.1.4 and lz4-java 1.11.0.
-lang-intellij-netty = "4.2.21.Final"
-lang-intellij-opentelemetry = "1.68.0"
-lang-intellij-jackson = "3.1.9"
-lang-intellij-lz4 = "1.11.4"
+lang-intellij-netty = "4.2.22.Final"
+lang-intellij-opentelemetry = "1.69.0"
+lang-intellij-jackson = "3.3.1"
+lang-intellij-lz4 = "1.16.0"
 
 [plugins]
 
