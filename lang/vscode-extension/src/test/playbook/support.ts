@@ -12,6 +12,7 @@ import { terminateTask } from '../../task-termination';
 import { leftOver, liveSessions, playbookWork, whileUnderWay } from '../uiWait';
 import { caseRuns, PlaybookCleanupFailure, PlaybookLeftRunning, progress, runCase, waitReport, waitWhile } from '../wait';
 import * as fs from './disk';
+import { keepServerLogs } from './keptLogs';
 import { knownHostFailure, seemsFixed } from './knownHostFailures';
 import { catalog, ScenarioId, scenarioTags, ScenarioValues, shared, sharedScenarioIds, validateSharedFixtures } from './shared';
 
@@ -20,6 +21,13 @@ export const cases = new Map<string, { title: string; manual: string[]; tags: st
 /** The cases that failed with a known host bug's symptom ([knownHostFailure]), by their IDs: the bug's UP ID and the failure. */
 export const knownFailures = new Map<string, { up: string; error: unknown }>();
 let fixtures: Map<string, string>;
+/** Keeps every server log of the run ([keepServerLogs]); [keep] keeps those that its watcher missed. */
+const keptLogs = process.env.XTC_LSP_LOG_DIR ? keepServerLogs(process.env.XTC_LSP_LOG_DIR, progress) : undefined;
+
+/** At the run's end: says how many server log sessions the run kept, and which of them a prune emptied. */
+export function endKeptLogs(): void {
+    keptLogs?.end();
+}
 
 export function client() {
     const result = getClient();
@@ -465,6 +473,7 @@ export function playbook<K extends ScenarioId>(id: K, body: (workspace: Workspac
         // the case goes on while it progresses, as [runCase] has it: Mocha's bound would start the next case while this
         // one still runs
         this.timeout(0);
+        keptLogs?.keep();
         const root = vscode.workspace.workspaceFolders?.[0].uri.fsPath;
         assert.ok(root);
         const workspace = new Workspace(path.join(root, id));
@@ -490,6 +499,7 @@ export function playbook<K extends ScenarioId>(id: K, body: (workspace: Workspac
         // a case left to itself still acts on the editor: no cleanup races it, and the runner runs no other case
         if (error instanceof PlaybookLeftRunning) throw error;
         const failures = await cleanUp(workspace, recorded, error !== undefined);
+        keptLogs?.keep();
         if (failures.length) throw new PlaybookCleanupFailure(error === undefined ? failures : [error, ...failures]);
         // a known host bug's exact symptom is no failure of the run, nor a pass: Mocha has it as pending, by a title that
         // says so, and the runner reports it apart; any other failure fails

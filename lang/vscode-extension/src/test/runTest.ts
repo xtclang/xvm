@@ -87,8 +87,11 @@ async function main(): Promise<void> {
     // does not have and log every miss ("[AgentHost] No signed-in session resolved ...").
     // The terminal draws in the page, whose rows the playbook's waits read a task's output from, as the tour's do.
     await fs.mkdir(path.join(profile, 'User'), { recursive: true });
+    // A playbook's servers keep their logs and traces whole: a server's are 50 MB by default, of which the oldest files go
+    // first; that a server deletes the sessions that have ended, the playbook's keepServerLogs stops.
     await fs.writeFile(path.join(profile, 'User', 'settings.json'),
-        JSON.stringify({ 'workbench.colorTheme': theme, 'chat.disableAIFeatures': true, 'terminal.integrated.gpuAcceleration': 'off' }, null, 2));
+        JSON.stringify({ 'workbench.colorTheme': theme, 'chat.disableAIFeatures': true, 'terminal.integrated.gpuAcceleration': 'off',
+            ...playbook ? { 'xtc.server.logs': { totalSizeMb: 1000 } } : {} }, null, 2));
     const fixturesPath = path.join(runDirectory, 'workspace');
     if (!playbook && !explorerProbe) {
         await fs.cp(path.join(extensionDevelopmentPath, 'src', 'test', 'fixtures'), fixturesPath, {
