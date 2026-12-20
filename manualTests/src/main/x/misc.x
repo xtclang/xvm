@@ -48,6 +48,7 @@ module TestMisc {
         testCircularInitialization();
         testImplicitlyAbstract();
         testPotentiallyAmbiguous();
+        testNarrowedReturnWithMixin();
         testConstructionDispatch();
     }
 
@@ -1226,6 +1227,31 @@ module TestMisc {
             String pick(String first, Object last) = "last widened";
             String pick(String first, String last) = "exact";
         }
+    }
+
+    void testNarrowedReturnWithMixin() {
+        Derived obj = new Derived();
+        check(obj, obj);
+
+        void check(Iface iface, Mix mix) {
+            assert iface.f() == 0;
+            assert mix.f() == "hello";
+        }
+
+        interface Iface {
+            Int|String f();
+        }
+
+        class Base implements Iface {
+            @Override
+            Int f() = 0;
+        }
+
+        mixin Mix {
+            String f() = "hello";
+        }
+
+        class Derived extends Base incorporates Mix {}
     }
 
     void testConstructionDispatch() {

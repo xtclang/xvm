@@ -4749,6 +4749,17 @@ public abstract class TypeConstant
                         mapNarrowedNids = addNarrowingNid(mapNarrowedNids, nidBase, nidContrib);
                     }
                 }
+            } else if (fSelf && listMatches.size() == 1 && mapVirtMethods.get(listMatches.get(0)).isCapped()) {
+                // only the original signature matches, so adding @Override cannot make
+                // this method compatible with the narrower signature
+                MethodInfo methodBase = mapVirtMethods.get(listMatches.get(0));
+                if (!methodBase.containsAllBodies(methodContrib)) {
+                    MethodConstant id = methodBase.getIdentity();
+                    log(errs, Severity.ERROR, VE_METHOD_OVERRIDE_ILLEGAL,
+                            idContrib.getNamespace().getValueString(),
+                            id.getSignature().getValueString(),
+                            id.getNamespace().getValueString());
+                }
             } else {
                 // override is not specified by the tail
                 if (fSelf || contribSource.OnTop && !methodContrib.isCapped() && !bodyContrib.isOverride()
@@ -4790,32 +4801,21 @@ public abstract class TypeConstant
                 }
 
                 // find the best base method to layer on; use a capped base method only if nothing
-                // else matches
+                // else matches and the contribution has the same signature
                 MethodInfo methodBase = mapVirtMethods.get(nidContrib);
                 Object     nidBase    = nidContrib;
                 if (methodBase == null) {
+                    // a different signature cannot replace an existing cap
                     for (Object nidMatch : listMatches) {
                         MethodInfo methodMatch = mapVirtMethods.get(nidMatch);
-                        if (methodMatch == null || nidMatch.equals(nidContrib)
+                        if (methodMatch == null || methodMatch.isCapped()
                                 || methodMatch.equals(methodBase)) {
                             continue;
                         }
 
-                        if (methodMatch.isCapped()) {
-                            if (methodBase == null) {
-                                // take a possible match, but keep looking
-                                methodBase = methodMatch;
-                                nidBase    = nidMatch;
-                            } else {
-                                while (methodBase.isCapped()) {
-                                    methodBase = mapVirtMethods.get(methodBase.getHead().getNarrowingNestedIdentity());
-                                    assert methodBase != null;
-                                }
-                            }
-                        } else {
-                            methodBase = methodMatch;
-                            nidBase    = nidMatch;
-                        }
+                        // take a possible match, but keep looking
+                        methodBase = methodMatch;
+                        nidBase    = nidMatch;
                     }
                 } else if (methodBase.containsAllBodies(methodContrib)) {
                     // the contribution was already donated; this isn't an error, just go on to the

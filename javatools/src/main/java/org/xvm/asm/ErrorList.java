@@ -258,6 +258,16 @@ public class ErrorList
         }
 
         @Override
+        public void log(ErrorInfo err) {
+            // a forwarded diagnostic, e.g. from TypeConstant, can arrive with just a structure
+            if (f_node != null && err.getXvmStructure() != null) {
+                err = new ErrorInfo(err.getSeverity(), err.getCode(), err.getParams(),
+                        f_node.getSource(), f_node.getStartPosition(), f_node.getEndPosition());
+            }
+            super.log(err);
+        }
+
+        @Override
         public ErrorListener merge() {
             if (hasErrors()) {
                 logTo(f_listener);
