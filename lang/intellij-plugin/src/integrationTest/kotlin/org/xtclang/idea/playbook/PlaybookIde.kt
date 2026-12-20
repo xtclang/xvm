@@ -44,6 +44,12 @@ internal class PlaybookIde(
     val lsp4ijVersion: String = localLsp4ij?.version ?: System.getProperty("xtc.playbook.lsp4ijVersion")
     val ideFailures = CopyOnWriteArrayList<String>()
 
+    /** The [ideFailures] of an upstream bug that a release we take has not fixed yet ([knownUpstream]): they fail no run. */
+    val knownIdeFailures: List<String> get() = ideFailures.filter(::knownUpstream)
+
+    /** The [ideFailures] that fail the run: all but the [knownIdeFailures]. */
+    val unexpectedIdeFailures: List<String> get() = ideFailures.filterNot(::knownUpstream)
+
     /**
      * Starts the IDE [phases] times, each time running [body] with its driver and then closing it. [options] are
      * further files of the IDE's `options` directory, by name, such as a tour's editor settings.
@@ -199,6 +205,14 @@ internal class PlaybookIde(
         const val TRACE_TOTAL_MB = 1000
     }
 }
+
+/** Whether the IDE failure [failure] is one of an upstream bug that the playbook expects until a release we take fixes it. */
+private fun knownUpstream(failure: String): Boolean =
+    // TODO LSP4IJ: UP109 — LSPIntentionAction.isAvailable() clears the code action of the intention instance that
+    //  IntelliJ shares between its editors, and load() sets it and reads it again, so two editors' intention checks at
+    //  once throw a NullPointerException in LSPCodeActionFeature.getFamilyName (nightly 50620716201); fixed by
+    //  redhat-developer/lsp4ij#2783
+    "because \"codeAction\" is null" in failure && "LSPLazyCodeActionIntentionAction.load" in failure
 
 /** The IDE-side MemoryUi, which reports where the IDE's and its language server's memory goes. */
 @Remote("org.xtclang.idea.playbook.probe.MemoryUi", plugin = "org.xtclang.playbook.probe")

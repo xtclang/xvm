@@ -50,8 +50,9 @@ X303, X314, X339, X340, X354 and X355) and 2 not at all (X302 and X335); the
 JUnit XML is under `build/test-results/testCompilerPlaybook/`. Each run's results, live
 `progress.jsonl`, IDE errors, screenshots and traces are under `build/reports/compiler-playbook/run-*`,
 where `ide-paths.txt` names the disposable IDE's logs. Each case's status and the IDE errors
-(`ideFailures`) are in `results.json`, not in the task's summary. Partial and unselected cases do not
-count as full native acceptance.
+(`ideFailures`) are in `results.json`, not in the task's summary. The errors of an upstream bug that
+the playbook expects until a release fixes it are there too, as `knownIdeFailures`, and fail no run.
+Partial and unselected cases do not count as full native acceptance.
 
 Report cleanup retains the payloads of
 the five newest completed runs, and of the ten newest failed runs with their traces, however many
