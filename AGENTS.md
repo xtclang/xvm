@@ -112,6 +112,15 @@ Non-`clean` combinations are fine: `./gradlew build installDist`, `./gradlew tes
 - Match inline comment capitalization and punctuation to the surrounding method/class. In Java code
   that uses lowercase comment openings without trailing periods, follow that convention; keep normal
   sentence formatting for Javadoc.
+- Keep Javadoc concise and focused on the API contract, including its purpose, semantics, guarantees,
+  constraints and limitations. Avoid implementation details unless they are essential to understanding
+  how to use the API.
+- Use implementation comments to explain non-obvious reasoning, design decisions and invariants that
+  must be preserved. Avoid narrating what the code does.
+- Write comments about the code as it exists today. Descriptions of previous implementations, bugs
+  that have been fixed and the changes made to fix them belong in commit messages or PR descriptions.
+- Avoid speculative discussions of future implementations and incidental details that are likely to
+  become stale.
 
 
 ## General
