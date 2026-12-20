@@ -2900,7 +2900,6 @@ public abstract class Builder {
     public static final String INIT       = "$init";   // the singleton initialization instance method
     public static final String NEW        = "$new";    // the instance creation static method (i.e. instantiator)
     public static final String OPT        = "$p";      // methods that contains primitive types
-    public static final String DELEGATE   = "$d";      // methods that delegates to an underlying property
 
     // ----- well-known class descriptors ----------------------------------------------------------
 

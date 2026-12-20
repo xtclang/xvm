@@ -2726,10 +2726,10 @@ public class CommonBuilder
         } else if (method.isDelegating()) {
             String        jitName = method.ensureJitMethodName(typeSystem);
             JitMethodDesc jmd     = method.getJitDesc(this);
-            if (jmd.isOptimized) {
-                jitName += OPT;
-            }
-            if (isNativeMethod(jitName, jmd.isOptimized ? jmd.optimizedMD : jmd.standardMD)) {
+            if (jmd.isOptimized ? isNativeMethod(jitName + OPT, jmd.optimizedMD)
+                                : isNativeMethod(jitName, jmd.standardMD)) {
+                // a native implementation may still need generated wrappers
+                assembleMethod(classBuilder, method, jitName, jmd);
                 return;
             }
 
@@ -3953,8 +3953,14 @@ public class CommonBuilder
     protected void assembleConstEstimateStringLength(ClassBuilder classBuilder) {
         SignatureConstant signature = pool().sigEstimateStrLen();
         MethodInfo        method    = requireMethod(typeInfo, signature);
-        Implementation    impl      = method.getHead().getImplementation();
-        IdentityConstant  targetId  = method.getIdentity().getNamespace();
+
+        if (method.isDelegating()) {
+            // assembleMethod() has already handled the delegation
+            return;
+        }
+
+        Implementation   impl     = method.getHead().getImplementation();
+        IdentityConstant targetId = method.getIdentity().getNamespace();
 
         // If the method is not explicitly implemented or capped or the declaring type does not
         // match the current type (i.e. the method is declared on a supe class), then we can
@@ -4097,8 +4103,14 @@ public class CommonBuilder
     protected void assembleConstAppendTo(ClassBuilder classBuilder) {
         SignatureConstant appendSig    = pool().sigAppendTo();
         MethodInfo        appendMethod = requireMethod(typeInfo, appendSig);
-        Implementation    impl         = appendMethod.getHead().getImplementation();
-        IdentityConstant  targetId     = appendMethod.getIdentity().getNamespace();
+
+        if (appendMethod.isDelegating()) {
+            // assembleMethod() has already handled the delegation
+            return;
+        }
+
+        Implementation   impl     = appendMethod.getHead().getImplementation();
+        IdentityConstant targetId = appendMethod.getIdentity().getNamespace();
 
         // If the method is not explicitly implemented or the declaring type does not match the
         // current type (i.e., the method is declared on a super class), then we can build the
@@ -4759,8 +4771,6 @@ public class CommonBuilder
         TypeInfo      dstInfo   = dstType.ensureTypeInfo();
         MethodInfo    dstMethod = dstInfo.getMethodById(srcMethod.getIdentity());
         String        dstName   = dstMethod.ensureJitMethodName(typeSystem);
-
-        assert !srcName.equals(dstName);
 
         // except Char, no other primitive Ecstasy classes use delegation and Char implements all
         // of them natively

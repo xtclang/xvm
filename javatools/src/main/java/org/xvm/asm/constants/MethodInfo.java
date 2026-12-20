@@ -1601,10 +1601,7 @@ public class MethodInfo
      * Ensure a unique name for this method at the specified TypeSystem.
      */
     public String ensureJitMethodName(TypeSystem ts) {
-        String name = getJitIdentity().ensureJitMethodName(ts);
-        return isDelegating()
-            ? name + Builder.DELEGATE
-            : name;
+        return getJitIdentity().ensureJitMethodName(ts);
     }
 
     /**
