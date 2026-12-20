@@ -4,6 +4,8 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 
+import org.xvm.asm.constants.TypeConstant;
+
 import org.xvm.compiler.ast.AstNode;
 
 import org.xvm.util.Severity;
@@ -259,8 +261,8 @@ public class ErrorList
 
         @Override
         public void log(ErrorInfo err) {
-            // a forwarded diagnostic, e.g. from TypeConstant, can arrive with just a structure
-            if (f_node != null && err.getXvmStructure() != null) {
+            // augment diagnostics from TypeConstant with the source location
+            if (f_node != null && err.getXvmStructure() instanceof TypeConstant) {
                 err = new ErrorInfo(err.getSeverity(), err.getCode(), err.getParams(),
                         f_node.getSource(), f_node.getStartPosition(), f_node.getEndPosition());
             }
