@@ -69,6 +69,17 @@ internal class DiagnosticReports {
     fun unreported(): List<String> = unreported.sorted()
 
     /**
+     * Whether a report gave the client items of the document [uri] whose file is gone, as a workspace pull that read
+     * the file before its deletion does: it is then unreported, until the next workspace report clears them.
+     */
+    fun reportedGone(uri: String): Boolean {
+        val key = identity(uri)
+        val gone = entries[key]?.diagnostics?.isNotEmpty() == true && runCatching { !File(URI(key)).exists() }.getOrDefault(false)
+        if (gone) unreported += key
+        return gone
+    }
+
+    /**
      * Records the documents' diagnostics of [results], and the tests of the modules whose roots they are, by those
      * roots' URIs, as [testsByRoot] has them.
      */

@@ -1353,7 +1353,15 @@ class XtcTextDocumentService(
                 val affected =
                     (adapter as? XdkAdapter)?.changedFileScopes(uri)
                         ?: adapter.affectedAnalysisScopes(uri)
-                if (affected.isEmpty()) return
+                if (affected.isEmpty()) {
+                    // a workspace pull read the file before its deletion and gave the client its items, which no analysis
+                    // read (X27): the next pull clears them, and nothing else would start it before its interval ends
+                    if (diagnosticReports.reportedGone(uri)) {
+                        logger.info("{} is gone, with items a report gave the client; the next workspace pull clears them", uri)
+                        server.workspacePulls.changed()
+                    }
+                    return
+                }
                 revise()
                 // the analysis of a module whose files no editor has open, which a query of one of them answers from,
                 // read the file's old text
