@@ -17,6 +17,11 @@ dependencies {
     // LSP4J Debug Adapter Protocol implementation; the session's API is LSP4J's server interface
     api(libs.lang.lsp4j.debug)
     implementation(libs.lang.lsp4j.jsonrpc)
+    // lsp4j asks for Gson as a range, which Gradle resolves by listing Gson's versions in every repository, Maven
+    // Central among them, whose rate limit then fails the build: the catalog's version needs no listing
+    constraints {
+        implementation(libs.gson)
+    }
 
     // What the IntelliJ plugin and the servers agree on, xunit's test events among it
     implementation(project(":protocol"))

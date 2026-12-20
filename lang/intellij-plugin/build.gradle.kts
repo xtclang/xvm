@@ -272,7 +272,12 @@ logger.info("[ide] IntelliJ IDEA $ideVersion (managed by IntelliJ Platform Gradl
 logger.info("[ide]   First-time download may take several minutes if not already cached.")
 
 repositories {
-    mavenCentral()
+    mavenCentral {
+        // IDE Starter, its driver and the platform's test framework come from JetBrains' repositories, under version ranges
+        // that Gradle resolves by listing each module's versions in every repository: Maven Central has none of them, and
+        // its 429 Too Many Requests to such a listing fails the build
+        content { excludeGroupByRegex("com\\.jetbrains\\.intellij\\..*") }
+    }
     intellijPlatform {
         defaultRepositories()
     }

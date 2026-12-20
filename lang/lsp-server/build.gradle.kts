@@ -210,6 +210,11 @@ dependencies {
     // Bundled in fat JAR for out-of-process execution (not provided by IntelliJ)
     implementation(libs.lang.lsp4j)
     implementation(libs.lang.lsp4j.jsonrpc)
+    // lsp4j asks for Gson as a range, which Gradle resolves by listing Gson's versions in every repository, Maven
+    // Central among them, whose rate limit then fails the build: the catalog's version needs no listing
+    constraints {
+        implementation(libs.gson)
+    }
 
     // JetBrains annotations for nullability (Kotlin uses these automatically)
     compileOnly(libs.jetbrains.annotations)
