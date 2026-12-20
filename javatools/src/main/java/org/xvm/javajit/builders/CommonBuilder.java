@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 import org.xvm.asm.Annotation;
@@ -3209,8 +3210,10 @@ public class CommonBuilder
 
             // despite the fact IntNumber and subclasses have natural implementations of these
             // methods, for now we use native implementations
-            assembleConstAppendTo(classBuilder);
-            assembleConstEstimateStringLength(classBuilder);
+            assembleConstStringable(classBuilder, pool().sigAppendTo(),
+                    this::assembleConstAppendTo);
+            assembleConstStringable(classBuilder, pool().sigEstimateStrLen(),
+                    this::assembleConstEstimateStringLength);
         }
         // the reason we need to generate "hashCode" for primitive types is to produce
         // non-predictable implementations
@@ -3273,8 +3276,8 @@ public class CommonBuilder
         Implementation    impl     = eqMethod.getHead().getImplementation();
         IdentityConstant  targetId = eqMethod.getIdentity().getNamespace();
 
-        // If the method is not explicitly implemented or the declaring type does not match the
-        // current type (i.e. the method is declared on a super class), then we can build the method
+        // keep a local explicit implementation; an inherited implementation may not account for
+        // properties added by this const
         if (impl != Implementation.Explicit || !thisId.equals(targetId)) {
             ClassDesc      cdThis      = art.CD();
             String         eqName      = eqSig.getName();
@@ -3495,8 +3498,8 @@ public class CommonBuilder
         Implementation    impl      = cmpMethod.getHead().getImplementation();
         IdentityConstant  targetId  = cmpMethod.getIdentity().getNamespace();
 
-        // If the method is not explicitly implemented or the declaring type does not match the
-        // current type (i.e., the method is declared on a supe class), then we can build the method
+        // keep a local explicit implementation; an inherited implementation may not account for
+        // properties added by this const
         if (impl != Implementation.Explicit || !thisId.equals(targetId)) {
             ClassDesc      cdThis    = art.CD();
             String         cmpName   = cmpSig.getName();
@@ -3727,8 +3730,8 @@ public class CommonBuilder
         // computed hash in a long field.
         boolean isCaching = this.implSize > 64;
 
-        // If the method is not explicitly implemented or the declaring type does not match the
-        // current type (i.e. the method is declared on a supe class), then we can build the method
+        // keep a local explicit implementation; an inherited implementation may not
+        // account for properties added by this const
         if (impl != Implementation.Explicit || !thisId.equals(targetId)) {
             if (isCaching) {
                 // create a {@link long} field in the class to act as a hashCode cache
@@ -3944,54 +3947,46 @@ public class CommonBuilder
     }
 
     /**
-     * Generate the "Stringable" method "estimateStringLength" and "estimateStringLength$p" if
-     * they do not already exist.
+     * Generate the default Stringable implementation for a const, including the standard
+     * wrapper if the method is optimized.
      * <pre>{@code
      *     Int estimateStringLength()
+     *     Appender<Char> appendTo(Appender<Char> buf)
      * }</pre>
      */
-    protected void assembleConstEstimateStringLength(ClassBuilder classBuilder) {
-        SignatureConstant signature = pool().sigEstimateStrLen();
-        MethodInfo        method    = requireMethod(typeInfo, signature);
-
+    private void assembleConstStringable(ClassBuilder classBuilder, SignatureConstant signature,
+                                         Consumer<CodeBuilder> generator) {
+        MethodInfo method = requireMethod(typeInfo, signature);
         if (method.isDelegating()) {
             // assembleMethod() has already handled the delegation
             return;
         }
 
+        // keep a local explicit implementation or a cap; an inherited implementation may not
+        // account for properties added by this const
         Implementation   impl     = method.getHead().getImplementation();
         IdentityConstant targetId = method.getIdentity().getNamespace();
+        if (thisId.equals(targetId) &&
+                (impl == Implementation.Explicit || impl == Implementation.Capped)) {
+            return;
+        }
 
-        // If the method is not explicitly implemented or capped or the declaring type does not
-        // match the current type (i.e. the method is declared on a supe class), then we can
-        // build the method
-        if ((impl != Implementation.Explicit && impl != Implementation.Capped)
-            || !thisId.equals(targetId)) {
+        JitMethodDesc  jmd     = method.getJitDesc(this);
+        String         jitName = method.ensureJitMethodName(typeSystem);
+        MethodTypeDesc md      = jmd.standardMD;
 
-            ClassDesc      cdThis        = art.CD();
-            String         methodName    = signature.getName();
-            String         methodOptName = methodName + OPT;
-            MethodTypeDesc mdWrapper     = mdx(CD_Int64);
-            MethodTypeDesc mdPrimitive   = MD_xvmLong;
-
-            if (!isNativeMethod(methodName, mdWrapper)) {
-                // generate the standard "estimateStingLength" wrapper that delegates to the
-                // optimized "estimateStingLength$p"
-                classBuilder.withMethodBody(methodName, mdWrapper, ClassFile.ACC_PUBLIC,
-                        code -> {
-                            code.aload(0); // load this
-                            loadCtx(code);
-                            code.invokevirtual(cdThis, methodOptName, mdPrimitive);
-                            Builder.box(code, pool().typeInt64());
-                            code.areturn();
-                        });
-
-                // generate the optimized "estimateStringLength$p" with the actual implementation
-                if (!isNativeMethod(methodOptName, mdPrimitive)) {
-                    classBuilder.withMethodBody(methodOptName, mdPrimitive, ClassFile.ACC_PUBLIC,
-                        code -> assembleConstEstimateStringLength(code, thisType));
-                }
+        if (jmd.isOptimized) {
+            if (!isNativeMethod(jitName, md)) {
+                // generate the standard "estimateStringLength" wrapper that delegates to the
+                // optimized "estimateStringLength$p"
+                assembleMethodWrapper(classBuilder, jitName, jmd);
             }
+            jitName += OPT;
+            md       = jmd.optimizedMD;
+        }
+
+        if (!isNativeMethod(jitName, md)) {
+            classBuilder.withMethodBody(jitName, md, ClassFile.ACC_PUBLIC, generator);
         }
     }
 
@@ -4001,7 +3996,7 @@ public class CommonBuilder
      *     long estimateStringLength$p(Ctx);
      * }</pre>
      */
-    protected void assembleConstEstimateStringLength(CodeBuilder code, TypeConstant type) {
+    protected void assembleConstEstimateStringLength(CodeBuilder code) {
         ConstantPool      pool            = pool();
         TypeConstant      typeStringable  = pool.typeStringable();
         SignatureConstant sigEstStringLen = pool.sigEstimateStrLen();
@@ -4048,7 +4043,7 @@ public class CommonBuilder
             if (isNullable) {
                 // load the property value (do not unbox primitives)
                 code.aload(thisSlot);
-                loadProperty(code, type, propId, false);
+                loadProperty(code, thisType, propId, false);
                 loadNull(code);
                 code.if_acmpne(checkProp); // not null, go to "checkProp"
                 // property is Null, so add 4 (for "Null") to the result
@@ -4066,13 +4061,13 @@ public class CommonBuilder
             code.labelBinding(checkProp);
             if (propType.isA(typeStringable)) {
                 // property is Stringable, so call its estimateStringLength$p method
-                loadConstPropertyValue(code, type, propId, propType, isNullable, thisSlot);
+                loadConstPropertyValue(code, propId, propType, isNullable);
                 loadCtx(code);
                 invokeConstPropertyMethod(code, propType, cdProp, sigEstStringLen,
                         "estimateStringLength$p", MD_xvmLong);
             } else {
                 // use propValue.toString(Ctx) as the value to add the string size
-                loadConstPropertyValue(code, type, propId, propType, isNullable, thisSlot);
+                loadConstPropertyValue(code, propId, propType, isNullable);
                 loadCtx(code);
                 invokeConstPropertyMethod(code, propType, cdProp, sigToString,
                         "toString", mdToString);
@@ -4095,47 +4090,12 @@ public class CommonBuilder
     }
 
     /**
-     * Generate the "appendTo" method if it does not already exist.
-     * <pre>{@code
-     *     Appender<Char> appendTo(Appender<Char> buf)
-     * }</pre>
-     */
-    protected void assembleConstAppendTo(ClassBuilder classBuilder) {
-        SignatureConstant appendSig    = pool().sigAppendTo();
-        MethodInfo        appendMethod = requireMethod(typeInfo, appendSig);
-
-        if (appendMethod.isDelegating()) {
-            // assembleMethod() has already handled the delegation
-            return;
-        }
-
-        Implementation   impl     = appendMethod.getHead().getImplementation();
-        IdentityConstant targetId = appendMethod.getIdentity().getNamespace();
-
-        // If the method is not explicitly implemented or the declaring type does not match the
-        // current type (i.e., the method is declared on a super class), then we can build the
-        // method
-        if ((impl != Implementation.Explicit && impl != Implementation.Capped)
-            || !thisId.equals(targetId)) {
-
-            String         name       = appendSig.getName();
-            MethodTypeDesc mdAppendTo = mdx(CD_AppenderChar, CD_AppenderChar);
-
-            if (!isNativeMethod(name, mdAppendTo)) {
-                // generate the standard "compare" method
-                classBuilder.withMethodBody(name, mdAppendTo, ClassFile.ACC_PUBLIC, code ->
-                        assembleConstAppendTo(code, thisType));
-            }
-        }
-    }
-
-    /**
      * Generate the native "appendTo" method.
      * <pre>{@code
      *     Appender<Char> appendTo(Appender<Char> buf)
      * }</pre>
      */
-    private void assembleConstAppendTo(CodeBuilder code, TypeConstant type) {
+    private void assembleConstAppendTo(CodeBuilder code) {
         ConstantPool      pool           = pool();
         TypeConstant      typeStringable = pool.typeStringable();
         SignatureConstant sigAppendTo    = pool.sigAppendTo();
@@ -4198,7 +4158,7 @@ public class CommonBuilder
             if (isNullable) {
                 // load the property value (do not unbox primitives)
                 code.aload(thisSlot);
-                loadProperty(code, type, propId, false);
+                loadProperty(code, thisType, propId, false);
                 loadNull(code);
                 code.if_acmpne(checkProp); // not null, go to "checkProp"
                 // property is Null, so append "Null" to the appender
@@ -4219,7 +4179,7 @@ public class CommonBuilder
             code.labelBinding(checkProp);
             if (propType.isA(typeStringable)) {
                 // property is Stringable, so call appendTo
-                loadConstPropertyValue(code, type, propId, propType, isNullable, thisSlot);
+                loadConstPropertyValue(code, propId, propType, isNullable);
                 loadCtx(code);
                 code.aload(appenderSlot);
                 invokeConstPropertyMethod(code, propType, cdProp, sigAppendTo,
@@ -4227,7 +4187,7 @@ public class CommonBuilder
                 code.pop();
             } else {
                 // use propValue.toString(Ctx) as the value to append
-                loadConstPropertyValue(code, type, propId, propType, isNullable, thisSlot);
+                loadConstPropertyValue(code, propId, propType, isNullable);
                 loadCtx(code);
                 invokeConstPropertyMethod(code, propType, cdProp, sigToString,
                         "toString", mdx(CD_String));
@@ -4254,16 +4214,15 @@ public class CommonBuilder
      * Load a const-forming property value, using its optimized representation when the property's
      * compile-time type is a JIT primitive.
      */
-    private void loadConstPropertyValue(CodeBuilder code, TypeConstant type,
-                                        PropertyConstant propId, TypeConstant propType,
-                                        boolean isNullable, int ownerSlot) {
-        code.aload(ownerSlot);
+    private void loadConstPropertyValue(CodeBuilder code, PropertyConstant propId,
+                                        TypeConstant propType, boolean isNullable) {
+        code.aload(0);
         if (propType.isJitPrimitive()) {
-            PropertyInfo  info = loadProperty(code, type, propId, true);
-            JitMethodDesc jmd  = info.getGetterJitDesc(this, type);
+            PropertyInfo  info = loadProperty(code, thisType, propId, true);
+            JitMethodDesc jmd  = info.getGetterJitDesc(this, thisType);
             loadOptimizedReturnsToStack(code, jmd);
         } else {
-            loadProperty(code, type, propId, false);
+            loadProperty(code, thisType, propId, false);
             if (isNullable) {
                 code.checkcast(getCCDesc(propType));
             }
