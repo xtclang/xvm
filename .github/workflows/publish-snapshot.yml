@@ -967,14 +967,20 @@ jobs:
                   CHECKSUM_NAME="${ASSET_NAME}.sha256"
                   cp "$JAR" "$ASSET_NAME"
                   sha256sum "$ASSET_NAME" > "$CHECKSUM_NAME"
+                  # the same jar under a name without the version, whose URL stays the same as the version moves on,
+                  # for a client that downloads the server itself, such as an LSP4IJ template
+                  STABLE_NAME="lsp-server-all.jar"
+                  cp "$JAR" "$STABLE_NAME"
+                  sha256sum "$STABLE_NAME" > "$STABLE_NAME.sha256"
                   {
                       echo "asset-name=$ASSET_NAME"
                       echo "checksum-name=$CHECKSUM_NAME"
+                      echo "stable-name=$STABLE_NAME"
                       echo "version=$VERSION"
                   } >> "$GITHUB_OUTPUT"
 
                   echo "📦 Prepared release assets (server version $VERSION):"
-                  ls -lh "$ASSET_NAME" "$CHECKSUM_NAME"
+                  ls -lh "$ASSET_NAME" "$CHECKSUM_NAME" "$STABLE_NAME" "$STABLE_NAME.sha256"
 
             - name: Publish language server snapshot release
               shell: bash
@@ -988,6 +994,7 @@ jobs:
                   COMMIT: ${{ steps.commit.outputs.commit }}
                   ASSET_NAME: ${{ steps.prepare.outputs.asset-name }}
                   CHECKSUM_NAME: ${{ steps.prepare.outputs.checksum-name }}
+                  STABLE_NAME: ${{ steps.prepare.outputs.stable-name }}
               run: |
                   if [ -z "$GH_TOKEN" ]; then
                       echo "::error::ORG_XTCLANG_GITHUB_RELEASE_TOKEN is required for the language server's GitHub release"
@@ -1007,6 +1014,8 @@ jobs:
                   - Jar: [\`${ASSET_NAME}\`](${DOWNLOAD}/${ASSET_NAME}) ([SHA-256](${DOWNLOAD}/${CHECKSUM_NAME})), the server
                     that the editor plugins bundle, for a client without an editor: \`java -jar ${ASSET_NAME}\`, with Java 25
                     or later ([more](https://github.com/$REPO/blob/master/lang/lsp-server/README.md#clients-without-an-editor))
+                  - The same jar as [\`${STABLE_NAME}\`](${DOWNLOAD}/${STABLE_NAME}) ([SHA-256](${DOWNLOAD}/${STABLE_NAME}.sha256)),
+                    whose URL stays the same from one version to the next
                   - The editors: [XTC IntelliJ Plugin Snapshots](https://github.com/$REPO/releases/tag/intellij-plugin-snapshots)
                     and [XTC VS Code Extension Snapshots](https://github.com/$REPO/releases/tag/vscode-extension-snapshots)"
 
@@ -1023,6 +1032,8 @@ jobs:
                   gh release create "$RELEASE_TAG" \
                       "$ASSET_NAME" \
                       "$CHECKSUM_NAME" \
+                      "$STABLE_NAME" \
+                      "$STABLE_NAME.sha256" \
                       --repo "$REPO" \
                       --title "XTC Language Server Snapshots" \
                       --notes "$RELEASE_NOTES" \
@@ -1046,4 +1057,5 @@ jobs:
                       echo "**Assets:**"
                       echo "- \`${{ steps.prepare.outputs.asset-name }}\`"
                       echo "- \`${{ steps.prepare.outputs.checksum-name }}\`"
+                      echo "- \`${{ steps.prepare.outputs.stable-name }}\` and its \`.sha256\`, the same jar"
                   } >> "$GITHUB_STEP_SUMMARY"
