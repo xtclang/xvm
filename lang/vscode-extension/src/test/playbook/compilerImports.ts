@@ -25,6 +25,32 @@ async function retired(control: string, operation: string, exitCounts: boolean, 
     }, Boolean, message);
 }
 
+/**
+ * Makes the directories of [relative] that are missing under the workspace folder [root], each once VS Code's file
+ * watcher has reported the one it is in made. On Linux the watcher watches a directory from when it hears it made, so
+ * one made in a directory it has not heard of yet, as mkdir -p makes them, it never watches, nor hears what changes in
+ * it: X264's model, whose change the extension then never read.
+ */
+async function watchedDirectories(root: string, relative: string): Promise<void> {
+    let parent = root;
+    for (const name of relative.split('/')) {
+        const directory = path.join(parent, name);
+        if (!await fs.stat(directory).then(() => true, () => false)) {
+            const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(parent), name));
+            let heard = false;
+            // a removal and a making in one batch of the watcher's reach VS Code as a change
+            const subscriptions = [watcher, watcher.onDidCreate(() => { heard = true; }), watcher.onDidChange(() => { heard = true; })];
+            try {
+                await fs.mkdir(directory);
+                await eventually(async () => heard, Boolean, `VS Code's file watcher reports ${path.relative(root, directory)} made`);
+            } finally {
+                subscriptions.forEach(subscription => subscription.dispose());
+            }
+        }
+        parent = directory;
+    }
+}
+
 export function compilerImportCases(): void {
     for (const id of ['X260', 'X261', 'X262', 'X263', 'X264'] as const) {
         playbook(id, async (workspace, data) => {
@@ -99,7 +125,7 @@ export function compilerImportCases(): void {
                 }
                 await workspace.write(fixture.file, fixture.source);
                 await workspace.write(fixture.resource, fixture.contents);
-                await fs.mkdir(path.dirname(report), { recursive: true });
+                await watchedDirectories(root, path.dirname(modelPath));
                 await fs.writeFile(report, JSON.stringify(initial));
                 await settings.update('sourceModules', null, vscode.ConfigurationTarget.Workspace);
                 await updateCompilerConfiguration();
