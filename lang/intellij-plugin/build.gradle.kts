@@ -1,6 +1,7 @@
 import groovy.json.JsonSlurper
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
+import org.gradle.api.artifacts.repositories.MavenArtifactRepository
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Input
@@ -275,6 +276,19 @@ repositories {
     intellijPlatform {
         defaultRepositories()
     }
+}
+
+// The IntelliJ Platform's own artifacts, such as bundledModule:intellij-platform-test-runtime, come from the IDE through
+// the plugin's local Ivy repository, and only from it: no Maven repository is asked for them, as Maven Central was,
+// listed ahead of it, whose 429 Too Many Requests on CI's runners failed the build (Gradle goes on to the next repository
+// after a 404, not after a 429). It holds for the Maven Central mirror that CI's init script adds after this script too
+// (gradle/maven-central-mirror.init.gradle).
+val localPlatformGroups =
+    with(Constants.Configurations.Dependencies) {
+        setOf(BUNDLED_MODULE_GROUP, BUNDLED_PLUGIN_GROUP, LOCAL_IDE_GROUP, LOCAL_PLUGIN_GROUP, LOCAL_JETBRAINS_RUNTIME_GROUP)
+    }
+repositories.withType<MavenArtifactRepository>().configureEach {
+    content { localPlatformGroups.forEach(::excludeGroup) }
 }
 
 // =============================================================================
