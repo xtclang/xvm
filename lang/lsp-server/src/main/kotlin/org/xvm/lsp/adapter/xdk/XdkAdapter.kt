@@ -942,9 +942,12 @@ class XdkAdapter
 
         /**
          * Only filesystem refreshes may coalesce against compiled inputs; editor changes still retire
-         * queries.
+         * queries. A module no analysis read counts as changed if [unread].
          */
-        internal fun changedFileScopes(uri: String): Set<String> =
+        internal fun changedFileScopes(
+            uri: String,
+            unread: Boolean = true,
+        ): Set<String> =
             synchronized(lifecycle) {
                 val file = XdkSources.file(uri)
                 val openSources =
@@ -964,7 +967,7 @@ class XdkAdapter
 
                             else -> {
                                 val inputs = sourceInputs(scope)
-                                inputs == null ||
+                                (inputs == null && unread) ||
                                     // A failed current analysis still owns its captured source inputs.
                                     // Only fallback builds can predate a failure (e.g. a missing dependency);
                                     // matching that old build must not suppress recovery after recreation.
@@ -972,12 +975,20 @@ class XdkAdapter
                                         completed[scope]?.sourceInputs == null &&
                                             project.affected(scope).any { completed[it]?.succeeded == false }
                                     ) ||
-                                    !XdkFileChanges.unchanged(file, root, inputs, openSources)
+                                    (inputs != null && !XdkFileChanges.unchanged(file, root, inputs, openSources))
                             }
                         }
                     }
                 project.orderedScopes(changed.flatMapTo(linkedSetOf(), project::affected))
             }
+
+        /**
+         * Whether an analysis read the file at [uri] otherwise than the disk has it now: a watcher's report of the file
+         * with the text of its report before still changes what the server holds when one did, as a compile of a
+         * dependency deleted and written back with its old text did (X49). A module no analysis read reads the disk when
+         * one does.
+         */
+        internal fun readOtherwise(uri: String): Boolean = changedFileScopes(uri, false).isNotEmpty()
 
         /**
          * The sources of the open modules outside the graph that are no longer on disk as their analyses read them, each

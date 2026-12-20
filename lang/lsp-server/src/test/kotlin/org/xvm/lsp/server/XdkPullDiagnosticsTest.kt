@@ -835,6 +835,32 @@ class XdkPullDiagnosticsTest {
         }
     }
 
+    @Test
+    fun `a member that only a workspace pull read, deleted, is cleared by the next pull without waiting`() {
+        val workspace = directory.toRealPath().toFile()
+        val root = workspace.resolve("Project.x").apply { writeText("module Project {}\n") }
+        workspace.resolve("Project/Member.x").apply { parentFile.mkdirs() }.writeText("class Member {}\n")
+        val bad = workspace.resolve("Project/Bad.x")
+        Session(pullSeconds = 3600).use { session ->
+            session.server.changeCompilerWorkspaceFolders(listOf(workspace.toURI().toString()), emptyList())
+            session.server.discoveryIdle().awaited()
+            session.open(root.toURI().toString(), root.readText(), 1)
+            assertThat(session.pull(root.toURI().toString()).left.items).isEmpty()
+            // the workspace pull reads the member before the watcher reports it, and it is deleted before an analysis of
+            // the module reads it, so that its deletion changes no analysis (X27)
+            bad.writeText("class Bad extends Missing {}")
+            val ids = mutableMapOf<String, String>()
+            assertThat(session.workspacePull(ids).single { it.uri.endsWith("/Bad.x") }.items).isNotEmpty()
+            assertThat(bad.delete()).isTrue()
+            watched(session, bad, FileChangeType.Deleted)
+            val documents = session.server.textDocumentService as XtcTextDocumentService
+            assertThat(documents.unreportedDiagnostics().filter { it.endsWith("/Project/Bad.x") }).hasSize(1)
+            // the pull of the reports the client has does not wait out its interval
+            assertThat(session.workspacePull(ids).single { it.uri.endsWith("/Bad.x") }.items).isEmpty()
+            assertThat(documents.unreportedDiagnostics().filter { it.endsWith("/Project/Bad.x") }).isEmpty()
+        }
+    }
+
     /**
      * The module Project in [folder] of [workspace], its root with a member, and returns its root: two of them side by
      * side, as the editor playbooks' cases have them, leave the graph.

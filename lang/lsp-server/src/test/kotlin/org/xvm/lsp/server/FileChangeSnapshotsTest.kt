@@ -37,6 +37,32 @@ class FileChangeSnapshotsTest {
     }
 
     @Test
+    fun `a report of a state the file is no longer in propagates though its text is unchanged`() {
+        val file = directory.resolve("Member.x")
+        Files.writeString(file, "first")
+        val events = FileChangeSnapshots()
+        val created = FileEvent(file.toUri().toString(), FileChangeType.Created)
+        val deleted = FileEvent(created.uri, FileChangeType.Deleted)
+        assertThat(events.changed(listOf(created))).containsExactly(created)
+        // deleted and written back with its text: one batch reports both, and its last report stands for them
+        assertThat(events.changed(listOf(deleted, created))).containsExactly(created)
+        // the deletion reported once the file is back
+        assertThat(events.changed(listOf(deleted))).containsExactly(deleted)
+        assertThat(events.changed(listOf(created))).isEmpty()
+        // made again and deleted before the watcher reports either
+        Files.delete(file)
+        assertThat(events.changed(listOf(deleted))).containsExactly(deleted)
+        assertThat(events.changed(listOf(created, deleted))).containsExactly(deleted)
+        assertThat(events.changed(listOf(deleted))).isEmpty()
+        // back with its text, reported as one change: it propagates only if the server read the file otherwise
+        Files.writeString(file, "first")
+        val changed = FileEvent(created.uri, FileChangeType.Changed)
+        assertThat(events.changed(listOf(changed))).containsExactly(changed)
+        assertThat(events.changed(listOf(changed))).isEmpty()
+        assertThat(events.changed(listOf(changed)) { it == changed.uri }).containsExactly(changed)
+    }
+
+    @Test
     fun `folder notifications always reach discovery without scanning trees on the notification thread`() {
         val events = FileChangeSnapshots()
         val folder = FileEvent(directory.toUri().toString(), FileChangeType.Created)

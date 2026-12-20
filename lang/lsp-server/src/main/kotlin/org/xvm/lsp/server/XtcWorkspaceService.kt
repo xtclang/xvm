@@ -21,6 +21,7 @@ import org.eclipse.lsp4j.jsonrpc.messages.Either
 import org.eclipse.lsp4j.services.WorkspaceService
 import org.slf4j.LoggerFactory
 import org.xvm.lsp.adapter.Adapter
+import org.xvm.lsp.adapter.xdk.XdkAdapter
 import java.util.concurrent.CompletableFuture
 
 /**
@@ -33,6 +34,14 @@ class XtcWorkspaceService(
 ) : WorkspaceService {
     companion object {
         private val logger = LoggerFactory.getLogger(XtcWorkspaceService::class.java)
+
+        /** The most file events one log line names; a moved workspace's batch names the rest by their count. */
+        private const val LOGGED_EVENTS = 20
+
+        /** Each event's kind and URI, as a log line names them. */
+        private fun describe(events: List<FileEvent>): String =
+            events.take(LOGGED_EVENTS).joinToString { "${it.type} ${it.uri}" } +
+                if (events.size > LOGGED_EVENTS) " and ${events.size - LOGGED_EVENTS} more" else ""
     }
 
     private val fileChanges = FileChangeSnapshots()
@@ -64,7 +73,7 @@ class XtcWorkspaceService(
      */
     override fun didChangeWatchedFiles(params: DidChangeWatchedFilesParams) {
         val time = System.currentTimeMillis()
-        logger.info("workspace/didChangeWatchedFiles: {} changes", params.changes.size)
+        logger.info("workspace/didChangeWatchedFiles: {} changes: {}", params.changes.size, describe(params.changes))
         refreshFiles(params.changes)
         // the rediscovery the changes asked for runs on its own thread, and any compile it submits is queued by its end
         server.discoveryIdle().whenComplete { _, _ -> receivedChanges.received(params.changes.map { it.uri }, time) }
@@ -104,7 +113,15 @@ class XtcWorkspaceService(
     }
 
     private fun refreshFiles(events: List<FileEvent>) {
-        val changes = fileChanges.changed(events)
+        val changes = fileChanges.changed(events) { (adapter as? XdkAdapter)?.readOtherwise(it) == true }
+        val acted = changes.mapTo(hashSetOf()) { it.uri }
+        val unchanged = events.filterNot { it.uri in acted }
+        if (unchanged.isNotEmpty()) {
+            logger.info(
+                "file events of files unchanged since their last report and as the server read them, not acted on: {}",
+                describe(unchanged),
+            )
+        }
         if (changes.isEmpty()) return
         // Resource content changes cannot add/remove source modules. Membership events still
         // rediscover, including directory events that can contain several source files.

@@ -111,6 +111,36 @@ class XdkProjectServerTest {
     }
 
     @Test
+    fun `a dependency the server read deleted and that comes back unchanged refreshes its consumer`() {
+        val library = file("Library", LIBRARY)
+        val consumer = file("Consumer", CONSUMER)
+        Session(library, consumer).use { session ->
+            session.watched(library, FileChangeType.Created)
+            session.open(consumer, CONSUMER, 7)
+            session.expect(consumer, 0, 7, false)
+
+            fun restored(vararg reports: FileChangeType) {
+                // closing the library reads it from disk while it is deleted, before the watcher reports the deletion
+                session.open(library, LIBRARY, 2)
+                Files.delete(library.toPath())
+                var mark = session.published.size
+                session.closeDocument(library)
+                session.expect(consumer, mark, 7, true, "DEPENDENCY-FAILED")
+                library.writeText(LIBRARY)
+                mark = session.published.size
+                session.server.workspaceService.didChangeWatchedFiles(
+                    DidChangeWatchedFilesParams(reports.map { FileEvent(library.toURI().toString(), it) }),
+                )
+                session.expect(consumer, mark, 7, false)
+            }
+            // it comes back with its old text, and the watcher reports the deletion and the restoration in one batch (X49)
+            restored(FileChangeType.Deleted, FileChangeType.Created)
+            // or as one change, as VS Code's does when the deletion and the writing reach it together
+            restored(FileChangeType.Changed)
+        }
+    }
+
+    @Test
     fun `unsaved dependency edits recompile an unchanged consumer and closing restores disk`() {
         val library = file("Library", LIBRARY)
         val consumer = file("Consumer", CONSUMER)
