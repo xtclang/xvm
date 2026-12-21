@@ -178,7 +178,7 @@ public abstract class OpInPlaceAssign
         if (jmd.isOptimizedStatic) {
             code.invokestatic(bctx.builder.getCCDesc(typeTarget), sJitName, md);
         } else {
-            code.invokevirtual(regTarget.cd(), sJitName, md);
+            bctx.builder.invoke(code, typeTarget, regTarget.cd(), sJitName, md);
         }
 
         TypeConstant typeResult   = method.getSignature().getRawReturns()[0]; // could differ from
