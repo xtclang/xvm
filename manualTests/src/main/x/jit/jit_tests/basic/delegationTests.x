@@ -1,4 +1,6 @@
 
+import ecstasy.numbers.IntConvertible;
+
 package delegationTests {
 
     typedef String|Int as StringOrInt;
@@ -7,6 +9,7 @@ package delegationTests {
         testSimpleDelegation();
         testSuperDelegation();
         testDefaultDelegation();
+        testStringableDelegation();
         testChildDelegation();
     }
 
@@ -20,6 +23,9 @@ package delegationTests {
         Char ch = 'A';
         assert ch.toInt()    == 65;
         assert ch.toInt128() == 65;
+        assert viaInterface(ch) == 65;
+
+        Int viaInterface(IntConvertible value) = value.toInt();
     }
 
     service Test
@@ -85,12 +91,32 @@ package delegationTests {
 
         class Report implements Reportable {}
 
+        class CustomReport implements Reportable {
+            @Override String report() = "delegate";
+        }
+
         class Wrapper(Reportable delegate)
                 delegates Reportable-Object(delegate) {}
 
         // the delegate inherits the interface's default implementation
         Wrapper wrapper = new Wrapper(new Report());
         assert wrapper.report() == "default";
+
+        // calling through the interface must still reach the delegate's override
+        Wrapper custom = new Wrapper(new CustomReport());
+        assert custom.report() == "delegate";
+        assert viaInterface(custom) == "delegate";
+
+        String viaInterface(Reportable reporter) = reporter.report();
+    }
+
+    void testStringableDelegation() {
+        // the generated const methods must not replace the Stringable delegate
+        const Wrapper(String text) delegates Stringable(text) {}
+
+        Wrapper wrapper = new Wrapper("abc");
+        assert wrapper.estimateStringLength() == 3;
+        assert wrapper.toString() == "abc";
     }
 
     void testChildDelegation() {

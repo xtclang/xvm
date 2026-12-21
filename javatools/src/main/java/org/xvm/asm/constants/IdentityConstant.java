@@ -163,8 +163,7 @@ public abstract class IdentityConstant
             ClassConstant idThis = (ClassConstant) this;
             ClassConstant idThat = (ClassConstant) idClass;
 
-            ClassStructure clzThis = (ClassStructure) idThis.getComponent();
-            if (clzThis.isAnonInnerClass()) {
+            if (getClassStructure().isAnonInnerClass()) {
                 return false;
             }
 
@@ -176,8 +175,7 @@ public abstract class IdentityConstant
                     return true;
                 }
 
-                ClassStructure clzThat = (ClassStructure) idBaseThat.getComponent();
-                if (clzThat.hasContribution(idBaseThis)) {
+                if (idBaseThat.getClassStructure().hasContribution(idBaseThis)) {
                     return true;
                 }
                 idBaseThat = idBaseThat.getParentClass();
@@ -486,7 +484,7 @@ public abstract class IdentityConstant
                 }
                 if (!oThis.equals(oThat)) {
                     try {
-                        result = ((Comparable) oThis).compareTo((Comparable) oThat);
+                        result = ((Comparable) oThis).compareTo(oThat);
                     } catch (Exception e) {
                         result = idThis.getPathElementString().compareTo(idThat.getPathElementString());
                     }
@@ -604,6 +602,18 @@ public abstract class IdentityConstant
     }
 
     /**
+     * @return the class structure identified by this constant
+     *
+     * @throws IllegalStateException if this identity does not resolve to a class structure
+     */
+    public ClassStructure getClassStructure() {
+        if (getComponent() instanceof ClassStructure struct) {
+            return struct;
+        }
+        throw new IllegalStateException("not a class type: " + this);
+    }
+
+    /**
      * Determine if this is a class that is or that extends the specified super class.
      *
      * @param clzSuper  the class to test if this class extends
@@ -612,7 +622,7 @@ public abstract class IdentityConstant
      *         super class
      */
     public boolean extendsClass(ClassConstant clzSuper) {
-        return this.isClass() && ((ClassStructure) this.getComponent()).extendsClass(clzSuper);
+        return isClass() && getClassStructure().extendsClass(clzSuper);
     }
 
     /**
@@ -681,11 +691,14 @@ public abstract class IdentityConstant
      * @return a formal type for the class represented by this constant
      */
     public TypeConstant getFormalType() {
-        Component component = getComponent();
-        if (component instanceof ClassStructure struct) {
-            return struct.getFormalType();
-        }
-        throw new IllegalStateException("not a class type: " + this);
+        return getClassStructure().getFormalType();
+    }
+
+    /**
+     * Resolve the formal type represented by this identity using the specified generic bindings.
+     */
+    public TypeConstant resolveType(ConstantPool pool, GenericTypeResolver resolver) {
+        return getFormalType().resolveGenerics(pool, resolver);
     }
 
     /**

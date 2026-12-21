@@ -1995,9 +1995,8 @@ public abstract class Component
                 TypeConstant typeFormal = typeParent.resolveGenericType(sName);
                 if (typeFormal != null) {
                     if (!typeFormal.isGenericType()) {
-                        ClassStructure clzParent = (ClassStructure)
-                                typeParent.getSingleUnderlyingClass(true).getComponent();
-                        typeFormal = clzParent.getFormalType().resolveGenericType(sName);
+                        typeFormal = typeParent.getSingleUnderlyingClass(true).getFormalType().
+                                resolveGenericType(sName);
                     }
                     collector.resolvedConstant(typeFormal.getDefiningConstant());
                     return ResolutionResult.RESOLVED;
@@ -3058,7 +3057,7 @@ public abstract class Component
 
             if (typeContrib.isExplicitClassIdentity(true) && !typeContrib.isParamsSpecified()) {
                 IdentityConstant id  = typeContrib.getSingleUnderlyingClass(true);
-                ClassStructure   clz = (ClassStructure) id.getComponent();
+                ClassStructure   clz = id.getClassStructure();
                 if (clz.isParameterized()) {
                     // check if generic type parameters were implicitly added
                     // (see TypeCompositionStatement.addImplicitTypeParameters)

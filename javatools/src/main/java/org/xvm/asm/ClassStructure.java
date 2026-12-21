@@ -513,8 +513,8 @@ public class ClassStructure
             }
 
             if (fCheck) {
-                ClassStructure clzContrib = (ClassStructure)
-                        typeContrib.getSingleUnderlyingClass(true).getComponent();
+                ClassStructure clzContrib =
+                        typeContrib.getSingleUnderlyingClass(true).getClassStructure();
                 child = clzContrib.findChildDeep(sName, fAllowInto);
                 if (child != null) {
                     return child;
@@ -717,7 +717,8 @@ public class ClassStructure
     }
 
     /**
-     * @return the normalized canonical type (e.g. {@code Map<Object, Object>})
+     * @return the type of this class with each formal type parameter replaced by its resolved
+     *         constraint (e.g. {@code Map<Object, Object>})
      */
     public TypeConstant getNormalizedType() {
         TypeConstant typeNormalized = m_typeNormalized;
@@ -989,7 +990,7 @@ public class ClassStructure
         ResolutionResult result = super.resolveName(sName, access, collector);
         if (result == ResolutionResult.UNKNOWN && getFormat() == Format.SERVICE) {
             // look into the Service interface itself
-            ClassStructure   clzSvc       = (ClassStructure) getConstantPool().clzService().getComponent();
+            ClassStructure   clzSvc       = getConstantPool().clzService().getClassStructure();
             SimpleCollector  collectorSvc = new SimpleCollector(silent(PROBE));
             ResolutionResult resultSvc    = clzSvc.resolveName(sName, Access.PROTECTED, collectorSvc);
             if (resultSvc == ResolutionResult.RESOLVED) {
@@ -1053,7 +1054,7 @@ public class ClassStructure
                         return true;
                     }
 
-                    structCur = (ClassStructure) constSuper.getComponent();
+                    structCur = constSuper.getClassStructure();
                     continue NextSuper;
                 }
             }
@@ -1221,8 +1222,7 @@ public class ClassStructure
             return null;
         }
 
-        ClassStructure clzContrib = (ClassStructure) idContrib.getComponent();
-        return clzContrib.findContributionImpl(idTest, false, setVisited);
+        return idContrib.getClassStructure().findContributionImpl(idTest, false, setVisited);
     }
 
     /**
@@ -1558,8 +1558,8 @@ public class ClassStructure
             }
 
             if (fCheck) {
-                ClassStructure clzContrib = (ClassStructure)
-                        typeContrib.getSingleUnderlyingClass(true).getComponent();
+                ClassStructure clzContrib =
+                        typeContrib.getSingleUnderlyingClass(true).getClassStructure();
                 if (clzContrib.containsGenericParamTypeImpl(sName, fAllowInto)) {
                     return true;
                 }
@@ -1640,10 +1640,8 @@ public class ClassStructure
             }
 
             if (fCheck) {
-                ClassStructure clzContrib = (ClassStructure)
-                        typeContrib.getSingleUnderlyingClass(true).getComponent();
-
-                TypeConstant type = clzContrib.getGenericParamTypeImpl(
+                ClassStructure clzContrib = typeContrib.getSingleUnderlyingClass(true).getClassStructure();
+                TypeConstant   type       = clzContrib.getGenericParamTypeImpl(
                         pool, sName, typeResolved, fAllowInto);
                 if (type != null) {
                     return type;
@@ -2123,7 +2121,7 @@ public class ClassStructure
                 }
 
                 if (typeRight.containsAutoNarrowing(true) && typeParentLeft.isA(typeParentRight)) {
-                    return ((ClassStructure) idClzLeft.getComponent()).
+                    return idClzLeft.getClassStructure().
                             calculateAssignability(pool, typeLeft.getParamTypes(),
                                     typeLeft.getAccess(), typeRight.getParamTypes());
                 }
@@ -2133,8 +2131,8 @@ public class ClassStructure
 
             TypeConstant typeRebase = getRebaseType();
             if (typeRebase != null) {
-                ClassStructure clzRebase = (ClassStructure)
-                        typeRebase.getSingleUnderlyingClass(true).getComponent();
+                ClassStructure clzRebase =
+                        typeRebase.getSingleUnderlyingClass(true).getClassStructure();
 
                 // rebase types are never parameterized and therefore cannot be "weak"
                 if (clzRebase.calculateRelationImpl(pool, typeLeft,
@@ -2230,7 +2228,8 @@ public class ClassStructure
                 typeContrib = typeContrib.resolveGenerics(pool, typeRight.normalizeParameters());
 
                 IdentityConstant idContrib = typeContrib.getSingleUnderlyingClass(true);
-                ClassStructure   clzBase   = (ClassStructure) idContrib.getComponent();
+                ClassStructure   clzBase   = idContrib.getClassStructure();
+
                 if (typeContrib.isVirtualChild()) {
                     if (!typeRight.isVirtualChild()) {
                         // something is amiss, but it's not our responsibility to report an error
@@ -2241,8 +2240,7 @@ public class ClassStructure
                         // see the doc for "ensureVirtualParent" for the explanation
                         typeContrib = typeContrib.ensureVirtualParent(typeParent,
                                 !getName().equals(clzBase.getName()));
-                        clzBase = (ClassStructure) typeContrib.getSingleUnderlyingClass(true).
-                                getComponent();
+                        clzBase = typeContrib.getSingleUnderlyingClass(true).getClassStructure();
                     }
                 }
                 relation = relation.bestOf(
@@ -2303,7 +2301,7 @@ public class ClassStructure
 
                 TypeConstant typeResolved = contrib.resolveType(pool, this, listRight);
 
-                relation = relation.bestOf(((ClassStructure) constContrib.getComponent()).
+                relation = relation.bestOf(constContrib.getClassStructure().
                         findUnionContribution(pool, typeLeft, typeResolved.getParamTypes()));
                 if (relation == Relation.IS_A) {
                     return Relation.IS_A;
@@ -2428,8 +2426,8 @@ public class ClassStructure
                     continue;
                 }
 
-                ClassStructure clzContrib = (ClassStructure)
-                        typeContrib.getSingleUnderlyingClass(true).getComponent();
+                ClassStructure clzContrib =
+                        typeContrib.getSingleUnderlyingClass(true).getClassStructure();
 
                 Map<StringConstant, TypeConstant> mapFormal = clzContrib.getTypeParams();
                 List<TypeConstant> listContribParams = clzContrib.normalizeParameters(
@@ -2547,8 +2545,8 @@ public class ClassStructure
                     continue;
                 }
 
-                ClassStructure clzContrib = (ClassStructure)
-                        typeContrib.getSingleUnderlyingClass(true).getComponent();
+                ClassStructure clzContrib =
+                        typeContrib.getSingleUnderlyingClass(true).getClassStructure();
 
                 Map<StringConstant, TypeConstant> mapFormal = clzContrib.getTypeParams();
                 List<TypeConstant> listContribParams = clzContrib.normalizeParameters(
@@ -2669,8 +2667,8 @@ public class ClassStructure
                     continue;
                 }
 
-                ClassStructure clzSuper = (ClassStructure)
-                        typeResolved.getSingleUnderlyingClass(true).getComponent();
+                ClassStructure clzSuper =
+                        typeResolved.getSingleUnderlyingClass(true).getClassStructure();
 
                 assert clzSuper.getFormat() == Component.Format.INTERFACE;
 
@@ -2773,8 +2771,8 @@ public class ClassStructure
             if (typeContrib.isExplicitClassIdentity(true)) {
                 TypeConstant typeResolved = contrib.resolveType(pool, this, listParams);
                 if (typeResolved != null) {
-                    ClassStructure clzContrib = (ClassStructure)
-                            typeResolved.getSingleUnderlyingClass(true).getComponent();
+                    ClassStructure clzContrib =
+                            typeResolved.getSingleUnderlyingClass(true).getClassStructure();
 
                     if (clzContrib.containsSubstitutableMethodImpl(pool, signature, access, fFunction,
                             typeResolved.getParamTypes(), idClass, fAllowInto)) {
@@ -2793,11 +2791,51 @@ public class ClassStructure
 
         // finally check for Object methods (since Object is always an implicit contribution)
         IdentityConstant idObject = pool.clzObject();
-        return !idClass.equals(idObject) && ((ClassStructure) idObject.getComponent()).
+        return !idClass.equals(idObject) && idObject.getClassStructure().
                 containsSubstitutableMethod(pool, signature, access, fFunction, Collections.emptyList());
     }
 
-    // ----- run-time support ----------------------------------------------------------------------
+    // ----- JIT support ---------------------------------------------------------------------------
+
+    /**
+     * @return true if this class participates in layer-two specialization
+     */
+    public boolean isJitL2Specializable() {
+        // a virtual child can specialize on its parent's type parameters even if it declares none
+        // of its own
+        if (isVirtualChild() && getOuter().isJitL2Specializable()) {
+            return true;
+        }
+
+        if (!isParameterized()) {
+            return false;
+        }
+
+        ConstantPool     pool = getConstantPool();
+        IdentityConstant id   = getIdentityConstant();
+        if (id.getModuleConstant().isEcstasyModule()) {
+            // Class and Enumeration use their native classes for both calls and storage
+            if (id.equals(pool.clzClass()) || id.equals(pool.clzEnumeration())) {
+                return false;
+            }
+
+            // TODO remove this exclusion when native Array supports long-arm specialization
+            if (id.equals(pool.clzArray())) {
+                return false;
+            }
+        }
+
+        for (TypeConstant typeConstraint : getNormalizedType().getParamTypes()) {
+            for (TypeConstant typePrimitive : pool.getJitPrimitiveTypes()) {
+                if (typePrimitive.isA(typeConstraint)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    // ----- interpreter support -------------------------------------------------------------------
 
     /**
      * Create a synthetic MethodStructure for a default initializer for a given type.
@@ -3645,8 +3683,8 @@ public class ClassStructure
                 // parameters for the underlying mixin; do it now
                 if (typeContrib.isSingleUnderlyingClass(false) &&
                         typeContrib.getExplicitClassFormat() == Format.MIXIN) {
-                    ClassStructure clzContrib = (ClassStructure)
-                            typeContrib.getSingleUnderlyingClass(false).getComponent();
+                    ClassStructure clzContrib =
+                            typeContrib.getSingleUnderlyingClass(false).getClassStructure();
                     clzContrib.addImplicitTypeParameters(pool, errs);
 
                     atypeGeneric = typeContrib.collectGenericParameters();

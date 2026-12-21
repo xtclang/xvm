@@ -3016,7 +3016,7 @@ public class ConstantPool
             idRight = ((NativeRebaseConstant) idRight).getClassConstant();
         }
 
-        ClassStructure clzTuple = (ClassStructure) idLeft.getComponent();
+        ClassStructure clzTuple = idLeft.getClassStructure();
 
         if (idLeft.equals(idRight)) {
             // compare the type parameters

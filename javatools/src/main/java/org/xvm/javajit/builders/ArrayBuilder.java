@@ -37,11 +37,15 @@ public class ArrayBuilder extends AugmentingBuilder {
 
         DELEGATE_TYPE = pool().ensureEcstasyTypeConstant("collections.Array.ArrayDelegate");
         isObjectArray = art.type().getParamType(0).equals(typeSystem.pool().typeObject());
+
+        // until Array has a central column, identify its native specializations here
+        isSpecializedArray = !isBaseArrayType(thisType);
     }
 
     protected final TypeConstant DELEGATE_TYPE;
 
     protected final boolean isObjectArray;
+    private   final boolean isSpecializedArray;
 
     @Override
     public ClassDesc getCCDesc(TypeConstant type) {
@@ -116,7 +120,7 @@ public class ArrayBuilder extends AugmentingBuilder {
     @Override
     protected void assembleProperties(ClassBuilder classBuilder) {
         // don't create any properties for array specializations
-        if (!isSpecialized && !isObjectArray) {
+        if (!isSpecializedArray) {
             super.assembleProperties(classBuilder);
         }
     }
@@ -135,7 +139,7 @@ public class ArrayBuilder extends AugmentingBuilder {
     @Override
     protected void doAssembleMethod(ClassBuilder classBuilder, BuildContext bctx, MethodInfo method,
                                     String jitName, MethodTypeDesc md, int flags) {
-        if (isSpecialized || isObjectArray) {
+        if (isSpecializedArray) {
             // generating code for a specialized array so generate a wrapper that calls the
             // method on the base array
             classBuilder.withMethod(jitName, md, flags, methodBuilder -> {

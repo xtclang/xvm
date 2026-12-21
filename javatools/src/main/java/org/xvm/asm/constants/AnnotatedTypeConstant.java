@@ -160,7 +160,7 @@ public class AnnotatedTypeConstant
             return typeAnno;
         }
 
-        ClassStructure anno = (ClassStructure) getAnnotationClass().getComponent();
+        ClassStructure anno = getAnnotationClass().getClassStructure();
         if (!anno.isParameterizedDeep()) {
             return anno.getNormalizedType();
         }
@@ -443,7 +443,7 @@ public class AnnotatedTypeConstant
         ClassStructure   struct;
         try {
             idBase = (IdentityConstant) typeBase.getDefiningConstant();
-            struct = (ClassStructure)   idBase.getComponent();
+            struct = idBase.getClassStructure();
         } catch (RuntimeException e) {
             throw new IllegalStateException("Unable to determine class for " + getValueString(), e);
         }
@@ -577,13 +577,13 @@ public class AnnotatedTypeConstant
         TypeSystem   ts   = loader.typeSystem;
         TypeConstant type = AnnotationHelper.filterAnnotations(this);
         if (type != this) {
-            return type.ensureJitInfo(ts).withType(this);
+            return type.ensureJitInfo(ts);
         }
 
         JitInfo      jitInfo = getUnderlyingType().ensureJitInfo(ts);
         TypeConstant jitType = loader.module.getConstantPool().
                 ensureAnnotatedTypeConstant(getAnnotationClass(), Constant.NO_CONSTS, jitInfo.jitType());
-        return new JitInfo(this, loader, jitType, jitInfo.isNewable());
+        return new JitInfo(loader, jitType, jitInfo.isNewable());
     }
 
     // ----- type comparison support ---------------------------------------------------------------

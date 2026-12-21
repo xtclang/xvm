@@ -68,8 +68,6 @@ import org.xvm.javajit.RegisterInfo;
 import org.xvm.javajit.TypeSystem;
 
 import org.xvm.javajit.builders.ArrayBuilder;
-import org.xvm.javajit.builders.VirtualChildBuilder;
-
 import org.xvm.runtime.ClassTemplate;
 import org.xvm.runtime.Container;
 import org.xvm.runtime.Frame;
@@ -576,15 +574,12 @@ public abstract class TypeConstant
     }
 
     /**
-     * TODO CP move this into JIT section or answer it without VirtualChildBuilder
-     *
-     * Determine whether this is a virtual child class with a same-name super child in its
-     * enclosing parent's inheritance hierarchy, rather than a hard-left class.
-     *
-     * @return true iff this type represents a derived virtual child class
+     * @return true iff this type represents a child class that needs to hold a reference to its
+     *         parent
      */
-    public boolean isDerivedVirtualChildClass() {
-        return isVirtualChildClass() && !VirtualChildBuilder.isHardLeft(this); // TODO GG REVIEW
+    public boolean isInstanceChild() {
+        return isSingleUnderlyingClass(true) && getSingleUnderlyingClass(true).getComponent()
+                instanceof ClassStructure clz && clz.isInstanceChild();
     }
 
     /**
@@ -672,7 +667,7 @@ public abstract class TypeConstant
      */
     public TypeConstant dropOriginParent(ConstantPool pool) {
         assert isVirtualChild();
-        return getSingleUnderlyingClass(true).getFormalType().resolveGenerics(pool, this);
+        return getSingleUnderlyingClass(true).resolveType(pool, this);
     }
 
     /**
@@ -869,8 +864,7 @@ public abstract class TypeConstant
             if (idThis.equals(idObject)) {
                 return true;
             }
-            ClassStructure clzObject = (ClassStructure) idObject.getComponent();
-            return clzObject.hasContribution(idThis);
+            return idObject.getClassStructure().hasContribution(idThis);
         }
         return false;
     }
@@ -1110,7 +1104,7 @@ public abstract class TypeConstant
                 t2.isA(t1.getUnderlyingType()) &&
                 t2.isSingleUnderlyingClass(true) && !t2.isParamsSpecified()) {
             TypeConstant[] atype1 = t1.getParamTypesArray();
-            ClassStructure clz2   = (ClassStructure) t2.getSingleUnderlyingClass(true).getComponent();
+            ClassStructure clz2   = t2.getSingleUnderlyingClass(true).getClassStructure();
             if (!clz2.isParameterized()) {
                 // nothing we can do here
                 return null;
@@ -1321,6 +1315,15 @@ public abstract class TypeConstant
     }
 
     /**
+     * @return true iff this type equals to the underlying class's
+     *         {@link ClassStructure#getNormalizedType() normalized type}
+     */
+    public boolean isNormalized() {
+        return isSingleUnderlyingClass(true) && equals(
+                getSingleUnderlyingClass(true).getClassStructure().getNormalizedType());
+    }
+
+    /**
      * @return this same type, but with the number of parameters equal to the number of
      *         formal parameters for the underlying terminal type, assigning missing
      *         type parameters to the corresponding canonical types
@@ -1372,6 +1375,19 @@ public abstract class TypeConstant
      */
     public TypeConstant adoptParameters(ConstantPool pool, TypeConstant typeFrom) {
         assert !this.isParamsSpecified();
+
+        if (this.isVirtualChild() && typeFrom.isVirtualChild() &&
+                    this.isA(typeFrom.getSingleUnderlyingClass(true).getType())) {
+            // when adopting from P<E>.C<T>, P.C becomes P<E>.C<T>, while P<Int>.C keeps its parent
+            // argument and becomes P<Int>.C<T>
+            TypeConstant typeBase   = this;
+            TypeConstant typeParent = getParentType();
+            if (!typeParent.isParamsSpecified() && typeFrom.getParentType().isParameterizedDeep()) {
+                typeParent = typeParent.adoptParameters(pool, typeFrom.getParentType());
+                typeBase   = ensureVirtualParent(typeParent, true);
+            }
+            return typeBase.adoptParameters(pool, typeFrom.getParamTypesArray());
+        }
 
         TypeConstant typeSansParams = typeFrom;
         if (typeFrom.isParamsSpecified()) {
@@ -1593,7 +1609,7 @@ public abstract class TypeConstant
         assert isTuple();
 
         IdentityConstant idTuple  = getSingleUnderlyingClass(true);
-        ClassStructure   clzTuple = (ClassStructure) idTuple.getComponent();
+        ClassStructure   clzTuple = idTuple.getClassStructure();
 
         return clzTuple.getTupleParamTypes(getConstantPool(), getParamTypes());
     }
@@ -2349,7 +2365,7 @@ public abstract class TypeConstant
         ClassStructure   struct;
         try {
             constId = (IdentityConstant) getDefiningConstant();
-            struct  = (ClassStructure)   constId.getComponent();
+            struct  = constId.getClassStructure();
         } catch (RuntimeException e) {
             throw new IllegalStateException("Unable to determine class for " + getValueString(), e);
         }
@@ -3029,7 +3045,7 @@ public abstract class TypeConstant
             // the class structure will have to verify its "extends" clause in more detail, but
             // for now perform a quick sanity check
             IdentityConstant constExtends  = typeExtends.getSingleUnderlyingClass(true);
-            ClassStructure   structExtends = (ClassStructure) constExtends.getComponent();
+            ClassStructure   structExtends = constExtends.getClassStructure();
             if (!format.isExtendsLegal(structExtends.getFormat())) {
                 log(errs, Severity.ERROR, VE_EXTENDS_INCOMPATIBLE,
                         constId.getPathString(),
@@ -4048,8 +4064,8 @@ public abstract class TypeConstant
             Annotation   anno     = aAnnos[i];
             TypeConstant typeAnno = anno.getAnnotationType();
             if (typeAnno.isIntoPropertyType()) {
-                ClassStructure clzAnno = (ClassStructure)
-                        ((IdentityConstant) anno.getAnnotationClass()).getComponent();
+                ClassStructure clzAnno =
+                        ((IdentityConstant) anno.getAnnotationClass()).getClassStructure();
                 if (clzAnno.isParameterized()) {
                     typeAnno = pool.ensureParameterizedTypeConstant(typeAnno, typeProp);
                 }
@@ -6340,7 +6356,7 @@ public abstract class TypeConstant
         case Package:
         case Class:
         case NativeClass: {
-            ClassStructure clzRight = (ClassStructure) ((IdentityConstant) constIdRight).getComponent();
+            ClassStructure clzRight = ((IdentityConstant) constIdRight).getClassStructure();
 
             // continue recursively with the right side analysis
             return clzRight.calculateRelation(getConstantPool(), typeLeft, typeRight);
@@ -6446,8 +6462,7 @@ public abstract class TypeConstant
                         : relRightIsLeft;
             }
 
-            ClassStructure clzRight = (ClassStructure)
-                    idRight.getDeclarationLevelClass().getComponent();
+            ClassStructure clzRight = idRight.getDeclarationLevelClass().getClassStructure();
             return clzRight.calculateRelation(getConstantPool(), typeLeft, typeRight);
         }
 
@@ -6642,8 +6657,7 @@ public abstract class TypeConstant
 
         case Class:
         case NativeClass: {
-            ClassStructure clzRight = (ClassStructure)
-                    ((IdentityConstant) constIdRight).getComponent();
+            ClassStructure clzRight = ((IdentityConstant) constIdRight).getClassStructure();
 
             // continue recursively with the right side analysis
             return clzRight.findUnionContribution(pool, typeLeft, typeRight.getParamTypes());
@@ -6653,8 +6667,7 @@ public abstract class TypeConstant
         case ParentClass:
         case ChildClass: {
             PseudoConstant idRight  = (PseudoConstant) constIdRight;
-            ClassStructure clzRight = (ClassStructure)
-                    idRight.getDeclarationLevelClass().getComponent();
+            ClassStructure clzRight = idRight.getDeclarationLevelClass().getClassStructure();
             return clzRight.findUnionContribution(pool, typeLeft, typeRight.getParamTypes());
         }
 
@@ -6668,8 +6681,7 @@ public abstract class TypeConstant
         case IsPackage:
         case IsClass: {
             TypeConstant   typeBase = ((KeywordConstant) constIdRight).getBaseType();
-            ClassStructure clzRight = (ClassStructure)
-                    typeBase.getSingleUnderlyingClass(true).getComponent();
+            ClassStructure clzRight = typeBase.getSingleUnderlyingClass(true).getClassStructure();
             return clzRight.findUnionContribution(pool, typeLeft, typeRight.getParamTypes());
         }
 
@@ -7254,7 +7266,7 @@ public abstract class TypeConstant
         default:
             // count the enum values (each ordinal value)
             // (note: enum-to-int conversion is no longer used for compiling to JumpInt)
-            ClassStructure clzEnum = (ClassStructure) getSingleUnderlyingClass(false).getComponent();
+            ClassStructure clzEnum = getSingleUnderlyingClass(false).getClassStructure();
             int c = 0;
             for (Component child : clzEnum.children()) {
                 if (child.getFormat() == Component.Format.ENUMVALUE) {
@@ -7311,7 +7323,7 @@ public abstract class TypeConstant
             return null;
 
         default:
-            ClassStructure clzEnum = (ClassStructure) getSingleUnderlyingClass(false).getComponent();
+            ClassStructure clzEnum = getSingleUnderlyingClass(false).getClassStructure();
             for (Component child : clzEnum.children()) {
                 if (child.getFormat() == Component.Format.ENUMVALUE) {
                     return pool.ensureSingletonConstConstant(child.getIdentityConstant());
@@ -7326,14 +7338,13 @@ public abstract class TypeConstant
      */
     public Constant getDefaultValue() {
         if (isExplicitClassIdentity(false) && isSingleUnderlyingClass(false)) {
-            IdentityConstant id   = getSingleUnderlyingClass(false);
-            ClassStructure   clz  = (ClassStructure) id.getComponent();
-            Component        prop = clz.getChild("default");
-            if (prop instanceof PropertyStructure propDefault) {
+            IdentityConstant id  = getSingleUnderlyingClass(false);
+            ClassStructure   clz = id.getClassStructure();
+            if (clz.getChild("default") instanceof PropertyStructure propDefault) {
                 Constant constDefault = propDefault.getInitialValue();
                 if (constDefault == null) {
                     constDefault = getConstantPool().
-                            ensureSingletonConstConstant(prop.getIdentityConstant());
+                            ensureSingletonConstConstant(propDefault.getIdentityConstant());
                 }
                 return constDefault;
             }
@@ -7416,11 +7427,6 @@ public abstract class TypeConstant
         throw new UnsupportedOperationException("type=" + this.getValueString());
     }
 
-    boolean isJitImplInterfaceType() {
-        return (isInterfaceType() || Builder.isEmbedded(getExplicitClassFormat()))
-                && !isTuple() && !isTypeOfType() && !isNativeRef();
-    }
-
     /**
      * Determine the JIT canonical type C(T) for an arbitrary Ecstasy type T, representing a type
      * that the JIT compiler uses to compute "JIT Call Class Name" (JCC), "JIT Instance Class Name"
@@ -7451,9 +7457,13 @@ public abstract class TypeConstant
      *
      * @return a canonical JIT type
      *
-     * @see "doc/jit_class_names.txt"
+     * @see "doc/jit-class-names.txt"
      */
     public TypeConstant getJitType(TypeSystem ts) {
+        if (isArray() && !isParamsSpecified() && !isRelationalType()) {
+            // TODO: REMOVE - compensation for unfinished Array handling
+            return ts.pool().typeArray();
+        }
         return ensureJitInfo(ts).jitType();
     }
 
@@ -7461,7 +7471,7 @@ public abstract class TypeConstant
      * Obtain a unique ClassDesc that represents a "JIT Call Class Name" for this type in the
      * specified TypeSystem.
      *
-     * @see "doc/jit_class_names.txt"
+     * @see "doc/jit-class-names.txt"
      */
     public ClassDesc getJitCCDesc(TypeSystem ts) {
         return ensureJitInfo(ts).jccDesc();
@@ -7471,7 +7481,7 @@ public abstract class TypeConstant
      * Obtain a unique ClassDesc that represents a "JIT Instance Class Name" for this type in the
      * specified TypeSystem.
      *
-     * @see "doc/jit_class_names.txt"
+     * @see "doc/jit-class-names.txt"
      */
     public ClassDesc getJitICDesc(TypeSystem ts) {
         return ensureJitInfo(ts).jicDesc();
@@ -7490,7 +7500,7 @@ public abstract class TypeConstant
      * Obtain a unique Java class name that represents a "JIT Call Class Name" for this type in the
      * specified TypeSystem.
      *
-     * @see "doc/jit_class_names.txt"
+     * @see "doc/jit-class-names.txt"
      */
     public String getJitCCName(TypeSystem ts) {
         return ensureJitInfo(ts).jccName();
@@ -7500,7 +7510,7 @@ public abstract class TypeConstant
      * Obtain a unique Java class name that represents a "JIT Instance Class Name" for this type in
      * the specified TypeSystem.
      *
-     * @see "doc/jit_class_names.txt"
+     * @see "doc/jit-class-names.txt"
      */
     public String getJitICName(TypeSystem ts) {
         return ensureJitInfo(ts).jicName();
@@ -7515,6 +7525,45 @@ public abstract class TypeConstant
      */
     public String getJitImplName(TypeSystem ts) {
         return ensureJitInfo(ts).jImplName();
+    }
+
+    /**
+     * Compute this JIT canonical type's callable Java name for caching by its JitInfo.
+     */
+    protected String computeJccName(JitInfo jitInfo) {
+        TypeSystem   ts   = jitInfo.typeSystem();
+        TypeConstant type = removeAnnotations();
+        if (type.jitUsesCenterColumn(ts)) {
+            type = type.getSingleUnderlyingClass(true).getType(); // naked central type
+        }
+
+        // jitUsesCentralInterface() covers both arm-level classes and Ecstasy interfaces;
+        // we produce pure interface only for arm-level classes so that interfaces retain
+        // access to their default methods
+        String name = type.buildJitName(ts);
+        return isJitDerivedVirtualChild() || type.isClassType() && type.jitUsesCentralInterface(ts)
+                ? TypeSystem.pureInterface(name)
+                : name;
+    }
+
+    /**
+     * Compute this type's instantiable Java class name for caching by its JitInfo.
+     */
+    protected String computeJicName(JitInfo jitInfo) {
+        return buildJitName(jitInfo.typeSystem());
+    }
+
+    /**
+     * Compute this type's implementation Java name for caching by its JitInfo.
+     */
+    protected String computeJImplName(JitInfo jitInfo) {
+        return buildJitName(jitInfo.typeSystem());
+    }
+
+    private String buildJitName(TypeSystem ts) {
+        TypeConstant type  = removeAutoNarrowing();
+        ModuleLoader owner = ts.findOwnerLoader(type);
+        return owner.module.getConstantPool().register(type).buildJitClassName(owner);
     }
 
     protected synchronized String buildJitClassName(ModuleLoader loader) {
@@ -7584,7 +7633,14 @@ public abstract class TypeConstant
         }
 
         StringBuilder sb = new StringBuilder(id.getClassJitName(ts));
-        if (getParamsCount() > 0 || isVirtualChild() ||
+
+        // keep legacy names for normalized types that do not participate in L2 specialization
+        boolean fParamSuffix = getParamsCount() > 0;
+        if (fParamSuffix && id.getComponent() instanceof ClassStructure clz
+                && !clz.isJitL2Specializable() && equals(clz.getNormalizedType())) {
+            fParamSuffix = false;
+        }
+        if (fParamSuffix || isVirtualChild() ||
                 sb.indexOf(HASH_MARKER) >= 0) {
             // it's critical here to use the class module loader's pool
             TypeSystem.appendJitSuffix(sb, pool.register(this).getPosition());
@@ -7634,47 +7690,129 @@ public abstract class TypeConstant
      *
      * @return {@code true} iff this type is Specializable
      *
-     * @see "doc/jit_class_names.txt"
+     * @see "doc/jit-class-names.txt"
      */
     public boolean isJitL2Specializable() {
-        if (!isSingleUnderlyingClass(true)) {
+        return isSingleUnderlyingClass(true) &&
+                getSingleUnderlyingClass(true).getClassStructure().isJitL2Specializable();
+    }
+
+    /**
+     * @return {@code true} iff this type is L2 specializable and at least one type parameter of
+     *         this type or its virtual parent is a JIT primitive; for example, {@code Bag<Int>} and
+     *         {@code Bag<Int?>} qualify, while {@code Bag<Object>}} and {@code HBag<Hashable>}
+     *         do not
+     */
+    public boolean isJitPrimitiveL2Specialized(TypeSystem ts) {
+        if (!jitHasCenterColumn(ts)) {
             return false;
         }
 
-        ClassStructure clz = (ClassStructure) getSingleUnderlyingClass(true).getComponent();
-        if (!clz.isParameterized()) {
-            return false;
+        // a child uses its parent's formal parameters even if it declares none of its own
+        if (isVirtualChild() && getParentType().isJitPrimitiveL2Specialized(ts)) {
+            return true;
         }
 
-        // the class is parameterized; it must be generic for this question to make any sense
-        assert containsGenericType(true);
-
-        for (TypeConstant typeConstraint : clz.getNormalizedType().getParamTypes()) {
-            for (TypeConstant typePrimitive : getConstantPool().getJitPrimitiveTypes()) {
-                if (typePrimitive.isA(typeConstraint)) {
-                    return true;
-                }
+        TypeConstant jitType = getJitType(ts);
+        for (TypeConstant param : jitType.getParamTypesArray()) {
+            if (param.isJitPrimitive()) {
+                return true;
             }
         }
         return false;
     }
 
     /**
-     * @return {@code true} iff this type's callable JIT type is a non-canonical parameterization of
-     *         a {@link #isJitL2Specializable() specializable} type
+     * Determine whether the specified type is represented by a hard-left virtual child class, as
+     * defined in the class name specification.
      *
-     * @see "doc/jit_class_names.txt"
+     * @see "doc/jit-class-names.txt"
      */
-    public boolean isJitL2Specialized(TypeSystem ts) {
-        TypeConstant jitType = getJitType(ts);
-        if (jitType.isVirtualChild() && jitType.getParentType().isJitL2Specialized(ts)) {
-            // a child uses its parent's formal parameters even if it declares none of its own
+    public boolean isJitBaseVirtualChild() {
+        if (isVirtualChild() && !isPhantom()) {
+            TypeConstant typeSuper = ensureAccess(Access.PRIVATE).ensureTypeInfo().getExtends();
+            if (typeSuper == null || !typeSuper.isVirtualChildClass()) {
+                return true;
+            }
+
+            IdentityConstant idThis  = getSingleUnderlyingClass(true);
+            IdentityConstant idSuper = typeSuper.getSingleUnderlyingClass(true);
+            return !idSuper.getName().equals(idThis.getName());
+        }
+        return false;
+    }
+
+    /**
+     * Determine whether this is a virtual child class with a same-name super child in its
+     * enclosing parent's inheritance hierarchy, rather than a hard-left class.
+     *
+     * @return true iff this type represents a derived virtual child class
+     */
+    public boolean isJitDerivedVirtualChild() {
+        return isVirtualChildClass() && !this.isJitBaseVirtualChild();
+    }
+
+    /**
+     * @return {@code true} iff this type uses JIT specialization that results in the central
+     *         interface be created.
+     */
+    public boolean jitHasCenterColumn(TypeSystem ts) {
+        // this type has the central column iff the (naked) declaration type does
+        return isSingleUnderlyingClass(true) &&
+                getSingleUnderlyingClass(true).getType().jitUsesCenterColumn(ts);
+    }
+
+    /**
+     * @return {@code true} iff this type uses the central column Java class or interface for calls.
+     *         For example, in longArmTests.x {@code Bag<Object>} calls through the central class
+     *         {@code Bag} and {@code HBag<Object>} calls through the central interface
+     *         {@code iHBag} because it {@link #jitUsesCentralInterface}
+     */
+    public boolean jitUsesCenterColumn(TypeSystem ts) {
+        if (!isJitL2Specializable()) {
+            return false;
+        }
+
+        TypeConstant typeNormalized = normalizeParameters();
+        if (!typeNormalized.isParameterizedDeep()) {
+            return false;
+        }
+
+        if (this.getParamsCount() < typeNormalized.getParamsCount()) {
+            // as an optimization, we could check the missing params to see if each missing param
+            // has the possibility of any L2 specialization, and if not we can ignore them
             return true;
         }
-        ClassStructure classStruct = (ClassStructure)
-                jitType.getSingleUnderlyingClass(true).getComponent();
 
-        return jitType.isParamsSpecified() && !jitType.equals(classStruct.getNormalizedType());
+        // at this point, we know that this type is fully parameterized, will be L2 specialized by
+        // the JIT, and the JIT will create a center column, so we need to identify if the type
+        // parameters specified for this type are such that it creates confusion between the
+        // normalized type of the class and the L2 specialization that implements the normalized
+        // type of the class
+        return getJitType(ts).removeAnnotations().removeAutoNarrowing().isNormalized();
+    }
+
+    /**
+     * @return {@code true} iff this type will be stored in (fields and registers of) and invoked on
+     *         (ClassDesc of) a Java interface representation of the Ecstasy type
+     *
+     * @see "doc/jit-class-names.txt II.10(d)"
+     */
+    public boolean jitUsesCentralInterface(TypeSystem ts) {
+        if (!jitUsesCenterColumn(ts)) {
+            return false;
+        }
+
+        if (isInterfaceType()) {
+            return true;
+        }
+
+        // Bag has a central class and a central interface, but calls are made against the class and
+        // not the interface; on the other hand, HBag produces a central interface but no central
+        // class, so calls are necessarily made against the interface
+        ClassStructure clz      = getSingleUnderlyingClass(false).getClassStructure();
+        ClassStructure clzSuper = clz.getSuper();
+        return clzSuper != null && clzSuper.getFormalType().jitHasCenterColumn(ts);
     }
 
     /**
@@ -7686,13 +7824,21 @@ public abstract class TypeConstant
         TypeConstant typeThisJit = getJitType(ts).removeAnnotations();
         TypeConstant typeThatJit = that.getJitType(ts).removeAnnotations();
 
-        if (typeThatJit.equals(getConstantPool().typeObject())) {
+        if (typeThatJit.equals(getConstantPool().typeObject()) || typeThisJit.equals(typeThatJit)) {
             return true;
+        }
+
+        // TODO remove when Array has a central column
+        // the native Java class for Array<Int> does not extend Array<Object>
+        if (typeThisJit.isParamsSpecified() && typeThisJit.isArray() &&
+                typeThisJit.getParamType(0).isJitPrimitive()) {
+            return false;
         }
 
         // D_iC1 is an interface even though its instances extend the hard-left B_C0;
         // assigning that interface reference to B_C0 still requires a Java checkcast
-        if (typeThisJit.isDerivedVirtualChildClass() && !typeThatJit.isJitCCInterface(ts)) {
+        // the same applies when assigning an HBag interface reference to the central class Bag
+        if (typeThisJit.isJitCCInterface(ts) && !typeThatJit.isJitCCInterface(ts)) {
             return false;
         }
 
@@ -7707,8 +7853,7 @@ public abstract class TypeConstant
                 Builder.isEmbedded(typeThisJit.getExplicitClassFormat()) &&
                 typeThisJit.getExplicitClassInto(true).isA(typeThatJit);
 
-        return typeThisJit.equals(typeThatJit) || !fIntoCast &&
-                !typeThisJit.isJitL2Specialized(ts) && typeThisJit.isA(typeThatJit);
+        return !fIntoCast && typeThisJit.isA(typeThatJit);
     }
 
     /**
@@ -7719,7 +7864,7 @@ public abstract class TypeConstant
      * @return true iff this type's JCC is a Java interface
      */
     public boolean isJitCCInterface(TypeSystem ts) {
-        return ensureJitInfo(ts).jccInterface();
+        return ensureJitInfo(ts).isJccInterface();
     }
 
     /**
@@ -7727,7 +7872,7 @@ public abstract class TypeConstant
      *         uses a Pure interface for virtual calls, but its Impl shape is a Java class
      */
     public boolean isJitImplInterface(TypeSystem ts) {
-        return ensureJitInfo(ts).jitType().isJitImplInterfaceType();
+        return ensureJitInfo(ts).isJitImplInterface();
     }
 
     /**
@@ -8498,7 +8643,7 @@ public abstract class TypeConstant
                 return false;
             }
 
-            ClassStructure clzLeft     = (ClassStructure) idLeft.getComponent();
+            ClassStructure clzLeft     = idLeft.getClassStructure();
             int            cParamsLeft = clzLeft.getTypeParamCount();
 
             if (typeRight.isExplicitClassIdentity(true)) {
@@ -8514,7 +8659,7 @@ public abstract class TypeConstant
                     return false;
                 }
 
-                ClassStructure clzRight = (ClassStructure) idRight.getComponent();
+                ClassStructure clzRight = idRight.getClassStructure();
                 if (cParamsLeft > clzRight.getTypeParamCount()) {
                     return false;
                 }

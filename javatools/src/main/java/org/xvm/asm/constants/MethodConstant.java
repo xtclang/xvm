@@ -528,7 +528,7 @@ public class MethodConstant
 
         if (!fFunction) {
             if (typeTarget == null) {
-                typeTarget = ((ClassStructure) getClassIdentity().getComponent()).getFormalType();
+                typeTarget = getClassIdentity().getFormalType();
             }
             sig = sig.resolveAutoNarrowing(pool, typeTarget, null);
         }

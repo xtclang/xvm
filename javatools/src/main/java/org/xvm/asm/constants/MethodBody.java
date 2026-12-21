@@ -9,6 +9,8 @@ import org.xvm.asm.ConstantPool;
 import org.xvm.asm.GenericTypeResolver;
 import org.xvm.asm.MethodStructure;
 
+import org.xvm.asm.constants.TypeConstant.Origin;
+
 import org.xvm.javajit.Builder;
 import org.xvm.javajit.JitMethodDesc;
 import org.xvm.javajit.TypeSystem;
@@ -829,9 +831,23 @@ public class MethodBody {
             typeTarget = getIdentity().getNamespace().getType();
         }
 
-        MethodStructure   method = getClassifyingMethodStructure();
-        SignatureConstant sig    = method.resolveJitSignature(builder.pool(), builder.typeSystem,
-                typeTarget.getJitType(builder.typeSystem));
+        MethodStructure  method   = getClassifyingMethodStructure();
+        TypeSystem       ts       = builder.typeSystem;
+        TypeConstant     typeJit  = typeTarget.getJitType(ts);
+        TypeConstant     typeBase = typeJit.removeAnnotations();
+        IdentityConstant ownerId  = method.getIdentityConstant().getClassIdentity();
+
+        if (ownerId.getType().isJitL2Specializable() && !typeBase.isNormalized()) {
+            // resolve inherited signatures using the declaring class's canonical JIT type;
+            // for example HBag<String> canonicalizes to HBag<Hashable> and inherits the
+            // generated get() from Bag<Object>, so the Java return type is Object
+            Origin origin = typeBase.ensureTypeInfo().getClassChain().get(ownerId);
+            if (origin != null) {
+                typeJit = origin.getType().getJitType(ts);
+            }
+        }
+
+        SignatureConstant sig = method.resolveJitSignature(builder.pool(), ts, typeJit);
 
         // TODO consider caching this
         return JitMethodDesc.of(builder, typeTarget, JitMethodDesc.flagsFor(method),
@@ -851,7 +867,7 @@ public class MethodBody {
      * @return the resolved declaring class type
      */
     public TypeConstant resolveDeclaringType(ConstantPool pool, TypeConstant typeTarget) {
-        return getIdentity().getClassIdentity().getFormalType().resolveGenerics(pool, typeTarget);
+        return getIdentity().getClassIdentity().resolveType(pool, typeTarget);
     }
 
     /**

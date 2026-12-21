@@ -93,7 +93,7 @@ public class IntersectionTypeConstant
 
     private TypeConstant extractParentImpl(TypeConstant type1, String sChild) {
         if (type1.isSingleUnderlyingClass(true)) {
-            ClassStructure clz = (ClassStructure) type1.getSingleUnderlyingClass(true).getComponent();
+            ClassStructure clz = type1.getSingleUnderlyingClass(true).getClassStructure();
             if (clz.findChildDeep(sChild) != null) {
                 return type1;
             }
@@ -724,7 +724,7 @@ public class IntersectionTypeConstant
     @Override
     protected JitInfo buildJitInfo(ModuleLoader loader) {
         TypeConstant type = combineJitType(loader.typeSystem, m_constType1, m_constType2);
-        return new JitInfo(this, loader, type, type.ensureTypeInfo().isNewable(false, silent(PROBE)));
+        return new JitInfo(loader, type, type.ensureTypeInfo().isNewable(false, silent(PROBE)));
     }
 
     private static TypeConstant combineJitType(TypeSystem ts, TypeConstant type1, TypeConstant type2) {
@@ -746,9 +746,9 @@ public class IntersectionTypeConstant
         // canonical types might be
         type1 = type1.getJitType(ts);
         type2 = type2.getJitType(ts);
-        return type2.isA(type1)    ? type1
-                : type1.isA(type2) ? type2
-                : type2.getConstantPool().typeObject();
+        return type2.isA(type1)    ? type2
+                : type1.isA(type2) ? type1
+                : ts.pool().typeObject();
     }
 
     @Override

@@ -909,8 +909,7 @@ public class StatementBlock
                     } else {
                         TypeConstant typeClz;
                         if (typeThis == null) {
-                            typeClz = ((ClassStructure) idClz.getComponent()).getFormalType();
-                            typeClz = pool.ensureAccessTypeConstant(typeClz, access);
+                            typeClz = pool.ensureAccessTypeConstant(idClz.getFormalType(), access);
                         } else if (typeThis.isRelationalType()) {
                             typeClz = typeThis;
                         } else {

@@ -143,69 +143,69 @@ public class Char extends nConst {
 
     // ----- delegated IntConvertible methods -----------------------------------------------------
 
-    public static long toInt$d$p(int thi$, Ctx ctx) {
+    public static long toInt$p(int thi$, Ctx ctx) {
         return thi$;
     }
 
-    public static int toInt8$d$p(int thi$, Ctx ctx) {
+    public static int toInt8$p(int thi$, Ctx ctx) {
         return (byte) thi$;
     }
 
-    public static int toInt16$d$p(int thi$, Ctx ctx) {
+    public static int toInt16$p(int thi$, Ctx ctx) {
         return (short) thi$;
     }
 
-    public static int toInt32$d$p(int thi$, Ctx ctx) {
+    public static int toInt32$p(int thi$, Ctx ctx) {
         return thi$;
     }
 
-    public static long toInt64$d$p(int thi$, Ctx ctx) {
+    public static long toInt64$p(int thi$, Ctx ctx) {
         return thi$;
     }
 
-    public static long toInt128$d$p(int thi$, Ctx ctx) {
+    public static long toInt128$p(int thi$, Ctx ctx) {
         ctx.i0 = 0;
         return thi$;
     }
 
-    public static IntN toIntN$d$p(int thi$, Ctx ctx) {
+    public static IntN toIntN$p(int thi$, Ctx ctx) {
         return IntN.$box(thi$);
     }
 
-    public static long toUInt$d$p(int thi$, Ctx ctx) {
+    public static long toUInt$p(int thi$, Ctx ctx) {
         return thi$;
     }
 
-    public static int toUInt8$d$p(int thi$, Ctx ctx) {
+    public static int toUInt8$p(int thi$, Ctx ctx) {
         return thi$ & 0xFF;
     }
 
-    public static int toUInt16$d$p(int thi$, Ctx ctx) {
+    public static int toUInt16$p(int thi$, Ctx ctx) {
         return thi$ & 0xFFFF;
     }
 
-    public static int toUInt32$d$p(int thi$, Ctx ctx) {
+    public static int toUInt32$p(int thi$, Ctx ctx) {
         return thi$;
     }
 
-    public static long toUInt64$d$p(int thi$, Ctx ctx) {
+    public static long toUInt64$p(int thi$, Ctx ctx) {
         return thi$;
     }
 
-    public static long toUInt128$d$p(int thi$, Ctx ctx) {
+    public static long toUInt128$p(int thi$, Ctx ctx) {
         ctx.i0 = 0;
         return thi$;
     }
 
-    public static UIntN toUIntN$d$p(int thi$, Ctx ctx) {
+    public static UIntN toUIntN$p(int thi$, Ctx ctx) {
         return UIntN.$box(thi$);
     }
 
-    public static IntLiteral toIntLiteral$d$p(int thi$, Ctx ctx) {
+    public static IntLiteral toIntLiteral$p(int thi$, Ctx ctx) {
         return null;
     }
 
-    public static int toNibble$d$p(int thi$, Ctx ctx) {
+    public static int toNibble$p(int thi$, Ctx ctx) {
         return thi$ & 0xF;
     }
 }

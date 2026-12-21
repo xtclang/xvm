@@ -279,7 +279,10 @@ public abstract class OpIndex
                     }
 
                     case OP_I_SET -> {
-                        bctx.loadArgument(code, getValueId());
+                        RegisterInfo value = bctx.loadArgument(code, getValueId());
+                        if (value.flavor().isOptimized) {
+                            Builder.box(code, value);
+                        }
                         code.invokevirtual(cdArray, "setElement$p", mdx(CD_void, CD_long, CD_Object));
                     }
 
@@ -550,7 +553,7 @@ public abstract class OpIndex
     protected void storeArrayElement(BuildContext bctx, CodeBuilder code, RegisterInfo regArray,
                                      RegisterInfo regElement) {
         ClassDesc   cdArray = bctx.builder.getCCDesc(regArray.type());
-        ClassDesc[] cdArgs  = prependArgs(regElement.slotCds(), CD_Ctx, CD_long);
+        ClassDesc[] cdArgs  = prependSetterParams(regElement.slotCds());
 
         regArray.load(code);
         bctx.loadCtx(code);
@@ -560,20 +563,17 @@ public abstract class OpIndex
     }
 
     /**
-     * Create a {@link ClassDesc} array by prepending the {@code prepend} array to the
-     * {@code cds} array.
+     * Prepend the {@code Ctx} and {@code long} index parameters of {@code setElement$pi}
+     * to the element's value slot descriptors.
      *
-     * @param cds      the {@link ClassDesc}s to prepend to
-     * @param prepend  the {@link ClassDesc}s to prepend
-     *
-     * @return an array of {@link ClassDesc}s with the {@code prepend} values followed by the
-     *         {@code cds} values
+     * @param valueCds  the descriptors for the element's value slots
      */
-    protected ClassDesc[] prependArgs(ClassDesc[] cds, ClassDesc... prepend) {
-        ClassDesc[] cdArgs = new ClassDesc[cds.length + prepend.length];
-        System.arraycopy(prepend, 0, cdArgs, 0, prepend.length);
-        System.arraycopy(cds, 0, cdArgs, prepend.length, cds.length);
-        return cdArgs;
+    protected static ClassDesc[] prependSetterParams(ClassDesc[] valueCds) {
+        ClassDesc[] paramCds = new ClassDesc[2 + valueCds.length];
+        paramCds[0] = CD_Ctx;
+        paramCds[1] = CD_long;
+        System.arraycopy(valueCds, 0, paramCds, 2, valueCds.length);
+        return paramCds;
     }
 
     // ----- fields --------------------------------------------------------------------------------

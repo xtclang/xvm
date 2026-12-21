@@ -111,7 +111,7 @@ public class TypeParameterConstant
         if (!typeConstraint.isParamsSpecified() && typeConstraint.isExplicitClassIdentity(true)) {
             // create a normalized formal type
             ConstantPool   pool = getConstantPool();
-            ClassStructure clz  = (ClassStructure) typeConstraint.getSingleUnderlyingClass(true).getComponent();
+            ClassStructure clz  = typeConstraint.getSingleUnderlyingClass(true).getClassStructure();
             if (clz.isParameterized()) {
                 Set<StringConstant> setFormalNames = clz.getTypeParams().keySet();
                 TypeConstant[]      atypeFormal    = new TypeConstant[setFormalNames.size()];

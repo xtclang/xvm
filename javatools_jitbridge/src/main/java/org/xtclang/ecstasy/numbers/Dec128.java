@@ -537,7 +537,7 @@ public class Dec128 extends DecimalFPNumber {
      * @return {@code true} if the two Dec128 values are equal, {@code false} otherwise.
      */
     public static boolean $equals(long low1, long high1, long low2, long high2) {
-        return high1 == high2 && low1 == low2;
+        return $compare(low1, high1, low2, high2) == 0;
     }
 
     // ----- accessors -----------------------------------------------------------------------------

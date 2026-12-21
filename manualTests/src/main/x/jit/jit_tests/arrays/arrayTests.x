@@ -13,6 +13,7 @@ package arrayTests {
         testNamedArrayVar();
         testPrimitiveArrayVar();
         testNullablePrimitiveArrayVar();
+        testArrayEquals();
         testDistinctPrimitive();
         testDistinct();
         shouldIterateUsingForLoop();
@@ -105,6 +106,12 @@ package arrayTests {
         Array<Int?> makeNullablePrimitiveArray(Int? first, Int? second) {
             return [first, second];
         }
+    }
+
+    void testArrayEquals() {
+        Boolean same(Int[] a, Int[] b) = Array<Int>.equals(a, b);
+
+        assert !same([1], [1, 2]);
     }
 
     void testDistinctPrimitive() {

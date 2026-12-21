@@ -209,7 +209,7 @@ public class EvalCompiler {
                         }
 
                         // try to find it above the current level
-                        clz = (ClassStructure) hThis.getType().getSingleUnderlyingClass(true).getComponent();
+                        clz = hThis.getType().getSingleUnderlyingClass(true).getClassStructure();
                         mms = (MultiMethodStructure) clz.findChildDeep(sName);
                         if (mms != null) {
                             arg = new TargetInfo(sName, mms.getIdentityConstant(), true,

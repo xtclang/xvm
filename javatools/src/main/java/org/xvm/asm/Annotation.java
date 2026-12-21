@@ -177,8 +177,7 @@ public class Annotation
      * @return the formal type of the annotation class
      */
     public TypeConstant getFormalType() {
-        ClassConstant idAnno = (ClassConstant) getAnnotationClass();
-        return ((ClassStructure) idAnno.getComponent()).getFormalType();
+        return ((ClassConstant) getAnnotationClass()).getFormalType();
     }
 
     /**

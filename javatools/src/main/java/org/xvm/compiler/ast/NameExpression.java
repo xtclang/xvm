@@ -361,7 +361,7 @@ public class NameExpression
      * What this name turned out to refer to.
      *
      * <p>The compiler decides this while it resolves the name, and the answer stays on the node
-     * afterwards; this only makes it readable from outside the compiler. It is what a host needs
+     * afterward; this only makes it readable from outside the compiler. It is what a host needs
      * in order to answer "where is this declared", which cannot be answered from the text: two
      * names spelled the same can refer to different things, and the same thing can be referred to
      * by different names.
@@ -733,7 +733,7 @@ public class NameExpression
                 } else if (left instanceof NameExpression exprName &&
                         exprName.getMeaning() == Meaning.Class) {
                     IdentityConstant idClz = exprName.getIdentity(ctx);
-                    ClassStructure   clz   = (ClassStructure) idClz.getComponent();
+                    ClassStructure   clz   = idClz.getClassStructure();
                     if (!clz.isSingleton()) {
                         log(errs, Severity.ERROR, Compiler.NO_THIS_METHOD,
                                 idMethod.getValueString(), exprName.getName());
@@ -2269,7 +2269,7 @@ public class NameExpression
                 IdentityConstant idTarget  = (IdentityConstant) constant;
                 Component        component = getComponent();
                 ClassStructure   clzThis   = component.getContainingClass();
-                ClassStructure   clzTarget = (ClassStructure) idTarget.getComponent();
+                ClassStructure   clzTarget = idTarget.getClassStructure();
 
                 if (clzThis != null) {
                     IdentityConstant idThis = clzThis.getIdentityConstant();
@@ -2285,7 +2285,7 @@ public class NameExpression
                             ClassConstant idBase = fMate
                                 ? ((ClassConstant) idThis).getOutermost()
                                 : ((ClassConstant) idTarget).getAutoNarrowingBase();
-                            ClassStructure clzBase = (ClassStructure) idBase.getComponent();
+                            ClassStructure clzBase = idBase.getClassStructure();
                             boolean        fFormal = !(component instanceof MethodStructure method &&
                                                        method.isFunction());
                             type = pool.ensureVirtualTypeConstant(clzBase, clzTarget,
@@ -2496,7 +2496,7 @@ public class NameExpression
                     TypeConstant typeConstraint = typeLeft.resolveConstraints();
                     if (typeConstraint.isVirtualChild()) {
                         IdentityConstant idConstraint  = typeConstraint.getSingleUnderlyingClass(true);
-                        ClassStructure   clzConstraint = (ClassStructure) idConstraint.getComponent();
+                        ClassStructure   clzConstraint = idConstraint.getClassStructure();
 
                         FormalConstant idFormal = (FormalConstant) typeProp.getDefiningConstant();
                         if (clzConstraint.isVirtualDescendant(idFormal.getParentConstant())) {
@@ -2636,7 +2636,7 @@ public class NameExpression
                 if (left instanceof NameExpression exprName &&
                             exprName.getMeaning() == Meaning.Class) {
                     IdentityConstant idClz = exprName.getIdentity(ctx);
-                    ClassStructure   clz   = (ClassStructure) idClz.getComponent();
+                    ClassStructure   clz   = idClz.getClassStructure();
                     if (clz.isSingleton()) {
                         m_plan = Plan.BindTarget;
                         typeFn = idMethod.getSignature().asFunctionType();
@@ -2941,7 +2941,7 @@ public class NameExpression
                 }
             }
 
-            return isSuppressDeref() || !((ClassStructure) id.getComponent()).isSingleton();
+            return isSuppressDeref() || !id.getClassStructure().isSingleton();
         }
 
         case Property: {

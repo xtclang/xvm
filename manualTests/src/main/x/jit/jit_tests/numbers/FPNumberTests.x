@@ -12,6 +12,8 @@ class FPNumberTests {
         testEMin();
         testBias();
         testPiConversions();
+        testGenericDecimalEquality(Dec32:1.0, Dec32:1.00);
+        testDecimalHashCode();
         testFloat16toArray();
         testFloat16ConstantLoading();
         testFloat16Rounding();
@@ -32,6 +34,27 @@ class FPNumberTests {
         assert pi32 > 3.0 && pi32 < 3.2;
         assert pi64 > 3.0 && pi64 < 3.2;
         assert piDec > 3.0 && piDec < 3.2;
+    }
+
+    <T extends DecimalFPNumber> void testGenericDecimalEquality(T a, T b) {
+        assert a == b;
+    }
+
+    void testDecimalHashCode() {
+        Dec32 a32 = 1.0;
+        Dec32 b32 = 1.00;
+        assert a32 == b32 && a32.hashCode() == b32.hashCode();
+
+        Dec64 a64 = 1.0;
+        Dec64 b64 = 1.00;
+        assert a64 == b64 && a64.hashCode() == b64.hashCode();
+
+        Dec128 a128 = 1.0;
+        Dec128 b128 = 1.00;
+        assert a128 == b128 && a128.hashCode() == b128.hashCode();
+
+        assert (Dec64:0.0).hashCode() == (Dec64:-0.000).hashCode();
+        assert Dec64.PositiveNaN.hashCode() == Dec64.NegativeNaN.hashCode();
     }
 
     void testFloat16toArray() {

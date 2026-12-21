@@ -187,8 +187,7 @@ public class VirtualChildTypeConstant
             return true;
         }
 
-        ClassStructure parent = (ClassStructure)
-                typeParent.getSingleUnderlyingClass(true).getComponent();
+        ClassStructure parent = typeParent.getSingleUnderlyingClass(true).getClassStructure();
         return parent.getChild(getChildName()) == null;
     }
 
@@ -267,7 +266,7 @@ public class VirtualChildTypeConstant
     protected JitInfo buildJitInfo(ModuleLoader loader) {
         TypeConstant type = loader.module.getConstantPool().ensureVirtualChildTypeConstant(
                 getParentType().getJitType(loader.typeSystem), getChildName());
-        return new JitInfo(this, loader, type, type.ensureTypeInfo().isNewable(false, silent(PROBE)));
+        return new JitInfo(loader, type, type.ensureTypeInfo().isNewable(false, silent(PROBE)));
     }
 
     // ----- type comparison support ---------------------------------------------------------------

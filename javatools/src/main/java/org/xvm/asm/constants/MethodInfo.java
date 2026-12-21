@@ -1289,7 +1289,7 @@ public class MethodInfo
                         assert impl == Implementation.Delegating;
 
                         IdentityConstant idHost  = body.getIdentity().getNamespace();
-                        ClassStructure   clzHost = (ClassStructure) idHost.getComponent();
+                        ClassStructure   clzHost = idHost.getClassStructure();
                         method = clzHost.ensureMethodDelegation(
                                 getTopmostMethodStructure(infoType),
                                 body.getPropertyConstant().getName());
@@ -1601,10 +1601,7 @@ public class MethodInfo
      * Ensure a unique name for this method at the specified TypeSystem.
      */
     public String ensureJitMethodName(TypeSystem ts) {
-        String name = getJitIdentity().ensureJitMethodName(ts);
-        return isDelegating()
-            ? name + Builder.DELEGATE
-            : name;
+        return getJitIdentity().ensureJitMethodName(ts);
     }
 
     /**

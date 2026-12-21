@@ -1812,7 +1812,7 @@ public class TypeCompositionStatement
                             }
 
                             if (idThis instanceof ClassConstant) {
-                                ClassStructure clzSuper = ((ClassStructure) idThis.getComponent()).getSuper();
+                                ClassStructure clzSuper = idThis.getClassStructure().getSuper();
                                 if (clzSuper.getIdentityConstant().equals(idSuper)) {
                                     for (CompositionNode composition : compositions) {
                                         if (composition.keyword.getId() == Id.EXTENDS) {
@@ -2350,12 +2350,9 @@ public class TypeCompositionStatement
             }
 
             if (typeAnno.isSingleUnderlyingClass(false)) {
-                ClassStructure clzAnno = (ClassStructure)
-                        typeAnno.getSingleUnderlyingClass(true).getComponent();
-
                 // update the contribution
-                contrib.narrowType(clzAnno.getFormalType().
-                        resolveGenerics(pool(), component.getFormalType()));
+                contrib.narrowType(typeAnno.getSingleUnderlyingClass(true).
+                        resolveType(pool(), component.getFormalType()));
             } else {
                 log(errs, Severity.ERROR, Constants.VE_ANNOTATION_NOT_CLASS,
                         typeAnno.getValueString());
@@ -2399,8 +2396,7 @@ public class TypeCompositionStatement
                 continue;
             }
 
-            ClassStructure clzContrib = (ClassStructure) typeContrib.
-                    getSingleUnderlyingClass(true).getComponent();
+            ClassStructure clzContrib = typeContrib.getSingleUnderlyingClass(true).getClassStructure();
             if (typeContrib.isParameterizedDeep()) {
                 TypeConstant typeConstraint = clzContrib.getTypeParams().
                         get(pool.ensureStringConstant(sName));
@@ -2709,8 +2705,7 @@ public class TypeCompositionStatement
         }
 
         assert typeContrib.isSingleUnderlyingClass(false); // we know it's a mixin
-        ClassStructure clzContrib =
-                (ClassStructure) typeContrib.getSingleUnderlyingClass(false).getComponent();
+        ClassStructure clzContrib = typeContrib.getSingleUnderlyingClass(false).getClassStructure();
 
         // this method is only called when the TypeInfo already fully computable
         ConstantPool pool     = pool();

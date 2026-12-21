@@ -23,7 +23,7 @@ import org.xvm.asm.GenericTypeResolver;
 class TypeCanonicalizer {
     TypeCanonicalizer(TypeConstant type) {
         pool = type.getConstantPool();
-        clz  = (ClassStructure) type.getSingleUnderlyingClass(true).getComponent();
+        clz  = type.getSingleUnderlyingClass(true).getClassStructure();
 
         GenericTypeResolver actual = resolver(type.normalizeParameters());
         GenericTypeResolver limits = resolver(clz.getNormalizedType());
@@ -124,13 +124,12 @@ class TypeCanonicalizer {
             return;
         }
 
-        ClassStructure structure = (ClassStructure)
-                type.getSingleUnderlyingClass(true).getComponent();
+        ClassStructure      clz      = type.getSingleUnderlyingClass(true).getClassStructure();
         GenericTypeResolver resolver = resolver(type);
-        for (Contribution contribution : structure.getContributionsAsList()) {
+        for (Contribution contribution : clz.getContributionsAsList()) {
             switch (contribution.getComposition()) {
             case Annotation:
-                if (!structure.isIntoClassAnnotation(contribution.getTypeConstant())) {
+                if (!clz.isIntoClassAnnotation(contribution.getTypeConstant())) {
                     collect(pool.ensureAnnotatedTypeConstant(type, contribution.getAnnotation())
                             .getAnnotationType(), candidates);
                 }
@@ -160,7 +159,7 @@ class TypeCanonicalizer {
             }
         }
 
-        collectChildren(structure, type, candidates);
+        collectChildren(clz, type, candidates);
     }
 
     private void collectChildren(Component parent, TypeConstant typeParent,
@@ -263,15 +262,14 @@ class TypeCanonicalizer {
         Map<FormalConstant, TypeConstant> parameters = new HashMap<>();
         TypeConstant current = type;
         while (true) {
-            ClassStructure structure = (ClassStructure)
-                    current.getSingleUnderlyingClass(true).getComponent();
-            int i = 0;
-            for (TypeConstant parameter : structure.getFormalType().getParamTypes()) {
+            TypeConstant typeFormal = current.getSingleUnderlyingClass(true).getFormalType();
+            int          ix         = 0;
+            for (TypeConstant parameter : typeFormal.getParamTypes()) {
                 FormalConstant formal = (FormalConstant) parameter.getDefiningConstant();
                 parameters.put(formal, current.isTuple()
                         ? current.resolveFormalType(formal)
-                        : current.getParamType(i));
-                ++i;
+                        : current.getParamType(ix));
+                ++ix;
             }
             if (!current.isVirtualChild()) {
                 break;
@@ -297,8 +295,7 @@ class TypeCanonicalizer {
                 mapCanonical.put(formal, previous.combine(pool, constraint));
             }
         } else if (type.isParamsSpecified() && type.isSingleUnderlyingClass(true)) {
-            ClassStructure structure = (ClassStructure)
-                    type.getSingleUnderlyingClass(true).getComponent();
+            ClassStructure structure = type.getSingleUnderlyingClass(true).getClassStructure();
             int i = 0;
             for (StringConstant name : structure.getTypeParams().keySet()) {
                 TypeConstant parameter = constraint.resolveGenericType(name.getValue());

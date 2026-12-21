@@ -55,7 +55,7 @@ import static org.xvm.javajit.TypeSystem.addJitSuffix;
  * and detached bodies. Hard-left callable types and bodies use concrete receivers, while derived
  * children use interface receivers so that D.C0's body can run on D.C1 without a separate D.C0 object.
  * Super calls from hard-left bodies enter virtual super-router methods; derived-child bodies enter
- * their fixed predecessor bodies. See the virtual-child design in "doc/jit_class_names.txt".
+ * their fixed predecessor bodies. See the virtual-child design in "doc/jit-class-names.txt".
  */
 public class VirtualChildBuilder extends CommonBuilder {
     public VirtualChildBuilder(TypeSystem typeSystem, Artifact art) {
@@ -70,11 +70,20 @@ public class VirtualChildBuilder extends CommonBuilder {
 
     @Override
     public ClassDesc getSuperCD() {
+        if (isShoulderClass()) {
+            return super.getSuperCD();
+        }
         return javaSuperType == null
                 ? thisType.isConst() ? CD_nConst : CD_nObject
                 : javaSuperType.isVirtualChildClass()
                         ? javaSuperType.getJitICDesc(typeSystem)
                         : getCCDesc(javaSuperType);
+    }
+
+    @Override
+    protected boolean isShoulderClass() {
+        // a derived child keeps its same-name implementation as its Java superclass
+        return thisType.isJitBaseVirtualChild() && super.isShoulderClass();
     }
 
     @Override
@@ -96,9 +105,8 @@ public class VirtualChildBuilder extends CommonBuilder {
     @Override
     protected void callSuperInitializer(CodeBuilder code) {
         // the Java superclass can be a same-name super child even when TypeInfo has no "extends"
-        boolean hasOuter = javaSuperType != null &&
-                javaSuperType.getSingleUnderlyingClass(true).getComponent()
-                        instanceof ClassStructure clz && clz.isInstanceChild();
+        boolean hasOuter = isShoulderClass() ||
+                            javaSuperType != null && javaSuperType.isInstanceChild();
         code.aload(0).aload(code.parameterSlot(0));
         if (hasOuter) {
             code.aload(code.parameterSlot(1));
@@ -139,7 +147,7 @@ public class VirtualChildBuilder extends CommonBuilder {
                 .getMethodById(body.getMethodStructure().getIdentityConstant());
         assert method != null;
         return new JitCallDesc(builder.getImplDesc(owner), DetachedBody + method.ensureJitMethodName(ts),
-                body.getJitDesc(builder, owner), Kind.Static, false, owner.getJitCCDesc(ts));
+                body.getJitDesc(builder, owner), Kind.Static, false, receiverDesc(ts, owner));
     }
 
     @Override
@@ -160,7 +168,9 @@ public class VirtualChildBuilder extends CommonBuilder {
             super.assembleInterfaces(classBuilder);
         } else {
             // the callable interface contains both the child topology and ordinary interface contracts
-            classBuilder.withInterfaceSymbols(getPureImplDesc(thisType));
+            classBuilder.withInterfaceSymbols(isCentralClass()
+                    ? getCentralInterfaceDesc(thisType)
+                    : getPureImplDesc(thisType));
         }
     }
 
@@ -277,7 +287,7 @@ public class VirtualChildBuilder extends CommonBuilder {
         JitCallDesc callDesc   = resolveChildCall(body, targetType);
         String      methodName = callDesc.name().substring(DetachedBody.length());
 
-        if (isHardLeft(thisType)) {
+        if (thisType.isJitBaseVirtualChild()) {
             // use the same-name hard-left child's signature so derived compositions override the
             // same Java method instead of overloading it with a more-specific receiver parameter
             TypeConstant baseType = findHardLeft(targetType);
@@ -298,8 +308,7 @@ public class VirtualChildBuilder extends CommonBuilder {
                                     findProperty(id.getName());
             if (prop == null) {
                 // a derived child can introduce a property absent from the hard-left contract
-                prop = id.getPropertyInfo(id.getClassIdentity().getFormalType().
-                            resolveGenerics(pool(), getThisType()));
+                prop = id.getPropertyInfo(resolveType(id.getClassIdentity()));
             }
 
             boolean isGetter = body.getIdentity().getName().equals("get");
@@ -312,7 +321,7 @@ public class VirtualChildBuilder extends CommonBuilder {
                     : prop.getSetterJitDesc(this, ownerType);
 
             return new JitCallDesc(getImplDesc(ownerType), DetachedBody + name, jmd,
-                    Kind.Static, false, ownerType.getJitCCDesc(typeSystem));
+                    Kind.Static, false, receiverDesc(typeSystem, ownerType));
         }
         return resolveChildMethodCall(this, body, ownerType);
     }
@@ -334,7 +343,7 @@ public class VirtualChildBuilder extends CommonBuilder {
 
     @Override
     protected void assembleProperty(ClassBuilder classBuilder, PropertyInfo prop) {
-        if (prop.isConstant() || prop.isFormalType() ||
+        if (prop.isConstant() || prop.isFormalType() || isCentralShapeDependentField(prop) ||
                 !prop.getIdentity().getClassIdentity().getType().isVirtualChildClass()) {
             super.assembleProperty(classBuilder, prop);
             return;
@@ -437,6 +446,10 @@ public class VirtualChildBuilder extends CommonBuilder {
                     : prop.getType().removeNullable().isXvmPrimitive() ? field + "$" + i : field;
             ClassDesc    cd        = i == 0 ? JitTypeDesc.getFieldClass(prop.getType(), value.cd) : value.cd;
             code.aload(0);
+            if (isShoulderClass() && !jmd.receiverCD.equals(art.CD())) {
+                // the detached accessor accepts the central child, but its field is on this variant
+                code.checkcast(art.CD());
+            }
             if (isGetter) {
                 loadField(code, thisType, fieldName, cd);
                 if (i > 0) {
@@ -518,7 +531,7 @@ public class VirtualChildBuilder extends CommonBuilder {
 
         // a phantom re-emits its inherited constructor; use the declaring child's hard-left
         // status rather than the phantom's to preserve runtime-parent dispatch
-        if (isHardLeft(thisId.getType()) && !ownerId.getName().equals(thisId.getName())) {
+        if (thisId.getType().isJitBaseVirtualChild() && !ownerId.getName().equals(thisId.getName())) {
             // B.C1's constructor enters the C0 constructor selected by the actual parent, just
             // like a hard-left super call; D.C0 then calls its fixed B.C0 predecessor.
             MethodInfo   orig     = constructor.getChildConstructorOrigin();
@@ -687,7 +700,7 @@ public class VirtualChildBuilder extends CommonBuilder {
         JitCallDesc targetCall    = resolveChildCall(body, targetType);
         String      targetName    = targetCall.name();
         String      ownerName     = body.getIdentity().getClassIdentity().getName();
-        boolean     isSuperRouter = isHardLeft(thisType) && !ownerName.equals(thisId.getName());
+        boolean     isSuperRouter = thisType.isJitBaseVirtualChild() && !ownerName.equals(thisId.getName());
 
         JitCallDesc routeCall;
         if (isSuperRouter) {
@@ -746,26 +759,6 @@ public class VirtualChildBuilder extends CommonBuilder {
 
         doAssembleMethod(classBuilder, bctx, method, bodyName, bodyMD,
                 ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC);
-    }
-
-    /**
-     * Determine whether the specified type is represented by a hard-left class, as defined in the
-     * class name specification.
-     *
-     * @see "doc/jit_class_names.txt"
-     */
-    public static boolean isHardLeft(TypeConstant type) {
-        if (type.isVirtualChild() && !type.isPhantom()) {
-            TypeConstant typeSuper = type.ensureAccess(Access.PRIVATE).ensureTypeInfo().getExtends();
-            if (typeSuper == null || !typeSuper.isVirtualChildClass()) {
-                return true;
-            }
-
-            IdentityConstant idThis  = type.getSingleUnderlyingClass(true);
-            IdentityConstant idSuper = typeSuper.getSingleUnderlyingClass(true);
-            return !idSuper.getName().equals(idThis.getName());
-        }
-        return false;
     }
 
     /**
@@ -830,12 +823,24 @@ public class VirtualChildBuilder extends CommonBuilder {
     }
 
     /**
+     * Return the receiver descriptor for a detached virtual-child body.
+     *
+     * <p/> Hard-left bodies need a concrete receiver to call their super-routers.
+     */
+    private static ClassDesc receiverDesc(TypeSystem ts, TypeConstant owner) {
+        // a hard-left C1 extends C0 and invokes its super-router on the concrete C1 receiver
+        return owner.isJitBaseVirtualChild() && owner.isJitCCInterface(ts)
+                ? owner.getJitImplDesc(ts)
+                : owner.getJitCCDesc(ts);
+    }
+
+    /**
      * Resolve generic parameters for the specified class against the child type whose Java class
      * this builder is assembling, retaining the declaration's parent. For example, when
      * {@code D<T> extends B<T>}, resolving {@code B.C0} while assembling {@code D<String>.C1}
      * yields {@code B<String>.C0}, not {@code D<String>.C0}.
      */
     private TypeConstant resolveType(IdentityConstant id) {
-        return id.getFormalType().resolveGenerics(pool(), thisType);
+        return id.resolveType(pool(), thisType);
     }
 }
