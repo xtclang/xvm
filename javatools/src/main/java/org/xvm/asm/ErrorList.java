@@ -4,6 +4,8 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 
+import org.xvm.asm.constants.TypeConstant;
+
 import org.xvm.compiler.ast.AstNode;
 
 import org.xvm.util.Severity;
@@ -255,6 +257,16 @@ public class ErrorList
                         f_node.getEndPosition());
             }
             super.log(severity, sCode, site, aoParam);
+        }
+
+        @Override
+        public void log(ErrorInfo err) {
+            // augment diagnostics from TypeConstant with the source location
+            if (f_node != null && err.getXvmStructure() instanceof TypeConstant) {
+                err = new ErrorInfo(err.getSeverity(), err.getCode(), err.getParams(),
+                        f_node.getSource(), f_node.getStartPosition(), f_node.getEndPosition());
+            }
+            super.log(err);
         }
 
         @Override

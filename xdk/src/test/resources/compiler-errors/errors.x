@@ -278,6 +278,21 @@ module TestCompilerErrors {
         }
     }
 
+    void testIncompatibleReturn() {
+        interface Iface {
+            Int|String f();
+        }
+
+        class Base implements Iface {
+            @Override
+            Int f() = 0;
+        }
+
+        new Base() {
+            String f() = "hello";  // expect-error: VERIFY-80 (Base narrowed the return type to Int)
+        };
+    }
+
     package testAmbiguousCall {
         class Test {
             void test() {
