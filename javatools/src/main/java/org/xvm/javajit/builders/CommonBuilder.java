@@ -993,7 +993,9 @@ public class CommonBuilder
                     break;
 
                 case Into:
-                    if (isInterface && contribType.isJitCCInterface(typeSystem)) {
+                    // only extend the "into" type if its Impl shape is an interface; extending a
+                    // class's Pure interface could introduce circular inheritance
+                    if (isInterface && contribType.isJitImplInterface(typeSystem)) {
                         interfaces.add(getCCDesc(contribType));
                     }
                     break;

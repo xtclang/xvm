@@ -11,6 +11,8 @@ package mixinTests {
         testValidators();
         testInheritance();
         testFunctions();
+        testIntoVirtualChild();
+        testIntoGenericClass();
     }
 
     void testInit() {
@@ -112,6 +114,37 @@ package mixinTests {
 
         assert C.message() == "hello";
         assert M.message() == "hello";
+    }
+
+    void testIntoVirtualChild() {
+        class Base {
+            class Child {}
+        }
+
+        class Derived extends Base {
+            @Override
+            class Child incorporates Mix {}
+        }
+
+        mixin Mix into Derived.Child {
+            Int answer() = 42;
+        }
+
+        assert new Derived().new Child().answer() == 42;
+    }
+
+    void testIntoGenericClass() {
+        class Base<Element> {}
+
+        class Derived<Element>
+                extends Base<Element>
+                incorporates Mix<Element> {}
+
+        mixin Mix<Element> into Derived<Element> {
+            Int answer() = 42;
+        }
+
+        assert new Derived<Object>().answer() == 42;
     }
 
     package init {
