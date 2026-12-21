@@ -72,7 +72,7 @@ jobs:
                       VERSION="${{ steps.versions.outputs.xdk-version }}"
                       echo "Using version from version.properties: $VERSION"
                   fi
-                  echo "xdk-version=$VERSION" >> $GITHUB_OUTPUT
+                  echo "xdk-version=$VERSION" >> "$GITHUB_OUTPUT"
 
             - name: Determine commit and run ID
               id: commit
@@ -94,8 +94,10 @@ jobs:
                       echo "::error::The run is named for $INPUT_COMMIT, but CI run $RUN_ID built $GH_COMMIT"
                       exit 1
                   fi
-                  echo "commit=$GH_COMMIT" >> $GITHUB_OUTPUT
-                  echo "run-id=$RUN_ID" >> $GITHUB_OUTPUT
+                  {
+                      echo "commit=$GH_COMMIT"
+                      echo "run-id=$RUN_ID"
+                  } >> "$GITHUB_OUTPUT"
 
             - name: Download XDK build artifact
               id: artifact
@@ -117,8 +119,10 @@ jobs:
               run: |
                   gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" --pattern "xdk-$VERSION.zip" \
                       --dir ./artifacts
-                  echo "artifact-path=./artifacts/xdk-$VERSION.zip" >> "$GITHUB_OUTPUT"
-                  echo "commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/v$VERSION" --jq .sha)" >> "$GITHUB_OUTPUT"
+                  {
+                      echo "artifact-path=./artifacts/xdk-$VERSION.zip"
+                      echo "commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/v$VERSION" --jq .sha)"
+                  } >> "$GITHUB_OUTPUT"
 
             - name: Update Homebrew formula
               env:
@@ -166,7 +170,7 @@ jobs:
                   echo "  SHA256:   $SHA256"
 
                   # Clone homebrew tap
-                  git clone https://oauth2:${HOMEBREW_TAP_TOKEN}@github.com/xtclang/homebrew-xvm.git homebrew-tap
+                  git clone "https://oauth2:${HOMEBREW_TAP_TOKEN}@github.com/xtclang/homebrew-xvm.git" homebrew-tap
                   cd homebrew-tap
 
                   # Update formula using template
@@ -203,13 +207,15 @@ jobs:
                   OTHER: ${{ inputs.release-version && 'xdk-latest' || 'xdk' }}
                   KIND: ${{ inputs.release-version && 'release' || 'snapshot' }}
               run: |
-                  echo "### ✅ Homebrew Tap Updated" >> $GITHUB_STEP_SUMMARY
-                  echo "" >> $GITHUB_STEP_SUMMARY
-                  echo "- **Formula:** ${{ inputs.release-version && 'xdk' || 'xdk-latest' }}" >> $GITHUB_STEP_SUMMARY
-                  echo "- **Version:** ${{ steps.version.outputs.xdk-version }}" >> $GITHUB_STEP_SUMMARY
-                  echo "- **Commit:** ${{ steps.commit.outputs.commit || steps.release.outputs.commit }}" >> $GITHUB_STEP_SUMMARY
-                  echo "- **Source:** ${{ steps.commit.outputs.run-id && format('CI run {0}', steps.commit.outputs.run-id) || format('release v{0}', inputs.release-version) }}" >> $GITHUB_STEP_SUMMARY
-                  echo "" >> $GITHUB_STEP_SUMMARY
+                  {
+                      echo "### ✅ Homebrew Tap Updated"
+                      echo ""
+                      echo "- **Formula:** ${{ inputs.release-version && 'xdk' || 'xdk-latest' }}"
+                      echo "- **Version:** ${{ steps.version.outputs.xdk-version }}"
+                      echo "- **Commit:** ${{ steps.commit.outputs.commit || steps.release.outputs.commit }}"
+                      echo "- **Source:** ${{ steps.commit.outputs.run-id && format('CI run {0}', steps.commit.outputs.run-id) || format('release v{0}', inputs.release-version) }}"
+                      echo ""
+                  } >> "$GITHUB_STEP_SUMMARY"
                   # by the full name: since Homebrew 6, that is what trusts a third-party tap's formula
                   {
                       echo "**Install the latest $KIND:**"

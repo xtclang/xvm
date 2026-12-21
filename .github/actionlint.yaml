@@ -1,0 +1,7 @@
+# actionlint's data on actions/create-github-app-token predates the client-id input that v3 has and that replaces its
+# deprecated app-id; the workflows pass client-id.
+paths:
+  .github/workflows/**/*.yml:
+    ignore:
+      - 'input "client-id" is not defined in action "actions/create-github-app-token@v3"'
+      - 'missing input "app-id" which is required by action "actions/create-github-app-token@v3"'
