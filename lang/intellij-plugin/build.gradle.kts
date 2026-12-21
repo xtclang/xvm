@@ -650,8 +650,10 @@ intellijPlatform {
     // Plugin Verifier statically analyzes the built plugin against real IDE distributions to catch binary-incompatible
     // changes (removed APIs, missing classes, changed signatures) before users hit them. It verifies against the
     // catalog's IDEs, the one the plugin compiles against and the playbook's next one, and the catalog's LSP4IJ (see
-    // verifyPlugin below), so a new IDE or LSP4IJ is only ever a deliberate catalog bump. failureLevel is explicit so
-    // the build fails on real breaks but not on every deprecated or experimental API use.
+    // verifyPlugin below), so a new IDE or LSP4IJ is only ever a deliberate catalog bump. failureLevel is explicit: the
+    // build fails on real breaks, and on any use of deprecated API or of API scheduled for removal, of which the plugin
+    // has none (#1084), so that a catalog bump that deprecates something the plugin uses fails in its own PR; it does
+    // not fail on experimental API, which the plugin uses (#1083).
     //
     // Internal API reports are checked by verifyPluginInternalApis below, against a
     // version-bound list that accepts none: the Marketplace counts LSP4IJ's internal API
@@ -664,6 +666,8 @@ intellijPlatform {
         failureLevel =
             listOf(
                 VerifyPluginTask.FailureLevel.COMPATIBILITY_PROBLEMS,
+                VerifyPluginTask.FailureLevel.DEPRECATED_API_USAGES,
+                VerifyPluginTask.FailureLevel.SCHEDULED_FOR_REMOVAL_API_USAGES,
                 VerifyPluginTask.FailureLevel.INVALID_PLUGIN,
                 VerifyPluginTask.FailureLevel.MISSING_DEPENDENCIES,
             )
