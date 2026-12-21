@@ -129,6 +129,9 @@
     </projectListeners>
 
     <extensions defaultExtensionNs="com.intellij">
+        <!-- Sends the errors and freezes which the IDE attributes to the plugin to JetBrains Marketplace, where its
+             developers see them -->
+        <errorHandler implementation="com.intellij.diagnostic.JetBrainsMarketplaceErrorReportSubmitter"/>
         <postStartupActivity implementation="org.xtclang.idea.lsp.ServerControlStartup"/>
         <postStartupActivity implementation="org.xtclang.idea.lsp.CompilerBuildUpdates"/>
         <!-- Languages & Frameworks | Ecstasy: one node for every settings page of the plugin, project and application -->
