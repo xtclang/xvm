@@ -76,12 +76,12 @@ The repository's documentation is organized as follows:
 - **[Code of Conduct](CODE_OF_CONDUCT.md)** - Community guidelines and expectations
 
 ### Build & Development
-- **[Building XTC From Source](doc/build.md)** - Build tasks, distributions, clean semantics, debugging, versioning, and publishing
+- **[Building Ecstasy From Source](doc/build.md)** - Build tasks, distributions, clean semantics, debugging, versioning, and publishing
 - **[Git Workflow](doc/git-workflow.md)** - Rebase-only linear history, branch workflow, and GitHub branch protection
 - **[Gradle Fundamentals](doc/assumed-gradle-knowledge.md)** - Essential Gradle concepts for developers new to Gradle
 
 ### Tools & CLI
-- **[XTC CLI Reference](doc/xtc-cli.md)** - Command-line tools: `xtc init`, `xtc build`, `xtc run`, `xtc test`
+- **[Ecstasy CLI Reference](doc/xtc-cli.md)** - Command-line tools: `xtc init`, `xtc build`, `xtc run`, `xtc test`
 - **[Docker Guide](docker/README.md)** - Container development, build instructions, and CI integration
 - **[GitHub Actions](/.github/github-workflows.md)** - CI/CD pipeline, workflows, and automation documentation
 
@@ -241,25 +241,25 @@ docker run -it --rm -v $(pwd):/workspace ghcr.io/xtclang/xvm:latest sh
 **For complete Docker documentation, build instructions, CI integration, and advanced usage, see:**
 **[docker/README.md](docker/README.md)**
 
-### XTC Command-Line Tools
+### Ecstasy Command-Line Tools
 
 The XDK provides the `xtc` unified command-line tool for working with Ecstasy projects:
 
 | Command | Description |
 |---------|-------------|
-| `xtc init` | Create a new XTC project with standard structure |
+| `xtc init` | Create a new Ecstasy project with standard structure |
 | `xtc build` | Compile Ecstasy source files (legacy alias: `xcc`) |
 | `xtc run` | Execute an Ecstasy module (legacy alias: `xec`) |
 | `xtc test` | Run tests in an Ecstasy module using xunit |
 | `xtc bundle` | Merge compiled modules into a single multi-module `.xtc` file |
 
-For full CLI documentation, see the **[XTC CLI Reference](doc/xtc-cli.md)**.
+For full CLI documentation, see the **[Ecstasy CLI Reference](doc/xtc-cli.md)**.
 
 ### Building from Source
 
 Prerequisites:
 * **Bootstrap JVM**: Any Java 17+ to run the Gradle wrapper (just to bootstrap the build)
-* **Target JDK**: Gradle toolchain automatically provisions the correct JDK version for building XTC
+* **Target JDK**: Gradle toolchain automatically provisions the correct JDK version for building the XDK
 * **Gradle**: Not required to be pre-installed (project includes Gradle Wrapper)
 
 ```bash
@@ -272,11 +272,11 @@ export PATH=$PWD/xdk/build/install/xdk/bin:$PATH
 
 **Note:** The Gradle build system uses a toolchain to automatically download and configure the correct Java version if it's not already installed. No manual Java installation is typically required.
 
-For detailed build tasks, distribution options, environment configuration, debugging, and publishing, see **[Building XTC From Source](doc/build.md)**.
+For detailed build tasks, distribution options, environment configuration, debugging, and publishing, see **[Building Ecstasy From Source](doc/build.md)**.
 
 ## Development
 
-### XTC Plugin and Build System Testing
+### Gradle Plugin and Build System Testing
 
 For examples of using the [Ecstasy Gradle plugin](plugin/README.md) and testing Ecstasy applications, see the [**manualTests**](manualTests/build.gradle.kts) inline documentation. This project demonstrates:
 
@@ -284,7 +284,7 @@ For examples of using the [Ecstasy Gradle plugin](plugin/README.md) and testing 
 - Build lifecycle best practices and caching
 - Configuration cache compatibility
 - Custom task creation and testing scenarios
-- Debugging and troubleshooting XTC builds
+- Debugging and troubleshooting Ecstasy builds
 
 The manualTests project serves as both integration tests and documentation for the Ecstasy build system.
 

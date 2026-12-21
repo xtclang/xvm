@@ -1,4 +1,4 @@
-# Building XTC From Source
+# Building Ecstasy From Source
 
 This document covers all Gradle build details for the XVM project: tasks, distributions, clean semantics, 
 debugging, versioning, and publishing.
@@ -49,7 +49,7 @@ dependencyResolutionManagement {
 Snapshots are also on GitHub Packages, `https://maven.pkg.github.com/xtclang/xvm`, which needs a GitHub token with the
 `read:packages` scope.
 
-The plugin handles all XDK dependencies automatically - most XTC developers won't need the command-line tools.
+The plugin handles all XDK dependencies automatically - most Ecstasy developers won't need the command-line tools.
 
 ---
 
@@ -183,7 +183,7 @@ Should you, for any reason, need to clear the caches, and really start fresh, yo
 
 Or do the equivalent actions manually:
 
-1) Close any open XTC projects in your IDEs, to avoid restarting them with a large state change under the hood.
+1) Close any open Ecstasy projects in your IDEs, to avoid restarting them with a large state change under the hood.
    Optionally, also close your IDE processes.
 2) Kill all Gradle daemons.
 3) Delete the `$GRADLE_USER_HOME/cache` and `$GRADLE_USER_HOME/daemons` directories. *NOTE: this invalidates
@@ -199,12 +199,12 @@ Or do the equivalent actions manually:
 
 The build should be debuggable through any IDE, for example IntelliJ, using its Gradle tooling API
 hook. You can run any task in the project in debug mode from within the IDE, with breakpoints in
-the build scripts and/or the underlying non-XTC code, for example in Javatools, to debug the
+the build scripts and/or the underlying non-Ecstasy code, for example in Javatools, to debug the
 compiler, runner or disassembler.
 
 ### Augmenting the Build Output
 
-XTC follow Gradle best practise, and you can run the build, or any task therein, with the standard
+The build follows Gradle best practice, and you can run the build, or any task therein, with the standard
 verbosity flags. For example, to run the build with more verbose output, use:
 
 ```
@@ -252,7 +252,7 @@ Remember to run `clean` and the `publish` task separately due to our composite b
 
 The group and version of the current XDK build and the Ecstasy Gradle plugin are defined in
 the properties file "version.properties". Here, we define the version of the current XDK
-and XTC Plugin, as well as their group. The default behavior is to only define the XDK, since
+and the Ecstasy Gradle plugin, as well as their group. The default behavior is to only define the XDK, since
 at this point, the Plugin, while decoupled, tracks and maps to the XDK version pretty much 1-1.
 This can be taken apart with different semantic versioning, should we need to. Nothing is assuming
 the plugin has the same version or group as the XDK. It's just convenient for time being.
@@ -260,7 +260,7 @@ the plugin has the same version or group as the XDK. It's just convenient for ti
 The file `gradle/libs.versions.toml` contains all internal and external by-artifact version
 dependencies to the XDK project. If you need to add a new plugin, library, or bundle, always define
 its details in this version catalog, and nowhere else. The XDK build logic, will dynamically plug in
-in values for the XDK and XTC Plugin artifacts that will be used only as references outside this file.
+in values for the XDK and Ecstasy Gradle plugin artifacts that will be used only as references outside this file.
 
 Typically, the project version of anything that is unreleased should be "x.y.z-SNAPSHOT", and the first
 action after a release of the XDK is to change the version in "version.properties" to the next micro
@@ -279,7 +279,7 @@ If you would like to contribute to the Ecstasy Project, use the latest developme
 *Note*: this builds the XDK into `xdk/build/install/xdk` and leaves an installed XDK, such as Homebrew's, alone. Put
 `xdk/build/install/xdk/bin` ahead of it on your `PATH` to use the build.
 
-For more information about the XTC DSL, please see the README.md file in the "plugin" project.
+For more information about the Ecstasy Gradle plugin's DSL, see [plugin/README.md](../plugin/README.md).
 
 ---
 

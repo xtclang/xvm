@@ -704,8 +704,8 @@ gh workflow run editor-playbooks.yml --ref <branch> -f editors=intellij -f cases
 
 ### Release Workflow (release.yml)
 
-**Purpose**: Releases the XDK, the XTC Gradle plugin, the IntelliJ plugin and the VS Code extension from master, when
-dispatched
+**Purpose**: Releases the XDK, the Ecstasy Gradle plugin, the IntelliJ plugin and the VS Code extension from master,
+when dispatched
 
 - A dry run (the default) builds and tests the release, has Maven Central validate the deployments and then drops
   them, checks the Gradle plugin with the Plugin Portal, checks that the VS Code Marketplace trusts the workflow,
@@ -1095,7 +1095,7 @@ gh workflow run commit.yml \
 ```
 
 **Manual Test Tasks**:
-- `manualTests:runXtc` - Run XTC compiler
+- `manualTests:runXtc` - Run the modules that `xtcRun` names
 - `manualTests:runOne -PtestName=TestMisc` - Run single test
 - `manualTests:runTwoTestsInSequence` - Run two tests
 - `manualTests:runAllTestTasks` - Run all tests sequentially
@@ -1112,7 +1112,7 @@ gh workflow run commit.yml \
 # Run single test
 ./gradlew manualTests:runOne -PtestName=TestMisc
 
-# Run XTC compiler
+# Run the modules that xtcRun names
 ./gradlew manualTests:runXtc
 ```
 

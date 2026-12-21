@@ -1,6 +1,6 @@
 # Release Process
 
-One workflow, `.github/workflows/release.yml`, releases the XDK, the XTC Gradle plugin, the IntelliJ plugin and the
+One workflow, `.github/workflows/release.yml`, releases the XDK, the Ecstasy Gradle plugin, the IntelliJ plugin and the
 VS Code extension from master, and the XDK's Homebrew formula and Docker image. It runs only when dispatched.
 
 ## What a release publishes

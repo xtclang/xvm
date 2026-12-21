@@ -1,6 +1,6 @@
 ---
 name: ecstasy
-description: Practical notes for writing Ecstasy code and wiring new libraries into the XDK build. Use when authoring or modifying .x files, adding/modifying lib_* modules, or touching the gradle config for XTC modules in this repo.
+description: Practical notes for writing Ecstasy code and wiring new libraries into the XDK build. Use when authoring or modifying .x files, adding/modifying lib_* modules, or touching the gradle config for Ecstasy modules in this repo.
 ---
 
 # Ecstasy / XDK working notes

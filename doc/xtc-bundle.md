@@ -1,8 +1,8 @@
-# XTC Bundles: Multi-Module `.xtc` Files
+# Ecstasy Bundles: Multi-Module `.xtc` Files
 
-This document explains what an XTC *bundle* is, why it exists, how the `xtc bundle` command
+This document explains what an Ecstasy *bundle* is, why it exists, how the `xtc bundle` command
 builds one, and how the compiler, linker, and runtime consume one. For command-line usage, see
-the [XTC CLI Reference](xtc-cli.md#xtc-bundle---module-bundling); this document covers the
+the [Ecstasy CLI Reference](xtc-cli.md#xtc-bundle---module-bundling); this document covers the
 concepts and the internal mechanics.
 
 ## Why bundles exist
@@ -145,7 +145,7 @@ contracts:
   can opt into the typed form so the required Java cast lives at the accessor boundary instead of
   being repeated at each use site.
 
-The file-format change follows the normal XTC date-string version path: `xvm.version.minor` is
+The file-format change follows the `.xtc` format's normal date-string version path: `xvm.version.minor` is
 bumped for the new header layout, and no separate pre-metadata compatibility constant is introduced.
 That matches the current exact-format support policy for `.xtc` files.
 

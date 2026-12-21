@@ -1,8 +1,8 @@
-# Plan: Make XTC Tests First-Class Gradle Test Tasks
+# Plan: Make Ecstasy Tests First-Class Gradle Test Tasks
 
 ## Goal
 
-Make XTC/xUnit tests feel like normal Gradle tests instead of custom launcher tasks that happen to
+Make Ecstasy/xUnit tests feel like normal Gradle tests instead of custom launcher tasks that happen to
 be wired into `check`.
 
 That means:
@@ -18,9 +18,9 @@ That means:
 Today the plugin already does one important thing correctly:
 
 - [`testXtc`](../../../plugin/src/main/java/org/xtclang/plugin/XtcProjectDelegate.java) is wired
-  into `check`, so `build` runs XTC tests as part of verification
+  into `check`, so `build` runs Ecstasy tests as part of verification
 
-But from Gradle's point of view, XTC tests are still opaque:
+But from Gradle's point of view, Ecstasy tests are still opaque:
 
 - [`XtcTestTask`](../../../plugin/src/main/java/org/xtclang/plugin/tasks/XtcTestTask.java) extends
   [`XtcRunTask`](../../../plugin/src/main/java/org/xtclang/plugin/tasks/XtcRunTask.java), not
@@ -38,7 +38,7 @@ The plugin itself already acknowledges this gap in:
 
 Any design has to respect these realities:
 
-1. XTC tests are not JVM/JUnit tests.
+1. Ecstasy tests are not JVM/JUnit tests.
 2. The current execution model uses `javatools` / `TestRunner`, often in a forked process.
 3. The plugin must continue to work both:
    - inside this monorepo while self-hosting the XDK
@@ -53,12 +53,12 @@ Do not try to make `XtcTestTask` literally subclass Gradle's `Test`.
 That would fight the model instead of aligning with it:
 
 - `Test` assumes JVM test execution and test framework adapters
-- XTC tests are a different runtime and reporting system
+- Ecstasy tests are a different runtime and reporting system
 
 Instead:
 
-1. Keep XTC execution separate from JVM test execution.
-2. Introduce a first-class XTC test task model that produces structured test results.
+1. Keep Ecstasy execution separate from JVM test execution.
+2. Introduce a first-class Ecstasy test task model that produces structured test results.
 3. Bridge those structured results into Gradle-style reporting and logging.
 4. Evolve the DSL so it looks and behaves like Gradle's testing model where that makes sense.
 
@@ -113,11 +113,11 @@ them from a Gradle testing plugin:
 ### Phase 1: Define The Structured Result Contract
 
 Objective:
-- stop treating XTC tests as raw stdout/stderr plus exit code
+- stop treating Ecstasy tests as raw stdout/stderr plus exit code
 
 Tasks:
 1. Audit what the xUnit runner already writes to the configured output directory.
-2. Define the canonical internal result model for XTC tests:
+2. Define the canonical internal result model for Ecstasy tests:
    - suite/module
    - test case
    - status: passed / failed / skipped
@@ -130,7 +130,7 @@ Tasks:
 4. Freeze a stable schema for plugin-side consumption.
 
 Deliverable:
-- a documented structured XTC test result format
+- a documented structured Ecstasy test result format
 
 Notes:
 - this is the foundation for every later improvement
@@ -160,10 +160,10 @@ Deliverable:
 ### Phase 3: Add Report Generation
 
 Objective:
-- make XTC test results consumable by CI tools and humans
+- make Ecstasy test results consumable by CI tools and humans
 
 Tasks:
-1. Generate JUnit XML from structured XTC results.
+1. Generate JUnit XML from structured Ecstasy results.
 2. Generate a simple HTML summary report.
 3. Standardize report locations under `build/reports/xtc-tests` and
    `build/test-results/xtc`.
@@ -179,10 +179,10 @@ Why this matters:
 ### Phase 4: Add Gradle-Like Test Logging DSL
 
 Objective:
-- let users configure XTC test output in familiar Gradle terms
+- let users configure Ecstasy test output in familiar Gradle terms
 
 Tasks:
-1. Introduce an XTC-specific `testLogging` model on the task/extension.
+1. Introduce an Ecstasy-specific `testLogging` model on the task/extension.
 2. Support the subset that maps cleanly:
    - `events("failed", "skipped", "passed")`
    - `showStandardStreams`
@@ -200,19 +200,19 @@ Important:
 - mirror Gradle where useful
 - do not invent subtly-different names unless there is a strong reason
 
-### Phase 5: Add XTC Test Suite Support
+### Phase 5: Add Ecstasy Test Suite Support
 
 Objective:
 - move beyond the single built-in `testXtc` task
 
 Tasks:
-1. Define an XTC suite model analogous to Gradle test suites.
+1. Define an Ecstasy suite model analogous to Gradle test suites.
 2. Allow registering additional suites, for example:
    - `test`
    - `integrationTest`
    - `functionalTest`
 3. Back each suite with:
-   - an XTC source set
+   - an Ecstasy source set
    - dependencies
    - compile task(s)
    - run/test task(s)
@@ -224,7 +224,7 @@ Tasks:
 5. Wire selected suites into `check` by convention, with opt-out/opt-in controls.
 
 Deliverable:
-- a real multi-suite XTC testing model
+- a real multi-suite Ecstasy testing model
 
 Suggested DSL shape:
 
@@ -263,7 +263,7 @@ Objective:
 - keep the improved test model operationally sound
 
 Tasks:
-1. Re-validate task inputs/outputs for all XTC test tasks.
+1. Re-validate task inputs/outputs for all Ecstasy test tasks.
 2. Ensure configuration cache compatibility for new reporting/model objects.
 3. Re-check interactions with JavaTools loading and launcher strategy selection.
 4. Ensure suite-specific tasks remain incremental and cacheable where valid.
@@ -328,12 +328,12 @@ Those can come later if the result model is strong.
 
 Implement in this order:
 
-1. Structured XTC result model
+1. Structured Ecstasy result model
 2. Task-level concise summary logging
 3. JUnit XML generation
 4. HTML summary generation
 5. `testLogging` DSL
-6. XTC suite model
+6. Ecstasy suite model
 7. advanced filtering and fail-fast controls
 
 That order gives immediate value early and avoids premature DSL design on top of weak internals.
@@ -342,20 +342,20 @@ That order gives immediate value early and avoids premature DSL design on top of
 
 This effort is successful when:
 
-1. `./gradlew build` shows concise, trustworthy XTC test summaries.
-2. CI can consume XTC test XML results like normal test outputs.
-3. Users can configure XTC test output with familiar `testLogging`-style controls.
-4. Additional XTC test suites can be declared without custom ad hoc task wiring.
+1. `./gradlew build` shows concise, trustworthy Ecstasy test summaries.
+2. CI can consume Ecstasy test XML results like normal test outputs.
+3. Users can configure Ecstasy test output with familiar `testLogging`-style controls.
+4. Additional Ecstasy test suites can be declared without custom ad hoc task wiring.
 5. Existing `testXtc` builds continue to work.
 
 ## Open Questions
 
 1. Does the current xUnit engine already produce enough structured output, or should `TestRunner`
    grow a cleaner machine-readable result format?
-2. Should XTC suites mirror Gradle's JVM test suite naming exactly, or use a slightly more explicit
-   XTC-specific container?
+2. Should Ecstasy suites mirror Gradle's JVM test suite naming exactly, or use a slightly more explicit
+   Ecstasy-specific container?
 3. Do we want JUnit XML as the primary interchange format, or as a generated compatibility layer
-   on top of richer native XTC results?
+   on top of richer native Ecstasy results?
 4. How much of Gradle `TestLogging` should be mirrored exactly versus adapted?
 
 ## Immediate Next Step
