@@ -224,15 +224,23 @@ public class JitInfo {
      * @return true iff the JCC is an interface, indicating the use of the "invokeinterface" op
      */
     public boolean isJccInterface() {
-        TypeSystem ts = typeSystem();
-
         if (jitType instanceof PropertyClassTypeConstant property) {
-            return property.getRefType().isJitCCInterface(ts);
+            return property.getRefType().isJitCCInterface(typeSystem());
         }
 
-        return isJitImplInterface()
-                || jitType.isJitDerivedVirtualChild()
-                || jitType.jitUsesCentralInterface(ts);
+        TypeConstant type = jitType.removeAnnotations();
+        if (isJitImplInterface() || type.isJitDerivedVirtualChild()) {
+            return true;
+        }
+        if (!type.isClassType()) {
+            return false;
+        }
+
+        // Array<Int> implements iArray<Number> but cannot extend the Array<Number> class
+        TypeSystem ts = typeSystem();
+        return type.jitUsesCenterColumn(ts)
+                ? type.jitUsesCentralInterface(ts)
+                : specialization().hasMoreSpecializedForm();
     }
 
     /**

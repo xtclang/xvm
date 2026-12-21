@@ -460,6 +460,7 @@ public interface EnumBuilderSupport {
                 .invokevirtual(thisCD, "enumeration$get", mdEnum) // get enumeration
                 .aload(ctxSlot)   // load the Ctx
                 .invokevirtual(CD_Enumeration, "values$get", mdValues) // get values array
+                .checkcast(CD_Array) // getElement$p is declared on the central Array class
                 .aload(ctxSlot)   // load the Ctx
                 .aload(thisSLot)  // load this
                 .aload(ctxSlot)   // load ctx

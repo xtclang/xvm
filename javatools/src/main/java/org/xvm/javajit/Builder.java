@@ -194,8 +194,10 @@ public abstract class Builder {
         } else {
             TypeConstant type = owner.resolveType(pool(), bctx.thisType);
 
-            cd         = getCCDesc(type);
-            isIface    = type.isJitCCInterface(typeSystem);
+            // HashMap.clear() calls super on the HasherMap implementation even when its JCC
+            // is iHasherMap. A default method must be invoked on a direct superinterface
+            isIface    = type.isJitImplInterface(typeSystem);
+            cd         = isIface ? getCCDesc(type) : getImplDesc(type);
             methodName = MethodInfo.getJitIdentity(bctx.callChain, depth).ensureJitMethodName(typeSystem);
         }
         return JitCallDesc.special(cd, methodName,
@@ -2179,10 +2181,11 @@ public abstract class Builder {
     }
 
     /**
-     * Call the "new$" [static] method.
+     * Emit a call to the {@code $new} instantiator without an enclosing object.
      *
-     * @param argsLoader the function (consumer) that is responsible for loading the arguments
-     *                   on the Java stack
+     * @param argsLoader  loads the constructor arguments onto the Java stack
+     *
+     * @see #callNew(BuildContext, CodeBuilder, TypeConstant, MethodConstant, RegisterInfo, Consumer, int)
      */
     public JitMethodDesc callNew(BuildContext bctx, CodeBuilder code, TypeConstant typeTarget,
                                  MethodConstant idCtor, Consumer<JitMethodDesc> argsLoader,
@@ -2191,10 +2194,13 @@ public abstract class Builder {
     }
 
     /**
-     * Call the "$new" (instantiator) static method, optionally supplying the outer (parent) object.
-     * Virtual children resolve against their runtime parent and call an instantiator router on
-     * the child's class-of-class through its instantiator interface; other classes use the
-     * instantiator directly.
+     * Emit a call to the {@code $new} instantiator, optionally supplying an enclosing object.
+     * If the Java instance class is known at compile time, call its static instantiator directly.
+     *
+     * <p>When the instance class is selected at runtime, invoke {@code $new} on the resolved
+     * type's class-of-class through its instantiator interface. For a virtual child, the
+     * enclosing object's runtime type selects the child override. For a generic class, the
+     * resolved type arguments select the specialization.
      *
      * @see "doc/jit-class-names.txt"
      */
