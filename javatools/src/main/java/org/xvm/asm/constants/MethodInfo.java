@@ -1289,7 +1289,7 @@ public class MethodInfo
                         assert impl == Implementation.Delegating;
 
                         IdentityConstant idHost  = body.getIdentity().getNamespace();
-                        ClassStructure   clzHost = (ClassStructure) idHost.getComponent();
+                        ClassStructure   clzHost = idHost.getClassStructure();
                         method = clzHost.ensureMethodDelegation(
                                 getTopmostMethodStructure(infoType),
                                 body.getPropertyConstant().getName());

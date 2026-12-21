@@ -907,7 +907,7 @@ public class TypeInfoReal
             if (infoChild.isVirtualClass()) {
                 // use the same child type computation logic as TypeInfo.isNewable()
                 String         sName     = entry.getKey();
-                ClassStructure clzChild  = (ClassStructure) infoChild.getIdentity().getComponent();
+                ClassStructure clzChild  = infoChild.getIdentity().getClassStructure();
                 TypeConstant   typeChild = pool().ensureVirtualChildTypeConstant(
                                                 getType(), sName);
                 if (clzChild.isParameterized()) {

@@ -300,13 +300,12 @@ public class TerminalTypeConstant
                  TypeParameter,
                  FormalTypeChild -> 0;
 
-            case Class -> ((ClassStructure) ((ClassConstant) constant).getComponent())
-                        .getTypeParamCount();
+            case Class -> ((ClassConstant) constant).getClassStructure().getTypeParamCount();
 
             case ThisClass,
                  ParentClass,
-                 ChildClass -> ((ClassStructure) ((PseudoConstant) constant).getDeclarationLevelClass()
-                        .getComponent()).getTypeParamCount();
+                 ChildClass -> ((PseudoConstant) constant).getDeclarationLevelClass()
+                        .getClassStructure().getTypeParamCount();
 
             default -> throw new IllegalStateException("unexpected defining constant: " + constant);
         };
@@ -351,7 +350,7 @@ public class TerminalTypeConstant
 
         // because isA() uses this method, there is a chicken-and-egg problem, so instead of
         // materializing the TypeInfo at this point, just answer the question without it
-        ClassStructure clz = (ClassStructure) idClz.getComponent();
+        ClassStructure clz = idClz.getClassStructure();
         return clz.containsGenericParamType(sName);
     }
 
@@ -397,7 +396,7 @@ public class TerminalTypeConstant
 
         // because isA() uses this method, there is a chicken-and-egg problem, so instead of
         // materializing the TypeInfo at this point, just answer the question without it
-        ClassStructure clz        = (ClassStructure) idClz.getComponent();
+        ClassStructure clz        = idClz.getClassStructure();
         ConstantPool   pool       = getConstantPool();
         TypeConstant   typeActual = listParams.isEmpty()
                 ? this
@@ -482,7 +481,7 @@ public class TerminalTypeConstant
             return this;
 
         case Class:
-            ClassStructure clz = (ClassStructure) ((IdentityConstant) constant).getComponent();
+            ClassStructure clz = ((IdentityConstant) constant).getClassStructure();
             return clz.isParameterized() ? new TypeCanonicalizer(this).canonicalize(this) : this;
 
         case Typedef:
@@ -695,7 +694,7 @@ public class TerminalTypeConstant
             return pool.ensureParameterizedTypeConstant(this, atypeParams);
         }
 
-        ClassStructure struct = (ClassStructure) idClz.getComponent();
+        ClassStructure struct = idClz.getClassStructure();
         if (struct.isParameterized()) {
             return pool.ensureParameterizedTypeConstant(this,
                 struct.normalizeParameters(pool, atypeParams));
@@ -747,7 +746,7 @@ public class TerminalTypeConstant
             return TypeConstant.NO_TYPES;
         }
 
-        ClassStructure struct = (ClassStructure) idClz.getComponent();
+        ClassStructure struct = idClz.getClassStructure();
         if (struct.isParameterized()) {
             return struct.getFormalType().getParamTypesArray();
         }
@@ -1087,13 +1086,14 @@ public class TerminalTypeConstant
             constant = constKeyword.getBaseType().getDefiningConstant();
         }
         return switch (constant.getFormat()) {
-            case Module, Package, Class -> ((ClassStructure) ((IdentityConstant) constant).getComponent()).extendsClass(constClass);
+            case Module, Package, Class ->
+                    ((IdentityConstant) constant).getClassStructure().extendsClass(constClass);
 
             case Property, TypeParameter, FormalTypeChild, DynamicFormal ->
                     ((FormalConstant) constant).getConstraintType().extendsClass(constClass);
 
-            case ThisClass, ParentClass, ChildClass -> ((ClassStructure) ((PseudoConstant) constant)
-                    .getDeclarationLevelClass().getComponent()).extendsClass(constClass);
+            case ThisClass, ParentClass, ChildClass -> ((PseudoConstant) constant)
+                    .getDeclarationLevelClass().getClassStructure().extendsClass(constClass);
 
             default -> throw new IllegalStateException("unexpected defining constant: " + constant);
         };
@@ -1206,8 +1206,7 @@ public class TerminalTypeConstant
         case ThisClass:
         case ParentClass:
         case ChildClass: {
-            ClassStructure clz = (ClassStructure) ((PseudoConstant) constant)
-                    .getDeclarationLevelClass().getComponent();
+            ClassStructure clz = ((PseudoConstant) constant).getDeclarationLevelClass().getClassStructure();
             return clz.getFormat() == Component.Format.INTERFACE
                     ? Category.IFACE : Category.CLASS;
         }
@@ -1426,7 +1425,7 @@ public class TerminalTypeConstant
                  NativeClass,
                  IsClass -> false;
 
-            case Class -> ((ClassStructure) ((ClassConstant) constant).getComponent()).isConst();
+            case Class -> ((ClassConstant) constant).getClassStructure().isConst();
 
             default -> throw new IllegalStateException("unexpected constant: " + constant);
         };
@@ -1589,8 +1588,8 @@ public class TerminalTypeConstant
                 }
 
                 if (typeRight.isSingleUnderlyingClass(true)) {
-                    ClassStructure clzRight = (ClassStructure)
-                        typeRight.getSingleUnderlyingClass(true).getComponent();
+                    ClassStructure clzRight =
+                            typeRight.getSingleUnderlyingClass(true).getClassStructure();
                     Component.Format formatRight = clzRight.getFormat();
 
                     if (formatRight == Component.Format.ANNOTATION ||
@@ -1711,7 +1710,7 @@ public class TerminalTypeConstant
             // fall through
         case Class: {
             IdentityConstant idLeft  = (IdentityConstant) constIdLeft;
-            ClassStructure   clzLeft = (ClassStructure) idLeft.getComponent();
+            ClassStructure   clzLeft = idLeft.getClassStructure();
 
             assert clzLeft.getFormat() == Component.Format.INTERFACE;
 
@@ -1753,7 +1752,7 @@ public class TerminalTypeConstant
         case Package:
         case Class: {
             IdentityConstant idThis  = (IdentityConstant) constIdThis;
-            ClassStructure   clzThis = (ClassStructure) idThis.getComponent();
+            ClassStructure   clzThis = idThis.getClassStructure();
 
             return clzThis.containsSubstitutableMethod(
                     getConstantPool(), signature, access, fFunction, listParams);
@@ -1899,7 +1898,7 @@ public class TerminalTypeConstant
             }
         } else if (!listParams.isEmpty()) {
             ConstantPool   pool = getConstantPool();
-            ClassStructure clz  = (ClassStructure) ((IdentityConstant) constId).getComponent();
+            ClassStructure clz  = ((IdentityConstant) constId).getClassStructure();
 
             Map<StringConstant, TypeConstant> mapFormal = clz.getTypeParams();
 

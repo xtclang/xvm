@@ -581,8 +581,7 @@ public class NewExpression
                         return null;
                     }
                 } else if (typeTarget.isVirtualChild() || typeTarget.isInnerChildClass()) {
-                    ClassStructure clzTarget = (ClassStructure)
-                            typeTarget.getSingleUnderlyingClass(false).getComponent();
+                    ClassStructure clzTarget = typeTarget.getSingleUnderlyingClass(false).getClassStructure();
 
                     plan = Plan.Child;
 

@@ -259,7 +259,7 @@ public abstract class OpVar
         boolean       fOpt     = jmdAdd.isOptimized;
 
         // $new$p(ctx, type.removeImmutable(), capacity = anArgValue.length, _dfltCapacity = false)
-        MethodConstant ctor = ((ClassStructure) pool.clzArray().getComponent())
+        MethodConstant ctor = pool.clzArray().getClassStructure()
                 .findMethod("construct", 1, pool.typeInt64()).getIdentityConstant();
         bctx.buildNew(code, type.removeImmutable(), ctor,
                 _ -> code.loadConstant((long) anArgValue.length).iconst_0());

@@ -523,7 +523,7 @@ public class ParameterizedTypeConstant
             // scenario 3a; see below
             if (constResolved.isExplicitClassIdentity(true)) {
                 IdentityConstant idClz = constResolved.getSingleUnderlyingClass(true);
-                ClassStructure   clz   = (ClassStructure) idClz.getComponent();
+                ClassStructure   clz   = idClz.getClassStructure();
 
                 if (clz.isParameterized()) {
                     return pool.ensureParameterizedTypeConstant(constResolved, m_atypeParams);
@@ -552,7 +552,7 @@ public class ParameterizedTypeConstant
                 // scenario 3a
                 if (constResolved.isExplicitClassIdentity(true)) {
                     IdentityConstant idClz = constResolved.getSingleUnderlyingClass(true);
-                    ClassStructure   clz   = (ClassStructure) idClz.getComponent();
+                    ClassStructure   clz   = idClz.getClassStructure();
 
                     if (clz.isParameterized()) {
                         TypeConstant[] aconstOriginal = m_atypeParams;
@@ -625,7 +625,7 @@ public class ParameterizedTypeConstant
 
         IdentityConstant idThis  = typeTermThis.getSingleUnderlyingClass(true);
         IdentityConstant idThat  = typeTermThat.getSingleUnderlyingClass(true);
-        ClassStructure   clzThis = (ClassStructure) idThis.getComponent();
+        ClassStructure   clzThis = idThis.getClassStructure();
         int              iParam  = clzThis.indexOfGenericParameter(sFormalName);
 
         if (iParam >= 0) {
@@ -875,7 +875,7 @@ public class ParameterizedTypeConstant
         }
 
         // TODO GG a formal parameterization keeps its unspecialized callable class
-        ClassStructure clz     = (ClassStructure) getSingleUnderlyingClass(true).getComponent();
+        ClassStructure clz     = getSingleUnderlyingClass(true).getClassStructure();
         boolean        fFormal = containsFormalType(true);
 
         // we need to normalize the parameters, since omitted defaults must produce the same JCC as

@@ -93,7 +93,7 @@ public class IntersectionTypeConstant
 
     private TypeConstant extractParentImpl(TypeConstant type1, String sChild) {
         if (type1.isSingleUnderlyingClass(true)) {
-            ClassStructure clz = (ClassStructure) type1.getSingleUnderlyingClass(true).getComponent();
+            ClassStructure clz = type1.getSingleUnderlyingClass(true).getClassStructure();
             if (clz.findChildDeep(sChild) != null) {
                 return type1;
             }

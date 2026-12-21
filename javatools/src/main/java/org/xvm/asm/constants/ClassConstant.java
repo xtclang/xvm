@@ -301,7 +301,7 @@ public class ClassConstant
     @Override
     public TypeConstant getType() {
         ConstantPool   pool = getConstantPool();
-        ClassStructure clz  = (ClassStructure) getComponent();
+        ClassStructure clz  = getClassStructure();
 
         // an inner class's outer is the containing class, not an intervening method or property
         return clz.isVirtualChild()   ? pool.ensureVirtualChildTypeConstant(

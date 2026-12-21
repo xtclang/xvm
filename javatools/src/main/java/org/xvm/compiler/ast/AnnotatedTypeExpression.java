@@ -317,7 +317,7 @@ public class AnnotatedTypeExpression
                 }
             }
 
-            ClassStructure clzAnno = (ClassStructure) idAnno.getComponent();
+            ClassStructure clzAnno = idAnno.getClassStructure();
             if (clzAnno.getFormat() != Component.Format.ANNOTATION) {
                 log(errs, Severity.ERROR, Constants.VE_CLASS_NOT_ANNOTATION, clzAnno.getName());
                 return idAnno.getType();

@@ -331,7 +331,7 @@ public class NativeTypeSystem
      */
     private byte[] augmentNativeClass(ClassModel model, String className, TypeConstant type) {
         IdentityConstant id     = type.getSingleUnderlyingClass(true);
-        ClassStructure   struct = (ClassStructure) id.getComponent();
+        ClassStructure   struct = id.getClassStructure();
         Artifact         art    = new Artifact(type, struct, ClassfileShape.Impl, className);
         ConstantPool     pool   = pool();
 

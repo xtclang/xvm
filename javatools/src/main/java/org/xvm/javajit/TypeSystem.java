@@ -681,8 +681,8 @@ public class TypeSystem {
             Constant constant = pool().getConstant(id);
             if (constant instanceof TypeConstant type) {
                 if (type instanceof PropertyClassTypeConstant propType) {
-                    ClassStructure struct = (ClassStructure) propType.getParentType().
-                                            getSingleUnderlyingClass(true).getComponent();
+                    ClassStructure struct = propType.getParentType().getSingleUnderlyingClass(true).
+                            getClassStructure();
                     PropertyInfo prop = propType.getPropertyInfo();
                     if (prop.isConstant()) {
                         // use the native Ref composition; retain the property's class name
@@ -694,7 +694,7 @@ public class TypeSystem {
                 }
 
                 // the type suffix identifies the class even when it is nested inside a method
-                ClassStructure struct = (ClassStructure) type.getSingleUnderlyingClass(true).getComponent();
+                ClassStructure struct = type.getSingleUnderlyingClass(true).getClassStructure();
                 if (struct.isParameterizedDeep() && !type.isParamsSpecified()) {
                     // the builder requires the formal type to compile a generic parameterized class;
                     // retain annotations so their constructors and methods are generated

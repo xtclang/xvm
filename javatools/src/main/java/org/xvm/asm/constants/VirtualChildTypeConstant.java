@@ -187,8 +187,7 @@ public class VirtualChildTypeConstant
             return true;
         }
 
-        ClassStructure parent = (ClassStructure)
-                typeParent.getSingleUnderlyingClass(true).getComponent();
+        ClassStructure parent = typeParent.getSingleUnderlyingClass(true).getClassStructure();
         return parent.getChild(getChildName()) == null;
     }
 

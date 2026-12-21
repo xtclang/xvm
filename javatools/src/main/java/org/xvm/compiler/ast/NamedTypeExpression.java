@@ -343,8 +343,7 @@ public class NamedTypeExpression
         IdentityConstant idFirst = (IdentityConstant) m_resolver.getBaseConstant();
 
         // module and package are always "fully qualified" and so are non-child classes
-        return !(idFirst instanceof ClassConstant)
-            || !((ClassStructure) idFirst.getComponent()).isVirtualChild();
+        return !(idFirst instanceof ClassConstant) || !idFirst.getClassStructure().isVirtualChild();
     }
 
     /**
@@ -882,12 +881,12 @@ public class NamedTypeExpression
             ClassStructure clzClass   = component.getContainingClass();
             if (idTarget != null && clzClass != null) {
                 IdentityConstant idClass   = clzClass.getIdentityConstant();
-                ClassStructure   clzTarget = (ClassStructure) idTarget.getComponent();
+                ClassStructure   clzTarget = idTarget.getClassStructure();
 
                 if (idTarget.isNestMateOf(idClass)) {
                     if (clzTarget.isVirtualChild()) {
                         ClassConstant  idBase  = idTarget.getAutoNarrowingBase();
-                        ClassStructure clzBase = (ClassStructure) idBase.getComponent();
+                        ClassStructure clzBase = idBase.getClassStructure();
                         if (clzBase.containsUnresolvedContribution()) {
                             return new UnresolvedTypeConstant(pool,
                                 new UnresolvedNameConstant(pool, clzTarget.getName()));
@@ -927,7 +926,7 @@ public class NamedTypeExpression
                     }
                 } else if (clzTarget.isVirtualChild()) {
                     ClassConstant  idBase  = idTarget.getAutoNarrowingBase();
-                    ClassStructure clzBase = (ClassStructure) idBase.getComponent();
+                    ClassStructure clzBase = idBase.getClassStructure();
 
                     if (clzBase.containsUnresolvedContribution()) {
                         return new UnresolvedTypeConstant(pool,
@@ -970,7 +969,7 @@ public class NamedTypeExpression
                         }
 
                         ClassConstant  idLeft  = (ClassConstant) type.getSingleUnderlyingClass(true);
-                        ClassStructure clzLeft = (ClassStructure) idLeft.getComponent();
+                        ClassStructure clzLeft = idLeft.getClassStructure();
                         String         sChild  = name.getValueText();
                         Component      child   = clzLeft.findChildDeep(sChild);
                         if (child instanceof ClassStructure clzChild) {

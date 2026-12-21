@@ -864,8 +864,7 @@ public abstract class TypeConstant
             if (idThis.equals(idObject)) {
                 return true;
             }
-            ClassStructure clzObject = (ClassStructure) idObject.getComponent();
-            return clzObject.hasContribution(idThis);
+            return idObject.getClassStructure().hasContribution(idThis);
         }
         return false;
     }
@@ -1105,7 +1104,7 @@ public abstract class TypeConstant
                 t2.isA(t1.getUnderlyingType()) &&
                 t2.isSingleUnderlyingClass(true) && !t2.isParamsSpecified()) {
             TypeConstant[] atype1 = t1.getParamTypesArray();
-            ClassStructure clz2   = (ClassStructure) t2.getSingleUnderlyingClass(true).getComponent();
+            ClassStructure clz2   = t2.getSingleUnderlyingClass(true).getClassStructure();
             if (!clz2.isParameterized()) {
                 // nothing we can do here
                 return null;
@@ -1321,7 +1320,7 @@ public abstract class TypeConstant
      */
     public boolean isNormalized() {
         return isSingleUnderlyingClass(true) && equals(
-                ((ClassStructure) getSingleUnderlyingClass(true).getComponent()).getNormalizedType());
+                getSingleUnderlyingClass(true).getClassStructure().getNormalizedType());
     }
 
     /**
@@ -1610,7 +1609,7 @@ public abstract class TypeConstant
         assert isTuple();
 
         IdentityConstant idTuple  = getSingleUnderlyingClass(true);
-        ClassStructure   clzTuple = (ClassStructure) idTuple.getComponent();
+        ClassStructure   clzTuple = idTuple.getClassStructure();
 
         return clzTuple.getTupleParamTypes(getConstantPool(), getParamTypes());
     }
@@ -2366,7 +2365,7 @@ public abstract class TypeConstant
         ClassStructure   struct;
         try {
             constId = (IdentityConstant) getDefiningConstant();
-            struct  = (ClassStructure)   constId.getComponent();
+            struct  = constId.getClassStructure();
         } catch (RuntimeException e) {
             throw new IllegalStateException("Unable to determine class for " + getValueString(), e);
         }
@@ -3046,7 +3045,7 @@ public abstract class TypeConstant
             // the class structure will have to verify its "extends" clause in more detail, but
             // for now perform a quick sanity check
             IdentityConstant constExtends  = typeExtends.getSingleUnderlyingClass(true);
-            ClassStructure   structExtends = (ClassStructure) constExtends.getComponent();
+            ClassStructure   structExtends = constExtends.getClassStructure();
             if (!format.isExtendsLegal(structExtends.getFormat())) {
                 log(errs, Severity.ERROR, VE_EXTENDS_INCOMPATIBLE,
                         constId.getPathString(),
@@ -4065,8 +4064,8 @@ public abstract class TypeConstant
             Annotation   anno     = aAnnos[i];
             TypeConstant typeAnno = anno.getAnnotationType();
             if (typeAnno.isIntoPropertyType()) {
-                ClassStructure clzAnno = (ClassStructure)
-                        ((IdentityConstant) anno.getAnnotationClass()).getComponent();
+                ClassStructure clzAnno =
+                        ((IdentityConstant) anno.getAnnotationClass()).getClassStructure();
                 if (clzAnno.isParameterized()) {
                     typeAnno = pool.ensureParameterizedTypeConstant(typeAnno, typeProp);
                 }
@@ -6357,7 +6356,7 @@ public abstract class TypeConstant
         case Package:
         case Class:
         case NativeClass: {
-            ClassStructure clzRight = (ClassStructure) ((IdentityConstant) constIdRight).getComponent();
+            ClassStructure clzRight = ((IdentityConstant) constIdRight).getClassStructure();
 
             // continue recursively with the right side analysis
             return clzRight.calculateRelation(getConstantPool(), typeLeft, typeRight);
@@ -6463,8 +6462,7 @@ public abstract class TypeConstant
                         : relRightIsLeft;
             }
 
-            ClassStructure clzRight = (ClassStructure)
-                    idRight.getDeclarationLevelClass().getComponent();
+            ClassStructure clzRight = idRight.getDeclarationLevelClass().getClassStructure();
             return clzRight.calculateRelation(getConstantPool(), typeLeft, typeRight);
         }
 
@@ -6659,8 +6657,7 @@ public abstract class TypeConstant
 
         case Class:
         case NativeClass: {
-            ClassStructure clzRight = (ClassStructure)
-                    ((IdentityConstant) constIdRight).getComponent();
+            ClassStructure clzRight = ((IdentityConstant) constIdRight).getClassStructure();
 
             // continue recursively with the right side analysis
             return clzRight.findUnionContribution(pool, typeLeft, typeRight.getParamTypes());
@@ -6670,8 +6667,7 @@ public abstract class TypeConstant
         case ParentClass:
         case ChildClass: {
             PseudoConstant idRight  = (PseudoConstant) constIdRight;
-            ClassStructure clzRight = (ClassStructure)
-                    idRight.getDeclarationLevelClass().getComponent();
+            ClassStructure clzRight = idRight.getDeclarationLevelClass().getClassStructure();
             return clzRight.findUnionContribution(pool, typeLeft, typeRight.getParamTypes());
         }
 
@@ -6685,8 +6681,7 @@ public abstract class TypeConstant
         case IsPackage:
         case IsClass: {
             TypeConstant   typeBase = ((KeywordConstant) constIdRight).getBaseType();
-            ClassStructure clzRight = (ClassStructure)
-                    typeBase.getSingleUnderlyingClass(true).getComponent();
+            ClassStructure clzRight = typeBase.getSingleUnderlyingClass(true).getClassStructure();
             return clzRight.findUnionContribution(pool, typeLeft, typeRight.getParamTypes());
         }
 
@@ -7271,7 +7266,7 @@ public abstract class TypeConstant
         default:
             // count the enum values (each ordinal value)
             // (note: enum-to-int conversion is no longer used for compiling to JumpInt)
-            ClassStructure clzEnum = (ClassStructure) getSingleUnderlyingClass(false).getComponent();
+            ClassStructure clzEnum = getSingleUnderlyingClass(false).getClassStructure();
             int c = 0;
             for (Component child : clzEnum.children()) {
                 if (child.getFormat() == Component.Format.ENUMVALUE) {
@@ -7328,7 +7323,7 @@ public abstract class TypeConstant
             return null;
 
         default:
-            ClassStructure clzEnum = (ClassStructure) getSingleUnderlyingClass(false).getComponent();
+            ClassStructure clzEnum = getSingleUnderlyingClass(false).getClassStructure();
             for (Component child : clzEnum.children()) {
                 if (child.getFormat() == Component.Format.ENUMVALUE) {
                     return pool.ensureSingletonConstConstant(child.getIdentityConstant());
@@ -7343,14 +7338,13 @@ public abstract class TypeConstant
      */
     public Constant getDefaultValue() {
         if (isExplicitClassIdentity(false) && isSingleUnderlyingClass(false)) {
-            IdentityConstant id   = getSingleUnderlyingClass(false);
-            ClassStructure   clz  = (ClassStructure) id.getComponent();
-            Component        prop = clz.getChild("default");
-            if (prop instanceof PropertyStructure propDefault) {
+            IdentityConstant id  = getSingleUnderlyingClass(false);
+            ClassStructure   clz = id.getClassStructure();
+            if (clz.getChild("default") instanceof PropertyStructure propDefault) {
                 Constant constDefault = propDefault.getInitialValue();
                 if (constDefault == null) {
                     constDefault = getConstantPool().
-                            ensureSingletonConstConstant(prop.getIdentityConstant());
+                            ensureSingletonConstConstant(propDefault.getIdentityConstant());
                 }
                 return constDefault;
             }
@@ -7700,7 +7694,7 @@ public abstract class TypeConstant
      */
     public boolean isJitL2Specializable() {
         return isSingleUnderlyingClass(true) &&
-                ((ClassStructure) getSingleUnderlyingClass(true).getComponent()).isJitL2Specializable();
+                getSingleUnderlyingClass(true).getClassStructure().isJitL2Specializable();
     }
 
     /**
@@ -7816,7 +7810,7 @@ public abstract class TypeConstant
         // Bag has a central class and a central interface, but calls are made against the class and
         // not the interface; on the other hand, HBag produces a central interface but no central
         // class, so calls are necessarily made against the interface
-        ClassStructure clz      = (ClassStructure) getSingleUnderlyingClass(false).getComponent();
+        ClassStructure clz      = getSingleUnderlyingClass(false).getClassStructure();
         ClassStructure clzSuper = clz.getSuper();
         return clzSuper != null && clzSuper.getFormalType().jitHasCenterColumn(ts);
     }
@@ -8649,7 +8643,7 @@ public abstract class TypeConstant
                 return false;
             }
 
-            ClassStructure clzLeft     = (ClassStructure) idLeft.getComponent();
+            ClassStructure clzLeft     = idLeft.getClassStructure();
             int            cParamsLeft = clzLeft.getTypeParamCount();
 
             if (typeRight.isExplicitClassIdentity(true)) {
@@ -8665,7 +8659,7 @@ public abstract class TypeConstant
                     return false;
                 }
 
-                ClassStructure clzRight = (ClassStructure) idRight.getComponent();
+                ClassStructure clzRight = idRight.getClassStructure();
                 if (cParamsLeft > clzRight.getTypeParamCount()) {
                     return false;
                 }

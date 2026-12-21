@@ -54,7 +54,7 @@ public class EnumValueConstant
      *         list of children; -1 otherwise
      */
     public int getPresumedOrdinal() {
-        ClassStructure clzThis = (ClassStructure) getClassConstant().getComponent();
+        ClassStructure clzThis = getClassConstant().getClassStructure();
 
         int nOrdinal = 0;
         for (Component sibling : clzThis.getParent().children()) {
@@ -163,7 +163,7 @@ public class EnumValueConstant
             // this can only be "nextValue" operation
             assert that.equals(pool.ensureLiteralConstant(Format.IntLiteral, "1"));
 
-            ClassStructure clzValue = (ClassStructure) getClassConstant().getComponent();
+            ClassStructure clzValue = getClassConstant().getClassStructure();
             ClassStructure clzEnum  = (ClassStructure) clzValue.getParent();
             boolean        fNext    = false;
             for (Component child : clzEnum.children()) {
@@ -186,7 +186,7 @@ public class EnumValueConstant
             // this can only be "prevValue" operation
             assert that.equals(pool.ensureLiteralConstant(Format.IntLiteral, "1"));
 
-            ClassStructure clzValue = (ClassStructure) getClassConstant().getComponent();
+            ClassStructure clzValue = getClassConstant().getClassStructure();
             ClassStructure clzEnum  = (ClassStructure) clzValue.getParent();
             ClassStructure clzPrev  = null;
             for (Component child : clzEnum.children()) {

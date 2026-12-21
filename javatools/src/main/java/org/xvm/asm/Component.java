@@ -3057,7 +3057,7 @@ public abstract class Component
 
             if (typeContrib.isExplicitClassIdentity(true) && !typeContrib.isParamsSpecified()) {
                 IdentityConstant id  = typeContrib.getSingleUnderlyingClass(true);
-                ClassStructure   clz = (ClassStructure) id.getComponent();
+                ClassStructure   clz = id.getClassStructure();
                 if (clz.isParameterized()) {
                     // check if generic type parameters were implicitly added
                     // (see TypeCompositionStatement.addImplicitTypeParameters)

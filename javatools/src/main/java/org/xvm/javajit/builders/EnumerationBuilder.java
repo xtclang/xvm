@@ -47,11 +47,11 @@ public class EnumerationBuilder
         // convert the Artifact for type T into the Artifact for type Enumeration<T>
         art = new Artifact(
                 pool.ensureParameterizedTypeConstant(pool.typeEnumeration(), type),
-                (ClassStructure) pool.clzEnumeration().getComponent(),
+                pool.clzEnumeration().getClassStructure(),
                 art.shape(),
                 art.className());
 
-        enumValues = EnumerationBuilderSupport.getEnumValues((ClassStructure) id.getComponent());
+        enumValues = EnumerationBuilderSupport.getEnumValues(id.getClassStructure());
         enumType   = type;
 
         super(typeSystem, art);

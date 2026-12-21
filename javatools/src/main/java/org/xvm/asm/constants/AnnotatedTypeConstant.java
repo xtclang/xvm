@@ -160,7 +160,7 @@ public class AnnotatedTypeConstant
             return typeAnno;
         }
 
-        ClassStructure anno = (ClassStructure) getAnnotationClass().getComponent();
+        ClassStructure anno = getAnnotationClass().getClassStructure();
         if (!anno.isParameterizedDeep()) {
             return anno.getNormalizedType();
         }
@@ -443,7 +443,7 @@ public class AnnotatedTypeConstant
         ClassStructure   struct;
         try {
             idBase = (IdentityConstant) typeBase.getDefiningConstant();
-            struct = (ClassStructure)   idBase.getComponent();
+            struct = idBase.getClassStructure();
         } catch (RuntimeException e) {
             throw new IllegalStateException("Unable to determine class for " + getValueString(), e);
         }

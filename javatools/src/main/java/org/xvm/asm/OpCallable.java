@@ -248,7 +248,7 @@ public abstract class OpCallable extends Op {
                     !idParentR.equals(clzParentC.getIdentityConstant())) {
                 // find the run-time target's constructor;
                 // note that we don't need to resolve the actual types
-                ClassStructure clzParentR = (ClassStructure) idParentR.getComponent();
+                ClassStructure clzParentR = idParentR.getClassStructure();
                 ClassStructure clzChild   = clzParentR.getVirtualChild(clzTargetC.getSimpleName());
                 if (clzChild == null) {
                     return null;
@@ -1017,7 +1017,7 @@ public abstract class OpCallable extends Op {
         } else {
             // since the parent is specified, we know it's a NEW_C op
             ConstantPool   pool        = bctx.pool();
-            ClassStructure structChild = (ClassStructure) idTarget.getComponent();
+            ClassStructure structChild = idTarget.getClassStructure();
             TypeConstant   typeParent  = bctx.getArgumentType(nParentArg).removeAccess();
 
             if (structChild.isVirtualChild()) {
