@@ -42,11 +42,6 @@ plugins {
     distribution
 }
 
-val xtcLauncherBinaries = configurations.register("xtcLauncherBinaries") {
-    isCanBeResolved = true
-    isCanBeConsumed = false
-}
-
 val xdkJavaToolsJitBridge = configurations.register("xdkJavaToolsJitBridge") {
     description = "Consumes javatools-jitbridge JAR as native binary blob for distribution (NOT classpath)"
     isCanBeResolved = true
@@ -124,7 +119,6 @@ dependencies {
     testEcstasyModule(libs.xdk.ecstasy)
     xdkJavaToolsJitBridge(libs.javatools.jitbridge)
     xtcModule(libs.bundles.xdk.libraries)
-    xtcLauncherBinaries(project(path = ":javatools-launcher", configuration = "xtcLauncherBinaries"))
 }
 
 // Create XDK distribution configuration
@@ -315,9 +309,6 @@ mavenPublishing {
  */
 private val distributionExcludes = listOf(
     "**/scripts/**",    // Exclude any script build directories
-    "**/cfg_*.sh",
-    "**/cfg_*.cmd",
-    "**/bin/README.md"
 )
 
 // Capture distributionExcludes for configuration cache compatibility

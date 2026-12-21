@@ -39,7 +39,6 @@ listOf(
     "lib_xunit_db",
     "lib_xunit_engine",
     "javatools_turtle",
-    "javatools_launcher",
     "javatools_bridge"
 ).forEach { p ->
     fun projectName(name: String): String {
