@@ -14,7 +14,6 @@ import java.math.BigInteger;
 
 import java.util.function.Consumer;
 
-import org.xvm.asm.ClassStructure;
 import org.xvm.asm.Component.Format;
 import org.xvm.asm.Constant;
 import org.xvm.asm.ConstantPool;
@@ -1104,10 +1103,9 @@ public abstract class Builder {
         if (type.ensureJitInfo(typeSystem).jicForm() == JitInfo.JICForm.Dynamic) {
             // new Array<Element>(capacity) selects the implementation using the resolved Element
             assert bctx != null : "Out of context";
-            MethodConstant ctor = ((ClassStructure) pool().clzArray().getComponent())
+            MethodConstant ctor = pool().clzArray().getClassStructure()
                     .findMethod("construct", 1, pool().typeInt64()).getIdentityConstant();
-            callNew(bctx, code, type, ctor,
-                    _ -> code.loadConstant((long) values.length).iconst_0(), bctx.ctxSlot(code));
+            bctx.buildNew(code, type, ctor, _ -> code.loadConstant((long) values.length).iconst_0());
         } else {
             ClassDesc cdArray = getICDesc(type);
             loadCtx(bctx, code);
@@ -2173,9 +2171,9 @@ public abstract class Builder {
      * <p> For example, {@code sBag.$new} accepts an {@code Object} even when {@code cBag<Int>}
      * routes it to {@code Bag<Int>}.
      */
-    protected JitCtorDesc getSpecializationConstructorDesc(ClassStructure clz, MethodInfo ctor) {
-        TypeConstant formal = clz.getFormalType();
-        ClassDesc    cd     = getCCDesc(clz.getIdentityConstant().getType());
+    protected JitCtorDesc getSpecializationConstructorDesc(IdentityConstant id, MethodInfo ctor) {
+        TypeConstant formal = id.getFormalType();
+        ClassDesc    cd     = getCCDesc(id.getType());
         return (JitCtorDesc) convertConstructToNew(formal.ensureTypeInfo(), cd,
                 (JitCtorDesc) ctor.getJitDesc(this, formal));
     }
@@ -2223,10 +2221,9 @@ public abstract class Builder {
                 !targetType.isAnnotated()) {
             assert bctx != null : "Out of context";
 
-            ClassStructure clz    = targetInfo.getClassStructure();
-            JitMethodDesc  router = getSpecializationConstructorDesc(clz, ctor);
-            ClassDesc      iface  = targetType.getJitInstantiatorDesc(typeSystem);
-            String         name   = ctor.ensureJitMethodName(typeSystem).replace("construct", NEW);
+            JitMethodDesc router = getSpecializationConstructorDesc(targetInfo.getIdentity(), ctor);
+            ClassDesc     iface  = targetType.getJitInstantiatorDesc(typeSystem);
+            String        name   = ctor.ensureJitMethodName(typeSystem).replace("construct", NEW);
 
             // ((sArray) nType.$ensureType(ctx, type).$xvmClass(ctx)).$new(ctx, type, args...)
             code.aload(ctxSlot);

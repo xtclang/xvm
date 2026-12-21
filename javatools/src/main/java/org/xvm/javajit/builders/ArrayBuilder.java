@@ -112,12 +112,7 @@ public class ArrayBuilder extends AugmentingBuilder {
         if (jitName.equals("getElement") && jmd.isOptimized &&
                 isNativeMethod("getElement$pi", jmd.optimizedMD)) {
             // Java source cannot overload getElement$p(Ctx, long) by return type alone
-            MethodTypeDesc md = jmd.optimizedMD;
-            classBuilder.withMethodBody(jitName + OPT, md, ClassFile.ACC_PUBLIC, code -> {
-                code.aload(0).aload(1).lload(2)
-                    .invokevirtual(art.CD(), "getElement$pi", md);
-                addReturn(code, md.returnType());
-            });
+            assembleOptimizedCap(classBuilder, jitName + OPT, "getElement$pi", jmd, jmd, false);
             return;
         }
         super.assembleMethod(classBuilder, method, jitName, jmd);
@@ -164,7 +159,6 @@ public class ArrayBuilder extends AugmentingBuilder {
      * Generate a wrapper method that calls the corresponding method on the base array.
      */
     protected void generateSuperWrapper(MethodTypeDesc md, BuildContext bctx, CodeBuilder code) {
-        boolean           hasReturns    = bctx.methodStruct.getReturnCount() > 0;
         boolean           isStatic      = bctx.methodStruct.isFunction();
         ConstantPool      pool          = pool();
         TypeConstant      baseArrayType = classStruct.getFormalType();
@@ -230,15 +224,11 @@ public class ArrayBuilder extends AugmentingBuilder {
             code.invokespecial(getSuperCD(), jitName, mdBase);
         }
         // handle any return value
-        if (hasReturns) {
-            ClassDesc cd = md.returnType();
-            if (!cd.isPrimitive()) {
-                code.checkcast(cd);
-            }
-            addReturn(code, cd);
-        } else {
-            code.return_();
+        ClassDesc cd = md.returnType();
+        if (!cd.isPrimitive() && !cd.equals(mdBase.returnType())) {
+            code.checkcast(cd);
         }
+        addReturn(code, cd);
     }
 
     @Override
@@ -250,7 +240,7 @@ public class ArrayBuilder extends AugmentingBuilder {
         if (!isNativeMethod(name, md)) {
             // a native constructor may take the central parameter, e.g. Iterable instead of
             // Iterable<Int>, while the specialized factory must expose the exact descriptor
-            JitMethodDesc  base     = getSpecializationConstructorDesc(classStruct, constructor);
+            JitMethodDesc  base     = getSpecializationConstructorDesc(thisId, constructor);
             MethodTypeDesc baseMD   = jmd.isOptimized ? base.optimizedMD : base.standardMD;
             MethodTypeDesc nativeMD = isObjectBased
                     ? baseMD.dropParameterTypes(1, 2).changeReturnType(CD_void)
