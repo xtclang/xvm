@@ -571,7 +571,7 @@ public class CommonBuilder
     private JitCtorDesc getInstantiatorDesc(MethodInfo origin) {
         return classStruct.isVirtualChild()
                 ? getChildConstructorDesc(origin, thisType)
-                : getSpecializationConstructorDesc(classStruct, origin);
+                : getSpecializationConstructorDesc(thisId, origin);
     }
 
     @Override
@@ -635,7 +635,7 @@ public class CommonBuilder
     @Override
     public ClassDesc getSuperCD() {
         return isShoulderClass()
-                ? getCCDesc(classStruct.getIdentityConstant().getType())
+                ? getCCDesc(thisId.getType())
                 : super.getSuperCD();
     }
 
