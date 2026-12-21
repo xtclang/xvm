@@ -2,9 +2,8 @@ This directory contains the command line tools:
 
 * `xtc` - the Ecstasy command: `xtc build` compiles Ecstasy source (`.x`)
   into a module (`.xtc`), and `xtc run` executes a module
-* `xcc` and `xec` - the legacy names of `xtc build` and `xtc run`
 
-The XDK's distribution has them as scripts, with `.bat` files for
+The XDK's distribution has it as a script, with a `.bat` file for
 Windows, and doesn't ship this README or the `cfg_*` scripts below. The
 scripts make native launchers instead; if the commands are not already
 present in this directory, then execute the shell/command file
@@ -17,8 +16,8 @@ appropriate to the OS:
 This command will create the command line tool executable files
 for the specified operating system.
 
-To override the configuration of a launcher file, for example `xcc`,
-create a correspondingly named `xcc.cfg` file in this directory, and
+To override the configuration of a launcher file, for example `xtc`,
+create a correspondingly named `xtc.cfg` file in this directory, and
 specify any of the following key/value pairs, changing the values to
 meet your requirements:
 
@@ -28,7 +27,7 @@ meet your requirements:
 
 So, for example, if the `java` executable is not in the path, but rather
 is located at `~/jdk/jre/bin`, then create a configuration file in the
-`xdk/bin` directory for each command (`xcc.cfg`, `xec.cfg`)
+`xdk/bin` directory for each command (`xtc.cfg`)
 that contains this one line:
 
     exec=~/jdk/jre/bin/java

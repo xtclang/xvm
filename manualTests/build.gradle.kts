@@ -234,7 +234,7 @@ xtcCompile {
     /*
      * Should all compilations be forced to rerun every time this build is performed? This is not
      * the same thing as touching all source, and the default is "true". Rebuild means that if the
-     * compiler is called, XTC cannot ignore the compile request. XCC may choose to ignore a compile
+     * compiler is called, XTC cannot ignore the compile request. The compiler may ignore a compile
      * request when .x source code is unchanged, but the javatools.jar (i.e. the Compiler internals
      * themselves) have been changed, unless the rebuild flag is set. This also means that for
      * the default value "true", rebuild means that any change to the Launcher/javatools code will
@@ -528,7 +528,7 @@ val runParallel = tasks.register<XtcRunTask>("runParallel") {
         moduleName = "Runner"
         // TODO: If the runner took the file names instead of module names, we could just pass in
         //   exactly the outgoing source sets, and we wouldn't have to know their names, and could
-        //   have them compiled by xcc using the compile task's output file collection
+        //   have them compiled by xtc build using the compile task's output file collection
         //   Now instead we have to explicitly specify the module names. IMPLEMENT THIS!
         //
         // TODO: CI integration test  for third party xdk dependency

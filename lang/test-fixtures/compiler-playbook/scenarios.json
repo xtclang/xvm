@@ -10300,7 +10300,7 @@
       }
     },
     "X336": {
-      "title": "a debug session attaches to a program that xec runs with --debug, stops it at a breakpoint before it goes on, and the program's exit ends the session",
+      "title": "a debug session attaches to a program that xtc runs with --debug, stops it at a breakpoint before it goes on, and the program's exit ends the session",
       "manual": [
         "How each editor offers the attach, VS Code's Ecstasy: Attach to Program snippet and Copy Option to Debug a Program Outside the Editor command, and IntelliJ's Ecstasy Attach configuration with the option in its Port comment, and their choice to stop at the program's first line, is checked manually; VS Code checks the protocol messages it receives and the stack it asks for, IntelliJ the paused session's position and frames, and both the exit code the program and the session report and what the program printed."
       ],
@@ -10801,7 +10801,7 @@
       "title": "the command line's xtc test reports a module's tests as an embedded run does: the same tests passed and failed, with the same failure",
       "manual": [
         "IntelliJ: an Ecstasy test configuration for the module that runs with xtc command line runs xtc test --deduce with xunit's json report in the run console, which marks the tests as an embedded run does",
-        "VS Code has no command-line build mode, as X338 says: the case runs the XDK's xtc test -I xvm.xunit.report=json on the module itself, as X336 runs its program with the XDK's xec, and compares its events with the Test Explorer's embedded run"
+        "VS Code has no command-line build mode, as X338 says: the case runs the XDK's xtc test -I xvm.xunit.report=json on the module itself, as X336 runs its program with the XDK's xtc, and compares its events with the Test Explorer's embedded run"
       ],
       "values": {
         "file": "CliTested.x",

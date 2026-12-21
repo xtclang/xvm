@@ -4,7 +4,7 @@
  * To compile and run this example, execute the following command line from the directory containing
  * this file:
  *
- *     xec HelloServer
+ *     xtc run HelloServer
  *
  * Then, to access the running server, open a browser and enter the following URL:
  *

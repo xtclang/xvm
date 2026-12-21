@@ -311,9 +311,9 @@ A launch configuration in `.vscode/launch.json` selects the module, entry method
 
 #### Debugging a program run outside the editor
 
-A program run with the launcher's `--debug` option, by `xec`, `xtc run` or `xtc test`, can be debugged
+A program run with the launcher's `--debug` option, by `xtc run` or `xtc test`, can be debugged
 from VS Code too. **Ecstasy: Copy Option to Debug a Program Outside the Editor** copies
-`--debug listen:127.0.0.1:5005,suspend`: run the program with it, as in `xec --debug
+`--debug listen:127.0.0.1:5005,suspend`: run the program with it, as in `xtc run --debug
 listen:127.0.0.1:5005,suspend App.x`, and it waits for the debugger before its first line. Then start
 an attach configuration, which the **Ecstasy: Attach to Program** snippet adds:
 

@@ -2,8 +2,8 @@
  * A stand-alone test for DBProcessor functionality.
  *
  * To run, from "./manualTests/" directory:
- *      xcc -L build/xtc/main/lib -o build/xtc/main/lib src/main/x/dbTests/CounterDB.x
- *      xec -L build/xtc/main/lib -o build/xtc/main/lib src/main/x/dbTests/CounterTest.x
+ *      xtc build -L build/xtc/main/lib -o build/xtc/main/lib src/main/x/dbTests/CounterDB.x
+ *      xtc run -L build/xtc/main/lib -o build/xtc/main/lib src/main/x/dbTests/CounterTest.x
  */
 module CounterTest {
     package oodb      import oodb.xtclang.org;

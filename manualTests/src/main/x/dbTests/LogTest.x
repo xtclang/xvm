@@ -2,8 +2,8 @@
  * A stand-alone test for DBLog functionality.
  *
  * To run, from "./manualTests/" directory:
- *      xcc -L build/xtc/main/lib -o build/xtc/main/lib src/main/x/dbTests/LogDB.x
- *      xec -L build/xtc/main/lib -o build/xtc/main/lib src/main/x/dbTests/LogTest.x
+ *      xtc build -L build/xtc/main/lib -o build/xtc/main/lib src/main/x/dbTests/LogDB.x
+ *      xtc run -L build/xtc/main/lib -o build/xtc/main/lib src/main/x/dbTests/LogTest.x
  */
 module LogTest {
     package oodb   import oodb.xtclang.org;

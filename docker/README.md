@@ -2,7 +2,7 @@
 
 This document provides comprehensive Docker documentation for the XVM project. For basic Docker usage and installation options, see the [main README.md](../README.md#docker-container).
 
-The XDK Docker image is built for linux/amd64 and linux/arm64, with the XDK's script launchers (`xtc`, `xcc`, `xec`).
+The XDK Docker image is built for linux/amd64 and linux/arm64, with the XDK's `xtc` launcher.
 
 ## Quick Start Guide
 
@@ -123,7 +123,7 @@ Example for `lagergren/gradle-lifecycle-fixes`:
 - `JAVA_VERSION` (required) - The Java runtime, `bellsoft/liberica-runtime-container:jre-<JAVA_VERSION>-slim-musl`;
   the XDK needs 25 or later, and the Gradle tasks and CI pass `org.xtclang.java.jdk` from `version.properties`
 - Platform matches host architecture (linux/amd64 on x86, linux/arm64 on ARM)
-- Uses script launchers included in the distribution (xcc, xec, xtc)
+- Uses the `xtc` launcher included in the distribution
 
 ### Build Scripts
 The Docker build uses a single helper script in `docker/scripts/`:
@@ -235,13 +235,12 @@ The images are public and can be used immediately:
 
 ```bash
 # Check if XVM tools work
-docker run --rm ghcr.io/xtclang/xvm:latest xec --version
-docker run --rm ghcr.io/xtclang/xvm:latest xcc --version
+docker run --rm ghcr.io/xtclang/xvm:latest xtc --version
 
 # Compile and run an Ecstasy program
 echo 'module HelloWorld { void run() { @Inject Console console; console.print("Hello, World"); } }' > hello.x
-docker run -v $(pwd):/workspace -w /workspace --rm ghcr.io/xtclang/xvm:latest xcc hello.x
-docker run -v $(pwd):/workspace -w /workspace --rm ghcr.io/xtclang/xvm:latest xec hello
+docker run -v $(pwd):/workspace -w /workspace --rm ghcr.io/xtclang/xvm:latest xtc build hello.x
+docker run -v $(pwd):/workspace -w /workspace --rm ghcr.io/xtclang/xvm:latest xtc run hello
 ```
 
 ### Available Images
@@ -269,17 +268,17 @@ ghcr.io/xtclang/xvm:latest-arm64
 ### Common Usage Patterns
 
 ```bash
-# Run xec directly (default command)
+# Run xtc directly (the default command), which prints its help
 docker run --rm ghcr.io/xtclang/xvm:latest
 
-# Run xcc compiler
-docker run --rm ghcr.io/xtclang/xvm:latest xcc --help
+# Show the compiler's options
+docker run --rm ghcr.io/xtclang/xvm:latest xtc build --help
 
 # Compile local files
-docker run -v $(pwd):/workspace -w /workspace --rm ghcr.io/xtclang/xvm:latest xcc myfile.x
+docker run -v $(pwd):/workspace -w /workspace --rm ghcr.io/xtclang/xvm:latest xtc build myfile.x
 
 # Run compiled program
-docker run -v $(pwd):/workspace -w /workspace --rm ghcr.io/xtclang/xvm:latest xec MyProgram
+docker run -v $(pwd):/workspace -w /workspace --rm ghcr.io/xtclang/xvm:latest xtc run MyProgram
 
 # Check build information
 docker run --rm ghcr.io/xtclang/xvm:latest cat /opt/xdk/xvm.json
@@ -323,14 +322,14 @@ services:
     volumes:
       - ./src:/workspace
     working_dir: /workspace
-    command: xcc main.x
+    command: xtc build main.x
     
   xvm-runtime:
     image: ghcr.io/xtclang/xvm:latest
     volumes:
       - ./compiled:/workspace
     working_dir: /workspace
-    command: xec app.xtc
+    command: xtc run app.xtc
 ```
 
 ## Prerequisites
@@ -394,7 +393,7 @@ The GitHub Actions workflow (`.github/workflows/commit.yml`) performs:
    - Pushes to GitHub Container Registry with multiple tags
 
 4. **Docker Testing**: Validates functionality
-   - Tests both `xec` and `xcc` commands
+   - Tests `xtc --version`, and `xtc run` with arguments
    - Validates compilation and execution of test programs
    - Checks the launcher scripts
 

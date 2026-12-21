@@ -11,7 +11,7 @@
  *
  * Then run the test directly:
  *
- *     xec -L manualTests/build/xtc/main/lib TestTcpClient 127.0.0.1 9999
+ *     xtc run -L manualTests/build/xtc/main/lib TestTcpClient 127.0.0.1 9999
  */
 module TestTcpClient {
     @Inject Console console;
@@ -83,7 +83,7 @@ module TestTcpClient {
      *
      * Then run from the repository root:
      *
-     *     xec -L manualTests/build/xtc/main/lib TestTcpClient same-socket 127.0.0.1 9998
+     *     xtc run -L manualTests/build/xtc/main/lib TestTcpClient same-socket 127.0.0.1 9998
      */
     void testSameSocket(Network network, String host, UInt16 port) {
         IPAddress ip = new IPAddress(host);

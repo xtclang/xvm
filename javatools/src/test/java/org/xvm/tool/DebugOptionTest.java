@@ -49,7 +49,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Runs a module with {@code xec --debug}: the runner finds a debugger provider in the jar that
+ * Runs a module with {@code xtc run --debug}: the runner finds a debugger provider in the jar that
  * {@code agent=<jar>} names, starts it with the other options, installs its debugger before the
  * program starts, so that a breakpoint on the program's first line stops it, and tells the
  * debugging the exit code before closing it. Without {@code agent=}, javatools' own provider, the

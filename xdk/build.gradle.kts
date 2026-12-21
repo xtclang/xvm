@@ -386,10 +386,6 @@ distributions {
                 @Suppress("UnstableApiUsage")
                 it.destinationDirectory
             }) {
-                include("xcc")
-                include("xcc.bat")
-                include("xec")
-                include("xec.bat")
                 include("xtc")
                 include("xtc.bat")
                 into("bin")
@@ -420,9 +416,10 @@ tasks.distZip {
 }
 
 /**
- * Verifies the launchers actually shipped in the XDK archive: every one must be present, executable, and the version
- * rewritten by modifyScripts (javatools/javatools.jar on the classpath plus the javatools module paths), never the raw
- * application plugin script, whose lib/javatools-<version>.jar classpath does not exist in the distribution.
+ * Verifies the launcher actually shipped in the XDK archive: xtc and xtc.bat must be bin's only files, executable, and
+ * the version rewritten by modifyScripts (javatools/javatools.jar on the classpath plus the javatools module paths),
+ * never the raw application plugin script, whose lib/javatools-<version>.jar classpath does not exist in the
+ * distribution.
  */
 abstract class VerifyDistributionLaunchersTask : DefaultTask() {
     @get:InputFile
@@ -434,7 +431,7 @@ abstract class VerifyDistributionLaunchersTask : DefaultTask() {
 
     @TaskAction
     fun verify() {
-        val expected = listOf("xtc", "xcc", "xec").flatMap { listOf(it, "$it.bat") }.toSet()
+        val expected = setOf("xtc", "xtc.bat")
         val shipped = buildMap {
             archives.zipTree(distributionArchive).matching { include("*/bin/*") }.visit {
                 if (!isDirectory) {
@@ -444,6 +441,7 @@ abstract class VerifyDistributionLaunchersTask : DefaultTask() {
         }
         val problems = buildList {
             (expected - shipped.keys).forEach { add("$it: missing from bin/") }
+            (shipped.keys - expected).forEach { add("$it: not a launcher of the XDK") }
             shipped.filterKeys { it in expected }.forEach { (name, launcher) ->
                 val (content, executable) = launcher
                 if (!content.contains("javatools.jar") || !content.contains("javatools_turtle.xtc")) {

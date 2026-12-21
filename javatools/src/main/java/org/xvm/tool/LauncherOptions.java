@@ -173,7 +173,7 @@ public abstract class LauncherOptions {
      *
      * @param commandLine the parsed command line
      * @param schema the Options schema used to parse the command line
-     * @param commandName the "alias" for the launcher in question, e.g. "xcc" or "xec"
+     * @param commandName the launcher command in question, e.g. "build" or "run"
      */
     protected LauncherOptions(final CommandLine commandLine, final Options schema, final String commandName) {
         this.commandLine = commandLine;

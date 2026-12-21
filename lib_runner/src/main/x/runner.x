@@ -5,9 +5,9 @@
  * To run the server and interactive client from the `manualTests` directory, use two terminal
  * tabs:
  *
- *     xec -L build/xtc/main/lib runner.xtclang.org
+ *     xtc run -L build/xtc/main/lib runner.xtclang.org
  *
- *     xec runner_client.xtclang.org http://localhost:8080
+ *     xtc run runner_client.xtclang.org http://localhost:8080
  */
 @web.WebApp
 module runner.xtclang.org {

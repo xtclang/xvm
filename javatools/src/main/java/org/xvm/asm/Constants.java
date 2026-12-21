@@ -20,7 +20,7 @@ public interface Constants {
      * more versions of the XVM specification; when it reads an ".xtc" module file, it verifies that
      * it supports the XVM version required by the file.
      *
-     * When the Ecstasy compiler (the "xcc" command) emits an ".xtc" module file, it stamps a target
+     * When the Ecstasy compiler (the "xtc build" command) emits an ".xtc" module file, it stamps a target
      * XVM version onto the file. All tools that read and/or modify ".xtc" module files must respect
      * the version contract.
      *

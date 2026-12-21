@@ -1,7 +1,7 @@
 /**
  * The command example:
  *
- *    xec build/HelloClient.xtc http://localhost
+ *    xtc run build/HelloClient.xtc http://localhost
  */
 @TerminalApp("Hello CLI", "hi> ", timeout=Duration:3s)
 module HelloClient {

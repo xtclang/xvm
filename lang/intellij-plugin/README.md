@@ -269,10 +269,10 @@ XDK must have this plugin's javatools.
 
 ### Debugging a program run outside the IDE
 
-A program run with the launcher's `--debug` option, by `xec`, `xtc run` or `xtc test`, can be debugged
+A program run with the launcher's `--debug` option, by `xtc run` or `xtc test`, can be debugged
 from IntelliJ too, with an **Ecstasy Attach** configuration (**Run → Edit Configurations… → + →
 Ecstasy Attach**). Its **Port** comment gives the option to run the program with, `--debug
-listen:127.0.0.1:5005,suspend`, as in `xec --debug listen:127.0.0.1:5005,suspend App.x`, which waits
+listen:127.0.0.1:5005,suspend`, as in `xtc run --debug listen:127.0.0.1:5005,suspend App.x`, which waits
 for the debugger before its first line. The configuration has:
 
 - **Host** and **Port** — where the program listens, on this machine: `localhost` and 5005 by default.

@@ -4,7 +4,7 @@
 #
 #   playbook.sh image                       build the image, localhost/xvm-playbook; the other modes build it when
 #                                           it is missing
-#   playbook.sh build                       xdk:installDist and publishLocal in the container (X336 runs the XDK's xec,
+#   playbook.sh build                       xdk:installDist and publishLocal in the container (X336 runs the XDK's xtc,
 #                                           X303 and X337 build with the plugin and XDK from mavenLocal), which the
 #                                           modes below also run first when the slot's XDK is not of this checkout
 #   playbook.sh playbook X259,X324 [args]   IntelliJ's features playbook for those cases, or all, with Gradle args

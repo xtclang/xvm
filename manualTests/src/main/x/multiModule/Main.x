@@ -4,7 +4,7 @@
  * To compile and run (assuming working directory is .../xvm/manualTests)
  *
  *      xtc -L build -o build src/main/x/multiModule/Main.x src/main/x/multiModule/Lib.x
- *      xec -L build Main
+ *      xtc run -L build Main
  */
 module Main {
     package lib import Lib;

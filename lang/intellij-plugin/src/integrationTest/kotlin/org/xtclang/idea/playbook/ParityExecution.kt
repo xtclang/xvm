@@ -1190,7 +1190,7 @@ internal fun ParityScenarios.runEntryCases() {
 }
 
 /**
- * X336: a debug session attaches to a program that the XDK's xec runs with --debug outside the IDE, through the agent
+ * X336: a debug session attaches to a program that the XDK's xtc runs with --debug outside the IDE, through the agent
  * that the XDK's javatools has.
  */
 internal fun ParityScenarios.attachCases() {
@@ -1203,15 +1203,16 @@ internal fun ParityScenarios.attachCases() {
                 .toAbsolutePath()
                 .parent.parent.parent.parent
         val windows = "win" in System.getProperty("os.name").lowercase()
-        val xec = repository.resolve("xdk/build/install/xdk/bin").resolve(if (windows) "xec.bat" else "xec")
-        check(Files.isRegularFile(xec)) { "X336 runs its program with $xec; run ./gradlew xdk:installDist first" }
+        val xtc = repository.resolve("xdk/build/install/xdk/bin").resolve(if (windows) "xtc.bat" else "xtc")
+        check(Files.isRegularFile(xtc)) { "X336 runs its program with $xtc; run ./gradlew xdk:installDist first" }
         val project = with(driver) { singleProject() }
         val module = data.string("module")
         val line = data.int("breakpointLine")
         val output = Files.createTempDirectory("xtc-attach")
         val program =
             ProcessBuilder(
-                xec.toString(),
+                xtc.toString(),
+                "run",
                 "-o",
                 output.toString(),
                 "--debug",

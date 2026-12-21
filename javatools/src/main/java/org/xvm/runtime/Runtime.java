@@ -52,7 +52,7 @@ public class Runtime {
         f_executorIO = Executors.newThreadPerTaskExecutor(factoryIO);
 
         // the debugger can be turned off by a system property, unless a host sets one, for example:
-        //      JAVA_OPTS=-Dorg.xvm.runtime.debugger=off xec TestSimple
+        //      JAVA_OPTS=-Dorg.xvm.runtime.debugger=off xtc run TestSimple
         // the console debugger is not made here: it reads the user's preferences when it is made
         if ("off".equals(System.getProperty("org.xvm.runtime.debugger"))) {
             m_debugger = Debugger.NONE;

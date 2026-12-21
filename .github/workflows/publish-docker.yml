@@ -343,8 +343,6 @@ jobs:
                   echo "🧪 Testing Docker image: $IMAGE"
 
                   # Test basic functionality
-                  docker run --rm $IMAGE xec --version
-                  docker run --rm $IMAGE xcc --version
                   docker run --rm $IMAGE xtc --version
 
                   echo "✅ Docker image tests passed"
@@ -360,9 +358,7 @@ jobs:
                   echo "**Tested image:** \`$IMAGE\`" >> $GITHUB_STEP_SUMMARY
                   echo "" >> $GITHUB_STEP_SUMMARY
                   echo "**Tests performed:**" >> $GITHUB_STEP_SUMMARY
-                  echo "- ✅ \`xec --version\` (executor)" >> $GITHUB_STEP_SUMMARY
-                  echo "- ✅ \`xcc --version\` (compiler)" >> $GITHUB_STEP_SUMMARY
-                  echo "- ✅ \`xtc --version\` (CLI)" >> $GITHUB_STEP_SUMMARY
+                  echo "- ✅ \`xtc --version\`" >> $GITHUB_STEP_SUMMARY
                   echo "" >> $GITHUB_STEP_SUMMARY
                   echo "All XDK tools are working correctly in the Docker image." >> $GITHUB_STEP_SUMMARY
 
@@ -411,5 +407,5 @@ jobs:
                   echo "**Usage:**" >> $GITHUB_STEP_SUMMARY
                   echo '```bash' >> $GITHUB_STEP_SUMMARY
                   echo "docker pull ${{ env.DOCKER_BASE_IMAGE }}:${{ needs.compute-tags.outputs.version }}" >> $GITHUB_STEP_SUMMARY
-                  echo "docker run --rm ${{ env.DOCKER_BASE_IMAGE }}:${{ needs.compute-tags.outputs.version }} xec --version" >> $GITHUB_STEP_SUMMARY
+                  echo "docker run --rm ${{ env.DOCKER_BASE_IMAGE }}:${{ needs.compute-tags.outputs.version }} xtc --version" >> $GITHUB_STEP_SUMMARY
                   echo '```' >> $GITHUB_STEP_SUMMARY

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Test the xtc, xcc and xec launcher scripts of an XDK distribution zip. On Windows (Git Bash)
+# Test the xtc launcher scripts of an XDK distribution zip. On Windows (Git Bash)
 # this runs the .bat launchers; everywhere else, the POSIX scripts. The XDK is unpacked into a
 # path with spaces, and every check runs the real launchers with a Java runtime from JAVA_HOME
 # or the PATH.
@@ -91,8 +91,6 @@ else
 fi || { echo "FAIL: cannot unpack $zip"; exit 1; }
 xdk=$(echo "$work/xdk home"/xdk-*)
 xtc="$xdk/bin/xtc$ext"
-xcc="$xdk/bin/xcc$ext"
-xec="$xdk/bin/xec$ext"
 echo "Testing $(basename "$xtc") launchers in: $xdk"
 
 cat > "$work/src dir/hello.x" << 'EOF'
@@ -116,58 +114,54 @@ out=$(native "$work/out dir")
 
 # ----- the launchers start ------------------------------------------------------------------------
 
-expect 0 "Ecstasy"     "xtc --version"     -- launch -- "$xtc" --version
-expect 0 "xdk version" "xcc --version"     -- launch -- "$xcc" --version
-expect 0 "xdk version" "xec --version"     -- launch -- "$xec" --version
+expect 0 "xdk version" "xtc --version"     -- launch -- "$xtc" --version
 expect 0 "Usage"       "xtc --help"        -- launch -- "$xtc" --help
 
 # ----- compile and run ----------------------------------------------------------------------------
 
-expect 0 ""                  "xcc compiles a module"                -- launch -- "$xcc" -o "$out" "$src"
-expect 0 ""                  "xtc build compiles a module"          -- launch -- "$xtc" build -o "$(native "$work/build dir")" "$src"
-expect 0 "arg=[two words]"   "xec passes arguments intact"          -- launch -- "$xec" -L "$out" LaunchCheck one "two words"
-expect 0 "launch-check args" "xec runs a compiled module file"      -- launch -- "$xec" "$(native "$work/out dir/hello.xtc")"
-expect 0 "arg=[x]"           "xtc run runs a module"                -- launch -- "$xtc" run -L "$out" LaunchCheck x
+expect 0 ""                  "xtc build compiles a module"          -- launch -- "$xtc" build -o "$out" "$src"
+expect 0 "arg=[two words]"   "xtc run passes arguments intact"      -- launch -- "$xtc" run -L "$out" LaunchCheck one "two words"
+expect 0 "launch-check args" "xtc run runs a compiled module file"  -- launch -- "$xtc" run "$(native "$work/out dir/hello.xtc")"
 
 # ----- failures reach the exit code ---------------------------------------------------------------
 
-expect nonzero "requested failure" "a failing module exits non-zero"        -- launch -- "$xec" -L "$out" LaunchCheck fail
-expect nonzero "NoSuchModule"      "a missing module exits non-zero"        -- launch -- "$xec" -L "$out" NoSuchModule
-expect nonzero "COMPILER-"         "a compile error exits non-zero"         -- launch -- "$xcc" -o "$out" "$(native "$work/src dir/broken.x")"
+expect nonzero "requested failure" "a failing module exits non-zero"        -- launch -- "$xtc" run -L "$out" LaunchCheck fail
+expect nonzero "NoSuchModule"      "a missing module exits non-zero"        -- launch -- "$xtc" run -L "$out" NoSuchModule
+expect nonzero "COMPILER-"         "a compile error exits non-zero"         -- launch -- "$xtc" build -o "$out" "$(native "$work/src dir/broken.x")"
 
 # ----- the JVM options ------------------------------------------------------------------------------
 
-expect 0 "Property settings" "JAVA_OPTS reach the JVM" -- launch JAVA_OPTS=-XshowSettings:properties -- "$xec" --version
-expect 0 "Property settings" "XTC_OPTS reach the JVM"  -- launch XTC_OPTS=-XshowSettings:properties -- "$xec" --version
+expect 0 "Property settings" "JAVA_OPTS reach the JVM" -- launch JAVA_OPTS=-XshowSettings:properties -- "$xtc" --version
+expect 0 "Property settings" "XTC_OPTS reach the JVM"  -- launch XTC_OPTS=-XshowSettings:properties -- "$xtc" --version
 
 # ----- where the launchers are started from -------------------------------------------------------
 
 pushd "$xdk" > /dev/null || exit 1
-expect 0 "Ecstasy" "a relative launcher path" -- launch -- "bin/xtc$ext" --version
+expect 0 "xdk version" "a relative launcher path" -- launch -- "bin/xtc$ext" --version
 popd > /dev/null || exit 1
 
 if ! $windows; then
     mkdir -p "$work/links"
     ln -s "$xtc" "$work/links/xtc"
-    expect 0 "Ecstasy" "a symlinked launcher" -- launch -- "$work/links/xtc" --version
+    expect 0 "xdk version" "a symlinked launcher" -- launch -- "$work/links/xtc" --version
 fi
 
 # ----- XDK_HOME -----------------------------------------------------------------------------------
 
 expect 0 "launch-check args" "XDK_HOME set to this XDK" -- \
-    launch XDK_HOME="$(native "$xdk")" -- "$xec" -L "$out" LaunchCheck
+    launch XDK_HOME="$(native "$xdk")" -- "$xtc" run -L "$out" LaunchCheck
 expect nonzero "Unable to locate a valid XDK" "XDK_HOME set to a directory without an XDK" -- \
-    launch XDK_HOME="$(native "$work/not an xdk")" -- "$xec" --version
+    launch XDK_HOME="$(native "$work/not an xdk")" -- "$xtc" --version
 expect nonzero "Unable to locate a valid XDK" "XDK_HOME set to a missing directory" -- \
-    launch XDK_HOME="$(native "$work/missing")" -- "$xec" --version
+    launch XDK_HOME="$(native "$work/missing")" -- "$xtc" --version
 
 # Break this XDK, so only another XDK named by XDK_HOME can run the module.
 other="$work/other xdk"
 cp -R "$xdk" "$other"
 mv "$xdk/javatools/javatools.jar" "$xdk/javatools/javatools.jar.off"
-expect nonzero "Unable to locate a valid XDK" "a broken XDK" -- launch -- "$xec" --version
+expect nonzero "Unable to locate a valid XDK" "a broken XDK" -- launch -- "$xtc" --version
 expect 0 "launch-check args" "XDK_HOME set to another XDK" -- \
-    launch XDK_HOME="$(native "$other")" -- "$xec" -L "$out" LaunchCheck
+    launch XDK_HOME="$(native "$other")" -- "$xtc" run -L "$out" LaunchCheck
 mv "$xdk/javatools/javatools.jar.off" "$xdk/javatools/javatools.jar"
 
 if [[ $failures -ne 0 ]]; then

@@ -28,7 +28,7 @@
  *       worker.join()
  *   PY
  *
- *   manualTests> xec -L build/xtc/main/lib src/main/x/slow/socketTimeout.x
+ *   manualTests> xtc run -L build/xtc/main/lib src/main/x/slow/socketTimeout.x
  */
 module socketTimeout {
     @Inject Console console;

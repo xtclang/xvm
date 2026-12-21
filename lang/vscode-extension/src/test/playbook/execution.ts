@@ -1664,19 +1664,19 @@ export function gradleTestCases(): void {
 }
 
 /**
- * X336, registered after X335 in catalog order: a debug session attaches to a program that the XDK's xec runs with
+ * X336, registered after X335 in catalog order: a debug session attaches to a program that the XDK's xtc runs with
  * --debug outside the editor, through the agent that the XDK's javatools has.
  */
 export function attachCases(): void {
     playbook('X336', async (workspace, data) => {
         const document = await workspace.module(data.file, data.source, data.module);
-        const xec = path.resolve(__dirname, '../../../../../xdk/build/install/xdk/bin', process.platform === 'win32' ? 'xec.bat' : 'xec');
-        assert.ok(await exists(xec), `X336 runs its program with ${xec}; run ./gradlew xdk:installDist first`);
+        const xtc = path.resolve(__dirname, '../../../../../xdk/build/install/xdk/bin', process.platform === 'win32' ? 'xtc.bat' : 'xtc');
+        assert.ok(await exists(xtc), `X336 runs its program with ${xtc}; run ./gradlew xdk:installDist first`);
         const output = await fs.mkdtemp(path.join(os.tmpdir(), 'xtc-attach-'));
-        const program = spawn(xec, ['-o', output, '--debug', 'listen:127.0.0.1:0,suspend', document.uri.fsPath],
+        const program = spawn(xtc, ['run', '-o', output, '--debug', 'listen:127.0.0.1:0,suspend', document.uri.fsPath],
             { shell: process.platform === 'win32', signal: caseSignal() });
         // under way while it prints or computes, and ended with the case once that is given up on
-        watchProcess(program, 'xec');
+        watchProcess(program, 'xtc');
         let printed = '';
         program.stdout.on('data', (chunk: Buffer) => { printed += chunk.toString('utf8'); });
         program.stderr.on('data', (chunk: Buffer) => { printed += chunk.toString('utf8'); });

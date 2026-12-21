@@ -11,7 +11,7 @@ This devcontainer provides a complete development environment for the Ecstasy pr
 
 ## What's Included
 
-- **XDK**: Ecstasy distribution with the `xtc` unified CLI (and the lower-level `xcc` compiler / `xec` runner launchers)
+- **XDK**: Ecstasy distribution with the `xtc` command
 - **Java Runtime**: Optimized JRE for running Ecstasy programs
 - **Git**: Version control tools
 - **GitHub CLI**: For interacting with GitHub repositories
@@ -19,8 +19,6 @@ This devcontainer provides a complete development environment for the Ecstasy pr
 ## Available Tools
 
 - `xtc` - Ecstasy unified CLI (`xtc init`, `xtc build`, `xtc run`, `xtc test`, `xtc disass`, `xtc bundle`); see [doc/xtc-cli.md](../doc/xtc-cli.md) for the full reference
-- `xcc` - Ecstasy compiler (equivalent to `xtc build`)
-- `xec` - Ecstasy module runner (equivalent to `xtc run`)
 - `git` - Version control
 - `gh`  - GitHub CLI
 
@@ -33,10 +31,10 @@ Starting from an empty workspace:
 xtc init hello
 
 # Compile an Ecstasy module
-xtc build hello.x          # or: xcc hello.x
+xtc build hello.x
 
 # Run the compiled module
-xtc run hello              # or: xec hello
+xtc run hello
 
 # Run tests in the module (uses xunit)
 xtc test hello

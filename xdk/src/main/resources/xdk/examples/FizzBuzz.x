@@ -6,11 +6,11 @@
  * To compile this example, execute the following command line from within the directory containing
  * this file:
  *
- *     xcc FizzBuzz
+ *     xtc build FizzBuzz
  *
  * Then, to run this example:
  *
- *     xec FizzBuzz
+ *     xtc run FizzBuzz
  */
 module FizzBuzz {
     void run() {

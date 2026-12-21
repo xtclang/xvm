@@ -71,8 +71,8 @@ The XVM project uses Gradle for building and distribution management. Understand
 - **`./gradlew build`** - Executes the complete build lifecycle including compilation, testing, and packaging. This
   creates all XDK components but doesn't install them locally.
 
-- **`./gradlew xdk:installDist`** - Installs the XDK to `xdk/build/install/xdk/`, with the `xtc` command and the
-  legacy `xcc` and `xec` (and their `.bat` files) in `bin/`. This is the recommended installation for development.
+- **`./gradlew xdk:installDist`** - Installs the XDK to `xdk/build/install/xdk/`, with the `xtc` command (and
+  `xtc.bat`) in `bin/`. This is the recommended installation for development.
 
 - **`./gradlew xdk:distZip`** / **`./gradlew xdk:distTar`** - The same XDK as archives, `xdk-<version>.zip` and
   `xdk-<version>.tar.gz` in `xdk/build/distributions/`, for distribution to other systems.
@@ -104,8 +104,8 @@ export PATH="$HOME/xdk-latest/bin:$PATH"
 ### Environment Configuration
 
 The launchers in `bin/` find the XDK they belong to by themselves, so adding `bin/` to `PATH` is all the setup there
-is. `XDK_HOME` is optional: when it names an XDK installation, such as `xdk/build/install/xdk`, the `xtc`, `xcc` and
-`xec` commands of any XDK on the `PATH` use that XDK instead.
+is. `XDK_HOME` is optional: when it names an XDK installation, such as `xdk/build/install/xdk`, the `xtc` command
+of any XDK on the `PATH` uses that XDK instead.
 
 ### Understanding the Build Artifacts
 
@@ -113,7 +113,7 @@ After running any install task, you'll find:
 
 - **`lib/`** - Core Ecstasy modules (`ecstasy.xtc`, `collections.xtc`, etc.)
 - **`javatools/`** - Java-based toolchain (`javatools.jar`, bridge modules)
-- **`bin/`** - The launchers: `xtc`, and `xcc` and `xec`, the legacy names of `xtc build` and `xtc run`
+- **`bin/`** - The `xtc` launcher, and `xtc.bat` for Windows
 
 The difference between `build` and `installDist` is that `build` creates all the necessary artifacts but leaves them in their individual project build directories, while `installDist` assembles everything into a unified, deployable XDK structure ready for use.
 
