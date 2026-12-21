@@ -533,6 +533,15 @@ jobs:
 
                   Built from master's $BASE_SHA, with version.properties at $VERSION ($RELEASE_SHA).
                   EOF
+                  # the release's own notes, when master has them, come first, breaking changes at their top; the downloads follow
+                  OWN_NOTES="doc/release-notes/$VERSION.md"
+                  if [ -f "$OWN_NOTES" ]; then
+                      { cat "$OWN_NOTES"; printf '\n## Downloads\n\n'; cat "$NOTES"; } > "$NOTES.full"
+                      mv "$NOTES.full" "$NOTES"
+                      echo "📝 The notes start with $OWN_NOTES"
+                  else
+                      echo "::warning::No $OWN_NOTES: the notes list the downloads only"
+                  fi
                   if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft 2> /dev/null)" = "true" ]; then
                       gh release delete "$TAG" --yes
                       echo "🗑️ Deleted the earlier draft of $TAG"

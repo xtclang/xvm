@@ -35,6 +35,8 @@ version, so anything a dry run can show goes wrong there first. If master moves 
 dry run again.
 
 1. Check that `commit.yml` passed on master's head. A release stops when it didn't.
+   Master should also have the release's notes, `doc/release-notes/<version>.md`: what changed, breaking changes
+   first. They head the GitHub release's notes, above its downloads; without them the notes list the downloads only.
 2. Dry run, the default:
 
    ```bash
