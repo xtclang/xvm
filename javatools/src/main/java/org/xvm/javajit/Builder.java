@@ -1627,17 +1627,20 @@ public abstract class Builder {
     }
 
     /**
-     * Invoke the specified method with the opcode required by the property's JVM owner
-     * representation.
+     * Invoke the specified method through its callable representation.
      */
-   public CodeBuilder invoke(CodeBuilder code, TypeConstant targetType, ClassDesc cd,
-                             String methodName, MethodTypeDesc md) {
-        if (targetType.isJitCCInterface(typeSystem)) {
-            code.invokeinterface(cd, methodName, md);
-        } else {
-            code.invokevirtual(cd, methodName, md);
-        }
-       return code;
+    public CodeBuilder invoke(CodeBuilder code, TypeConstant targetType, ClassDesc cd,
+                              String methodName, MethodTypeDesc md) {
+        return invoke(code, targetType.isJitCCInterface(typeSystem), cd, methodName, md);
+    }
+
+    /**
+     * Invoke the specified method using the opcode required by its Java owner.
+     */
+    protected static CodeBuilder invoke(CodeBuilder code, boolean isInterface, ClassDesc cd,
+                                        String methodName, MethodTypeDesc md) {
+        return isInterface ? code.invokeinterface(cd, methodName, md)
+                           : code.invokevirtual(cd, methodName, md);
     }
 
     /**
