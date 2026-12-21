@@ -5,6 +5,7 @@ package invocationTests {
     void run() {
 
         testInvokePrivateMethodAfterInterfaceCast();
+        testInterfaceOperators();
         testMethodAlias();
         testNaturalHasher();
         testNaturalHasherPrimitive();
@@ -34,6 +35,22 @@ package invocationTests {
                 i = 19;
             }
         }
+    }
+
+    void testInterfaceOperators() {
+        Operand value = new Value(40).as(Operand);
+        assert (value + 2).n == 42;
+        assert (-value).n == -40;
+        value += 3;
+        assert value.n == 43;
+
+        interface Operand {
+            @RO Int n;
+            @Op Operand add(Int delta) = new Value(n + delta);
+            @Op Operand neg() = new Value(-n);
+        }
+
+        class Value(Int n) implements Operand;
     }
 
     void testMethodAlias() {

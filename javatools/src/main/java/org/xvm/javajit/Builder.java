@@ -1631,7 +1631,7 @@ public abstract class Builder {
      * representation.
      */
    public CodeBuilder invoke(CodeBuilder code, TypeConstant targetType, ClassDesc cd,
-                               String methodName, MethodTypeDesc md) {
+                             String methodName, MethodTypeDesc md) {
         if (targetType.isJitCCInterface(typeSystem)) {
             code.invokeinterface(cd, methodName, md);
         } else {
