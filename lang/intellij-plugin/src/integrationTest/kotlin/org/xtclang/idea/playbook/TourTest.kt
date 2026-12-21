@@ -36,19 +36,21 @@ class TourTest {
         var actionLog: String? = null
         var escaped: Throwable? = null
         try {
-            ide.run(options = TOUR_OPTIONS) {
-                tour =
-                    Tour(this, project, FIXTURE, run, sections).also {
-                        // with a screen recording, the pointer, the keys and the typing show what each step does; with
-                        //  -Dxtc.tour.visible=true they go the same way without one, as a recording's run takes them
-                        it.ui.showActions(System.getenv("XTC_RECORD_VIDEO") == "1" || System.getProperty("xtc.tour.visible") == "true")
-                        frame = runCatching { it.ui.frameBounds() }.getOrNull()
-                        try {
-                            it.script()
-                        } finally {
-                            actionLog = runCatching { it.ui.actionLog() }.getOrNull()
+            PlaybookSteps.recordedIn(run.resolve("driver-steps.log")) {
+                ide.run(options = TOUR_OPTIONS) {
+                    tour =
+                        Tour(this, project, FIXTURE, run, sections).also {
+                            // with a screen recording, the pointer, the keys and the typing show what each step does; with
+                            //  -Dxtc.tour.visible=true they go the same way without one, as a recording's run takes them
+                            it.ui.showActions(System.getenv("XTC_RECORD_VIDEO") == "1" || System.getProperty("xtc.tour.visible") == "true")
+                            frame = runCatching { it.ui.frameBounds() }.getOrNull()
+                            try {
+                                it.script()
+                            } finally {
+                                actionLog = runCatching { it.ui.actionLog() }.getOrNull()
+                            }
                         }
-                    }
+                }
             }
         } catch (failure: Throwable) {
             escaped = failure
