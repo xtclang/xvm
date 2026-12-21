@@ -81,11 +81,11 @@ class EmbeddingRepositoryFailureTest {
     }
 
     @Test
-    void embeddingsStringCompileDoesNotAttributeAnUnreadableFileToAMissingModule() {
-        var support = new EmbeddingSupport().configure(new FileRepository(broken.toFile(), true), null);
+    void moduleCompilerDoesNotAttributeAnUnreadableFileToAMissingModule() {
+        var compiler = new ModuleCompiler(new FileRepository(broken.toFile(), true));
         var errors = new ErrorList();
 
-        assertNull(support.compile("module Test {}", null, errors));
+        assertNull(compiler.compile("module Test {}", null, errors));
         assertTrue(errors.hasSeriousErrors());
         assertReportedOnTheConsoleOnly(errors);
     }

@@ -19,13 +19,12 @@ import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
-import org.xvm.api.EmbeddingSupport;
+import org.xvm.api.ModuleCompiler;
 
 import org.xvm.asm.DirRepository;
 import org.xvm.asm.ErrorList;
@@ -77,7 +76,7 @@ class CompilerErrorsTest {
     private static final Comparator<Diagnostic> ORDER =
             Comparator.comparingInt(Diagnostic::line).thenComparing(Diagnostic::code);
 
-    private static EmbeddingSupport compiler;
+    private static ModuleCompiler compiler;
 
     /**
      * An error code reported (or expected) on a one-based source line; line 0 means no position.
@@ -97,16 +96,9 @@ class CompilerErrorsTest {
         assertTrue(new File(lib, "ecstasy.xtc").isFile(),
                 () -> "XDK not installed at " + xdk + "; run ./gradlew xdk:installDist");
 
-        compiler = new EmbeddingSupport(new LinkedRepository(
+        compiler = new ModuleCompiler(new LinkedRepository(
                 new DirRepository(lib, true),
                 new DirRepository(new File(xdk, "javatools"), true)));
-    }
-
-    @AfterAll
-    static void closeCompiler() {
-        if (compiler != null) {
-            compiler.close();
-        }
     }
 
     @Test

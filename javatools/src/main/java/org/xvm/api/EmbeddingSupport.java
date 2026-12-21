@@ -9,7 +9,6 @@ import java.time.Instant;
 
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -17,17 +16,12 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-import java.util.function.Consumer;
-import java.util.function.Function;
-
-import java.util.stream.Stream;
-
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.TestOnly;
 
 import org.xvm.asm.ConstantPool;
 import org.xvm.asm.DirRepository;
-import org.xvm.asm.ErrorList;
 import org.xvm.asm.ErrorListener;
 import org.xvm.asm.FileStructure;
 import org.xvm.asm.LinkedRepository;
@@ -38,26 +32,17 @@ import org.xvm.asm.Version;
 
 import org.xvm.asm.constants.TypeConstant;
 
-import org.xvm.compiler.BuildRepository;
-import org.xvm.compiler.Compiler;
-import org.xvm.compiler.CompilerException;
 import org.xvm.compiler.InstantRepository;
-import org.xvm.compiler.Parser;
 import org.xvm.compiler.Source;
 
-import org.xvm.compiler.Token.Id;
-import org.xvm.compiler.ast.AstNode;
 import org.xvm.compiler.ast.InvocationExpression;
 import org.xvm.compiler.ast.NewExpression;
 import org.xvm.compiler.ast.PropertyDeclarationStatement;
 import org.xvm.compiler.ast.StatementBlock;
-import org.xvm.compiler.ast.TypeCompositionStatement;
-import org.xvm.compiler.ast.bindings.BindingCollectors;
 import org.xvm.compiler.ast.bindings.CursorBinding;
 import org.xvm.compiler.ast.bindings.InitializerBinding;
 import org.xvm.compiler.ast.bindings.InvocationBinding;
 import org.xvm.compiler.ast.partial.IncompleteStatement;
-import org.xvm.compiler.ast.partial.PartialSyntax;
 
 import org.xvm.runtime.Debugger;
 import org.xvm.runtime.SessionDebugger;
@@ -65,90 +50,52 @@ import org.xvm.runtime.SessionDebugger;
 import org.xvm.runtime.template._native.io.xExternalConsole;
 
 import org.xvm.tool.Console;
-import org.xvm.tool.Launcher.LauncherException;
-import org.xvm.tool.LauncherOptions.CompilerOptions;
 import org.xvm.tool.ModuleInfo;
-import org.xvm.tool.ModuleInfo.Node;
-
-import org.xvm.util.Hasher;
-
-import org.xvm.util.concurrent.ConcurrentWeakHasherMap;
 
 import static java.util.Objects.requireNonNull;
 
 import static org.xvm.asm.ErrorListener.NOWHERE;
 import static org.xvm.asm.ErrorListener.at;
 import static org.xvm.util.Handy.quoted;
-import static org.xvm.util.Handy.resolveFile;
-import static org.xvm.util.Severity.ERROR;
 
 /**
- * A class used to support embedding Ecstasy tools: compiling modules, and running them through the
- * Connector API, which runs a long-running Ecstasy application (in "Container Zero") that is
- * responsible for spinning up any number of child containers to "run()" modules.
+ * A class used to support embedding Ecstasy tools. This implementation uses the Connector API to
+ * run a long-running Ecstasy application (in "Container Zero") that is responsible for spinning up
+ * any number of child containers to "run()" modules. EmbeddingSupport is a singleton, but it does
+ * require configuration; specifically, it requires a Module Repository from which to load the core
+ * Ecstasy classes. Without configuration, EmbeddingSupport will attempt to locate the core Ecstasy
+ * classes using the "XDK_HOME" OS property.
  *
- * <p>An EmbeddingSupport compiles and runs modules against one core repository, the Module
- * Repository that holds the core Ecstasy library and the other libraries that those modules import.
- * A host creates one for each core repository it serves, with
- * {@link #EmbeddingSupport(ModuleRepository)} or {@link #forModulePath}, and closes it with
- * {@link #close()} when it is done with that repository. {@link #instance()} is the process
- * default, for a host with a single core repository: it is configured once, by {@link #configure}
- * or else from the "XDK_HOME" environment variable, and it cannot be closed.
+ * <p>The compile methods compile through a {@link ModuleCompiler} over the configured core
+ * repository, so they take turns with the other compilations over that repository object, as
+ * ModuleCompiler describes. Configuration must complete before compilation or execution begins.
  *
- * <p>Compilations over one core repository object run one at a time, whichever instance runs them;
- * instances over different repository objects compile concurrently. The compilations over a core
- * repository share the modules that it loads, so two repository objects that share loaded modules,
- * such as two LinkedRepository objects over one DirRepository, must either be the same object or
- * have their compilations serialized by the host. A host that reads the structures of a finished
- * compilation while it compiles over the same repository on another thread must serialize the two.
- * Configuration must complete before compilation or execution begins.
+ * <p>EmbeddingSupport is a singleton because running a module requires the interpreter, and the
+ * interpreter keeps JVM-wide state. When the Connector creates its NativeContainer, the container
+ * constructs every native class template, and the template constructors assign static fields such
+ * as {@code xObject.INSTANCE} and {@code xObject.CLASS}; there are about 150 such assignments in
+ * the {@code org.xvm.runtime} classes. A second interpreter in the same JVM would overwrite them
+ * underneath the first, so there can be only one interpreter, and therefore only one
+ * EmbeddingSupport, whose core repository can be configured only once.
  *
- * <p>Only one instance in a JVM can run modules at a time, because the interpreter's state is
- * JVM-wide: a run of another instance is refused, with the reason, until the instance that runs
- * modules is closed. Any number of instances can compile. The command-line runner is not affected.
+ * <p>Compiling does not use the interpreter, so it does not need the singleton: a
+ * {@link ModuleCompiler} can be created for any core repository, any number of times. The compile
+ * methods here are a convenience that compile against the configured core repository.
+ *
+ * <p>The restriction could be removed by making the static runtime state belong to the runtime
+ * that creates it: the templates and class compositions that are now in static fields would be
+ * held by the NativeContainer, which already maps types to their templates, and reached through
+ * the container that each template already refers to. With no JVM-wide state left, a Connector,
+ * and with it EmbeddingSupport, could be an ordinary object created for a given core repository,
+ * and {@link #configure} would become a constructor.
  */
-public final class EmbeddingSupport
-        implements AutoCloseable {
+public class EmbeddingSupport {
     // ----- internal (construction etc.) ----------------------------------------------------------
 
     /**
-     * Internal constructor, for the default instance, which is configured later.
+     * Internal constructor.
      */
     EmbeddingSupport() {}
-
-    /**
-     * Construct an EmbeddingSupport for a core repository. It is configured with that repository
-     * and the built-in default injector: {@link #configure} accepts only the same configuration
-     * again.
-     *
-     * @param coreRepo  the ModuleRepository to load the core libraries from
-     */
-    public EmbeddingSupport(@NotNull ModuleRepository coreRepo) {
-        configure(requireNonNull(coreRepo, "coreRepo"), null);
-    }
-
-    /**
-     * Construct an EmbeddingSupport for a module path, as the command line's {@code -L} gives one:
-     * the core libraries come from the path's directories and {@code .xtc} files, searched in order.
-     *
-     * @param path  the module path; each entry must exist
-     *
-     * @return a new instance for that module path
-     *
-     * @throws IllegalArgumentException if the path is empty or an entry does not exist
-     */
-    public static EmbeddingSupport forModulePath(@NotNull List<File> path) {
-        if (path.isEmpty()) {
-            throw new IllegalArgumentException("The module path is empty");
-        }
-        path.stream().filter(file -> !file.exists()).findFirst().ifPresent(file -> {
-            throw new IllegalArgumentException("The module path entry " + file + " does not exist");
-        });
-        var repos = path.stream()
-                .map(file -> ModuleRepository.of(file, true))
-                .toArray(ModuleRepository[]::new);
-        return new EmbeddingSupport(repos.length == 1 ? repos[0] : new LinkedRepository(repos));
-    }
 
     /**
      * Internal singleton implementation.
@@ -157,62 +104,13 @@ public final class EmbeddingSupport
         static final EmbeddingSupport instance = new EmbeddingSupport();
     }
 
-    /**
-     * Guards this instance's configuration and its connector.
-     */
-    private final Object lock = new Object();
-
-    /**
-     * The compile lock of this instance's core repository, shared by every instance over that
-     * repository object; taken before {@link #lock} where both are. Set when this instance is
-     * configured.
-     */
-    private Object compileLock;
-
-    /**
-     * The compile locks, one for each core repository object: compared by identity, and held
-     * weakly.
-     */
-    private static final Map<ModuleRepository, Object> COMPILE_LOCKS =
-            new ConcurrentWeakHasherMap<>(Hasher.identity());
-
-    /**
-     * Guards {@link #runtimeOwner} and the start of an interpreter.
-     */
-    private static final Object RUNTIME_LOCK = new Object();
-
-    /**
-     * The instance whose interpreter runs in this JVM, or null.
-     */
-    private static EmbeddingSupport runtimeOwner;
-
-    /**
-     * The console of the compiles that run here: what the command line prints goes nowhere, and
-     * the diagnostics go to the caller's listeners.
-     */
-    static final Console SILENT_CONSOLE = new Console() {
-        @Override
-        public String out(Object value) {
-            return String.valueOf(value);
-        }
-
-        @Override
-        public String err(Object value) {
-            return String.valueOf(value);
-        }
-    };
+    private static final Object LOCK = new Object();
 
     private volatile boolean configured;
-    private volatile boolean closed;
     private ModuleRepository cfgRepo;
+    private ModuleCompiler   compiler;
     private String           cfgInjector;
     private Connector        connector;
-
-    /**
-     * The runs started here that are not closed yet, which {@link #close()} closes. Guarded by
-     * {@link #lock}.
-     */
-    private final Set<Control> pendingRuns = new HashSet<>();
 
     /**
      * Build a read-only repository over whichever of the given directories exist.
@@ -273,17 +171,12 @@ public final class EmbeddingSupport
      *
      * @param compilation  the compilation to measure, or null for repository and heap counts only
      *
-     * @return the snapshot; pool counts are zero if no file structure was built, and the
-     *         repository count is zero if this instance is not configured or is closed
+     * @return the snapshot; pool counts are zero if no file structure was built
      */
     public Footprint footprint(Compilation compilation) {
         var pool = compilation == null ? null : compilation.pool();
         var runtime = Runtime.getRuntime();
-        int modules;
-        synchronized (lock) {
-            modules = cfgRepo == null || closed ? 0 : cfgRepo.getModuleNames().size();
-        }
-        return new Footprint(modules, pool == null ? 0 : pool.size(),
+        return new Footprint(cfgRepo == null ? 0 : cfgRepo.getModuleNames().size(), pool == null ? 0 : pool.size(),
                 pool == null ? 0 : pool.getInvalidationCount(), runtime.totalMemory() - runtime.freeMemory());
     }
 
@@ -292,7 +185,6 @@ public final class EmbeddingSupport
      * @throws IllegalStateException if not configured
      */
     private boolean verifyConfigured() {
-        verifyOpen();
         if (!configured) {
             // attempt to auto-configure
             String home = System.getenv("XDK_HOME");
@@ -318,6 +210,15 @@ public final class EmbeddingSupport
     }
 
     /**
+     * @return the compiler over the configured core repository
+     * @throws IllegalStateException if not configured
+     */
+    private ModuleCompiler compiler() {
+        verifyConfigured();
+        return compiler;
+    }
+
+    /**
      * @return true when the JIT implementation is complete and can be used by EmbeddingSupport
      */
     private boolean useJit() {
@@ -325,146 +226,32 @@ public final class EmbeddingSupport
     }
 
     /**
-     * @throws IllegalStateException if this instance is closed
-     */
-    private void verifyOpen() {
-        if (closed) {
-            throw new IllegalStateException("EmbeddingSupport has been closed");
-        }
-    }
-
-    /**
-     * Start this instance's interpreter, if it has none yet. Only one instance in a JVM may have
-     * one: the interpreter keeps JVM-wide state.
-     *
      * @return the Connector instance
-     *
-     * @throws IllegalStateException if this instance is closed, or if another instance's
-     *                               interpreter runs in this JVM
      */
-    Connector ensureConnector() {
-        synchronized (lock) {
-            verifyOpen();
+    public Connector ensureConnector() {
+        synchronized (LOCK) {
             if (connector == null) {
-                synchronized (RUNTIME_LOCK) {
-                    var owner = runtimeOwner;
-                    if (owner != null && owner != this) {
-                        throw new IllegalStateException("Another EmbeddingSupport, over " +
-                                owner.getConfiguredRepository() + ", runs modules in this JVM: an" +
-                                " interpreter's runtime state is JVM-wide, so only one instance" +
-                                " may run modules until that one is closed");
-                    }
-                    this.connector = useJit()
-                            ? JitControl.createConnector(cfgRepo)
-                            : InterpreterControl.createConnector(cfgRepo);
-                    runtimeOwner = this;
-                }
+                this.connector = useJit()
+                        ? JitControl.createConnector(cfgRepo)
+                        : InterpreterControl.createConnector(cfgRepo);
             }
             return connector;
         }
     }
 
     /**
-     * Shut down this instance's runtime, if it has one, so that it can be collected and another
-     * instance can start one; a later run of this instance starts another. The singleton's runtime
-     * lasts as long as the JVM; this is for {@link #close()} and for the tests, which make
-     * instances of their own.
+     * Shut down this instance's runtime, if it has one, so that it can be collected; a later run
+     * starts another. The singleton's runtime lasts as long as the JVM; this is for the tests,
+     * which make instances of their own.
      */
+    @TestOnly
     void shutdown() {
-        synchronized (lock) {
+        synchronized (LOCK) {
             if (connector != null) {
-                try {
-                    connector.shutdown();
-                } finally {
-                    connector = null;
-                    synchronized (RUNTIME_LOCK) {
-                        if (runtimeOwner == this) {
-                            runtimeOwner = null;
-                        }
-                    }
-                }
+                connector.shutdown();
+                connector = null;
             }
         }
-    }
-
-    /**
-     * Close this instance. This waits for a compilation in progress over the core repository, closes
-     * the runs whose Controls are still open, each as {@link Control#close()} does, and shuts down
-     * the interpreter, so that another instance can run modules. Once it returns, this instance no
-     * longer reads its core repository, and compiling or running throws IllegalStateException.
-     * Closing again has no further effect.
-     *
-     * @throws UnsupportedOperationException for the default instance, which lasts as long as the
-     *         JVM (i.e. as long as its Classloader)
-     * @throws IllegalStateException         if called from the report of the end of one of this
-     *                                       instance's runs, such as its error listener: the close
-     *                                       would wait for that run, which waits for the report
-     */
-    @Override
-    public void close() {
-        if (this == Singleton.instance) {
-            throw new UnsupportedOperationException(
-                    "close() is not permitted on the default instance of EmbeddingSupport");
-        }
-
-        Object compiling;
-        synchronized (lock) {
-            if (connector != null && InterpreterControl.reportingEndOf(connector)) {
-                throw new IllegalStateException(
-                        "EmbeddingSupport cannot be closed while it reports the end of one of its runs");
-            }
-            compiling = compileLock;
-            if (compiling == null) {
-                // never configured, so nothing compiled or ran here, and a later configure is refused
-                closed = true;
-                return;
-            }
-        }
-        synchronized (compiling) {
-            closeRunsAndRuntime();
-        }
-    }
-
-    /**
-     * Close this instance's runs and its interpreter, as {@link #close()} says.
-     */
-    private void closeRunsAndRuntime() {
-        List<Control> requiresClose;
-        synchronized (lock) {
-            if (closed) {
-                return;
-            }
-            closed = true;
-            requiresClose = List.copyOf(pendingRuns);
-        }
-        // outside the lock: a run's close waits for the run to end, and no new run starts once closed
-        RuntimeException failure = null;
-        try {
-            for (Control pendingRun : requiresClose) {
-                try {
-                    pendingRun.close();
-                } catch (RuntimeException e) {
-                    if (failure == null) {
-                        failure = e;
-                    } else {
-                        failure.addSuppressed(e);
-                    }
-                }
-            }
-        } finally {
-            // also after an Error from a run's close, as another close would return at once
-            shutdown();
-        }
-        if (failure != null) {
-            throw failure;
-        }
-    }
-
-    /**
-     * @return true once {@link #close()} has been called
-     */
-    public boolean isClosed() {
-        return closed;
     }
 
     /**
@@ -472,15 +259,12 @@ public final class EmbeddingSupport
      * registered and that are still registered. A run releases its console when it ends, so this is
      * zero between runs; JIT runs register none.
      *
-     * @return the number of registered external consoles; zero if this instance has not started
-     *         its runtime, which this does not start
+     * @return the number of registered external consoles
      */
     public int registeredConsoles() {
-        synchronized (lock) {
-            return connector instanceof InterpreterConnector interpreter
-                    ? xExternalConsole.registeredCount(interpreter.getNativeContainer())
-                    : 0;
-        }
+        return ensureConnector() instanceof InterpreterConnector interpreter
+                ? xExternalConsole.registeredCount(interpreter.getNativeContainer())
+                : 0;
     }
 
     /**
@@ -489,26 +273,18 @@ public final class EmbeddingSupport
      * A thread that a pool thread starts, such as the JDK's for a CompletableFuture's timeout,
      * joins the pool's thread group but is not one of these; JIT runs have no pool.
      *
-     * @return the number of threads in the runtime's pool; zero if this instance has not started
-     *         its runtime, which this does not start
+     * @return the number of threads in the runtime's pool
      */
     public int runtimeThreads() {
-        synchronized (lock) {
-            return connector instanceof InterpreterConnector interpreter
-                    ? interpreter.getNativeContainer().f_runtime.f_executorXVM.getPoolSize()
-                    : 0;
-        }
+        return ensureConnector() instanceof InterpreterConnector interpreter
+                ? interpreter.getNativeContainer().f_runtime.f_executorXVM.getPoolSize()
+                : 0;
     }
 
     // ----- API -----------------------------------------------------------------------------------
 
     /**
-     * The process default, for a host with a single core repository. It is configured once, by
-     * {@link #configure}, or else from the "XDK_HOME" environment variable on first use, and it
-     * cannot be closed. A host that serves more than one core repository, or that wants to release
-     * one, makes an instance of its own for each with {@link #EmbeddingSupport(ModuleRepository)}.
-     *
-     * @return the default EmbeddingSupport instance
+     * @return the singleton EmbeddingSupport instance
      */
     public static EmbeddingSupport instance() {
         return Singleton.instance;
@@ -517,8 +293,7 @@ public final class EmbeddingSupport
     /**
      * Provide configuration for the underlying Ecstasy tools and libraries before compiling or
      * running a module. Repeating the same configuration is allowed; a conflicting configuration
-     * is rejected. Passive configuration and footprint queries do not require initialization. An
-     * instance constructed for a core repository is configured already, with that repository.
+     * is rejected. Passive configuration and footprint queries do not require initialization.
      *
      * @param coreRepo        the ModuleRepository to load the core libraries from
      * @param customInjector  (optional) "module:class" name of a custom injector implementation to
@@ -529,16 +304,15 @@ public final class EmbeddingSupport
      */
     public EmbeddingSupport configure(@NotNull ModuleRepository coreRepo, String customInjector) {
         requireNonNull(coreRepo, "coreRepo");
-        synchronized (lock) {
-            verifyOpen();
+        synchronized (LOCK) {
             if (configured) {
                 if (!(Objects.equals(coreRepo, cfgRepo) && Objects.equals(customInjector, cfgInjector))) {
                     throw new IllegalStateException("configuration has been performed, and cannot be modified");
                 }
             } else {
                 cfgRepo     = coreRepo;
+                compiler    = new ModuleCompiler(coreRepo);
                 cfgInjector = customInjector;
-                compileLock = COMPILE_LOCKS.computeIfAbsent(coreRepo, _ -> new Object());
                 configured  = true;
             }
         }
@@ -577,6 +351,8 @@ public final class EmbeddingSupport
      * @param errs    the ErrorListener to log any compiler messages to
      *
      * @return the resulting ModuleStructure, or null if a compiler error occurred
+     *
+     * @see ModuleCompiler#compile(String, ModuleRepository, ErrorListener)
      */
     public ModuleStructure compile(String source, ModuleRepository input, @NotNull ErrorListener errs) {
         return compileModule(new Source(source), input, errs).module();
@@ -689,7 +465,7 @@ public final class EmbeddingSupport
     public Compilation compileModule(Source source, ModuleRepository input, @NotNull ErrorListener errs) {
         requireNonNull(source, "source");
         requireNonNull(errs, "errs");
-        return compileModule(listener -> ParsedSources.parse(source, listener), input, errs);
+        return compiler().compileModule(source, input, errs);
     }
 
     /**
@@ -708,7 +484,7 @@ public final class EmbeddingSupport
     public Compilation compileModule(ModuleInfo sources, ModuleRepository input, @NotNull ErrorListener errs) {
         requireNonNull(sources, "sources");
         requireNonNull(errs, "errs");
-        return compileModule(listener -> ParsedSources.parse(sources, listener), input, errs);
+        return compiler().compileModule(sources, input, errs);
     }
 
     /**
@@ -750,7 +526,7 @@ public final class EmbeddingSupport
                                                              @NotNull ErrorListener errs) {
         requireNonNull(source, "source");
         requireNonNull(errs, "errs");
-        return analyzeDeclarations(listener -> ParsedSources.parse(source, listener), input, errs);
+        return compiler().analyzeDeclarations(source, input, errs);
     }
 
     /**
@@ -766,16 +542,7 @@ public final class EmbeddingSupport
                                                              @NotNull ErrorListener errs) {
         requireNonNull(sources, "sources");
         requireNonNull(errs, "errs");
-        return analyzeDeclarations(listener -> ParsedSources.parse(sources, listener), input, errs);
-    }
-
-    private Optional<DeclarationAnalysis> analyzeDeclarations(Function<ErrorListener, ParsedSources> parse,
-                                                            ModuleRepository input, ErrorListener errs) {
-        var attempt = runCompiler(parse, input, errs, CursorBinding.Collector.NONE, CompilationGoal.DECLARATIONS);
-        var compiler = attempt.compiler();
-        return attempt.succeeded()
-                ? Optional.of(new DeclarationAnalysis(compiler.file, compiler.ast, compiler.sourceTrees))
-                : Optional.empty();
+        return compiler().analyzeDeclarations(sources, input, errs);
     }
 
     /**
@@ -806,7 +573,7 @@ public final class EmbeddingSupport
         /**
          * No facts: no source syntax and no sites, and no semantic analysis.
          */
-        private static final PartialAnalysis NONE = syntaxOnly(List.of());
+        static final PartialAnalysis NONE = syntaxOnly(List.of());
 
         public PartialAnalysis {
             sourceTrees      = List.copyOf(sourceTrees);
@@ -821,7 +588,7 @@ public final class EmbeddingSupport
          *
          * @return the syntax alone, without sites and without semantic analysis
          */
-        private static PartialAnalysis syntaxOnly(List<StatementBlock> sourceTrees) {
+        static PartialAnalysis syntaxOnly(List<StatementBlock> sourceTrees) {
             return new PartialAnalysis(sourceTrees, List.of(), null, Map.of(), Map.of(), Map.of());
         }
     }
@@ -842,10 +609,7 @@ public final class EmbeddingSupport
     public PartialAnalysis analyzeIncomplete(Source source, ModuleRepository input, @NotNull ErrorListener errs) {
         requireNonNull(source, "source");
         requireNonNull(errs, "errs");
-        return analyzeIncomplete(listener -> {
-            var tree = Parser.forPartialAnalysis(source, listener).parseSource();
-            return new ParsedSources(tree, List.of(tree));
-        }, Parser.UNEXPECTED_EOF, input, errs);
+        return compiler().analyzeIncomplete(source, input, errs);
     }
 
     /**
@@ -868,10 +632,7 @@ public final class EmbeddingSupport
                                              @NotNull ErrorListener errs) {
         requireNonNull(source, "source");
         requireNonNull(errs, "errs");
-        return analyzeIncomplete(listener -> {
-            var tree = Parser.forPartialAnalysis(source, cursor, listener).parseSource();
-            return new ParsedSources(tree, List.of(tree));
-        }, Parser.INCOMPLETE_EXPRESSION, input, errs);
+        return compiler().analyzeIncomplete(source, cursor, input, errs);
     }
 
     /**
@@ -894,80 +655,8 @@ public final class EmbeddingSupport
                                             ModuleRepository input, @NotNull ErrorListener errs) {
         requireNonNull(sources, "sources");
         requireNonNull(errs, "errs");
-        var name = resolveFile(requireNonNull(sourceFile, "sourceFile")).getPath();
-        return analyzeIncomplete(listener -> {
-            var assembly = ErrorListener.cancellable(ErrorListener.collecting(listener::log), listener::isAbortDesired);
-            var root = sources.getSourceTree(assembly, (source, nodeErrors) -> {
-                if (!name.equals(source.getFileName())) {
-                    return new Parser(source, nodeErrors).parseSource();
-                }
-                ErrorListener partial = ErrorListener.cancellable(ErrorListener.collecting(error -> {
-                    if (error.getCode().equals(Parser.INCOMPLETE_EXPRESSION)) {
-                        listener.log(error);
-                    } else {
-                        nodeErrors.log(error);
-                    }
-                }), listener::isAbortDesired);
-                return Parser.forPartialAnalysis(source, cursor, partial).parseSource();
-            });
-            return ParsedSources.of(sources, root);
-        }, Parser.INCOMPLETE_EXPRESSION, input, errs);
-    }
-
-    private PartialAnalysis analyzeIncomplete(Function<ErrorListener, ParsedSources> parse, String boundaryCode,
-                                             ModuleRepository input, ErrorListener errs) {
-        verifyConfigured();
-        var delivered = new HashSet<String>();
-        var host = ErrorListener.cancellable(ErrorListener.collecting(error -> {
-            if (delivered.add(error.genUID())) {
-                errs.log(error);
-            }
-        }), errs::isAbortDesired);
-        var syntaxErrors = new ErrorList(ErrorList.UNLIMITED);
-        ParsedSources parsed;
-        try {
-            if (host.isAbortDesired()) {
-                return PartialAnalysis.NONE;
-            }
-            parsed = parse.apply(ErrorListener.tee(syntaxErrors, host));
-        } catch (CompilerException e) {
-            return PartialAnalysis.NONE;
-        } catch (RuntimeException | AssertionError e) {
-            host.error(ERR_INTERNAL, NOWHERE, e, "Incomplete-source parsing failed");
-            return PartialAnalysis.NONE;
-        }
-
-        if (parsed.root() == null) {
-            return PartialAnalysis.syntaxOnly(parsed.sources());
-        }
-        var sites = incompleteSites(parsed.root()).distinct().toList();
-        if (sites.size() != 1 || syntaxErrors.getErrors().stream().anyMatch(error ->
-                error.getSeverity().isAtLeast(ERROR) && !error.getCode().equals(boundaryCode))) {
-            return PartialAnalysis.syntaxOnly(parsed.sources());
-        }
-
-        var cursors = new CursorBinding.Collector();
-        var attempt = runCompiler(listener -> parsed, input, host,
-                cursors, CompilationGoal.PARTIAL).compiler().result();
-        // Anonymous construction can replace its deferred body with an owned class/validation
-        // clone. Publish only surviving syntax, never the pre-validation cursor identity.
-        // Primary-constructor defaults can expose the same surviving node through both the
-        // written parameter and generated property getter. Publish each identity only once.
-        var surviving = incompleteSites(parsed.root()).distinct().toList();
-        return new PartialAnalysis(parsed.sources(), surviving, attempt.pool(),
-                attempt.callBindings(), cursors.finish(parsed.sources()), attempt.functionBindings());
-    }
-
-    /**
-     * Parsed children exist before parent links; expose the innermost unfinished operations.
-     */
-    private static Stream<IncompleteStatement> incompleteSites(AstNode node) {
-        var nested = PartialSyntax.children(node).flatMap(EmbeddingSupport::incompleteSites);
-        if (node instanceof IncompleteStatement site) {
-            var descendants = nested.toList();
-            return descendants.isEmpty() ? Stream.of(site) : descendants.stream();
-        }
-        return nested;
+        requireNonNull(sourceFile, "sourceFile");
+        return compiler().analyzeIncomplete(sources, sourceFile, cursor, input, errs);
     }
 
     /**
@@ -977,223 +666,6 @@ public final class EmbeddingSupport
         var copy = new IdentityHashMap<K, V>();
         source.forEach((key, value) -> copy.put(requireNonNull(key), requireNonNull(value)));
         return Collections.unmodifiableMap(copy);
-    }
-
-    /**
-     * Available source trees, with an assembled root only when parsing and loading succeeded.
-     */
-    private record ParsedSources(StatementBlock root, List<StatementBlock> sources) {
-        /**
-         * Keep recovered syntax for diagnostics even when errors prevent compiling the root.
-         */
-        static ParsedSources parse(Source source, ErrorListener errs) {
-            var tree = new Parser(source, errs).parseSource();
-            return new ParsedSources(errs.hasSeriousErrors() ? null : tree, List.of(tree));
-        }
-
-        /**
-         * Assemble the module before reading the per-source trees populated during parsing.
-         */
-        static ParsedSources parse(ModuleInfo sources, ErrorListener errs) {
-            return of(sources, sources.getSourceTree(errs));
-        }
-
-        /**
-         * The module's assembled root, if loading and parsing succeeded, and its per-source trees.
-         */
-        static ParsedSources of(ModuleInfo sources, Node root) {
-            return new ParsedSources(root == null ? null : (StatementBlock) root.ast(), sources.getParsedSources());
-        }
-    }
-
-    private Compilation compileModule(Function<ErrorListener, ParsedSources> parse,
-                                      ModuleRepository input, ErrorListener errs) {
-        return runCompiler(parse, input, errs, CursorBinding.Collector.NONE,
-                CompilationGoal.MODULE).compiler().result();
-    }
-
-    /**
-     * Selects declaration resolution alone, the full validation and emission pipeline, or that
-     * pipeline up to its first error, as a partial analysis needs: the diagnostic of its incomplete
-     * site is what stops the method that holds it from emitting.
-     */
-    private enum CompilationGoal { DECLARATIONS, MODULE, PARTIAL }
-
-    /**
-     * Keeps partial compiler state alongside whether the requested goal completed successfully.
-     */
-    private record CompilerAttempt(EmbeddingCompiler compiler, boolean succeeded) {}
-
-    private CompilerAttempt runCompiler(Function<ErrorListener, ParsedSources> parse,
-                                       ModuleRepository input, ErrorListener errs,
-                                       CursorBinding.Collector cursors, CompilationGoal goal) {
-        verifyConfigured();
-        synchronized (compileLock) {
-            // a close that came while this waited is refused here
-            verifyOpen();
-            var compiler = new EmbeddingCompiler(parse, input, cfgRepo, errs, cursors, goal);
-            try {
-                return new CompilerAttempt(compiler, !errs.isAbortDesired() && compiler.process() == 0
-                        && !errs.hasSeriousErrors() && !errs.isAbortDesired());
-            } catch (LauncherException e) {
-                // Expected aborts already have diagnostics or a cancellation request.
-                if (!errs.hasSeriousErrors() && !errs.isAbortDesired()) {
-                    errs.error(ERR_INTERNAL, NOWHERE, e, "Compilation failed");
-                }
-            } catch (RuntimeException | AssertionError e) {
-                // An earlier source error must not hide an unexpected compiler failure.
-                errs.error(ERR_INTERNAL, NOWHERE, e, "Compilation failed");
-            }
-            return new CompilerAttempt(compiler, false);
-        }
-    }
-
-    /**
-     * Adapter that supplies the source and repositories to the standard compiler pipeline and
-     * captures its single compiled module instead of writing it to disk.
-     */
-    private static class EmbeddingCompiler
-            extends org.xvm.tool.Compiler {
-        private final Function<ErrorListener, ParsedSources> parse;
-        private final InvocationBinding.Collector bindings = new InvocationBinding.Collector();
-        private final CursorBinding.Collector cursors;
-        private final CompilationGoal goal;
-
-        private final ModuleRepository     inRepo;
-        private final ModuleRepository     coreRepo;
-        private       ModuleStructure      module;
-        private       FileStructure        file;
-        private       StatementBlock       ast;
-        private       List<StatementBlock> sourceTrees = List.of();
-
-        /**
-         * Everything this attempt produced.
-         *
-         * <p>Each part is present when the attempt got that far and null when it did not, which the
-         * fields already say: the module is only ever assigned on success, and the file structure
-         * and the AST only once they exist. So there is nothing for the caller to decide, and no
-         * success flag to pass in and get wrong.
-         *
-         * @return the outcome; never null, though its parts may be
-         */
-        Compilation result() {
-            var facts = bindings.finishFacts(ast == null ? List.of() : List.of(ast));
-            return new Compilation(module, file, ast, sourceTrees, facts.methods(), facts.functions(),
-                    facts.constructors(), facts.initializers());
-        }
-
-        @Override
-        public boolean isAbortDesired() {
-            // Cancellation must also stop between phases; stopping only an individual compiler
-            // loop would let the following phase run against an unfinished predecessor.
-            return super.isAbortDesired() || m_errors.isAbortDesired();
-        }
-
-        protected EmbeddingCompiler(Function<ErrorListener, ParsedSources> parse,
-                                    ModuleRepository input, ModuleRepository core, ErrorListener errs,
-                                    CursorBinding.Collector cursors, CompilationGoal goal) {
-            super(CompilerOptions.builder().build(), SILENT_CONSOLE, errs);
-
-            this.parse    = parse;
-            this.cursors  = cursors;
-            this.goal     = goal;
-            this.inRepo   = input;
-            this.coreRepo = core;
-        }
-
-        @Override
-        protected int process() {
-            var repoLib = ensureLibraryRepo();
-            checkErrors("repository setup");
-
-            prelinkSystemLibraries(repoLib);
-            checkErrors("system library linking");
-
-            // The launcher stops the next compilation stage on any error. Each stage still goes on
-            // past its own errors, subject to the host's budget and cancellation, and so reports
-            // all of them: a stage logging to the launcher directly would stop at its first error,
-            // and a changed method would be an error in one of its callers instead of in each. A
-            // partial analysis is the exception, which stops at its incomplete site's error.
-            var errs = ErrorListener.cancellable(ErrorListener.collecting(this::log), m_errors::isAbortDesired);
-            StatementBlock block;
-            try {
-                var parsed = parse.apply(errs);
-                block = this.ast = parsed.root();
-                this.sourceTrees = parsed.sources();
-            } catch (CompilerException e) {
-                return 1;
-            }
-            if (checkErrors("source parsing") != 0) {
-                return 1;
-            }
-
-            if (block == null) {
-                error(ERR_MODULE_SOURCE, NOWHERE);
-                return 1;
-            }
-
-            if (block.getStatements().isEmpty()) {
-                block.log(this, ERROR, ERR_MODULE_SOURCE);
-                return checkErrors("source parsing");
-            }
-            var stmt = block.getStatements().getLast();
-            if (!(stmt instanceof TypeCompositionStatement stmtModule)
-                    || stmtModule.getCategory().getId() != Id.MODULE) {
-                stmt.log(this, ERROR, ERR_MODULE_SOURCE);
-                return checkErrors("source parsing");
-            }
-
-            var compiler = new Compiler(stmtModule, goal == CompilationGoal.PARTIAL ? this : errs,
-                    new BindingCollectors(bindings, cursors));
-            var struct = compiler.generateInitialFileStructure();
-            this.file = struct;
-            if (struct == null || checkErrors("module creation") != 0) {
-                return 1;
-            }
-
-            try {
-                repoLib.storeModule(struct.getModule());
-            } catch (IOException e) {
-                log(ERROR, e, "I/O exception storing module: {}", struct.getModule().getName());
-                return 1;
-            }
-
-            if (goal == CompilationGoal.DECLARATIONS) {
-                resolveDeclarations(List.of(compiler), repoLib);
-                return hasSeriousErrors() || isAbortDesired() ? 1 : 0;
-            }
-
-            int result = super.compile(List.of(compiler), repoLib);
-            if (result == 0 && !isAbortDesired()) {
-                this.module = struct.getModule();
-            }
-            return result;
-        }
-
-        @Override
-        protected int compile(List<Compiler> compilers, ModuleRepository repoLib) {
-            throw new IllegalStateException("This method must not be called");
-        }
-
-        @Override
-        protected ModuleRepository configureLibraryRepo(List<File> ignore) {
-            var build = new BuildRepository();
-            return inRepo == null || inRepo == coreRepo
-                    ? new LinkedRepository(true, build, coreRepo)
-                    : new LinkedRepository(true, build, inRepo, coreRepo);
-        }
-
-        @Override
-        protected int emitModules(List<Node> allNodes, ModuleRepository ignore) {
-            throw new IllegalStateException("This method must not be called");
-        }
-
-        /**
-         * @return the result of the compilation
-         */
-        protected ModuleStructure getModule() {
-            return module;
-        }
     }
 
     /**
@@ -1450,52 +922,32 @@ public final class EmbeddingSupport
         requireNonNull(errs, "errs");
         verifyConfigured();
 
-        // held from the module's lookup, which reads the core repository, to the run's
-        // registration: a close on another thread either refuses this run or closes it
-        synchronized (lock) {
-            verifyOpen();
-            ModuleRepository repository = new LinkedRepository(input, cfgRepo);
-            ModuleStructure module = version == null
-                    ? repository.loadModule(moduleName)
-                    : repository.loadModule(moduleName, version, true);
-            if (module == null) {
-                errs.error(version == null ? ERR_NO_APP_MODULE : ERR_NO_APP_MODULE_VER, NOWHERE, moduleName, version);
-                return null;
-            }
+        ModuleRepository repository = new LinkedRepository(input, cfgRepo);
+        ModuleStructure module = version == null
+                ? repository.loadModule(moduleName)
+                : repository.loadModule(moduleName, version, true);
+        if (module == null) {
+            errs.error(version == null ? ERR_NO_APP_MODULE : ERR_NO_APP_MODULE_VER, NOWHERE, moduleName, version);
+            return null;
+        }
 
-            if (cfgInjector != null) {
-                throw new UnsupportedOperationException("Custom injectors are not implemented yet");
-            }
+        if (cfgInjector != null) {
+            throw new UnsupportedOperationException("Custom injectors are not implemented yet");
+        }
 
-            Control control;
-            try {
-                Connector connector = ensureConnector();
-                // a closed run is no longer one for this instance's close to stop
-                Consumer<Control> onClose = run -> {
-                    synchronized (lock) {
-                        pendingRuns.remove(run);
-                    }
-                };
-                control = useJit()
-                        ? JitControl.create(connector, module, repository, console, rootDir, errs)
-                        : InterpreterControl.create(connector, module, repository, entry, console,
-                                consoleIn, rootDir, debugger, errs, onClose);
-            } catch (RuntimeException | AssertionError e) {
-                // an AssertionError is an Error, so the RuntimeException guard alone let a tripped
-                // assertion in the structure code past this report and out to the host. Errors are
-                // not caught wholesale: a VirtualMachineError says the JVM is in trouble, not that
-                // this module failed to start, and handling one is not something to rely on
-                errs.error(ERR_CREATE_APP_CONTAINER, at(module), e, "Unable to start " + moduleName);
-                return null;
-            }
-            if (control == null) {
-                // the control has reported why the module did not start, such as a missing entry
-                // method, and there is no run to close
-                return null;
-            }
-
-            pendingRuns.add(control);
-            return control;
+        try {
+            Connector connector = ensureConnector();
+            return useJit()
+                    ? JitControl.create(connector, module, repository, console, rootDir, errs)
+                    : InterpreterControl.create(connector, module, repository, entry, console,
+                            consoleIn, rootDir, debugger, errs);
+        } catch (RuntimeException | AssertionError e) {
+            // an AssertionError is an Error, so the RuntimeException guard alone let a tripped
+            // assertion in the structure code past this report and out to the host. Errors are
+            // not caught wholesale: a VirtualMachineError says the JVM is in trouble, not that
+            // this module failed to start, and handling one is not something to rely on
+            errs.error(ERR_CREATE_APP_CONTAINER, at(module), e, "Unable to start " + moduleName);
+            return null;
         }
     }
 

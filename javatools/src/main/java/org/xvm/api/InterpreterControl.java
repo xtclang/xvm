@@ -12,10 +12,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-import java.util.function.Consumer;
-
 import org.xvm.api.EmbeddingSupport.ConsoleInput;
-import org.xvm.api.EmbeddingSupport.Control;
 import org.xvm.api.EmbeddingSupport.EntryPoint;
 
 import org.xvm.asm.ErrorListener;
@@ -74,14 +71,11 @@ class InterpreterControl
      *                    used only with a console
      * @param debugger    the run's debugger, or null; it is set before the task starts and
      *                    replaced by {@link Debugger#NONE} when the run ends or is closed
-     * @param onClose     told of the control once its first {@link #close()} has released the
-     *                    run, on the thread that closed it, before another close returns
      */
     static EmbeddingSupport.Control create(Connector connector, ModuleStructure module,
                                            ModuleRepository repository, EntryPoint entry,
                                            PrintWriter console, ConsoleInput consoleIn,
-                                           File rootDir, Debugger debugger, ErrorListener errs,
-                                           Consumer<Control> onClose) {
+                                           File rootDir, Debugger debugger, ErrorListener errs) {
         if (!(connector instanceof InterpreterConnector interpreter)) {
             throw new IllegalArgumentException("An InterpreterConnector is required");
         }
@@ -131,7 +125,7 @@ class InterpreterControl
 
             CompletableFuture<Void> completion = new CompletableFuture<>();
             InterpreterControl      control    = new InterpreterControl(interpreter, module, entry,
-                    rootDir, errs, taskId, consoleId, debugger, started, completion, onClose);
+                    rootDir, errs, taskId, consoleId, debugger, started, completion);
             if (debugger != null) {
                 // the runner's own code is not the program; breakpoints are in place before the
                 // program's first op
@@ -190,7 +184,7 @@ class InterpreterControl
     private InterpreterControl(InterpreterConnector connector, ModuleStructure module,
                                EntryPoint entry, File rootDir, ErrorListener errs, long taskId,
                                Long consoleId, Debugger debugger, Instant started,
-                               CompletableFuture<Void> completion, Consumer<Control> onClose) {
+                               CompletableFuture<Void> completion) {
         this.connector  = connector;
         this.module     = module;
         this.entry      = entry;
@@ -201,7 +195,6 @@ class InterpreterControl
         this.debugger   = debugger;
         this.started    = started;
         this.completion = completion;
-        this.onClose    = onClose;
     }
 
     /**
@@ -271,17 +264,6 @@ class InterpreterControl
         return result;
     }
 
-    /**
-     * @param connector  a runtime
-     *
-     * @return true if the current thread reports the end of a run on that runtime to the run's
-     *         listener: the run is not complete until the report returns
-     */
-    static boolean reportingEndOf(Connector connector) {
-        var run = REPORTING.get();
-        return run != null && run.connector == connector;
-    }
-
     @Override
     public void close() {
         if (REPORTING.get() == this) {
@@ -290,7 +272,7 @@ class InterpreterControl
         if (!closed.compareAndSet(false, true)) {
             // another close stops and releases the run: return once it is done, not while the
             // run may still be going
-            whenClosed.join();
+            released.join();
             return;
         }
 
@@ -319,11 +301,7 @@ class InterpreterControl
                         xString.makeHandle(module.getSimpleName())).join();
             }
         } finally {
-            try {
-                onClose.accept(this);
-            } finally {
-                whenClosed.complete(null);
-            }
+            released.complete(null);
         }
     }
 
@@ -351,9 +329,8 @@ class InterpreterControl
     private final Debugger                debugger;
     private final Instant                 started;
     private final CompletableFuture<Void> completion;
-    private final Consumer<Control>       onClose;
-    private final AtomicBoolean           closed     = new AtomicBoolean();
-    private final CompletableFuture<Void> whenClosed = new CompletableFuture<>();
+    private final AtomicBoolean           closed   = new AtomicBoolean();
+    private final CompletableFuture<Void> released = new CompletableFuture<>();
 
     private volatile boolean running = true;
     private volatile Instant stopped;
