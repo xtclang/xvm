@@ -234,7 +234,7 @@ xtcCompile {
     /*
      * Should all compilations be forced to rerun every time this build is performed? This is not
      * the same thing as touching all source, and the default is "true". Rebuild means that if the
-     * compiler is called, XTC cannot ignore the compile request. The compiler may ignore a compile
+     * compiler is called, it cannot ignore the compile request. The compiler may ignore a compile
      * request when .x source code is unchanged, but the javatools.jar (i.e. the Compiler internals
      * themselves) have been changed, unless the rebuild flag is set. This also means that for
      * the default value "true", rebuild means that any change to the Launcher/javatools code will
