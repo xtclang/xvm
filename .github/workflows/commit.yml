@@ -1150,7 +1150,7 @@ jobs:
                   GRADLE_OPTIONS="${{ steps.versions.outputs.gradle-options }}"
                   # the lang build, and the same packaged default as the lang job's
                   ./gradlew $GRADLE_OPTIONS -PincludeBuildLang=true -PincludeBuildAttachLang=true -Plsp.adapter=compiler \
-                      -PlspTestPart=${{ matrix.part }}/${{ strategy.job-total }} :lang:lsp-server:test
+                      -PlspTestPart=${{ matrix.part }}/${{ strategy.job-total }} -PlspTestProgress=true :lang:lsp-server:test
 
             - name: Summarize LSP test timings
               if: always()

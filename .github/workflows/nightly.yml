@@ -202,7 +202,7 @@ jobs:
                   # shellcheck disable=SC2086 # GRADLE_OPTIONS is a list of options
                   ./gradlew $GRADLE_OPTIONS -PincludeBuildLang=true -PincludeBuildAttachLang=true \
                       -Plsp.adapter=compiler -PlspTestPart=${{ matrix.part }}/${{ strategy.job-total }} \
-                      :lang:lsp-server:test
+                      -PlspTestProgress=true :lang:lsp-server:test
 
             - name: Summarize LSP test timings
               if: always()
