@@ -118,7 +118,7 @@ Non-`clean` combinations are fine: `./gradlew build installDist`, `./gradlew tes
 - Use implementation comments to explain non-obvious reasoning, design decisions and invariants that
   must be preserved. Avoid narrating what the code does.
 - Write comments about the code as it exists today. Descriptions of previous implementations, bugs
-  that have been fixed and the changes made to fix them belong in commit messages or PR descriptions.
+  that have been fixed and the changes made to fix them belong in commit messages or PR descriptions and not in the code.
 - Avoid speculative discussions of future implementations and incidental details that are likely to
   become stale.
 
