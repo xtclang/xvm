@@ -468,6 +468,14 @@ fun lspTests(): String =
         .orElse("default")
         .get()
 
+/** Whether a run logs how far it is (-PlspTestProgress=true, which CI's parts pass), as [serverTestSettings] says. */
+fun testProgress(): Boolean =
+    providers
+        .gradleProperty("lspTestProgress")
+        .map(String::toBoolean)
+        .orElse(false)
+        .get()
+
 /** What every run of the server's own tests shares, the whole suite's or a part's. */
 fun Test.serverTestSettings() {
     // Separate JVMs isolate compiler globals while each worker reuses its bundled XDK repository.
@@ -516,6 +524,12 @@ fun Test.serverTestSettings() {
     }
     testLogging {
         events("failed")
+    }
+    // and with -PlspTestProgress=true, once a minute, how many of the run's test methods are done (the test sources'
+    // TestProgress)
+    if (testProgress()) {
+        systemProperty("xtc.lsp.testProgress", "true")
+        addTestOutputListener(TestProgressOutput("LSP server tests"))
     }
 
     // Enable FFM native access for tree-sitter integration tests (suppresses JDK warning)
