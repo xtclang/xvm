@@ -1,0 +1,142 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="2024" height="1010" viewBox="0 0 2024 1010" role="img" aria-labelledby="title description">
+  <title id="title">Annotations: generated Java types</title>
+  <desc id="description">From left to right: two annotations, one annotation, and the unannotated types. B implements I and D extends B. A1 and A0 both target the Ecstasy interface I. The Java classes for @A1 @A0 B and @A0 B extend B directly. The class for @A0 D extends D. Each annotated class implements the interfaces of its annotations.</desc>
+    <rect x="0" y="0" width="2024" height="1010" rx="0" fill="#ffffff" stroke="none" stroke-width="2"/>
+  <g id="page">
+    <text x="52" y="69" fill="#152c46" font-family="Helvetica, Arial, sans-serif" font-size="48" font-weight="700" text-anchor="start" letter-spacing="-1.2">Annotations: generated Java types</text>
+  <g id="key-extends">
+    <title>Java extends</title>
+    <path d="M1446 52 H1505" stroke="#334e67" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M1521 52 L1505 60 L1505 44 Z" stroke="#334e67" stroke-width="2.8" fill="#fff" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+    <text x="1541" y="60" fill="#334e67" font-family="Menlo, Consolas, monospace" font-size="23" font-weight="600" text-anchor="start">extends</text>
+  <g id="key-implements">
+    <title>Java implements</title>
+    <path d="M1688 52 L1692 52 Q1696.25 60.2 1700.5 52 Q1704.75 43.8 1709 52 Q1713.25 60.2 1717.5 52 Q1721.75 43.8 1726 52 Q1730.25 60.2 1734.5 52 Q1738.75 43.8 1743 52 L1747 52" stroke="#be550c" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M1763 52 L1747 60 L1747 44 Z" stroke="#be550c" stroke-width="2.8" fill="#fff" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+    <text x="1783" y="60" fill="#be550c" font-family="Menlo, Consolas, monospace" font-size="23" font-weight="600" text-anchor="start">implements</text>
+    <path d="M52 105 H1972" stroke="#b8c9d6" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="1635" y="133" width="310" height="809" rx="20" fill="#eff4fa" stroke="none" stroke-width="2"/>
+    <path d="M348 135 V941" stroke="#cfdae4" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="52" y="170" fill="#152c46" font-family="Helvetica, Arial, sans-serif" font-size="28" font-weight="700" text-anchor="start">Ecstasy</text>
+    <g text-anchor="middle" font-family="Helvetica, Arial, sans-serif">
+      <g fill="#152c46" font-size="28" font-weight="700">
+        <text x="650" y="170">Two annotations</text>
+        <text x="1220" y="170">One annotation</text>
+        <text x="1790" y="170">Unannotated</text>
+      </g>
+      <g fill="#334e67" font-size="21" font-family="Menlo, Consolas, monospace">
+        <text x="650" y="200">@A1 @A0</text>
+        <text x="1220" y="200">@A0</text>
+      </g>
+    </g>
+    <path d="M52 400 H315 M52 667 H315" stroke="#cfdae4" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+    <g font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#537086" letter-spacing="1.6">
+      <text x="52" y="246">INTERFACE</text>
+      <text x="52" y="495">BASE CLASS</text>
+      <text x="52" y="765">DERIVED CLASS</text>
+    </g>
+    <g font-family="Menlo, Consolas, monospace" font-size="29" font-weight="700" fill="#152c46" letter-spacing="-1">
+      <text x="52" y="288">interface I</text>
+      <text x="52" y="537">class B</text>
+      <text x="52" y="807">class D</text>
+    </g>
+    <g font-family="Menlo, Consolas, monospace" font-size="19" fill="#334e67" letter-spacing="-0.5">
+      <text x="52" y="328">annotation A0 into I</text>
+      <text x="52" y="360">annotation A1 into I</text>
+      <text x="52" y="574">implements I</text>
+      <text x="52" y="844">extends B</text>
+    </g>
+    <path d="M52 958 H1972" stroke="#cfdae4" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+    <text x="52" y="991" fill="#537086" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="700" letter-spacing="1.6">XVM   /   JIT</text>
+    <text x="1972" y="991" fill="#537086" font-family="Menlo, Consolas, monospace" font-size="16" text-anchor="end">doc/jit-class-names.txt   § V.1–4   ·   Annotation classes</text>
+  </g>
+  <g id="interfaces">
+    <title>A1 and A0 both extend I</title>
+    <path d="M650 270 V250 Q650 232 668 232 H1772 Q1790 232 1790 250 V252" stroke="#334e67" stroke-width="3" fill="none" stroke-linecap="round"/>
+    <path d="M1790 268 l8 -16 h-16 Z" stroke="#334e67" stroke-width="2.8" fill="#fff" stroke-linejoin="round"/>
+    <path d="M1348 314 H1644" stroke="#334e67" stroke-width="3" fill="none" stroke-linecap="round"/>
+    <path d="M1660 314 l-16 8 v-16 Z" stroke="#334e67" stroke-width="2.8" fill="#fff" stroke-linejoin="round"/>
+    <g id="type-A1">
+      <title>interface A1</title>
+      <rect x="522" y="270" width="256" height="88" rx="14" fill="#f2fbf8" stroke="#1a8679" stroke-width="2.5"/>
+      <text x="650" y="301" fill="#00695e" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="700" text-anchor="middle" letter-spacing="0.4">Annotation Interface</text>
+      <text x="650" y="334" fill="#07584f" font-family="Menlo, Consolas, monospace" font-size="24" font-weight="700" text-anchor="middle" letter-spacing="-0.65">A1</text>
+    </g>
+    <g id="type-A0">
+      <title>interface A0</title>
+      <rect x="1092" y="270" width="256" height="88" rx="14" fill="#f2fbf8" stroke="#1a8679" stroke-width="2.5"/>
+      <text x="1220" y="301" fill="#00695e" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="700" text-anchor="middle" letter-spacing="0.4">Annotation Interface</text>
+      <text x="1220" y="334" fill="#07584f" font-family="Menlo, Consolas, monospace" font-size="24" font-weight="700" text-anchor="middle" letter-spacing="-0.65">A0</text>
+    </g>
+    <g id="type-I">
+      <title>interface I</title>
+      <rect x="1662" y="270" width="256" height="88" rx="14" fill="#f2fbf8" stroke="#1a8679" stroke-width="2.5"/>
+      <text x="1790" y="301" fill="#00695e" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="700" text-anchor="middle" letter-spacing="0.4">Target Interface</text>
+      <text x="1790" y="334" fill="#07584f" font-family="Menlo, Consolas, monospace" font-size="24" font-weight="700" text-anchor="middle" letter-spacing="-0.65">I</text>
+    </g>
+  </g>
+  <g id="base">
+    <title>The annotated classes extend B directly and implement their annotation interfaces</title>
+    <path d="M650 579 V632 Q650 650 668 650 H1696 Q1714 650 1714 632 V597" stroke="#334e67" stroke-width="3" fill="none" stroke-linecap="round"/>
+    <path d="M1714 581 l8 16 h-16 Z" stroke="#334e67" stroke-width="2.8" fill="#fff" stroke-linejoin="round"/>
+    <path d="M1336 535 H1656" stroke="#334e67" stroke-width="3" fill="none" stroke-linecap="round"/>
+    <path d="M1672 535 l-16 8 v-16 Z" stroke="#334e67" stroke-width="2.8" fill="#fff" stroke-linejoin="round"/>
+    <path d="M650 491 V436 q8 -5 0 -10 t0 -10 t0 -10 t0 -10 t0 -10 t0 -10" stroke="#be550c" stroke-width="3.5" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M650 360 l8 16 h-16 Z" stroke="#be550c" stroke-width="2.8" fill="#fff" stroke-linejoin="round"/>
+    <path d="M766 535 H900 Q918 535 918 517 V332 Q918 314 936 314 H1014 q5 8 10 0 t10 0 t10 0 t10 0 t10 0 t10 0" stroke="#be550c" stroke-width="3.5" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M1090 314 l-16 8 v-16 Z" stroke="#be550c" stroke-width="2.8" fill="#fff" stroke-linejoin="round"/>
+    <path d="M1220 491 V436 q8 -5 0 -10 t0 -10 t0 -10 t0 -10 t0 -10 t0 -10" stroke="#be550c" stroke-width="3.5" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M1220 360 l8 16 h-16 Z" stroke="#be550c" stroke-width="2.8" fill="#fff" stroke-linejoin="round"/>
+    <path d="M1790 491 V436 q8 -5 0 -10 t0 -10 t0 -10 t0 -10 t0 -10 t0 -10" stroke="#be550c" stroke-width="3.5" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M1790 360 l8 16 h-16 Z" stroke="#be550c" stroke-width="2.8" fill="#fff" stroke-linejoin="round"/>
+    <g id="type-A1-A0-B">
+      <title>class @A1 @A0 B</title>
+      <rect x="534" y="491" width="232" height="88" rx="5" fill="#1d3d62" stroke="#1d3d62" stroke-width="2.5"/>
+      <text x="650" y="522" fill="#bdd7ee" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="700" text-anchor="middle" letter-spacing="0.4">Annotated Class</text>
+      <text x="650" y="555" fill="#ffffff" font-family="Menlo, Consolas, monospace" font-size="24" font-weight="700" text-anchor="middle" letter-spacing="-0.65">@A1 @A0 B</text>
+    </g>
+    <g id="type-A0-B">
+      <title>class @A0 B</title>
+      <rect x="1104" y="491" width="232" height="88" rx="5" fill="#1d3d62" stroke="#1d3d62" stroke-width="2.5"/>
+      <text x="1220" y="522" fill="#bdd7ee" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="700" text-anchor="middle" letter-spacing="0.4">Annotated Class</text>
+      <text x="1220" y="555" fill="#ffffff" font-family="Menlo, Consolas, monospace" font-size="24" font-weight="700" text-anchor="middle" letter-spacing="-0.65">@A0 B</text>
+    </g>
+    <g id="type-B">
+      <title>class B</title>
+      <rect x="1674" y="491" width="232" height="88" rx="5" fill="#1d3d62" stroke="#1d3d62" stroke-width="2.5"/>
+      <text x="1790" y="522" fill="#bdd7ee" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="700" text-anchor="middle" letter-spacing="0.4">Base Class</text>
+      <text x="1790" y="555" fill="#ffffff" font-family="Menlo, Consolas, monospace" font-size="24" font-weight="700" text-anchor="middle" letter-spacing="-0.65">B</text>
+    </g>
+  </g>
+  <g id="derived">
+    <title>D extends B. The implementation of @A0 D extends D and implements A0.</title>
+    <path d="M1790 761 V597" stroke="#334e67" stroke-width="3" fill="none" stroke-linecap="round"/>
+    <path d="M1790 581 l8 16 h-16 Z" stroke="#334e67" stroke-width="2.8" fill="#fff" stroke-linejoin="round"/>
+    <path d="M1336 805 H1656" stroke="#334e67" stroke-width="3" fill="none" stroke-linecap="round"/>
+    <path d="M1672 805 l-16 8 v-16 Z" stroke="#334e67" stroke-width="2.8" fill="#fff" stroke-linejoin="round"/>
+    <path d="M1010 634 V666" stroke="#fff" stroke-width="14"/>
+    <path d="M1104 805 H1028 Q1010 805 1010 787 V475 Q1010 457 1028 457 H1126 Q1144 457 1144 439 V436 q8 -5 0 -10 t0 -10 t0 -10 t0 -10 t0 -10 t0 -10" stroke="#be550c" stroke-width="3.5" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M1144 360 l8 16 h-16 Z" stroke="#be550c" stroke-width="2.8" fill="#fff" stroke-linejoin="round"/>
+    <g id="type-A0-D">
+      <title>class @A0 D</title>
+      <rect x="1104" y="761" width="232" height="88" rx="5" fill="#1d3d62" stroke="#1d3d62" stroke-width="2.5"/>
+      <text x="1220" y="792" fill="#bdd7ee" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="700" text-anchor="middle" letter-spacing="0.4">Annotated Class</text>
+      <text x="1220" y="825" fill="#ffffff" font-family="Menlo, Consolas, monospace" font-size="24" font-weight="700" text-anchor="middle" letter-spacing="-0.65">@A0 D</text>
+    </g>
+    <g id="type-D">
+      <title>class D</title>
+      <rect x="1674" y="761" width="232" height="88" rx="5" fill="#1d3d62" stroke="#1d3d62" stroke-width="2.5"/>
+      <text x="1790" y="792" fill="#bdd7ee" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="700" text-anchor="middle" letter-spacing="0.4">Derived Class</text>
+      <text x="1790" y="825" fill="#ffffff" font-family="Menlo, Consolas, monospace" font-size="24" font-weight="700" text-anchor="middle" letter-spacing="-0.65">D</text>
+    </g>
+  </g>
+  <g id="widening" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" fill="#334e67" font-size="22">
+    <text x="650" y="750" font-size="25" font-weight="700" fill="#152c46">How can @A0 D be used as @A0 B?</text>
+    <text x="650" y="795">In Java, @A0 D extends D, not @A0 B.</text>
+    <text x="650" y="829">The JIT uses B for an @A0 B reference</text>
+    <text x="650" y="863">and casts it to A0 to call A0 methods.</text>
+  </g>
+</svg>
