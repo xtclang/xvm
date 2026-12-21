@@ -55,20 +55,11 @@ if (!project.hasProperty("signing.password")) {
         project.extensions.extraProperties.set("signing.password", password)
     }
 }
-// Prefer in-memory key (signing.key) over keyring file for configuration cache compatibility
-// The signing plugin evaluates keyring file paths during config cache serialization which breaks CI
+// The in-memory key (signing.key), which CI passes; the signing plugin's keyring file paths break the configuration cache
 if (!project.hasProperty("signing.key")) {
     val inMemoryKey = xdkPublishingCredentials.signingKey.orNull?.takeIf { it.isNotEmpty() }
     if (inMemoryKey != null) {
         project.extensions.extraProperties.set("signing.key", inMemoryKey)
-    }
-}
-// Only set keyring file if in-memory key is not available AND the file path is non-empty
-// This ensures we never try to use keyring files in CI environments
-if (!project.hasProperty("signing.key") && !project.hasProperty("signing.secretKeyRingFile")) {
-    val keyRingFile = xdkPublishingCredentials.signingSecretKeyRingFile.orNull?.takeIf { it.isNotEmpty() }
-    if (keyRingFile != null) {
-        project.extensions.extraProperties.set("signing.secretKeyRingFile", keyRingFile)
     }
 }
 
@@ -155,7 +146,7 @@ extensions.configure<PublishingExtension> {
 // Configure signing plugin if available (applied by Vanniktech plugin)
 // The signing plugin automatically reads signing.* properties
 // Our XdkPublishingCredentials supports both dotted (signing.keyId) and underscored (signing_keyId)
-// versions, ensuring compatibility with local gradle.properties and CI env vars
+// versions, so CI's ORG_GRADLE_PROJECT_signing_* environment variables reach it
 plugins.withType<SigningPlugin> {
     extensions.configure<SigningExtension> {
         isRequired = false  // Don't fail build if signing is not configured
@@ -171,8 +162,6 @@ plugins.withType<SigningPlugin> {
             useInMemoryPgpKeys(keyId, inMemoryKey, password ?: "")
             logger.info("[publishing] Configured in-memory PGP signing for artifact signing")
         }
-        // If in-memory key is not available, signing plugin will use keyring file automatically
-        // via signing.secretKeyRingFile property (for local development)
     }
 }
 
@@ -202,7 +191,6 @@ val validateCredentials = tasks.register<ValidateCredentialsTask>("validateCrede
     // Set project info for output (configuration-cache safe)
     projectName.set(project.name)
     projectVersion.set(project.version.toString())
-    allowRelease.set(xdkPublishingCredentials.allowRelease)
     githubUsername.set(xdkPublishingCredentials.githubUsername)
     githubPassword.set(xdkPublishingCredentials.githubPassword)
     gradlePublishKey.set(xdkPublishingCredentials.gradlePublishKey)
@@ -211,9 +199,7 @@ val validateCredentials = tasks.register<ValidateCredentialsTask>("validateCrede
     mavenCentralPassword.set(xdkPublishingCredentials.mavenCentralPassword)
     signingKeyId.set(xdkPublishingCredentials.signingKeyId)
     signingPassword.set(xdkPublishingCredentials.signingPassword)
-    signingSecretKeyRingFile.set(xdkPublishingCredentials.signingSecretKeyRingFile)
     signingKey.set(xdkPublishingCredentials.signingKey)
-    signingInMemoryKey.set(xdkPublishingCredentials.signingInMemoryKey)
 }
 
 val validateSnapshotBundle = tasks.register<ValidateSnapshotBundleTask>("validateSnapshotBundle") {

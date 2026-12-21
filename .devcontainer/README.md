@@ -74,7 +74,7 @@ Common customizations:
 - Verify you have internet access to pull `ghcr.io/xtclang/xvm:latest`
 - Try "Dev Containers: Rebuild Container" from Command Palette
 
-### XTC tools not found
+### XDK tools not found
 - The container should automatically set `XDK_HOME=/opt/xdk` and add `/opt/xdk/bin` to PATH
 - If issues persist, run: `source /etc/environment` or restart the terminal
 

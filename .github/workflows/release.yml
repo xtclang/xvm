@@ -348,7 +348,7 @@ jobs:
                   publish() {
                       echo "🚀 $*"
                       ./gradlew ${{ steps.versions.outputs.gradle-options }} --no-build-cache \
-                          -Porg.xtclang.allowRelease=true -PmavenCentralDeploymentValidation=VALIDATED "$@"
+                          -PmavenCentralDeploymentValidation=VALIDATED "$@"
                   }
 
                   # Maven Central goes first, on its own, so that a deployment it fails stops the release before the

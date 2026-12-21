@@ -1039,11 +1039,11 @@ time, by helping to differentiate likely-correct uses of generic types from like
 
 ## Related Types
 
-TODO XTC parent/child inner/outer
+TODO Ecstasy parent/child inner/outer
 
 ## Auto-Narrowing Types
 
-TODO XTC this / parent / child
+TODO Ecstasy this / parent / child
 
 ## Objects
 
@@ -1317,20 +1317,20 @@ the variable has a \@Lazy mixin, and it holds a reference to an \@Unchecked Int 
 
 > \@Lazy(() -\> 2+2) \@Unchecked Int x;
 
-# Ecstasy: The XTC Language
+# The Ecstasy Language
 
-The XTC[^29] language is the reference language implementation for the XVM.
+The Ecstasy[^29] language is the reference language implementation for the XVM.
 
 ## Lexical Structure
 
-XTC code is at its most fundamental level a sequence of Unicode code-points, referred to as *characters*. When a
+Ecstasy code is at its most fundamental level a sequence of Unicode code-points, referred to as *characters*. When a
 sequence of these characters is stored in a file, it is typically stored in an *encoded* format, for example using the
 UTF-8 encoding. A number of possible encodings exist for sequences of Unicode characters, but the details of those
 encodings are outside of the scope of this specification. All encodings must support at least the Unicode code-points in
 the range U+0000 through U+007F, corresponding to the ASCII character set, and encodings may support up to the entire
 range of legal Unicode code-points, which at the time of writing is U+0000 through U+10FFFF.
 
-The XTC source code being lexically analyzed is called the *Input*. For purposes of lexical analysis, the *Input* is
+The Ecstasy source code being lexically analyzed is called the *Input*. For purposes of lexical analysis, the *Input* is
 considered to be a character stream, and that stream is read from left to right.
 
 The first stage of lexical analysis tracks the *line number* and the *line offset* in order to identify exact locations
@@ -1633,7 +1633,7 @@ indicator character used for the *BeginningOfFile* production is only permitted 
 Note that the *BeginningOfFile* production can be utilized in a number of different Unicode encodings, including UTF-8,
 UTF-16, and UTF-32 encoded files, and in either little-endian or big-endian byte order for both the UTF-16 and UTF-32
 formats, and thus represents a number of different byte sequences that one may encounter at the beginning of a file. Any
-program operating on XTC source files should recognize and support no less than these five Unicode encodings and the
+program operating on Ecstasy source files should recognize and support no less than these five Unicode encodings and the
 plain ASCII encoding.
 
 Since the stream is being analyzed as if it is being read left to right, and since the *EndOfLineComment* is seeking
@@ -3865,7 +3865,7 @@ naturally provides a local variable scope, because it is a statement block.
 > *If you have built castles in the air, your work need not be lost; that is where they should be. Now put the
 > foundations under them. -- Thoreau*
 
-[^1]: XVM is an abbreviation for the XTC Virtual Machine
+[^1]: XVM is an abbreviation for the Ecstasy Virtual Machine
 
 [^2]: Such contracts are *software legacy*, meaning that the contracts cannot be altered without disclaiming the past;
     in other words, altering the contracts will break everything.
@@ -3941,7 +3941,8 @@ naturally provides a local variable scope, because it is a statement block.
     type Var\<T\> (or just Ref\<T\> if the property is read-only). The read/write interface Var extends the read-only
     interface Ref.
 
-[^29]: XTC is an abbreviation for XVM Translatable Code, and is also known as "Ecstasy"
+[^29]: Ecstasy is also known as XTC, an abbreviation for XVM Translatable Code, which names the `xtc` command and
+    `.xtc` files
 
 [^30]: Many languages allow an octal literal value to be specified by simply starting a value with '0'; this is one of
     the archaic constructs that Ecstasy does not support. A sequence of digits beginning with 0 is treated as base-10.

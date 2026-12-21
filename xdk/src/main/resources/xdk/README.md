@@ -34,35 +34,38 @@ path: `brew install xtclang/xvm/xdk`.
 
 ## Compiling
 
-The `xcc` command is used to compile `.x` source code files (for an entire
-module, or even multiple modules) into an `.xtc` file.
+The `xtc build` command compiles `.x` source code files (for an entire
+module, or even multiple modules) into an `.xtc` file. The `xcc` command
+is a shorter name for it.
 
 After configuring, change the directory to `xdk/examples` and compile the
 "Hello World!" example, located in the HelloWorld.x source file:
 
     cd ~/xdk/examples
-    xcc HelloWorld
+    xtc build HelloWorld.x
 
 Or on Windows:
 
     c:
     cd "\program files\xdk\examples"
-    xcc HelloWorld
+    xtc build HelloWorld.x
 
 Successful compilation will produce a corresponding `.xtc` binary file.
 
-For more information, run: `xcc -help`
+For more information, run: `xtc build --help`
 
 ## Executing
 
-The `xec` command (pronounced "exec") is used to execute a compiled
-`.xtc` file.
+The `xtc run` command executes a compiled `.xtc` file. The `xec` command
+(pronounced "exec") is a shorter name for it.
 
 After compiling, execute the "Hello World!" example:
 
-    xec HelloWorld
+    xtc run HelloWorld
 
-For more information, run: `xec -help`
+For more information, run: `xtc run --help`. The `xtc` command also
+creates projects (`xtc init`), runs tests (`xtc test`) and bundles
+modules (`xtc bundle`); run `xtc --help` for the list.
 
 ## Miscellaneous command line information
 
@@ -74,7 +77,7 @@ Each of the above tools supports the `--help` and `-v`/`--verbose` options.
 ## XDK layout
 
 * `./bin` - command line tools and the configuration scripts
-* `./doc` - wiki documentation
+* `./doc` - where to find the Ecstasy documentation online
 * `./examples` - pre-packaged working example code
 * `./lib` - the repository directory for all XDK-included modules
 * `./javatools` - the Java implementations of the Ecstasy tool-chain,

@@ -76,12 +76,12 @@ The repository's documentation is organized as follows:
 - **[Code of Conduct](CODE_OF_CONDUCT.md)** - Community guidelines and expectations
 
 ### Build & Development
-- **[Building XTC From Source](doc/build.md)** - Build tasks, distributions, clean semantics, debugging, versioning, and publishing
+- **[Building Ecstasy From Source](doc/build.md)** - Build tasks, distributions, clean semantics, debugging, versioning, and publishing
 - **[Git Workflow](doc/git-workflow.md)** - Rebase-only linear history, branch workflow, and GitHub branch protection
 - **[Gradle Fundamentals](doc/assumed-gradle-knowledge.md)** - Essential Gradle concepts for developers new to Gradle
 
 ### Tools & CLI
-- **[XTC CLI Reference](doc/xtc-cli.md)** - Command-line tools: `xtc init`, `xtc build`, `xtc run`, `xtc test`
+- **[Ecstasy CLI Reference](doc/xtc-cli.md)** - Command-line tools: `xtc init`, `xtc build`, `xtc run`, `xtc test`
 - **[Docker Guide](docker/README.md)** - Container development, build instructions, and CI integration
 - **[GitHub Actions](/.github/github-workflows.md)** - CI/CD pipeline, workflows, and automation documentation
 
@@ -131,9 +131,12 @@ And please respect our [code of conduct](CODE_OF_CONDUCT.md) and each other.
 
 ## Installation Options
 
-### Package Managers (Recommended for Development)
+[Releases and Downloads](doc/downloads.md) lists where each release and master's latest snapshot are. Between
+releases, the XDK is published as snapshots of the next version, `<version>-SNAPSHOT`, which change with every push
+to master; a release, such as `0.5.0`, never changes. [GitHub Workflows](.github/github-workflows.md) describes how
+and when CI publishes each.
 
-**Homebrew (macOS/Linux):**
+### Homebrew (macOS/Linux)
 
 The tap [xtclang/homebrew-xvm](https://github.com/xtclang/homebrew-xvm) has two formulae: `xdk`, the latest release,
 and `xdk-latest`, master's latest snapshot, which CI rebuilds on every push to master.
@@ -155,73 +158,12 @@ Homebrew 6; the [tap's README](https://github.com/xtclang/homebrew-xvm#readme) g
 Each snapshot gets a unique timestamp-based version (`<version>-SNAPSHOT.<timestamp>`). Run `brew update` first
 to refresh the tap; then `brew upgrade xdk-latest` detects the newer build.
 
-#### How Snapshot Releases Work
+### Windows
 
-Our CI system maintains a single, continuously updated snapshot release:
-
-- **Release Name**: `XDK Snapshot Builds`
-- **GitHub Tag**: `xdk-snapshots`
-- **Download**: <https://github.com/xtclang/xvm/releases/tag/xdk-snapshots>, the file `xdk-<version>.zip`
-
-**Automatic Overwrite Process:**
-1. Every push to `master` triggers the CI pipeline
-2. The existing `xdk-snapshots` release is **completely deleted**
-3. A new release with the same tag is created with the latest build
-4. The Homebrew formula `xdk-latest` gets dynamic versioning: `<version>-SNAPSHOT.<timestamp>`
-
-This ensures:
-- Only **one** snapshot release exists (never accumulates old releases)
-- Download URL remains consistent for automation
-- `brew update` works correctly due to timestamp-qualified versioning
-- Always reflects the latest master commit
-
-#### Snapshots and Releases
-
-Between releases, the XDK is published as snapshots of the next version, `<version>-SNAPSHOT`.
-
-**Snapshots in Maven Ecosystem**:
-- **Snapshots** (`*-SNAPSHOT`) are development builds that can change frequently
-- Maven/Gradle automatically checks for newer snapshot versions during builds
-- Intended for active development, testing, and CI/CD pipelines
-- Not suitable for production use due to changing behavior
-
-**Releases**:
-- **Fixed versions** (e.g., `0.5.0`) are immutable once published
-- Provide stability guarantees and semantic versioning
-- Cached permanently by build systems - no automatic updates
-
-#### GitHub Workflows and Automation
-
-The project uses GitHub workflows for continuous integration, dependency management, and automated releases.
-
-The CI/CD pipeline, GitHub Actions, custom actions, manual workflow controls, Dependabot configuration and other automation are documented in:
-
-**[.github/github-workflows.md - XVM GitHub Workflows and Actions](.github/github-workflows.md)**
-
-This includes:
-- **CI/CD Pipeline**: Multi-platform builds, testing, Docker images, and publishing
-- **Dependabot**: Automated dependency updates for Gradle, GitHub Actions, and Docker
-- **Manual Controls**: Workflow dispatch options and monitoring commands
-- **Custom Actions**: Reusable automation components
-
-**Quick CI Overview**:
-1. **Build & Test**: Multi-platform builds and tests (Ubuntu + Windows)
-2. **Snapshot Release**: Automated GitHub releases with XDK distribution packages
-3. **Homebrew Integration**: Automatic updates to [xtclang/homebrew-xvm](https://github.com/xtclang/homebrew-xvm) tap
-4. **Docker Images**: Multi-architecture container builds published to `ghcr.io/xtclang/xvm`
-
-**Homebrew Configuration**:
-- **Target**: The tap's default branch, which the workflow pushes to with the `HOMEBREW_TAP_TOKEN` secret
-- **Auto-generated Formula**: Version, SHA256, and dependencies computed automatically from build
-
-**Windows:**
-
-* Download `xdk-<version>.zip` from the [latest release](https://github.com/xtclang/xvm/releases/latest), unzip it,
-  and add its `bin` directory, which has `xtc.bat`, `xcc.bat` and `xec.bat`, to `PATH`. The XDK needs Java 25.
+Download `xdk-<version>.zip` from the [latest release](https://github.com/xtclang/xvm/releases/latest), unzip it, and
+add its `bin` directory, which has `xtc.bat`, `xcc.bat` and `xec.bat`, to `PATH`. The XDK needs Java 25.
 
 ### Docker Container
-
-Use the official XDK Docker image for development or CI:
 
 The tag `latest` is master's latest snapshot; a release's tag is its version, `ghcr.io/xtclang/xvm:<version>`.
 
@@ -234,49 +176,23 @@ docker run --rm -v $(pwd):/workspace ghcr.io/xtclang/xvm:latest xtc run /workspa
 docker run -it --rm -v $(pwd):/workspace ghcr.io/xtclang/xvm:latest sh
 ```
 
-**Multi-platform Support**: The XDK Docker image supports both `linux/amd64` and `linux/arm64` architectures, running natively on macOS (Intel/Apple Silicon), Windows (via WSL2), and Linux systems.
+The image runs natively on `linux/amd64` and `linux/arm64`. The [Docker guide](docker/README.md) covers its tags and
+building it, and [.devcontainer/README.md](.devcontainer/README.md) the VS Code development container.
 
-**Development Container Support**: This project includes a devcontainer configuration at `.devcontainer/devcontainer.json` for VSCode development. See [.devcontainer/README.md](.devcontainer/README.md) for setup details.
+### Ecstasy Command-Line Tools
 
-**For complete Docker documentation, build instructions, CI integration, and advanced usage, see:**
-**[docker/README.md](docker/README.md)**
-
-### XTC Command-Line Tools
-
-The XDK provides the `xtc` unified command-line tool for working with Ecstasy projects:
-
-| Command | Description |
-|---------|-------------|
-| `xtc init` | Create a new XTC project with standard structure |
-| `xtc build` | Compile Ecstasy source files (legacy alias: `xcc`) |
-| `xtc run` | Execute an Ecstasy module (legacy alias: `xec`) |
-| `xtc test` | Run tests in an Ecstasy module using xunit |
-| `xtc bundle` | Merge compiled modules into a single multi-module `.xtc` file |
-
-For full CLI documentation, see the **[XTC CLI Reference](doc/xtc-cli.md)**.
+The XDK's `xtc` command creates, builds, runs, tests and bundles Ecstasy modules: `xtc init`, `xtc build`, `xtc run`,
+`xtc test` and `xtc bundle`. The legacy `xcc` and `xec` are `xtc build` and `xtc run`. The
+**[Ecstasy CLI Reference](doc/xtc-cli.md)** documents them.
 
 ### Building from Source
 
-Prerequisites:
-* **Bootstrap JVM**: Any Java 17+ to run the Gradle wrapper (just to bootstrap the build)
-* **Target JDK**: Gradle toolchain automatically provisions the correct JDK version for building XTC
-* **Gradle**: Not required to be pre-installed (project includes Gradle Wrapper)
-
-```bash
-git clone https://github.com/xtclang/xvm.git
-cd xvm
-./gradlew build
-./gradlew xdk:installDist
-export PATH=$PWD/xdk/build/install/xdk/bin:$PATH
-```
-
-**Note:** The Gradle build system uses a toolchain to automatically download and configure the correct Java version if it's not already installed. No manual Java installation is typically required.
-
-For detailed build tasks, distribution options, environment configuration, debugging, and publishing, see **[Building XTC From Source](doc/build.md)**.
+The Quick Start's third option builds and installs the XDK. **[Building Ecstasy From Source](doc/build.md)** covers what
+the build needs, its tasks, distributions, debugging and publishing.
 
 ## Development
 
-### XTC Plugin and Build System Testing
+### Gradle Plugin and Build System Testing
 
 For examples of using the [Ecstasy Gradle plugin](plugin/README.md) and testing Ecstasy applications, see the [**manualTests**](manualTests/build.gradle.kts) inline documentation. This project demonstrates:
 
@@ -284,7 +200,7 @@ For examples of using the [Ecstasy Gradle plugin](plugin/README.md) and testing 
 - Build lifecycle best practices and caching
 - Configuration cache compatibility
 - Custom task creation and testing scenarios
-- Debugging and troubleshooting XTC builds
+- Debugging and troubleshooting Ecstasy builds
 
 The manualTests project serves as both integration tests and documentation for the Ecstasy build system.
 
@@ -294,7 +210,7 @@ We use a **rebase-only, linear history** workflow. Never merge from master to br
 
 ## Status
 
-Version 0.4. That's way _before_ version 1.0. In other words, Ecstasy is about as mature as
+Version 0.5. That's way _before_ version 1.0. In other words, Ecstasy is about as mature as
 Windows 3.1 was.
 
 **Warning:** The Ecstasy project is not yet certified for production use. This is a large and
@@ -360,41 +276,8 @@ The project is organized as a number of subprojects, with the important ones to 
 
 * Various other directories will have a `README.md` file that explains their purpose.
 
-To download the entire project from the terminal, you will need
-[git](https://git-scm.com/book/en/v2/Getting-Started-Installing-Git) installed. From the terminal,
-go to the directory where you want to create a local copy of the Ecstasy project, and:
-
-```
-git clone https://github.com/xtclang/xvm.git
-```
-
-(There is excellent online documentation for git at
-[git-scm.com](https://git-scm.com/book/en/v2/Git-Basics-Getting-a-Git-Repository).)
-
-To build the entire project, use the included Gradle Wrapper (recommended method):
-
-```
-./gradlew build
-```
-
-Or on Windows:
-
-```
-C:\> gradlew.bat build
-```
-
-**Note:** Always use the Gradle Wrapper (`./gradlew`) rather than a system-installed Gradle binary to ensure the correct Gradle version is used.
-
-Note that Windows may require the `JAVA_TOOLS_OPTIONS` environment variable to be set to
-`-Dfile.encoding=UTF-8` in the Environment Variables window that can be accessed from Control Panel.
-This allows the Java compiler to automatically handle UTF-8 encoded files, and several of the Java
-source files used in the Ecstasy toolchain contain UTF-8 characters. Also, to change the default
-encoding used in Windows, go to the "Administrative" tab of the "Region" settings Window (also
-accessed from Control Panel), click the "Change system locale..." button and check the box labeled
-"Beta: Use UTF-8 for worldwide language support".
-
-Instructions for getting started can be found in our [Contributing to Ecstasy](CONTRIBUTING.md)
-document.
+To clone and build the project, see the Quick Start's third option and
+[Building Ecstasy From Source](doc/build.md). [Contributing to Ecstasy](CONTRIBUTING.md) says how to get started.
 
 ## Related Repositories
 
@@ -402,9 +285,13 @@ The xtclang organization maintains several repositories supporting the Ecstasy e
 
 ### Core Platform
 - **[platform](https://github.com/xtclang/platform)** - Ecstasy "Platform as a Service" implementation for cloud deployment
+- **[examples](https://github.com/xtclang/examples)** - Examples of web applications hosted by the platform
+
+### Getting Started
+- **[xtc-app-template](https://github.com/xtclang/xtc-app-template)** - A template repository for the simplest Ecstasy
+  application, built with the Ecstasy Gradle plugin
 
 ### Distribution & Packaging
-- **[xdk-release](https://github.com/xtclang/xdk-release)** - Cross-platform XDK distribution and release automation
 - **[homebrew-xvm](https://github.com/xtclang/homebrew-xvm)** - Homebrew tap for macOS/Linux XDK installations
 
 ### Research & Extensions

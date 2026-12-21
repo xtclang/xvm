@@ -1,4 +1,4 @@
-# XTC Command-Line Interface
+# Ecstasy Command-Line Interface
 
 The `xtc` command is the unified command-line tool for working with Ecstasy projects.
 
@@ -6,7 +6,7 @@ The `xtc` command is the unified command-line tool for working with Ecstasy proj
 
 | Command | Description |
 |---------|-------------|
-| `xtc init` | Create a new XTC project |
+| `xtc init` | Create a new Ecstasy project |
 | `xtc build` | Compile Ecstasy source files (alias: `xcc`) |
 | `xtc run` | Execute an Ecstasy module (alias: `xec`) |
 | `xtc test` | Run tests in an Ecstasy module using xunit |
@@ -15,7 +15,7 @@ The `xtc` command is the unified command-line tool for working with Ecstasy proj
 
 ## xtc init - Project Creation
 
-Creates a new XTC project with the standard directory structure and build files.
+Creates a new Ecstasy project with the standard directory structure and build files.
 
 ### Usage
 
@@ -361,7 +361,7 @@ resolved from the XDK at run time, exactly as with a lib directory. Pass `--incl
 lift that exclusion when building a fully self-contained artifact (this is how
 `./gradlew xdk:bundleXdk` produces the single-file XDK, `xdk.xtc`).
 
-For the concepts, internal mechanics, and limitations, see [XTC Bundles](xtc-bundle.md).
+For the concepts, internal mechanics, and limitations, see [Ecstasy Bundles](xtc-bundle.md).
 
 ### Usage
 

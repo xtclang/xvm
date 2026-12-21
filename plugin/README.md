@@ -29,8 +29,8 @@ projects. This document describes how it works and how to configure it.
 
 The Ecstasy Gradle Plugin integrates the Ecstasy language into Gradle's build ecosystem by providing:
 
-- **Source Set Integration**: XTC source directories alongside Java/Kotlin code
-- **Dependency Management**: Transitive dependencies between XTC modules
+- **Source Set Integration**: Ecstasy source directories alongside Java/Kotlin code
+- **Dependency Management**: Transitive dependencies between Ecstasy modules
 - **Execution Modes**: A forked JVM for each task (the default), the Gradle daemon, or a detached background JVM
 - **Programmatic API Access**: A runtime bridge compiled against javatools' own types, with typed requests
 - **Configuration Cache**: Full support for Gradle's configuration cache
@@ -44,7 +44,7 @@ The Ecstasy Gradle Plugin integrates the Ecstasy language into Gradle's build ec
 #### 1. **XtcPlugin** (`org.xtclang.plugin.XtcPlugin`)
 The main plugin entry point that:
 - Applies Java plugin as a foundation
-- Creates XTC-specific configurations for dependencies
+- Creates Ecstasy-specific configurations for dependencies
 - Registers source sets and compilation tasks
 - Sets up the launcher framework
 - Configures project extensions
@@ -54,18 +54,18 @@ Each Gradle source set (`main`, `test`, etc.) gets:
 - An `x` source directory (e.g., `src/main/x`)
 - A compilation task (`compileXtc`, `compileTestXtc`)
 - Output directories under `build/xtc/<sourceSet>/`
-- Dependency configurations for XTC modules
+- Dependency configurations for Ecstasy modules
 
 #### 3. **Task System**
 Key task types:
-- **XtcCompileTask**: Compiles XTC source files to `.xtc` modules
-- **XtcRunTask**: Executes XTC applications
+- **XtcCompileTask**: Compiles Ecstasy source files to `.xtc` modules
+- **XtcRunTask**: Executes Ecstasy applications
 - **XtcTestTask**: Executes XUnit tests for a module
 - **XtcLauncherTask**: Abstract base for all launcher-based tasks
 
 ### Launcher System
 
-The plugin runs every XTC tool (the compiler, the runner and the test runner) through an execution strategy in
+The plugin runs every Ecstasy tool (the compiler, the runner and the test runner) through an execution strategy in
 `org.xtclang.plugin.launchers`, one for each execution mode: `AttachedStrategy`, `DirectStrategy` and
 `DetachedStrategy`.
 
@@ -115,7 +115,7 @@ xtcRun {
 
 ### Debugging
 
-The plugin supports debugging XTC code through standard Java debugging tools.
+The plugin supports debugging Ecstasy code through standard Java debugging tools.
 
 #### Stepping from the Plugin into javatools (`DIRECT`)
 
@@ -230,7 +230,7 @@ xtcCompile {
     // Compiler verbosity
     verbose.set(true)
 
-    // Show XTC version during compilation
+    // Show the XDK version during compilation
     showVersion.set(true)
 
     // Execution mode: ATTACHED (a forked JVM, the default), DIRECT (the Gradle daemon) or DETACHED
@@ -262,7 +262,7 @@ xtcCompile {
 
 **Note**: In most cases, you don't need to configure the module path manually. The plugin automatically resolves:
 - All dependencies declared with `xtcModule(...)` in your build file
-- Compiled XTC modules from all project dependencies (including composite builds)
+- Compiled Ecstasy modules from all project dependencies (including composite builds)
 - Build output directories from the current project and its dependencies
 
 **Minimal Configuration** (recommended for most projects):
@@ -304,7 +304,7 @@ task, those calls add, and `setModuleNames(...)`/`setModules(...)` replace.
 
 **Note**: In most cases, you don't need to configure the module path manually. The plugin automatically resolves:
 - All dependencies declared with `xtcModule(...)` in your build file
-- Compiled XTC modules from all project dependencies (including composite builds)
+- Compiled Ecstasy modules from all project dependencies (including composite builds)
 - Build output directories from the current project and its dependencies
 
 **Minimal Configuration** (recommended for most projects):
@@ -340,20 +340,20 @@ The plugin supports standard Gradle/Maven conventions for skipping tests during 
 
 | Flag | Effect |
 |------|--------|
-| `-PskipTests` | Skips all XTC tests (`testXtc`) across all projects (recommended) |
-| `-PskipAllTests` | Skips both Java tests (`test`) and XTC tests (`testXtc`) |
-| `-x :project:testXtc` | Excludes a specific project's XTC test task only (not subprojects) |
+| `-PskipTests` | Skips all Ecstasy tests (`testXtc`) across all projects (recommended) |
+| `-PskipAllTests` | Skips both Java tests (`test`) and Ecstasy tests (`testXtc`) |
+| `-x :project:testXtc` | Excludes a specific project's Ecstasy test task only (not subprojects) |
 | `-x test` | Excludes Java tests only |
 
 > **Note**: The `-x` flag only excludes the specifically named task, not tasks in subprojects.
-> Use `-PskipTests` to skip all XTC tests across all projects in a multi-project build.
+> Use `-PskipTests` to skip all Ecstasy tests across all projects in a multi-project build.
 
 **Examples**:
 ```bash
-# Skip all XTC tests during rapid iteration (recommended)
+# Skip all Ecstasy tests during rapid iteration (recommended)
 ./gradlew build -PskipTests
 
-# Skip all tests (Java and XTC) during development
+# Skip all tests (Java and Ecstasy) during development
 ./gradlew build -PskipAllTests
 
 # Exclude a specific project's test task only
@@ -409,7 +409,7 @@ extractXdk → compileXtc → classes → build
 ### Incremental Compilation
 
 The plugin uses Gradle's up-to-date checking based on:
-- **Input files**: XTC source files
+- **Input files**: Ecstasy source files
 - **Input configuration**: Module path, compiler args, launcher settings
 - **Output files**: Generated `.xtc` modules
 
@@ -417,7 +417,7 @@ Change any input → task re-executes.
 
 ## Module Path Resolution
 
-The module path determines where the XTC compiler and runtime look for dependencies.
+The module path determines where the Ecstasy compiler and runtime look for dependencies.
 
 **Important**: The plugin automatically resolves the module path for you. You rarely need to configure it manually.
 
@@ -427,7 +427,7 @@ The plugin automatically builds the module path from:
 
 1. **XDK Contents**: the XDK's core modules, such as `ecstasy.xtc`, from `build/xtc/xdk/lib`
 
-2. **XTC Module Dependencies**: the files of the dependencies declared with `xtcModule(...)` (one
+2. **Ecstasy Module Dependencies**: the files of the dependencies declared with `xtcModule(...)` (one
    configuration per source set), from other projects of the build, composite builds included, or from a
    repository
 
@@ -615,7 +615,7 @@ org.gradle.caching=true
 org.gradle.parallel=true
 ```
 
-### XTC-Specific Optimizations
+### Ecstasy-Specific Optimizations
 
 **Run in the Gradle Daemon** (`DIRECT`, opt-in): no JVM startup, and the compiler stays loaded for the build:
 ```kotlin
@@ -650,7 +650,7 @@ org.gradle.jvmargs=-Xmx4g
    ```
 2. Check module path resolution in logs
 3. Verify dependencies are available
-4. Check for XTC syntax errors in source files
+4. Check for Ecstasy syntax errors in source files
 
 ### Configuration Cache Issues
 

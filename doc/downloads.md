@@ -23,6 +23,6 @@ notes, give that build's exact versions and direct download links.
 
 How to install each is in the README's [Installation Options](../README.md#installation-options), in the [IntelliJ
 plugin's](../lang/intellij-plugin/README.md#installation) and the [VS Code
-extension's](../lang/vscode-extension/README.md#installation) READMEs, and, for Maven and Gradle, in [Building XTC From
-Source](build.md#maven-artifacts-and-ide-integration). When each is published is in [GitHub
+extension's](../lang/vscode-extension/README.md#installation) READMEs, and, for Maven and Gradle, in [Building Ecstasy
+From Source](build.md#maven-artifacts-and-ide-integration). When each is published is in [GitHub
 Workflows](../.github/github-workflows.md#whats-published-where).

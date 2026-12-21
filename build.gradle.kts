@@ -152,10 +152,8 @@ val publishSnapshotBundle = tasks.register("publishSnapshotBundle") {
  * Publish XDK and plugin artifacts to both local Maven and remote repositories.
  *
  * Publishes to both local Maven and enabled remote repositories
- * (GitHub Packages, Maven Central, Gradle Plugin Portal).
- *
- * Options:
- * - Use -Porg.xtclang.allowRelease=true to allow publishing release versions (required for non-SNAPSHOT versions)
+ * (GitHub Packages, Maven Central, Gradle Plugin Portal). CI's publish-snapshot.yml runs it with the publishing
+ * credentials, which only CI has; a build of your own goes to the local Maven repository with publishLocal.
  */
 val publish = tasks.register("publish") {
     group = PUBLISH_TASK_GROUP

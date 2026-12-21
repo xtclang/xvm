@@ -8,16 +8,16 @@ so all contributors get them out of the box.
 
 | Configuration | What It Does |
 |---|---|
-| **Run Plugin in IDE** | Launches a development IntelliJ IDEA instance with the XTC plugin installed in its sandbox. Uses Gradle task `lang:runIntellijPlugin`. Supports debugging (Shift+F9). |
+| **Run Plugin in IDE** | Launches a development IntelliJ IDEA instance with the Ecstasy plugin installed in its sandbox. Uses Gradle task `lang:runIntellijPlugin`. Supports debugging (Shift+F9). |
 | **Run Plugin Tests** | Runs the IntelliJ plugin test suite (unit tests + platform tests if configured). Uses Gradle task `lang:intellij-plugin:test`. |
 | **Build Plugin ZIP** | Builds a distributable plugin ZIP archive at `lang/intellij-plugin/build/distributions/`. Uses Gradle task `lang:intellij-plugin:buildPlugin`. The ZIP can be installed in any IntelliJ IDE via Settings > Plugins > Install from Disk. |
 
-## XTC Compiler / Runtime
+## Ecstasy Compiler / Runtime
 
 | Configuration | What It Does |
 |---|---|
-| **xtc build** | Compiles an XTC module using the XTC compiler (`org.xvm.tool.Launcher build`). Defaults to `manualTests/src/main/x/FizzBuzz.x`. Runs as a Java application in the `javatools` module. |
-| **xtc run** | Compiles and runs an XTC module (`org.xvm.tool.Launcher run`). Defaults to FizzBuzz.x — outputs FizzBuzz to the console. Useful for quick end-to-end validation of compiler + runtime. |
+| **xtc build** | Compiles an Ecstasy module using the Ecstasy compiler (`org.xvm.tool.Launcher build`). Defaults to `manualTests/src/main/x/FizzBuzz.x`. Runs as a Java application in the `javatools` module. |
+| **xtc run** | Compiles and runs an Ecstasy module (`org.xvm.tool.Launcher run`). Defaults to FizzBuzz.x — outputs FizzBuzz to the console. Useful for quick end-to-end validation of compiler + runtime. |
 
 ### Prerequisites for `xtc` Configurations
 
