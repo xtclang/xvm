@@ -29,12 +29,19 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.mockito.Mockito.mock
 import org.slf4j.LoggerFactory
+import org.xvm.lsp.adapter.Adapter
+import org.xvm.lsp.adapter.CodeAction
 import org.xvm.lsp.adapter.CompilerTestSupport
+import org.xvm.lsp.adapter.mock.MockAdapter
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.adapter.xdk.XdkLibrarySources
+import org.xvm.lsp.model.Diagnostic
 import org.xvm.testing.awaited
 import java.nio.file.Path
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicReference
+import org.xvm.lsp.adapter.Range as AdapterRange
 
 /**
  * The server's log has one line per code action request as it ends, with the module compiles it ran, and one per project
@@ -93,14 +100,57 @@ class CodeActionLogTest {
             )
     }
 
-    /** The lines that the server's loggers log at INFO while [body] runs. */
-    private fun logged(body: () -> Unit): List<String> {
+    @Test
+    fun `a code action request's line comes before its answer`() {
+        // the adapter's actions, which the test gives once it holds the request's answer
+        val actions = CompletableFuture<List<CodeAction>>()
+        val backend =
+            object : Adapter by MockAdapter() {
+                override fun getCodeActionsAsync(
+                    uri: String,
+                    range: AdapterRange,
+                    diagnostics: List<Diagnostic>,
+                    kinds: Set<CodeAction.CodeActionKind>,
+                ): CompletableFuture<List<CodeAction>> = actions
+            }
+        val answer = AtomicReference<CompletableFuture<*>>()
+        // whether the answer had completed as the request's line was logged: a line that came after it could come after
+        // the test that sent the request had ended, among the next test's lines
+        val answeredBeforeLine = CompletableFuture<Boolean>()
+        logged(seen = { if (it.startsWith("code actions: uri=Ordered.x ")) answeredBeforeLine.complete(answer.get().isDone) }) {
+            XtcLanguageServer(backend).use { server ->
+                server.connect(mock(LanguageClient::class.java))
+                server.initialize(InitializeParams()).awaited()
+                val service = server.textDocumentService
+                service.didOpen(DidOpenTextDocumentParams(TextDocumentItem(ORDERED, "xtc", 1, "module Ordered {}")))
+                answer.set(
+                    service.codeAction(
+                        CodeActionParams(
+                            TextDocumentIdentifier(ORDERED),
+                            Range(Position(0, 0), Position(0, 0)),
+                            CodeActionContext(emptyList()),
+                        ),
+                    ),
+                )
+                actions.complete(emptyList())
+                answer.get().awaited()
+            }
+        }
+        assertThat(answeredBeforeLine.awaited()).isFalse()
+    }
+
+    /** The lines that the server's loggers log at INFO while [body] runs, each given to [seen] as it is logged. */
+    private fun logged(
+        seen: (String) -> Unit = {},
+        body: () -> Unit,
+    ): List<String> {
         val lines = CopyOnWriteArrayList<String>()
         val logger = LoggerFactory.getLogger("org.xvm.lsp") as Logger
         val appender =
             object : AppenderBase<ILoggingEvent>() {
                 override fun append(event: ILoggingEvent) {
                     lines += event.formattedMessage
+                    seen(event.formattedMessage)
                 }
             }.apply { start() }
         logger.addAppender(appender)
@@ -135,6 +185,8 @@ class CodeActionLogTest {
         }
 
     private companion object {
+        const val ORDERED = "file:///workspace/Ordered.x"
+
         /** Three imports that every module has implicitly, so each is unused, and a selection, `input + 2`, to extract. */
         val SOURCE =
             """

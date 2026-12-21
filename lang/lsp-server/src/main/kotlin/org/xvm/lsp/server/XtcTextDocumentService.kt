@@ -2431,12 +2431,35 @@ class XtcTextDocumentService(
                     },
                 )
             }
-        }.also { answer -> answer.whenComplete { actions, failure -> logCodeActions(params, actions?.size, failure, compiles.get()) } }
+        }.let { query -> answeredAfterLine(query) { actions, failure -> logCodeActions(params, actions?.size, failure, compiles.get()) } }
     }
 
     /**
-     * One line per code action request as it ends, as `embedded build:` has one per build: what it asked for, how it
-     * ended, how many actions it answered, and the module compiles that its revision's compile and its proofs ran.
+     * The answer of [query], which completes once [line] has logged how the query ended: a client that has the answer,
+     * as a test that reads the log after it, has the line too. The query may end on a thread that closing the server
+     * doesn't wait for, so a line logged after the answer could come after its test had ended, among the next test's
+     * lines. A cancellation of the answer, as the client's, reaches the query.
+     */
+    private fun <T> answeredAfterLine(
+        query: CompletableFuture<T>,
+        line: (T?, Throwable?) -> Unit,
+    ): CompletableFuture<T> {
+        val answer = CompletableFuture<T>()
+        answer.whenComplete { _, _ -> if (answer.isCancelled) query.cancel(true) }
+        query.whenComplete { value, failure ->
+            try {
+                line(value, failure)
+            } finally {
+                if (failure == null) answer.complete(value) else answer.completeExceptionally(failure)
+            }
+        }
+        return answer
+    }
+
+    /**
+     * One line per code action request as it ends, before its answer, as `embedded build:` has one per build: what it
+     * asked for, how it ended, how many actions it answered, and the module compiles that its revision's compile and its
+     * proofs ran.
      */
     private fun logCodeActions(
         params: CodeActionParams,
