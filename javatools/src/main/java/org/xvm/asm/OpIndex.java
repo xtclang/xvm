@@ -39,6 +39,7 @@ import org.xvm.runtime.Utils;
 import static java.lang.constant.ConstantDescs.CD_long;
 import static java.lang.constant.ConstantDescs.CD_void;
 
+import static org.xvm.javajit.Builder.CD_Array;
 import static org.xvm.javajit.Builder.CD_Ctx;
 import static org.xvm.javajit.Builder.CD_Object;
 import static org.xvm.javajit.Builder.MD_xvmVoid;
@@ -248,13 +249,16 @@ public abstract class OpIndex
         boolean      fPrimitive = typeEl.isJitPrimitive();
 
         if (typeTarget.isArray()) {
-            ClassDesc cdArray = bctx.builder.getCCDesc(typeTarget);
+            // even an iArray<Number> reference uses the native indexed methods on Array
+            if (typeTarget.isJitCCInterface(bctx.typeSystem)) {
+                code.checkcast(CD_Array);
+            }
 
             if (isMutating()) {
                 // duplicate the array on the stack and ensure that it is mutable
                 code.dup();
                 bctx.loadCtx(code);
-                code.invokevirtual(cdArray, "$ensureWriteable", MD_xvmVoid);
+                code.invokevirtual(CD_Array, "$ensureWriteable", MD_xvmVoid);
             }
 
             if (fPrimitive && !fNullable) {
@@ -264,7 +268,7 @@ public abstract class OpIndex
                 bctx.loadArgument(code, m_nIndex);
                 switch (getOpCode()) {
                     case OP_I_GET -> {
-                        code.invokevirtual(cdArray, "getElement$p", mdx(CD_Object, CD_long));
+                        code.invokevirtual(CD_Array, "getElement$p", mdx(CD_Object, CD_long));
                         if (!typeEl.equals(pool.typeObject())) {
                             code.checkcast(bctx.builder.getCCDesc(typeEl));
                         }
@@ -283,7 +287,8 @@ public abstract class OpIndex
                         if (value.flavor().isOptimized) {
                             Builder.box(code, value);
                         }
-                        code.invokevirtual(cdArray, "setElement$p", mdx(CD_void, CD_long, CD_Object));
+                        code.invokevirtual(CD_Array, "setElement$p",
+                                mdx(CD_void, CD_long, CD_Object));
                     }
 
                     default -> throw new UnsupportedOperationException(toName(getOpCode()));

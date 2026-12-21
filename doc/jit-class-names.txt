@@ -205,10 +205,10 @@ II. Ecstasy to Java Classfile compiler (JIT) class naming conventions:
      Map<Int, Char>       | N/A                         | Map<Int,Char>        | specialized
      Map<Int, Int[]>      | N/A                         | Map<Int,Object>      | specialized
      Map<String, Int>     | N/A                         | Map<Object,Int>      | specialized
-     HashMap<Key, Value>  | [computed at run-time]      | HashMap              | Central interface
+     HashMap<Key, Value>  | [computed at run-time]      | iHashMap             | Central interface
      HashMap<Int, Char>   | HashMap<Int,Char>           | same as JIC          | specialized
-     HashMap<Int, Int[]>  | HashMap<Int,Object>         | same as JIC          | specialized
-     HashMap<String, Int> | HashMap<Object,Int>         | same as JIC          | specialized
+     HashMap<Int, Int[]>  | HashMap<Int,V>              | iHashMap<Int,V>      | specialized
+     HashMap<String, Int> | HashMap<K,Int>              | iHashMap<K,Int>      | specialized
      Array<Element>       | [computed at run-time]      | Array                | Central class
      Array<Person>        | Array<Object>               | Array                | generalized
      Array<Int>           | Array<Int>                  | same as JIC          | specialized
@@ -219,8 +219,18 @@ II. Ecstasy to Java Classfile compiler (JIT) class naming conventions:
         - Range<Int> extends Range, implements Interval<Int>;
         - all Map<*,*> are interfaces that extend Map interface;
         - Map<Int,Char> is an interface that extends Map
-        - HashMap is an interface that implements iHasherMap
-        - all HashMap<*,*> are classes that implement HashMap
+        - iHashMap is the Central interface and extends iHasherMap
+        - each HashMap<*,*> class implements its corresponding Pure interface, which extends
+          iHashMap
+
+     In the HashMap rows, K denotes immutable Hashable and V denotes Shareable. HashMap
+     constrains Key to Hashable and inherits HasherMap's conditional incorporation of
+     MapFreezer<Key extends immutable, Value extends Shareable>.
+
+     HashMap<Int,Int[]> and HashMap<Int,Shareable> share the same JIT canonical type and
+     therefore the same JCC. A parameter of type HashMap<Int,Shareable> also accepts a
+     HashMap<Int,Int>. The two implementation classes share the Pure interface
+     iHashMap<Int,Shareable>.
 
 12. Every mixin and annotation produces an interface of the corresponding name.
 

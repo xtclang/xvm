@@ -558,8 +558,8 @@ public abstract class OpInvocable extends Op {
             cdInvoke = typeInvoke.getJitCCDesc(bctx.typeSystem);
             code.invokestatic(cdInvoke, methodName, md);
         } else if (typeInvoke.isJitCCInterface(bctx.typeSystem)) {
-            code.invokeinterface(typeInvoke.isJitDerivedVirtualChild()
-                    ? typeInvoke.getJitCCDesc(bctx.typeSystem) : cdInvoke, methodName, md);
+            // the receiver register for "this" can still name the implementation class
+            code.invokeinterface(typeInvoke.getJitCCDesc(bctx.typeSystem), methodName, md);
         } else {
             code.invokevirtual(cdInvoke, methodName, md);
         }
