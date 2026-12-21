@@ -171,13 +171,15 @@ class CompilerPlaybookTest {
             }
         var failure: Throwable? = null
         try {
-            ide.run(if (mode == PlaybookMode.SETTINGS_PERSISTENCE) 2 else 1, mapOf(SERVER_RUNTIME)) { phase ->
-                // the waits that go as the tour's do, such as the Structure view's, which say so every minute and end
-                //  once nothing that could end them is in progress
-                Quiescence.watch(utility(TourProbe::class), run) { line ->
-                    println("[playbook] ${LocalTime.now().truncatedTo(ChronoUnit.SECONDS)} $line")
+            PlaybookSteps.recordedIn(run.resolve("driver-steps.log")) {
+                ide.run(if (mode == PlaybookMode.SETTINGS_PERSISTENCE) 2 else 1, mapOf(SERVER_RUNTIME)) { phase ->
+                    // the waits that go as the tour's do, such as the Structure view's, which say so every minute and
+                    //  end once nothing that could end them is in progress
+                    Quiescence.watch(utility(TourProbe::class), run) { line ->
+                        println("[playbook] ${LocalTime.now().truncatedTo(ChronoUnit.SECONDS)} $line")
+                    }
+                    cases.run(this, phase)
                 }
-                cases.run(this, phase)
             }
             check(ide.unexpectedIdeFailures.isEmpty()) { ide.unexpectedIdeFailures.joinToString("\n\n") }
         } catch (escaped: Throwable) {
