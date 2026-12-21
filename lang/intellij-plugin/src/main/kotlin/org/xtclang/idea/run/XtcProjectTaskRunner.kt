@@ -20,7 +20,6 @@ import com.intellij.task.ModuleBuildTask
 import com.intellij.task.ProjectTask
 import com.intellij.task.ProjectTaskContext
 import com.intellij.task.ProjectTaskRunner
-import com.intellij.task.TaskRunnerResults
 import org.jetbrains.concurrency.AsyncPromise
 import org.jetbrains.concurrency.Promise
 import org.jetbrains.jps.model.java.JavaModuleSourceRootTypes
@@ -59,7 +58,7 @@ class XtcProjectTaskRunner : ProjectTaskRunner() {
         // the compiler builds all source modules in dependency order, so one build covers every task
         EmbeddedBuild(project, tasks.any { it is ModuleBuildTask && !it.isIncrementalBuild })
             .start()
-            .whenComplete { result, _ -> promise.setResult(result ?: TaskRunnerResults.FAILURE) }
+            .whenComplete { result, _ -> promise.setResult(result ?: EmbeddedBuildResult.FAILURE) }
         return promise
     }
 
@@ -89,12 +88,30 @@ class XtcProjectTaskRunner : ProjectTaskRunner() {
     }
 }
 
+/**
+ * How an embedded build ended, as the stable [ProjectTaskRunner.Result]: the platform's own values of it,
+ * TaskRunnerResults, are experimental API (#1083). Each sets the same flags as the platform's value of its name.
+ */
+internal enum class EmbeddedBuildResult(
+    private val aborted: Boolean,
+    private val errors: Boolean,
+) : ProjectTaskRunner.Result {
+    SUCCESS(aborted = false, errors = false),
+    FAILURE(aborted = false, errors = true),
+    ABORTED(aborted = true, errors = false),
+    ;
+
+    override fun isAborted() = aborted
+
+    override fun hasErrors() = errors
+}
+
 /** One embedded build of every source module, reported in the Build tool window. */
 internal class EmbeddedBuild(
     private val project: Project,
     private val rebuild: Boolean,
 ) {
-    fun start(): CompletableFuture<TaskRunnerResults> {
+    fun start(): CompletableFuture<EmbeddedBuildResult> {
         val editsSent = EmbeddedExecution.editsSent(project)
         val title = if (rebuild) "Rebuild Ecstasy Modules" else "Build Ecstasy Modules"
         val descriptor =
@@ -121,13 +138,13 @@ internal class EmbeddedBuild(
                     val cause = if (failure is CompletionException) failure.cause else failure
                     progress.output("Build failed: ${cause?.message}\n", ProcessOutputType.STDERR)
                     progress.fail()
-                    TaskRunnerResults.FAILURE
+                    EmbeddedBuildResult.FAILURE
                 } else {
                     report(progress, build)
                     when {
-                        build.cancelled -> TaskRunnerResults.ABORTED.also { progress.cancel() }
-                        build.succeeded -> TaskRunnerResults.SUCCESS.also { progress.finish() }
-                        else -> TaskRunnerResults.FAILURE.also { progress.fail() }
+                        build.cancelled -> EmbeddedBuildResult.ABORTED.also { progress.cancel() }
+                        build.succeeded -> EmbeddedBuildResult.SUCCESS.also { progress.finish() }
+                        else -> EmbeddedBuildResult.FAILURE.also { progress.fail() }
                     }
                 }
             }
