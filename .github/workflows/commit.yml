@@ -143,8 +143,11 @@ jobs:
     # each piece of CI reads and derives every answer from it:
     #   - docs-only: the change touches only documentation (markdown anywhere, the VSIX's README and
     #     license included, and the doc/ tree but for the logo that the VS Code extension's icons are
-    #     made from). A pull request like that skips build-and-test; the required
-    #     "All builds complete" check still reports. Master pushes and manual runs always build.
+    #     made from), and none that a build packages (markdown under a src/main/resources tree, such as
+    #     the XDK's READMEs). A pull request or a master push like that skips build-and-test, so a master
+    #     push publishes no snapshot, which would be the last one's build again; the required
+    #     "All builds complete" check still reports, and release.yml, which builds and tests what it
+    #     releases, takes its success. Manual runs always build.
     #   - which lang checks the change needs, and a fingerprint of each check's inputs:
     #       - core (tree-sitter grammar, XDK corpus, native libraries; LSP adapter and DSL tests)
     #       - IntelliJ plugin (main build with the lang composite attached, Plugin Verifier)
@@ -232,7 +235,7 @@ jobs:
     lang-plan:
         name: Plan lang checks
         needs: changes
-        if: github.event_name != 'pull_request' || needs.changes.outputs.docs-only != 'true'
+        if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.docs-only != 'true'
         runs-on: ubuntu-latest
         timeout-minutes: 10
         outputs:
@@ -358,7 +361,7 @@ jobs:
 
     build-and-test:
         needs: [changes, lang-plan]
-        if: github.event_name != 'pull_request' || needs.changes.outputs.docs-only != 'true'
+        if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.docs-only != 'true'
         outputs:
             lang-changed: ${{ needs.changes.outputs.lang }}
         strategy:
@@ -1273,7 +1276,7 @@ jobs:
                     echo "❌ classifying the changes failed or was cancelled"
                     exit 1
                   fi
-                  if [ "${{ github.event_name }}" = "pull_request" ] && \
+                  if [ "${{ github.event_name }}" != "workflow_dispatch" ] && \
                      [ "${{ needs.changes.outputs.docs-only }}" = "true" ] && [ "$BUILD_RESULT" = "skipped" ]; then
                     echo "✅ Documentation-only change: no build or tests needed"
                     exit 0
@@ -1433,7 +1436,8 @@ jobs:
         name: Trigger snapshot publishing workflows
         needs: [build-and-test, lang, lsp-tests, lang-complete, integration-test]
         runs-on: ubuntu-latest
-        # the lang jobs are skipped when the change needs no lang check, which must not stop the snapshots
+        # the lang jobs are skipped when the change needs no lang check, which must not stop the snapshots;
+        # a documentation-only push builds nothing, so it publishes nothing
         if: |
             !cancelled() &&
             needs.build-and-test.result == 'success' &&

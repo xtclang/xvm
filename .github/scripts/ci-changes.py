@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Decide which CI work a change needs, and fingerprint the inputs of each lang check.
 
-A change that touches only documentation needs no build or tests. Otherwise CI runs three kinds
-of lang checks, each only when the change touches what it reads:
+A change that touches only documentation needs no build or tests, unless the documentation is in a
+build's output: markdown under a src/main/resources tree, such as the XDK distribution's READMEs,
+is packaged. Otherwise CI runs three kinds of lang checks, each only when the change touches what
+it reads:
   core      tree-sitter grammar, XDK corpus parse and native libraries; LSP adapter and DSL tests
   intellij  the main build with the lang composite attached, and the IntelliJ Plugin Verifier
   vscode    the VS Code extension's headless tests and VSIX
@@ -86,6 +88,8 @@ GROUPS = (
         "tck/**.x",
     )),
 )
+# Documentation that a build packages, so that a change to it needs a build: the XDK's READMEs, for one.
+PACKAGED_DOCS = ("**/src/main/resources/**",)
 # Where each group's sources refer to version catalog entries.
 CATALOG = "gradle/libs.versions.toml"
 CATALOG_USERS = {
@@ -113,10 +117,15 @@ def glob_regex(pattern):
 
 
 MATCHERS = [(group, [glob_regex(p) for p in patterns]) for group, patterns in GROUPS]
+PACKAGED_DOCS_MATCHERS = [glob_regex(p) for p in PACKAGED_DOCS]
 
 
 def group_of(path):
     return next((group for group, regexes in MATCHERS if any(r.match(path) for r in regexes)), None)
+
+
+def is_unpackaged_doc(path):
+    return group_of(path) == "docs" and not any(r.match(path) for r in PACKAGED_DOCS_MATCHERS)
 
 
 def git(*args):
@@ -181,7 +190,7 @@ def main():
     if is_commit(base):
         changed = {}
         paths = git("diff", "--name-only", "--no-renames", base, head).splitlines()
-        docs_only = bool(paths) and all(group_of(path) == "docs" for path in paths)
+        docs_only = bool(paths) and all(is_unpackaged_doc(path) for path in paths)
         # no package holds a test source
         packed = {group_of(path) for path in paths if "/src/test/" not in path}
         for path in paths:
