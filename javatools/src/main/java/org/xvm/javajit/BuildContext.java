@@ -853,9 +853,13 @@ public class BuildContext {
                 flavor = flavor == Specific ? Widened : WidenedWithDefault;
             }
 
+            // HasherMap.hashCode declares "value" as CompileType, but the Java parameter can
+            // be iHasherMap<Int, Shareable>. Keep CompileType in the type matrix so adjustRegister
+            // can cast from the slot's actual type when the body needs the central HasherMap
+            TypeConstant regType = flavor.isOptimized || type.isTypeParameter()
+                    ? paramDesc.type : type;
             switch (flavor) {
             case Primitive, Specific, Widened: {
-                TypeConstant regType = flavor == Primitive ? paramDesc.type : type;
                 registerInfos.put(varIndex,
                         new SingleSlot(varIndex, slot, flavor, regType, paramDesc.cd, name));
                 break;
@@ -889,7 +893,6 @@ public class BuildContext {
 
                 flavor = flavor.baseFlavor;
 
-                TypeConstant regType = flavor == Primitive ? paramDesc.type : type;
                 registerInfos.put(varIndex,
                         new SingleSlot(varIndex, slot, flavor, regType, paramDesc.cd, name));
                 break;

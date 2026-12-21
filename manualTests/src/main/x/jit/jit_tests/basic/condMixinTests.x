@@ -5,6 +5,21 @@ package condMixinTests {
 
         test1();
         test2();
+        testBothParameters();
+        testIncompatibleConditions();
+        testGrandchild();
+        testStaticChild();
+        testAnnotationConditions();
+        testL1Widening();
+
+        // TODO: both runtimes construct Outer but skip Numeric for Printable<Number>.
+        // testNestedConditions();
+
+        // TODO: the JIT reports ClassCircularityError for Parent.Child.Leaf's Pure interface.
+        // testGrandchildWithoutParameters();
+
+        // TODO: both runtimes select Holder.Element instead of Child.Element.
+        // testShadowedParameter();
     }
 
     void test1() {
@@ -53,6 +68,152 @@ package condMixinTests {
                                     ;
         assert ti.value() == 42;
     }
+
+    void testBothParameters() {
+        console.reset();
+        new Pair<String, Object>();
+        new Pair<Object, Number>();
+        assert console.output() == "";
+
+        new Pair<String, Number>();
+        assert console.output() == "Both\n";
+    }
+
+    class Pair<Key, Value>
+            incorporates conditional Both<Key extends Hashable, Value extends Number> {}
+
+    mixin Both<Key extends Hashable, Value extends Number> into Object {
+        construct() {
+            console.print("Both");
+        }
+    }
+
+    void testIncompatibleConditions() {
+        console.reset();
+        new TextOnly<Number>();
+        assert console.output() == "";
+
+        new TextOnly<String>();
+        assert console.output() == "Outer\n";
+    }
+
+    void testNestedConditions() {
+        console.reset();
+        new Printable<Number>();
+        assert console.output() == "Numeric\nOuter\n";
+    }
+
+    class TextOnly<Element>
+            incorporates conditional Outer<Element extends String> {}
+
+    class Printable<Element>
+            incorporates conditional Outer<Element extends Stringable> {}
+
+    mixin Outer<Element> into Object
+            incorporates conditional Numeric<Element extends Number> {
+        construct() {
+            console.print("Outer");
+        }
+    }
+
+    mixin Numeric<Element extends Number> into Object {
+        construct() {
+            console.print("Numeric");
+        }
+    }
+
+    void testGrandchild() {
+        console.reset();
+        val objects = new Parent<Object>().new Child();
+        val numbers = new Parent<Number>().new Child();
+        objects.new Grandchild<String>();
+        numbers.new Grandchild<Object>();
+        assert console.output() == "";
+
+        numbers.new Grandchild<String>();
+        assert console.output() == "Both\n";
+    }
+
+    void testGrandchildWithoutParameters() {
+        console.reset();
+        new Parent<Object>().new Child().new Leaf();
+        assert console.output() == "";
+
+        new Parent<Number>().new Child().new Leaf();
+        assert console.output() == "Numeric\n";
+    }
+
+    class Parent<Element> {
+        class Child {
+            class Grandchild<Key>
+                    incorporates conditional Both<Key extends Hashable, Element extends Number> {}
+
+            class Leaf
+                    incorporates conditional Numeric<Element extends Number> {}
+        }
+    }
+
+    void testStaticChild() {
+        console.reset();
+        new Holder<Number>.Nested<String>();
+        assert console.output() == "";
+
+        new Holder<String>.Nested<Number>();
+        assert console.output() == "Numeric\n";
+    }
+
+    void testShadowedParameter() {
+        console.reset();
+        new Holder<Number>().new Child<String>();
+        assert console.output() == "";
+
+        new Holder<String>().new Child<Number>();
+        assert console.output() == "Numeric\n";
+    }
+
+    class Holder<Element> {
+        static class Nested<Element>
+                incorporates conditional Numeric<Element extends Number> {}
+
+        class Child<Element>
+                incorporates conditional Numeric<Element extends Number> {}
+    }
+
+    void testAnnotationConditions() {
+        console.reset();
+        new Item<Number>();
+        new @ForInstance Item<String>();
+        assert console.output() == "";
+
+        new @ForInstance Item<Number>();
+        assert console.output() == "Numeric\n";
+    }
+
+    @Metadata
+    class Item<Element> {}
+
+    annotation Metadata<Element> into Class<Item>
+            incorporates conditional Numeric<Element extends Number> {}
+
+    annotation ForInstance<Element> into Item<Element>
+            incorporates conditional Numeric<Element extends Number> {}
+
+    void testL1Widening() {
+        Bag<More> bag = new Bag();
+        assert read(bag) == 42;
+
+        Int read(Bag<Value> bag) = bag.answer();
+    }
+
+    class Value {}
+    class More extends Value {}
+
+    class Bag<Element extends Value>
+            incorporates conditional Extra<Element extends More> {
+        Int answer() = 42;
+    }
+
+    mixin Extra<Element extends More> into Bag<Element> {}
 
     package t1 {
         class Test<Element>(Element el)

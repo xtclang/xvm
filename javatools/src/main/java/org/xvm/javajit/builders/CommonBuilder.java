@@ -914,10 +914,11 @@ public class CommonBuilder
         // only Ecstasy classes have a corresponding Pure interface in each column
         if (isCentralClass()) {
             interfaces.add(getCentralInterfaceDesc(thisType));
-        } else if (isShoulderClass() || isLongArmClass()) {
-            interfaces.add(getPureImplDesc(thisType));
         } else if (isInterface()) {
             addSpecializationInterfaces(interfaces);
+        } else if (isShoulderClass() || isLongArmClass() ||
+                thisType.isJitL1Specializable(typeSystem)) {
+            interfaces.add(getPureImplDesc(thisType));
         }
 
         // mixins and annotations are represented as Java interfaces

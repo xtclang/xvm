@@ -547,8 +547,7 @@ public class JitMethodDesc {
             ClassDesc targetCd;
             // a derived virtual child uses its JCC as the constructor receiver type
             // e.g. D.C0's constructor accepts D.C1 because D.C1 implements D.iC0
-            if (!targetType.isAnnotated() && !targetType.isJitDerivedVirtualChild() &&
-                    targetType.jitUsesCenterColumn(typeSystem)) {
+            if (!targetType.isAnnotated() && !targetType.isJitDerivedVirtualChild()) {
                 // the constructor's implicit receiver is typed as the implementation it
                 // initializes; for example, Bag<String> uses the generalized Bag<Object>, but the
                 // "central" Bag class for ordinary calls

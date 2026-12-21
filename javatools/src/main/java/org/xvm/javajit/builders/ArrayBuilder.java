@@ -257,9 +257,7 @@ public class ArrayBuilder extends AugmentingBuilder {
                         .invokespecial(art.CD(), INIT_NAME, MD_xvmInitType)
                         .dup().aload(0);
                 }
-                for (int i = isObjectBased ? 2 : 0; i < md.parameterCount(); i++) {
-                    load(code, md.parameterType(i), code.parameterSlot(i));
-                }
+                loadNativeArguments(code, jmd, baseMD, isObjectBased ? 2 : 0);
                 if (isObjectBased) {
                     code.invokevirtual(CD_ObjectBasedArray, "$init", nativeMD);
                 } else {

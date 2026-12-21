@@ -36,6 +36,7 @@ import org.xvm.javajit.Builder;
 import org.xvm.javajit.JitCtorDesc;
 import org.xvm.javajit.JitFlavor;
 import org.xvm.javajit.JitMethodDesc;
+import org.xvm.javajit.JitParamDesc;
 import org.xvm.javajit.JitTypeDesc;
 import org.xvm.javajit.NativeTypeSystem;
 import org.xvm.javajit.TypeSystem;
@@ -318,9 +319,7 @@ public class AugmentingBuilder extends CommonBuilder {
                     if (!method.isFunction()) {
                         code.aload(0);
                     }
-                    for (int i = 0; i < md.parameterCount(); i++) {
-                        load(code, md.parameterType(i), code.parameterSlot(i));
-                    }
+                    loadNativeArguments(code, jmd, nativeMD, 0);
                     if (method.isFunction()) {
                         code.invokestatic(art.CD(), name, nativeMD);
                     } else {
@@ -346,6 +345,23 @@ public class AugmentingBuilder extends CommonBuilder {
         }
 
         super.assembleMethod(classBuilder, method, jitName, jmd, hosting);
+    }
+
+    /**
+     * Load the arguments for a native method or constructor. A specialized array interface
+     * such as {@code iArray<Number>} must be cast to the native parameter type {@code Array}.
+     */
+    protected void loadNativeArguments(CodeBuilder code, JitMethodDesc jmd,
+                                       MethodTypeDesc baseMD, int start) {
+        MethodTypeDesc md     = jmd.isOptimized ? jmd.optimizedMD : jmd.standardMD;
+        JitParamDesc[] params = jmd.isOptimized ? jmd.optimizedParams : jmd.standardParams;
+        for (int i = start; i < md.parameterCount(); i++) {
+            load(code, md.parameterType(i), code.parameterSlot(i));
+            if (baseMD.parameterType(i).equals(CD_Array) &&
+                    params[i - jmd.getImplicitParamCount()].type.isJitCCInterface(typeSystem)) {
+                code.checkcast(CD_Array);
+            }
+        }
     }
 
     @Override

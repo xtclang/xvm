@@ -7539,11 +7539,10 @@ public abstract class TypeConstant
             type = type.getSingleUnderlyingClass(true).getType(); // naked central type
         }
 
-        // jitUsesCentralInterface() covers both arm-level classes and Ecstasy interfaces;
-        // we produce pure interface only for arm-level classes so that interfaces retain
-        // access to their default methods
+        // calls on a class can use its Pure interface, e.g. iArray<Number> accepts Array<Int>
+        // when the Impl shape is already an interface, keep it to retain its default methods
         String name = type.buildJitName(ts);
-        return isJitDerivedVirtualChild() || type.isClassType() && type.jitUsesCentralInterface(ts)
+        return jitInfo.isJccInterface() && !jitInfo.isJitImplInterface()
                 ? TypeSystem.pureInterface(name)
                 : name;
     }
