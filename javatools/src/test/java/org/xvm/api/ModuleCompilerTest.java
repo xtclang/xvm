@@ -53,8 +53,8 @@ import org.xvm.testing.Await;
 
 /**
  * Compilers over different core repositories compile at the same time, each against its own
- * libraries, and compilations over one core repository object take turns, whichever compiler runs
- * them. Two copies of the built libraries, one of them changed, are the different core
+ * libraries, and compilations over one core repository object, module sets included, take turns,
+ * whichever compiler runs them. Two copies of the built libraries, one of them changed, are the different core
  * repositories: the change replaces {@code json.xtclang.org} in one copy with a module of that
  * name that has another API.
  */
@@ -177,6 +177,17 @@ class ModuleCompilerTest {
                     assertNotNull(support.compile(PRINTS, new HookedRepository(hook), errs), errs::toString);
                     return null;
                 });
+    }
+
+    @Test
+    void aModuleSetTakesItsTurnWithTheOtherCompilationsOverItsCoreRepositoryObject() throws Exception {
+        var repo     = new DirRepository(modules(), true);
+        var compiler = new ModuleCompiler(repo);
+        var support  = new EmbeddingSupport().configure(repo, null);
+        var heldSet  = set("Held");
+        var otherSet = set("Other");
+        assertTakesTurns(hook -> () -> assertBuilds(compiler.compileModuleSet(heldSet, planning(hook))),
+                hook -> () -> assertBuilds(support.compileModuleSet(otherSet, planning(hook))));
     }
 
     @Test
@@ -308,6 +319,36 @@ class ModuleCompilerTest {
         var module = compiler.compile(source, null, errs);
         assertEquals(module != null, !errs.hasSeriousErrors(), () -> name + ": " + errs);
         return module != null;
+    }
+
+    private static Void assertBuilds(ModuleSetBuild build) {
+        assertTrue(build.succeeded(), build::toString);
+        return null;
+    }
+
+    /**
+     * @return a set of one module of that name, in a directory of its own
+     */
+    private ModuleSet set(String name) throws IOException {
+        var dir    = Files.createDirectories(work.resolve("set").resolve(name));
+        var source = Files.writeString(dir.resolve(name + ".x"), "module " + name + " {}\n").toFile();
+        return new ModuleSet(List.of(ModuleSet.SourceModule.of(source, List.of(), new ErrorList(25))));
+    }
+
+    /**
+     * @return a planner that runs the hook as it plans each module, and compiles it
+     */
+    private static ModuleSet.Planner planning(Runnable hook) {
+        return new ModuleSet.Planner() {
+            @Override
+            public ModuleSet.Plan plan(ModuleSet.Turn turn) {
+                hook.run();
+                return ModuleSet.Plan.COMPILE;
+            }
+
+            @Override
+            public void finished(ModuleSet.Done done) {}
+        };
     }
 
     /**
