@@ -73,9 +73,10 @@ dry run again.
    Master then moves to the next patch's snapshot (0.5.0 → 0.5.1-SNAPSHOT); `-f next-version=<major.minor.patch>`
    names another, such as `-f next-version=0.6.0`. Both are checked before anything is published: the next version
    must come after the released one.
-5. Approve the PR the release opened, "Move master to `<next>`-SNAPSHOT now that `<version>` is released". It sets
-   `xdk.version` in `version.properties` and merges itself, squashed, once approved and CI passed. A PR the release
-   opens starts no CI by itself, so the release starts `commit.yml` on its branch; if the PR's checks don't show,
+5. Approve and merge the PR the release opened, "Move master to `<next>`-SNAPSHOT now that `<version>` is released".
+   It sets `xdk.version` in `version.properties`. Merge it, squashed, once CI passed, or turn on auto-merge yourself:
+   the merge must be a person's, because one that the release's `GITHUB_TOKEN` makes starts no workflow, and master's
+   CI would neither build it nor publish the new snapshot. A PR the release opens starts no CI by itself, so the release starts `commit.yml` on its branch; if the PR's checks don't show,
    close and reopen it. The release opens no PR when master is already at or past the next version. If the
    release's summary says master wasn't moved, move it by hand: a PR that sets `xdk.version` to the next
    `-SNAPSHOT` version.
@@ -112,6 +113,23 @@ The VS Code Marketplace needs no secret: it trusts the workflow's OIDC token. Th
 the `xtclang` publisher's management page, set once by an Owner of the publisher: repository owner `xtclang`,
 repository `xvm`, workflow `release.yml`, no environment (#710).
 
+## Version numbers
+
+A version is major.minor.patch, and each part is a whole number of as many digits as it needs: 0.5.9 is followed by
+0.5.10, 0.5.99 by 0.5.100, and 0.9.1 by 0.10.0 when the minor moves. Everything that compares versions compares the
+parts as numbers: `release.yml` (`sort -V`), Maven Central, the Gradle Plugin Portal, both Marketplaces and Homebrew.
+The XDK itself only reads its version as text, for `xtc --version` and the projects that `xtc init` makes.
+
+A release moves master to the next patch. For a new minor or major, give the release `next-version`
+(`-f next-version=0.10.0`), or set `xdk.version` in `version.properties` by a PR.
+
+The VS Code Marketplace adds one limit. It takes only major.minor.patch, on one version line for releases and
+pre-releases, so a pre-release of a build of master takes the XDK's major.minor and master's commit count as its patch
+(0.5.9761 just before 0.5.1), and the extension's build refuses a pre-release whose patch isn't above the release's. A
+release's patch therefore has to stay below master's commit count, which rises with every merge. A new minor's
+pre-releases are major.minor.<commit count> again. The Marketplace takes a release below a pre-release it has: 0.5.1
+went up after 0.5.9761.
+
 ## Versions already used
 
 Never release these again. `release.yml` refuses a version that doesn't come after the newest tag `v<version>`, so it
@@ -119,11 +137,11 @@ never reuses one, nor the stale tags v0.4.3 and v0.4.4 from 2024, which have no 
 
 | Where | Versions |
 |---|---|
-| Tags | v0.0.0, v0.4.0 to v0.4.4, v0.5.0 |
-| Gradle Plugin Portal | 0.4.4, 0.4.5, 0.5.0 |
-| Maven Central, `org.xtclang:xdk` | 0.4.3, 0.5.0 |
-| Maven Central, `org.xtclang:xtc-plugin` | 0.5.0 |
-| VS Code Marketplace | 0.5.0 |
-| JetBrains Marketplace | 0.5.0 |
-| Homebrew, formula `xdk` | 0.5.0 |
-| Docker, `ghcr.io/xtclang/xvm` | 0.5.0 |
+| Tags | v0.0.0, v0.4.0 to v0.4.4, v0.5.0, v0.5.1 |
+| Gradle Plugin Portal | 0.4.4, 0.4.5, 0.5.0, 0.5.1 |
+| Maven Central, `org.xtclang:xdk` | 0.4.3, 0.5.0, 0.5.1 |
+| Maven Central, `org.xtclang:xtc-plugin` | 0.5.0, 0.5.1 |
+| VS Code Marketplace | 0.5.0, 0.5.1, and master's pre-releases from 0.5.9686 |
+| JetBrains Marketplace | 0.5.0, 0.5.1 |
+| Homebrew, formula `xdk` | 0.5.0, 0.5.1 |
+| Docker, `ghcr.io/xtclang/xvm` | 0.5.0, 0.5.1 |

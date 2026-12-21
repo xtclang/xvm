@@ -287,9 +287,11 @@ Version catalog entries belong to the group whose sources use them, found from t
 
 So a VS Code-only change (such as the weekly Dependabot npm bumps) does not build and verify the IntelliJ plugin with the two IntelliJ distributions (~3 GB) that downloads, an IntelliJ-only change does not run the VS Code tests, and an XDK change runs only the core checks, and only when it touches `.x` sources.
 
-### Documentation-only pull requests
+### Documentation-only changes
 
-A pull request whose changes are all in the `docs` group needs no build or tests: the `changes` job reports `docs-only=true`, `build-and-test` (and the plugin integration test after it) is skipped, and the required `All builds complete` check reports success. Nothing in CI reads documentation; the markdown files that ship inside the XDK distribution are still built and published by the master push that merges the change. Master pushes and manual dispatches always build.
+A pull request or a master push whose changes are all in the `docs` group needs no build or tests: the `changes` job reports `docs-only=true`, `build-and-test` (and the plugin integration test after it) is skipped, and the required `All builds complete` check reports success. A master push like that publishes no snapshot, Docker image or Homebrew formula, which would be the previous push's build again, and `release.yml` can release the commit at once: it requires a passed `commit.yml` run, and builds and tests what it releases itself.
+
+Documentation that a build packages is the exception: markdown under a `src/main/resources` tree, such as the READMEs of the XDK distribution in `xdk/src/main/resources/xdk`, ships in a build's output, so a change to it builds and, on master, publishes. Manual dispatches always build.
 
 ### Skipping checks a pull request already passed
 
@@ -715,8 +717,9 @@ when dispatched
   JetBrains Marketplace's stable channel, publishes the VS Code extension to the VS Code Marketplace, tags the
   release commit `v<version>`, creates the GitHub release, and runs `homebrew-update.yml` and `publish-docker.yml`
   for the formula `xdk` and the image `ghcr.io/xtclang/xvm:<version>`
-- Last, a release opens a PR that moves master to the next snapshot, with auto-merge on, and starts `commit.yml` on
-  its branch for the required check (a PR opened with `GITHUB_TOKEN` starts no workflow); a dry run names the version.
+- Last, a release opens a PR that moves master to the next snapshot, for a maintainer to approve and merge, and
+  starts `commit.yml` on its branch for the required check (a PR opened with `GITHUB_TOKEN` starts no workflow, and
+  nor does a merge it makes, so the PR has no auto-merge); a dry run names the version.
   A failure there doesn't fail the release; its summary says master wasn't moved
 - Only started by hand (`workflow_dispatch`): no push, merge, tag or schedule runs it
 - Inputs: `version` (default: `version.properties` without `-SNAPSHOT`), `next-version` (default: the next patch;

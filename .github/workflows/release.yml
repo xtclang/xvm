@@ -15,7 +15,7 @@
 # JetBrains Marketplace's stable channel (JetBrains reviews each upload before it is listed), publishes the VS Code
 # extension to the VS Code Marketplace, tags the release commit, creates the GitHub release, and runs
 # homebrew-update.yml and publish-docker.yml for the formula xdk and the image ghcr.io/xtclang/xvm:<version>. Last, it
-# opens a PR that moves master to the next snapshot and merges once approved and CI passed. Every step skips what is
+# opens a PR that moves master to the next snapshot, for a maintainer to approve and merge. Every step skips what is
 # already done, so a release that fails part of the way is finished by running it again; a run after a pushed tag
 # builds the tagged commit.
 
@@ -616,8 +616,10 @@ jobs:
                   done
                   echo "✅ The Homebrew formula xdk and ghcr.io/xtclang/xvm:$VERSION are published"
 
-            # Master is protected, so it moves by a PR, which merges itself once it is approved and CI passed on it. A
-            # PR opened with GITHUB_TOKEN starts no workflow, so this starts commit.yml on the PR's branch: that run's
+            # Master is protected, so it moves by a PR, which a maintainer approves and merges. Not by auto-merge: a merge
+            # that GITHUB_TOKEN makes, as auto-merge turned on with it does, starts no workflow, so master's CI would
+            # neither build the merge nor publish the next snapshot (0.5.1's PR, #1081). A PR opened with GITHUB_TOKEN
+            # starts no workflow either, so this starts commit.yml on the PR's branch: that run's
             # "All builds complete" is the check master requires. Master at or past the next version is left alone.
             # The release is complete without this step, so its failure doesn't fail the run: the summary says master
             # wasn't moved, and it moves by hand.
@@ -667,19 +669,20 @@ jobs:
                   $VERSION is released ($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID). This moves
                   master from $MASTER_VERSION to $NEXT: \`xdk.version\` in \`version.properties\`.
 
-                  It merges itself, squashed, once it is approved and "All builds complete" passed. A PR the release
-                  opens starts no CI by itself, so the release started commit.yml on this branch; if its checks don't
-                  show, close and reopen the PR to start them.
+                  Approve it and merge it, squashed, once "All builds complete" passed, or turn on auto-merge yourself:
+                  either way the merge is yours, so it starts master's CI, which publishes $NEXT. A merge by the
+                  release's token would start no workflow. A PR the release opens starts no CI by itself, so the
+                  release started commit.yml on this branch; if its checks don't show, close and reopen the PR to
+                  start them.
 
                   Once master has published $NEXT, \`platform\`, \`examples\` and \`xtc-app-template\` follow it,
                   each with a PR that sets \`xtc\` in \`gradle/libs.versions.toml\`.
                   EOF
                   PR=$(gh pr create --repo "$GITHUB_REPOSITORY" --base master --head "$BRANCH" \
                       --title "Move master to $NEXT now that $VERSION is released" --body-file "$BODY")
-                  gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --auto --squash
                   gh workflow run commit.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"
                   echo "pr=$PR" >> "$GITHUB_OUTPUT"
-                  echo "🔀 $PR moves master from $MASTER_VERSION to $NEXT, and merges once approved and CI passed"
+                  echo "🔀 $PR moves master from $MASTER_VERSION to $NEXT once a maintainer approves and merges it"
 
             - name: Summary
               if: ${{ always() }}
@@ -718,7 +721,7 @@ jobs:
                           if [ "$NEXT_OUTCOME" = "failure" ]; then
                               echo "- master: not moved, its PR failed (see the log); move it to $NEXT by hand"
                           elif [ -n "$NEXT_PR" ]; then
-                              echo "- master: $NEXT_PR moves it to $NEXT once approved and CI passed"
+                              echo "- master: $NEXT_PR moves it to $NEXT once approved and merged"
                           else
                               echo "- master: at or past $NEXT already"
                           fi
