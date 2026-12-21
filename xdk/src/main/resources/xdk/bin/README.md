@@ -1,13 +1,16 @@
 This directory contains the command line tools:
 
-* `xcc` (`xcc.exe` on Windows) - the **Ecstasy compiler** is used to
-  compile Ecstasy source (`.x`) into a module (`.xtc`)
-* `xec` (`xec.exe` on Windows) - execute an Ecstasy module (`.xtc`)
+* `xtc` - the Ecstasy command: `xtc build` compiles Ecstasy source (`.x`)
+  into a module (`.xtc`), and `xtc run` executes a module
+* `xcc` and `xec` - the legacy names of `xtc build` and `xtc run`
 
-If the commands are not already present in this directory, then
-execute the shell/command file appropriate to the OS:
+The XDK's distribution has them as scripts, with `.bat` files for
+Windows, and doesn't ship this README or the `cfg_*` scripts below. The
+scripts make native launchers instead; if the commands are not already
+present in this directory, then execute the shell/command file
+appropriate to the OS:
 
-* macOS:  `. cfg_macosh.sh`
+* macOS:  `. cfg_macos.sh`
 * Linux:  `. cfg_linux.sh`
 * Windows:  `cfg_windows.cmd`
 
@@ -34,14 +37,9 @@ Some operating systems may disallow the executable files that you
 build, download, or unzip (etc.) from running without explicit
 security permissions. If you encounter this:
 
-* On macOS, in `System Preferences`, open the `Security & Privacy`
-  settings. Select the `General` tab. If necessary unlock the lock
-  icon in the bottom left of the `Security & Privacy` window by
-  clicking on it and entering the appropriate password. Under the
-  section `Allow apps downloaded from:`, select the
-  `App Store and identified developers` option. If this does not
-  resolve the problem, see [How to open apps from unidentified
-  developers on Mac in macOS Catalina](https://www.imore.com/how-open-apps-anywhere-macos-catalina-and-mojave).
+* On macOS, run the blocked command once, then open `System Settings`,
+  select `Privacy & Security`, and under `Security` select `Open Anyway`
+  for the blocked command.
 
 * On Windows, an anti-virus tool may warn of or block the use of
   these executable files if they are not signed. If necessary,

@@ -12,4 +12,4 @@ command line tools:
   The source code is located at
   [https://github.com/xtclang/xvm/tree/master/javatools_bridge](https://github.com/xtclang/xvm/tree/master/javatools_bridge)
 
-Note: Requires Java 17 or later.
+Note: Requires Java 25 or later.

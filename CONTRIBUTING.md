@@ -14,21 +14,16 @@ _(Our apologies in advance for the hassle, but we need to be very careful about 
 * _Cleanliness is next to godliness._ It is very difficult to clean things up, and very easy to make a mess, so we ask that contributions always move us in the direction of cleaning things up, and we will have to respectfully decline contributions that fail to meet that measure.
 * Fixes should include a test, and features should include a working example. We apologize in advance for not having followed this rule in the early stages of the project.
 * Until an official style guide is published, please respect the styles already in use.
-* We are attempting to follow the [Git Strict Flow and GitHub Project Guidelines](https://gist.github.com/rsp/057481db4dbd999bb7077f211f53f212)
+* Branches are rebased onto master, never merged with it, and each pull request lands as one squash commit; the [Git Workflow](doc/git-workflow.md) describes it.
 * LLM policy: We support and encourage responsible LLM use in the development process, but all submissions (including PRs, bug reports, forum posts, etc.) must be fully understood and reviewed by you (a human) before submitting. "AI slop" can rapidly degrade a project and demotivate others, and so we must all take responsibility for avoiding it.
 
 ## How to get started
 
 We recognize that the present stage of the project is going to be fairly challenging for most sane developers to contribute to. We apologize for that, and ask for your patience -- or better yet, please help us to improve this!
 
-We have an example published for getting started with Ecstasy, using the ubiquitous "Hello World" cliché: [Hello World](https://xtclang.blogspot.com/2019/08/hello-world.html).
-
-To build it yourself:
-
-> `git clone https://github.com/xtclang/xvm.git`
-
-[Building the XDK](doc/build.md) describes the build and its tasks. Any Java 17 or later runs the Gradle
-wrapper, and Gradle provisions the JDK that the build compiles with.
+The README's [Quick Start](README.md#quick-start) compiles and runs the ubiquitous "Hello World" cliché, and
+`xtc init` creates a project ([Ecstasy CLI Reference](doc/xtc-cli.md)). To build the project yourself,
+[Building Ecstasy From Source](doc/build.md) says what the build needs and describes its tasks.
 
 We strongly suggest the use of the JetBrains IntelliJ IDEA IDE, even if we have no idea how they came up
 with that name. Open the repository as a Gradle project. The Ecstasy plugin for IntelliJ, in

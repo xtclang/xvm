@@ -5,6 +5,14 @@ debugging, versioning, and publishing.
 
 **See also:** [Gradle Fundamentals](assumed-gradle-knowledge.md) for developers new to Gradle.
 
+## Prerequisites
+
+- Git, to clone the repository: `git clone https://github.com/xtclang/xvm.git`.
+- Any Java 17 or later, to run the Gradle wrapper. Gradle provisions the JDK that the build compiles with, so no
+  other Java installation is needed.
+- No Gradle installation: always use the wrapper, `./gradlew` (`gradlew.bat` on Windows), which runs the Gradle version
+  that the build expects.
+
 ---
 
 ## Maven Artifacts and IDE Integration
@@ -50,6 +58,7 @@ Snapshots are also on GitHub Packages, `https://maven.pkg.github.com/xtclang/xvm
 `read:packages` scope.
 
 The plugin handles all XDK dependencies automatically - most Ecstasy developers won't need the command-line tools.
+For the plugin's DSL, see [plugin/README.md](../plugin/README.md).
 
 ---
 
@@ -59,70 +68,44 @@ The XVM project uses Gradle for building and distribution management. Understand
 
 ### Core Build Tasks
 
-- **`./gradlew build`** - Executes the complete build lifecycle including compilation, testing, and packaging. This creates all XDK components but doesn't install them locally.
+- **`./gradlew build`** - Executes the complete build lifecycle including compilation, testing, and packaging. This
+  creates all XDK components but doesn't install them locally.
 
-- **`./gradlew xdk:installDist`** - Installs the complete XDK distribution to `xdk/build/install/xdk/` with cross-platform shell script launchers (`xtc`, `xcc`, `xec`) ready to use immediately. This is the recommended installation method for development.
+- **`./gradlew xdk:installDist`** - Installs the XDK to `xdk/build/install/xdk/`, with the `xtc` command and the
+  legacy `xcc` and `xec` (and their `.bat` files) in `bin/`. This is the recommended installation for development.
 
-### Distribution Tasks
-
-#### Installation Tasks (creates local installations):
-
-1. **`./gradlew xdk:installDist`** - **Recommended** default installation with cross-platform shell script launchers
-    - **Output**: `xdk/build/install/xdk/`
-    - **Contents**: Cross-platform script launchers (`xtc`, `xcc`, `xec` and their `.bat` files)
-    - **Ready to use**: Just add `bin/` to your PATH - no configuration needed
-
-#### Archive Tasks (creates distributable archives):
-
-1. **`./gradlew xdk:distZip`** / **`./gradlew xdk:distTar`** - **Recommended** default archives with cross-platform script launchers
-    - **Output**: `xdk-{version}.zip` / `xdk-{version}.tar.gz`
-    - **Contents**: Cross-platform script launchers (`xtc`, `xcc`, `xec` and their `.bat` files)
-    - **Ready to use**: Extract and add `bin/` to PATH
-
-The archive tasks produce the same XDK installation content as their corresponding installation tasks, but package them as ZIP and tar.gz files in the `xdk/build/distributions/` directory. These archives are suitable for distribution and deployment to other systems.
-
-**Archive filenames**, with `<version>` the XDK's version:
-- `xdk-<version>.zip` and `xdk-<version>.tar.gz`, with cross-platform script launchers
+- **`./gradlew xdk:distZip`** / **`./gradlew xdk:distTar`** - The same XDK as archives, `xdk-<version>.zip` and
+  `xdk-<version>.tar.gz` in `xdk/build/distributions/`, for distribution to other systems.
 
 ### Quick Development Setup
 
-For developers who want a working XDK installation on their local machine:
+For developers who want a working XDK installation on their local machine, such as to try the latest development
+version:
 
 1. **Build and install:**
    ```bash
    ./gradlew xdk:installDist
    ```
 
-2. **Add the XDK bin directory to your PATH:**
+2. **Add the XDK bin directory to your PATH**, ahead of any installed XDK, such as Homebrew's, which the build leaves
+   alone:
    ```bash
    export PATH="/path/to/xvm/xdk/build/install/xdk/bin:$PATH"
    ```
 
-3. **Set XDK_HOME environment variable:**
-   ```bash
-   export XDK_HOME="/path/to/xvm/xdk/build/install/xdk"
-   ```
-
 **Tip for Local Development:** You can create a symlink from your home directory to simplify path management:
 ```bash
-# Recommended for development:
 ln -sf "/path/to/xvm/xdk/build/install/xdk" ~/xdk-latest
-export PATH="~/xdk-latest/bin:$PATH"
-export XDK_HOME="~/xdk-latest"
+export PATH="$HOME/xdk-latest/bin:$PATH"
 ```
-
-This approach shouldn't be controversial since production installations are handled by package managers anyway.
 
 **Important:** The default `installDist` task creates a complete, self-contained XDK installation with proper classpath configuration and ready-to-use launchers. There's no need to run platform-specific configuration scripts like `cfg_macos.sh` - these are legacy approaches that have been superseded by the current Gradle-based distribution system.
 
 ### Environment Configuration
 
-Once you have an XDK installation (via any of the `install` group tasks), configure your environment:
-
-- **XDK_HOME**: Set this to the root of your XDK installation directory (e.g., `xdk/build/install/xdk`)
-- **PATH**: Add `$XDK_HOME/bin` to your PATH to access `xec` and `xcc` launchers
-
-When `XDK_HOME` is properly set and the launchers are in your PATH, any `xec` (Ecstasy runner) or `xcc` (Ecstasy compiler) command will automatically use the correct XDK libraries and classpath.
+The launchers in `bin/` find the XDK they belong to by themselves, so adding `bin/` to `PATH` is all the setup there
+is. `XDK_HOME` is optional: when it names an XDK installation, such as `xdk/build/install/xdk`, the `xtc`, `xcc` and
+`xec` commands of any XDK on the `PATH` use that XDK instead.
 
 ### Understanding the Build Artifacts
 
@@ -130,9 +113,7 @@ After running any install task, you'll find:
 
 - **`lib/`** - Core Ecstasy modules (`ecstasy.xtc`, `collections.xtc`, etc.)
 - **`javatools/`** - Java-based toolchain (`javatools.jar`, bridge modules)
-- **`bin/`** - Executable launchers (if using launcher variants)
-    - `xec` - Ecstasy code runner
-    - `xcc` - Ecstasy compiler
+- **`bin/`** - The launchers: `xtc`, and `xcc` and `xec`, the legacy names of `xtc build` and `xtc run`
 
 The difference between `build` and `installDist` is that `build` creates all the necessary artifacts but leaves them in their individual project build directories, while `installDist` assembles everything into a unified, deployable XDK structure ready for use.
 
@@ -140,22 +121,15 @@ The difference between `build` and `installDist` is that `build` creates all the
 
 ## Understanding Gradle Clean vs Make Clean
 
-**Important:** Gradle's `clean` is fundamentally different from traditional `make clean`:
-
-- **Make clean**: Simply deletes all build outputs ("delete everything" semantic)
-- **Gradle clean**: Intelligently removes only outputs that need to be rebuilt, leveraging Gradle's incremental build system and caching
-
-### When to Use Clean
+Gradle's `clean` deletes the build outputs, as `make clean` does, but a Gradle build rarely needs it:
 
 ```bash
 ./gradlew clean
 ```
 
-Gradle's incremental build system tracks input/output relationships and only rebuilds what has changed. You should **rarely need** to run `clean` because:
-
-- Gradle automatically detects when files need to be rebuilt
-- The build cache preserves intermediate outputs for faster rebuilds
-- Clean invalidates all cached work, making subsequent builds slower
+- Gradle's incremental build tracks each task's inputs and outputs, and reruns only the tasks whose inputs changed
+- The build cache restores the outputs of tasks it has seen before, even after a `clean`
+- A `clean` makes the next build run every task whose outputs the build cache doesn't have
 
 **Only use `clean` when:**
 - You suspect build cache corruption
@@ -186,7 +160,7 @@ Or do the equivalent actions manually:
 1) Close any open Ecstasy projects in your IDEs, to avoid restarting them with a large state change under the hood.
    Optionally, also close your IDE processes.
 2) Kill all Gradle daemons.
-3) Delete the `$GRADLE_USER_HOME/cache` and `$GRADLE_USER_HOME/daemons` directories. *NOTE: this invalidates
+3) Delete the `$GRADLE_USER_HOME/caches` and `$GRADLE_USER_HOME/daemons` directories. *NOTE: this invalidates
    caches for all Gradle builds on your current system, and rebuilds a new Gradle version.*
 4) Run `git clean -xfd` in your build root. Note that this may also delete any IDE configuration that resides
    in your build. You may want to preserve e.g. the `.idea` directory, and then you can do `git clean -xfd -e .idea`
@@ -218,7 +192,7 @@ The build also supports Gradle build scans, which can be generated with:
 ```
 
 Note that build scans are published to the Gradle online build scan repository (as configured
-through the `gradle-enterprise` settings plugin.), so make sure that you aren't logging any
+through the Develocity settings plugin, `com.gradle.develocity`), so make sure that you aren't logging any
 secrets, and avoid publishing build scans in "--debug" mode, as it may be a potential security
 hazard.
 
@@ -239,7 +213,7 @@ To see the list of available tasks for the XDK build, use:
 
 * Use `publishLocal` to publish an XDK build to the local Maven repository only.
 * Use `publish` to publish to both local Maven and remote repositories (GitHub Packages, optionally Maven Central and Gradle Plugin Portal). A GitHub token with permissions is required for remote publishing.
-* For release versions (without -SNAPSHOT suffix), you must use `publish -PallowRelease=true` to prevent accidental releases.
+* For release versions (without -SNAPSHOT suffix), you must use `publish -Porg.xtclang.allowRelease=true` to prevent accidental releases.
 
 *Note*: Some publish tasks may have race conditions due to parallel execution. If you encounter publishing errors:
 
@@ -268,21 +242,6 @@ version with a SNAPSHOT suffix, by an ordinary PR (see [the release process](../
 
 ---
 
-## Bleeding Edge for Developers
-
-If you would like to contribute to the Ecstasy Project, use the latest development version by building and installing locally:
-
-```
-./gradlew xdk:installDist
-```
-
-*Note*: this builds the XDK into `xdk/build/install/xdk` and leaves an installed XDK, such as Homebrew's, alone. Put
-`xdk/build/install/xdk/bin` ahead of it on your `PATH` to use the build.
-
-For more information about the Ecstasy Gradle plugin's DSL, see [plugin/README.md](../plugin/README.md).
-
----
-
 ## Releasing and Publishing
 
 Releases go through one workflow, `release.yml`, which builds a release from master and publishes it to Maven
@@ -291,25 +250,5 @@ Central, the Gradle Plugin Portal, the JetBrains Marketplace, the VS Code Market
 to master.
 
 To use a build of your own in an Ecstasy project, publish it to your local Maven repository with
-`./gradlew publishLocal`, and add that repository to the project:
-
-```
-repositories {
-   mavenLocal()
-}
-```
-
----
-
-## Appendix: Gradle Fundamentals
-
-This project follows industry-standard Gradle/Maven conventions. The build is designed to "just work" - clone and run `./gradlew build`.
-
-**For developers new to Gradle**, we've documented the essential concepts you'll need:
-
-**[Assumed Gradle Knowledge](assumed-gradle-knowledge.md)** - Covers the build lifecycle, source sets, artifacts, repositories, and the Gradle wrapper.
-
-Key points:
-- Always use `./gradlew` (the wrapper), never a system-installed `gradle`
-- The build uses standard Maven artifact conventions (`group:name:version`)
-- Gradle's `clean` is different from `make clean` - you rarely need it
+`./gradlew publishLocal`, and add `mavenLocal()` to the project's repositories, as the snapshot configuration in
+[Maven Artifacts and IDE Integration](#maven-artifacts-and-ide-integration) does.
