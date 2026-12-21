@@ -223,6 +223,7 @@ xtc build [options] <source_files>
 | `--strict` | Treat warnings as errors |
 | `--nowarn` | Suppress warnings |
 | `--timestamp <time>` | Optionally stamp the compiled modules with a time. For `<time>`, use the literal `now` or an ISO-8601 instant like `2027-06-13T00:00:00Z`. |
+| `--diagnostics <format>` | `text`, the default, or `json`: one JSON document on standard output, with every other message on standard error ([JSON diagnostics](#json-diagnostics)) |
 | `-v, --verbose` | Verbose output |
 
 ### Examples
@@ -231,7 +232,39 @@ xtc build [options] <source_files>
 xtc build src/main/x/myapp.x
 xtc build -L lib/ -o build/ src/main/x/myapp.x
 xtc build --rebuild myapp.x
+xtc build --diagnostics json src/main/x/myapp.x > diagnostics.json
 ```
+
+### JSON diagnostics
+
+With `--diagnostics json`, a script or a coding agent can read the build's errors and warnings
+without parsing the text. Once the command line is accepted, standard output is one JSON document
+whatever the outcome, with the `succeeded` and `diagnostics` fields of the language server's
+`xtc/build` result; the text form of each diagnostic, and every other message, goes to standard
+error. The exit code is the same as without the option. The tool writes the document on one line;
+it is wrapped here for reading:
+
+```json
+{"succeeded": false, "diagnostics": [{"uri": "file:///home/me/app/src/main/x/myapp.x", "diagnostics": [
+  {"range": {"start": {"line": 2, "character": 16}, "end": {"line": 2, "character": 22}},
+   "severity": 1, "code": "COMPILER-43", "source": "Ecstasy",
+   "message": "COMPILER-43: Type mismatch: \"Int\" expected, \"String\" found."}]}]}
+```
+
+The diagnostics are grouped by the URI of their source file. The groups come in the order of their
+first diagnostic, and each group keeps the order the compiler reported its diagnostics in. Lines and
+characters count from 0, as in LSP, and `severity` is LSP's: 1 error, 2 warning, 3 information, 4
+hint. A diagnostic that names no source file, such as a module that cannot be found, is under the
+empty URI, at 0:0 when it has no place in a source either; the language server puts such a
+diagnostic in a document of its module. Where the document cannot say where a diagnostic is, its
+message starts with `In <where>: `: the name of the declaration it is on, such as `In myapp: ` for a
+module, the name of a source that is not a valid path, or `In an unidentified source: ` for a source
+with no name. The document holds the diagnostics that the text form prints: `--nowarn` leaves
+warnings out, and a module that is up to date is not compiled again, so its warnings are not
+repeated; `--rebuild` compiles every module. A failure that is not a compiler diagnostic, such as a
+source file that does not exist, is reported on standard error only: it is not in the document. A
+command line that is refused, such as one with an unknown option or an unknown `--diagnostics`
+format, prints its error on standard output, as the text form does, and writes no document.
 
 ## xtc run - Execution
 

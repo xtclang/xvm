@@ -72,7 +72,11 @@ public abstract class LauncherOptions {
             .desc("Specify the version to stamp onto the compiled module(s)").get())
         .addOption(builder().longOpt("timestamp").argName("time").hasArg()
             .desc("Optionally stamp the compiled module(s) with a time. For <time>, use the literal \"now\" "
-                + "or an ISO-8601 instant like 2027-06-13T00:00:00Z").get()));
+                + "or an ISO-8601 instant like 2027-06-13T00:00:00Z").get())
+        .addOption(builder().longOpt("diagnostics").argName("format").hasArg()
+            .desc("How to report the diagnostics: \"text\" (the default), or \"json\" for one JSON document on " +
+                "standard output, with the succeeded and diagnostics fields of the language server's xtc/build " +
+                "result, and every other message on standard error").get()));
 
     /**
      * Base Apache Commons CLI Options schema for the runners.
@@ -708,6 +712,13 @@ public abstract class LauncherOptions {
             return hasOption("qualify");
         }
 
+        /**
+         * @return true if {@code --diagnostics json} asks for the diagnostics as one JSON document
+         */
+        public boolean isJsonDiagnostics() {
+            return optionValue("diagnostics").filter("json"::equals).isPresent();
+        }
+
         @Override
         public String[] toCommandLine() {
             final List<String> args = new ArrayList<>();
@@ -730,6 +741,7 @@ public abstract class LauncherOptions {
             getOutputLocation().ifPresent(output -> args.addAll(List.of("-o", output.getPath())));
             getVersion().ifPresent(version -> args.addAll(List.of("--set-version", version.toString())));
             optionValue("timestamp").ifPresent(timestamp -> args.addAll(List.of("--timestamp", timestamp)));
+            optionValue("diagnostics").ifPresent(format -> args.addAll(List.of("--diagnostics", format)));
             getInputLocations().stream().map(File::getPath).forEach(args::add);
             return args.toArray(String[]::new);
         }
