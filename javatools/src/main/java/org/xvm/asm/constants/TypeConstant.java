@@ -1316,7 +1316,8 @@ public abstract class TypeConstant
     }
 
     /**
-     * @return true iff this type is the normalized (canonical) type
+     * @return true iff this type equals to the underlying class's
+     *         {@link ClassStructure#getNormalizedType() normalized type}
      */
     public boolean isNormalized() {
         return isSingleUnderlyingClass(true) && equals(

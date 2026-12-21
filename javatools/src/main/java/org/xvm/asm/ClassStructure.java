@@ -717,7 +717,8 @@ public class ClassStructure
     }
 
     /**
-     * @return the normalized canonical type (e.g. {@code Map<Object, Object>})
+     * @return the type of this class with each formal type parameter replaced by its resolved
+     *         constraint (e.g. {@code Map<Object, Object>})
      */
     public TypeConstant getNormalizedType() {
         TypeConstant typeNormalized = m_typeNormalized;
