@@ -6,7 +6,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
-import org.xvm.api.EmbeddingSupport;
+import org.xvm.api.ModuleCompiler;
 import org.xvm.asm.ModuleRepository;
 import org.xvm.compiler.BuildRepository;
 
@@ -14,12 +14,12 @@ import org.xtclang.plugin.runtime.ContentStore;
 import org.xtclang.plugin.runtime.LeasePool;
 
 /**
- * The embedding instances of a compile-only runtime: for each core ({@link ModulePathSplit}), a pool of members, each
- * an instance over a core repository of its own with the input modules that its compiles read. A compile leases a
- * member for its whole call, so a member's compiles run one at a time, and the compiles of different members, whose
+ * The module compilers of a compile-only runtime: for each core ({@link ModulePathSplit}), a pool of members, each a
+ * compiler over a core repository of its own with the input modules that its compiles read. A compile leases a member
+ * for its whole call, so a member's compiles run one at a time, and the compiles of different members, whose
  * repositories share no object, may run at the same time. A member whose compile threw or hit an internal error is
- * closed, not reused. Each pool holds its core's private copy, which its members read, until it is closed. No instance
- * runs a program, so none starts an interpreter, and nothing of this sets the runtime's JVM-wide state.
+ * dropped, not reused. Each pool holds its core's private copy, which its members read, until it is closed. A compiler
+ * starts no interpreter, so nothing of this sets the runtime's JVM-wide state.
  */
 final class EmbeddedCompilers implements AutoCloseable {
     private final Map<String, CorePool> pools = new ConcurrentHashMap<>();
@@ -37,13 +37,13 @@ final class EmbeddedCompilers implements AutoCloseable {
     }
 
     /**
-     * An instance and the library modules of its inputs, which only the compile that leases it uses.
+     * A compiler and the library modules of its inputs, which only the compile that leases it uses.
      */
-    record Member(EmbeddingSupport support, LibraryModules inputs) {
+    record Member(ModuleCompiler compiler, LibraryModules inputs) {
     }
 
     /**
-     * A core's pool, and the hold on the core's private copy, which its members read, released when they are closed.
+     * A core's pool, and the hold on the core's private copy, which its members read, released when the pool is closed.
      */
     private record CorePool(LeasePool<Member> pool, ContentStore.Hold copy) {
         int closeAll() {
@@ -56,7 +56,7 @@ final class EmbeddedCompilers implements AutoCloseable {
     }
 
     /**
-     * A member leased for one compile, given back by {@link #close()}, or closed if the compile failed.
+     * A member leased for one compile, given back by {@link #close()}, or dropped if the compile failed.
      */
     static final class Lease implements AutoCloseable {
         private final LeasePool<Member> pool;
@@ -68,8 +68,8 @@ final class EmbeddedCompilers implements AutoCloseable {
             this.member = member;
         }
 
-        EmbeddingSupport support() {
-            return member.support();
+        ModuleCompiler compiler() {
+            return member.compiler();
         }
 
         LibraryModules inputs() {
@@ -85,7 +85,7 @@ final class EmbeddedCompilers implements AutoCloseable {
         }
 
         /**
-         * Says that the compile failed, as by an exception or an internal error, so that the member is closed instead
+         * Says that the compile failed, as by an exception or an internal error, so that the member is dropped instead
          * of given back: a failure can leave state behind in the modules that the member's repositories hold, such as
          * the recursion depth that copies of a type share, which would fail its later compiles.
          */
@@ -115,15 +115,17 @@ final class EmbeddedCompilers implements AutoCloseable {
         if (closed) {
             throw new IllegalStateException("The embedded compilers are closed");
         }
+        // a compiler holds nothing to close: a dropped one is collected once its compile in progress, if any, is done,
+        // which holds the core's copy itself
         final var core = pools.computeIfAbsent(split.key(), key -> new CorePool(new LeasePool<>(poolSize,
-            () -> newMember(split.core()), member -> member.support().close()), copy.retain()));
+            () -> newMember(split.core()), member -> {}), copy.retain()));
         lastLeases.put(split.key(), leases.incrementAndGet());
         return new Lease(core.pool(), core.pool().acquire());
     }
 
     private static Member newMember(final List<File> core) {
         // without core entries, as ecstasy's and mack's own compile has, the core is empty, as the command line's
-        return new Member(core.isEmpty() ? new EmbeddingSupport(new BuildRepository()) : EmbeddingSupport.forModulePath(core),
+        return new Member(core.isEmpty() ? new ModuleCompiler(new BuildRepository()) : ModuleCompiler.forModulePath(core),
             new LibraryModules());
     }
 
@@ -135,10 +137,10 @@ final class EmbeddedCompilers implements AutoCloseable {
     }
 
     /**
-     * @return the instances made so far, and not closed
+     * @return the compilers made so far, and not dropped
      */
-    List<EmbeddingSupport> instances() {
-        return members().stream().map(Member::support).toList();
+    List<ModuleCompiler> moduleCompilers() {
+        return members().stream().map(Member::compiler).toList();
     }
 
     private List<Member> members() {
@@ -146,10 +148,10 @@ final class EmbeddedCompilers implements AutoCloseable {
     }
 
     /**
-     * Closes every instance, each of which waits for a compile in progress on it, and forgets it, so that a later
-     * compile makes a new one: what the instances loaded is released, and this stays open.
+     * Drops every compiler, so that a later compile makes a new one: what the compilers loaded is released once their
+     * compiles in progress, if any, are done, and this stays open.
      *
-     * @return how many instances were closed
+     * @return how many compilers were dropped
      */
     int release() {
         final var released = List.copyOf(pools.values());
@@ -158,28 +160,28 @@ final class EmbeddedCompilers implements AutoCloseable {
     }
 
     /**
-     * Ends a build for instances kept for later builds: keeps the pools of the cores most recently leased, up to a
-     * bound, each with its one member given back last, which forgets its inputs, and closes every other instance. No
+     * Ends a build for compilers kept for later builds: keeps the pools of the cores most recently leased, up to a
+     * bound, each with its one member given back last, which forgets its inputs, and drops every other compiler. No
      * compile is in progress then.
      *
      * @param maxCores the most cores to keep
-     * @return how many instances were closed
+     * @return how many compilers were dropped
      */
     int trim(final int maxCores) {
         final var byRecency = pools.keySet().stream()
             .sorted((a, b) -> Long.compare(lastLeases.getOrDefault(b, 0L), lastLeases.getOrDefault(a, 0L)))
             .toList();
-        int closed = 0;
+        int dropped = 0;
         for (int i = 0; i < byRecency.size(); i++) {
             final var key = byRecency.get(i);
             if (i < maxCores) {
-                closed += pools.get(key).pool().trimToOne(member -> new Member(member.support(), new LibraryModules()));
+                dropped += pools.get(key).pool().trimToOne(member -> new Member(member.compiler(), new LibraryModules()));
             } else {
                 lastLeases.remove(key);
-                closed += pools.remove(key).closeAll();
+                dropped += pools.remove(key).closeAll();
             }
         }
-        return closed;
+        return dropped;
     }
 
     /**
@@ -190,7 +192,7 @@ final class EmbeddedCompilers implements AutoCloseable {
     }
 
     /**
-     * Closes every instance, as {@link #release()} does, and then this.
+     * Drops every compiler, as {@link #release()} does, and closes this.
      */
     @Override
     public void close() {

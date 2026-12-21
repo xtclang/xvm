@@ -40,7 +40,7 @@ import org.gradle.api.logging.Logging;
  *       source, wherever it is, so that projects that each extracted the same XDK share one; a runtime whose javatools
  *       changed, other content at a location where it was, is closed at the end of the build that made the new one;</li>
  *   <li>at the end of each build that asked to keep, the runtimes most recently used, at most {@link #MAX_RUNTIMES},
- *       and in each the cores most recently compiled against, at most {@link #MAX_CORES}, each with one instance and no
+ *       and in each the cores most recently compiled against, at most {@link #MAX_CORES}, each with one compiler and no
  *       inputs; the rest is closed;</li>
  *   <li>at the end of a build in which no compile of a build service of a plugin class loader asked to keep: what that
  *       loader kept, unless it kept in this build; and what another loader kept, unless that one kept in this build,
@@ -104,10 +104,10 @@ final class KeptCompileRuntimes implements AutoCloseable {
      */
     interface KeptRuntime extends DirectRuntimeBuildService.IsolatedRuntime {
         /**
-         * Ends a build: keeps at most the given number of cores, each with one instance and no inputs.
+         * Ends a build: keeps at most the given number of cores, each with one compiler and no inputs.
          *
          * @param maxCores the most cores to keep
-         * @return how many instances were closed
+         * @return how many compilers were dropped
          */
         int endBuild(int maxCores);
     }
@@ -332,7 +332,7 @@ final class KeptCompileRuntimes implements AutoCloseable {
      * and the others end theirs.
      *
      * @param used the runtimes that the build used
-     * @return how many instances and runtimes were closed
+     * @return how many compilers were dropped and runtimes closed
      */
     synchronized int endBuild(final List<KeptRuntime> used) {
         int closed = 0;
