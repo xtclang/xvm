@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
+import java.io.InterruptedIOException;
 import java.io.PrintWriter;
 import java.io.UncheckedIOException;
 import java.io.Writer;
@@ -22,12 +23,17 @@ import java.nio.file.Path;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import java.util.stream.Stream;
 
@@ -42,6 +48,7 @@ import org.xvm.asm.DirRepository;
 import org.xvm.asm.ErrorList;
 import org.xvm.asm.ErrorListener;
 import org.xvm.asm.ErrorListener.ErrorInfo;
+import org.xvm.asm.ModuleRepository;
 import org.xvm.asm.ModuleStructure;
 
 import org.xvm.compiler.InstantRepository;
@@ -107,6 +114,19 @@ class EmbeddingInstancesTest {
             }
             """;
 
+    /**
+     * A run that fails once the host has given it a line.
+     */
+    private static final String FAILS = """
+            module Fails {
+                void run() {
+                    @Inject Console console;
+                    console.readLine();
+                    throw new IllegalState("failed");
+                }
+            }
+            """;
+
     private static final int ROUNDS = 6;
 
     @TempDir
@@ -159,6 +179,34 @@ class EmbeddingInstancesTest {
             assertFalse(compiles(support, otherName, otherSource), otherName + " in round " + round);
         }
         return null;
+    }
+
+    @Test
+    void instancesOverDifferentCoreRepositoriesAreInsideTheirCompilationsAtTheSameTime() throws Exception {
+        var built    = modules();
+        var together = new CyclicBarrier(2);
+        try (var first   = new EmbeddingSupport(new DirRepository(built, true));
+             var second  = new EmbeddingSupport(new DirRepository(built, true));
+             var threads = Executors.newFixedThreadPool(2)) {
+            // each compilation's first lookup in its input waits for the other compilation's: if the
+            // two took turns, the first would never meet the second
+            var futures = Stream.of(first, second)
+                    .map(support -> threads.submit(() -> {
+                        var met   = new AtomicBoolean();
+                        var input = new HookedRepository(null, () -> {
+                            if (met.compareAndSet(false, true)) {
+                                inLookup(() -> Await.await(together, "the other compilation's lookup"));
+                            }
+                        });
+                        var errs  = new ErrorList(25);
+                        assertNotNull(support.compile(PRINTS, input, errs), errs::toString);
+                        return met.get();
+                    }))
+                    .toList();
+            for (var future : futures) {
+                assertTrue(Await.get(future, "a compilation"), "the compilation looked a module up in its input");
+            }
+        }
     }
 
     private static byte[] compiled(EmbeddingSupport support, String name, String source) throws IOException {
@@ -232,7 +280,7 @@ class EmbeddingInstancesTest {
         var support = new EmbeddingSupport(repo);
         var started = new CountDownLatch(1);
         var errs    = new ErrorList(25);
-        var control = support.run(spins(support), console(started), null, null, errs);
+        var control = support.run(module(support, SPINS), console(started), null, null, errs);
         assertNotNull(control, errs::toString);
         assertTrue(Await.await(started, "the run's start"));
 
@@ -248,7 +296,7 @@ class EmbeddingInstancesTest {
     @Test
     void aCloseThatComesWhileARunStartsWaitsForTheRunAndThenStopsIt() throws Exception {
         var support = new EmbeddingSupport(new DirRepository(modules(), true));
-        var module  = spins(support);
+        var module  = module(support, SPINS);
         var heard   = new CopyOnWriteArrayList<ErrorInfo>();
         var closing = new CopyOnWriteArrayList<Thread>();
         // the run's start warns, while it starts, that run() takes no arguments: the close comes then,
@@ -279,7 +327,7 @@ class EmbeddingInstancesTest {
     @Test
     void aRunWhoseEntryMethodIsMissingIsRefusedAndLeavesNoRunForTheCloseToStop() throws Exception {
         var support = new EmbeddingSupport(new DirRepository(modules(), true));
-        var module  = spins(support);
+        var module  = module(support, SPINS);
         var errs    = new ErrorList(25);
         Control control = support.runMethod(new InstantRepository(module), module.getName(), null,
                 new EntryPoint("missing", List.of()), console(new CountDownLatch(1)), ConsoleInput.NONE, null, errs);
@@ -291,9 +339,89 @@ class EmbeddingInstancesTest {
         assertTrue(support.isClosed());
     }
 
-    private static ModuleStructure spins(EmbeddingSupport support) {
+    @Test
+    void closingARunOrItsInstanceFromTheReportOfTheRunsEndIsRefusedAndTheRunEnds() throws Exception {
+        var support  = new EmbeddingSupport(new DirRepository(modules(), true));
+        var module   = module(support, FAILS);
+        var control  = new AtomicReference<Control>();
+        var refusals = new CopyOnWriteArrayList<IllegalStateException>();
+        // both closes would wait for the run, which does not end until this report returns
+        ErrorListener errs = ErrorListener.collecting(err -> {
+            if (err.getCode().equals(EmbeddingSupport.ERR_UNHANDLED_EXCEPTION)) {
+                for (Runnable close : List.<Runnable>of(control.get()::close, support::close)) {
+                    try {
+                        close.run();
+                    } catch (IllegalStateException e) {
+                        refusals.add(e);
+                    }
+                }
+            }
+        });
+        // the run fails once it has its line, which it gets once its control is known here
+        var known = new CountDownLatch(1);
+        ConsoleInput input = _ -> {
+            try {
+                Await.await(known, "the run's control");
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new InterruptedIOException();
+            }
+            return "line";
+        };
+        control.set(support.runMethod(new InstantRepository(module), module.getName(), null,
+                new EntryPoint("run", List.of()), console(new CountDownLatch(1)), input, null, errs));
+        assertNotNull(control.get());
+        known.countDown();
+
+        Await.run("the run's end", control.get()::join);
+        assertEquals(2, refusals.size(), refusals::toString);
+        assertFalse(support.isClosed());
+        Await.run("the instance's close", support::close);
+    }
+
+    @Test
+    void aCloseWhileARunLooksUpItsModuleWaitsForTheLookupAndThenNothingReadsTheCoreRepository() throws Exception {
+        var closed    = new AtomicBoolean();
+        var lateReads = new AtomicInteger();
+        var support   = new EmbeddingSupport(new HookedRepository(new DirRepository(modules(), true), () -> {
+            if (closed.get()) {
+                lateReads.incrementAndGet();
+            }
+        }));
+        var looking   = new CountDownLatch(1);
+        var looked    = new CountDownLatch(1);
+        var input     = new HookedRepository(null, () -> {
+            looking.countDown();
+            inLookup(() -> Await.await(looked, "the end of the lookup"));
+        });
+        var errs      = new ErrorList(25);
+        try (var threads = Executors.newSingleThreadExecutor()) {
+            var run = threads.submit(() -> support.runMethod(input, "Absent", null, new EntryPoint("run", List.of()),
+                    console(new CountDownLatch(1)), ConsoleInput.NONE, null, errs));
+            Await.await(looking, "the run's lookup");
+            var close = new Thread(() -> {
+                support.close();
+                closed.set(true);
+            }, "close");
+            close.start();
+            // the lookup ends once the close waits for it, or is done
+            Await.until(() -> close.getState() == Thread.State.BLOCKED || !close.isAlive(), "the close's wait");
+            looked.countDown();
+            assertNull(Await.get(run, "the run's lookup"));
+            Await.join(close, "the close");
+        }
+
+        assertTrue(errs.getErrors().stream().anyMatch(err -> err.getCode().equals(EmbeddingSupport.ERR_NO_APP_MODULE)),
+                errs::toString);
+        assertEquals(0, support.footprint().modules());
+        assertEquals(0, lateReads.get(), "reads of the core repository after the close returned");
+        assertThrows(IllegalStateException.class, () -> support.runMethod(input, "Absent", null,
+                new EntryPoint("run", List.of()), console(new CountDownLatch(1)), ConsoleInput.NONE, null, errs));
+    }
+
+    private static ModuleStructure module(EmbeddingSupport support, String source) {
         var errs   = new ErrorList(25);
-        var module = support.compile(SPINS, null, errs);
+        var module = support.compile(source, null, errs);
         assertNotNull(module, errs::toString);
         return module;
     }
@@ -339,5 +467,40 @@ class EmbeddingInstancesTest {
             });
         }
         return to;
+    }
+
+    /**
+     * Wait, inside a repository's lookup, which cannot throw a checked exception.
+     */
+    private static void inLookup(Callable<?> waiting) {
+        try {
+            waiting.call();
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /**
+     * A repository that runs its hook before each lookup, and then looks in its delegate; without a
+     * delegate, it holds no modules.
+     */
+    private record HookedRepository(ModuleRepository delegate, Runnable hook)
+            implements ModuleRepository {
+        @Override
+        public Set<String> getModuleNames() {
+            hook.run();
+            return delegate == null ? Set.of() : delegate.getModuleNames();
+        }
+
+        @Override
+        public ModuleStructure loadModule(String name) {
+            hook.run();
+            return delegate == null ? null : delegate.loadModule(name);
+        }
+
+        @Override
+        public void storeModule(ModuleStructure module) {
+            throw new UnsupportedOperationException("read-only");
+        }
     }
 }

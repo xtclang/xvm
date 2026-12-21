@@ -5,7 +5,6 @@ import java.io.PrintWriter;
 
 import java.time.Instant;
 
-import org.xvm.api.EmbeddingSupport.Control;
 import org.xvm.api.EmbeddingSupport.EntryPoint;
 
 import org.xvm.asm.ErrorListener;

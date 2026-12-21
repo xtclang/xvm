@@ -5,15 +5,10 @@ import java.io.File;
 import java.io.IOException;
 import java.io.PrintWriter;
 
-import java.lang.ref.Reference;
-import java.lang.ref.ReferenceQueue;
-import java.lang.ref.WeakReference;
-
 import java.time.Instant;
 
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -21,10 +16,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-
-import java.util.concurrent.atomic.AtomicReference;
-
-import java.util.concurrent.locks.ReentrantLock;
 
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -79,6 +70,10 @@ import org.xvm.tool.LauncherOptions.CompilerOptions;
 import org.xvm.tool.ModuleInfo;
 import org.xvm.tool.ModuleInfo.Node;
 
+import org.xvm.util.Hasher;
+
+import org.xvm.util.concurrent.ConcurrentWeakHasherMap;
+
 import static java.util.Objects.requireNonNull;
 
 import static org.xvm.asm.ErrorListener.NOWHERE;
@@ -92,38 +87,25 @@ import static org.xvm.util.Severity.ERROR;
  * Connector API, which runs a long-running Ecstasy application (in "Container Zero") that is
  * responsible for spinning up any number of child containers to "run()" modules.
  *
- * <p>An EmbeddingSupport belongs to one core repository, the Module Repository from which it loads
- * the core Ecstasy classes and the other libraries that the modules it compiles and runs import.
- * A host makes one with {@link #EmbeddingSupport(ModuleRepository)} or {@link #forModulePath} for
- * each core repository it serves, keeps it as long as it serves that repository, and closes it
- * with {@link #close()}. Two instances over different core repository objects compile
- * independently, also at the same time on different threads; instances over the same object
- * compile one at a time, as one instance would. {@link #instance()} is the process default, for a
- * host with a single core repository: it is configured once, by {@link #configure} or, without
- * that, from the "XDK_HOME" environment variable, and lasts as long as the JVM.
+ * <p>An EmbeddingSupport compiles and runs modules against one core repository, the Module
+ * Repository that holds the core Ecstasy library and the other libraries that those modules import.
+ * A host creates one for each core repository it serves, with
+ * {@link #EmbeddingSupport(ModuleRepository)} or {@link #forModulePath}, and closes it with
+ * {@link #close()} when it is done with that repository. {@link #instance()} is the process
+ * default, for a host with a single core repository: it is configured once, by {@link #configure}
+ * or else from the "XDK_HOME" environment variable, and it cannot be closed.
  *
- * <p>An instance runs one compilation at a time, and so do all the instances over one core
- * repository object: compilations read the source modules of the core repository, and a few
- * objects that those modules hand to every copy of them are not safe for concurrent use, so a
- * compilation on another thread waits for the one in progress, whichever of those instances runs
- * it. Two repository objects that are equal but distinct, such as two DirRepository objects over
- * one directory, count as two: each loads modules of its own. What a host reads of a
- * compilation's structures after the call has returned shares those objects too, so a host that
- * reads them while it compiles on another thread must serialize the two itself. Configuration
- * must complete before compilation or execution begins.
+ * <p>Compilations over one core repository object run one at a time, whichever instance runs them;
+ * instances over different repository objects compile concurrently. The compilations over a core
+ * repository share the modules that it loads, so two repository objects that share loaded modules,
+ * such as two LinkedRepository objects over one DirRepository, must either be the same object or
+ * have their compilations serialized by the host. A host that reads the structures of a finished
+ * compilation while it compiles over the same repository on another thread must serialize the two.
+ * Configuration must complete before compilation or execution begins.
  *
- * <p>Running a module needs the interpreter, and the interpreter keeps JVM-wide state. When the
- * Connector creates its NativeContainer, the container constructs every native class template, and
- * the template constructors assign static fields such as {@code xObject.INSTANCE} and
- * {@code xObject.CLASS}; there are about 280 such assignments in the {@code org.xvm.runtime}
- * classes. A second interpreter in the same JVM would overwrite them underneath the first. So,
- * while any number of instances may compile, only one instance in a JVM may run modules: a run of
- * another one does not start, and reports why, and closing the first is what lets another one
- * start its interpreter. The command-line runner's connectors are not counted. The restriction could be
- * removed by making the static runtime state belong to the runtime that creates it: the templates
- * and class compositions that are now in static fields would be held by the NativeContainer, which
- * already maps types to their templates, and reached through the container that each template
- * already refers to.
+ * <p>Only one instance in a JVM can run modules at a time, because the interpreter's state is
+ * JVM-wide: a run of another instance is refused, with the reason, until the instance that runs
+ * modules is closed. Any number of instances can compile. The command-line runner is not affected.
  */
 public final class EmbeddingSupport
         implements AutoCloseable {
@@ -181,82 +163,28 @@ public final class EmbeddingSupport
     private final Object lock = new Object();
 
     /**
-     * The compile lock of this instance's core repository, which every instance over that
-     * repository object shares: held by the compilation in progress, and by {@link #close()},
-     * which waits for it; taken before {@link #lock} where both are. Null until this instance is
-     * configured; set under {@link #lock} before {@link #configured}, which publishes it.
+     * The compile lock of this instance's core repository, shared by every instance over that
+     * repository object; taken before {@link #lock} where both are. Set when this instance is
+     * configured.
      */
-    private ReentrantLock compileLock;
+    private Object compileLock;
 
     /**
-     * The compile locks of the core repositories, one for each repository object, by identity:
-     * the compilations of the instances over one repository share the objects that its source
-     * modules hand to every copy of them, so they take turns, as one instance's do. Each
-     * repository is held weakly, so its entry lasts as long as the repository, which every
-     * instance over it holds. A WeakHashMap would compare by equals, which DirRepository,
-     * FileRepository and ModuleInfoRepository override: its entry for one of two equal
-     * repositories would go when that one is collected, while the instances over the other still
-     * hold that lock, and a new instance over the other would get another lock. Two equal
-     * repositories that are distinct objects load modules of their own, so they need no common
-     * lock.
+     * The compile locks, one for each core repository object: compared by identity, and held
+     * weakly.
      */
-    private static final class CompileLocks {
-        private static final Map<Key, ReentrantLock>          LOCKS   = new HashMap<>();
-        private static final ReferenceQueue<ModuleRepository> CLEARED = new ReferenceQueue<>();
-
-        private CompileLocks() {}
-
-        /**
-         * @param repo  a core repository
-         *
-         * @return the compile lock of that repository object
-         */
-        static synchronized ReentrantLock of(ModuleRepository repo) {
-            Reference<? extends ModuleRepository> cleared;
-            while ((cleared = CLEARED.poll()) != null) {
-                LOCKS.remove(cleared);
-            }
-            return LOCKS.computeIfAbsent(new Key(repo, CLEARED), _ -> new ReentrantLock());
-        }
-
-        /**
-         * A repository, held weakly and compared by identity. Once cleared, a key is equal only to
-         * itself, so the key that the queue gives back removes its own entry and no other.
-         */
-        private static final class Key
-                extends WeakReference<ModuleRepository> {
-            private final int hash;
-
-            Key(ModuleRepository repo, ReferenceQueue<ModuleRepository> queue) {
-                super(repo, queue);
-                hash = System.identityHashCode(repo);
-            }
-
-            @Override
-            public int hashCode() {
-                return hash;
-            }
-
-            @Override
-            public boolean equals(Object obj) {
-                var repo = get();
-                return obj == this || repo != null && obj instanceof Key that && repo == that.get();
-            }
-        }
-    }
+    private static final Map<ModuleRepository, Object> COMPILE_LOCKS =
+            new ConcurrentWeakHasherMap<>(Hasher.identity());
 
     /**
-     * The instance whose interpreter runs in this JVM, if one does. Starting an interpreter
-     * constructs its native container, which assigns the templates' static fields, such as
-     * {@code xBoolean.TRUE}, so a second one would overwrite them under the first.
-     */
-    private static final AtomicReference<EmbeddingSupport> RUNTIME_OWNER = new AtomicReference<>();
-
-    /**
-     * Serializes the start of an interpreter across instances: the owner's claim and the
-     * construction of its native container, which writes those statics, happen as one.
+     * Guards {@link #runtimeOwner} and the start of an interpreter.
      */
     private static final Object RUNTIME_LOCK = new Object();
+
+    /**
+     * The instance whose interpreter runs in this JVM, or null.
+     */
+    private static EmbeddingSupport runtimeOwner;
 
     /**
      * The console of the compiles that run here: what the command line prints goes nowhere, and
@@ -281,8 +209,8 @@ public final class EmbeddingSupport
     private Connector        connector;
 
     /**
-     * Under the lock: the runs that this instance started and that their hosts have not closed,
-     * which closing the instance closes before it shuts its interpreter down.
+     * The runs started here that are not closed yet, which {@link #close()} closes. Guarded by
+     * {@link #lock}.
      */
     private final Set<Control> pendingRuns = new HashSet<>();
 
@@ -345,12 +273,17 @@ public final class EmbeddingSupport
      *
      * @param compilation  the compilation to measure, or null for repository and heap counts only
      *
-     * @return the snapshot; pool counts are zero if no file structure was built
+     * @return the snapshot; pool counts are zero if no file structure was built, and the
+     *         repository count is zero if this instance is not configured or is closed
      */
     public Footprint footprint(Compilation compilation) {
         var pool = compilation == null ? null : compilation.pool();
         var runtime = Runtime.getRuntime();
-        return new Footprint(cfgRepo == null ? 0 : cfgRepo.getModuleNames().size(), pool == null ? 0 : pool.size(),
+        int modules;
+        synchronized (lock) {
+            modules = cfgRepo == null || closed ? 0 : cfgRepo.getModuleNames().size();
+        }
+        return new Footprint(modules, pool == null ? 0 : pool.size(),
                 pool == null ? 0 : pool.getInvalidationCount(), runtime.totalMemory() - runtime.freeMemory());
     }
 
@@ -414,23 +347,17 @@ public final class EmbeddingSupport
             verifyOpen();
             if (connector == null) {
                 synchronized (RUNTIME_LOCK) {
-                    var owner = RUNTIME_OWNER.get();
+                    var owner = runtimeOwner;
                     if (owner != null && owner != this) {
                         throw new IllegalStateException("Another EmbeddingSupport, over " +
                                 owner.getConfiguredRepository() + ", runs modules in this JVM: an" +
                                 " interpreter's runtime state is JVM-wide, so only one instance" +
                                 " may run modules until that one is closed");
                     }
-                    RUNTIME_OWNER.set(this);
-                    try {
-                        this.connector = useJit()
-                                ? JitControl.createConnector(cfgRepo)
-                                : InterpreterControl.createConnector(cfgRepo);
-                    } finally {
-                        if (connector == null) {
-                            RUNTIME_OWNER.compareAndSet(this, null);
-                        }
-                    }
+                    this.connector = useJit()
+                            ? JitControl.createConnector(cfgRepo)
+                            : InterpreterControl.createConnector(cfgRepo);
+                    runtimeOwner = this;
                 }
             }
             return connector;
@@ -450,26 +377,28 @@ public final class EmbeddingSupport
                     connector.shutdown();
                 } finally {
                     connector = null;
-                    RUNTIME_OWNER.compareAndSet(this, null);
+                    synchronized (RUNTIME_LOCK) {
+                        if (runtimeOwner == this) {
+                            runtimeOwner = null;
+                        }
+                    }
                 }
             }
         }
     }
 
     /**
-     * Close this instance: wait for a compilation in progress on another thread over its core
-     * repository to finish, whether this instance or another one over that repository object runs
-     * it, close the Controls of its runs that their hosts have not closed, which stops a run still
-     * going and waits for it to end, as {@link Control#close()} does, and then shut down its
-     * interpreter, if it started one, so that its runtime can be collected and another instance
-     * can run modules. Once it returns, nothing of this instance reads its core repository any
-     * more, except what a host still does with a compilation it got; the other instances over
-     * that repository go on compiling one at a time. Closing again does nothing more, though it
-     * waits, as the first close does, for a compilation in progress over the core repository.
-     * Once closed, compiling and running throw IllegalStateException.
+     * Close this instance. This waits for a compilation in progress over the core repository, closes
+     * the runs whose Controls are still open, each as {@link Control#close()} does, and shuts down
+     * the interpreter, so that another instance can run modules. Once it returns, this instance no
+     * longer reads its core repository, and compiling or running throws IllegalStateException.
+     * Closing again has no further effect.
      *
      * @throws UnsupportedOperationException for the default instance, which lasts as long as the
      *         JVM (i.e. as long as its Classloader)
+     * @throws IllegalStateException         if called from the report of the end of one of this
+     *                                       instance's runs, such as its error listener: the close
+     *                                       would wait for that run, which waits for the report
      */
     @Override
     public void close() {
@@ -478,8 +407,12 @@ public final class EmbeddingSupport
                     "close() is not permitted on the default instance of EmbeddingSupport");
         }
 
-        ReentrantLock compiling;
+        Object compiling;
         synchronized (lock) {
+            if (connector != null && InterpreterControl.reportingEndOf(connector)) {
+                throw new IllegalStateException(
+                        "EmbeddingSupport cannot be closed while it reports the end of one of its runs");
+            }
             compiling = compileLock;
             if (compiling == null) {
                 // never configured, so nothing compiled or ran here, and a later configure is refused
@@ -487,11 +420,8 @@ public final class EmbeddingSupport
                 return;
             }
         }
-        compiling.lock();
-        try {
+        synchronized (compiling) {
             closeRunsAndRuntime();
-        } finally {
-            compiling.unlock();
         }
     }
 
@@ -507,8 +437,7 @@ public final class EmbeddingSupport
             closed = true;
             requiresClose = List.copyOf(pendingRuns);
         }
-        // a run's close waits for the run to end, without this instance's lock, which no new run
-        // can take now: every run ends before its runtime shuts down, so none is left waiting
+        // outside the lock: a run's close waits for the run to end, and no new run starts once closed
         RuntimeException failure = null;
         try {
             for (Control pendingRun : requiresClose) {
@@ -523,8 +452,7 @@ public final class EmbeddingSupport
                 }
             }
         } finally {
-            // even after an Error from a run's close: this instance is closed, and a close again
-            // returns at once, so only this shutdown frees the runtime for another instance
+            // also after an Error from a run's close, as another close would return at once
             shutdown();
         }
         if (failure != null) {
@@ -591,8 +519,6 @@ public final class EmbeddingSupport
      * running a module. Repeating the same configuration is allowed; a conflicting configuration
      * is rejected. Passive configuration and footprint queries do not require initialization. An
      * instance constructed for a core repository is configured already, with that repository.
-     * The first configuration gives this instance the compile lock of the repository object,
-     * which the other instances over that object share.
      *
      * @param coreRepo        the ModuleRepository to load the core libraries from
      * @param customInjector  (optional) "module:class" name of a custom injector implementation to
@@ -612,7 +538,7 @@ public final class EmbeddingSupport
             } else {
                 cfgRepo     = coreRepo;
                 cfgInjector = customInjector;
-                compileLock = CompileLocks.of(coreRepo);
+                compileLock = COMPILE_LOCKS.computeIfAbsent(coreRepo, _ -> new Object());
                 configured  = true;
             }
         }
@@ -1101,8 +1027,10 @@ public final class EmbeddingSupport
     private CompilerAttempt runCompiler(Function<ErrorListener, ParsedSources> parse,
                                        ModuleRepository input, ErrorListener errs,
                                        CursorBinding.Collector cursors, CompilationGoal goal) {
-        var compiling = lockCompiles();
-        try {
+        verifyConfigured();
+        synchronized (compileLock) {
+            // a close that came while this waited is refused here
+            verifyOpen();
             var compiler = new EmbeddingCompiler(parse, input, cfgRepo, errs, cursors, goal);
             try {
                 return new CompilerAttempt(compiler, !errs.isAbortDesired() && compiler.process() == 0
@@ -1117,32 +1045,7 @@ public final class EmbeddingSupport
                 errs.error(ERR_INTERNAL, NOWHERE, e, "Compilation failed");
             }
             return new CompilerAttempt(compiler, false);
-        } finally {
-            compiling.unlock();
         }
-    }
-
-    /**
-     * Take the compile lock of this instance's core repository, which every instance over that
-     * repository object shares, and so wait for the compilation in progress, if there is one. The
-     * default instance is configured first, if it is not yet.
-     *
-     * @return the lock, held, for the caller to unlock
-     *
-     * @throws IllegalStateException if this instance is not configured, or is closed, also by a
-     *                               close that came while this waited
-     */
-    private ReentrantLock lockCompiles() {
-        verifyConfigured();
-        var compiling = compileLock;
-        compiling.lock();
-        try {
-            verifyOpen();
-        } catch (IllegalStateException e) {
-            compiling.unlock();
-            throw e;
-        }
-        return compiling;
     }
 
     /**
@@ -1396,6 +1299,9 @@ public final class EmbeddingSupport
          * Stop the app if necessary, wait for it to terminate, and release all of its resources.
          * Closing again, also from another thread while the first close is in progress, returns
          * once the first close is done.
+         *
+         * @throws IllegalStateException if called from the report of this run's end, such as its
+         *                               error listener: the close would wait for the report
          */
         @Override
         void close();
@@ -1544,28 +1450,27 @@ public final class EmbeddingSupport
         requireNonNull(errs, "errs");
         verifyConfigured();
 
-        ModuleRepository repository = new LinkedRepository(input, cfgRepo);
-        ModuleStructure module = version == null
-                ? repository.loadModule(moduleName)
-                : repository.loadModule(moduleName, version, true);
-        if (module == null) {
-            errs.error(version == null ? ERR_NO_APP_MODULE : ERR_NO_APP_MODULE_VER, NOWHERE, moduleName, version);
-            return null;
-        }
-
-        if (cfgInjector != null) {
-            throw new UnsupportedOperationException("Custom injectors are not implemented yet");
-        }
-
-        // the lock is held from the connector to the run, so that a close on another thread comes
-        // before the run, which then is refused, or after it, which it then closes
+        // held from the module's lookup, which reads the core repository, to the run's
+        // registration: a close on another thread either refuses this run or closes it
         synchronized (lock) {
             verifyOpen();
+            ModuleRepository repository = new LinkedRepository(input, cfgRepo);
+            ModuleStructure module = version == null
+                    ? repository.loadModule(moduleName)
+                    : repository.loadModule(moduleName, version, true);
+            if (module == null) {
+                errs.error(version == null ? ERR_NO_APP_MODULE : ERR_NO_APP_MODULE_VER, NOWHERE, moduleName, version);
+                return null;
+            }
+
+            if (cfgInjector != null) {
+                throw new UnsupportedOperationException("Custom injectors are not implemented yet");
+            }
+
             Control control;
             try {
                 Connector connector = ensureConnector();
-                // a run that is closed, by its host or by this instance's close, is no longer
-                // one for this instance's close to stop
+                // a closed run is no longer one for this instance's close to stop
                 Consumer<Control> onClose = run -> {
                     synchronized (lock) {
                         pendingRuns.remove(run);
@@ -1700,44 +1605,4 @@ public final class EmbeddingSupport
      * The source does not contain a module declaration.
      */
     public static final String ERR_MODULE_SOURCE        = "EMB-8";
-    /**
-     * "%1" - name of the module of a module set that was not compiled
-     * "%2" - the modules of the set that it needs and that did not compile
-     * "%3" - where their failure began, if not with them: " because %modules% did not", or empty
-     */
-    public static final String ERR_DEPENDENCY_FAILED    = "EMB-9";
-    /**
-     * "%1" - a module name that more than one module of a module set has
-     */
-    public static final String ERR_DUPLICATE_MODULE     = "EMB-10";
-    /**
-     * "%1" - name of a module of a module set whose group stopped at a warning, as warnings are
-     *        errors
-     */
-    public static final String ERR_WARNINGS_AS_ERRORS   = "EMB-11";
-    /**
-     * "%1" - name of the module of a module set for which no source file was found
-     * "%2" - the file specification that the module was given by
-     */
-    public static final String ERR_SOURCE_MISSING       = "EMB-12";
-    /**
-     * "%1" - name of the module of a module set that was not compiled
-     * "%2" - the modules of the set that it needs and whose compilation was cancelled
-     */
-    public static final String ERR_DEPENDENCY_CANCELLED = "EMB-13";
-    /**
-     * "%1" - name of the module of a module set that the host's plan reuses
-     * "%2" - the name of the module that the plan gave to reuse
-     */
-    public static final String ERR_REUSED_NAME          = "EMB-14";
-    /**
-     * "%1" - name of the module of a module set whose sources changed during the call
-     * "%2" - how they changed: what the module imports, or its name, now and when the set was ordered
-     */
-    public static final String ERR_SOURCES_CHANGED      = "EMB-15";
-    /**
-     * "%1" - name of the module of a module set that imports a module it may not see
-     * "%2" - the module it imports, which the set or the input repository holds
-     */
-    public static final String ERR_NOT_VISIBLE          = "EMB-16";
 }

@@ -220,7 +220,12 @@ class InterpreterControl
                 this.result = result;
             } else {
                 this.result = null;
-                errs.error(ERR_UNHANDLED_EXCEPTION, at(module), failure);
+                REPORTING.set(this);
+                try {
+                    errs.error(ERR_UNHANDLED_EXCEPTION, at(module), failure);
+                } finally {
+                    REPORTING.remove();
+                }
             }
         } finally {
             this.stopped = Instant.now();
@@ -266,8 +271,22 @@ class InterpreterControl
         return result;
     }
 
+    /**
+     * @param connector  a runtime
+     *
+     * @return true if the current thread reports the end of a run on that runtime to the run's
+     *         listener: the run is not complete until the report returns
+     */
+    static boolean reportingEndOf(Connector connector) {
+        var run = REPORTING.get();
+        return run != null && run.connector == connector;
+    }
+
     @Override
     public void close() {
+        if (REPORTING.get() == this) {
+            throw new IllegalStateException("A run cannot be closed while it reports its own end");
+        }
         if (!closed.compareAndSet(false, true)) {
             // another close stops and releases the run: return once it is done, not while the
             // run may still be going
@@ -316,6 +335,11 @@ class InterpreterControl
         return ((StringHandle) postRequest(connector, "taskStatus", xInt64.makeHandle(taskId))
                 .join()).getStringValue();
     }
+
+    /**
+     * The run whose end the current thread reports to the run's listener, if any.
+     */
+    private static final ThreadLocal<InterpreterControl> REPORTING = new ThreadLocal<>();
 
     private final InterpreterConnector    connector;
     private final ModuleStructure         module;
