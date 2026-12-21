@@ -49,7 +49,16 @@ if [ "$mode" = "image" ]; then
     exec "$engine" build -t "$image" -f "$here/Containerfile" "$here"
 fi
 if ! "$engine" image inspect "$image" > /dev/null 2>&1; then
-    "$engine" build -t "$image" -f "$here/Containerfile" "$here"
+    # the build's output, apt-get's thousands of lines, goes to a file that CI uploads with the reports
+    # (container/out/*.log), and to the console only when the build fails
+    image_log="$container/out/image-build.log"
+    mkdir -p "$(dirname "$image_log")"
+    echo "Building $image; its log is $image_log"
+    if ! "$engine" build -t "$image" -f "$here/Containerfile" "$here" > "$image_log" 2>&1; then
+        cat "$image_log" >&2
+        echo "The build of $image failed; its log is above and in $image_log" >&2
+        exit 1
+    fi
 fi
 
 # VS Code's playbook is a Gradle invocation in the container
