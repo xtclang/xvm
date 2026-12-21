@@ -210,7 +210,7 @@ class EmbeddedCompileRuntimeTest {
             assertFalse(Files.exists(dir.resolve("cancelled/Hello.xtc")));
             assertEquals(List.of(), service.executeEmbeddedCompile(runtime, helloRequest(dir.resolve("after")),
                 options(true), LOGGER));
-            assertEquals(1, instances(service.findCompileRuntime(runtime, true).orElseThrow()).size());
+            assertEquals(1, moduleCompilers(service.findCompileRuntime(runtime, true).orElseThrow()).size());
         } finally {
             service.close();
         }
@@ -271,7 +271,7 @@ class EmbeddedCompileRuntimeTest {
                 assertEquals(List.of(), service.executeEmbeddedCompile(runtime, helloRequest(dir.resolve("out-" + enabled)),
                     options(enabled), LOGGER));
                 final var loader = service.findCompileRuntime(runtime, enabled).orElseThrow().classLoader();
-                assertEquals(enabled, Class.forName("org.xvm.api.EmbeddingSupport", false, loader).desiredAssertionStatus());
+                assertEquals(enabled, Class.forName("org.xvm.api.ModuleCompiler", false, loader).desiredAssertionStatus());
             }
             assertNotSame(service.findCompileRuntime(runtime, true).orElseThrow(),
                 service.findCompileRuntime(runtime, false).orElseThrow());
@@ -299,33 +299,32 @@ class EmbeddedCompileRuntimeTest {
     }
 
     @Test
-    void anInstanceWhoseCompileThrewIsClosedAndNotLeasedAgain() throws Exception {
+    void aCompilerWhoseCompileThrewIsDroppedAndNotLeasedAgain() throws Exception {
         final var runtime = runtime();
         final var service = newService();
         try {
             assertEquals(List.of(), service.executeEmbeddedCompile(runtime, helloRequest(dir.resolve("a")), options(true),
                 LOGGER));
             final var compile = service.findCompileRuntime(runtime, true).orElseThrow();
-            final var first = instances(compile).getFirst();
+            final var first = moduleCompilers(compile).getFirst();
             // a timestamp that is not one ends the leased call with an exception, as a compiler failure would
             final var throwing = new DirectCompileRequest(dir.toFile(), dir.resolve("b").toFile(),
                 dir.resolve("resources").toFile(), List.of(modules()), List.of(dir.resolve("src/Hello.x").toFile()), true,
                 false, false, false, false, false, "1.0", "not a time");
             assertThrows(RuntimeException.class, () -> service.executeEmbeddedCompile(runtime, throwing, options(true),
                 LOGGER));
-            assertTrue((Boolean) first.getClass().getMethod("isClosed").invoke(first));
-            assertEquals(List.of(), instances(compile));
+            assertEquals(List.of(), moduleCompilers(compile));
             assertEquals(List.of(), service.executeEmbeddedCompile(runtime, helloRequest(dir.resolve("c")), options(true),
                 LOGGER));
-            assertEquals(1, instances(compile).size());
-            assertNotSame(first, instances(compile).getFirst());
+            assertEquals(1, moduleCompilers(compile).size());
+            assertNotSame(first, moduleCompilers(compile).getFirst());
         } finally {
             service.close();
         }
     }
 
     @Test
-    void aKeptRuntimeOutlivesItsBuildWithOneInstanceForEachOfItsMostRecentCores() throws Exception {
+    void aKeptRuntimeOutlivesItsBuildWithOneCompilerForEachOfItsMostRecentCores() throws Exception {
         final var runtime = runtime();
         final var kept = KeptCompileRuntimes.instance();
         kept.closeAll();
@@ -348,7 +347,7 @@ class EmbeddedCompileRuntimeTest {
         }
         final var entry = (DirectRuntimeBuildService.CompileRuntimeEntry)
             kept.find(DirectRuntimeBuildService.fingerprint(runtime), true).orElseThrow();
-        // the four cores compiled against last, each with one instance
+        // the four cores compiled against last, each with one compiler
         assertEquals(List.of(KeptCompileRuntimes.MAX_CORES, KeptCompileRuntimes.MAX_CORES), counts(entry));
         assertNoInterpreter(entry);
 
@@ -426,7 +425,7 @@ class EmbeddedCompileRuntimeTest {
     }
 
     @Test
-    void compilesWithTheSameCoreShareOneInstanceAndReadTheirOwnDependenciesAnew() throws Exception {
+    void compilesWithTheSameCoreShareOneCompilerAndReadTheirOwnDependenciesAnew() throws Exception {
         final var runtime = runtime();
         // two projects, each with the XDK extracted into a directory of its own, as the plugin extracts it
         final var core1 = copyModules(dir.resolve("xdk1"));
@@ -447,8 +446,8 @@ class EmbeddedCompileRuntimeTest {
                     request(List.of(core2, libOut.toFile(), appOut.toFile()), appOut, app), options(true), LOGGER));
                 assertTrue(Files.isRegularFile(appOut.resolve("App.xtc")));
                 final var compile = service.findCompileRuntime(runtime, true).orElseThrow();
-                // one instance for the two copies of the XDK: per module path, it would be two
-                assertEquals(1, instances(compile).size());
+                // one compiler for the two copies of the XDK: per module path, it would be two
+                assertEquals(1, moduleCompilers(compile).size());
                 assertNoInterpreter(compile);
             }
             // the library unchanged: the application's next compile takes its module from the member's inputs
@@ -464,7 +463,7 @@ class EmbeddedCompileRuntimeTest {
     }
 
     @Test
-    void sharedInstancesReadAPrivateCopyOfTheCoreNotTheProjectThatHadItFirst() throws Exception {
+    void sharedCompilersReadAPrivateCopyOfTheCoreNotTheProjectThatHadItFirst() throws Exception {
         final var runtime = runtime();
         final var first = copyModules(dir.resolve("first/xdk"));
         final var second = copyModules(dir.resolve("second/xdk"));
@@ -483,12 +482,12 @@ class EmbeddedCompileRuntimeTest {
                 request(List.of(second), dir.resolve("out2"), source), options(true), LOGGER));
             assertTrue(Files.isRegularFile(dir.resolve("out2/Hello.xtc")));
             final var compile = service.findCompileRuntime(runtime, true).orElseThrow();
-            assertEquals(1, instances(compile).size());
+            assertEquals(1, moduleCompilers(compile).size());
             // one copy of the core, which both compiles read
             try (var cores = Files.list(dir.resolve("copies/cores"))) {
                 assertEquals(1, cores.count());
             }
-            // held while the runtime's loader and its instances read them, so that no build removes them
+            // held while the runtime's loader and its compilers read them, so that no build removes them
             assertEquals(2, markers().size());
         } finally {
             service.close();
@@ -538,10 +537,10 @@ class EmbeddedCompileRuntimeTest {
         return (Integer) reuses.invoke(compile.compilers());
     }
 
-    private static List<?> instances(final DirectRuntimeBuildService.CompileRuntimeEntry compile) throws Exception {
-        final var instances = compile.compilers().getClass().getDeclaredMethod("instances");
-        instances.setAccessible(true);
-        return (List<?>) instances.invoke(compile.compilers());
+    private static List<?> moduleCompilers(final DirectRuntimeBuildService.CompileRuntimeEntry compile) throws Exception {
+        final var moduleCompilers = compile.compilers().getClass().getDeclaredMethod("moduleCompilers");
+        moduleCompilers.setAccessible(true);
+        return (List<?>) moduleCompilers.invoke(compile.compilers());
     }
 
     private static void assertNoInterpreter(final DirectRuntimeBuildService.CompileRuntimeEntry compile) throws Exception {
