@@ -32,6 +32,9 @@ where `<version>` is `xdk.version` in `version.properties`. The commands below u
 Instead of building it, you can download `lsp-server-<version>-all.jar` and its `.sha256` from a
 [release](https://github.com/xtclang/xvm/releases) after 0.5.0, or master's from the
 [language server snapshot release](https://github.com/xtclang/xvm/releases/tag/lsp-server-snapshots).
+Both also have it as `lsp-server-all.jar`, whose URL doesn't change with the version, for a setup that downloads it:
+<https://github.com/xtclang/xvm/releases/latest/download/lsp-server-all.jar> for the latest release, and
+<https://github.com/xtclang/xvm/releases/download/lsp-server-snapshots/lsp-server-all.jar> for master.
 
 ### Using the mock adapter
 

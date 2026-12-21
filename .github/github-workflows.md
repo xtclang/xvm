@@ -120,8 +120,8 @@ Releases are permanent and public; their download URLs name the tag and the file
 | `xdk-snapshots` (prerelease) | `xdk-<version>-SNAPSHOT.zip` | `publish-snapshot.yml`, at each XDK snapshot |
 | `intellij-plugin-snapshots` (prerelease) | `xtc-intellij-plugin-<version>-SNAPSHOT.zip` and its `.sha256` | `publish-snapshot.yml`, at each IntelliJ plugin snapshot |
 | `vscode-extension-snapshots` (prerelease) | `xtc-language-<version>.vsix` and its `.sha256` | `publish-snapshot.yml`, at each VS Code extension snapshot |
-| `lsp-server-snapshots` (prerelease) | `lsp-server-<version>-SNAPSHOT-all.jar` and its `.sha256` | `publish-snapshot.yml`, at each snapshot of either editor |
-| `v<version>` | `xdk-<version>.zip`, `intellij-plugin-<version>.zip`, `xtc-language-<version>.vsix`, `lsp-server-<version>-all.jar` and its `.sha256` | `release.yml`; its dry run leaves a draft and no tag |
+| `lsp-server-snapshots` (prerelease) | `lsp-server-<version>-SNAPSHOT-all.jar` and its `.sha256`, and the same jar as `lsp-server-all.jar` with its `.sha256` | `publish-snapshot.yml`, at each snapshot of either editor |
+| `v<version>` | `xdk-<version>.zip`, `intellij-plugin-<version>.zip`, `xtc-language-<version>.vsix`, `lsp-server-<version>-all.jar` and its `.sha256`, and the same jar as `lsp-server-all.jar` with its `.sha256` | `release.yml`; its dry run leaves a draft and no tag |
 
 A snapshot release is recreated at each publish, so its tag follows the build's commit; its notes give that commit
 and the build's versions. For example:

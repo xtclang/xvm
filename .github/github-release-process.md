@@ -58,9 +58,9 @@ dry run again.
      the image is already at the version;
    - "⏭️ Dry run: a release opens a PR that moves master from ... to ...": the version master moves to next.
 
-   Then open the draft release on <https://github.com/xtclang/xvm/releases>: its notes, and its five files (the XDK
-   zip, the IntelliJ plugin's zip, the VS Code VSIX, and the language server's jar and its `.sha256`). The release
-   replaces the draft.
+   Then open the draft release on <https://github.com/xtclang/xvm/releases>: its notes, and its seven files (the XDK
+   zip, the IntelliJ plugin's zip, the VS Code VSIX, the language server's jar and its `.sha256`, and the same jar as
+   `lsp-server-all.jar` with its `.sha256`). The release replaces the draft.
 4. Release:
 
    ```bash

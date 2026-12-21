@@ -267,14 +267,23 @@ jobs:
                   done
                   (cd "$(dirname "$SERVER_JAR")" &&
                       sha256sum "lsp-server-$VERSION-all.jar" > "lsp-server-$VERSION-all.jar.sha256")
+                  # the same jar under a name without the version, so that releases/latest/download/lsp-server-all.jar
+                  # is always the latest release's, for a client that downloads the server itself
+                  SERVER_STABLE_JAR="$RUNNER_TEMP/lsp-server-stable/lsp-server-all.jar"
+                  mkdir -p "$(dirname "$SERVER_STABLE_JAR")"
+                  cp "$SERVER_JAR" "$SERVER_STABLE_JAR"
+                  (cd "$(dirname "$SERVER_STABLE_JAR")" && sha256sum lsp-server-all.jar > lsp-server-all.jar.sha256)
                   {
                       echo "xdk-zip=$XDK_ZIP"
                       echo "plugin-zip=$PLUGIN_ZIP"
                       echo "vsix=$VSIX"
                       echo "server-jar=$SERVER_JAR"
                       echo "server-checksum=$SERVER_JAR.sha256"
+                      echo "server-stable-jar=$SERVER_STABLE_JAR"
+                      echo "server-stable-checksum=$SERVER_STABLE_JAR.sha256"
                   } >> "$GITHUB_OUTPUT"
-                  ls -l "$XDK_ZIP" "$PLUGIN_ZIP" "$VSIX" "$SERVER_JAR" "$SERVER_JAR.sha256"
+                  ls -l "$XDK_ZIP" "$PLUGIN_ZIP" "$VSIX" "$SERVER_JAR" "$SERVER_JAR.sha256" "$SERVER_STABLE_JAR" \
+                      "$SERVER_STABLE_JAR.sha256"
 
             # Central validates each deployment (signatures, POM, files) before the step ends, and fails it when
             # Central refuses it. A dry run asks Central for its verdict and then drops the deployments; a release
@@ -492,6 +501,8 @@ jobs:
                   VSIX: ${{ steps.files.outputs.vsix }}
                   SERVER_JAR: ${{ steps.files.outputs.server-jar }}
                   SERVER_CHECKSUM: ${{ steps.files.outputs.server-checksum }}
+                  SERVER_STABLE_JAR: ${{ steps.files.outputs.server-stable-jar }}
+                  SERVER_STABLE_CHECKSUM: ${{ steps.files.outputs.server-stable-checksum }}
               run: |
                   NOTES="$RUNNER_TEMP/release-notes.md"
                   # each file's link, by the name it has among the release's assets
@@ -501,6 +512,7 @@ jobs:
                   VSIX_NAME=$(basename "$VSIX")
                   SERVER_NAME=$(basename "$SERVER_JAR")
                   SERVER_CHECKSUM_NAME=$(basename "$SERVER_CHECKSUM")
+                  SERVER_STABLE_NAME=$(basename "$SERVER_STABLE_JAR")
                   cat > "$NOTES" << EOF
                   The XDK $VERSION.
 
@@ -515,7 +527,9 @@ jobs:
                   - VS Code extension: [Ecstasy Language Support](https://marketplace.visualstudio.com/items?itemName=xtclang.xtc-language)
                     on the VS Code Marketplace, and [\`$VSIX_NAME\`]($DOWNLOAD/$VSIX_NAME)
                   - Language server: [\`$SERVER_NAME\`]($DOWNLOAD/$SERVER_NAME) ([SHA-256]($DOWNLOAD/$SERVER_CHECKSUM_NAME)),
-                    the jar that both editors bundle, for a client without an editor: \`java -jar\`, with Java 25 or later
+                    the jar that both editors bundle, for a client without an editor: \`java -jar\`, with Java 25 or later.
+                    It is also [\`$SERVER_STABLE_NAME\`]($DOWNLOAD/$SERVER_STABLE_NAME), a name that stays the same from one
+                    release to the next
 
                   Built from master's $BASE_SHA, with version.properties at $VERSION ($RELEASE_SHA).
                   EOF
@@ -525,11 +539,13 @@ jobs:
                   fi
                   if [ "$DRY_RUN" = "true" ]; then
                       gh release create "$TAG" --draft --target "$BASE_SHA" --title "XDK $VERSION" --notes-file "$NOTES" \
-                          "$XDK_ZIP" "$PLUGIN_ZIP" "$VSIX" "$SERVER_JAR" "$SERVER_CHECKSUM"
+                          "$XDK_ZIP" "$PLUGIN_ZIP" "$VSIX" "$SERVER_JAR" "$SERVER_CHECKSUM" \
+                          "$SERVER_STABLE_JAR" "$SERVER_STABLE_CHECKSUM"
                       echo "📝 Draft release $TAG created; it makes no tag, and a release run replaces it"
                   else
                       gh release create "$TAG" --verify-tag --latest --title "XDK $VERSION" --notes-file "$NOTES" \
-                          "$XDK_ZIP" "$PLUGIN_ZIP" "$VSIX" "$SERVER_JAR" "$SERVER_CHECKSUM"
+                          "$XDK_ZIP" "$PLUGIN_ZIP" "$VSIX" "$SERVER_JAR" "$SERVER_CHECKSUM" \
+                          "$SERVER_STABLE_JAR" "$SERVER_STABLE_CHECKSUM"
                       echo "✅ Released $TAG"
                   fi
 
