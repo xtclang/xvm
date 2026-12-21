@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="2024" height="1010" viewBox="0 0 2024 1010" role="img" aria-labelledby="title description">
+  <title id="title">Virtual children: generated Java types</title>
+  <desc id="description">B declares C0 and its subclass C1. D extends B and overrides both children. Arrows point to supertypes. Java D_C1 extends B_C1, not D_C0, but implements D_iC1, which extends D_iC0. Only immediate relationships between the child types are shown.</desc>
+  <rect x="0" y="0" width="2024" height="1010" rx="0" fill="#fff" stroke="none" stroke-width="2.5"/>
+  <text x="52" y="69" fill="#152c46" font-family="Helvetica, Arial, sans-serif" font-size="48" font-weight="700" text-anchor="start" letter-spacing="-1.2">Virtual children: generated Java types</text>
+  <g id="legend">
+    <title>Arrows point to the supertype</title>
+    <path d="M1446 52 H1505" stroke="#334e67" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M1521 52 l-16 8 l0 -16 Z" stroke="#334e67" stroke-width="2.8" fill="#fff" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="1541" y="60" fill="#334e67" font-family="Menlo, Consolas, monospace" font-size="23" font-weight="600" text-anchor="start">extends</text>
+    <path d="M1688 52 h4 q4.25 8.2 8.5 0 q4.25 -8.2 8.5 0 q4.25 8.2 8.5 0 q4.25 -8.2 8.5 0 q4.25 8.2 8.5 0 q4.25 -8.2 8.5 0 h4" stroke="#be550c" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M1763 52 l-16 8 l0 -16 Z" stroke="#be550c" stroke-width="2.8" fill="#fff" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="1783" y="60" fill="#be550c" font-family="Menlo, Consolas, monospace" font-size="23" font-weight="600" text-anchor="start">implements</text>
+  </g>
+  <path d="M52 105 H1972" stroke="#b8c9d6" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M482 135 V927" stroke="#cfdae4" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="52" y="170" fill="#152c46" font-family="Helvetica, Arial, sans-serif" font-size="28" font-weight="700" text-anchor="start">Ecstasy</text>
+  <g id="ecstasy">
+    <title>D extends B and overrides both virtual children</title>
+    <text x="52" y="238" fill="#152c46" font-family="Menlo, Consolas, monospace" font-size="24" font-weight="700" text-anchor="start" letter-spacing="-0.45">class B {</text>
+    <text x="80" y="276" fill="#334e67" font-family="Menlo, Consolas, monospace" font-size="22" font-weight="400" text-anchor="start" letter-spacing="-0.45">class C0 {}</text>
+    <text x="80" y="314" fill="#334e67" font-family="Menlo, Consolas, monospace" font-size="22" font-weight="400" text-anchor="start" letter-spacing="-0.45">class C1 extends C0 {}</text>
+    <text x="52" y="352" fill="#152c46" font-family="Menlo, Consolas, monospace" font-size="24" font-weight="700" text-anchor="start" letter-spacing="-0.45">}</text>
+    <text x="52" y="424" fill="#152c46" font-family="Menlo, Consolas, monospace" font-size="24" font-weight="700" text-anchor="start" letter-spacing="-0.45">class D extends B {</text>
+    <text x="80" y="462" fill="#334e67" font-family="Menlo, Consolas, monospace" font-size="22" font-weight="400" text-anchor="start" letter-spacing="-0.45">@Override class C0 {}</text>
+    <text x="80" y="500" fill="#334e67" font-family="Menlo, Consolas, monospace" font-size="22" font-weight="400" text-anchor="start" letter-spacing="-0.45">@Override class C1 {}</text>
+    <text x="52" y="538" fill="#152c46" font-family="Menlo, Consolas, monospace" font-size="24" font-weight="700" text-anchor="start" letter-spacing="-0.45">}</text>
+    <path d="M52 590 H444" stroke="#cfdae4" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="52" y="639" fill="#537086" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="700" text-anchor="start" letter-spacing="1.6">ECSTASY SUBTYPES</text>
+    <text x="130" y="723" fill="#152c46" font-family="Menlo, Consolas, monospace" font-size="29" font-weight="600" text-anchor="middle" letter-spacing="-0.45">B.C0</text>
+    <text x="366" y="723" fill="#152c46" font-family="Menlo, Consolas, monospace" font-size="29" font-weight="600" text-anchor="middle" letter-spacing="-0.45">D.C0</text>
+    <text x="130" y="870" fill="#152c46" font-family="Menlo, Consolas, monospace" font-size="29" font-weight="600" text-anchor="middle" letter-spacing="-0.45">B.C1</text>
+    <text x="366" y="870" fill="#152c46" font-family="Menlo, Consolas, monospace" font-size="29" font-weight="600" text-anchor="middle" letter-spacing="-0.45">D.C1</text>
+    <path d="M309 713 H201 M309 860 H201 M130 827 V759 M366 827 V759" stroke="#334e67" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M185 713 l16 -8 l0 16 Z" stroke="#334e67" stroke-width="2.8" fill="#fff" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M185 860 l16 -8 l0 16 Z" stroke="#334e67" stroke-width="2.8" fill="#fff" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M130 743 l8 16 l-16 0 Z" stroke="#334e67" stroke-width="2.8" fill="#fff" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M366 743 l8 16 l-16 0 Z" stroke="#334e67" stroke-width="2.8" fill="#fff" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <g id="columns">
+    <title>Java callable types (JCC)</title>
+    <rect x="520" y="133" width="686" height="651" rx="20" fill="#eff4fa" stroke="none" stroke-width="2.5"/>
+    <text x="863" y="170" fill="#152c46" font-family="Helvetica, Arial, sans-serif" font-size="28" font-weight="700" text-anchor="middle">Base children (hard-left)</text>
+    <text x="863" y="204" fill="#334e67" font-family="Helvetica, Arial, sans-serif" font-size="21" font-weight="400" text-anchor="middle">Calls use the implementation class</text>
+    <text x="1633" y="170" fill="#152c46" font-family="Helvetica, Arial, sans-serif" font-size="28" font-weight="700" text-anchor="middle">Derived children</text>
+    <text x="1633" y="204" fill="#334e67" font-family="Helvetica, Arial, sans-serif" font-size="21" font-weight="400" text-anchor="middle">Calls use the interface</text>
+  </g>
+  <g id="child-extends">
+    <title>B_C1 extends B_C0. Both C1 interfaces extend the corresponding C0 interfaces.</title>
+    <path d="M714 591 V426 M1060 534 V483 M1436 534 V483" stroke="#334e67" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M714 410 l8 16 l-16 0 Z" stroke="#334e67" stroke-width="2.8" fill="#fff" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M1060 467 l8 16 l-16 0 Z" stroke="#334e67" stroke-width="2.8" fill="#fff" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M1436 467 l8 16 l-16 0 Z" stroke="#334e67" stroke-width="2.8" fill="#fff" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <g id="child-C0">
+    <title>Implementations and interfaces for C0</title>
+    <path d="M1634 350 H880" stroke="#334e67" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M864 350 l16 -8 l0 16 Z" stroke="#334e67" stroke-width="2.8" fill="#fff" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M1315 418 H1199" stroke="#334e67" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M1183 418 l16 -8 l0 16 Z" stroke="#334e67" stroke-width="2.8" fill="#fff" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M862 388 h4 q4.25 8.2 8.5 0 q4.25 -8.2 8.5 0 q4.25 8.2 8.5 0 q4.25 -8.2 8.5 0 q4.25 8.2 8.5 0 q4.25 -8.2 8.5 0 h4" stroke="#be550c" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M937 388 l-16 8 l0 -16 Z" stroke="#be550c" stroke-width="2.8" fill="#fff" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M1634 388 h-4 q-4.25 8.2 -8.5 0 q-4.25 -8.2 -8.5 0 q-4.25 8.2 -8.5 0 q-4.25 -8.2 -8.5 0 q-4.25 8.2 -8.5 0 q-4.25 -8.2 -8.5 0 h-4" stroke="#be550c" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M1559 388 l16 -8 l0 16 Z" stroke="#be550c" stroke-width="2.8" fill="#fff" stroke-linecap="round" stroke-linejoin="round"/>
+    <g id="type-B_C0">
+      <title>class B_C0</title>
+      <rect x="566" y="292" width="296" height="116" rx="5" fill="#1d3d62" stroke="#1d3d62" stroke-width="2.5"/>
+      <text x="714" y="335" fill="#bdd7ee" font-family="Helvetica, Arial, sans-serif" font-size="17" font-weight="700" text-anchor="middle" letter-spacing="0.3">Implementation Class</text>
+      <text x="714" y="377" fill="#ffffff" font-family="Menlo, Consolas, monospace" font-size="32" font-weight="700" text-anchor="middle" letter-spacing="-0.45">B_C0</text>
+    </g>
+    <g id="type-B_iC0">
+      <title>interface B_iC0</title>
+      <rect x="939" y="371" width="242" height="94" rx="14" fill="#f2fbf8" stroke="#1a8679" stroke-width="2.5"/>
+      <text x="1060" y="408" fill="#00695e" font-family="Helvetica, Arial, sans-serif" font-size="17" font-weight="700" text-anchor="middle" letter-spacing="0.3">Pure Interface</text>
+      <text x="1060" y="441" fill="#07584f" font-family="Menlo, Consolas, monospace" font-size="29" font-weight="700" text-anchor="middle" letter-spacing="-0.45">B_iC0</text>
+    </g>
+    <g id="type-D_iC0">
+      <title>interface D_iC0</title>
+      <rect x="1315" y="371" width="242" height="94" rx="14" fill="#f2fbf8" stroke="#1a8679" stroke-width="2.5"/>
+      <text x="1436" y="408" fill="#00695e" font-family="Helvetica, Arial, sans-serif" font-size="17" font-weight="700" text-anchor="middle" letter-spacing="0.3">Pure Interface</text>
+      <text x="1436" y="441" fill="#07584f" font-family="Menlo, Consolas, monospace" font-size="29" font-weight="700" text-anchor="middle" letter-spacing="-0.45">D_iC0</text>
+    </g>
+    <g id="type-D_C0">
+      <title>class D_C0</title>
+      <rect x="1634" y="292" width="296" height="116" rx="5" fill="#1d3d62" stroke="#1d3d62" stroke-width="2.5"/>
+      <text x="1782" y="335" fill="#bdd7ee" font-family="Helvetica, Arial, sans-serif" font-size="17" font-weight="700" text-anchor="middle" letter-spacing="0.3">Implementation Class</text>
+      <text x="1782" y="377" fill="#ffffff" font-family="Menlo, Consolas, monospace" font-size="32" font-weight="700" text-anchor="middle" letter-spacing="-0.45">D_C0</text>
+    </g>
+  </g>
+  <g id="child-C1">
+    <title>Implementations and interfaces for C1</title>
+    <path d="M1634 649 H880" stroke="#334e67" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M864 649 l16 -8 l0 16 Z" stroke="#334e67" stroke-width="2.8" fill="#fff" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M1315 581 H1199" stroke="#334e67" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M1183 581 l16 -8 l0 16 Z" stroke="#334e67" stroke-width="2.8" fill="#fff" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M862 611 h4 q4.25 8.2 8.5 0 q4.25 -8.2 8.5 0 q4.25 8.2 8.5 0 q4.25 -8.2 8.5 0 q4.25 8.2 8.5 0 q4.25 -8.2 8.5 0 h4" stroke="#be550c" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M937 611 l-16 8 l0 -16 Z" stroke="#be550c" stroke-width="2.8" fill="#fff" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M1634 611 h-4 q-4.25 8.2 -8.5 0 q-4.25 -8.2 -8.5 0 q-4.25 8.2 -8.5 0 q-4.25 -8.2 -8.5 0 q-4.25 8.2 -8.5 0 q-4.25 -8.2 -8.5 0 h-4" stroke="#be550c" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M1559 611 l16 -8 l0 16 Z" stroke="#be550c" stroke-width="2.8" fill="#fff" stroke-linecap="round" stroke-linejoin="round"/>
+    <g id="type-B_C1">
+      <title>class B_C1</title>
+      <rect x="566" y="591" width="296" height="116" rx="5" fill="#1d3d62" stroke="#1d3d62" stroke-width="2.5"/>
+      <text x="714" y="634" fill="#bdd7ee" font-family="Helvetica, Arial, sans-serif" font-size="17" font-weight="700" text-anchor="middle" letter-spacing="0.3">Implementation Class</text>
+      <text x="714" y="676" fill="#ffffff" font-family="Menlo, Consolas, monospace" font-size="32" font-weight="700" text-anchor="middle" letter-spacing="-0.45">B_C1</text>
+    </g>
+    <g id="type-B_iC1">
+      <title>interface B_iC1</title>
+      <rect x="939" y="534" width="242" height="94" rx="14" fill="#f2fbf8" stroke="#1a8679" stroke-width="2.5"/>
+      <text x="1060" y="571" fill="#00695e" font-family="Helvetica, Arial, sans-serif" font-size="17" font-weight="700" text-anchor="middle" letter-spacing="0.3">Pure Interface</text>
+      <text x="1060" y="604" fill="#07584f" font-family="Menlo, Consolas, monospace" font-size="29" font-weight="700" text-anchor="middle" letter-spacing="-0.45">B_iC1</text>
+    </g>
+    <g id="type-D_iC1">
+      <title>interface D_iC1</title>
+      <rect x="1315" y="534" width="242" height="94" rx="14" fill="#f2fbf8" stroke="#1a8679" stroke-width="2.5"/>
+      <text x="1436" y="571" fill="#00695e" font-family="Helvetica, Arial, sans-serif" font-size="17" font-weight="700" text-anchor="middle" letter-spacing="0.3">Pure Interface</text>
+      <text x="1436" y="604" fill="#07584f" font-family="Menlo, Consolas, monospace" font-size="29" font-weight="700" text-anchor="middle" letter-spacing="-0.45">D_iC1</text>
+    </g>
+    <g id="type-D_C1">
+      <title>class D_C1</title>
+      <rect x="1634" y="591" width="296" height="116" rx="5" fill="#1d3d62" stroke="#1d3d62" stroke-width="2.5"/>
+      <text x="1782" y="634" fill="#bdd7ee" font-family="Helvetica, Arial, sans-serif" font-size="17" font-weight="700" text-anchor="middle" letter-spacing="0.3">Implementation Class</text>
+      <text x="1782" y="676" fill="#ffffff" font-family="Menlo, Consolas, monospace" font-size="32" font-weight="700" text-anchor="middle" letter-spacing="-0.45">D_C1</text>
+    </g>
+  </g>
+  <g id="receiver">
+    <title>Why D.C1 can be used as a D.C0</title>
+    <text x="1248" y="848" fill="#152c46" font-family="Helvetica, Arial, sans-serif" font-size="28" font-weight="700" text-anchor="middle">How can D.C1 be used as a D.C0?</text>
+    <text x="1248" y="898" fill="#334e67" font-family="Helvetica, Arial, sans-serif" font-size="24" font-weight="400" text-anchor="middle">D_C1 extends B_C1, not D_C0. It implements D_iC1, which extends D_iC0.</text>
+  </g>
+  <path d="M52 958 H1972" stroke="#cfdae4" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="52" y="991" fill="#537086" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="700" text-anchor="start" letter-spacing="1.6">XVM   /   JIT</text>
+  <text x="1972" y="991" fill="#537086" font-family="Menlo, Consolas, monospace" font-size="16" font-weight="400" text-anchor="end">doc/jit-class-names.txt   § III.1–2   ·   Virtual child classes and interfaces</text>
+</svg>
