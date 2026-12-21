@@ -644,6 +644,39 @@ public class EmbeddingSupport {
     }
 
     /**
+     * Compile a set of source modules against the configured core repository, and compile every
+     * one of them, as {@link ModuleCompiler#compileModuleSet(ModuleSet)} does.
+     *
+     * @param set  the modules, each with the listener for its diagnostics, and the options
+     *
+     * @return each module's outcome, with the file of each module that compiled or was reused
+     *
+     * @throws IllegalStateException if not configured
+     */
+    public ModuleSetBuild compileModuleSet(@NotNull ModuleSet set) {
+        return compileModuleSet(set, ModuleSet.Planner.COMPILE_ALL);
+    }
+
+    /**
+     * Compile a set of source modules against the configured core repository, as
+     * {@link ModuleCompiler#compileModuleSet(ModuleSet, ModuleSet.Planner)} does.
+     *
+     * @param set      the modules, each with the listener for its diagnostics, and the options
+     * @param planner  what the host decides of each module before it compiles, and hears of it
+     *                 after
+     *
+     * @return each module's outcome, in build order, with the file of each module that compiled or
+     *         was reused
+     *
+     * @throws IllegalStateException if not configured
+     */
+    public ModuleSetBuild compileModuleSet(@NotNull ModuleSet set, @NotNull ModuleSet.Planner planner) {
+        requireNonNull(set, "set");
+        requireNonNull(planner, "planner");
+        return compiler().compileModuleSet(set, planner);
+    }
+
+    /**
      * Preserve node identity, reject null entries and detach from the collector.
      */
     private static <K, V> Map<K, V> identitySnapshot(Map<K, V> source) {
@@ -1043,4 +1076,39 @@ public class EmbeddingSupport {
      * The source does not contain a module declaration.
      */
     public static final String ERR_MODULE_SOURCE        = "EMB-8";
+    /**
+     * "%1" - name of the module of a module set that was not compiled
+     * "%2" - the modules of the set that it needs and that did not compile
+     * "%3" - where their failure began, if not with them: " because %modules% did not", or empty
+     */
+    public static final String ERR_DEPENDENCY_FAILED    = "EMB-9";
+    /**
+     * "%1" - a module name that more than one module of a module set has
+     */
+    public static final String ERR_DUPLICATE_MODULE     = "EMB-10";
+    /**
+     * "%1" - name of a module of a module set whose group stopped at a warning, as warnings are
+     *        errors
+     */
+    public static final String ERR_WARNINGS_AS_ERRORS   = "EMB-11";
+    /**
+     * "%1" - name of the module of a module set for which no source file was found
+     * "%2" - the file specification that the module was given by
+     */
+    public static final String ERR_SOURCE_MISSING       = "EMB-12";
+    /**
+     * "%1" - name of the module of a module set that the host's plan reuses
+     * "%2" - the name of the module that the plan gave to reuse
+     */
+    public static final String ERR_REUSED_NAME          = "EMB-13";
+    /**
+     * "%1" - name of the module of a module set whose sources changed during the call
+     * "%2" - how they changed: what the module imports, or its name, now and when the set was ordered
+     */
+    public static final String ERR_SOURCES_CHANGED      = "EMB-14";
+    /**
+     * "%1" - name of the module of a module set that imports a module it may not see
+     * "%2" - the module it imports, which the set or the input repository holds
+     */
+    public static final String ERR_NOT_VISIBLE          = "EMB-15";
 }
