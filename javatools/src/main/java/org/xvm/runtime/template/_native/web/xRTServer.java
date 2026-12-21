@@ -74,6 +74,8 @@ import org.eclipse.jetty.util.thread.QueuedThreadPool;
 
 import org.eclipse.jetty.websocket.server.ServerWebSocketContainer;
 
+import org.jetbrains.annotations.VisibleForTesting;
+
 import org.xvm.asm.ClassStructure;
 import org.xvm.asm.ConstantPool;
 import org.xvm.asm.Constants;
@@ -383,6 +385,7 @@ public class xRTServer
      *
      * @return the server, with no connectors yet
      */
+    @VisibleForTesting
     static Server createServer(Router router) {
         QueuedThreadPool pool = new QueuedThreadPool();
         pool.setName("HttpHandler");
@@ -399,8 +402,8 @@ public class xRTServer
         return server;
     }
 
-    static void configureHttpServer(Binding binding, InetSocketAddress addr,
-                                    ConnectionSettings settings) {
+    private void configureHttpServer(Binding binding, InetSocketAddress addr,
+                                     ConnectionSettings settings) {
         HttpConfiguration config    = new HttpConfiguration();
         Server            server    = binding.server();
         ServerConnector   connector = new ServerConnector(server, new HttpConnectionFactory(config));
@@ -412,8 +415,8 @@ public class xRTServer
         server.addConnector(connector);
     }
 
-    static void configureHttpsServer(Binding binding, InetSocketAddress addr,
-                                     ConnectionSettings settings)
+    private void configureHttpsServer(Binding binding, InetSocketAddress addr,
+                                      ConnectionSettings settings)
             throws GeneralSecurityException {
         SSLContext ctxSSL = SSLContext.getInstance("TLS");
         Server     server = binding.server();
@@ -1214,6 +1217,7 @@ public class xRTServer
          * @param connector  the connector
          * @param config     the HTTP configuration of the connector's connections
          */
+        @VisibleForTesting
         void applyTo(ServerConnector connector, HttpConfiguration config) {
             if (cIdleMs > 0) {
                 connector.setIdleTimeout(cIdleMs);
@@ -1274,6 +1278,7 @@ public class xRTServer
          * @return the application's answer, which fails if its handler fails or gives an answer
          *         that the server cannot send, as the natural code checks it
          */
+        @VisibleForTesting
         protected CompletableFuture<ErrorAnswer> answer(int nStatus) {
             try (var _ = ConstantPool.withPool(f_context.f_pool)) {
                 CompletableFuture<ObjectHandle> future = f_context.postRequest(null, f_hFunction,
@@ -1316,6 +1321,7 @@ public class xRTServer
          *
          * @return the answer
          */
+        @VisibleForTesting
         static ErrorAnswer of(String[] asNames, String[] asValues, String sBody) {
             HttpFields.Mutable headers = HttpFields.build();
             for (int i = 0; i < asNames.length; i++) {
