@@ -8,6 +8,7 @@ package innerOuterTests {
         testAnonInner();
         testFunky();
         simpleChild.testChildOverride();
+        simpleChild.testCovariantReturn();
         simpleChild.testInheritedChild();
         derivedChild.testChildSuper();
         funkyChild.testInheritedFunction();
@@ -166,6 +167,13 @@ package innerOuterTests {
             assert child.inheritedValue() == 42;
         }
 
+        void testCovariantReturn() {
+            // call through the base child to exercise both the standard and optimized caps
+            ParentBase.Child child = new ParentDerived().new Child().as(ParentBase.Child);
+            assert child.label().as(String) == "Derived";
+            assert child.label(42).as(String) == "Derived-42";
+        }
+
         void testInheritedChild() {
             // no Child declaration: construction must still select this runtime parent's child
             ParentInherited parent = new ParentInherited();
@@ -210,6 +218,9 @@ package innerOuterTests {
             class Child
                     implements DefaultValue {
                 String report() = "Base.Child";
+
+                Object label() = "Base";
+                Object label(Int id) = $"Base-{id}";
             }
         }
 
@@ -218,6 +229,11 @@ package innerOuterTests {
             class Child {
                 @Override
                 String report() = "Derived.Child";
+
+                @Override
+                String label() = "Derived";
+                @Override
+                String label(Int id) = $"Derived-{id}";
             }
         }
 

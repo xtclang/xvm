@@ -4475,7 +4475,7 @@ public class CommonBuilder
                 code.aconst_null();
             }
 
-            invoke(code, thisType, art.CD(), dstName, jmdDst.standardMD);
+            invoke(code, isInterface(), art.CD(), dstName, jmdDst.standardMD);
 
             JitParamDesc[] srcReturns = jmdSrc.standardReturns;
             int            retCount   = srcReturns.length;
@@ -4629,7 +4629,7 @@ public class CommonBuilder
             if (jmdDst.isOptimizedStatic) {
                 code.invokestatic(art.CD(), dstName, jmdDst.optimizedMD);
             } else {
-                invoke(code, thisType, art.CD(), dstName, jmdDst.optimizedMD);
+                invoke(code, isInterface(), art.CD(), dstName, jmdDst.optimizedMD);
             }
 
             JitParamDesc[] srcReturns = jmdSrc.optimizedReturns;
