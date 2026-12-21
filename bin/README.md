@@ -37,8 +37,6 @@ Behavior to know:
 
 ## Remaining Helpers
 
-- [artifact.sh](artifact.sh): build an XDK snapshot locally and optionally
-  trigger CI artifact upload.
 - [check-docker-version.sh](check-docker-version.sh): verify that the local
   Docker server meets the minimum version needed by build scripts.
 - [check-github-token-privileges.sh](check-github-token-privileges.sh): print
@@ -51,8 +49,6 @@ Behavior to know:
   Gradle caches, build directories, local Maven state, and Docker build state.
 - [test-configuration-cache.sh](test-configuration-cache.sh): run local Gradle
   scenarios that exercise configuration-cache behavior.
-- [trigger-publish.sh](trigger-publish.sh): trigger and monitor the publish
-  workflow chain for the current branch.
 - [validate-dependabot-config.sh](validate-dependabot-config.sh): validate
   `.github/dependabot.yml` against the published Dependabot schema (also run by
   the `Validate Dependabot Configuration` workflow).

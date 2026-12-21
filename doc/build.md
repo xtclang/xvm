@@ -211,18 +211,10 @@ To see the list of available tasks for the XDK build, use:
 
 ## Versioning and Publishing XDK Artifacts
 
-* Use `publishLocal` to publish an XDK build to the local Maven repository only.
-* Use `publish` to publish to both local Maven and remote repositories (GitHub Packages, optionally Maven Central and Gradle Plugin Portal). A GitHub token with permissions is required for remote publishing.
-* For release versions (without -SNAPSHOT suffix), you must use `publish -Porg.xtclang.allowRelease=true` to prevent accidental releases.
-
-*Note*: Some publish tasks may have race conditions due to parallel execution. If you encounter publishing errors:
-
-```bash
-./gradlew clean
-./gradlew publish --no-parallel
-```
-
-Remember to run `clean` and the `publish` task separately due to our composite build architecture.
+* Use `publishLocal` to publish an XDK build to the local Maven repository.
+* CI publishes to the remote repositories, GitHub Packages, Maven Central and the Gradle Plugin Portal, with the
+  publishing credentials, which only CI has: `publish-snapshot.yml` runs `publish` for each snapshot, and `release.yml`
+  publishes each release (see [Releasing and Publishing](#releasing-and-publishing)).
 
 The group and version of the current XDK build and the Ecstasy Gradle plugin are defined in
 the properties file "version.properties". Here, we define the version of the current XDK

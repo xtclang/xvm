@@ -44,23 +44,13 @@ abstract class XdkPublishingCredentials @Inject constructor(xdkProperties: Proje
         }
 
     // Signing credentials
-    // xdkProperties automatically checks both dotted and underscored Gradle properties
-    // Local: uses signing.keyId from gradle.properties
-    // CI: uses signing_keyId from ORG_GRADLE_PROJECT_signing_keyId
+    // xdkProperties automatically checks both dotted and underscored Gradle properties: CI passes
+    // ORG_GRADLE_PROJECT_signing_keyId, which is signing_keyId
     val signingKeyId: Provider<String> = xdkProperties.string("signing.keyId", "")
     val signingPassword: Provider<String> = xdkProperties.string("signing.password", "")
-    val signingSecretKeyRingFile: Provider<String> = xdkProperties.string("signing.secretKeyRingFile", "")
 
     // In-memory signing key with escaped newlines
     val signingKey: Provider<String> = xdkProperties.string("signing.key", "").map { it.replace("\\n", "\n") }
-
-    // Legacy in-memory signing key (kept for compatibility)
-    val signingInMemoryKey: Provider<String> = xdkProperties.string("signingInMemoryKey", "")
-
-    // Publishing control
-    // For SNAPSHOT versions: Always publish to Maven Central Snapshots, GitHub Packages, skip Gradle Plugin Portal
-    // For release versions: Require -Porg.xtclang.allowRelease=true to publish (all targets including Gradle Plugin Portal)
-    val allowRelease: Provider<Boolean> = xdkProperties.boolean("org.xtclang.allowRelease", false)
 }
 
 /**
@@ -75,9 +65,6 @@ abstract class ValidateCredentialsTask : DefaultTask() {
 
     @get:Input
     abstract val projectVersion: Property<String>
-
-    @get:Input
-    abstract val allowRelease: Property<Boolean>
 
     @get:Input
     abstract val githubUsername: Property<String>
@@ -111,34 +98,18 @@ abstract class ValidateCredentialsTask : DefaultTask() {
 
     @get:Input
     @get:Optional
-    abstract val signingSecretKeyRingFile: Property<String>
-
-    @get:Input
-    @get:Optional
     abstract val signingKey: Property<String>
-
-    @get:Input
-    @get:Optional
-    abstract val signingInMemoryKey: Property<String>
 
     @TaskAction
     fun validate() {
         val project = projectName.get()
         val version = projectVersion.get()
         val isSnapshot = version.endsWith("-SNAPSHOT")
-        val releaseAllowed = allowRelease.get()
 
         logger.lifecycle("🔐 Publishing Credentials Validation Report [$project]")
         logger.lifecycle("=".repeat(60))
         logger.lifecycle("")
         logger.lifecycle("Version: $version ${if (isSnapshot) "(SNAPSHOT)" else "(RELEASE)"}")
-
-        if (!isSnapshot && !releaseAllowed) {
-            logger.lifecycle("⚠️  Release version detected but publishing not allowed")
-            logger.lifecycle("   Use -Porg.xtclang.allowRelease=true to enable release publishing")
-            logger.lifecycle("")
-            throw GradleException("Release publishing requires -Porg.xtclang.allowRelease=true")
-        }
 
         logger.lifecycle("")
 
@@ -158,10 +129,8 @@ abstract class ValidateCredentialsTask : DefaultTask() {
             errors.add(
                 """
                 |GitHub Packages credentials missing!
-                |Set in ~/.gradle/gradle.properties:
-                |  githubUsername=your-username
-                |  githubPassword=your-personal-access-token
-                |Or use environment variables: GITHUB_ACTOR, GITHUB_TOKEN
+                |CI passes them as ORG_GRADLE_PROJECT_githubUsername and ORG_GRADLE_PROJECT_githubPassword
+                |(or GITHUB_ACTOR and GITHUB_TOKEN)
                 """.trimMargin()
             )
         }
@@ -184,10 +153,7 @@ abstract class ValidateCredentialsTask : DefaultTask() {
             errors.add(
                 """
                 |Maven Central credentials missing!
-                |Set in ~/.gradle/gradle.properties:
-                |  mavenCentralUsername=your-username
-                |  mavenCentralPassword=your-password
-                |Get from: https://central.sonatype.com/account -> Generate User Token
+                |CI passes them as ORG_GRADLE_PROJECT_mavenCentralUsername and ORG_GRADLE_PROJECT_mavenCentralPassword
                 """.trimMargin()
             )
         }
@@ -206,10 +172,7 @@ abstract class ValidateCredentialsTask : DefaultTask() {
                 hasErrors = true
                 errors.add("""
                     |Gradle Plugin Portal credentials missing!
-                    |Set in ~/.gradle/gradle.properties:
-                    |  gradle.publish.key=your-api-key
-                    |  gradle.publish.secret=your-api-secret
-                    |Get from: https://plugins.gradle.org/ -> "My API Keys"
+                    |CI passes them as ORG_GRADLE_PROJECT_gradle_publish_key and ORG_GRADLE_PROJECT_gradle_publish_secret
                     """.trimMargin())
             }
         }
@@ -225,27 +188,21 @@ abstract class ValidateCredentialsTask : DefaultTask() {
 
         val keyId = signingKeyId.getOrElse("")
         val signingPass = signingPassword.getOrElse("")
-        val keyRingFile = signingSecretKeyRingFile.getOrElse("")
         val key = signingKey.getOrElse("")
-        val inMemoryKey = signingInMemoryKey.getOrElse("")
 
         logger.lifecycle("   Key ID:           ${if (keyId.isNotEmpty()) "✅ Available" else "⚠️  Not set"}")
         logger.lifecycle("   Password:         ${if (signingPass.isNotEmpty()) "✅ Available" else "⚠️  Not set"}")
-        logger.lifecycle("   Key Ring File:    ${if (keyRingFile.isNotEmpty()) "✅ Available ($keyRingFile)" else "⚠️  Not set"}")
-        logger.lifecycle("   In-Memory Key:    ${if (key.isNotEmpty()) "✅ Available (signing.key)" else if (inMemoryKey.isNotEmpty()) "✅ Available (signingInMemoryKey)" else "⚠️  Not set"}")
+        logger.lifecycle("   In-Memory Key:    ${if (key.isNotEmpty()) "✅ Available (signing.key)" else "⚠️  Not set"}")
 
-        val hasKeyRing = keyRingFile.isNotEmpty()
-        val hasInMemoryKey = key.isNotEmpty() || inMemoryKey.isNotEmpty()
-        val hasKeySource = hasKeyRing || hasInMemoryKey
-        val signingConfigured = keyId.isNotEmpty() && hasKeySource
+        val signingConfigured = keyId.isNotEmpty() && key.isNotEmpty()
 
         if (!signingConfigured) {
             val missingParts = mutableListOf<String>()
             if (keyId.isEmpty()) missingParts.add("keyId")
-            if (!hasKeySource) missingParts.add("key source (keyRingFile or in-memory key)")
+            if (key.isEmpty()) missingParts.add("key")
 
             logger.lifecycle("   ⚠️  Signing not fully configured - missing: ${missingParts.joinToString(", ")}")
-            if (signingPass.isEmpty() && hasKeySource) {
+            if (signingPass.isEmpty() && key.isNotEmpty()) {
                 logger.lifecycle("   ℹ️  Password not set (OK if using passwordless key)")
             }
 
@@ -253,18 +210,8 @@ abstract class ValidateCredentialsTask : DefaultTask() {
             errors.add("""
                 |❌ Signing credentials required for Maven Central but incomplete!
                 |   Missing: ${missingParts.joinToString(", ")}
-                |
-                |Option 1 - Key Ring File (local development):
-                |  signing.keyId=your-key-id (8-char short ID or full fingerprint)
-                |  signing.password=your-key-password
-                |  signing.secretKeyRingFile=/path/to/secring.gpg
-                |
-                |Option 2 - In-Memory Key (recommended for CI):
-                |  Export: gpg --export-secret-keys --armor KEYID > signing-key.asc
-                |  Then set in ~/.gradle/gradle.properties with escaped newlines:
-                |  signing.keyId=your-key-id
-                |  signing.password=your-key-password
-                |  signing.key=-----BEGIN PGP PRIVATE KEY BLOCK-----\n...\n-----END PGP PRIVATE KEY BLOCK-----
+                |CI passes them as ORG_GRADLE_PROJECT_signing_keyId, ORG_GRADLE_PROJECT_signing_password and
+                |ORG_GRADLE_PROJECT_signing_key, an armored private key
                 """.trimMargin())
         } else {
             logger.lifecycle("   ✅ Signing fully configured")
