@@ -73,9 +73,10 @@ dry run again.
    Master then moves to the next patch's snapshot (0.5.0 → 0.5.1-SNAPSHOT); `-f next-version=<major.minor.patch>`
    names another, such as `-f next-version=0.6.0`. Both are checked before anything is published: the next version
    must come after the released one.
-5. Approve the PR the release opened, "Move master to `<next>`-SNAPSHOT now that `<version>` is released". It sets
-   `xdk.version` in `version.properties` and merges itself, squashed, once approved and CI passed. A PR the release
-   opens starts no CI by itself, so the release starts `commit.yml` on its branch; if the PR's checks don't show,
+5. Approve and merge the PR the release opened, "Move master to `<next>`-SNAPSHOT now that `<version>` is released".
+   It sets `xdk.version` in `version.properties`. Merge it, squashed, once CI passed, or turn on auto-merge yourself:
+   the merge must be a person's, because one that the release's `GITHUB_TOKEN` makes starts no workflow, and master's
+   CI would neither build it nor publish the new snapshot. A PR the release opens starts no CI by itself, so the release starts `commit.yml` on its branch; if the PR's checks don't show,
    close and reopen it. The release opens no PR when master is already at or past the next version. If the
    release's summary says master wasn't moved, move it by hand: a PR that sets `xdk.version` to the next
    `-SNAPSHOT` version.
