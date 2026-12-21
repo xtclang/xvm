@@ -168,7 +168,7 @@ public abstract class DirectRuntimeBuildService
     }
 
     /**
-     * Compiles a compile task's modules as one module set in the compile-only runtime, on an embedding instance for
+     * Compiles a compile task's modules as one module set in the compile-only runtime, on a module compiler for
      * its core, with its other module path entries as the set's input, writing each module's file as its group
      * finishes.
      *
@@ -498,7 +498,7 @@ public abstract class DirectRuntimeBuildService
         final var server = ManagementFactory.getPlatformMBeanServer();
         try {
             if (keepAsked.get()) {
-                LOG.info("[plugin] [EMBEDDED] Ended the build for the kept compile-only runtimes: {} closed",
+                LOG.info("[plugin] [EMBEDDED] Ended the build for the kept compile-only runtimes: {} compiler(s) dropped or runtime(s) closed",
                     KeptCompileRuntimes.instance().endBuild(List.copyOf(keptRuntimes)));
             } else {
                 // no compile of this loader asked to keep: what it kept closes, and what another loader kept, unless
@@ -573,8 +573,8 @@ public abstract class DirectRuntimeBuildService
 
     /**
      * A compile-only runtime: its classloader, which never runs a program, its compiler's entry points, the
-     * embedding instances that its compiles share, of a type that only its classloader knows, and the holds on the
-     * javatools copies that its classloader reads. Closing it closes the instances, then the loader, and then releases
+     * module compilers that its compiles share, of a type that only its classloader knows, and the holds on the
+     * javatools copies that its classloader reads. Closing it drops the compilers, closes the loader, and then releases
      * the copies.
      */
     record CompileRuntimeEntry(

@@ -29,7 +29,7 @@ import java.util.stream.Stream;
 
 /**
  * Private copies by content, under a directory of the Gradle user home: the javatools jars that a compile-only runtime
- * loads, and the core modules that its embedding instances read. A copy is made once for its content, in a temporary
+ * loads, and the core modules that its module compilers read. A copy is made once for its content, in a temporary
  * directory that is checked, marked complete last, and then moved into place, and never written again, so nothing that
  * a build does to the files it was copied from, such as a project that extracts another XDK, or a clean, which on
  * Windows could not delete a jar that a loader holds open, reaches a runtime. A copy without its completeness marker is
@@ -37,7 +37,7 @@ import java.util.stream.Stream;
  *
  * <p>How many copies stay: when a copy is made, its kind keeps its {@link Kind#mostRecent()} most recently used
  * copies, and none unused for {@link #UNUSED}; it removes the others, except those held, by moving each to a temporary
- * name first, so that no copy is ever seen half removed. A copy is held while a class loader or an embedding instance
+ * name first, so that no copy is ever seen half removed. A copy is held while a class loader or a module compiler
  * reads it ({@link Hold}): its holder, a process and this class's loader, keeps a shared file lock on a marker file
  * under {@code held/<kind>/<key>/}. The system releases the lock when the holder's process ends, however it ends, so
  * a marker that can be locked exclusively holds nothing, whatever the pids, clocks or pid namespaces of the processes
@@ -58,7 +58,7 @@ public final class ContentStore {
     public static final Kind JAVATOOLS = new Kind("javatools", 3);
 
     /**
-     * The core modules of embedding instances, 1 to 4 MB each: the XDK's own build has two cores, a project of an
+     * The core modules of module compilers, 1 to 4 MB each: the XDK's own build has two cores, a project of an
      * extracted XDK one, so 6 keep a few of each.
      */
     public static final Kind CORES = new Kind("cores", 6);

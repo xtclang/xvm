@@ -19,6 +19,7 @@ import org.gradle.api.logging.LogLevel;
 import org.gradle.api.logging.Logger;
 
 import org.xvm.api.EmbeddingSupport;
+import org.xvm.api.ModuleCompiler;
 import org.xvm.api.ModuleSet;
 import org.xvm.api.ModuleSet.Done;
 import org.xvm.api.ModuleSet.Options;
@@ -42,7 +43,7 @@ import org.xtclang.plugin.runtime.EmbeddedCompileOptions;
 /**
  * The entry points of the compile-only runtime of EMBEDDED compiles, loaded inside a
  * {@link org.xtclang.plugin.runtime.PluginRuntimeClassLoader} of its own, which never runs a program: a compile goes
- * through {@link EmbeddingSupport#compileModuleSet}, which starts no interpreter, so the runtime's JVM-wide state is
+ * through {@link ModuleCompiler#compileModuleSet}, which starts no interpreter, so the runtime's JVM-wide state is
  * never set in that loader. Runs and tests, which set it, go through the Runner in other loaders.
  */
 public final class IsolatedEmbeddedCompiler {
@@ -60,17 +61,17 @@ public final class IsolatedEmbeddedCompiler {
     }
 
     /**
-     * Returns the embedding instances that the compiles of this runtime share, for {@link #executeCompile}.
+     * Returns the module compilers that the compiles of this runtime share, for {@link #executeCompile}.
      *
      * @param maxHeap the daemon's configured maximum heap, in bytes, which sizes the pools ({@link #poolSize})
-     * @return the instances, none made yet
+     * @return the compilers, none made yet
      * @throws IllegalStateException if the javatools classes are not this loader's own
      */
     public static EmbeddedCompilers newCompilers(final long maxHeap) {
         // a parent that saw javatools would share its classes, and their JVM-wide state, with every other loader
-        if (EmbeddingSupport.class.getClassLoader() != IsolatedEmbeddedCompiler.class.getClassLoader()) {
+        if (ModuleCompiler.class.getClassLoader() != IsolatedEmbeddedCompiler.class.getClassLoader()) {
             throw new IllegalStateException("The compile-only runtime does not load javatools itself: " +
-                EmbeddingSupport.class.getClassLoader());
+                ModuleCompiler.class.getClassLoader());
         }
         return new EmbeddedCompilers(poolSize(maxHeap));
     }
@@ -186,7 +187,7 @@ public final class IsolatedEmbeddedCompiler {
             final int reads = lease.inputs().fileReads();
             final int reuses = lease.inputs().reuses();
             try {
-                lease.support().compileModuleSet(
+                lease.compiler().compileModuleSet(
                     new ModuleSet(modules, lease.inputRepository(split.input()), options(request)), writer);
             } catch (final RuntimeException | Error e) {
                 lease.failed();
@@ -197,13 +198,13 @@ public final class IsolatedEmbeddedCompiler {
             }
             log.add(LogLevel.INFO, "[plugin] [EMBEDDED] Compiled " + modules.size() + " module(s) in " +
                 (System.nanoTime() - leased) / 1_000_000 + " ms, after " + (leased - start) / 1_000_000 +
-                " ms waiting for an instance, against " + split.core().size() + " core and " + split.input().size() +
+                " ms waiting for a compiler, against " + split.core().size() + " core and " + split.input().size() +
                 " input entries; input module files " + (lease.inputs().fileReads() - reads) + " read, " +
-                (lease.inputs().reuses() - reuses) + " reused; " + compilers.instances().size() +
-                " embedding instance(s)");
+                (lease.inputs().reuses() - reuses) + " reused; " + compilers.moduleCompilers().size() +
+                " module compiler(s)");
         } catch (final InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new IllegalStateException("Interrupted while waiting for an embedding instance", e);
+            throw new IllegalStateException("Interrupted while waiting for a module compiler", e);
         }
         return writer.failures();
     }
@@ -213,7 +214,7 @@ public final class IsolatedEmbeddedCompiler {
      *
      * @param compilers what {@link #newCompilers(long)} returned
      * @param maxCores  the most cores to keep
-     * @return how many instances were closed
+     * @return how many compilers were dropped
      */
     public static int endBuild(final EmbeddedCompilers compilers, final int maxCores) {
         return compilers.trim(maxCores);
@@ -221,10 +222,10 @@ public final class IsolatedEmbeddedCompiler {
 
     /**
      * @param compilers what {@link #newCompilers(long)} returned
-     * @return the number of cores with a pool, and the number of instances, for tests
+     * @return the number of cores with a pool, and the number of compilers, for tests
      */
     public static List<Integer> counts(final EmbeddedCompilers compilers) {
-        return List.of(compilers.cores(), compilers.instances().size());
+        return List.of(compilers.cores(), compilers.moduleCompilers().size());
     }
 
     static Options options(final DirectCompileRequest request) {
