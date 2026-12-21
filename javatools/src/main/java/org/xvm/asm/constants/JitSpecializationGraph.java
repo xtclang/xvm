@@ -28,8 +28,7 @@ public final class JitSpecializationGraph {
         if (type.isModifyingType() && !(type instanceof ParameterizedTypeConstant)) {
             return type.replaceUnderlying(type.getConstantPool(), JitSpecializationGraph::rootOf);
         }
-        ClassStructure clz = (ClassStructure) type.getSingleUnderlyingClass(true).getComponent();
-        return clz.getNormalizedType();
+        return type.getSingleUnderlyingClass(true).getClassStructure().getNormalizedType();
     }
 
     /**
@@ -59,7 +58,7 @@ public final class JitSpecializationGraph {
         }
 
         // consult the declaration directly; the JIT lookup would re-enter graph construction
-        ClassStructure clz = (ClassStructure) root.getSingleUnderlyingClass(true).getComponent();
+        ClassStructure clz = root.getSingleUnderlyingClass(true).getClassStructure();
         List<TypeConstant> primitives = clz.isJitL2Specializable()
                 ? pool.getJitPrimitiveTypes().stream()
                         .filter(t -> !t.isNullable()).sorted().toList()
@@ -135,14 +134,14 @@ public final class JitSpecializationGraph {
      */
     public final class Node {
         private Node(TypeConstant type) {
-            this.type   = type;
+            this.type = type;
             // an auto-narrowing return type such as this:class(Array)<Object> uses the same root
             this.isRoot = type != null && type.removeAutoNarrowing().equals(root);
             this.outer  = type == null || parent == NONE ? null : parent.node(type.getParentType());
             this.l1     = type != null && (compositions.size() > 1
                     && compositions.contains(type.getParamTypes()) || outer != null && outer.l1);
             // a formal argument can be constrained to a primitive without being in the list
-            this.l2     = type != null && isL2Specializable() && (outer != null && outer.l2
+            this.l2 = type != null && isL2Specializable() && (outer != null && outer.l2
                     || type.getParamTypes().stream().anyMatch(TypeConstant::isJitPrimitive));
         }
 
@@ -260,7 +259,7 @@ public final class JitSpecializationGraph {
     }
 
     private List<TypeConstant> specialize(List<TypeConstant> composition, List<TypeConstant> args) {
-        ClassStructure clz = (ClassStructure) root.getSingleUnderlyingClass(true).getComponent();
+        ClassStructure clz = root.getSingleUnderlyingClass(true).getClassStructure();
         return List.of(ParameterizedTypeConstant.specializeParameters(root.getConstantPool(), clz,
                 composition.toArray(TypeConstant.NO_TYPES), args.toArray(TypeConstant.NO_TYPES)));
     }
