@@ -40,7 +40,7 @@ public class PureVirtualChildBuilder extends PureBuilder {
         for (IdentityConstant id : typeInfo.getClassChain().keySet()) {
             if ((isPhantom || !id.equals(thisId)) &&
                     id.getComponent() instanceof ClassStructure clz && clz.isVirtualChildClass()) {
-                TypeConstant type = id.getFormalType().resolveGenerics(pool(), thisType);
+                TypeConstant type = id.resolveType(pool(), thisType);
                 interfaces.add(isCentralInterface() && type.jitHasCenterColumn(typeSystem)
                         ? getCentralInterfaceDesc(type)
                         : getPureImplDesc(type));

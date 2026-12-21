@@ -867,7 +867,7 @@ public class MethodBody {
      * @return the resolved declaring class type
      */
     public TypeConstant resolveDeclaringType(ConstantPool pool, TypeConstant typeTarget) {
-        return getIdentity().getClassIdentity().getFormalType().resolveGenerics(pool, typeTarget);
+        return getIdentity().getClassIdentity().resolveType(pool, typeTarget);
     }
 
     /**

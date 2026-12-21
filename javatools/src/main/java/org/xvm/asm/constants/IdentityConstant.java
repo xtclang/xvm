@@ -486,7 +486,7 @@ public abstract class IdentityConstant
                 }
                 if (!oThis.equals(oThat)) {
                     try {
-                        result = ((Comparable) oThis).compareTo((Comparable) oThat);
+                        result = ((Comparable) oThis).compareTo(oThat);
                     } catch (Exception e) {
                         result = idThis.getPathElementString().compareTo(idThat.getPathElementString());
                     }
@@ -686,6 +686,13 @@ public abstract class IdentityConstant
             return struct.getFormalType();
         }
         throw new IllegalStateException("not a class type: " + this);
+    }
+
+    /**
+     * Resolve the formal type represented by this identity using the specified generic bindings.
+     */
+    public TypeConstant resolveType(ConstantPool pool, GenericTypeResolver resolver) {
+        return getFormalType().resolveGenerics(pool, resolver);
     }
 
     /**

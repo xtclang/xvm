@@ -1462,7 +1462,7 @@ public class PropertyInfo
             default -> typeOwner.isSingleUnderlyingClass(true) &&
                         typeOwner.getSingleUnderlyingClass(true).equals(idOwner)
                 ? typeOwner
-                : idOwner.getFormalType().resolveGenerics(builder.pool(), typeOwner);
+                : idOwner.resolveType(builder.pool(), typeOwner);
         };
     }
 
@@ -1484,7 +1484,7 @@ public class PropertyInfo
         return switch (idOwner.getComponent().getFormat()) {
             case METHOD, PROPERTY
                     -> targetType;
-            default -> idOwner.getFormalType().resolveGenerics(pool, targetType);
+            default -> idOwner.resolveType(pool, targetType);
         };
     }
 

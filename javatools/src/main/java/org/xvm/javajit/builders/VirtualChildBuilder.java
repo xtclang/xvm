@@ -308,8 +308,7 @@ public class VirtualChildBuilder extends CommonBuilder {
                                     findProperty(id.getName());
             if (prop == null) {
                 // a derived child can introduce a property absent from the hard-left contract
-                prop = id.getPropertyInfo(id.getClassIdentity().getFormalType().
-                            resolveGenerics(pool(), getThisType()));
+                prop = id.getPropertyInfo(resolveType(id.getClassIdentity()));
             }
 
             boolean isGetter = body.getIdentity().getName().equals("get");
@@ -842,6 +841,6 @@ public class VirtualChildBuilder extends CommonBuilder {
      * yields {@code B<String>.C0}, not {@code D<String>.C0}.
      */
     private TypeConstant resolveType(IdentityConstant id) {
-        return id.getFormalType().resolveGenerics(pool(), thisType);
+        return id.resolveType(pool(), thisType);
     }
 }

@@ -364,7 +364,7 @@ public abstract class OpCallable extends Op {
         GenericTypeResolver resolver   = frame.getGenericsResolver(false);
         MethodConstant      idCtor     = frame.getConstant(m_nFunctionId, MethodConstant.class);
         IdentityConstant    idTarget   = idCtor.getNamespace();
-        TypeConstant        typeTarget = idTarget.getFormalType().resolveGenerics(pool, resolver);
+        TypeConstant        typeTarget = idTarget.resolveType(pool, resolver);
 
         Virtual:
         if (typeTarget.isVirtualChild()) {
@@ -430,7 +430,7 @@ public abstract class OpCallable extends Op {
                 ConstantPool        pool     = frame.poolContext();
                 GenericTypeResolver resolver = frame.getGenericsResolver(false);
 
-                TypeConstant typeTarget = idTarget.getFormalType().resolveGenerics(pool, resolver);
+                TypeConstant typeTarget = idTarget.resolveType(pool, resolver);
 
                 function = (MethodStructure) idFunction.getComponent();
                 if (function == null) {

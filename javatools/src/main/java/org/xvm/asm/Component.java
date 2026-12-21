@@ -1995,9 +1995,8 @@ public abstract class Component
                 TypeConstant typeFormal = typeParent.resolveGenericType(sName);
                 if (typeFormal != null) {
                     if (!typeFormal.isGenericType()) {
-                        ClassStructure clzParent = (ClassStructure)
-                                typeParent.getSingleUnderlyingClass(true).getComponent();
-                        typeFormal = clzParent.getFormalType().resolveGenericType(sName);
+                        typeFormal = typeParent.getSingleUnderlyingClass(true).getFormalType().
+                                resolveGenericType(sName);
                     }
                     collector.resolvedConstant(typeFormal.getDefiningConstant());
                     return ResolutionResult.RESOLVED;

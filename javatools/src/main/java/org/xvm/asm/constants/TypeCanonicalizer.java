@@ -263,15 +263,14 @@ class TypeCanonicalizer {
         Map<FormalConstant, TypeConstant> parameters = new HashMap<>();
         TypeConstant current = type;
         while (true) {
-            ClassStructure structure = (ClassStructure)
-                    current.getSingleUnderlyingClass(true).getComponent();
-            int i = 0;
-            for (TypeConstant parameter : structure.getFormalType().getParamTypes()) {
+            TypeConstant typeFormal = current.getSingleUnderlyingClass(true).getFormalType();
+            int          ix         = 0;
+            for (TypeConstant parameter : typeFormal.getParamTypes()) {
                 FormalConstant formal = (FormalConstant) parameter.getDefiningConstant();
                 parameters.put(formal, current.isTuple()
                         ? current.resolveFormalType(formal)
-                        : current.getParamType(i));
-                ++i;
+                        : current.getParamType(ix));
+                ++ix;
             }
             if (!current.isVirtualChild()) {
                 break;

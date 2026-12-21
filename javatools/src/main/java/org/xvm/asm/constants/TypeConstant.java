@@ -667,7 +667,7 @@ public abstract class TypeConstant
      */
     public TypeConstant dropOriginParent(ConstantPool pool) {
         assert isVirtualChild();
-        return getSingleUnderlyingClass(true).getFormalType().resolveGenerics(pool, this);
+        return getSingleUnderlyingClass(true).resolveType(pool, this);
     }
 
     /**

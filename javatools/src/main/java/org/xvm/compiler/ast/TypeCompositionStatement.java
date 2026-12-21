@@ -2350,12 +2350,9 @@ public class TypeCompositionStatement
             }
 
             if (typeAnno.isSingleUnderlyingClass(false)) {
-                ClassStructure clzAnno = (ClassStructure)
-                        typeAnno.getSingleUnderlyingClass(true).getComponent();
-
                 // update the contribution
-                contrib.narrowType(clzAnno.getFormalType().
-                        resolveGenerics(pool(), component.getFormalType()));
+                contrib.narrowType(typeAnno.getSingleUnderlyingClass(true).
+                        resolveType(pool(), component.getFormalType()));
             } else {
                 log(errs, Severity.ERROR, Constants.VE_ANNOTATION_NOT_CLASS,
                         typeAnno.getValueString());

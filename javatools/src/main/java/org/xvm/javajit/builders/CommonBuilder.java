@@ -5082,7 +5082,7 @@ public class CommonBuilder
                             ? thisType
                             : containerId.equals(thisId)
                                     ? ownerType
-                                    : containerId.getFormalType().resolveGenerics(pool(), thisType);
+                                    : containerId.resolveType(pool(), thisType);
 
                     assert !typeTarget.isXvmPrimitive();
                     ClassDesc cdReceiver = typeTarget.isAnnotated()

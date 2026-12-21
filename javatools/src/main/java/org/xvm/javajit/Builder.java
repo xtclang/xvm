@@ -192,7 +192,7 @@ public abstract class Builder {
             methodName = addJitSuffix(methodName, depth);
             bctx.buildSuper(methodName, depth);
         } else {
-            TypeConstant type = owner.getFormalType().resolveGenerics(pool(), bctx.thisType);
+            TypeConstant type = owner.resolveType(pool(), bctx.thisType);
 
             cd         = getCCDesc(type);
             isIface    = type.isJitCCInterface(typeSystem);
