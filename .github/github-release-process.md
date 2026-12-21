@@ -112,6 +112,23 @@ The VS Code Marketplace needs no secret: it trusts the workflow's OIDC token. Th
 the `xtclang` publisher's management page, set once by an Owner of the publisher: repository owner `xtclang`,
 repository `xvm`, workflow `release.yml`, no environment (#710).
 
+## Version numbers
+
+A version is major.minor.patch, and each part is a whole number of as many digits as it needs: 0.5.9 is followed by
+0.5.10, 0.5.99 by 0.5.100, and 0.9.1 by 0.10.0 when the minor moves. Everything that compares versions compares the
+parts as numbers: `release.yml` (`sort -V`), Maven Central, the Gradle Plugin Portal, both Marketplaces and Homebrew.
+The XDK itself only reads its version as text, for `xtc --version` and the projects that `xtc init` makes.
+
+A release moves master to the next patch. For a new minor or major, give the release `next-version`
+(`-f next-version=0.10.0`), or set `xdk.version` in `version.properties` by a PR.
+
+The VS Code Marketplace adds one limit. It takes only major.minor.patch, on one version line for releases and
+pre-releases, so a pre-release of a build of master takes the XDK's major.minor and master's commit count as its patch
+(0.5.9761 just before 0.5.1), and the extension's build refuses a pre-release whose patch isn't above the release's. A
+release's patch therefore has to stay below master's commit count, which rises with every merge. A new minor's
+pre-releases are major.minor.<commit count> again. The Marketplace takes a release below a pre-release it has: 0.5.1
+went up after 0.5.9761.
+
 ## Versions already used
 
 Never release these again. `release.yml` refuses a version that doesn't come after the newest tag `v<version>`, so it
@@ -119,11 +136,11 @@ never reuses one, nor the stale tags v0.4.3 and v0.4.4 from 2024, which have no 
 
 | Where | Versions |
 |---|---|
-| Tags | v0.0.0, v0.4.0 to v0.4.4, v0.5.0 |
-| Gradle Plugin Portal | 0.4.4, 0.4.5, 0.5.0 |
-| Maven Central, `org.xtclang:xdk` | 0.4.3, 0.5.0 |
-| Maven Central, `org.xtclang:xtc-plugin` | 0.5.0 |
-| VS Code Marketplace | 0.5.0 |
-| JetBrains Marketplace | 0.5.0 |
-| Homebrew, formula `xdk` | 0.5.0 |
-| Docker, `ghcr.io/xtclang/xvm` | 0.5.0 |
+| Tags | v0.0.0, v0.4.0 to v0.4.4, v0.5.0, v0.5.1 |
+| Gradle Plugin Portal | 0.4.4, 0.4.5, 0.5.0, 0.5.1 |
+| Maven Central, `org.xtclang:xdk` | 0.4.3, 0.5.0, 0.5.1 |
+| Maven Central, `org.xtclang:xtc-plugin` | 0.5.0, 0.5.1 |
+| VS Code Marketplace | 0.5.0, 0.5.1, and master's pre-releases from 0.5.9686 |
+| JetBrains Marketplace | 0.5.0, 0.5.1 |
+| Homebrew, formula `xdk` | 0.5.0, 0.5.1 |
+| Docker, `ghcr.io/xtclang/xvm` | 0.5.0, 0.5.1 |
