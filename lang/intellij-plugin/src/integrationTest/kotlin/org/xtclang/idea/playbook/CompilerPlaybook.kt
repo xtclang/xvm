@@ -1443,6 +1443,17 @@ class CompilerPlaybook(
                         data.text("runTitle") in withContext(OnDispatcher.EDT) { lenses.titles(editor.editor) }
                     }
                     runSaved("run of the saved configuration after the rename finishes")
+                    // the IDE closes the editor of the old name once it has taken in the rename, which can be after
+                    // the case; that close would cancel a completion popup of the next case (#1079)
+                    if (data.values["editorOpen"]?.asBoolean == true) {
+                        awaitUi("the editor of ${file.fileName} closed", HANG_LIMIT) {
+                            withContext(OnDispatcher.EDT) {
+                                service<FileEditorManager>(project).getAllEditors().none {
+                                    it.getFile().getPath() == file.toString()
+                                }
+                            }
+                        }
+                    }
                 } finally {
                     withContext(OnDispatcher.EDT) { execution.mode(project, previous) }
                 }
