@@ -99,7 +99,7 @@ ln -sf "/path/to/xvm/xdk/build/install/xdk" ~/xdk-latest
 export PATH="$HOME/xdk-latest/bin:$PATH"
 ```
 
-**Important:** The default `installDist` task creates a complete, self-contained XDK installation with proper classpath configuration and ready-to-use launchers. There's no need to run platform-specific configuration scripts like `cfg_macos.sh` - these are legacy approaches that have been superseded by the current Gradle-based distribution system.
+**Important:** The default `installDist` task creates a complete, self-contained XDK installation with proper classpath configuration and ready-to-use launchers.
 
 ### Environment Configuration
 

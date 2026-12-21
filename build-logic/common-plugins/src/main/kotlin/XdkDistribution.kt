@@ -50,7 +50,6 @@ class XdkDistribution(
 
         /**
          * Required XTC modules that must be in the module path for launchers to work.
-         * This matches the native launcher's module path setup.
          */
         val REQUIRED_XTC_MODULES = listOf(
             XtcModulePath("lib"),                              // Main library directory
@@ -227,7 +226,6 @@ class XdkDistribution(
 
     /**
      * Module path configuration for XTC launchers.
-     * Replicates the behavior from os_unux.c lines 84-91 in the native launcher.
      */
     data class XtcModulePath(val directory: String, val fileName: String = "") {
         fun toPath(isWindows: Boolean): String {
