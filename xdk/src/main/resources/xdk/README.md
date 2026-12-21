@@ -13,9 +13,8 @@ necessary tools to build and run Ecstasy applications.
 
 ## Configuring
 
-Add the `xdk/bin` directory, which holds the `xtc`, `xcc` and `xec`
-commands (`xtc.bat`, `xcc.bat` and `xec.bat` on Windows), to the path of
-the current terminal or command window:
+Add the `xdk/bin` directory, which holds the `xtc` command (`xtc.bat` on
+Windows), to the path of the current terminal or command window:
 
 * macOS and Linux: `export PATH="$HOME/xdk/bin:$PATH"`
 
@@ -35,8 +34,7 @@ path: `brew install xtclang/xvm/xdk`.
 ## Compiling
 
 The `xtc build` command compiles `.x` source code files (for an entire
-module, or even multiple modules) into an `.xtc` file. The `xcc` command
-is a shorter name for it.
+module, or even multiple modules) into an `.xtc` file.
 
 After configuring, change the directory to `xdk/examples` and compile the
 "Hello World!" example, located in the HelloWorld.x source file:
@@ -56,8 +54,7 @@ For more information, run: `xtc build --help`
 
 ## Executing
 
-The `xtc run` command executes a compiled `.xtc` file. The `xec` command
-(pronounced "exec") is a shorter name for it.
+The `xtc run` command executes a compiled `.xtc` file.
 
 After compiling, execute the "Hello World!" example:
 

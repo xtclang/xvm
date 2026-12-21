@@ -472,7 +472,7 @@ class XdkIntegrationTest {
         disabledReason = "Compiles and runs XTC modules; enable with RUN_INTEGRATION_TESTS=true")
     void testRunnerForwardsDeduceAndVerboseFlagsToCompiler(@TempDir final Path tempDir) throws IOException {
         // Create a source file that uses deduce to find its location
-        // The key is that we run xec with -d on a .x file (not .xtc),
+        // The key is that we run xtc run with -d on a .x file (not .xtc),
         // which triggers the Runner to compile it, and -d must be forwarded
         String sourceCode = """
             module DeduceTest {
@@ -522,7 +522,7 @@ class XdkIntegrationTest {
 
     /**
      * Test that Runner can recompile an out-of-date module and forwards flags correctly.
-     * This simulates the scenario Gene reported: running xec -d on a source file that
+     * This simulates the scenario Gene reported: running xtc run -d on a source file that
      * needs recompilation.
      */
     @Test

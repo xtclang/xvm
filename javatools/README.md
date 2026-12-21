@@ -55,7 +55,7 @@ LLVM-based adaptive compiler).
 * Debugging by a host such as an IDE: `org.xvm.runtime.SessionDebugger`, a debugger driven by
   calls, and `org.xvm.runtime.debug`, its protocol (`DebugProtocol`, `DebugCommands`) and the
   agent (`DebugAgent`), which javatools registers as its `org.xvm.api.DebuggerProvider`, so
-  `xec`, `xtc run` and `xtc test` take `--debug` without `agent=`
+  `xtc run` and `xtc test` take `--debug` without `agent=`
   (see [the CLI reference](../doc/xtc-cli.md#debugging-from-an-editor))
 
 **Warning:** This runtime is not speedy, by any stretch; this

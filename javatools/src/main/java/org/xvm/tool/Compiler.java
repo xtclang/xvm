@@ -54,21 +54,21 @@ import static org.xvm.util.Severity.WARNING;
  * <p>Find the root of the module containing the code in the current directory, and compile it,
  * placing the result in the default location:
  *
- * <p>{@code  xcc}
+ * <p>{@code  xtc build}
  *
  * <p>Compile the specified module, placing the result in the default location:
  *
- * <p>{@code  xcc ./path/to/module_name.x}
+ * <p>{@code  xtc build ./path/to/module_name.x}
  *
  * <p>Compile the module that the specified file belongs to:
  *
- * <p>{@code  xcc MyClass.x}
+ * <p>{@code  xtc build MyClass.x}
  *
  * <p>Alternatively, either of the following would work:
  *
- * <p>{@code  xcc MyClass.xtc}
+ * <p>{@code  xtc build MyClass.xtc}
  *
- * <p>{@code  xcc MyClass}
+ * <p>{@code  xtc build MyClass}
  *
  * <p>The location for the resulting {@code .xtc} file follows the following rules:
  * <ul>
@@ -84,23 +84,23 @@ import static org.xvm.util.Severity.WARNING;
  * <p>The location of additional resource files and/or directories can be specified by using the
  * {@code -r} option; for example:
  *
- * <p>{@code  xcc -r ~/dev/prj/otherApp/build/}
+ * <p>{@code  xtc build -r ~/dev/prj/otherApp/build/}
  *
  * <p>The location of the resulting {@code .xtc} file can be specified by using the {@code -o}
  * option; for example:
  *
- * <p>{@code  xcc -o ~/modules/}
+ * <p>{@code  xtc build -o ~/modules/}
  *
  * <p>The version of the resulting module can be specified by using the {@code -version} option;
  * for example:
  *
- * <p>{@code  xcc --set-version 0.4-alpha}
+ * <p>{@code  xtc build --set-version 0.4-alpha}
  *
  * <p>In addition to built-in Ecstasy modules and modules located in the Ecstasy runtime library,
  * it is possible to provide a search path for modules that will be used by the compiler. The search
  * path can contain directories and/or ".xtc" files:
  *
- * <p>{@code  xcc -L ~/modules/:../build/:Utils.xtc}
+ * <p>{@code  xtc build -L ~/modules/:../build/:Utils.xtc}
  *
  * <p>Other command line options:
  * <ul>

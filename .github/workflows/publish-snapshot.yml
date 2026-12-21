@@ -115,17 +115,19 @@ jobs:
                           echo "::error::The run is named for $INPUT_COMMIT, but CI run $RUN_ID built $GH_COMMIT"
                           exit 1
                       fi
-                      echo "has-artifact=true" >> $GITHUB_OUTPUT
+                      echo "has-artifact=true" >> "$GITHUB_OUTPUT"
                   # Manual trigger without run-id
                   else
                       GH_COMMIT="${{ github.sha }}"
                       echo "📌 Manual trigger - commit: $GH_COMMIT"
                       echo "⚠️  No CI run-id provided"
                       echo "⚠️  Will publish Maven snapshots but skip GitHub release"
-                      echo "has-artifact=false" >> $GITHUB_OUTPUT
+                      echo "has-artifact=false" >> "$GITHUB_OUTPUT"
                   fi
-                  echo "commit=$GH_COMMIT" >> $GITHUB_OUTPUT
-                  echo "run-id=$RUN_ID" >> $GITHUB_OUTPUT
+                  {
+                      echo "commit=$GH_COMMIT"
+                      echo "run-id=$RUN_ID"
+                  } >> "$GITHUB_OUTPUT"
 
             - name: Download XDK artifact from CI
               if: steps.commit.outputs.has-artifact == 'true'
@@ -188,9 +190,11 @@ jobs:
                       exit 1
                   fi
 
-                  echo "repo-root=$REPO_ROOT" >> $GITHUB_OUTPUT
-                  echo "metadata-file=$METADATA_FILE" >> $GITHUB_OUTPUT
-                  echo "artifact-name=$ARTIFACT_NAME" >> $GITHUB_OUTPUT
+                  {
+                      echo "repo-root=$REPO_ROOT"
+                      echo "metadata-file=$METADATA_FILE"
+                      echo "artifact-name=$ARTIFACT_NAME"
+                  } >> "$GITHUB_OUTPUT"
                   echo "✅ Snapshot publication bundle commit matches requested CI artifact"
 
             - name: Setup build environment for source fallback
@@ -301,29 +305,33 @@ jobs:
               if: success()
               shell: bash
               run: |
-                  echo "### ✅ Snapshots Published" >> $GITHUB_STEP_SUMMARY
-                  echo "" >> $GITHUB_STEP_SUMMARY
-                  echo "- **Version:** ${{ steps.versions.outputs.xdk-version }}" >> $GITHUB_STEP_SUMMARY
-                  echo "- **Commit:** ${{ steps.commit.outputs.commit }}" >> $GITHUB_STEP_SUMMARY
-                  echo "" >> $GITHUB_STEP_SUMMARY
-                  echo "**Published to:**" >> $GITHUB_STEP_SUMMARY
-                  echo "- ✅ GitHub Packages (Maven artifacts)" >> $GITHUB_STEP_SUMMARY
-                  echo "- ✅ Maven Central Snapshots" >> $GITHUB_STEP_SUMMARY
+                  {
+                      echo "### ✅ Snapshots Published"
+                      echo ""
+                      echo "- **Version:** ${{ steps.versions.outputs.xdk-version }}"
+                      echo "- **Commit:** ${{ steps.commit.outputs.commit }}"
+                      echo ""
+                      echo "**Published to:**"
+                      echo "- ✅ GitHub Packages (Maven artifacts)"
+                      echo "- ✅ Maven Central Snapshots"
+                  } >> "$GITHUB_STEP_SUMMARY"
                   if [ "${{ steps.commit.outputs.has-artifact }}" = "true" ]; then
-                      echo "- ✅ Publication mode: artifact promotion from \`${{ steps.snapshot-bundle.outputs.artifact-name }}\`" >> $GITHUB_STEP_SUMMARY
+                      echo "- ✅ Publication mode: artifact promotion from \`${{ steps.snapshot-bundle.outputs.artifact-name }}\`" >> "$GITHUB_STEP_SUMMARY"
                   else
-                      echo "- ⚠️ Publication mode: source fallback (no ci-run-id provided)" >> $GITHUB_STEP_SUMMARY
+                      echo "- ⚠️ Publication mode: source fallback (no ci-run-id provided)" >> "$GITHUB_STEP_SUMMARY"
                   fi
                   if [ "${{ steps.commit.outputs.has-artifact }}" = "true" ]; then
-                      echo "- ✅ GitHub Releases (xdk-snapshots)" >> $GITHUB_STEP_SUMMARY
+                      echo "- ✅ GitHub Releases (xdk-snapshots)" >> "$GITHUB_STEP_SUMMARY"
                   else
-                      echo "- ⏭️ GitHub Releases (skipped - manual trigger)" >> $GITHUB_STEP_SUMMARY
+                      echo "- ⏭️ GitHub Releases (skipped - manual trigger)" >> "$GITHUB_STEP_SUMMARY"
                   fi
-                  echo "" >> $GITHUB_STEP_SUMMARY
-                  echo "**Maven artifacts:**" >> $GITHUB_STEP_SUMMARY
-                  echo "- XDK distribution" >> $GITHUB_STEP_SUMMARY
-                  echo "- javatools JAR" >> $GITHUB_STEP_SUMMARY
-                  echo "- Gradle plugin" >> $GITHUB_STEP_SUMMARY
+                  {
+                      echo ""
+                      echo "**Maven artifacts:**"
+                      echo "- XDK distribution"
+                      echo "- javatools JAR"
+                      echo "- Gradle plugin"
+                  } >> "$GITHUB_STEP_SUMMARY"
 
     publish-intellij-plugin-snapshot:
         name: Publish IntelliJ plugin snapshot
@@ -352,8 +360,10 @@ jobs:
                       echo "This workflow now promotes the CI-built plugin artifact instead of rebuilding from source."
                       exit 1
                   fi
-                  echo "run-id=$RUN_ID" >> $GITHUB_OUTPUT
-                  echo "commit=$GH_COMMIT" >> $GITHUB_OUTPUT
+                  {
+                      echo "run-id=$RUN_ID"
+                      echo "commit=$GH_COMMIT"
+                  } >> "$GITHUB_OUTPUT"
 
             - name: Download IntelliJ plugin artifact from CI
               uses: actions/download-artifact@v8
@@ -391,14 +401,16 @@ jobs:
                   RELEASE_CHANNEL=$(jq -r '.releaseChannel' "$METADATA_FILE")
                   XML_ID=$(jq -r '.xmlId' "$METADATA_FILE")
 
-                  echo "artifact-root=$ARTIFACT_ROOT" >> $GITHUB_OUTPUT
-                  echo "zip-file=$ZIP_FILE" >> $GITHUB_OUTPUT
-                  echo "checksum-file=$CHECKSUM_FILE" >> $GITHUB_OUTPUT
-                  echo "metadata-file=$METADATA_FILE" >> $GITHUB_OUTPUT
-                  echo "base-version=$BASE_VERSION" >> $GITHUB_OUTPUT
-                  echo "publish-version=$PUBLISH_VERSION" >> $GITHUB_OUTPUT
-                  echo "release-channel=$RELEASE_CHANNEL" >> $GITHUB_OUTPUT
-                  echo "xml-id=$XML_ID" >> $GITHUB_OUTPUT
+                  {
+                      echo "artifact-root=$ARTIFACT_ROOT"
+                      echo "zip-file=$ZIP_FILE"
+                      echo "checksum-file=$CHECKSUM_FILE"
+                      echo "metadata-file=$METADATA_FILE"
+                      echo "base-version=$BASE_VERSION"
+                      echo "publish-version=$PUBLISH_VERSION"
+                      echo "release-channel=$RELEASE_CHANNEL"
+                      echo "xml-id=$XML_ID"
+                  } >> "$GITHUB_OUTPUT"
 
                   echo "✅ IntelliJ plugin artifact validated"
                   echo "  Base version:    $BASE_VERSION"
@@ -526,7 +538,6 @@ jobs:
               id: prepare
               shell: bash
               run: |
-                  VERSION="${{ steps.artifact.outputs.publish-version }}"
                   BASE_VERSION="${{ steps.artifact.outputs.base-version }}"
                   PLUGIN_ZIP="${{ steps.artifact.outputs.zip-file }}"
                   CHECKSUM_FILE="${{ steps.artifact.outputs.checksum-file }}"
@@ -542,8 +553,10 @@ jobs:
                       printf "%s  %s\n" "$SUM" "$PUBLIC_ZIP" > "$PUBLIC_SUMS"
                   }
 
-                  echo "asset-name=$PUBLIC_ZIP" >> $GITHUB_OUTPUT
-                  echo "checksum-name=$PUBLIC_SUMS" >> $GITHUB_OUTPUT
+                  {
+                      echo "asset-name=$PUBLIC_ZIP"
+                      echo "checksum-name=$PUBLIC_SUMS"
+                  } >> "$GITHUB_OUTPUT"
 
                   echo "📦 Prepared release assets:"
                   ls -lh "$PUBLIC_ZIP" "$PUBLIC_SUMS"
@@ -609,17 +622,19 @@ jobs:
               if: success()
               shell: bash
               run: |
-                  echo "### ✅ IntelliJ Plugin Snapshot Published" >> $GITHUB_STEP_SUMMARY
-                  echo "" >> $GITHUB_STEP_SUMMARY
-                  echo "- **Base version:** ${{ steps.artifact.outputs.base-version }}" >> $GITHUB_STEP_SUMMARY
-                  echo "- **Published version:** ${{ steps.artifact.outputs.publish-version }}" >> $GITHUB_STEP_SUMMARY
-                  echo "- **Commit:** ${{ steps.commit.outputs.commit }}" >> $GITHUB_STEP_SUMMARY
-                  echo "- **Release tag:** intellij-plugin-snapshots" >> $GITHUB_STEP_SUMMARY
-                  echo "- **Marketplace channel:** ${{ steps.artifact.outputs.release-channel }}" >> $GITHUB_STEP_SUMMARY
-                  echo "" >> $GITHUB_STEP_SUMMARY
-                  echo "**Assets:**" >> $GITHUB_STEP_SUMMARY
-                  echo "- \`${{ steps.prepare.outputs.asset-name }}\`" >> $GITHUB_STEP_SUMMARY
-                  echo "- \`${{ steps.prepare.outputs.checksum-name }}\`" >> $GITHUB_STEP_SUMMARY
+                  {
+                      echo "### ✅ IntelliJ Plugin Snapshot Published"
+                      echo ""
+                      echo "- **Base version:** ${{ steps.artifact.outputs.base-version }}"
+                      echo "- **Published version:** ${{ steps.artifact.outputs.publish-version }}"
+                      echo "- **Commit:** ${{ steps.commit.outputs.commit }}"
+                      echo "- **Release tag:** intellij-plugin-snapshots"
+                      echo "- **Marketplace channel:** ${{ steps.artifact.outputs.release-channel }}"
+                      echo ""
+                      echo "**Assets:**"
+                      echo "- \`${{ steps.prepare.outputs.asset-name }}\`"
+                      echo "- \`${{ steps.prepare.outputs.checksum-name }}\`"
+                  } >> "$GITHUB_STEP_SUMMARY"
 
     publish-vscode-extension-snapshot:
         name: Publish VS Code extension snapshot
@@ -647,8 +662,10 @@ jobs:
                       echo "::error::The run is named for $INPUT_COMMIT, but CI run $RUN_ID built $GH_COMMIT"
                       exit 1
                   fi
-                  echo "run-id=$RUN_ID" >> $GITHUB_OUTPUT
-                  echo "commit=$GH_COMMIT" >> $GITHUB_OUTPUT
+                  {
+                      echo "run-id=$RUN_ID"
+                      echo "commit=$GH_COMMIT"
+                  } >> "$GITHUB_OUTPUT"
 
             - name: Download VS Code extension artifact from CI
               uses: actions/download-artifact@v8
@@ -678,10 +695,12 @@ jobs:
                   # The oldest VS Code the extension installs on, from its manifest (e.g. ^1.140.0).
                   ENGINE=$(unzip -p "$ASSET_NAME" extension/package.json | jq -r '.engines.vscode')
 
-                  echo "asset-name=$ASSET_NAME" >> $GITHUB_OUTPUT
-                  echo "checksum-name=$CHECKSUM_NAME" >> $GITHUB_OUTPUT
-                  echo "version=$VERSION" >> $GITHUB_OUTPUT
-                  echo "engine=${ENGINE#^}" >> $GITHUB_OUTPUT
+                  {
+                      echo "asset-name=$ASSET_NAME"
+                      echo "checksum-name=$CHECKSUM_NAME"
+                      echo "version=$VERSION"
+                      echo "engine=${ENGINE#^}"
+                  } >> "$GITHUB_OUTPUT"
 
                   echo "📦 Prepared release assets (extension version $VERSION):"
                   ls -lh "$ASSET_NAME" "$CHECKSUM_NAME"
@@ -748,15 +767,17 @@ jobs:
               if: success()
               shell: bash
               run: |
-                  echo "### ✅ VS Code Extension Snapshot Published" >> $GITHUB_STEP_SUMMARY
-                  echo "" >> $GITHUB_STEP_SUMMARY
-                  echo "- **Extension version:** ${{ steps.prepare.outputs.version }}" >> $GITHUB_STEP_SUMMARY
-                  echo "- **Commit:** ${{ steps.commit.outputs.commit }}" >> $GITHUB_STEP_SUMMARY
-                  echo "- **Release tag:** vscode-extension-snapshots" >> $GITHUB_STEP_SUMMARY
-                  echo "" >> $GITHUB_STEP_SUMMARY
-                  echo "**Assets:**" >> $GITHUB_STEP_SUMMARY
-                  echo "- \`${{ steps.prepare.outputs.asset-name }}\`" >> $GITHUB_STEP_SUMMARY
-                  echo "- \`${{ steps.prepare.outputs.checksum-name }}\`" >> $GITHUB_STEP_SUMMARY
+                  {
+                      echo "### ✅ VS Code Extension Snapshot Published"
+                      echo ""
+                      echo "- **Extension version:** ${{ steps.prepare.outputs.version }}"
+                      echo "- **Commit:** ${{ steps.commit.outputs.commit }}"
+                      echo "- **Release tag:** vscode-extension-snapshots"
+                      echo ""
+                      echo "**Assets:**"
+                      echo "- \`${{ steps.prepare.outputs.asset-name }}\`"
+                      echo "- \`${{ steps.prepare.outputs.checksum-name }}\`"
+                  } >> "$GITHUB_STEP_SUMMARY"
 
     # The VSIX that CI packaged as a Marketplace pre-release, whose patch is master's commit count. Only a commit on
     # master is published, as a Marketplace version is permanent; for any other commit, and with
@@ -787,8 +808,10 @@ jobs:
               run: |
                   if [ "$CHECK_VSCODE" = "true" ] && [ "$PUBLISH_VSCODE" != "true" ]; then
                       echo "🔎 Check only: nothing is published"
-                      echo "commit=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
-                      echo "publish=false" >> "$GITHUB_OUTPUT"
+                      {
+                          echo "commit=$GITHUB_SHA"
+                          echo "publish=false"
+                      } >> "$GITHUB_OUTPUT"
                       exit 0
                   fi
                   if [ -z "$RUN_ID" ]; then
@@ -834,8 +857,10 @@ jobs:
                       echo "::error::No lang-node in libs.versions.toml ('$NODE_VERSION') or vsce in package-lock.json"
                       exit 1
                   fi
-                  echo "node=$NODE_VERSION" >> "$GITHUB_OUTPUT"
-                  echo "vsce=$VSCE_VERSION" >> "$GITHUB_OUTPUT"
+                  {
+                      echo "node=$NODE_VERSION"
+                      echo "vsce=$VSCE_VERSION"
+                  } >> "$GITHUB_OUTPUT"
 
             - name: Set up Node
               uses: actions/setup-node@v7
@@ -928,8 +953,10 @@ jobs:
                       echo "::error::The run is named for $INPUT_COMMIT, but CI run $RUN_ID built $GH_COMMIT"
                       exit 1
                   fi
-                  echo "run-id=$RUN_ID" >> "$GITHUB_OUTPUT"
-                  echo "commit=$GH_COMMIT" >> "$GITHUB_OUTPUT"
+                  {
+                      echo "run-id=$RUN_ID"
+                      echo "commit=$GH_COMMIT"
+                  } >> "$GITHUB_OUTPUT"
 
             - name: Download the language server's jar from CI
               uses: actions/download-artifact@v8

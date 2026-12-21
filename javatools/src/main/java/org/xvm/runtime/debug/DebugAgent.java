@@ -41,7 +41,7 @@ import com.google.gson.JsonParser;
 
 /**
  * The debugger agent of a program that the launcher runs with {@code --debug}, as in
- * {@code xec --debug listen:127.0.0.1:5005,suspend App.x}: the launcher finds it through
+ * {@code xtc run --debug listen:127.0.0.1:5005,suspend App.x}: the launcher finds it through
  * {@code META-INF/services}, and a language server's debug session attaches to the program through
  * it, speaking the debug half of the worker protocol ({@link DebugCommands}, {@link DebugProtocol})
  * over a socket, one JSON object per line, as with a run in the language server's execution worker.

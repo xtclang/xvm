@@ -10,7 +10,7 @@ class XdkLauncherScriptsTest {
     lateinit var root: File
 
     @TestFactory
-    fun launchersKeepTheirCommandArgumentsAndModulePaths() =
+    fun theLauncherKeepsItsArgumentsAndModulePaths() =
         listOf("unix" to "\n", "windows-lf" to "\n", "windows-crlf" to "\r\n").map { (platform, newline) ->
             dynamicTest(platform) {
                 val windows = platform.startsWith("windows")
@@ -32,18 +32,16 @@ class XdkLauncherScriptsTest {
                 val userArgs = if (windows) "%*" else "\"\$@\""
                 val paths = listOf("lib", "javatools${sep}javatools_turtle.xtc", "javatools${sep}javatools_bridge.xtc")
                     .joinToString(" ") { "-L \"$home$sep$it\"" }
-                mapOf("xtc" to "", "xcc" to "build", "xec" to "run").forEach { (name, command) ->
-                    val script = File(directory, "$name$suffix")
-                    val content = script.readText().replace("\r\n", "\n")
-                    val invocation = if (command.isEmpty()) "$userArgs $paths" else "$command $paths $userArgs"
-                    assertTrue(content.replace("\\\n        ", "").contains("org.xvm.tool.Launcher $invocation"), name)
-                    assertTrue(content.contains("$home${sep}javatools${sep}javatools.jar"), name)
-                    if (windows) {
-                        assertFalse(content.contains("\\\n"), "Batch commands must not use Unix line continuations")
-                    } else {
-                        assertTrue(script.canExecute(), name)
-                    }
+                val script = File(directory, "xtc$suffix")
+                val content = script.readText().replace("\r\n", "\n")
+                assertTrue(content.contains("org.xvm.tool.Launcher $userArgs $paths"))
+                assertTrue(content.contains("$home${sep}javatools${sep}javatools.jar"))
+                if (windows) {
+                    assertFalse(content.contains("\\\n"), "Batch commands must not use Unix line continuations")
+                } else {
+                    assertTrue(script.canExecute())
                 }
+                assertFalse(File(directory, "xcc$suffix").exists() || File(directory, "xec$suffix").exists())
             }
         }
 }

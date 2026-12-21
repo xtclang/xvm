@@ -1,7 +1,7 @@
 /**
  * OAuth2 test.
  *
- *     xec -L . oauth.xtc test.xqiz.it 192.168.1.40:8080/8090 192.168.1.30
+ *     xtc run -L . oauth.xtc test.xqiz.it 192.168.1.40:8080/8090 192.168.1.30
  */
 @WebApp
 module oauth {

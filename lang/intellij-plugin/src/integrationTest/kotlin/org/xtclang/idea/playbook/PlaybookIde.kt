@@ -155,7 +155,7 @@ internal class PlaybookIde(
                         // core for a process of many threads, which the container's memory pays for
                         addLine("-XX:NativeMemoryTracking=summary")
                         withEnv("MALLOC_ARENA_MAX", "2")
-                        // command-line runs, X338's, run xtc from the PATH: the XDK built from this tree, whose xec
+                        // command-line runs, X338's, run xtc from the PATH: the XDK built from this tree, whose xtc
                         // X336 runs
                         withEnv("PATH", listOfNotNull(XDK_BIN.toString(), System.getenv("PATH")).joinToString(File.pathSeparator))
                     }
@@ -198,7 +198,7 @@ internal class PlaybookIde(
                 .toAbsolutePath()
                 .parent.parent.parent.parent
 
-        /** The bin directory of the XDK built from this tree, with xtc and xec. */
+        /** The bin directory of the XDK built from this tree, with xtc. */
         val XDK_BIN: Path = TREE.resolve("xdk/build/install/xdk/bin")
 
         /** The most that each language server's trace may take, in MB: more than any run's server writes. */

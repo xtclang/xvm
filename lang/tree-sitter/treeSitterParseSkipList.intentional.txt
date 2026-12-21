@@ -13,7 +13,7 @@
 # fixed (or removed) and the Java compiler stops emitting PARSER-NN
 # for it, drop the entry from this list.
 #
-# Adding to this list should be paired with a check that `xcc <file>`
+# Adding to this list should be paired with a check that `xtc build <file>`
 # emits at least one `PARSER-NN` message. If the file produces only
 # COMPILER-NN / VERIFY-NN / etc. messages, it parses fine -- those are
 # below the tree-sitter level and the file belongs in the active sweep.

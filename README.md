@@ -31,8 +31,8 @@ brew install xtclang/xvm/xdk     # the latest release; xtclang/xvm/xdk-latest is
 echo 'module HelloWorld { void run() { @Inject Console console; console.print("Hello, World!"); } }' > HelloWorld.x
 
 # Compile and run it
-xtc build HelloWorld.x    # the legacy shortcut "xcc HelloWorld.x" does the same
-xtc run HelloWorld        # the legacy shortcut "xec HelloWorld" does the same
+xtc build HelloWorld.x
+xtc run HelloWorld
 ```
 
 ### Option 2: Docker - Works everywhere
@@ -151,7 +151,7 @@ brew update && brew upgrade xdk          # to a new release
 brew update && brew upgrade xdk-latest   # to the latest snapshot
 ```
 
-Both install the `xtc`, `xcc` and `xec` commands, so only one of them can be installed at a time: `brew uninstall` one
+Both install the `xtc` command, so only one of them can be installed at a time: `brew uninstall` one
 before installing the other. Installing by the full name, as above, is what trusts a third-party tap's formula since
 Homebrew 6; the [tap's README](https://github.com/xtclang/homebrew-xvm#readme) gives the other ways to trust it.
 
@@ -161,7 +161,7 @@ to refresh the tap; then `brew upgrade xdk-latest` detects the newer build.
 ### Windows
 
 Download `xdk-<version>.zip` from the [latest release](https://github.com/xtclang/xvm/releases/latest), unzip it, and
-add its `bin` directory, which has `xtc.bat`, `xcc.bat` and `xec.bat`, to `PATH`. The XDK needs Java 25.
+add its `bin` directory, which has `xtc.bat`, to `PATH`. The XDK needs Java 25.
 
 ### Docker Container
 
@@ -182,8 +182,7 @@ building it, and [.devcontainer/README.md](.devcontainer/README.md) the VS Code 
 ### Ecstasy Command-Line Tools
 
 The XDK's `xtc` command creates, builds, runs, tests and bundles Ecstasy modules: `xtc init`, `xtc build`, `xtc run`,
-`xtc test` and `xtc bundle`. The legacy `xcc` and `xec` are `xtc build` and `xtc run`. The
-**[Ecstasy CLI Reference](doc/xtc-cli.md)** documents them.
+`xtc test` and `xtc bundle`. The **[Ecstasy CLI Reference](doc/xtc-cli.md)** documents them.
 
 ### Building from Source
 

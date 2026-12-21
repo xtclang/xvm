@@ -57,11 +57,8 @@ import static org.xvm.util.Severity.WARNING;
 import static org.xvm.util.Severity.worstOf;
 
 /**
- * The "launcher" commands:
- *
- * <ul><li> {@code xcc} <i>("ecstasy")</i> routes to {@link Compiler}
- * </li><li> {@code xec} <i>("exec")</i> routes to {@link Runner}
- * </li></ul>
+ * The base of the {@code xtc} command's tools: {@code xtc build} routes to {@link Compiler},
+ * {@code xtc run} to {@link Runner}, and each other command to its own tool.
  *
  * @param <T> the Options type for this launcher
  */
@@ -167,7 +164,7 @@ public abstract class Launcher<T extends LauncherOptions>
      * processing into a {@code System.exit}, that terminates the process with a system exit code
      * based on this status
      *
-     * @param asArg  command line arguments (first arg is command name: xcc, xec, or xtc)
+     * @param asArg  command line arguments (first arg is the command: build, run, test, ...)
      */
     static void main(String[] asArg) {
         try {
@@ -209,7 +206,6 @@ public abstract class Launcher<T extends LauncherOptions>
      * Use this when calling from a daemon or other long-running process.
      *
      * <p>Supported commands: build, run, test (or --help, --version).
-     * Shell scripts call with the command directly (xcc calls with "build", xec with "run").
      *
      * @param cmd          command name: build, run, or test
      * @param args         command line arguments (options and files)
@@ -223,10 +219,11 @@ public abstract class Launcher<T extends LauncherOptions>
         try {
             // Check for global options first
             return switch (cmd) {
-                case "--version", "-version" -> {
-                    showVersion(console);
-                    yield 0;
-                }
+                // the line that each command's --version prints, with the library paths that the
+                // launcher script passes, so the version is the one of the XDK's ecstasy module
+                case "--version", "-version" -> COMMANDS.get(CMD_BUILD).launch(
+                        Stream.concat(Stream.of("--version"), Arrays.stream(args)).toArray(String[]::new),
+                        console, errs);
                 case "--help", "-h", "-help" -> {
                     showHelp(console);
                     yield 0;
@@ -266,25 +263,18 @@ public abstract class Launcher<T extends LauncherOptions>
 
             Commands:
                 init     Create a new XTC project
-                build    Compile Ecstasy source files (alias: xcc)
-                run      Execute an Ecstasy module (alias: xec)
+                build    Compile Ecstasy source files
+                run      Execute an Ecstasy module
                 test     Run tests in an Ecstasy module using xunit
                 disass   Disassemble a compiled Ecstasy module
                 bundle   Merge compiled modules into a single multi-module .xtc file
 
             Options:
-                --version   Display the Ecstasy runtime version
+                --version   Display the XDK's version
                 --help      Display this help message
 
             Use 'xtc <command> --help' for more information about a command.
             """);
-    }
-
-    /**
-     * Show version information.
-     */
-    private static void showVersion(Console console) {
-        console.out("Ecstasy " + VERSION_MAJOR_CUR + "." + VERSION_MINOR_CUR);
     }
 
     /**

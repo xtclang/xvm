@@ -34,7 +34,7 @@ import static org.xvm.util.Severity.WARNING;
  *
  * <p>Merges compiled modules into a single multi-module .xtc file (a "bundle"). The resulting file is
  * a self-contained module repository: the runner and compiler can resolve every bundled module from
- * it by name, e.g. {@code xec -L app.bundle.xtc app.bundle.xtc}.
+ * it by name, e.g. {@code xtc run -L app.bundle.xtc app.bundle.xtc}.
  *
  * <p>With no explicit module selection, every non-system module found on the module path is bundled.
  * System (xtclang.org) modules are never bundled implicitly; they remain external fingerprint

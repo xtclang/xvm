@@ -53,12 +53,10 @@ COPY test/DockerTest.x /opt/xdk/test/
 
 # Verify the distribution and test launchers
 RUN echo "✅ Using script launchers from distribution" && \
-    chmod +x /opt/xdk/bin/xcc /opt/xdk/bin/xec /opt/xdk/bin/xtc && \
+    chmod +x /opt/xdk/bin/xtc && \
     ls -la /opt/xdk/bin/ && \
     echo "📋 Testing script launcher functionality..." && \
-    /opt/xdk/bin/xcc --version && \
-    /opt/xdk/bin/xec --version && \
     /opt/xdk/bin/xtc --version && \
     echo "✅ Script launchers are working correctly!"
 
-CMD ["xec"]
+CMD ["xtc"]

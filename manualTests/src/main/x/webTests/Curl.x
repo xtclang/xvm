@@ -1,7 +1,7 @@
 /**
  * The command example:
  *
- *    xec build/curl.xtc GET http://www.xqiz.it 5s
+ *    xtc run build/curl.xtc GET http://www.xqiz.it 5s
  */
 module Curl {
     package web import web.xtclang.org;

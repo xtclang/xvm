@@ -1,7 +1,7 @@
 /**
  * The command example:
  *
- *    xec -L build/xtc/main - o build/xtc/main AIClient.x "question 1" "question 2" ...
+ *    xtc run -L build/xtc/main - o build/xtc/main AIClient.x "question 1" "question 2" ...
  */
 module AIClient {
     package json import json.xtclang.org;

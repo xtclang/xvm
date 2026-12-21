@@ -33,15 +33,19 @@ jobs:
             - name: Summary
               if: success()
               run: |
-                  echo "### ✅ Dependabot Configuration Valid" >> $GITHUB_STEP_SUMMARY
-                  echo "" >> $GITHUB_STEP_SUMMARY
-                  echo "\`.github/dependabot.yml\` matches the published Dependabot configuration schema." >> $GITHUB_STEP_SUMMARY
+                  {
+                      echo "### ✅ Dependabot Configuration Valid"
+                      echo ""
+                      echo "\`.github/dependabot.yml\` matches the published Dependabot configuration schema."
+                  } >> "$GITHUB_STEP_SUMMARY"
 
             - name: Summary - Failure
               if: failure()
               run: |
-                  echo "### ❌ Dependabot Configuration Invalid" >> $GITHUB_STEP_SUMMARY
-                  echo "" >> $GITHUB_STEP_SUMMARY
-                  echo "\`.github/dependabot.yml\` does not match the Dependabot configuration schema." >> $GITHUB_STEP_SUMMARY
-                  echo "" >> $GITHUB_STEP_SUMMARY
-                  echo "Please check the workflow logs for details." >> $GITHUB_STEP_SUMMARY
+                  {
+                      echo "### ❌ Dependabot Configuration Invalid"
+                      echo ""
+                      echo "\`.github/dependabot.yml\` does not match the Dependabot configuration schema."
+                      echo ""
+                      echo "Please check the workflow logs for details."
+                  } >> "$GITHUB_STEP_SUMMARY"

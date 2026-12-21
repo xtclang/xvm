@@ -332,7 +332,7 @@ public class XtcProjectDelegate {
         // Add xtc extension.
         resolveXtcExtension(project);
 
-        // Ensure extensions for configuring the xtc and xec exist.
+        // Ensure extensions for configuring the compiler and the runner exist.
         resolveXtcCompileExtension(project);
         resolveXtcRuntimeExtension(project);
         resolveXtcTestExtension(project);
@@ -514,7 +514,7 @@ public class XtcProjectDelegate {
 
         // Note, the rebuild extension flag is not the same thing as always rerunning this task. The fact that we call
         // the compile task at all, is something we do if any of its inputs have changed, and that effectively means
-        // "this is already a rebuild" in xcc land. If we want to rerun the compile task for any reason, we should
+        // "this is already a rebuild" for the compiler. If we want to rerun the compile task for any reason, we should
         // use the "--rerun-tasks" Gradle options, which ignores up-to-date checks for all tasks.
         compileTask.configure(task -> {
             task.setDescription("Compile an XTC source set, similar to the JavaCompile task for Java.");

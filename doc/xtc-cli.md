@@ -7,8 +7,8 @@ The `xtc` command is the unified command-line tool for working with Ecstasy proj
 | Command | Description |
 |---------|-------------|
 | `xtc init` | Create a new Ecstasy project |
-| `xtc build` | Compile Ecstasy source files (alias: `xcc`) |
-| `xtc run` | Execute an Ecstasy module (alias: `xec`) |
+| `xtc build` | Compile Ecstasy source files |
+| `xtc run` | Execute an Ecstasy module |
 | `xtc test` | Run tests in an Ecstasy module using xunit |
 | `xtc disass` | Disassemble a compiled Ecstasy module |
 | `xtc bundle` | Merge compiled modules into a single multi-module `.xtc` file |
@@ -267,7 +267,7 @@ xtc run --debug listen:127.0.0.1:5005,suspend myapp.xtc
 ### Debugging from an editor
 
 `--debug listen|connect:<host>:<port>[,suspend][,token=<token>][,agent=<jar>]` runs the program,
-with `xtc run`, `xec` or `xtc test`, under a debugger outside it, such as VS Code's or IntelliJ's:
+with `xtc run` or `xtc test`, under a debugger outside it, such as VS Code's or IntelliJ's:
 
 | Part | Meaning |
 |------|---------|
@@ -392,7 +392,7 @@ xtc bundle -L build/install/myapp/lib
 xtc bundle -L lib --main kernel.xqiz.it -o myapp.xtc
 
 # Run an application directly from its bundle
-xec -L ./myapp.xtc ./myapp.xtc
+xtc run -L ./myapp.xtc ./myapp.xtc
 
 # Build the single-file XDK, then use it as the entire system library:
 # compile, run, or even boot a fully bundled deployment with no lib directories at all

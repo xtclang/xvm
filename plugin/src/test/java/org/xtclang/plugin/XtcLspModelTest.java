@@ -286,7 +286,7 @@ class XtcLspModelTest {
         final var javatools = jar("org/xvm/Compiler.class", "a compiler", "build-info.properties",
             "git.commit=82488d09\ngit.status=master\nxdk.version=9.9.9\n");
         final var released = xdk("9.9.9", Map.of("xdk/lib/ecstasy.xtc", bytes("the library"),
-            "xdk/javatools/javatools_turtle.xtc", bytes("the turtle"), "xdk/javatools/javatools.jar", javatools, "xdk/bin/xec", bytes("a launcher")));
+            "xdk/javatools/javatools_turtle.xtc", bytes("the turtle"), "xdk/javatools/javatools.jar", javatools, "xdk/bin/xtc", bytes("a launcher")));
         xdk("9.9.8", Map.of("xdk/lib/ecstasy.xtc", bytes("the library")));
         pom("8.0.0");
         final var projects = List.of("released", "unfetched", "unresolved", "local", "built", "filed", "plain");

@@ -42,7 +42,7 @@ public final class BuildInfo {
 
     /**
      * Get the XDK version string (e.g., "0.4.4-SNAPSHOT").
-     * Used by xcc --version, xec --version, xtc --version, and build system.
+     * Used by xtc --version and the build system.
      *
      * @return XDK version or "0.0.0-unknown" if not available
      */

@@ -2,8 +2,8 @@
  * A stand-alone test for PeopleDB.
  *
  * To run, from "./manualTests/" directory:
- *      xcc -L build/xtc/main/lib -o build/xtc/main/lib src/main/x/dbTests/PeopleDB.x
- *      xec -L build/xtc/main/lib -o build/xtc/main/lib src/main/x/dbTests/PeopleTest.x
+ *      xtc build -L build/xtc/main/lib -o build/xtc/main/lib src/main/x/dbTests/PeopleDB.x
+ *      xtc run -L build/xtc/main/lib -o build/xtc/main/lib src/main/x/dbTests/PeopleTest.x
  */
 module PeopleTest
         incorporates TerminalApp.Mixin("People DB Test") {

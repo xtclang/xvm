@@ -462,6 +462,7 @@ class OptionsTest {
         CompilerOptions compilerOpts = new CompilerOptions.Builder().build();
         final var compilerHelp = compilerOpts.getHelpText();
         assertNotNull(compilerHelp);
+        assertTrue(compilerHelp.contains("xtc build [options] <source_files>"));
         assertTrue(compilerHelp.contains("-L"));
         assertTrue(compilerHelp.contains("-o"));
         assertTrue(compilerHelp.contains("--strict"));
@@ -469,6 +470,7 @@ class OptionsTest {
         RunnerOptions runnerOpts = new RunnerOptions.Builder().build();
         final var runnerHelp = runnerOpts.getHelpText();
         assertNotNull(runnerHelp);
+        assertTrue(runnerHelp.contains("xtc run [options] <module_or_file> [args...]"));
         assertTrue(runnerHelp.contains("-L"));
         assertTrue(runnerHelp.contains("-M"));
         assertTrue(runnerHelp.contains("-J"));
@@ -496,8 +498,8 @@ class OptionsTest {
         assertTrue(compilerUsage.contains("source_files"));
 
         RunnerOptions runnerOpts = new RunnerOptions.Builder().build();
-        final var runnerUsage = runnerOpts.buildUsageLine("xec");
-        assertTrue(runnerUsage.contains("xec"));
+        final var runnerUsage = runnerOpts.buildUsageLine("run");
+        assertTrue(runnerUsage.contains("run"));
         assertTrue(runnerUsage.contains("module_or_file"));
         assertTrue(runnerUsage.contains("args"));
     }

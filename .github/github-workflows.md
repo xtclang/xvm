@@ -507,7 +507,7 @@ gh workflow run publish-snapshot.yml -f ci-run-id=<run> -f commit=<commit> -f pu
    - For each base tag, create multi-platform manifest
    - Links `{tag}-amd64` and `{tag}-arm64`
 4. **Test images**:
-   - Run `xec --version`, `xcc --version`, `xtc --version`
+   - Run `xtc --version`
 5. **Clean up** (optional), by `.github/scripts/ghcr-cleanup.sh`:
    - Never deletes a version tagged `latest*` or with a version number (a release such as `0.5.0`, its `-amd64` and
      `-arm64` images, and `{VERSION}` of the snapshot), nor an image a kept index names
@@ -552,7 +552,7 @@ gh workflow run publish-docker.yml \
 ```bash
 docker pull ghcr.io/xtclang/xvm:latest     # master's latest snapshot
 docker pull ghcr.io/xtclang/xvm:0.5.0      # a release
-docker run --rm ghcr.io/xtclang/xvm:latest xec --version
+docker run --rm ghcr.io/xtclang/xvm:latest xtc --version
 ```
 
 ---
@@ -608,8 +608,8 @@ gh workflow run homebrew-update.yml -f ci-run-id=<commit.yml run id> -f commit=<
 
 **Homebrew Tap Repository**: `github.com/xtclang/homebrew-xvm`
 
-**User Installation**: the release is the formula `xdk`, the latest snapshot `xdk-latest`. Both install `xec`, `xcc`
-and `xtc`, so each declares the other with `conflicts_with` and only one can be installed at a time. Since Homebrew 6,
+**User Installation**: the release is the formula `xdk`, the latest snapshot `xdk-latest`. Both install `xtc`, so
+each declares the other with `conflicts_with` and only one can be installed at a time. Since Homebrew 6,
 a third-party formula loads only when trusted: installing by the full name trusts that formula, and
 `brew trust --formula xtclang/xvm/<formula>` or `brew trust xtclang/xvm` trust it ahead of a short-name install;
 `brew tap` alone trusts nothing. The tap's README gives the details.

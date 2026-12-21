@@ -853,7 +853,7 @@
                     },
                     {
                         "label": "Ecstasy: Attach to Program",
-                        "description": "Attach to a program run with xec --debug listen:127.0.0.1:5005,suspend",
+                        "description": "Attach to a program run with xtc run --debug listen:127.0.0.1:5005,suspend",
                         "body": {
                             "type": "xtc",
                             "request": "attach",

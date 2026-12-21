@@ -1,7 +1,7 @@
 /**
  * Interactive client for runner.xtclang.org.
  *
- * Start it with `xec runner_client.xtclang.org http://localhost:8080`.
+ * Start it with `xtc run runner_client.xtclang.org http://localhost:8080`.
  */
 @TerminalApp("Runner CLI", "runner> ", timeout=Duration:30s)
 module runner_client.xtclang.org {

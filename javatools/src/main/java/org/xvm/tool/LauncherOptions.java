@@ -56,7 +56,7 @@ public abstract class LauncherOptions {
         .addOption(builder("L").argName("path").hasArg()
             .desc("Module path (can be specified multiple times, or use " + PSEP + " separator)").get())
         .addOption(builder("v").longOpt("verbose").desc("Enable verbose logging and messages").get())
-        .addOption(builder().longOpt("version").desc("Display the Ecstasy runtime version").get());
+        .addOption(builder().longOpt("version").desc("Display the XDK's version").get());
 
     /**
      * Apache Commons CLI Options schema for the compiler.
@@ -173,7 +173,7 @@ public abstract class LauncherOptions {
      *
      * @param commandLine the parsed command line
      * @param schema the Options schema used to parse the command line
-     * @param commandName the "alias" for the launcher in question, e.g. "xcc" or "xec"
+     * @param commandName the launcher command in question, e.g. "build" or "run"
      */
     protected LauncherOptions(final CommandLine commandLine, final Options schema, final String commandName) {
         this.commandLine = commandLine;
@@ -440,7 +440,7 @@ public abstract class LauncherOptions {
         assert schema != null;
         final var sb = new StringBuilder("Usage:\n")
             .append("    ")
-            .append(buildUsageLine(commandName))
+            .append(buildUsageLine("xtc " + commandName))
             .append("\n\n");
 
         // Allow up to 120 characters per line
@@ -472,7 +472,7 @@ public abstract class LauncherOptions {
      * Build the usage line for help display.
      * Subclasses can override to customize the usage string.
      *
-     * @param commandName the command name
+     * @param commandName the command as it is typed, such as "xtc build"
      * @return the usage line string
      */
     protected String buildUsageLine(final String commandName) {

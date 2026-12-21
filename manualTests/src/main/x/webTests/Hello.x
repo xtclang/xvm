@@ -3,7 +3,7 @@
  *
  * Then start the server by the command:
  *
- *    xec build/Hello.xtc [routeName:httpPort/httpsPort] [bindName:bindHttpPort/bindHttpsPort]
+ *    xtc run build/Hello.xtc [routeName:httpPort/httpsPort] [bindName:bindHttpPort/bindHttpsPort]
  *
  * This is an internal test for development and not an "easy to use" example. Defaults assume port
  * forwarding (80 -> 8080, 443 -> 8090).

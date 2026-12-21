@@ -5,7 +5,7 @@
  * example. Then, while `HelloServer` is running, compile and run this example from the command
  * line:
  *
- *     xec HelloClient
+ *     xtc run HelloClient
  */
 module HelloClient {
     package web import web.xtclang.org;

@@ -10,6 +10,7 @@ import org.xvm.asm.BuildInfo;
 import static org.xvm.asm.ErrorListener.Silence.DISCARD;
 import static org.xvm.asm.ErrorListener.silent;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -88,6 +89,18 @@ public class LauncherVersionTest {
         // Test overall format pattern
         assertTrue(PATTERN.matcher(output).matches(),
                   "Version output should match expected pattern");
+    }
+
+    @Test
+    public void testXtcVersionOutput() {
+        // xtc --version prints the line that its commands' --version print
+        final var xtc = new CaptureConsole();
+        assertEquals(0, Launcher.launch("--version", new String[0], xtc, silent(DISCARD)));
+        final var build = new CaptureConsole();
+        Launcher.launch(Launcher.CMD_BUILD, new String[]{"--version"}, build, silent(DISCARD));
+
+        assertEquals(build.getAllOutput().trim(), xtc.getAllOutput().trim());
+        assertTrue(PATTERN.matcher(xtc.getAllOutput().trim()).matches());
     }
 
     @Test

@@ -8,7 +8,7 @@ concepts and the internal mechanics.
 ## Why bundles exist
 
 An Ecstasy application is compiled into one `.xtc` file per module, and deployed as a directory
-of such files that the runtime resolves against (`xec -L lib/ lib/app.xtc`). That is flexible for
+of such files that the runtime resolves against (`xtc run -L lib/ lib/app.xtc`). That is flexible for
 development, but awkward for distribution: a deployment is a *set* of files that must stay
 together, be versioned together, and be pointed at together.
 
@@ -18,7 +18,7 @@ already fuses multiple modules into a single in-memory `FileStructure` on every 
 native container merges `ecstasy`, `mack`, and `_native` this way). A bundle simply *persists*
 that multi-module container to disk:
 
-- **One file is the deployment.** `xec -L app.xtc app.xtc` replaces a lib directory; the file is
+- **One file is the deployment.** `xtc run -L app.xtc app.xtc` replaces a lib directory; the file is
   a complete module repository that every tool (runner, compiler, linker, reflection) can resolve
   modules from by name.
 - **Smaller than the sum of its parts.** All bundled modules share one constant pool. The
@@ -121,8 +121,8 @@ single-module `.xtc` works. The mechanics:
   file, members that the running application never imports are skipped rather than treated as
   link failures — sharing a container with a dependency does not make a module a dependency.
 - **Launch forms.** Both work:
-  `xec -L app.xtc app.xtc` (explicit file: the container is read directly and its main module
-  runs) and `xec -L app.xtc some.module.name` (repository resolution by name).
+  `xtc run -L app.xtc app.xtc` (explicit file: the container is read directly and its main module
+  runs) and `xtc run -L app.xtc some.module.name` (repository resolution by name).
 
 ## Public API additions
 
@@ -155,14 +155,14 @@ Bundle an application's install directory (main module inferred, XDK stays exter
 
 ```bash
 xtc bundle -L build/install/myapp/lib
-xec -L myapp.bundle.xtc myapp.bundle.xtc
+xtc run -L myapp.bundle.xtc myapp.bundle.xtc
 ```
 
 Bundle the xqiz.it platform — 11 modules, one 2.48 MB file, boots identically to the lib dir:
 
 ```bash
 xtc bundle -L build/install/platform/lib --main kernel.xqiz.it -o platform.xtc
-xec -L platform.xtc platform.xtc <password>
+xtc run -L platform.xtc platform.xtc <password>
 ```
 
 Build the single-file XDK and use it as the entire system library path:
@@ -189,7 +189,7 @@ Decisions worth remembering, and why they went the way they did:
   container. A `MultiFileRepository` subclass would have overridden every method while reusing
   none of the single-module-shaped private state, and `Launcher.configureLibraryRepo` maps
   *file → `FileRepository`* unconditionally, so a distinct class would also have needed
-  content-sniffing dispatch. Generalizing means `xec -L bundle.xtc` works with zero changes to
+  content-sniffing dispatch. Generalizing means `xtc run -L bundle.xtc` works with zero changes to
   the Runner, the linker, or consumer projects. The version-aware
   `loadModule(name, version, exact)` override is mandatory: the interface default funnels into
   `ModuleStructure.extractVersion`, which asserts the module is its file's main module.
@@ -274,7 +274,7 @@ Decisions worth remembering, and why they went the way they did:
 
 Deliberately not done yet, in rough order of likely value:
 
-- Switch the generated `xtc`/`xcc`/`xec` launcher scripts to `-L xdk.xtc`
+- Switch the generated `xtc` launcher scripts to `-L xdk.xtc`
   (`XdkDistribution.kt`), update the docker image, and publish `xdk.xtc` as a distribution
   artifact — the steps toward making the single file the XDK's default form. Gate the default
   switch on footprint measurements for realistic applications (see costs above).

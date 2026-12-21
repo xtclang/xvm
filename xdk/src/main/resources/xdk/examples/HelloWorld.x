@@ -5,11 +5,11 @@
  * To compile this example, execute the following command line from within the directory containing
  * this file:
  *
- *     xcc HelloWorld
+ *     xtc build HelloWorld
  *
  * Then, to run this example:
  *
- *     xec HelloWorld
+ *     xtc run HelloWorld
  */
 module HelloWorld {
     void run() {

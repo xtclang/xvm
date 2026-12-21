@@ -488,17 +488,17 @@ jobs:
               run: |
                 ${{ env.GRADLE_CACHE_INSPECT }}
                 # Combine standard options with optional extra options
-                GRADLE_OPTIONS="${{ steps.versions.outputs.gradle-options }} ${{ github.event.inputs.extra-gradle-options }}"
+                read -ra GRADLE_OPTIONS <<< "${{ steps.versions.outputs.gradle-options }} ${{ github.event.inputs.extra-gradle-options }}"
                 # Root check includes spotlessCheck; CI disables the local automatic spotlessApply.
-                BUILD_TASKS="distZip check :plugin:compileJava"
-                BUILD_PROPS="-Porg.xtclang.java.test.failFast=true -Porg.xtclang.plugin.java.lint=true"
+                BUILD_TASKS=(distZip check :plugin:compileJava)
+                BUILD_PROPS=(-Porg.xtclang.java.test.failFast=true -Porg.xtclang.plugin.java.lint=true)
                 # Every build compiles manualTests but does not run the manual tests; check runs only its xunit_demo
                 # module, via testXtc. skip-tests detaches manualTests from this build, so it is not compiled and
                 # xunit_demo does not run. The manual tests step below is skipped too.
                 if [ "${{ env.skip_manual_tests }}" == "true" ]; then
-                    BUILD_PROPS="$BUILD_PROPS -PincludeBuildAttachManualTests=false"
+                    BUILD_PROPS+=(-PincludeBuildAttachManualTests=false)
                 fi
-                BUILD_JVM_ARGS=""
+                BUILD_JVM_ARGS=()
                 CONSUMER_REPO_DIR="$PWD/ci-artifacts/consumer-maven-repo"
                 SNAPSHOT_REPO_DIR="$PWD/ci-artifacts/snapshot-maven-repo"
 
@@ -513,22 +513,22 @@ jobs:
                     echo "📦 Folding consumer Maven repository publication into the main CI build..."
                     rm -rf "$CONSUMER_REPO_DIR"
                     mkdir -p "$CONSUMER_REPO_DIR"
-                    BUILD_TASKS="$BUILD_TASKS publishLocal"
-                    BUILD_JVM_ARGS="-Dmaven.repo.local=$CONSUMER_REPO_DIR"
+                    BUILD_TASKS+=(publishLocal)
+                    BUILD_JVM_ARGS=("-Dmaven.repo.local=$CONSUMER_REPO_DIR")
                 fi
 
                 if [ "${ENABLE_SNAPSHOT_BUNDLE_BUILD}" = "true" ]; then
                     echo "📦 Folding snapshot publication bundle generation into the main CI build..."
                     rm -rf "$SNAPSHOT_REPO_DIR"
                     mkdir -p "$SNAPSHOT_REPO_DIR"
-                    BUILD_TASKS="$BUILD_TASKS publishSnapshotBundle"
-                    BUILD_PROPS="$BUILD_PROPS -Porg.xtclang.publish.snapshotBundleRepo=$SNAPSHOT_REPO_DIR"
+                    BUILD_TASKS+=(publishSnapshotBundle)
+                    BUILD_PROPS+=("-Porg.xtclang.publish.snapshotBundleRepo=$SNAPSHOT_REPO_DIR")
                 fi
 
                 # The IntelliJ plugin is built and verified in the lang job, which attaches the lang build;
                 # this build never does, so its check runs none of lang's tests.
 
-                ./gradlew $GRADLE_OPTIONS $BUILD_JVM_ARGS $BUILD_PROPS $BUILD_TASKS
+                ./gradlew "${GRADLE_OPTIONS[@]}" "${BUILD_JVM_ARGS[@]}" "${BUILD_PROPS[@]}" "${BUILD_TASKS[@]}"
 
                 # Run manual tests inline if enabled (avoids cache rebuild)
                 if [ "${{ env.skip_manual_tests }}" == "true" ]; then
@@ -551,11 +551,11 @@ jobs:
                     # Temporary: while the JIT backend is still being built out, work targeted at
                     # the JIT branch runs only the JIT test suites, not the whole manual test set.
                     echo "Target is JIT: running the JIT test suites only"
-                    ./gradlew $GRADLE_OPTIONS manualTests:runJitTests manualTests:runSmallFloatsJit
+                    ./gradlew "${GRADLE_OPTIONS[@]}" manualTests:runJitTests manualTests:runSmallFloatsJit
                 else
                     manual_task_main=$( [ "${{ env.run_manual_tests_parallel }}" = "true" ] && echo "runCiTestTasksParallel" || echo "runCiTestTasks" )
                     echo "Running manual tests (main task: $manual_task_main)"
-                    ./gradlew $GRADLE_OPTIONS "manualTests:$manual_task_main"
+                    ./gradlew "${GRADLE_OPTIONS[@]}" "manualTests:$manual_task_main"
                 fi
                 echo "🧾 Manual test logs captured under manualTests/build/logs and uploaded as CI artifacts."
                 inspect_gradle_cache "after manual tests"
@@ -813,36 +813,42 @@ jobs:
                       fi
                   fi
 
-                  echo "### ✅ Build and Test Completed" >> $GITHUB_STEP_SUMMARY
-                  echo "" >> $GITHUB_STEP_SUMMARY
-                  echo "- **Version:** ${{ steps.versions.outputs.xdk-version }}" >> $GITHUB_STEP_SUMMARY
-                  echo "- **Java Version:** ${{ steps.versions.outputs.java-version }}" >> $GITHUB_STEP_SUMMARY
-                  echo "- **Commit:** ${{ github.sha }}" >> $GITHUB_STEP_SUMMARY
-                  echo "- **Branch:** ${{ github.ref_name }}" >> $GITHUB_STEP_SUMMARY
-                  echo "" >> $GITHUB_STEP_SUMMARY
-                  echo "**Staged CI Artifacts:**" >> $GITHUB_STEP_SUMMARY
+                  {
+                      echo "### ✅ Build and Test Completed"
+                      echo ""
+                      echo "- **Version:** ${{ steps.versions.outputs.xdk-version }}"
+                      echo "- **Java Version:** ${{ steps.versions.outputs.java-version }}"
+                      echo "- **Commit:** ${{ github.sha }}"
+                      echo "- **Branch:** ${{ github.ref_name }}"
+                      echo ""
+                      echo "**Staged CI Artifacts:**"
+                  } >> "$GITHUB_STEP_SUMMARY"
                   if [ "${{ matrix.os }}" = "ubuntu-latest" ]; then
-                      echo "- ✅ XDK distribution: \`xdk-dist-${{ env.ARTIFACT_SHA }}\`" >> $GITHUB_STEP_SUMMARY
-                      echo "- ✅ Consumer Maven repository: \`consumer-maven-repo-${{ env.ARTIFACT_SHA }}\`" >> $GITHUB_STEP_SUMMARY
-                      echo "- $SNAPSHOT_REPO_STATUS Snapshot Maven publication bundle: \`snapshot-maven-repo-${{ env.ARTIFACT_SHA }}\` ($SNAPSHOT_REPO_REASON)" >> $GITHUB_STEP_SUMMARY
+                      {
+                          echo "- ✅ XDK distribution: \`xdk-dist-${{ env.ARTIFACT_SHA }}\`"
+                          echo "- ✅ Consumer Maven repository: \`consumer-maven-repo-${{ env.ARTIFACT_SHA }}\`"
+                          echo "- $SNAPSHOT_REPO_STATUS Snapshot Maven publication bundle: \`snapshot-maven-repo-${{ env.ARTIFACT_SHA }}\` ($SNAPSHOT_REPO_REASON)"
+                      } >> "$GITHUB_STEP_SUMMARY"
                   else
-                      echo "- ⏭️ Artifact staging summary shown only for the Ubuntu publishing lane" >> $GITHUB_STEP_SUMMARY
+                      echo "- ⏭️ Artifact staging summary shown only for the Ubuntu publishing lane" >> "$GITHUB_STEP_SUMMARY"
                   fi
-                  echo "" >> $GITHUB_STEP_SUMMARY
-                  echo "**Validation:**" >> $GITHUB_STEP_SUMMARY
-                  echo "- $MANUAL_TEST_STATUS Manual tests ($MANUAL_TEST_REASON)" >> $GITHUB_STEP_SUMMARY
-                  echo "- $LANG_VALIDATION_STATUS Lang/tree-sitter validation ($LANG_VALIDATION_REASON)" >> $GITHUB_STEP_SUMMARY
-                  echo "" >> $GITHUB_STEP_SUMMARY
-                  echo "**Publication Gating:**" >> $GITHUB_STEP_SUMMARY
+                  {
+                      echo ""
+                      echo "**Validation:**"
+                      echo "- $MANUAL_TEST_STATUS Manual tests ($MANUAL_TEST_REASON)"
+                      echo "- $LANG_VALIDATION_STATUS Lang/tree-sitter validation ($LANG_VALIDATION_REASON)"
+                      echo ""
+                      echo "**Publication Gating:**"
+                  } >> "$GITHUB_STEP_SUMMARY"
                   if [ "${{ github.ref }}" = "refs/heads/master" ] && [ "${{ github.event_name }}" = "push" ]; then
-                      echo "- ✅ Snapshot publication lane enabled by master push" >> $GITHUB_STEP_SUMMARY
+                      echo "- ✅ Snapshot publication lane enabled by master push" >> "$GITHUB_STEP_SUMMARY"
                   else
-                      echo "- ⏭️ Master-only automatic publication lane not active" >> $GITHUB_STEP_SUMMARY
+                      echo "- ⏭️ Master-only automatic publication lane not active" >> "$GITHUB_STEP_SUMMARY"
                   fi
                   if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ github.event.inputs.publish-snapshots }}" = "true" ]; then
-                      echo "- ✅ Manual XDK snapshot publication requested" >> $GITHUB_STEP_SUMMARY
+                      echo "- ✅ Manual XDK snapshot publication requested" >> "$GITHUB_STEP_SUMMARY"
                   else
-                      echo "- ⏭️ Manual XDK snapshot publication not requested" >> $GITHUB_STEP_SUMMARY
+                      echo "- ⏭️ Manual XDK snapshot publication not requested" >> "$GITHUB_STEP_SUMMARY"
                   fi
 
     # Aggregate gating job for branch protection.
@@ -893,7 +899,7 @@ jobs:
               run: |
                   GRADLE_OPTIONS="${{ steps.versions.outputs.gradle-options }}"
                   # This job alone includes and attaches the lang build.
-                  LANG_OPTS="-PincludeBuildLang=true -PincludeBuildAttachLang=true"
+                  LANG_OPTS=(-PincludeBuildLang=true -PincludeBuildAttachLang=true)
 
                   # One Gradle invocation for the core and VS Code extension checks that run: each
                   # separate invocation paid its own configuration pass for the lang composite.
@@ -906,13 +912,13 @@ jobs:
                   # - VS Code extension: headless integration tests, then bundle and package the VSIX, and the
                   #   Marketplace pre-release VSIX, whose patch is the commit count (this checkout has the full
                   #   history); nightly.yml packages the ones it publishes
-                  LANG_TASKS=""
+                  LANG_TASKS=()
                   if [ "$VALIDATE_CORE" = "true" ]; then
                       if [ "$ORG_GRADLE_PROJECT_lspTreeSitterTests" = "true" ]; then
-                          LANG_TASKS="$LANG_TASKS :lang:tree-sitter:validateTreeSitterGrammar :lang:tree-sitter:testTreeSitterParse"
+                          LANG_TASKS+=(:lang:tree-sitter:validateTreeSitterGrammar :lang:tree-sitter:testTreeSitterParse)
                       fi
-                      LANG_TASKS="$LANG_TASKS :lang:tree-sitter:buildAllNativeLibrariesOnDemand :lang:dsl:test"
-                      LANG_TASKS="$LANG_TASKS :lang:lsp-server:compilerStdioTest"
+                      LANG_TASKS+=(:lang:tree-sitter:buildAllNativeLibrariesOnDemand :lang:dsl:test)
+                      LANG_TASKS+=(:lang:lsp-server:compilerStdioTest)
                   fi
                   if [ "$VALIDATE_VSCODE" = "true" ]; then
                       # @vscode/test-electron launches a real Electron build inside
@@ -927,9 +933,9 @@ jobs:
                           sudo apt-get update -qq
                           sudo apt-get install -y -qq xvfb
                       fi
-                      LANG_TASKS="$LANG_TASKS :lang:vscode-extension:testVscodeExtension :lang:vscode-extension:packageExtension"
-                      LANG_TASKS="$LANG_TASKS :lang:vscode-extension:packagePreReleaseExtension"
-                      LANG_TASKS="$LANG_TASKS -Pvscode.prerelease.patch=$(git rev-list --count HEAD)"
+                      LANG_TASKS+=(:lang:vscode-extension:testVscodeExtension :lang:vscode-extension:packageExtension)
+                      LANG_TASKS+=(:lang:vscode-extension:packagePreReleaseExtension)
+                      LANG_TASKS+=("-Pvscode.prerelease.patch=$(git rev-list --count HEAD)")
                   fi
 
                   # The IntelliJ plugin's checks, in this same invocation: lang's own check, which the main build
@@ -938,7 +944,7 @@ jobs:
                   if [ "$INTELLIJ_VERIFY" = "true" ]; then
                       echo "🔌 Checking lang and running the IntelliJ Plugin Verifier (no Marketplace publication)"
                       echo "   Reason: ${{ needs.lang-plan.outputs.verify-intellij-reason }}"
-                      LANG_TASKS="$LANG_TASKS :lang:check :lang:intellij-plugin:verifyPlugin"
+                      LANG_TASKS+=(:lang:check :lang:intellij-plugin:verifyPlugin)
                   else
                       echo "⏭️ Not building or verifying the IntelliJ plugin"
                       echo "   Reason: ${{ needs.lang-plan.outputs.verify-intellij-reason }}"
@@ -971,7 +977,7 @@ jobs:
                   RESOURCES=$!
                   trap 'kill "$RESOURCES" 2>/dev/null' EXIT
                   # The LSP server's own tests run in lsp-tests: lang's check would run them here too.
-                  ./gradlew $GRADLE_OPTIONS $LANG_OPTS -Plsp.adapter=compiler $LANG_TASKS -x :lang:lsp-server:test
+                  ./gradlew $GRADLE_OPTIONS "${LANG_OPTS[@]}" -Plsp.adapter=compiler "${LANG_TASKS[@]}" -x :lang:lsp-server:test
 
                   echo ""
                   if [ "$VALIDATE_CORE" = "true" ]; then
@@ -1406,11 +1412,13 @@ jobs:
             - name: Summary
               if: success()
               run: |
-                  echo "### ✅ Plugin Integration Test Passed" >> $GITHUB_STEP_SUMMARY
-                  echo "" >> $GITHUB_STEP_SUMMARY
-                  echo "- **XDK Version:** ${{ steps.versions.outputs.xdk-version }}" >> $GITHUB_STEP_SUMMARY
-                  echo "- **Template:** xtc-app-template" >> $GITHUB_STEP_SUMMARY
-                  echo "- **Test:** \`./gradlew greet -PlocalOnly=true\`" >> $GITHUB_STEP_SUMMARY
+                  {
+                      echo "### ✅ Plugin Integration Test Passed"
+                      echo ""
+                      echo "- **XDK Version:** ${{ steps.versions.outputs.xdk-version }}"
+                      echo "- **Template:** xtc-app-template"
+                      echo "- **Test:** \`./gradlew greet -PlocalOnly=true\`"
+                  } >> "$GITHUB_STEP_SUMMARY"
 
     # Trigger publishing workflows for snapshots
     # Runs when:
@@ -1486,22 +1494,32 @@ jobs:
 
             - name: Summary - Snapshots Triggered
               run: |
-                  echo "### 🚀 Publishing Workflows Triggered" >> $GITHUB_STEP_SUMMARY
-                  echo "" >> $GITHUB_STEP_SUMMARY
-                  echo "The following workflows have been triggered:" >> $GITHUB_STEP_SUMMARY
+                  {
+                      echo "### 🚀 Publishing Workflows Triggered"
+                      echo ""
+                      echo "The following workflows have been triggered:"
+                  } >> "$GITHUB_STEP_SUMMARY"
                   if [ "${{ github.ref }}" = "refs/heads/master" ] && [ "${{ github.event_name }}" = "push" ]; then
-                      echo "- ✅ Snapshot publishing" >> $GITHUB_STEP_SUMMARY
-                      echo "- ✅ Docker publishing" >> $GITHUB_STEP_SUMMARY
-                      echo "- ✅ Homebrew update" >> $GITHUB_STEP_SUMMARY
+                      {
+                          echo "- ✅ Snapshot publishing"
+                          echo "- ✅ Docker publishing"
+                          echo "- ✅ Homebrew update"
+                      } >> "$GITHUB_STEP_SUMMARY"
                   elif [ "${{ github.event.inputs.publish-snapshots }}" = "true" ]; then
-                      echo "- ✅ Snapshot publishing" >> $GITHUB_STEP_SUMMARY
-                      echo "- ✅ Docker publishing" >> $GITHUB_STEP_SUMMARY
-                      echo "- ✅ Homebrew update" >> $GITHUB_STEP_SUMMARY
+                      {
+                          echo "- ✅ Snapshot publishing"
+                          echo "- ✅ Docker publishing"
+                          echo "- ✅ Homebrew update"
+                      } >> "$GITHUB_STEP_SUMMARY"
                   else
-                      echo "- ⏭️ Snapshot publishing" >> $GITHUB_STEP_SUMMARY
-                      echo "- ⏭️ Docker publishing" >> $GITHUB_STEP_SUMMARY
-                      echo "- ⏭️ Homebrew update" >> $GITHUB_STEP_SUMMARY
+                      {
+                          echo "- ⏭️ Snapshot publishing"
+                          echo "- ⏭️ Docker publishing"
+                          echo "- ⏭️ Homebrew update"
+                      } >> "$GITHUB_STEP_SUMMARY"
                   fi
-                  echo "- ⏭️ The editor plugins' snapshots: nightly.yml publishes them" >> $GITHUB_STEP_SUMMARY
-                  echo "" >> $GITHUB_STEP_SUMMARY
-                  echo "Check the [Actions tab](https://github.com/${{ github.repository }}/actions) for workflow status." >> $GITHUB_STEP_SUMMARY
+                  {
+                      echo "- ⏭️ The editor plugins' snapshots: nightly.yml publishes them"
+                      echo ""
+                      echo "Check the [Actions tab](https://github.com/${{ github.repository }}/actions) for workflow status."
+                  } >> "$GITHUB_STEP_SUMMARY"

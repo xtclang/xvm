@@ -9,7 +9,7 @@
  *
  * From this directory, using the XDK to test:
  *
- *     xcc -o . App.x
+ *     xtc build -o . App.x
  *
  * Expected: compilation fails with COMPILER-148 (duplicate class or package name "Taken") at
  * the companion declaration, without a ClassCastException or an internal compiler error. Before the fix,

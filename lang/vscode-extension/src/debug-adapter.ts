@@ -297,7 +297,7 @@ export class XtcDebugAdapterDescriptorFactory implements vscode.DebugAdapterDesc
 export const ATTACH_PORT = 5005;
 
 /**
- * The `--debug` option of `xec` and `xtc run` for a program that an "Ecstasy: Attach" configuration debugs: it waits
+ * The `--debug` option of `xtc run` for a program that an "Ecstasy: Attach" configuration debugs: it waits
  * before its first line, on [port] of this machine. The program's XDK has the debugger's agent.
  */
 export function debugOption(port = ATTACH_PORT): string {
@@ -310,7 +310,7 @@ export function registerDebugOption(context: vscode.ExtensionContext): void {
         const option = debugOption();
         await vscode.env.clipboard.writeText(option);
         void vscode.window.showInformationMessage(
-            `Copied ${option}. Run the program with it, as in xec ${option} App.x, then start an "Ecstasy: Attach to Program" configuration on port ${ATTACH_PORT}.`);
+            `Copied ${option}. Run the program with it, as in xtc run ${option} App.x, then start an "Ecstasy: Attach to Program" configuration on port ${ATTACH_PORT}.`);
     }));
 }
 
