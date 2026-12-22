@@ -14,7 +14,6 @@ import java.lang.classfile.Superclass;
 
 import java.lang.constant.ClassDesc;
 import java.lang.constant.ConstantDescs;
-import java.lang.constant.MethodTypeDesc;
 
 import java.net.MalformedURLException;
 import java.net.URISyntaxException;
@@ -27,26 +26,19 @@ import java.nio.file.Paths;
 
 import java.util.ArrayList;
 import java.util.Map;
-import java.util.Objects;
 
 import java.util.concurrent.ConcurrentHashMap;
-
-import java.util.stream.Collectors;
 
 import org.xvm.asm.ClassStructure;
 import org.xvm.asm.ConstantPool;
 import org.xvm.asm.FileStructure;
-import org.xvm.asm.MethodStructure;
 import org.xvm.asm.ModuleRepository;
 import org.xvm.asm.ModuleStructure;
 
 import org.xvm.asm.constants.IdentityConstant;
 import org.xvm.asm.constants.MethodConstant;
-import org.xvm.asm.constants.MethodInfo;
 import org.xvm.asm.constants.ModuleConstant;
-import org.xvm.asm.constants.SignatureConstant;
 import org.xvm.asm.constants.TypeConstant;
-import org.xvm.asm.constants.TypeInfo;
 
 import org.xvm.javajit.builders.ArrayBuilder;
 import org.xvm.javajit.builders.AugmentingBuilder;
@@ -215,17 +207,6 @@ public class NativeTypeSystem
     private String findJitName(TypeConstant type, String className, MethodConstant methodId) {
         NativeModelInfo info = getNativeModelInfo(className);
         return info == null ? null : info.findReservedJitName(this, type, methodId);
-    }
-
-    private String debugMethodDesc(String name, MethodTypeDesc md) {
-        return md.returnType().displayName() +
-                " " +
-                name +
-                "(" +
-                md.parameterList().stream()
-                        .map(cd -> cd.displayName() + " _")
-                        .collect(Collectors.joining(", ")) +
-                ")";
     }
 
     @Override
