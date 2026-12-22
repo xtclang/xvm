@@ -65,7 +65,7 @@ class ConnectionProgressTest {
         listOf(false, true).forEach { close ->
             Session().use { session ->
                 val work = CompletableFuture<String>()
-                val details = AtomicReference("Consumer.x · Compiler: compiling Library.x; 1 job queued")
+                val details = AtomicReference("Consumer.x · Compiler: compiling Library.x; jobs: 1 running, 1 queued")
                 session.progress.track("References", Either.forLeft("references"), work, details::get)
                 assertThat((session.event().value.left as WorkDoneProgressBegin).message).isEqualTo(details.get())
                 session.flush()
