@@ -733,6 +733,9 @@ public class EmbeddingSupport {
 
         /**
          * Wait for the module to finish running, as {@link #running()} defines it.
+         *
+         * @throws IllegalStateException if called from this run's end report, which must
+         *                               return before the run can finish
          */
         void join();
 

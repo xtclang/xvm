@@ -246,6 +246,7 @@ class InterpreterControl
 
     @Override
     public void join() {
+        checkCanWait();
         completion.join();
     }
 
@@ -264,11 +265,15 @@ class InterpreterControl
         return result;
     }
 
+    private void checkCanWait() {
+        if (REPORTING.get() == this) {
+            throw new IllegalStateException("Cannot wait for a run while reporting its own end");
+        }
+    }
+
     @Override
     public void close() {
-        if (REPORTING.get() == this) {
-            throw new IllegalStateException("A run cannot be closed while it reports its own end");
-        }
+        checkCanWait();
         if (!closed.compareAndSet(false, true)) {
             // another close stops and releases the run: return once it is done, not while the
             // run may still be going

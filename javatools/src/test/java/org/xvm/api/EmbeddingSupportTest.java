@@ -931,7 +931,7 @@ public class EmbeddingSupportTest {
     }
 
     @Test
-    public void closingARunFromTheReportOfItsEndIsRefusedAndTheRunEnds() throws IOException {
+    public void joiningOrClosingARunFromTheReportOfItsEndIsRefusedAndTheRunEnds() throws IOException {
         compileAndStore("""
                 module FailsOnALine {
                     void run() {
@@ -943,14 +943,12 @@ public class EmbeddingSupportTest {
                 """);
         AtomicReference<Control>                    control  = new AtomicReference<>();
         CopyOnWriteArrayList<IllegalStateException> refusals = new CopyOnWriteArrayList<>();
-        // the close would wait for the run, which does not end until this report returns
+        // both operations would wait for the run, which does not end until this report returns
         ErrorListener errs = ErrorListener.collecting(err -> {
             if (err.getCode().equals(EmbeddingSupport.ERR_UNHANDLED_EXCEPTION)) {
-                try {
-                    control.get().close();
-                } catch (IllegalStateException e) {
-                    refusals.add(e);
-                }
+                Control run = control.get();
+                refusals.add(assertThrows(IllegalStateException.class, run::join));
+                refusals.add(assertThrows(IllegalStateException.class, run::close));
             }
         });
         // the run fails once it has its line, which it gets once its control is known here
@@ -963,7 +961,7 @@ public class EmbeddingSupportTest {
         // bounded, unlike a try's close, so that a close that never returns fails the test
         Control run = control.get();
         Await.run("the run's end", run::join);
-        assertEquals(1, refusals.size(), refusals::toString);
+        assertEquals(2, refusals.size(), refusals::toString);
         Await.run("the run's close", run::close);
     }
 

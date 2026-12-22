@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayOutputStream;
@@ -37,10 +38,16 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import org.xvm.api.EmbeddingSupport.Compilation;
+
 import org.xvm.asm.DirRepository;
 import org.xvm.asm.ErrorList;
+import org.xvm.asm.ErrorListener;
 import org.xvm.asm.ModuleRepository;
 import org.xvm.asm.ModuleStructure;
+
+import org.xvm.compiler.BuildRepository;
+import org.xvm.compiler.Source;
 
 import org.xvm.testing.Await;
 
@@ -170,6 +177,64 @@ class ModuleCompilerTest {
                     assertNotNull(support.compile(PRINTS, new HookedRepository(hook), errs), errs::toString);
                     return null;
                 });
+    }
+
+    @Test
+    void fileCompilationHoldsTheCoreLockUntilItsModuleIsStored() throws Exception {
+        File           file   = Files.writeString(work.resolve("Prints.x"), PRINTS).toFile();
+        DirRepository  core   = new DirRepository(modules(), true);
+        ModuleCompiler first  = new ModuleCompiler(core);
+        ModuleCompiler second = new ModuleCompiler(core);
+
+        assertTakesTurns(hook -> () -> {
+            BuildRepository output = new BuildRepository() {
+                @Override
+                public void storeModule(ModuleStructure module) {
+                    hook.run();
+                    super.storeModule(module);
+                }
+            };
+            ErrorList errs = new ErrorList();
+            assertTrue(first.compile(file, null, output, errs), errs::toString);
+            assertNotNull(output.loadModule("Prints"));
+            return null;
+        }, hook -> () -> compiled(second, "Prints", PRINTS, new HookedRepository(hook)));
+    }
+
+    @Test
+    void cancellationAfterEmissionRetainsAnalysisButDoesNotPublishTheModule() throws Exception {
+        ModuleCompiler compiler = new ModuleCompiler(new DirRepository(modules(), true));
+        ErrorListener  errs     = cancelAfterEmission();
+        Compilation    result   = compiler.compileModule(new Source(PRINTS), null, errs);
+
+        assertTrue(errs.isAbortDesired());
+        assertFalse(errs.hasSeriousErrors(), errs::toString);
+        assertFalse(result.succeeded());
+        assertNull(result.module());
+        assertNotNull(result.file());
+        assertNotNull(result.ast());
+        assertFalse(result.callBindings().isEmpty());
+
+        File            file   = Files.writeString(work.resolve("Prints.x"), PRINTS).toFile();
+        BuildRepository output = new BuildRepository();
+        assertFalse(compiler.compile(file, null, output, cancelAfterEmission()));
+        assertTrue(output.getModuleNames().isEmpty());
+    }
+
+    /**
+     * The compiler checks the host's errors after processing the module, just before its final
+     * cancellation check. Request cancellation there without depending on the number of polls.
+     */
+    private static ErrorListener cancelAfterEmission() {
+        AtomicBoolean cancelled = new AtomicBoolean();
+        ErrorList errors = new ErrorList() {
+            @Override
+            public boolean hasSeriousErrors() {
+                cancelled.set(true);
+                return super.hasSeriousErrors();
+            }
+        };
+        return ErrorListener.cancellable(errors, cancelled::get);
     }
 
     /**

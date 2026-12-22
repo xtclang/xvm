@@ -170,14 +170,18 @@ public class ModuleCompiler {
     public boolean compile(File file, ModuleRepository input, ModuleRepository output,
                            @NotNull ErrorListener errs) {
         Objects.requireNonNull(errs, "errs");
-        ModuleStructure module;
+        String source;
         try {
-            module = compile(new String(readFileChars(file)), input, errs);
+            source = new String(readFileChars(file));
         } catch (IOException e) {
             errs.error(ERR_INTERNAL, NOWHERE, e, "Unable to read module " + file);
             return false;
         }
-        return storeCompiled(module, output, errs);
+
+        // the output can be the core repository itself or an input to the next compilation
+        synchronized (compileLock) {
+            return storeCompiled(compile(source, input, errs), output, errs);
+        }
     }
 
     /**
@@ -187,11 +191,12 @@ public class ModuleCompiler {
      * @param output  (optional) the module repository to write the compiled module to
      * @param errs    the ErrorListener that received the compilation's messages
      *
-     * @return true if there is a module and it was stored, or no output was requested
+     * @return true iff there is a module and either (a) it was stored or (b) no output was provided
      */
     static boolean storeCompiled(ModuleStructure module, ModuleRepository output, ErrorListener errs) {
         if (module == null) {
-            assert errs.hasSeriousErrors() || errs.isAbortDesired();
+            // note: while this was almost certainly caused by a serious error or cancellation,
+            //       the cause of the missing module may be cleared by this point
             return false;
         }
 
@@ -407,8 +412,8 @@ public class ModuleCompiler {
         }
 
         var cursors = new CursorBinding.Collector();
-        var attempt = runCompiler(listener -> parsed, input, host,
-                cursors, CompilationGoal.PARTIAL).compiler().result();
+        var attempt = runCompiler(listener -> parsed, input, host, cursors, CompilationGoal.PARTIAL)
+                .result();
         // Anonymous construction can replace its deferred body with an owned class/validation
         // clone. Publish only surviving syntax, never the pre-validation cursor identity.
         // Primary-constructor defaults can expose the same surviving node through both the
@@ -460,7 +465,7 @@ public class ModuleCompiler {
     private Compilation compileModule(Function<ErrorListener, ParsedSources> parse,
                                       ModuleRepository input, ErrorListener errs) {
         return runCompiler(parse, input, errs, CursorBinding.Collector.NONE,
-                CompilationGoal.MODULE).compiler().result();
+                CompilationGoal.MODULE).result();
     }
 
     /**
@@ -473,7 +478,22 @@ public class ModuleCompiler {
     /**
      * Keeps partial compiler state alongside whether the requested goal completed successfully.
      */
-    private record CompilerAttempt(EmbeddingCompiler compiler, boolean succeeded) {}
+    private record CompilerAttempt(EmbeddingCompiler compiler, boolean succeeded) {
+        /**
+         * Keep the analysis even if the host canceled after emission. Only a successful
+         * attempt publishes the module.
+         *
+         * @return the outcome, including any partial compiler state
+         */
+        Compilation result() {
+            StatementBlock ast = compiler.ast;
+            InvocationBinding.Facts facts = compiler.bindings.finishFacts(
+                    ast == null ? List.of() : List.of(ast));
+            return new Compilation(succeeded ? compiler.getModule() : null, compiler.file, ast,
+                    compiler.sourceTrees, facts.methods(), facts.functions(), facts.constructors(),
+                    facts.initializers());
+        }
+    }
 
     private CompilerAttempt runCompiler(Function<ErrorListener, ParsedSources> parse,
                                        ModuleRepository input, ErrorListener errs,
@@ -513,18 +533,6 @@ public class ModuleCompiler {
         private       FileStructure        file;
         private       StatementBlock       ast;
         private       List<StatementBlock> sourceTrees = List.of();
-
-        /**
-         * Everything this attempt produced. Each part is present if the attempt got that far, and
-         * null if it did not.
-         *
-         * @return the outcome; never null, though its parts may be
-         */
-        Compilation result() {
-            var facts = bindings.finishFacts(ast == null ? List.of() : List.of(ast));
-            return new Compilation(module, file, ast, sourceTrees, facts.methods(), facts.functions(),
-                    facts.constructors(), facts.initializers());
-        }
 
         @Override
         public boolean isAbortDesired() {
