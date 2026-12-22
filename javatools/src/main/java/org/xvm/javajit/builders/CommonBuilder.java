@@ -5429,7 +5429,7 @@ public class CommonBuilder
         Map.entry("org.xtclang.ecstasy.reflect.Method", // TODO errors with Tuple type processing
             Set.of("consumesFormalType", "producesFormalType", "isSubstitutableFor")),
         Map.entry("org.xtclang.ecstasy.reflect.Argument",
-            Set.of("estimateStringLength", "appendTo", "compare", "equals", "hashCode")),
+            Set.of("compare", "equals", "hashCode")),
         Map.entry("org.xtclang.ecstasy.reflect.Type",
             Set.of("collectMultimethods", "defaultConstructor", "duckTypeableTo"))
     );
