@@ -128,7 +128,7 @@ the warnings and errors that the editors' consoles show; `-Dxtc.logLevel=OFF` st
 | `xtcServer.folderXdk` | path, none | Both editors | The XDK that workspace folders without a Gradle build compile with. See [A folder's XDK](#a-folders-xdk). |
 | `xtcSourceRoots` | string array, `[]` | VS Code | Extra source roots, merged with `xtc.sourceRoots`. Missing paths are logged and skipped. |
 | `xtcAddConsumers` | string, absent | Both editors | How the user adds consumer folders, which the server names when a rename or safe delete affects modules outside the workspace. |
-| `xtcCompiler` | object, absent | VS Code | A first compiler configuration, in the shape of the `xtc.compiler` section, used before the server asks for that section. |
+| `xtcCompiler` | object, absent | Both editors | A first compiler configuration, in the shape of the `xtc.compiler` section, used before the server asks for that section. IntelliJ sends only `exclude` and `excludedFolders`, so that the first walk leaves them out. |
 | `trace` (LSP's own) | `off`, `messages` or `verbose` | Both editors | The protocol trace; `$/setTrace` changes it later. |
 
 A value of the wrong type in `xtcDocumentSync`, `xtcServer` or `xtcCompiler` fails `initialize` with `InvalidParams`,
@@ -171,6 +171,8 @@ The server asks for these only when the client declares `workspace.configuration
 | | `buildModels` | array, absent | The Gradle source sets of the imported model, used while `sourceModules` is `null`. Each carries the `xtcRun` and `xtcTest` JVM options and run arguments that embedded runs take. |
 | | `libraries.modulePath` | null or path array, `null` | Binary libraries; `null` takes the build model's. |
 | | `libraries.sourceAttachments` | array, `[]` | `[{module, roots}]`: read-only sources for binary modules. |
+| | `exclude` | string array, `[]` | Globs of what discovery leaves out, relative to each workspace folder, as VS Code's `files.exclude` writes them: `**/generated`, `vendor/**`. See [What discovery leaves out](#what-discovery-leaves-out). |
+| | `excludedFolders` | file URI array, `[]` | Folders that discovery leaves out, with all under them, such as IntelliJ's excluded roots. |
 | `xtc.formatting` | `indentSize` | integer 1 to 32, `4` | The indent. |
 | | `continuationIndentSize` | integer 1 to 32, `8` | The continuation indent. |
 | | `insertSpaces` | boolean, `true` | Spaces or tabs. |
@@ -186,6 +188,26 @@ The server asks for these only when the client declares `workspace.configuration
 On `workspace/didChangeConfiguration` the server asks for `xtc.server.logLevel` and `xtc.formatting` again and
 refreshes inlay hints and lenses. It asks for `xtc.compiler` again unless the notification names only `formatting`,
 `presentation`, `languageService` or `server`, which the editors send for a change of the log level. An invalid compiler configuration keeps the previous one and shows an error.
+
+#### What discovery leaves out
+
+While `sourceModules` is `null` and no Gradle model is imported, the server finds the modules by walking each
+workspace folder for `.x` files. The walk, file events and opened documents leave out the same:
+
+- **Its own rules:** hidden directories (any name that starts with `.`, as `.git`, `.gradle` and editors' and agents'
+  state are), `build`, `out` and `node_modules`, symbolic links, and linked Git worktrees, whose `.git` file names a
+  directory in a repository's `worktrees`. Submodules and nested repositories are walked.
+- **The editor's exclusions,** which the editors add to the section: IntelliJ's excluded folders, those you mark
+  **Excluded** and those a Gradle import excludes, as `excludedFolders`, and its ignored file and folder names as
+  `**/name` globs; VS Code's `files.exclude` patterns whose value is `true`, as `exclude`.
+- **The `exclude` setting,** `xtc.compiler.exclude` in VS Code.
+
+A glob is matched against the path of a file or directory relative to each workspace folder that holds it, with
+Java's `glob:` syntax, except that a `**` segment also matches no segment, as in VS Code: `**/generated` also leaves out
+a top-level `generated`, and `vendor/**` leaves out `vendor` itself. A glob that does not compile is logged at `WARN`
+and ignored; a field that is not an array of strings is an invalid configuration. A workspace folder is always walked,
+even inside an excluded folder. A change of the exclusions walks the workspace again. The server runs no Git or other
+command to find what is ignored.
 
 ### `.editorconfig`
 
@@ -329,6 +351,7 @@ from the user settings only: `xtc.java.vmOptions` and every `xtc.server.*` setti
 | `xtc.sourceRoots` | `[]` | `xtcSourceRoots` |
 | `xtc.compiler.sourceModules` | `null` | `xtcCompiler` and the `xtc.compiler` section |
 | `xtc.compiler.libraries` | `{"modulePath": null, "sourceAttachments": []}` | `xtcCompiler` and the `xtc.compiler` section |
+| `xtc.compiler.exclude` | `[]` | `exclude` in `xtcCompiler` and the `xtc.compiler` section, with VS Code's own `files.exclude` patterns that are `true`, of the window and of each folder |
 | `xtc.formatting.*` | as the section | The `xtc.formatting` section: `indentSize`, `continuationIndentSize`, `insertSpaces`, `maxLineWidth`, `editorConfig`, `wrapComments` and the formatter tags |
 | `xtc.codeLens.references` | `true` | The `xtc.codeLens` section |
 | `xtc.inlayHints.enabled` | `true` | Not sent; the client skips the request |
@@ -360,6 +383,10 @@ The plugin's pages are under **Settings | Languages & Frameworks | Ecstasy**.
 | **Language Service Defaults** (application) and **Language Service** (project) | LSP4IJ's settings for `xtcLanguageServer`, under `xtc.languageService`; a project value wins key by key | Language adapter (`-Dxtc.lsp.adapter`), text synchronization and save formatting (`xtcDocumentSync`), reference lenses (`xtc.codeLens`), inlay hints (not sent) |
 | **Compiler** | LSP4IJ's project settings, under `xtc.compiler` | Source modules and libraries, as the `xtc.compiler` section, with `buildModels` from the Gradle model |
 | **Build and Run** | The project's `ecstasy-build.xml` | The build mode, as VS Code's `xtc.build.mode` |
+
+The `xtc.compiler` section also carries the project's excluded folders, of every module's content roots, as
+`excludedFolders`, and **Editor | File Types | Ignored Files and Folders** as `exclude` globs; marking or unmarking a
+folder **Excluded** sends the section again.
 
 **Editor | Code Style | Ecstasy** answers the `xtc.formatting` section: Indent, Continuation indent, Use tab character
 (inverted to `insertSpaces`), Hard wrap at (`maxLineWidth`), and Comments: Wrap at right margin (`wrapComments`).

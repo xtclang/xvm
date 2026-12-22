@@ -30,6 +30,7 @@ import { runtimeJvmOptions, runtimeLogArguments, runtimeMemoryOptions, runtimeSe
 import { logLevelSetting } from './log-level';
 import { supportLogs } from './support-logs';
 import { serviceFailure } from './service-notifications';
+import { excludeGlobs } from './source-exclusions';
 
 let client: LanguageClient | undefined;
 let activeConnectionKey: string | undefined;
@@ -108,8 +109,12 @@ export function pullsDiagnostics(): boolean {
     return client?.initializeResult?.capabilities.diagnosticProvider !== undefined;
 }
 
-function compilerConfiguration(): { sourceModules: unknown[] | null; buildModels: BuildModel[]; libraries: LibraryOptions } {
-    return { sourceModules: compilerSourceModules(), buildModels: compilerBuildModels(), libraries: libraryOptions() };
+/**
+ * The compiler's section, xtc.compiler, as the client answers the server's request for it and sends it on a change:
+ * the source graph, the build models, the libraries, and the globs that discovery leaves out.
+ */
+export function compilerConfiguration(): { sourceModules: unknown[] | null; buildModels: BuildModel[]; libraries: LibraryOptions; exclude: string[] } {
+    return { sourceModules: compilerSourceModules(), buildModels: compilerBuildModels(), libraries: libraryOptions(), exclude: excludeGlobs() };
 }
 
 export async function updateEditorConfiguration(): Promise<void> {

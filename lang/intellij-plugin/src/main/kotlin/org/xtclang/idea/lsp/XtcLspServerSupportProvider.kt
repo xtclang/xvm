@@ -142,6 +142,9 @@ class XtcLspConnectionProvider(
         internal val ADD_CONSUMERS =
             mapOf("xtcAddConsumers" to "use Add consumers from folders in Settings | Languages & Frameworks | Ecstasy | Compiler")
 
+        /** The initialization option of a first compiler configuration, in the shape of the `xtc.compiler` section. */
+        internal const val INITIAL_COMPILER = "xtcCompiler"
+
         /**
          * Resolve the LSP server JAR from a plugin directory. Returns the path to
          * `bin/xtc-lsp-server.jar` if it exists, or null otherwise.
@@ -222,7 +225,10 @@ class XtcLspConnectionProvider(
                 // native Actions on Save owns formatting while it reformats Ecstasy files
                 FormatOnSaveOptions.getInstance(project).let { it.isRunOnSaveEnabled && it.isFileTypeSelected(XtcFileType) },
                 ServerRuntimeSettings.getInstance().state.serverOptions(),
-            ) + ADD_CONSUMERS
+            ) + ADD_CONSUMERS +
+            // a first compiler configuration of the project's exclusions alone, so that the server's first walk, which
+            // comes before it asks for the compiler's section, leaves them out
+            mapOf(INITIAL_COMPILER to ProjectExclusions.read(project).fields())
 
     override fun start() {
         logger.info("Starting Ecstasy LSP Server (out-of-process via JBR)")

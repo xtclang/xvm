@@ -5,7 +5,10 @@ object ConfigurationSections {
     /** Whether the server's lenses show each declaration's references: `{ "references": Boolean }`. */
     const val CODE_LENS: String = "xtc.codeLens"
 
-    /** The compiler's source modules, build models and libraries, which a client's settings hold under `xtc` and `compiler`. */
+    /**
+     * The compiler's source modules, build models and libraries, and what discovery leaves out ([SourceExclusions]), which
+     * a client's settings hold under `xtc` and `compiler`.
+     */
     const val COMPILER: String = "xtc.compiler"
 
     /**
@@ -20,6 +23,24 @@ object ConfigurationSections {
      * [ServerLogLevel.VARIABLE] keeps them at theirs.
      */
     const val LOG_LEVEL: String = "xtc.server.logLevel"
+}
+
+/**
+ * The fields of the compiler's section, [ConfigurationSections.COMPILER], that say what the language server's discovery
+ * of the workspace's modules leaves out beside its own rules. Each is an array of strings; either absent is none.
+ */
+object SourceExclusions {
+    /**
+     * Globs relative to each workspace folder, in the style of VS Code's `files.exclude`, such as `**`/generated and
+     * vendor/`**`: the user's own, and those the editor ignores. A glob that does not compile is logged and left out.
+     */
+    const val EXCLUDE: String = "exclude"
+
+    /**
+     * The folders that the editor excludes, as absolute `file:` URIs, such as IntelliJ's excluded roots. Each leaves out
+     * itself and all under it, but not a workspace folder inside it.
+     */
+    const val EXCLUDED_FOLDERS: String = "excludedFolders"
 }
 
 /** The system properties that a client starts the language server's JVM with, as `-D` options, and the server reads. */

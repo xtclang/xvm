@@ -13,10 +13,12 @@ import org.xvm.compiler.ast.NamedTypeExpression
 import org.xvm.lsp.util.ExecutionTrace
 import java.io.File
 import java.io.IOException
+import java.nio.file.FileSystems
 import java.nio.file.Files
 import java.nio.file.InvalidPathException
 import java.nio.file.LinkOption
 import java.nio.file.Path
+import java.nio.file.PathMatcher
 import java.util.concurrent.CancellationException
 
 /** Parsed headers only: no compiler pools or ASTs survive discovery. */
@@ -24,7 +26,10 @@ internal object XdkWorkspaceDiscovery {
     private val logger: Logger = LoggerFactory.getLogger(XdkWorkspaceDiscovery::class.java)
 
     /** Build outputs and installed packages, which a walk leaves out beside the hidden directories ([skipped]). */
-    private val excluded = setOf("build", "out", "node_modules")
+    private val outputs = setOf("build", "out", "node_modules")
+
+    /** A segment of a glob that matches any number of segments. */
+    private const val GLOBSTAR = "**"
 
     /** How the line of a `.git` file that names the repository directory of its checkout begins. */
     private const val GITDIR = "gitdir:"
@@ -83,6 +88,157 @@ internal object XdkWorkspaceDiscovery {
             result.exceptionOrNull()?.let { if (it is CancellationException) "cancelled" else "failed" } ?: "returned"
         ExecutionTrace.event(span, "discovered", mapOf("outcome" to outcome) + parses.fields())
         return result.getOrThrow()
+    }
+
+    /**
+     * What discovery leaves out of the workspace beside its own rules ([skipped]), as the editor and the user's settings
+     * say: [folders], the editor's excluded folders, and [globs], the exclude globs. A file or directory that either
+     * names is left out, and a directory with all under it, by a walk, by file events and by [includes] alike. A
+     * workspace folder itself is always walked, as it is by the walk's own rules.
+     *
+     * - An excluded folder is an absolute, canonical path. It leaves out that path, and so all under it, but not a
+     *   workspace folder inside it, which discovery walks as its own.
+     * - A glob is matched with the default file system's `glob:` [PathMatcher] against the path of a file or directory
+     *   relative to a workspace folder that holds it, so that `vendor` names only the folder's own `vendor` and
+     *   `*.x` only its top-level sources. Where workspace folders nest, a path is left out when its path relative to
+     *   any of them matches.
+     * - As in VS Code's `files.exclude`, a `**` that is a whole segment of the glob, outside braces and brackets,
+     *   matches zero or more segments, where Java's needs one at least: `**`/generated also matches `generated` at
+     *   the top, a/`**`/b matches `a/b`, and vendor/`**` matches `vendor` itself. Repeated `**` segments count as one,
+     *   and a trailing `/` is dropped. Everything else is Java's glob syntax: `*` and `?` match within a segment,
+     *   `{a,b}` either and `[abc]` one of the characters; on Windows matching ignores case.
+     * - A glob that does not compile, as one with an unclosed brace, or that is blank, is logged at WARN and left out:
+     *   it never fails discovery.
+     */
+    class Exclusions private constructor(
+        /** The editor's excluded folders, canonical. */
+        val folders: Set<File>,
+        /** The matcher of each glob, by the glob as given, in order. */
+        private val matchers: Map<String, Glob>,
+    ) {
+        /** The exclude globs, as given, in order. */
+        val globs: List<String> get() = matchers.keys.toList()
+
+        /**
+         * A glob's [matcher], of the whole relative path, or only of its last segment for a glob of a [name] at any depth,
+         * as `**` and a slash before a segment is, which an editor's ignored names are and which so need no path.
+         */
+        private class Glob(
+            val matcher: PathMatcher,
+            val name: Boolean,
+        ) {
+            fun matches(relative: Path): Boolean = matcher.matches(if (name) relative.fileName else relative)
+        }
+
+        /** Whether these leave out [path], a file or directory, of the workspace [folders]. */
+        fun excludes(
+            path: File,
+            folders: List<File>,
+        ): Boolean =
+            path in this.folders ||
+                (
+                    matchers.isNotEmpty() &&
+                        folders.any { folder ->
+                            path != folder &&
+                                path.toPath().startsWith(folder.toPath()) &&
+                                folder.toPath().relativize(path.toPath()).let { relative -> matchers.values.any { it.matches(relative) } }
+                        }
+                )
+
+        override fun equals(other: Any?): Boolean = other is Exclusions && folders == other.folders && matchers.keys == other.matchers.keys
+
+        override fun hashCode(): Int = 31 * folders.hashCode() + matchers.keys.hashCode()
+
+        override fun toString(): String = "Exclusions(folders=$folders, globs=$globs)"
+
+        companion object {
+            /** No exclusions: discovery leaves out only what its own rules do. */
+            val NONE = Exclusions(emptySet(), emptyMap())
+
+            /**
+             * The exclusions of the canonical [folders] and of those of the [globs] that compile; each other glob is logged
+             * at WARN and left out.
+             */
+            fun of(
+                folders: Collection<File>,
+                globs: Collection<String>,
+            ): Exclusions =
+                Exclusions(
+                    folders.toSet(),
+                    globs
+                        .distinct()
+                        .mapNotNull { glob ->
+                            try {
+                                require(glob.isNotBlank()) { "it is blank" }
+                                glob to compiled(glob)
+                            } catch (failure: IllegalArgumentException) {
+                                logger.warn("Source discovery ignores the exclude glob '{}': {}", glob, failure.message)
+                                null
+                            }
+                        }.toMap(),
+                )
+
+            /**
+             * [glob] compiled in Java's syntax, with each `**` segment outside braces and brackets made to match no segment
+             * too: a leading one as an optional `**` and a slash, a trailing one as an optional slash and `**`, and one
+             * between segments as an optional `**` and a slash after the slash before it. A glob of a name at any depth
+             * matches the last segment alone, which is the same.
+             */
+            private fun compiled(glob: String): Glob {
+                val segments =
+                    segments(glob.trimEnd('/')).fold(listOf<String>()) { kept, segment ->
+                        if (segment == GLOBSTAR && kept.lastOrNull() == GLOBSTAR) kept else kept + segment
+                    }
+                val name = segments.size == 2 && segments.first() == GLOBSTAR && segments.last() != GLOBSTAR && '/' !in segments.last()
+                val pattern = if (name) segments.last() else globstars(segments)
+                return Glob(FileSystems.getDefault().getPathMatcher("glob:$pattern"), name)
+            }
+
+            /** The [segments] of a glob joined in Java's syntax, each `**` among them made to match no segment too. */
+            private fun globstars(segments: List<String>): String {
+                if (segments.size == 1) return segments.single()
+                return segments.withIndex().joinToString("") { (index, segment) ->
+                    val last = index == segments.lastIndex
+                    // the slash before a trailing globstar is its own, as it may match no segment
+                    val beforeTrailing = index + 1 == segments.lastIndex && segments.last() == GLOBSTAR
+                    when {
+                        segment != GLOBSTAR -> if (last || beforeTrailing) segment else "$segment/"
+                        !last -> "{**/,}"
+                        else -> "{/**,}"
+                    }
+                }
+            }
+
+            /** The segments of [glob] between the slashes that are outside braces and brackets and not escaped. */
+            private fun segments(glob: String): List<String> {
+                val segments = mutableListOf(StringBuilder())
+                var braces = 0
+                var bracket = false
+                var escaped = false
+                glob.forEach { char ->
+                    when {
+                        escaped -> escaped = false
+
+                        char == '\\' -> escaped = true
+
+                        bracket -> bracket = char != ']'
+
+                        char == '[' -> bracket = true
+
+                        char == '{' -> braces++
+
+                        char == '}' && braces > 0 -> braces--
+
+                        char == '/' && braces == 0 -> {
+                            segments += StringBuilder()
+                            return@forEach
+                        }
+                    }
+                    segments.last().append(char)
+                }
+                return segments.map(StringBuilder::toString)
+            }
+        }
     }
 
     /** Source header and imports discovered without requiring a successful module compilation. */
@@ -176,9 +332,11 @@ internal object XdkWorkspaceDiscovery {
             previous: Map<File, XdkSourceModule>,
         ): XdkSourceModule? = previous[file] ?: moved[file]?.let(previous::get)
 
+        /** The sources that a walk of the workspace [folders] finds, without what [exclusions] leave out. */
         fun rescan(
             folders: List<File>,
             overlays: Map<String, String>,
+            exclusions: Exclusions = Exclusions.NONE,
             cancelled: () -> Boolean,
         ): Catalog =
             traced("walk") {
@@ -187,8 +345,8 @@ internal object XdkWorkspaceDiscovery {
                     folders
                         .flatMap { folder ->
                             checkCurrent(cancelled)
-                            if (!folder.isDirectory) emptyList() else walk(folder, folders, cancelled)
-                        }.toSet() + buffers.keys.filter { includes(folders, it) }
+                            if (!folder.isDirectory) emptyList() else walk(folder, folders, exclusions, cancelled)
+                        }.toSet() + buffers.keys.filter { includes(folders, it, exclusions) }
                 Catalog(
                     withoutLeftBuffers(
                         sources
@@ -204,12 +362,13 @@ internal object XdkWorkspaceDiscovery {
         /**
          * This catalog after file events at [paths], reading only what they name: a source file is read again,
          * a folder is walked, and a path that is gone takes its sources with it. The result is what [rescan]
-         * would find, without walking the workspace; open buffers keep their headers.
+         * would find with the same [exclusions], without walking the workspace; open buffers keep their headers.
          */
         fun withEvents(
             folders: List<File>,
             paths: Collection<File>,
             overlays: Map<String, String>,
+            exclusions: Exclusions = Exclusions.NONE,
             cancelled: () -> Boolean,
         ): Catalog =
             traced("file-events") {
@@ -221,9 +380,9 @@ internal object XdkWorkspaceDiscovery {
                     sources.keys.removeIf { (it == path || it.toPath().startsWith(path.toPath())) && it !in buffers }
                     val found =
                         when {
-                            !reachable(folders, path) -> emptyList()
-                            Files.isDirectory(path.toPath()) -> walk(path, folders, cancelled)
-                            path.isFile && path.extension == "x" && !Files.isSymbolicLink(path.toPath()) -> listOf(path)
+                            !reachable(folders, path, exclusions) -> emptyList()
+                            Files.isDirectory(path.toPath()) -> walk(path, folders, exclusions, cancelled)
+                            path.isFile && source(path, folders, exclusions) && !Files.isSymbolicLink(path.toPath()) -> listOf(path)
                             else -> emptyList()
                         }
                     found.forEach { file ->
@@ -259,20 +418,21 @@ internal object XdkWorkspaceDiscovery {
             .mapNotNull { (uri, text) -> XdkSources.file(uri)?.let { it to text } }
             .toMap()
 
-    /** The source files under [directory] that a walk of the workspace [folders] finds. */
+    /** The source files under [directory] that a walk of the workspace [folders] finds, without what [exclusions] leave out. */
     private fun walk(
         directory: File,
         folders: List<File>,
+        exclusions: Exclusions,
         cancelled: () -> Boolean,
     ): List<File> =
         directory
             .walkTopDown()
             .onEnter {
                 checkCurrent(cancelled)
-                !skipped(it, folders)
+                !skipped(it, folders, exclusions)
             }.filter {
                 it.isFile &&
-                    it.extension == "x" &&
+                    source(it, folders, exclusions) &&
                     !Files.isSymbolicLink(it.toPath())
             }.mapNotNull { file ->
                 // a walk skips what goes from under it; the canonical path of what it found is the other per-file step
@@ -288,38 +448,53 @@ internal object XdkWorkspaceDiscovery {
     private fun reachable(
         folders: List<File>,
         path: File,
-    ): Boolean = folders.any { it.isDirectory && walked(it, path, folders) }
+        exclusions: Exclusions,
+    ): Boolean = folders.any { it.isDirectory && walked(it, path, folders, exclusions) }
 
-    /** Whether [file] is a source that a walk of [folders] finds, so that discovery reads it, as an open document. */
+    /**
+     * Whether [file] is a source that a walk of [folders] finds, without what [exclusions] leave out, so that discovery
+     * reads it, as an open document.
+     */
     fun includes(
         folders: List<File>,
         file: File,
-    ): Boolean = file.extension == "x" && folders.any { walked(it, file, folders) }
+        exclusions: Exclusions = Exclusions.NONE,
+    ): Boolean = source(file, folders, exclusions) && folders.any { walked(it, file, folders, exclusions) }
 
     /** Whether [path] is in [folder], one of the workspace [folders], and a walk of it enters every directory above [path]. */
     private fun walked(
         folder: File,
         path: File,
         folders: List<File>,
+        exclusions: Exclusions,
     ): Boolean =
         path.toPath().startsWith(folder.toPath()) &&
             generateSequence(path.parentFile) { it.parentFile }
                 .takeWhile { it.toPath().startsWith(folder.toPath()) }
-                .none { skipped(it, folders) }
+                .none { skipped(it, folders, exclusions) }
+
+    /** Whether [file] is named as a source, and [exclusions] do not leave it out of the workspace [folders]. */
+    private fun source(
+        file: File,
+        folders: List<File>,
+        exclusions: Exclusions,
+    ): Boolean = file.extension == "x" && !exclusions.excludes(file, folders)
 
     /**
      * Whether a walk of the workspace [folders] leaves out [directory], and all under it: a hidden directory, as `.git`,
-     * `.gradle` and the state of editors and coding agents are, a build output, a symbolic link, or a linked worktree
-     * ([worktree]). A workspace folder itself is always walked.
+     * `.gradle` and the state of editors and coding agents are, a build output, one that [exclusions] leave out, a
+     * symbolic link, or a linked worktree ([worktree]). A workspace folder itself is always walked.
      */
     private fun skipped(
         directory: File,
         folders: List<File>,
+        exclusions: Exclusions,
     ): Boolean =
         directory !in folders &&
             (
                 directory.name.startsWith(".") ||
-                    directory.name in excluded ||
+                    directory.name in outputs ||
+                    exclusions.excludes(directory, folders) ||
                     Files.isSymbolicLink(directory.toPath()) ||
                     worktree(directory)
             )
@@ -358,7 +533,7 @@ internal object XdkWorkspaceDiscovery {
         previous: Collection<XdkSourceModule>,
         replaceLibraries: Boolean = true,
         cancelled: () -> Boolean,
-    ): List<XdkSourceModule> = Catalog().rescan(folders, overlays, cancelled).modules(previous, folders, replaceLibraries)
+    ): List<XdkSourceModule> = Catalog().rescan(folders, overlays, cancelled = cancelled).modules(previous, folders, replaceLibraries)
 
     /**
      * [file]'s header, from its open buffer or its text on disk; null when the file cannot be read, as one deleted
