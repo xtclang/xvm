@@ -2,6 +2,16 @@ package org.xvm.javajit;
 
 import java.lang.constant.ClassDesc;
 
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+import org.xvm.asm.ConstantPool;
+
+import org.xvm.asm.constants.ClassConstant;
 import org.xvm.asm.constants.TypeConstant;
 
 import static java.lang.constant.ConstantDescs.CD_boolean;
@@ -12,14 +22,16 @@ import static java.lang.constant.ConstantDescs.CD_int;
 import static java.lang.constant.ConstantDescs.CD_long;
 import static java.lang.constant.ConstantDescs.CD_short;
 
+import static java.util.Map.entry;
+
 import static org.xvm.javajit.Builder.CD_Date;
 import static org.xvm.javajit.Builder.CD_Dec128;
 import static org.xvm.javajit.Builder.CD_Dec32;
 import static org.xvm.javajit.Builder.CD_Dec64;
+import static org.xvm.javajit.Builder.CD_Duration;
 import static org.xvm.javajit.Builder.CD_Int128;
 import static org.xvm.javajit.Builder.CD_Object;
 import static org.xvm.javajit.Builder.CD_UInt128;
-import static org.xvm.javajit.Builder.CD_Duration;
 import static org.xvm.javajit.Builder.CDs_Int;
 import static org.xvm.javajit.Builder.CDs_Long;
 import static org.xvm.javajit.Builder.CDs_LongLong;
@@ -51,8 +63,9 @@ public class JitTypeDesc {
      *         class; and a corresponding non-primitive ClassDesc otherwise.
      */
     public static ClassDesc getJitClass(Builder builder, TypeConstant type) {
-        return type.isJavaPrimitive()
-            ? requireJavaPrimitive(type)
+        ClassDesc cd = getJavaPrimitive(type);
+        return cd != null
+            ? cd
             : type.isSingleUnderlyingClass(true)
                 ? builder.getCCDesc(type)
                 : CD_Object;
@@ -63,27 +76,8 @@ public class JitTypeDesc {
      *         class; null otherwise
      */
     public static ClassDesc getJavaPrimitive(TypeConstant type) {
-        if (type.isJavaPrimitive()) {
-            String name = type.getSingleUnderlyingClass(false).getName();
-            return switch (name) {
-                case "Bit", "Nibble", "Char", "Byte",
-                     "Int8", "Int16", "Int32", "UInt8", "UInt16", "UInt32",
-                     "Float8e4", "Float8e5"
-                    -> CD_int;
-                case "Int64", "UInt64"
-                    -> CD_long;
-                case "BFloat16", "Float16", "Float32"
-                    -> CD_float;
-                case "Float64"
-                    -> CD_double;
-                case "Boolean", "True", "False"
-                    -> CD_boolean;
-                // isJavaPrimitive() and this switch must list the same names
-                default
-                    -> throw new IllegalStateException("No Java primitive carrier for: " + name);
-            };
-        }
-        return null;
+        JavaPrimitive primitive = javaPrimitive(type);
+        return primitive == null ? null : primitive.register();
     }
 
     /**
@@ -125,47 +119,60 @@ public class JitTypeDesc {
                 : type.getJitCCDesc(ts);
     }
 
+    /**
+     * @return the descriptor of the underlying XVM primitive's wrapper class if {@code type}
+     *         is a nullable XVM primitive, or {@code null} otherwise
+     */
     public static ClassDesc getNullableXvmPrimitiveClass(TypeConstant type) {
         return type.isNullable()
                 ? getXvmPrimitiveClass(type.removeNullable())
                 : null;
     }
 
+    /**
+     * @return the wrapper class descriptor if {@code type} is a non-nullable XVM primitive,
+     *         or {@code null} otherwise
+     */
     public static ClassDesc getXvmPrimitiveClass(TypeConstant type) {
-        if (type.isSingleUnderlyingClass(false)) {
-            return switch (type.getSingleUnderlyingClass(false).getName()) {
-                case "Dec32"    -> CD_Dec32;
-                case "Dec64"    -> CD_Dec64;
-                case "Dec128"   -> CD_Dec128;
-                case "Int128"   -> CD_Int128;
-                case "UInt128"  -> CD_UInt128;
-                case "Date"     -> CD_Date;
-                case "Duration" -> CD_Duration;
-                default         -> null;
-            };
-        }
-        return null;
+        XvmPrimitive primitive = xvmPrimitive(type);
+        return primitive == null ? null : primitive.wrapper();
     }
 
+    /**
+     * Count the values in the unboxed representation returned by {@link #getXvmPrimitiveClasses}.
+     * Each {@code long} or {@code double} counts as one value.
+     *
+     * @param type  a Java or XVM primitive type, possibly nullable
+     *
+     * @return the number of values, excluding any null indicator
+     *
+     * @throws IllegalArgumentException  if the underlying type is neither a Java nor an XVM primitive
+     */
     public static int getXvmPrimitiveSlotCount(TypeConstant type) {
         return getXvmPrimitiveClasses(type).length;
     }
 
+    /**
+     * Get the Java primitive descriptors for an unboxed value in an optimized signature.
+     * For example, {@code Date} uses one {@code int} and {@code Int128} uses two {@code long}s.
+     *
+     * @param type  a Java or XVM primitive type, possibly nullable
+     *
+     * @return the descriptors in signature order, excluding any null indicator. The array
+     *         may be shared and must be treated as read-only.
+     *
+     * @throws IllegalArgumentException  if the underlying type is neither a Java nor an XVM primitive
+     */
     public static ClassDesc[] getXvmPrimitiveClasses(TypeConstant type) {
-        TypeConstant baseType = type.removeNullable();
-        if (baseType.isSingleUnderlyingClass(false)) {
-            return switch (baseType.getSingleUnderlyingClass(false).getName()) {
-                case "Dec32", "Date" -> CDs_Int;
-                case "Dec64" -> CDs_Long;
-                case "Dec128", "Int128", "UInt128", "Duration" -> CDs_LongLong;
-                default        -> {
-                    ClassDesc cd = getJavaPrimitive(baseType);
-                    if (cd == null) {
-                        throw new IllegalArgumentException("Unsupported primitive: " + baseType);
-                    }
-                    yield new ClassDesc[]{cd};
-                }
-            };
+        TypeConstant baseType  = type.removeNullable();
+        XvmPrimitive primitive = xvmPrimitive(baseType);
+        if (primitive != null) {
+            return primitive.slots();
+        }
+
+        ClassDesc cd = getJavaPrimitive(baseType);
+        if (cd != null) {
+            return new ClassDesc[]{cd};
         }
         throw new IllegalArgumentException("Unsupported primitive: " + baseType);
     }
@@ -175,22 +182,8 @@ public class JitTypeDesc {
      *         single Java primitive ClassDesc; null otherwise
      */
     public static ClassDesc getPrimitiveFieldClass(TypeConstant type) {
-        TypeConstant sansNullable = type.removeNullable();
-        if (sansNullable.isJavaPrimitive()) {
-            String name = sansNullable.getSingleUnderlyingClass(false).getName();
-            // NOTE: isJavaPrimitive() and this switch must list the same names
-            return switch (name) {
-                case "Byte", "Nibble", "Int8", "UInt8", "Float8e4", "Float8e5" -> CD_byte;
-                case "Int16", "UInt16"                                         -> CD_short;
-                case "Char", "Int32", "UInt32"                                 -> CD_int;
-                case "Int64", "UInt64"                                         -> CD_long;
-                case "BFloat16", "Float16", "Float32"                          -> CD_float;
-                case "Float64"                                                 -> CD_double;
-                case "Boolean", "True", "False", "Bit"                         -> CD_boolean;
-                default -> throw new IllegalStateException("No field carrier for: " + name);
-            };
-        }
-        return null;
+        JavaPrimitive primitive = javaPrimitive(type.removeNullable());
+        return primitive == null ? null : primitive.field();
     }
 
     /**
@@ -236,4 +229,96 @@ public class JitTypeDesc {
         ClassDesc fieldCD = getPrimitiveFieldClass(type);
         return fieldCD == null ? cdSlot : fieldCD;
     }
+
+    private static JavaPrimitive javaPrimitive(TypeConstant type) {
+        TypeConstant base = primitiveType(type);
+        return base == null ? null : base.getConstantPool().getJitPrimitives().javaTypes.get(base);
+    }
+
+    private static XvmPrimitive xvmPrimitive(TypeConstant type) {
+        TypeConstant base = primitiveType(type);
+        return base == null ? null : base.getConstantPool().getJitPrimitives().xvmTypes.get(base);
+    }
+
+    private static TypeConstant primitiveType(TypeConstant type) {
+        if (type.isSingleUnderlyingClass(false) &&
+                type.getSingleUnderlyingClass(false) instanceof ClassConstant id &&
+                id.getModuleConstant().isEcstasyModule()) {
+            // True and False use the representation of Boolean
+            TypeConstant base = id.getType();
+            return base.isEnumValue() ? id.getParentConstant().getType() : base;
+        }
+        return null;
+    }
+
+    /**
+     * Primitive types and their JVM representations for one constant pool.
+     */
+    public static final class JitPrimitives {
+        private final Map<TypeConstant, JavaPrimitive> javaTypes;
+        private final Map<TypeConstant, XvmPrimitive>  xvmTypes;
+        private final List<TypeConstant>               nonNullable;
+        private final Set<TypeConstant>                all;
+
+        public JitPrimitives(ConstantPool pool) {
+            javaTypes = Map.ofEntries(
+                    entry(pool.typeBit(),      new JavaPrimitive(CD_int,     CD_boolean)),
+                    entry(pool.typeNibble(),   new JavaPrimitive(CD_int,     CD_byte)),
+                    entry(pool.typeBoolean(),  new JavaPrimitive(CD_boolean, CD_boolean)),
+                    entry(pool.typeChar(),     new JavaPrimitive(CD_int,     CD_int)),
+                    entry(pool.typeInt8(),     new JavaPrimitive(CD_int,     CD_byte)),
+                    entry(pool.typeInt16(),    new JavaPrimitive(CD_int,     CD_short)),
+                    entry(pool.typeInt32(),    new JavaPrimitive(CD_int,     CD_int)),
+                    entry(pool.typeInt64(),    new JavaPrimitive(CD_long,    CD_long)),
+                    entry(pool.typeUInt8(),    new JavaPrimitive(CD_int,     CD_byte)),
+                    entry(pool.typeUInt16(),   new JavaPrimitive(CD_int,     CD_short)),
+                    entry(pool.typeUInt32(),   new JavaPrimitive(CD_int,     CD_int)),
+                    entry(pool.typeUInt64(),   new JavaPrimitive(CD_long,    CD_long)),
+                    entry(pool.typeFloat8e4(), new JavaPrimitive(CD_int,     CD_byte)),
+                    entry(pool.typeFloat8e5(), new JavaPrimitive(CD_int,     CD_byte)),
+                    entry(pool.typeBFloat16(), new JavaPrimitive(CD_float,   CD_float)),
+                    entry(pool.typeFloat16(),  new JavaPrimitive(CD_float,   CD_float)),
+                    entry(pool.typeFloat32(),  new JavaPrimitive(CD_float,   CD_float)),
+                    entry(pool.typeFloat64(),  new JavaPrimitive(CD_double,  CD_double)));
+
+            xvmTypes = Map.ofEntries(
+                    entry(pool.typeInt128(),   new XvmPrimitive(CD_Int128,   CDs_LongLong)),
+                    entry(pool.typeUInt128(),  new XvmPrimitive(CD_UInt128,  CDs_LongLong)),
+                    entry(pool.typeDec32(),    new XvmPrimitive(CD_Dec32,    CDs_Int)),
+                    entry(pool.typeDec64(),    new XvmPrimitive(CD_Dec64,    CDs_Long)),
+                    entry(pool.typeDec128(),   new XvmPrimitive(CD_Dec128,   CDs_LongLong)),
+                    entry(pool.typeDate(),     new XvmPrimitive(CD_Date,     CDs_Int)),
+                    entry(pool.typeDuration(), new XvmPrimitive(CD_Duration, CDs_LongLong)));
+
+            nonNullable = Stream.concat(javaTypes.keySet().stream(), xvmTypes.keySet().stream())
+                    .sorted().toList();
+            all = nonNullable.stream()
+                    .flatMap(type -> Stream.of(type, type.ensureNullable()))
+                    .collect(Collectors.toUnmodifiableSet());
+        }
+
+        /**
+         * @return the non-nullable JIT primitive types in natural order
+         */
+        public List<TypeConstant> nonNullable() {
+            return nonNullable;
+        }
+
+        /**
+         * @return the set of JIT primitive types, and their nullable forms, for this pool
+         */
+        public Set<TypeConstant> all() {
+            return all;
+        }
+    }
+
+    /**
+     * The JVM representations of a Java primitive in registers and fields.
+     */
+    private record JavaPrimitive(ClassDesc register, ClassDesc field) {}
+
+    /**
+     * The wrapper class and unboxed JVM slots of an XVM primitive.
+     */
+    private record XvmPrimitive(ClassDesc wrapper, ClassDesc[] slots) {}
 }
