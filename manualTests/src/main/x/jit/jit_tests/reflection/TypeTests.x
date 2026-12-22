@@ -36,6 +36,7 @@ class TypeTests {
         shouldNotBeAnnotated();
         shouldBeParameterized();
         shouldNotBeParameterized();
+        shouldResolveFormalType();
         shouldBeRecursive();
         shouldNotBeRecursive();
         shouldBeExplicitlyImmutable();
@@ -294,6 +295,15 @@ class TypeTests {
     void shouldNotBeParameterized() {
         Type type = String;
         assert !type.parameterized();
+    }
+
+    void shouldResolveFormalType() {
+        Type type = Map<String, Int>;
+        assert Type key := type.resolveFormalType("Key");
+        assert key == String;
+        assert Type value := type.resolveFormalType("Value");
+        assert value == Int;
+        assert !type.resolveFormalType("Missing");
     }
 
     void shouldBeRecursive() {

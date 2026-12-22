@@ -1926,8 +1926,8 @@ public abstract class Builder {
         switch (name) {
             case "Bit"      -> code.invokestatic(CD_Bit,      "$box", MD_Bit_box);
             case "Boolean"  -> code.invokestatic(CD_Boolean,  "$box", MD_Boolean_box);
-            case "True"     -> code.getstatic(CD_True,  Instance, CD_True);
-            case "False"    -> code.getstatic(CD_False, Instance, CD_False);
+            case "True"     -> code.pop().getstatic(CD_True,  Instance, CD_True);
+            case "False"    -> code.pop().getstatic(CD_False, Instance, CD_False);
             case "Char"     -> code.invokestatic(CD_Char,     "$box", MD_Char_box);
             case "Dec32"    -> code.invokestatic(CD_Dec32,    "$box", MD_Dec32_box);
             case "Dec64"    -> code.invokestatic(CD_Dec64,    "$box", MD_Dec64_box);
@@ -3067,8 +3067,6 @@ public abstract class Builder {
     // various commonly used MethodDesc constants
     public static final MethodTypeDesc MD_Bit_box      = md(CD_Bit, CD_int);
     public static final MethodTypeDesc MD_Boolean_box  = md(CD_Boolean, CD_boolean);
-    public static final MethodTypeDesc MD_True_box     = md(CD_True, CD_boolean);
-    public static final MethodTypeDesc MD_False_box    = md(CD_False, CD_boolean);
     public static final MethodTypeDesc MD_Char_box     = md(CD_Char, CD_int);
     public static final MethodTypeDesc MD_Char_addInt  = md(CD_int, CD_int, CD_Ctx, CD_long);
     public static final MethodTypeDesc MD_Char_subInt  = md(CD_int, CD_int, CD_Ctx, CD_long);
