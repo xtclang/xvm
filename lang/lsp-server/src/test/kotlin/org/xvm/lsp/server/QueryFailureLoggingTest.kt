@@ -59,6 +59,9 @@ class QueryFailureLoggingTest {
             object : Adapter by MockAdapter() {
                 override fun findWorkspaceSymbols(query: String): Nothing = throw failure
             }
+        // the query's end, which the test waits for, is at DEBUG
+        val level = logger.level
+        logger.level = Level.DEBUG
         logger.addAppender(appender)
         try {
             XtcLanguageServer(adapter).use { server ->
@@ -70,6 +73,7 @@ class QueryFailureLoggingTest {
         } finally {
             logger.detachAppender(appender)
             appender.stop()
+            logger.level = level
         }
     }
 }

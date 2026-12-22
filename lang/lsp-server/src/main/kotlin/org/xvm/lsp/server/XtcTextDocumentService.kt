@@ -367,7 +367,7 @@ class XtcTextDocumentService(
             method,
             uri.orEmpty(),
             request = { query ->
-                server.supplyAsync(method, logParams, logResult) {
+                server.supplyAsync(method, logParams, logResult, inner = true) {
                     if (adapter.concurrentQueries) {
                         // queryAsync rechecks currency before publishing, so the lock guards only this check
                         synchronized(lifecycle) { query.check() }
@@ -540,27 +540,16 @@ class XtcTextDocumentService(
         // work that the server retired, not the client, whose cancel completes the result first ([queryAsync])
         fun retired() = if (cancelsWhenRetired) result.cancel(false) else result.completeExceptionally(contentModified(query.retirement()))
         val started = System.nanoTime()
-        logger.info("{}: {}", method, uri)
+        RequestLog.started(logger, method, uri)
         // A JSON-RPC cancellation can complete this future under the transport's request lock.
         // Release that thread before entering either the document or compiler lifecycle.
         result.whenCompleteAsync { _, failure ->
             val cause = generateSequence(failure) { (it as? CompletionException)?.cause }.lastOrNull()
-            val outcome =
-                when {
-                    cause == null -> "completed"
-                    cause is CancellationException -> "canceled"
-                    cause is ResponseErrorException && cause.responseError.code != ResponseErrorCode.InternalError.value -> "rejected"
-                    else -> "failed"
-                }
-            if (outcome == "failed") logger.error("$method: request failed for $uri", cause)
+            val outcome = RequestLog.outcome(cause)
+            if (outcome == RequestLog.FAILED) logger.error("$method: request failed for $uri", cause)
             ExecutionTrace.event(trace, "end", mapOf("outcome" to outcome) + phases.fields() + answer.get())
             server.answered()
-            logger.info(
-                "{}: {} in {}",
-                method,
-                outcome,
-                (System.nanoTime() - started).nanoseconds,
-            )
+            RequestLog.ended(logger, method, outcome, (System.nanoTime() - started).nanoseconds)
         }
         val ready =
             if (sourceOnly) {

@@ -124,7 +124,6 @@ import java.util.concurrent.TimeUnit.SECONDS
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration.Companion.nanoseconds
-import kotlin.time.measureTimedValue
 
 /** The request that asks whether the server has work in hand, which its own answer leaves out. */
 internal const val BUSY = "xtc/busy"
@@ -564,24 +563,36 @@ class XtcLanguageServer internal constructor(
     }
 
     /**
-     * Helper to handle LSP requests with consistent logging and async execution.
+     * Helper to handle LSP requests with consistent logging and async execution: the request's start and its end at
+     * DEBUG, its end at INFO when it took [RequestLog.SLOW] or more or failed with an internal error ([RequestLog]).
      *
      * @param method The name of the LSP method (e.g., "textDocument/hover")
      * @param logParams A string describing the input parameters for logging
      * @param logResult A function that returns a string describing the result for logging
+     * @param inner Whether the request is a text document query's work, whose own end is the line at INFO: this one's
+     *   stays at DEBUG
      * @param block The actual implementation to execute
      */
     fun <R> supplyAsync(
         method: String,
         logParams: String,
         logResult: (R) -> String = { "completed" },
+        inner: Boolean = false,
         block: () -> R,
     ): CompletableFuture<R> {
-        logger.info("{}: {}", method, logParams)
+        RequestLog.started(logger, method, logParams)
         val trace = ExecutionTrace.current()
         return CompletableFuture.supplyAsync {
-            val (result, elapsed) = measureTimedValue { ExecutionTrace.within(trace, block) }
-            logger.info("{}: {} in {}", method, logResult(result), elapsed)
+            val started = System.nanoTime()
+            val result =
+                try {
+                    ExecutionTrace.within(trace, block)
+                } catch (failure: Throwable) {
+                    RequestLog.ended(logger, method, RequestLog.outcome(failure), (System.nanoTime() - started).nanoseconds, inner = inner)
+                    throw failure
+                }
+            val elapsed = (System.nanoTime() - started).nanoseconds
+            RequestLog.ended(logger, method, logResult(result), elapsed, failed = false, inner = inner)
             result
         }
     }
@@ -1742,12 +1753,16 @@ class XtcLanguageServer internal constructor(
 
     override fun heapReport(params: HeapReportParams?): CompletableFuture<HeapReportResponse> {
         val dump = params?.dump == true
-        logger.info("xtc/heapReport: walking the caches{}", if (dump) ", after a full collection, a heap dump and its parse" else "")
+        RequestLog.started(
+            logger,
+            "xtc/heapReport",
+            "walking the caches" + if (dump) ", after a full collection, a heap dump and its parse" else "",
+        )
         val started = System.nanoTime()
         return heapReports.report(dump, params?.keepDump == true).whenComplete { response, failure ->
             val elapsed = (System.nanoTime() - started).nanoseconds
             if (failure == null) {
-                logger.info("xtc/heapReport: {} in {}", response.summary, elapsed)
+                RequestLog.ended(logger, "xtc/heapReport", response.summary, elapsed, failed = false)
             } else {
                 logger.warn("xtc/heapReport: failed after {}", elapsed, failure)
             }

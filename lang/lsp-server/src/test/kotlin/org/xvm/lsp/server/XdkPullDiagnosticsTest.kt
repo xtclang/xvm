@@ -1,5 +1,6 @@
 package org.xvm.lsp.server
 
+import ch.qos.logback.classic.Level
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.eclipse.lsp4j.ClientCapabilities
@@ -45,6 +46,7 @@ import org.xvm.lsp.adapter.hookedAdapter
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.adapter.xdk.XdkLibrarySources
 import org.xvm.lsp.adapter.xdk.XdkSourceModule
+import org.xvm.lsp.loggedAtDebug
 import org.xvm.lsp.run.RunWorkerProcess
 import org.xvm.lsp.util.ProcessDirectories
 import org.xvm.lsp.util.UserTemporary
@@ -60,6 +62,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.FutureTask
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.time.Duration
 
 /**
  * Checks negotiated document/workspace pull diagnostics alongside the push fallback. Closed roots can be
@@ -1457,6 +1460,43 @@ class XdkPullDiagnosticsTest {
             val second = session.pull(file.canonicalFile.toURI().toString(), first.resultId)
             assertThat(second.right.resultId).isEqualTo(first.resultId)
         }
+    }
+
+    @Test
+    fun `a query that takes long ends at INFO, once, and a workspace pull, which waits by design, logs nothing there`() {
+        CompilerTestSupport.configure()
+        val slow = AtomicBoolean(true)
+        // the document's analysis, which both requests wait for, takes longer than a slow request does
+        val adapter =
+            XdkAdapter { source, errors ->
+                if (slow.compareAndSet(true, false)) Thread.sleep(RequestLog.SLOW.inWholeMilliseconds + 200)
+                EmbeddingSupport.instance().compileModule(source, null, errors)
+            }
+        val lines = CopyOnWriteArrayList<Pair<Level, String>>()
+
+        fun ended(method: String) = lines.filter { it.second.startsWith("$method: completed in ") }
+        loggedAtDebug(lines) {
+            Session(adapter = adapter).use { session ->
+                session.open(URI, BROKEN, 1)
+                val hover = session.server.textDocumentService.hover(HoverParams(TextDocumentIdentifier(URI), Position(0, 0)))
+                val workspace = session.server.workspaceDiagnostics(WorkspaceDiagnosticParams(emptyList()))
+                hover.awaited()
+                workspace.awaited()
+                // a query's end is logged once its result is complete, which its caller can hear of first
+                awaitUntil { ended("textDocument/hover").isNotEmpty() && ended("workspace/diagnostic").isNotEmpty() }
+            }
+        }
+        assertThat(lines.filter { it.first == Level.INFO }.map { it.second })
+            .noneMatch { it.startsWith("workspace/diagnostic") }
+            .filteredOn { it.startsWith("textDocument/hover") }
+            .singleElement()
+            .asString()
+            .startsWith("textDocument/hover: completed in ")
+        // the pull's start, which names the request alone, as it asks of no document, and its end, both at DEBUG
+        assertThat(lines.filter { it.first == Level.DEBUG }.map { it.second }).contains("workspace/diagnostic")
+        val (level, line) = ended("workspace/diagnostic").single()
+        assertThat(level).isEqualTo(Level.DEBUG)
+        assertThat(Duration.parse(line.substringAfter(" in "))).isGreaterThanOrEqualTo(RequestLog.SLOW)
     }
 
     /** Negotiates pull capabilities and records push reports and refreshes for comparison. */
