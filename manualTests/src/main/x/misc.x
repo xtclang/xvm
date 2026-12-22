@@ -345,6 +345,24 @@ module TestMisc {
             console.print("other");
             break;
         }
+
+        Int n = Int64:4294967297;
+        switch (n) {
+        case 1: assert as "can't be 1";
+        case Int64:4294967297: break;
+        default: assert as "switch complete miss";
+        }
+
+        // TODO GG
+        // assert baz(Int64:4294967297) == "many";
+        private String baz(Int64 x) {
+            console.print($"{x=}");
+            switch (x) {
+            case 1:  return "1";
+            case 2:  return "2";
+            default: return "many";
+            }
+        }
     }
 
     void testSwitchExpr() {

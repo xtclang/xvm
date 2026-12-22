@@ -1757,10 +1757,11 @@ public class Lexer
      * @return a PackedInteger
      */
     protected PackedInteger eatDigits(boolean fNeg, int radix, int[] digitCount) {
-        long       lValue  = 0;
-        BigInteger bigint  = null;   // just in case
-        boolean    fError  = false;
-        int        cDigits = 0;
+        long       lValue   = 0;
+        BigInteger bigValue = null;   // just in case
+        BigInteger bigRadix = null;
+        boolean    fError   = false;
+        int        cDigits  = 0;
 
         Source source    = m_source;
         long   lStartPos = source.getPosition();
@@ -1824,13 +1825,14 @@ public class Lexer
                 break Parsing;
             }
 
-            if (bigint == null) {
+            if (bigValue == null) {
                 lValue = lValue * radix + hexitValue(ch);
                 if (lValue > 0x00FFFFFFFFFFFFFFL) {
-                    bigint = BigInteger.valueOf(fNeg ? -lValue : lValue);
+                    bigValue = BigInteger.valueOf(fNeg ? -lValue : lValue);
+                    bigRadix = BigInteger.valueOf(radix);
                 }
             } else {
-                bigint = bigint.multiply(BigInteger.valueOf(radix)).add(BigInteger.valueOf(hexitValue(ch)));
+                bigValue = bigValue.multiply(bigRadix).add(BigInteger.valueOf(hexitValue(ch)));
             }
             ++cDigits;
         }
@@ -1842,7 +1844,7 @@ public class Lexer
         if (digitCount != null && digitCount.length > 0) {
             digitCount[0] = cDigits;
         }
-        return bigint == null ? new PackedInteger(fNeg ? -lValue : lValue) : new PackedInteger(bigint);
+        return bigValue == null ? new PackedInteger(fNeg ? -lValue : lValue) : new PackedInteger(bigValue);
     }
 
     /**

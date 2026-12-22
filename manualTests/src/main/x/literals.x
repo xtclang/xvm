@@ -52,6 +52,9 @@ module TestLiterals {
         s = "1Pi";  n = 1Pi;  show();
         s = "1E";   n = 1E;   show();
         s = "1Ei";  n = 1Ei;  show();
+        s = "Int64:4294967295";  n = Int64:4294967295;  show();
+        s = "Int64:4294967296";  n = Int64:4294967296;  show();
+        s = "Int64:4294967297";  n = Int64:4294967297;  show();
 //      s = "1Z";   n = 1Z;   show();
 //      s = "1Zi";  n = 1Zi;  show();
 //      s = "1Y";   n = 1Y;   show();
