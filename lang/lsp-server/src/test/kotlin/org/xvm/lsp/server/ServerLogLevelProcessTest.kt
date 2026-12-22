@@ -17,6 +17,7 @@ import org.xvm.lsp.protocol.ConfigurationSections
 import org.xvm.lsp.protocol.ServerLogLevel
 import org.xvm.testing.awaitAsserted
 import org.xvm.testing.awaited
+import java.net.URI
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
@@ -84,15 +85,17 @@ class ServerLogLevelProcessTest {
             .asJsonObject
             .let { status -> listOf("level", "override").map { status[it]?.takeUnless { value -> value.isJsonNull }?.asString ?: "none" } }
 
-    /** The server's log, which the banner on stderr names. */
+    /** The server's log, which the banner on stderr names by its `file:` URI. */
     private fun serverLog(): String =
         Files.readString(
             Path.of(
-                Files
-                    .readString(directory.resolve("stderr.log"))
-                    .substringAfter("log file: ")
-                    .substringBefore('\n')
-                    .trim(),
+                URI(
+                    Files
+                        .readString(directory.resolve("stderr.log"))
+                        .substringAfter("log file: ")
+                        .substringBefore('\n')
+                        .trim(),
+                ),
             ),
         )
 
