@@ -12,7 +12,8 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 
 import { createStatusBar, updateStatusBar } from './status-bar';
-import { startLanguageClient, restartLanguageClient, stopLanguageClient, updateCompilerConfiguration, updateEditorConfiguration, getClient, connectionSettingsChanged } from './lsp-client';
+import { startLanguageClient, restartLanguageClient, stopLanguageClient, updateCompilerConfiguration, updateEditorConfiguration, updateServerLogLevel, getClient, connectionSettingsChanged } from './lsp-client';
+import { cycleServerLogLevel, selectServerLogLevel } from './log-level';
 import { selectLanguageAdapter } from './adapter-selection';
 import { createBuildModeStatus, selectBuildMode, watchEmbeddedChoice } from './build-mode-selection';
 import { watchNoticedFolders } from './embedded-execution';
@@ -199,6 +200,8 @@ export function activate(context: vscode.ExtensionContext): void {
             }
         }),
         vscode.commands.registerCommand('xtc.selectLanguageAdapter', selectLanguageAdapter),
+        vscode.commands.registerCommand('xtc.cycleServerLogLevel', () => cycleServerLogLevel()),
+        vscode.commands.registerCommand('xtc.selectServerLogLevel', (requested?: unknown) => selectServerLogLevel(requested)),
 
         vscode.workspace.onDidChangeTextDocument(event => {
             if (event.document.uri.toString() === compilerSettingsLocation()?.uri.toString()) {
@@ -220,6 +223,10 @@ export function activate(context: vscode.ExtensionContext): void {
             }
             if (event.affectsConfiguration('xtc.compiler.sourceModules') || event.affectsConfiguration('xtc.compiler.libraries')) {
                 void updateCompilerConfiguration().catch(error => outputChannel.error(`Compiler configuration update failed: ${error}`));
+            }
+            // at once, unlike the other xtc.server settings
+            if (event.affectsConfiguration('xtc.server.logLevel')) {
+                void updateServerLogLevel().catch(error => outputChannel.error(`Server log level update failed: ${error}`));
             }
             if (event.affectsConfiguration('xtc.formatting') || event.affectsConfiguration('xtc.inlayHints.enabled') || event.affectsConfiguration('xtc.codeLens.references')) {
                 void updateEditorConfiguration().catch(error => outputChannel.error(`Editor configuration update failed: ${error}`));

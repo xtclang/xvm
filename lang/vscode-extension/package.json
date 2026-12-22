@@ -132,6 +132,14 @@
                 "title": "Ecstasy: Show Language Server Output"
             },
             {
+                "command": "xtc.cycleServerLogLevel",
+                "title": "Ecstasy: Cycle Language Server Log Level"
+            },
+            {
+                "command": "xtc.selectServerLogLevel",
+                "title": "Ecstasy: Select Language Server Log Level"
+            },
+            {
                 "command": "xtc.hideServerOutput",
                 "title": "Ecstasy: Hide Language Server Output"
             },
@@ -239,6 +247,14 @@
             {
                 "command": "xtc.showServerOutput",
                 "key": "ctrl+alt+x l"
+            },
+            {
+                "command": "xtc.cycleServerLogLevel",
+                "key": "ctrl+alt+x v"
+            },
+            {
+                "command": "xtc.selectServerLogLevel",
+                "key": "ctrl+alt+x shift+v"
             },
             {
                 "command": "xtc.hideServerOutput",
@@ -719,6 +735,26 @@
                             }
                         },
                         "description": "Machine-local server log retention. Restart to apply. Caps apply separately to server and timing archives; current files are additional. Closed sessions are pruned on server start; active processes are protected. Archive cap must be at least the per-file cap."
+                    },
+                    "xtc.server.logLevel": {
+                        "type": "string",
+                        "scope": "machine",
+                        "enum": [
+                            "ERROR",
+                            "WARN",
+                            "INFO",
+                            "DEBUG",
+                            "TRACE"
+                        ],
+                        "enumDescriptions": [
+                            "Errors only",
+                            "Warnings and errors",
+                            "What the server does, as requests, compiles and builds",
+                            "Also the details of each, for a bug report",
+                            "Everything, which makes the log large"
+                        ],
+                        "default": "INFO",
+                        "markdownDescription": "The level of the language server's own lines in its `server.log`, from `ERROR`, the fewest, to `TRACE`, the most. Applies at once to a running server, unless the `XTC_LOG_LEVEL` environment variable is set, which keeps the server at its level. **Ecstasy: Cycle Language Server Log Level** (`Ctrl+Alt+X`, then `V`) moves it to the next level, and **Ecstasy: Select Language Server Log Level** (`Ctrl+Alt+X`, then `Shift+V`) chooses one."
                     }
                 }
             }

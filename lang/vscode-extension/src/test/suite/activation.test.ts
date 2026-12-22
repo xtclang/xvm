@@ -24,6 +24,8 @@ const EXPECTED_COMMANDS = [
     'xtc.selectBuildMode',
     'xtc.restartServer',
     'xtc.selectLanguageAdapter',
+    'xtc.cycleServerLogLevel',
+    'xtc.selectServerLogLevel',
     'xtc.showServerOutput',
     'xtc.hideServerOutput',
     'xtc.openLanguageSettings',
