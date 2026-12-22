@@ -9,7 +9,11 @@ import org.xvm.lsp.adapter.xdk.XdkConsumerDiscovery
 import org.xvm.lsp.adapter.xdk.XdkSourceModule
 import org.xvm.lsp.adapter.xdk.XdkWorkspaceDiscovery
 import org.xvm.lsp.server.TraceRecording
+import java.io.File
+import java.net.URI
+import java.nio.file.Files
 import java.nio.file.Path
+import java.time.Duration
 import java.util.concurrent.CancellationException
 
 /**
@@ -83,6 +87,131 @@ class XdkWorkspaceDiscoveryTest {
             scan()
             assertThat(trace.entries.filter { it["operation"].asString in parses && it["event"].asString == "start" }).hasSize(6)
         }
+    }
+
+    @Test
+    fun `discovery leaves out hidden directories and linked worktrees, and walks submodules and nested repositories`() {
+        directory.checkouts()
+        assertThat(XdkWorkspaceDiscovery.scan(listOf(directory.toFile()), emptyMap(), emptyList()) { false }.map { it.name })
+            .containsExactly("App", "Sub", "Vendored")
+        // a workspace folder itself is walked, whether it is hidden or a linked worktree, as an agent opens its own
+        listOf(".claude/worktrees/agent", ".cache", "trees/feature").forEach { folder ->
+            assertThat(XdkWorkspaceDiscovery.scan(listOf(directory.resolve(folder).toFile()), emptyMap(), emptyList()) { false })
+                .describedAs(folder)
+                .hasSize(1)
+        }
+    }
+
+    @Test
+    fun `a file event or document in a hidden directory or a linked worktree is outside the discovered workspace`() {
+        directory.source("App", "module App {}")
+        XdkAdapter().use { adapter ->
+            adapter.initializeWorkspace(listOf(directory.toString()))
+            val created = directory.checkouts()
+            val expected =
+                listOf("App" to "App", "Sub" to "lib/sub/Sub", "Vendored" to "vendor/repo/Vendored").map { (name, path) ->
+                    name to directory.uri(path)
+                }
+            val folders = listOf(directory.toFile().canonicalFile)
+            assertThat(created.filter { XdkWorkspaceDiscovery.includes(folders, File(URI(it))) }).isEqualTo(expected.map { it.second })
+            // a watcher reports the files, and the folders and .git files that hold them
+            val events =
+                created.flatMap { uri ->
+                    val parent = File(URI(uri)).parentFile
+                    listOf(uri, parent.toURI().toString(), File(parent, ".git").toURI().toString())
+                }
+            assertThat(adapter.applyFileEvents(events)).describedAs("installed").isNotNull()
+
+            fun graph() = adapter.sourceModuleInputs().map { it.name to it.uri }.sortedBy { it.second }
+            assertThat(graph()).isEqualTo(expected)
+            // a document opened there is not read as a source
+            (created - expected.map { it.second }.toSet()).forEach { adapter.updateDocument(it, "module Opened {}") }
+            assertThat(graph()).isEqualTo(expected)
+            adapter.refreshDiscoveredSources()
+            assertThat(graph()).isEqualTo(expected)
+        }
+    }
+
+    @Test
+    fun `a module's sources are its root and the files under its directory, also where directories nest or are shared`() {
+        val root = directory.toFile().canonicalFile
+
+        fun uri(path: String) = File(root, path).toURI().toString()
+
+        // each source that parses imports a module named for its path, so a module's dependencies name its sources
+        val sources =
+            listOf(
+                "A.x" to "A",
+                "A/a.x" to null,
+                "A/B.x" to "B",
+                "A/B/b.x" to null,
+                "A/B/C.x" to "C",
+                "A/B/C/c.x" to null,
+                // a bootstrap module is no module of the graph, but still a source of the module whose directory holds it
+                "A/mack.x" to "mack.xtclang.org",
+                // a directory whose name only begins with a module's is not that module's
+                "Ab/x.x" to null,
+                "Lib.x" to "Lib",
+                // a root named only ".x" has the directory that holds it as its own, which it so shares with Lib
+                "Lib/.x" to "Dot",
+                "Lib/l.x" to null,
+            ).associate { (path, module) -> File(root, path) to XdkWorkspaceDiscovery.Header("", module, setOf(path), false) }
+        // headers that do not parse: one in Lib's directory, a root that keeps its name, and a root moved from Gone.x
+        val broken =
+            listOf("Lib/broken.x", "Old.x", "Moved.x").associate {
+                File(root, it) to XdkWorkspaceDiscovery.Header("", null, emptySet(), true)
+            }
+        val previous =
+            listOf("Lib" to "Lib.x", "Dot" to "Lib/.x", "Old" to "Old.x", "Gone" to "Gone.x", "C" to "A/B/C.x").map { (name, path) ->
+                XdkSourceModule(name, uri(path), setOf("before.$name"))
+            }
+        val markers =
+            (sources.values.flatMap { it.imports } + previous.map { "before.${it.name}" })
+                .mapIndexed { index, name -> File(root, "markers/$index.x") to XdkWorkspaceDiscovery.Header("", name, emptySet(), false) }
+                .toMap()
+        val modules =
+            XdkWorkspaceDiscovery
+                .Catalog(sources + broken + markers, mapOf(File(root, "Moved.x") to File(root, "Gone.x")))
+                .modules(previous)
+        // in the order of their roots' paths, the markers' last
+        assertThat(modules.filterNot { it.uri.contains("/markers/") }.map { Triple(it.name, it.uri, it.dependencies) })
+            .containsExactly(
+                Triple("A", uri("A.x"), setOf("A.x", "A/a.x", "A/B.x", "A/B/b.x", "A/B/C.x", "A/B/C/c.x", "A/mack.x")),
+                Triple("B", uri("A/B.x"), setOf("A/B.x", "A/B/b.x", "A/B/C.x", "A/B/C/c.x")),
+                // a module whose sources all parse does not keep what it had
+                Triple("C", uri("A/B/C.x"), setOf("A/B/C.x", "A/B/C/c.x")),
+                // one that does not parse keeps the dependencies it had, for each module it counts for
+                Triple("Lib", uri("Lib.x"), setOf("Lib.x", "Lib/.x", "Lib/l.x", "before.Lib")),
+                Triple("Dot", uri("Lib/.x"), setOf("Lib/.x", "Lib/l.x", "before.Dot")),
+                Triple("Gone", uri("Moved.x"), setOf("before.Gone")),
+                Triple("Old", uri("Old.x"), setOf("before.Old")),
+            )
+        assertThat(modules.drop(7).map { it.uri }).allSatisfy { assertThat(it).contains("/markers/") }
+    }
+
+    @Test
+    fun `the modules of a catalog take time in proportion to its sources, not to its roots times its sources`() {
+        val root = directory.toFile().canonicalFile
+        val count = 5_000
+        val catalog =
+            XdkWorkspaceDiscovery.Catalog(
+                (0 until count)
+                    .flatMap { index ->
+                        val module = "group${index % 50}/Module$index"
+                        val header = XdkWorkspaceDiscovery.Header("", "Module$index", setOf("Module${(index + 1) % count}"), false)
+                        val member = XdkWorkspaceDiscovery.Header("", null, emptySet(), false)
+                        listOf(File(root, "$module.x") to header) +
+                            (1 until 20).map { File(root, "$module/package${it % 4}/Member$it.x") to member }
+                    }.toMap(),
+            )
+        val first = catalog.modules(emptyList())
+        // with an installed graph as the previous one, as the server has, each member looks up the module at its path
+        val start = System.nanoTime()
+        val modules = catalog.modules(first)
+        val elapsed = Duration.ofNanos(System.nanoTime() - start)
+        assertThat(modules).hasSize(count)
+        assertThat(modules.map { it.name to it.dependencies }).isEqualTo(first.map { it.name to it.dependencies })
+        assertThat(elapsed).isLessThan(Duration.ofSeconds(5))
     }
 
     @Test
@@ -298,5 +427,36 @@ class XdkWorkspaceDiscoveryTest {
             adapter.updateDocument(app, "module Draft {}")
             assertThat(graph()).contains("Draft" to app, "App" to uri)
         }
+    }
+
+    /** The canonical URI of the source `<path>.x` in this directory. */
+    private fun Path.uri(path: String): String =
+        resolve("$path.x")
+            .toFile()
+            .canonicalFile
+            .toURI()
+            .toString()
+
+    /**
+     * Writes a module `App` here, beside other checkouts of it, and returns the URIs of the sources it writes. Those of
+     * `.claude`, an agent's state, of `.cache` and of a linked worktree are left out by a walk; a submodule's and a
+     * nested repository's are not.
+     */
+    private fun Path.checkouts(): List<String> {
+        fun git(
+            path: String,
+            gitdir: String,
+        ) = resolve("$path/.git").toFile().writeText("gitdir: $gitdir\n")
+
+        // as `git worktree add` writes it: the main repository's directory for the worktree, by its name
+        fun worktree(path: String) = git(path, resolve(".git/worktrees/${path.substringAfterLast('/')}").toString())
+        return listOf(
+            source("App", "module App {}"),
+            source(".claude/worktrees/agent/App", "module App {}").also { worktree(".claude/worktrees/agent") },
+            source(".cache/Hidden", "module Hidden {}"),
+            source("trees/feature/App", "module App {}").also { worktree("trees/feature") },
+            source("lib/sub/Sub", "module Sub {}").also { git("lib/sub", "../../.git/modules/lib/sub") },
+            source("vendor/repo/Vendored", "module Vendored {}").also { Files.createDirectories(resolve("vendor/repo/.git")) },
+        )
     }
 }

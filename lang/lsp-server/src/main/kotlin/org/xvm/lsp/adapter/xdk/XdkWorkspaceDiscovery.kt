@@ -14,14 +14,20 @@ import org.xvm.lsp.util.ExecutionTrace
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
+import java.nio.file.InvalidPathException
+import java.nio.file.LinkOption
+import java.nio.file.Path
 import java.util.concurrent.CancellationException
 
 /** Parsed headers only: no compiler pools or ASTs survive discovery. */
 internal object XdkWorkspaceDiscovery {
     private val logger: Logger = LoggerFactory.getLogger(XdkWorkspaceDiscovery::class.java)
 
-    private val excluded =
-        setOf(".git", ".gradle", ".idea", ".vscode-test", "build", "out", "node_modules")
+    /** Build outputs and installed packages, which a walk leaves out beside the hidden directories ([skipped]). */
+    private val excluded = setOf("build", "out", "node_modules")
+
+    /** How the line of a `.git` file that names the repository directory of its checkout begins. */
+    private const val GITDIR = "gitdir:"
 
     /** How many of a discovery's slowest parses its trace event names. */
     private const val SLOWEST = 3
@@ -118,23 +124,24 @@ internal object XdkWorkspaceDiscovery {
             folders: List<File> = emptyList(),
             replaceLibraries: Boolean = true,
         ): List<XdkSourceModule> {
+            // the first module at each root, as a search of previous finds it
+            val before = previous.distinctBy { it.root }.associateBy { it.root }
             val declared =
                 files
-                    .mapNotNull { (file, header) -> (header.module ?: previousAt(file, previous)?.name)?.let { file to it } }
+                    .mapNotNull { (file, header) -> (header.module ?: previousAt(file, before)?.name)?.let { file to it } }
                     .toMap()
             val roots = declared.filterValues { it !in XdkLibraryReplacement.BOOTSTRAP }
             val names = roots.values.toSet()
+            val sources = headers(roots.keys)
             val modules =
                 roots.entries
                     .sortedBy { it.key.path }
                     .map { (root, name) ->
-                        val members = File(root.parentFile, root.nameWithoutExtension).toPath()
-                        val headers =
-                            files.filterKeys { it == root || it.toPath().startsWith(members) }.values
+                        val headers = sources[root].orEmpty()
                         val imports =
                             headers.flatMap { it.imports } +
                                 if (headers.any { it.incomplete }) {
-                                    previousAt(root, previous)?.dependencies.orEmpty()
+                                    previousAt(root, before)?.dependencies.orEmpty()
                                 } else {
                                     emptySet()
                                 }
@@ -144,14 +151,30 @@ internal object XdkWorkspaceDiscovery {
         }
 
         /**
-         * The module [previous] had at [file], or at the path [file] was moved from. A header that does not parse
-         * keeps the name and imports it had, also after a rename, until it parses again.
+         * The headers of each of the [roots]' sources, in the catalog's order: the root itself, and each file under the
+         * directory beside it that has the root's name. A file counts once for each root it belongs to, so for each of
+         * nested directories, and for each root that shares a directory. A file's own path and those above it find its
+         * roots, where comparing every file with every root takes as long as roots times files.
+         */
+        private fun headers(roots: Set<File>): Map<File, List<Header>> {
+            val directories = roots.groupBy { File(it.parentFile, it.nameWithoutExtension).toPath() }
+            return files.entries
+                .flatMap { (file, header) ->
+                    val owners =
+                        listOfNotNull(file.takeIf { it in roots }) +
+                            generateSequence(file.toPath()) { it.parent }.flatMap { directories[it].orEmpty() }
+                    owners.distinct().map { it to header }
+                }.groupBy({ it.first }, { it.second })
+        }
+
+        /**
+         * The module [previous], by root, had at [file], or at the path [file] was moved from. A header that does not
+         * parse keeps the name and imports it had, also after a rename, until it parses again.
          */
         private fun previousAt(
             file: File,
-            previous: Collection<XdkSourceModule>,
-        ): XdkSourceModule? =
-            previous.firstOrNull { it.root == file } ?: moved[file]?.let { from -> previous.firstOrNull { it.root == from } }
+            previous: Map<File, XdkSourceModule>,
+        ): XdkSourceModule? = previous[file] ?: moved[file]?.let(previous::get)
 
         fun rescan(
             folders: List<File>,
@@ -164,7 +187,7 @@ internal object XdkWorkspaceDiscovery {
                     folders
                         .flatMap { folder ->
                             checkCurrent(cancelled)
-                            if (!folder.isDirectory) emptyList() else walk(folder, cancelled)
+                            if (!folder.isDirectory) emptyList() else walk(folder, folders, cancelled)
                         }.toSet() + buffers.keys.filter { includes(folders, it) }
                 Catalog(
                     withoutLeftBuffers(
@@ -199,7 +222,7 @@ internal object XdkWorkspaceDiscovery {
                     val found =
                         when {
                             !reachable(folders, path) -> emptyList()
-                            Files.isDirectory(path.toPath()) -> walk(path, cancelled)
+                            Files.isDirectory(path.toPath()) -> walk(path, folders, cancelled)
                             path.isFile && path.extension == "x" && !Files.isSymbolicLink(path.toPath()) -> listOf(path)
                             else -> emptyList()
                         }
@@ -236,16 +259,17 @@ internal object XdkWorkspaceDiscovery {
             .mapNotNull { (uri, text) -> XdkSources.file(uri)?.let { it to text } }
             .toMap()
 
-    /** The source files under [directory] that a workspace walk finds. */
+    /** The source files under [directory] that a walk of the workspace [folders] finds. */
     private fun walk(
         directory: File,
+        folders: List<File>,
         cancelled: () -> Boolean,
     ): List<File> =
         directory
             .walkTopDown()
             .onEnter {
                 checkCurrent(cancelled)
-                it.name !in excluded && !Files.isSymbolicLink(it.toPath())
+                !skipped(it, folders)
             }.filter {
                 it.isFile &&
                     it.extension == "x" &&
@@ -264,24 +288,69 @@ internal object XdkWorkspaceDiscovery {
     private fun reachable(
         folders: List<File>,
         path: File,
-    ): Boolean =
-        folders.any { folder ->
-            folder.isDirectory &&
-                path.toPath().startsWith(folder.toPath()) &&
-                generateSequence(path.parentFile) { it.parentFile }
-                    .takeWhile { it.toPath().startsWith(folder.toPath()) }
-                    .all { it.name !in excluded && !Files.isSymbolicLink(it.toPath()) }
-        }
+    ): Boolean = folders.any { it.isDirectory && walked(it, path, folders) }
 
+    /** Whether [file] is a source that a walk of [folders] finds, so that discovery reads it, as an open document. */
     fun includes(
         folders: List<File>,
         file: File,
+    ): Boolean = file.extension == "x" && folders.any { walked(it, file, folders) }
+
+    /** Whether [path] is in [folder], one of the workspace [folders], and a walk of it enters every directory above [path]. */
+    private fun walked(
+        folder: File,
+        path: File,
+        folders: List<File>,
     ): Boolean =
-        file.extension == "x" &&
-            folders.any { folder ->
-                file.toPath().startsWith(folder.toPath()) &&
-                    folder.toPath().relativize(file.toPath()).none { it.toString() in excluded }
+        path.toPath().startsWith(folder.toPath()) &&
+            generateSequence(path.parentFile) { it.parentFile }
+                .takeWhile { it.toPath().startsWith(folder.toPath()) }
+                .none { skipped(it, folders) }
+
+    /**
+     * Whether a walk of the workspace [folders] leaves out [directory], and all under it: a hidden directory, as `.git`,
+     * `.gradle` and the state of editors and coding agents are, a build output, a symbolic link, or a linked worktree
+     * ([worktree]). A workspace folder itself is always walked.
+     */
+    private fun skipped(
+        directory: File,
+        folders: List<File>,
+    ): Boolean =
+        directory !in folders &&
+            (
+                directory.name.startsWith(".") ||
+                    directory.name in excluded ||
+                    Files.isSymbolicLink(directory.toPath()) ||
+                    worktree(directory)
+            )
+
+    /**
+     * Whether [directory] is a linked worktree, as `git worktree add` makes one: its `.git` is a file whose `gitdir:`
+     * line names a directory in a repository's `worktrees`. It is another checkout of a repository, often the
+     * workspace's own, which coding agents make many of, and declares each of its modules again. A submodule's `.git`
+     * file names a directory in `modules`, and a nested repository's `.git` is a directory: discovery walks both.
+     */
+    private fun worktree(directory: File): Boolean {
+        val git = directory.toPath().resolve(".git")
+        if (!Files.isRegularFile(git, LinkOption.NOFOLLOW_LINKS)) return false
+        val line =
+            try {
+                Files.newBufferedReader(git).use { it.readLine() }
+            } catch (failure: IOException) {
+                logger.debug("Source discovery cannot read {}, and walks {}: {}", git.toUri(), directory.toURI(), failure.toString())
+                null
             }
+        val gitdir = line?.takeIf { it.startsWith(GITDIR) }?.removePrefix(GITDIR)?.trim() ?: return false
+        return try {
+            Path
+                .of(gitdir)
+                .parent
+                ?.fileName
+                ?.toString() == "worktrees"
+        } catch (_: InvalidPathException) {
+            false
+        }
+    }
 
     fun scan(
         folders: List<File>,
