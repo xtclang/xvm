@@ -209,13 +209,11 @@ public class ModuleCompiler {
     /**
      * Compile a module held in memory, and answer with everything the attempt produced.
      *
-     * <p>A diagnostic's identity includes the name of the source it came from, so a host holding
-     * several documents that are not on disk - an editor's unsaved buffers - has to be able to
-     * tell them apart. Without a name, two documents with a problem at the same offset produce
-     * the same identity and a listener that deduplicates discards the second. The name belongs to
-     * the document rather than to the act of compiling it, which is why this takes a
-     * {@link Source}: {@code new Source(text, uri)} says it once, where a second String parameter
-     * would sit next to the first and be silently swappable with it.
+     * <p>The source's name is part of the identity of each diagnostic from it. A host that compiles
+     * several documents that are not on disk, such as an editor's unsaved buffers, must give each
+     * one its own name, as in {@code new Source(text, uri)}. Otherwise two problems at the same
+     * offset in different documents have the same identity, and a listener that deduplicates
+     * diagnostics discards one of them.
      *
      * @param source  the source to compile, carrying whatever name it was created with
      * @param input   (optional) the module repository to read any required modules from
@@ -517,12 +515,8 @@ public class ModuleCompiler {
         private       List<StatementBlock> sourceTrees = List.of();
 
         /**
-         * Everything this attempt produced.
-         *
-         * <p>Each part is present when the attempt got that far and null when it did not, which the
-         * fields already say: the module is only ever assigned on success, and the file structure
-         * and the AST only once they exist. So there is nothing for the caller to decide, and no
-         * success flag to pass in and get wrong.
+         * Everything this attempt produced. Each part is present if the attempt got that far, and
+         * null if it did not.
          *
          * @return the outcome; never null, though its parts may be
          */

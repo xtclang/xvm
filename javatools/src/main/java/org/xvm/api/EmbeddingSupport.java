@@ -66,28 +66,14 @@ import static org.xvm.util.Handy.quoted;
  * Ecstasy classes. Without configuration, EmbeddingSupport will attempt to locate the core Ecstasy
  * classes using the "XDK_HOME" OS property.
  *
- * <p>The compile methods compile through a {@link ModuleCompiler} over the configured core
- * repository, so they take turns with the other compilations over that repository object, as
- * ModuleCompiler describes. Configuration must complete before compilation or execution begins.
+ * <p>EmbeddingSupport is a singleton because running a module requires the interpreter, whose state
+ * is shared by the whole JVM. For the same reason, its core repository can be configured only once,
+ * and configuration must complete before compilation or execution begins.
  *
- * <p>EmbeddingSupport is a singleton because running a module requires the interpreter, and the
- * interpreter keeps JVM-wide state. When the Connector creates its NativeContainer, the container
- * constructs every native class template, and the template constructors assign static fields such
- * as {@code xObject.INSTANCE} and {@code xObject.CLASS}; there are about 150 such assignments in
- * the {@code org.xvm.runtime} classes. A second interpreter in the same JVM would overwrite them
- * underneath the first, so there can be only one interpreter, and therefore only one
- * EmbeddingSupport, whose core repository can be configured only once.
- *
- * <p>Compiling does not use the interpreter, so it does not need the singleton: a
- * {@link ModuleCompiler} can be created for any core repository, any number of times. The compile
- * methods here are a convenience that compile against the configured core repository.
- *
- * <p>The restriction could be removed by making the static runtime state belong to the runtime
- * that creates it: the templates and class compositions that are now in static fields would be
- * held by the NativeContainer, which already maps types to their templates, and reached through
- * the container that each template already refers to. With no JVM-wide state left, a Connector,
- * and with it EmbeddingSupport, could be an ordinary object created for a given core repository,
- * and {@link #configure} would become a constructor.
+ * <p>Compiling does not need the interpreter. The compile methods here compile through a
+ * {@link ModuleCompiler} over the configured core repository, so they take turns with the other
+ * compilations over that repository object, as ModuleCompiler describes. To compile against
+ * another core repository, create a ModuleCompiler for it.
  */
 public class EmbeddingSupport {
     // ----- internal (construction etc.) ----------------------------------------------------------
