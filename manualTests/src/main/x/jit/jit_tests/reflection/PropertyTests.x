@@ -163,11 +163,6 @@ class PropertyTests {
         @Atomic Int counter = 0;
     }
 
-    // Compare as Type so the JIT does not use the unresolved formal as the comparison type.
-    void checkType(Type actual, Type expected) {
-        assert actual == expected;
-    }
-
     void shouldDescribeStoredProperty() {
         Type type = Item;
         val props = type.properties;
@@ -187,8 +182,8 @@ class PropertyTests {
         Type referent = String;
         assert prop.estimateStringLength() == referent.estimateStringLength() + 1 + "title".size;
 
-        checkType(prop.Target, Item);
-        checkType(prop.Referent, String);
+        assert prop.Target == Item;
+        assert prop.Referent == String;
         assert prop.toString() == "String title";
     }
 
@@ -198,8 +193,8 @@ class PropertyTests {
         assert constants.size == 1;
         Property prop = constants[0];
         assert prop.name == "Limit";
-        checkType(prop.Target, Item);
-        checkType(prop.Referent, Int);
+        assert prop.Target == Item;
+        assert prop.Referent == Int;
         assert prop.present;
         assert prop.readOnly;
         Type referent = Int;
@@ -245,13 +240,13 @@ class PropertyTests {
             Property prop = props[i];
             assert prop.present;
             if (prop.name == "title") {
-                checkType(prop.Target, NamedItem);
-                checkType(prop.Referent, String);
+                assert prop.Target == NamedItem;
+                assert prop.Referent == String;
                 assert !prop.readOnly && prop.hasField;
                 inherited = True;
             } else if (prop.name == "length") {
-                checkType(prop.Target, NamedItem);
-                checkType(prop.Referent, Int);
+                assert prop.Target == NamedItem;
+                assert prop.Referent == Int;
                 assert prop.readOnly && !prop.hasField;
                 assert !prop.hasUnreachableSetter;
                 computed = True;
@@ -266,8 +261,8 @@ class PropertyTests {
         for (Int i : 0 ..< props.size) {
             Property prop = props[i];
             if (prop.name == "item") {
-                checkType(prop.Target, Holder<String>);
-                checkType(prop.Referent, String);
+                assert prop.Target == Holder<String>;
+                assert prop.Referent == String;
                 return;
             }
         }

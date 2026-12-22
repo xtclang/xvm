@@ -36,7 +36,7 @@ public class AnnotationTemplate extends nConst {
     public static final TypeConstant $xvmType;
 
     static  {
-        ModuleLoader loader = (ModuleLoader) AnnotationTemplate.class.getClassLoader();
+        ModuleLoader  loader = (ModuleLoader) AnnotationTemplate.class.getClassLoader();
         Ctx           ctx    = loader.getCtx();
         ConstantPool  pool   = ctx.pool();
         ClassConstant clz    = pool.ensureEcstasyClassConstant("reflect.AnnotationTemplate");
