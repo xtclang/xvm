@@ -182,7 +182,9 @@ public class Class
      */
     // TODO remove this when the JIT can compile and execute this method from natural code
     public String displayName$get(Ctx ctx) {
-        // this does not replicate the same value as the interpreter
+        if (composition instanceof ClassTemplate template) {
+            return template.displayName$get(ctx);
+        }
         return String.of(ctx, $publicType.getSingleUnderlyingClass(true).getName());
     }
 

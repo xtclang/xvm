@@ -330,31 +330,54 @@ public abstract class OpCondJump
                 return;
             }
 
-            case OP_JMP_TYPE, OP_JMP_NTYPE: {
-                boolean isRegister = bctx.isRegister(m_nArg);
-                boolean isGeneric  = bctx.isGenericProperty(m_nArg);
+            case OP_JMP_TRUE, OP_JMP_FALSE, OP_JMP_TYPE, OP_JMP_NTYPE: {
+                int     targetId = m_nArg;
+                int     typeId   = m_nArg2;
+                boolean jumpIfIs = getOpCode() == OP_JMP_TYPE;
+                boolean indirect = getOpCode() == OP_JMP_TRUE || getOpCode() == OP_JMP_FALSE;
+                if (indirect) {
+                    // IS_TYPE followed by JMP_FALSE narrows the same paths as JMP_NTYPE.
+                    // Only rely on the test when every path to this jump executes it.
+                    if (nAddrThis == 0 || m_nArg < 0 ||
+                            !(bctx.methodStruct.getOps()[nAddrThis - 1].ensureOp() instanceof OpTest test) ||
+                            test.getOpCode() != OP_IS_TYPE && test.getOpCode() != OP_IS_NTYPE ||
+                            test.m_nRetValue != m_nArg || test.m_nValue1 == m_nArg ||
+                            bctx.isBranchTarget(nAddrThis)) {
+                        break;
+                    }
+                    targetId = test.m_nValue1;
+                    typeId   = test.m_nValue2;
+                    jumpIfIs = (test.getOpCode() == OP_IS_TYPE) == (getOpCode() == OP_JMP_TRUE);
+                }
+
+                boolean isRegister = bctx.isRegister(targetId);
+                boolean isGeneric  = bctx.isGenericProperty(targetId);
 
                 // we can only infer types for registers and generic properties
-                if (!isRegister && !isGeneric || m_nArg2 > CONSTANT_OFFSET) {
+                if (!isRegister && !isGeneric || typeId > CONSTANT_OFFSET) {
                     break;
                 }
 
-                TypeConstant typeTest = bctx.getTypeConstant(m_nArg2);
+                TypeConstant typeTest = bctx.getTypeConstant(typeId);
                 TypeConstant typeTarget;
                 if (isGeneric) {
                     assert typeTest.isTypeOfType();
                     typeTest   = typeTest.getParamType(0);
-                    typeTarget = tmx.getType(m_nArg, nAddrThis);
+                    typeTarget = tmx.getType(targetId, nAddrThis);
                 } else {
-                    typeTarget = bctx.getArgumentType(m_nArg);
+                    typeTarget = bctx.getArgumentType(targetId);
                 }
 
                 if (typeTarget.isJavaPrimitive()) {
+                    if (indirect) {
+                        // the Boolean jump still emits both successors
+                        break;
+                    }
                     // we can statically compute the result, which most probably means that a formal
                     // type was narrowed for a particular class flavor and the corresponding code
                     // is either always true or can be safely eliminated
                     boolean isA = typeTarget.isA(typeTest);
-                    if ((getOpCode() == OP_JMP_TYPE) == isA) {
+                    if (jumpIfIs == isA) {
                         tmx.follow(nAddrThis, nAddrJump, -1);
                         tmx.cleanupJump(nAddrJump, m_cExits);
                     } else {
@@ -366,12 +389,12 @@ public abstract class OpCondJump
                 TypeConstant typeIs    = bctx.combine(typeTarget, typeTest);
                 TypeConstant typeIsNot = bctx.andNot(typeTarget, typeTest);
 
-                if (getOpCode() == OP_JMP_TYPE) {
-                    tmx.assign(nAddrThis, m_nArg, typeIsNot);
-                    tmx.assign(nAddrThis, nAddrJump, m_nArg, typeIs);
+                if (jumpIfIs) {
+                    tmx.assign(nAddrThis, targetId, typeIsNot);
+                    tmx.assign(nAddrThis, nAddrJump, targetId, typeIs);
                 } else {
-                    tmx.assign(nAddrThis, m_nArg, typeIs);
-                    tmx.assign(nAddrThis, nAddrJump, m_nArg, typeIsNot);
+                    tmx.assign(nAddrThis, targetId, typeIs);
+                    tmx.assign(nAddrThis, nAddrJump, targetId, typeIsNot);
                 }
                 tmx.cleanupJump(nAddrJump, m_cExits);
                 return;

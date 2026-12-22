@@ -5424,8 +5424,6 @@ public class CommonBuilder
             Set.of("formalTypes", "childClasses")),
         Map.entry("org.xtclang.ecstasy.reflect.ClassTemplate",
                 Set.of("containingModule")), // TODO fails to invoke super() - interface method to invoke is not in a direct superinterface
-        Map.entry("org.xtclang.ecstasy.reflect.ClassTemplate$Composition",
-                Set.of("implements")), // TODO fails to get format property after casting to ClassTemplate
         Map.entry("org.xtclang.ecstasy.reflect.ComponentTemplate",
             Set.of("path")), // TODO TypeMatrix.mergeType:403 assert fails
         Map.entry("org.xtclang.ecstasy.reflect.Method", // TODO errors with Tuple type processing
