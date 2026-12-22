@@ -20,7 +20,7 @@ public class nPropertyTemplate
         extends nComponentTemplate
         implements PropertyTemplate {
 
-    public nPropertyTemplate(Ctx ctx, PropertyStructure structure) {
+    private nPropertyTemplate(Ctx ctx, PropertyStructure structure) {
         super(ctx, structure);
     }
 
@@ -93,5 +93,12 @@ public class nPropertyTemplate
     @Override
     protected TypeConstant $getChildType(Ctx ctx) {
         return nComponentTemplate.$xvmType;
+    }
+
+    /**
+     * Create an {@link nPropertyTemplate} for the specified {@link PropertyStructure}.
+     */
+    public static nPropertyTemplate $create(Ctx ctx, PropertyStructure structure) {
+        return new nPropertyTemplate(ctx, structure);
     }
 }

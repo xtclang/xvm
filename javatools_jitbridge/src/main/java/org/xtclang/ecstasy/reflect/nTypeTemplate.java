@@ -213,7 +213,7 @@ public class nTypeTemplate
         if ($type.isSingleDefiningConstant()) {
             Constant def = $type.getDefiningConstant();
             if (def instanceof PropertyConstant prop) {
-                ctx.o0 = new nPropertyTemplate(ctx, (PropertyStructure) prop.getComponent());
+                ctx.o0 = nPropertyTemplate.$create(ctx, (PropertyStructure) prop.getComponent());
                 return true;
             }
         }

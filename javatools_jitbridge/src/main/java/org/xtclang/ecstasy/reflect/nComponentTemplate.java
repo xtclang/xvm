@@ -163,7 +163,7 @@ public abstract class nComponentTemplate
             case FILE        -> nFileTemplate.$create(ctx, (FileStructure) component);
             case MODULE      -> nModuleTemplate.$create(ctx, (ModuleStructure) component);
             case PACKAGE     -> nPackageTemplate.$create(ctx, (PackageStructure) component);
-            case PROPERTY    -> nPropertyClassTemplate.$create(ctx, (PropertyStructure) component);
+            case PROPERTY    -> nPropertyTemplate.$create(ctx, (PropertyStructure) component);
             case METHOD      -> nMethodTemplate.$create(ctx, (MethodStructure) component);
             case MULTIMETHOD -> nMultiMethodTemplate.$create(ctx, (MultiMethodStructure) component);
             case TYPEDEF     -> nTypedefTemplate.$create(ctx, (TypedefStructure) component);
