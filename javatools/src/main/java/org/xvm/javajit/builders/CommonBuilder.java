@@ -1584,8 +1584,13 @@ public class CommonBuilder
         code.aload(ctxSlot)
             .ldc(implSize)
             .invokevirtual(CD_Ctx, "allocated", md(CD_void, CD_long))
-            .aload(ctxSlot)
-            .invokevirtual(CD_this, jitInit, mdx(CD_this));
+            .aload(ctxSlot);
+        if (hasRuntimeType()) {
+            code.getstatic(CD_this, CONST_PROP + '0', CD_TypeConstant)
+                .invokevirtual(CD_this, jitInit, mdx(CD_this, CD_TypeConstant));
+        } else {
+            code.invokevirtual(CD_this, jitInit, mdx(CD_this));
+        }
     }
 
     private ClassDesc constantClassDesc(Constant constant) {
@@ -5065,12 +5070,12 @@ public class CommonBuilder
                 }
                 invokeDefaultConstructor(code, CD_this, ctxSlot, outerSlot);
                 code.astore(thisSlot);
+            }
 
-                if (hasType) {
-                    code.aload(thisSlot)
-                        .aload(typeSlot)
-                        .putfield(CD_this, "$type", CD_TypeConstant);
-                }
+            if (hasType) {
+                code.aload(thisSlot)
+                    .aload(typeSlot)
+                    .putfield(CD_this, "$type", CD_TypeConstant);
             }
 
             // step 4: a constructor context is required if a “finally” chain will exist

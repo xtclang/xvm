@@ -547,7 +547,7 @@ public abstract class TypeConstant
      * @return true iff the type represents an Enum (e.g. Nullable, Boolean, ...)
      */
     public boolean isEnum() {
-        return isExplicitClassIdentity(false) && getExplicitClassFormat() == Component.Format.ENUM;
+        return isExplicitClassIdentity(true) && getExplicitClassFormat() == Component.Format.ENUM;
     }
 
     /**
