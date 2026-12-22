@@ -5,6 +5,8 @@ import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.roots.ModuleRootEvent
+import com.intellij.openapi.roots.ModuleRootListener
 import com.intellij.psi.codeStyle.CodeStyleSettingsListener
 import com.intellij.util.concurrency.SequentialTaskExecutor
 import com.redhat.devtools.lsp4ij.ServerStatus
@@ -50,6 +52,9 @@ class XtcLanguageClient(
     XtcClientProtocol {
     private val preferences = AtomicReference(LanguageServiceSettings.validated(project))
     private val updateQueued = AtomicBoolean()
+
+    /** The exclusions of the last compiler settings that this client gave the server; null before the first. */
+    private val exclusions = AtomicReference<ProjectExclusions?>()
     private val settingsStores =
         listOf(LanguageServiceSettings.store(null), LanguageServiceSettings.store(project))
     private val settingsListener =
@@ -89,6 +94,23 @@ class XtcLanguageClient(
         EditorConfigSwitch.EP_NAME.extensionList.forEach { switch ->
             switch.onChange(project, this) { if (!isDisposed && !project.isDisposed) triggerChangeConfiguration() }
         }
+        // a folder marked or unmarked Excluded, or a Gradle import's excluded roots: the server walks its sources again
+        // when what the project excludes changes
+        project.messageBus
+            .connect(this)
+            .subscribe(
+                ModuleRootListener.TOPIC,
+                object : ModuleRootListener {
+                    override fun rootsChanged(event: ModuleRootEvent) {
+                        val told = exclusions.get() ?: return
+                        if (!isDisposed && !project.isDisposed && ProjectExclusions.read(project) != told) {
+                            ApplicationManager.getApplication().executeOnPooledThread {
+                                if (!isDisposed && !project.isDisposed) triggerChangeConfiguration()
+                            }
+                        }
+                    }
+                },
+            )
     }
 
     override fun dispose() {
@@ -170,14 +192,20 @@ class XtcLanguageClient(
     // UP13, by design upstream: LSP4IJ keeps server configuration in its global store and
     // leaves other sources to clients through createSettings. The Ecstasy project settings
     // page writes project configuration, so the store that owns the compiler graph wins here.
+    // The project's excluded folders and ignored names join the compiler's section.
     override fun createSettings(): Any =
-        CompilerBuildModel.settings(
-            project,
-            CompilerSettings
-                .store(project, serverDefinition.id)
-                .getLanguageServerSettings(serverDefinition.id)
-                ?.getLanguageServerConfiguration(project),
-        )
+        CompilerBuildModel
+            .settings(
+                project,
+                CompilerSettings
+                    .store(project, serverDefinition.id)
+                    .getLanguageServerSettings(serverDefinition.id)
+                    ?.getLanguageServerConfiguration(project),
+            ).also { settings ->
+                val excluded = ProjectExclusions.read(project)
+                excluded.addTo(settings.getAsJsonObject("xtc").getAsJsonObject("compiler"))
+                exclusions.set(excluded)
+            }
 
     override fun publishDiagnostics(params: PublishDiagnosticsParams) {
         semanticUpdate {
