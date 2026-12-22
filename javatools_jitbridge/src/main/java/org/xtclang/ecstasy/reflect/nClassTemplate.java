@@ -4,6 +4,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import java.util.concurrent.ConcurrentHashMap;
+
 import org.xtclang.ecstasy.Exception;
 import org.xtclang.ecstasy.nType;
 import org.xtclang.ecstasy.Nullable;
@@ -269,9 +271,12 @@ public class nClassTemplate
         return nComponentTemplate.$xvmType;
     }
 
+    // TODO Temporary cache until reflection template caching is implemented.
+    private static final Map<TypeConstant, nClassTemplate> TEMPLATE_CACHE =
+            new ConcurrentHashMap<>();
+
     public static nClassTemplate $create(Ctx ctx, ClassStructure structure) {
-        // TODO cache templates? If not then callers of this method could just call the constructor
-        //  directly.
-        return new nClassTemplate(ctx, structure);
+        return TEMPLATE_CACHE.computeIfAbsent(structure.getFormalType(),
+                type -> new nClassTemplate(ctx, structure));
     }
 }

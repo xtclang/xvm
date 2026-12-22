@@ -27,21 +27,6 @@ public class Argument extends nConst {
     }
 
     /**
-     * The field for the {@code Referent value} property.
-     */
-    public Object value;
-
-    /**
-     * The field for the {@code String? name = Null} property.
-     */
-    public Object name;
-
-    /**
-     * The {@link TypeConstant} representing the generified type for this {@link Argument}.
-     */
-    public TypeConstant $type;
-
-    /**
      * The base {@link TypeConstant type} for {@link Argument}.
      */
     public static TypeConstant $baseType;
@@ -54,35 +39,14 @@ public class Argument extends nConst {
         $baseType = pool.ensureTerminalTypeConstant(clz);
     }
 
-    // TODO remove when this method can be compiled by the JIT
+    @JitGenerated
     public long estimateStringLength$p(Ctx ctx) {
-        return switch (value) {
-            case Char     c -> 2 + (Char.isEscaped$p(c.codepoint, ctx) ? ctx.i0 : 1);
-            case String   s -> 2 + (s.isEscaped$p(ctx) ? ctx.i0 : s.size$get$p(ctx));
-            case Register r -> 1 + java.lang.String.valueOf(r.register).length();
-            default         -> value.toString(ctx).size$get$p(ctx);
-        };
+        return 0L;
     }
 
-    // TODO remove when this method can be compiled by the JIT
+    @JitGenerated
     public AppenderᐸCharᐳ appendTo(Ctx ctx, AppenderᐸCharᐳ appender) {
-        return switch (value) {
-            case Char     c -> c.appendEscaped(ctx, appender.add$p(ctx, '\''))
-                                .add$p(ctx, '\'');
-            case String   s -> s.appendEscaped(ctx, appender.add$p(ctx, '\"'))
-                                .add$p(ctx, '\"');
-            case Register r -> String.of(ctx, java.lang.String.valueOf(r.register))
-                                     .appendTo(ctx, appender.add$p(ctx, '#'));
-            default         -> value.toString(ctx).appendTo(ctx, appender);
-        };
-    }
-
-    // TODO remove when this method can be compiled by the JIT
-    public boolean equals$p(Ctx ctx, Argument other) {
-        nType referentType   = nType.$ensureType(ctx, $xvmType(ctx).getUnderlyingType());
-        nType nullableString = nType.$ensureType(ctx, ctx.pool().typeString().ensureNullable());
-        return referentType.equals$p(ctx, value, other.value)
-                && nullableString.equals$p(ctx, name, other.name);
+        return appender;
     }
 
     // ----- JIT helper methods --------------------------------------------------------------------

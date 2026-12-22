@@ -204,9 +204,9 @@ public class Class
 
     public static Class $xvmClass(Ctx ctx, TypeConstant type) {
         // TODO cache classes?
-        org.xvm.javajit.TypeSystem typeSystem  = ctx.container.typeSystem;
-        java.lang.String className   = type.getJitImplName(typeSystem);
-        java.lang.String classOfType = TypeSystem.classOfClass(className);
+        var typeSystem  = ctx.container.typeSystem;
+        var className   = type.getJitImplName(typeSystem);
+        var classOfType = TypeSystem.classOfClass(className);
         try {
             java.lang.Class<?> clz;
             try {

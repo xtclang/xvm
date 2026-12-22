@@ -6,6 +6,7 @@ class ComponentTemplateTests {
     import ecstasy.reflect.ComponentTemplate;
 
     void run() {
+        shouldIdentifyFormatRuntimeType();
         shouldDescribeClass();
         shouldDescribeProperty();
         shouldListChildren();
@@ -33,8 +34,7 @@ class ComponentTemplateTests {
     void shouldDescribeClass() {
         ComponentTemplate item = itemTemplate();
         assert item.name == "Item";
-        // TODO Re-enable format checks when the JIT generates ComponentTemplate.Format.Class.$init.
-        // assert item.format == Class;
+        assert item.format == Class;
         assert item.access == Public;
         assert item.isStatic;
         assert !item.isAbstract;
@@ -45,10 +45,15 @@ class ComponentTemplateTests {
         assert item.path == parent.path + ".Item";
     }
 
+    void shouldIdentifyFormatRuntimeType() {
+        Object format = itemTemplate().format;
+        assert &format.type == ComponentTemplate.Format.Class;
+    }
+
     void shouldDescribeProperty() {
         ComponentTemplate title = itemTemplate().properties[0];
         assert title.name == "title";
-        // assert title.format == Property;
+        assert title.format == Property;
         assert title.access == Private;
         assert !title.isStatic;
         assert title.path == itemTemplate().path + ".title";
@@ -73,7 +78,7 @@ class ComponentTemplateTests {
         for (val multi : itemTemplate().multimethods) {
             if (multi.name == "reset") {
                 ComponentTemplate method = multi.children()[0];
-                // assert method.format == Method;
+                assert method.format == Method;
                 assert val owner ?= method.containingClass;
                 assert owner.path == itemTemplate().path;
                 return;

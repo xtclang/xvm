@@ -7,6 +7,7 @@ class ClassTests {
         shouldHaveNames();
         shouldHaveBaseTemplate();
         shouldIdentifyAbstractClasses();
+        shouldIdentifySuperclass();
         shouldIdentifyVirtualChildren();
         shouldExposeAccessTypes();
         shouldReturnSingletonInstance();
@@ -21,9 +22,20 @@ class ClassTests {
         class Child {}
     }
 
+    static class Derived extends Parent implements Contract {
+        @Override
+        void test() {}
+    }
+
     static interface Contract {
         void test();
     }
+
+    static mixin Feature {}
+    static class Featured incorporates Feature {}
+
+    static annotation Marker {}
+    static @Marker class Marked {}
 
     Class classFor(Type type) {
         assert Class clz := type.fromClass();
@@ -52,6 +64,14 @@ class ClassTests {
     void shouldIdentifyAbstractClasses() {
         assert classFor(Contract).abstract;
         assert !classFor(Parent).abstract;
+    }
+
+    void shouldIdentifySuperclass() {
+        Class derived = classFor(Derived);
+        Class parent  = classFor(Parent);
+        assert derived.extends(parent);
+        assert !parent.extends(derived);
+        assert !derived.extends(classFor(Contract));
     }
 
     void shouldIdentifyVirtualChildren() {
@@ -109,7 +129,6 @@ class ClassTests {
         assert clz.toString() == "String";
     }
 
-    // TODO extends() requires ComponentTemplate.Format.Class.$init
     // TODO canonicalParams requires Map support
     // TODO childClasses and formalTypes are excluded from JIT compilation
 }
