@@ -19,6 +19,8 @@ internal class ProtocolTrace(
     private val clientTrace: ClientTrace? = null,
     /** Where the client's requests are kept while the server answers them, by their IDs, with their methods. */
     private val open: MutableMap<Any, String>? = null,
+    /** Where the message that the reader handles is kept while it does, and the requests until they are answered. */
+    private val messages: InFlightMessages? = null,
 ) : AutoCloseable {
     private val incoming = ConcurrentHashMap<Either<String, Number>, ExecutionTrace.Span>()
     private val outgoing = ConcurrentHashMap<Either<String, Number>, ExecutionTrace.Span>()
@@ -43,23 +45,32 @@ internal class ProtocolTrace(
                             "direction" to if (received) "from-client" else "to-client",
                         ),
                     )
+                    val handled = if (received) messages?.received(message.method, message.rawId, message.params) else null
                     try {
                         ExecutionTrace.within(span) { next.consume(message) }
                     } catch (failure: Throwable) {
                         requests.remove(message.rawId, span)
-                        if (received) open?.remove(message.rawId)
+                        if (received) {
+                            open?.remove(message.rawId)
+                            messages?.answered(message.rawId)
+                        }
                         ExecutionTrace.event(
                             span,
                             "end",
                             mapOf("outcome" to "transport-failed", "failure" to failure.javaClass.name),
                         )
                         throw failure
+                    } finally {
+                        if (handled != null) messages?.dispatched(handled)
                     }
                 }
 
                 is ResponseMessage -> {
                     val span = replies.remove(message.rawId)
-                    if (!received) open?.remove(message.rawId)
+                    if (!received) {
+                        open?.remove(message.rawId)
+                        messages?.answered(message.rawId)
+                    }
                     // when the reply was ready is the end's elapsedMs less its writeMs
                     val writeStarted = System.nanoTime()
                     try {
@@ -134,12 +145,15 @@ internal class ProtocolTrace(
                             metadata["uri"] as? String,
                         )
                     ExecutionTrace.event(span, if (received) "received" else "sending", metadata)
+                    val handled = if (received) messages?.received(message.method, null, message.params) else null
                     try {
                         ExecutionTrace.within(span) { next.consume(message) }
                         ExecutionTrace.event(span, "dispatched")
                     } catch (failure: Throwable) {
                         ExecutionTrace.event(span, "failed", mapOf("failure" to failure.javaClass.name))
                         throw failure
+                    } finally {
+                        if (handled != null) messages?.dispatched(handled)
                     }
                 }
 

@@ -94,6 +94,14 @@ When something doesn't work as you expect, look at the language server first.
   directory that several machines share, give each machine its own. A server deletes the logs that
   earlier servers wrote straight into `~/.xtc/logs`. The [configuration
   reference](../configuration.md#files-and-directories) lists every file, temporary ones too.
+- **When it is stuck.** The server reads one message at a time, so while one takes long, every request
+  waits, and the editor shows only its own spinner, such as "Resolving reference…". Its log then says
+  so, at the warning level: "The server has spent 12 s on textDocument/didOpen Mapping.x, and reads no
+  other message until it ends; it is in …", with where in the server it is, again as it goes on, and
+  "The server has finished …" once it ends. After 30 s the editor also shows one message, "The Ecstasy
+  server has been busy for 30 s with …", at most once every five minutes. The log likewise names a
+  request that waits more than a minute for its answer, and a thread that keeps a core busy for two
+  minutes. Attach the log when you report it.
 - **Restart it.** <kbd>Ctrl+Alt+X</kbd>, then <kbd>R</kbd>: IntelliJ's **Tools | Restart Ecstasy Language Server**, VS
   Code's **Ecstasy: Restart Language Server**. Unsaved changes are kept. If the server's process
   dies, both editors start it again; should VS Code give up after it fails again and again, a click on the status
@@ -104,6 +112,9 @@ When something doesn't work as you expect, look at the language server first.
   IntelliJ's **Tools | Cycle Ecstasy Server Log Level** and **Tools | Select Ecstasy Server Log Level**, VS Code's
   **Ecstasy: Cycle Language Server Log Level** and **Ecstasy: Select Language Server Log Level**. A notification names
   the level, and a running server takes it at once, unless `XTC_LOG_LEVEL` or `-Dxtc.logLevel` keeps it at its own.
+  The level is `server.log`'s: the editor's server console shows no more than the startup banner, warnings and errors,
+  whatever the level. For more in the console, start the editor with `XTC_LSP_STDERR_LEVEL` set, to `INFO` for
+  example ([configuration reference](../configuration.md)).
 - **Export its logs.** IntelliJ's **Tools | Export Ecstasy Server Logs** and VS Code's **Ecstasy:
   Export Server Logs** save the server's recent logs, timing traces and status as one ZIP file, to
   attach to an [issue](https://github.com/xtclang/xvm/issues). It holds no source files, but it may

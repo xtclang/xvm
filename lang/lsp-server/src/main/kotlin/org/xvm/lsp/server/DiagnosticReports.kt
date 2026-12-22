@@ -106,13 +106,22 @@ internal class DiagnosticReports {
         return uris
     }
 
+    /** What a pull of the document [uri] that named [previous] answers, the document's [full] report or that it is unchanged. */
     fun document(
         uri: String,
         previous: String?,
         related: Set<String>,
         relatedInformation: Boolean,
         tags: Set<DiagnosticTag> = emptySet(),
-    ): DocumentDiagnosticReport {
+    ): DocumentDiagnosticReport = full(uri, related, relatedInformation, tags).answering(previous)
+
+    /** The full report of the document [uri], with the full reports of the [related] documents. */
+    fun full(
+        uri: String,
+        related: Set<String>,
+        relatedInformation: Boolean,
+        tags: Set<DiagnosticTag> = emptySet(),
+    ): RelatedFullDocumentDiagnosticReport {
         recordIfAbsent(uri)
         val entry = entries.getValue(identity(uri))
         val others =
@@ -131,21 +140,11 @@ internal class DiagnosticReports {
                 }.takeIf { it.isNotEmpty() }
         unreported -= identity(uri)
         others?.keys?.forEach { unreported -= identity(it) }
-        return if (previous == entry.id) {
-            DocumentDiagnosticReport(
-                RelatedUnchangedDocumentDiagnosticReport(entry.id).apply {
-                    relatedDocuments = others
-                },
-            )
-        } else {
-            DocumentDiagnosticReport(
-                RelatedFullDocumentDiagnosticReport(
-                    entry.diagnostics.map { it.present(uri, relatedInformation, tags) },
-                ).apply {
-                    resultId = entry.id
-                    relatedDocuments = others
-                },
-            )
+        return RelatedFullDocumentDiagnosticReport(
+            entry.diagnostics.map { it.present(uri, relatedInformation, tags) },
+        ).apply {
+            resultId = entry.id
+            relatedDocuments = others
         }
     }
 
@@ -249,6 +248,21 @@ internal class DiagnosticReports {
         val REMOVED = Entry("removed", emptyList())
     }
 }
+
+/**
+ * What a pull that named [previous] answers of the document's full report: that it is unchanged, with the same reports of
+ * the related documents, which the client takes as their own, when [previous] is its result ID, and else the report.
+ */
+internal fun RelatedFullDocumentDiagnosticReport.answering(previous: String?): DocumentDiagnosticReport =
+    if (previous == resultId) {
+        DocumentDiagnosticReport(
+            RelatedUnchangedDocumentDiagnosticReport(resultId).apply {
+                relatedDocuments = this@answering.relatedDocuments
+            },
+        )
+    } else {
+        DocumentDiagnosticReport(this)
+    }
 
 /**
  * What a document pull that named [previous] answered, for the execution trace: its report's kind and result ID, its

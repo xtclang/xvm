@@ -1,5 +1,6 @@
 package org.xvm.lsp
 
+import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.AppenderBase
@@ -9,13 +10,34 @@ import org.slf4j.LoggerFactory
 fun <T> logged(
     lines: MutableList<String>,
     body: () -> T,
+): T = captured({ lines += it.formattedMessage }, body)
+
+/**
+ * Runs [body] with the server's loggers at DEBUG, while [lines] gets each line that they log at DEBUG or above, with its
+ * level, as it is logged.
+ */
+fun <T> loggedAtDebug(
+    lines: MutableList<Pair<Level, String>>,
+    body: () -> T,
+): T {
+    val logger = LoggerFactory.getLogger("org.xvm.lsp") as Logger
+    val level = logger.level
+    logger.level = Level.DEBUG
+    try {
+        return captured({ lines += it.level to it.formattedMessage }, body)
+    } finally {
+        logger.level = level
+    }
+}
+
+private fun <T> captured(
+    line: (ILoggingEvent) -> Unit,
+    body: () -> T,
 ): T {
     val logger = LoggerFactory.getLogger("org.xvm.lsp") as Logger
     val appender =
         object : AppenderBase<ILoggingEvent>() {
-            override fun append(event: ILoggingEvent) {
-                lines += event.formattedMessage
-            }
+            override fun append(event: ILoggingEvent) = line(event)
         }.apply { start() }
     logger.addAppender(appender)
     try {

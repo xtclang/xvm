@@ -81,7 +81,7 @@ class ExecutionTraceTest {
                     val status = queue.snapshot()
                     assertThat(status["queueSize"]).isEqualTo(2)
                     assertThat(status["runningSize"]).isEqualTo(1)
-                    assertThat(queue.progressDescription()).isEqualTo("compiling Alpha.x; 2 jobs queued")
+                    assertThat(queue.progressDescription()).isEqualTo("compiling Alpha.x; jobs: 1 running, 2 queued")
                     assertThat(status["queuedJobs"].toString()).contains("Gamma.x", "Beta.x")
                     assertThat(snapshot["queuedJobs"].asJsonArray.map { it.asString })
                         .satisfiesExactly(
@@ -125,7 +125,7 @@ class ExecutionTraceTest {
             }
         work.ready().run()
         assertThat(queue.snapshot()["queueSize"]).isEqualTo(1)
-        assertThat(queue.progressDescription()).isEqualTo("1 job queued")
+        assertThat(queue.progressDescription()).isEqualTo("jobs: 0 running, 1 queued")
         work.run()
         assertThat(result).isDone()
         assertThat(queue.snapshot()["startedTotal"]).isEqualTo(2L)
@@ -152,7 +152,7 @@ class ExecutionTraceTest {
             try {
                 check(entered.awaited())
                 assertThat(queue.progressDescription())
-                    .isEqualTo("checking diagnostics in lib/ecstasy.x: compiling json.xtclang.org")
+                    .isEqualTo("checking diagnostics in lib/ecstasy.x: compiling json.xtclang.org; jobs: 1 running, 0 queued")
             } finally {
                 release.countDown()
             }

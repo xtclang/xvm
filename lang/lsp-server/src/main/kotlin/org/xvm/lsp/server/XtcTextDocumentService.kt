@@ -66,6 +66,7 @@ import org.eclipse.lsp4j.PrepareRenameParams
 import org.eclipse.lsp4j.PrepareRenameResult
 import org.eclipse.lsp4j.Range
 import org.eclipse.lsp4j.ReferenceParams
+import org.eclipse.lsp4j.RelatedFullDocumentDiagnosticReport
 import org.eclipse.lsp4j.RenameFile
 import org.eclipse.lsp4j.RenameFileOptions
 import org.eclipse.lsp4j.RenameFilesParams
@@ -178,6 +179,9 @@ class XtcTextDocumentService(
 
         /** The fields of a query's traced answer that say what it was asked, which a repeated answer keeps. */
         private val ASKED = setOf("previousResultId")
+
+        /** The request that pulls a document's diagnostics. */
+        private const val DOCUMENT_PULL = "textDocument/diagnostic"
 
         /** What a query that the server's shutdown ends answers. */
         private const val SHUT_DOWN = "The language server shut down"
@@ -367,7 +371,7 @@ class XtcTextDocumentService(
             method,
             uri.orEmpty(),
             request = { query ->
-                server.supplyAsync(method, logParams, logResult) {
+                server.supplyAsync(method, logParams, logResult, inner = true) {
                     if (adapter.concurrentQueries) {
                         // queryAsync rechecks currency before publishing, so the lock guards only this check
                         synchronized(lifecycle) { query.check() }
@@ -540,27 +544,16 @@ class XtcTextDocumentService(
         // work that the server retired, not the client, whose cancel completes the result first ([queryAsync])
         fun retired() = if (cancelsWhenRetired) result.cancel(false) else result.completeExceptionally(contentModified(query.retirement()))
         val started = System.nanoTime()
-        logger.info("{}: {}", method, uri)
+        RequestLog.started(logger, method, uri)
         // A JSON-RPC cancellation can complete this future under the transport's request lock.
         // Release that thread before entering either the document or compiler lifecycle.
         result.whenCompleteAsync { _, failure ->
             val cause = generateSequence(failure) { (it as? CompletionException)?.cause }.lastOrNull()
-            val outcome =
-                when {
-                    cause == null -> "completed"
-                    cause is CancellationException -> "canceled"
-                    cause is ResponseErrorException && cause.responseError.code != ResponseErrorCode.InternalError.value -> "rejected"
-                    else -> "failed"
-                }
-            if (outcome == "failed") logger.error("$method: request failed for $uri", cause)
+            val outcome = RequestLog.outcome(cause)
+            if (outcome == RequestLog.FAILED) logger.error("$method: request failed for $uri", cause)
             ExecutionTrace.event(trace, "end", mapOf("outcome" to outcome) + phases.fields() + answer.get())
             server.answered()
-            logger.info(
-                "{}: {} in {}",
-                method,
-                outcome,
-                (System.nanoTime() - started).nanoseconds,
-            )
+            RequestLog.ended(logger, method, outcome, (System.nanoTime() - started).nanoseconds)
         }
         val ready =
             if (sourceOnly) {
@@ -1450,14 +1443,44 @@ class XtcTextDocumentService(
         refreshForFile(params.textDocument.uri)
     }
 
-    override fun diagnostic(params: DocumentDiagnosticParams): CompletableFuture<DocumentDiagnosticReport> =
+    /**
+     * A pull of a document's diagnostics shares the report of one pending for the document as it is still, as its version
+     * and the diagnostics' revisions say ([DocumentPull]), and answers its own previous result ID with it: a client that
+     * pulls again and again while the server is busy, as LSP4IJ pulls each open document's without canceling the pulls it
+     * sent before, has the report computed once, not once for each, as the server comes free.
+     */
+    override fun diagnostic(params: DocumentDiagnosticParams): CompletableFuture<DocumentDiagnosticReport> {
+        val uri = params.textDocument.uri
+        val previous = params.previousResultId
+        val key = synchronized(lifecycle) { DocumentPull(uri, params.identifier, openDocuments[uri]?.version, diagnosticRevision) }
+        val pull = documentPulls.share(key, { pullDocument(params) }) { it.answering(previous) }
+        return if (pull.joined) joined(DOCUMENT_PULL, uri, params, pull.answer) { it.traced(previous) } else pull.answer
+    }
+
+    /**
+     * What a pull of a document's diagnostics asks of it: of [uri], under [identifier], at its [version] if it is open, after
+     * [revision] revisions of the diagnostics ([revise]). A pull of what is not the same starts its own report.
+     */
+    private data class DocumentPull(
+        val uri: String,
+        val identifier: String?,
+        val version: Int?,
+        val revision: Long,
+    )
+
+    /** The pending reports of the documents' pulls, which the pulls of the documents as they are still share. */
+    private val documentPulls = SharedComputations<DocumentPull, RelatedFullDocumentDiagnosticReport>()
+
+    /** The document's full report, which each pull that shares it answers its own previous result ID with ([diagnostic]). */
+    private fun pullDocument(params: DocumentDiagnosticParams): CompletableFuture<RelatedFullDocumentDiagnosticReport> =
         pullDiagnostics(
-            "textDocument/diagnostic",
+            DOCUMENT_PULL,
             params.textDocument.uri,
             params.identifier,
             workspace = false,
             progress = params,
-            traced = { it.traced(params.previousResultId) },
+            // what the pull that started it answers
+            traced = { it.answering(params.previousResultId).traced(params.previousResultId) },
         ) { results ->
             // a module's tests are part of its root document's report here too: VS Code takes an open document's report
             // from its own pulls, not from the workspace's, so a test added to an open module, which leaves its
@@ -1467,14 +1490,39 @@ class XtcTextDocumentService(
             if (!diagnosticReports.includes(current, params.textDocument.uri)) {
                 diagnosticReports.record(params.textDocument.uri, emptyList())
             }
-            diagnosticReports.document(
+            diagnosticReports.full(
                 params.textDocument.uri,
-                params.previousResultId,
                 if (server.supportsRelatedDiagnostics) current else emptySet(),
                 relatedInformation = server.presentation.pullDiagnosticRelatedInformation,
                 tags = server.presentation.pullDiagnosticTags,
             )
         }
+
+    /**
+     * A request of [method] for [uri] that joined a computation pending for another ([SharedComputations]), with its own
+     * [answer]: its start and its end in the log and the trace, where at DEBUG it says what it answered ([traced]), its
+     * count as a request answered, and its progress, as its own query has them.
+     */
+    private fun <R> joined(
+        method: String,
+        uri: String,
+        progress: WorkDoneProgressParams,
+        answer: CompletableFuture<R>,
+        traced: (R) -> Map<String, Any?>,
+    ): CompletableFuture<R> {
+        val trace = ExecutionTrace.span("lsp-query", method, uri)
+        ExecutionTrace.event(trace, "start", mapOf("joined" to true))
+        val started = System.nanoTime()
+        RequestLog.started(logger, method, uri)
+        answer.whenCompleteAsync { value, failure ->
+            val outcome = RequestLog.outcome(failure)
+            val details = if (failure == null) repeated(method, uri, ExecutionTrace.details { traced(value) }) else emptyMap()
+            ExecutionTrace.event(trace, "end", mapOf("outcome" to outcome, "joined" to true) + details)
+            server.answered()
+            RequestLog.ended(logger, method, outcome, (System.nanoTime() - started).nanoseconds)
+        }
+        return server.observeQuery(method, progress, answer, uri)
+    }
 
     /** How many times a change revised the diagnostics ([revise]), for tests of what a change revises. */
     internal val diagnosticRevisions: Long

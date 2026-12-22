@@ -193,6 +193,81 @@ class ServerHealthTest {
     }
 
     @Test
+    fun `a thread that uses four fifths of a core for two minutes is warned of once, with its frames, and its recovery once`() {
+        val spin = SpinWatch(events)
+
+        fun window(
+            at: Long,
+            compiler: Long,
+            idle: Long,
+        ) = spin.window(
+            at,
+            mapOf(1L to SpinWatch.Sample("xtc-compiler", compiler * SECOND), 2L to SpinWatch.Sample("idle", idle * SECOND)),
+            { if (it == 1L) COMPILING else emptyArray() },
+            // only a carrier's warning names the reader's message
+            { "the server's reader has handled textDocument/didOpen A.x" },
+            listOf("#7 compile file:///A.x"),
+        )
+        window(0, 0, 0)
+        window(60_000, 55, 1)
+        assertThat(logged).isEmpty()
+        window(120_000, 112, 2)
+        assertThat(logged).containsExactly(
+            true to
+                "The thread xtc-compiler has used 93% of a core for 2 min 0 s; it is in StatementBlock.validate ← " +
+                "XdkAdapter.compileModule ← XdkAdapter.compile; the compile queue runs #7 compile file:///A.x",
+        )
+        window(180_000, 170, 3)
+        assertThat(logged).hasSize(1)
+        window(240_000, 172, 4)
+        assertThat(logged.last()).isEqualTo(
+            false to "The thread xtc-compiler has used 3% of a core in the last 60 s, after 3 min 0 s spinning",
+        )
+        window(300_000, 174, 5)
+        assertThat(logged).hasSize(2)
+    }
+
+    @Test
+    fun `a thread whose CPU dips below four fifths of a core in a window starts again, and one that ends is said to have`() {
+        val spin = SpinWatch(events)
+
+        fun window(
+            at: Long,
+            cpu: Long?,
+        ) = spin.window(at, cpu?.let { mapOf(9L to SpinWatch.Sample("xtc-discovery", it * SECOND)) }.orEmpty(), { COMPILING }, { null })
+        window(0, 0)
+        window(60_000, 59)
+        window(120_000, 100)
+        window(180_000, 159)
+        assertThat(logged).isEmpty()
+        window(240_000, 218)
+        assertThat(logged.single().second).startsWith("The thread xtc-discovery has used 98% of a core for 2 min 0 s; it is in ")
+        window(300_000, null)
+        assertThat(logged.last()).isEqualTo(false to "The thread xtc-discovery has ended, after 2 min 0 s spinning")
+    }
+
+    @Test
+    fun `a carrier of virtual threads is said to be one, with the message that the reader handles, which may run on it`() {
+        val spin = SpinWatch(events)
+        val carrier =
+            arrayOf(
+                StackTraceElement("jdk.internal.vm.Continuation", "run", null, -1),
+                StackTraceElement("java.lang.VirtualThread", "runContinuation", null, -1),
+                StackTraceElement("java.util.concurrent.ForkJoinPool", "runWorker", null, -1),
+            )
+        val reader =
+            "the server's reader has handled textDocument/didOpen Mapping.x for 2 min 5 s, in XdkWorkspaceDiscovery.Catalog.modules"
+        listOf(0L to 0L, 60_000L to 60L, 120_000L to 120L).forEach { (at, cpu) ->
+            spin.window(at, mapOf(31L to SpinWatch.Sample("ForkJoinPool-1-worker-1", cpu * SECOND)), { carrier }, { reader })
+        }
+        assertThat(logged).containsExactly(
+            true to
+                "The thread ForkJoinPool-1-worker-1 has used 100% of a core for 2 min 0 s; it carries virtual threads, and its own " +
+                "stack does not show the one that runs on it; $reader, which may be what runs on it",
+        )
+    }
+
+    @Test
     fun `the status keeps the latest twenty lines, oldest first`() {
         repeat(25) { events.warn(it * 1_000L, "line $it") }
         val recent = events.recent()
@@ -205,6 +280,15 @@ class ServerHealthTest {
 
     private companion object {
         const val MB = 1L shl 20
+        const val SECOND = 1_000_000_000L
+
+        /** A compiling thread's stack, innermost first. */
+        val COMPILING =
+            arrayOf(
+                StackTraceElement("org.xvm.compiler.ast.StatementBlock", "validate", null, -1),
+                StackTraceElement("org.xvm.lsp.adapter.xdk.XdkAdapter", "compileModule", null, -1),
+                StackTraceElement("org.xvm.lsp.adapter.xdk.XdkAdapter", "compile", null, -1),
+            )
 
         /** The labels of [count] queued jobs, oldest first, from #2. */
         fun jobs(count: Int) = (2..count + 1).map { "#$it compile file:///M$it.x" }

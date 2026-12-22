@@ -1,5 +1,7 @@
 package org.xvm.lsp.server
 
+import ch.qos.logback.classic.Level
+import com.google.gson.JsonObject
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.eclipse.lsp4j.ClientCapabilities
@@ -45,6 +47,7 @@ import org.xvm.lsp.adapter.hookedAdapter
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.adapter.xdk.XdkLibrarySources
 import org.xvm.lsp.adapter.xdk.XdkSourceModule
+import org.xvm.lsp.loggedAtDebug
 import org.xvm.lsp.run.RunWorkerProcess
 import org.xvm.lsp.util.ProcessDirectories
 import org.xvm.lsp.util.UserTemporary
@@ -58,8 +61,10 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.FutureTask
+import java.util.concurrent.Semaphore
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.time.Duration
 
 /**
  * Checks negotiated document/workspace pull diagnostics alongside the push fallback. Closed roots can be
@@ -1440,6 +1445,156 @@ class XdkPullDiagnosticsTest {
     }
 
     @Test
+    fun `pulls of a document as it is that come while one is pending share its report, and each answers its own result ID`() {
+        CompilerTestSupport.configure()
+        HeldCompiles().use { held ->
+            Session(adapter = held.adapter).use { session ->
+                session.open(URI, BROKEN, 1)
+                val first = session.pull(URI).left
+                // text whose diagnostics, and so their result ID, are the first's, whose analysis the pulls wait for
+                held.hold()
+                session.change(URI, "$BROKEN\n", 2)
+                held.started()
+                TraceRecording(details = true).use { trace ->
+                    val previous = listOf(first.resultId, null, "elsewhere", first.resultId)
+                    val pulls = previous.map { session.server.textDocumentService.diagnostic(pullOf(URI, it)) }
+                    held.release()
+                    previous.zip(pulls.map { it.awaited() }).forEach { (previous, report) ->
+                        if (previous == first.resultId) {
+                            assertThat(report.right.resultId).isEqualTo(first.resultId)
+                        } else {
+                            assertThat(report.left.resultId).isEqualTo(first.resultId)
+                            assertThat(report.left.items.map { it.message.left }).anyMatch { "missing" in it }
+                        }
+                    }
+                    val queries = queries(trace, URI, previous.size)
+                    // the first pull's query made the report, once, and the others joined it
+                    assertThat(queries.filter { it["event"].asString == "start" }.map { it.has("joined") })
+                        .containsExactly(false, true, true, true)
+                    assertThat(queries.filter { it["event"].asString == "converted" }).hasSize(1)
+                    // and each of them, the query's and the pulls that joined it, ends as completed
+                    assertThat(queries.filter { it["event"].asString == "end" }).allSatisfy {
+                        assertThat(it["outcome"].asString).isEqualTo("completed")
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `a pull of a newer version of the document makes its own report`() {
+        CompilerTestSupport.configure()
+        HeldCompiles().use { held ->
+            Session(adapter = held.adapter).use { session ->
+                held.hold()
+                session.open(URI, BROKEN, 1)
+                held.started()
+                TraceRecording().use { trace ->
+                    val older = session.server.textDocumentService.diagnostic(pullOf(URI, null))
+                    session.change(URI, VALID, 2)
+                    val newer = session.server.textDocumentService.diagnostic(pullOf(URI, null))
+                    held.release()
+                    assertThatThrownBy { older.awaited() }.hasMessageContaining("The text of Pull.x changed")
+                    assertThat(newer.awaited().left.items).isEmpty()
+                    assertThat(queries(trace, URI, 2).filter { it["event"].asString == "start" }).noneMatch { it.has("joined") }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `canceling pulls that share a report leaves it to the others, and canceling all of them cancels it`() {
+        CompilerTestSupport.configure()
+        HeldCompiles().use { held ->
+            Session(adapter = held.adapter).use { session ->
+                held.hold()
+                session.open(URI, BROKEN, 1)
+                held.started()
+                TraceRecording().use { trace ->
+                    // the first, whose query makes the report, and one that joined it, canceled, as by the client
+                    val pulls = List(3) { session.server.textDocumentService.diagnostic(pullOf(URI, null)) }
+                    assertThat(pulls[0].cancel(false)).isTrue()
+                    assertThat(pulls[1].cancel(false)).isTrue()
+                    held.release()
+                    assertThat(
+                        pulls[2]
+                            .awaited()
+                            .left.items
+                            .map { it.message.left },
+                    ).anyMatch { "missing" in it }
+                    val ends = queries(trace, URI, 3).filter { it["event"].asString == "end" }
+                    assertThat(ends.single { !it.has("joined") }["outcome"].asString).isEqualTo("completed")
+                }
+                held.hold()
+                session.change(URI, "$BROKEN\n", 2)
+                held.started()
+                TraceRecording().use { trace ->
+                    val pulls = List(2) { session.server.textDocumentService.diagnostic(pullOf(URI, null)) }
+                    pulls.forEach { assertThat(it.cancel(false)).isTrue() }
+                    // the query ends as the last of them is canceled, before the analysis that it waits for does
+                    val ends = queries(trace, URI, 2).filter { it["event"].asString == "end" }
+                    assertThat(ends.single { !it.has("joined") }["outcome"].asString).isEqualTo("canceled")
+                    held.release()
+                }
+                assertThat(
+                    session
+                        .pull(URI)
+                        .left.items
+                        .map { it.message.left },
+                ).anyMatch { "missing" in it }
+            }
+        }
+    }
+
+    /** The trace's events of the diagnostic pulls of [uri], once [count] of them have ended. */
+    private fun queries(
+        trace: TraceRecording,
+        uri: String,
+        count: Int,
+    ): List<JsonObject> {
+        fun queries() =
+            trace.entries.filter {
+                it["kind"].asString == "lsp-query" && it["operation"].asString == "textDocument/diagnostic" && it["uri"]?.asString == uri
+            }
+        // a query's end is written once its result is complete, which the pull's caller can hear of first
+        awaitUntil("$count pulls have ended in the trace") { queries().count { it["event"].asString == "end" } == count }
+        return queries().sortedBy { it["sequence"].asLong }
+    }
+
+    private fun pullOf(
+        uri: String,
+        previous: String?,
+    ) = DocumentDiagnosticParams(TextDocumentIdentifier(uri)).apply { previousResultId = previous }
+
+    /** A compiler whose next compile, once [hold] arms it, waits, as [started] says it has, until the test [release]s it. */
+    private class HeldCompiles : AutoCloseable {
+        private val armed = AtomicBoolean()
+        private val entered = Semaphore(0)
+        private val released = Semaphore(0)
+        val adapter =
+            XdkAdapter { source, errors ->
+                if (armed.compareAndSet(true, false)) {
+                    entered.release()
+                    check(released.awaited())
+                }
+                EmbeddingSupport.instance().compileModule(source, null, errors)
+            }
+
+        fun hold() = armed.set(true)
+
+        fun started() = assertThat(entered.awaited()).isTrue()
+
+        fun release() = released.release()
+
+        override fun close() = released.release(RELEASED)
+
+        private companion object {
+            /** As many compiles as a test can hold, which its end lets go of. */
+            const val RELEASED = 1_000
+        }
+    }
+
+    @Test
     fun `closed document pulls preserve error ranges across equivalent file URI spellings`() {
         val file = directory.resolve("Pull.x").toFile().apply { writeText(BROKEN) }
         Session().use { session ->
@@ -1457,6 +1612,43 @@ class XdkPullDiagnosticsTest {
             val second = session.pull(file.canonicalFile.toURI().toString(), first.resultId)
             assertThat(second.right.resultId).isEqualTo(first.resultId)
         }
+    }
+
+    @Test
+    fun `a query that takes long ends at INFO, once, and a workspace pull, which waits by design, logs nothing there`() {
+        CompilerTestSupport.configure()
+        val slow = AtomicBoolean(true)
+        // the document's analysis, which both requests wait for, takes longer than a slow request does
+        val adapter =
+            XdkAdapter { source, errors ->
+                if (slow.compareAndSet(true, false)) Thread.sleep(RequestLog.SLOW.inWholeMilliseconds + 200)
+                EmbeddingSupport.instance().compileModule(source, null, errors)
+            }
+        val lines = CopyOnWriteArrayList<Pair<Level, String>>()
+
+        fun ended(method: String) = lines.filter { it.second.startsWith("$method: completed in ") }
+        loggedAtDebug(lines) {
+            Session(adapter = adapter).use { session ->
+                session.open(URI, BROKEN, 1)
+                val hover = session.server.textDocumentService.hover(HoverParams(TextDocumentIdentifier(URI), Position(0, 0)))
+                val workspace = session.server.workspaceDiagnostics(WorkspaceDiagnosticParams(emptyList()))
+                hover.awaited()
+                workspace.awaited()
+                // a query's end is logged once its result is complete, which its caller can hear of first
+                awaitUntil { ended("textDocument/hover").isNotEmpty() && ended("workspace/diagnostic").isNotEmpty() }
+            }
+        }
+        assertThat(lines.filter { it.first == Level.INFO }.map { it.second })
+            .noneMatch { it.startsWith("workspace/diagnostic") }
+            .filteredOn { it.startsWith("textDocument/hover") }
+            .singleElement()
+            .asString()
+            .startsWith("textDocument/hover: completed in ")
+        // the pull's start, which names the request alone, as it asks of no document, and its end, both at DEBUG
+        assertThat(lines.filter { it.first == Level.DEBUG }.map { it.second }).contains("workspace/diagnostic")
+        val (level, line) = ended("workspace/diagnostic").single()
+        assertThat(level).isEqualTo(Level.DEBUG)
+        assertThat(Duration.parse(line.substringAfter(" in "))).isGreaterThanOrEqualTo(RequestLog.SLOW)
     }
 
     /** Negotiates pull capabilities and records push reports and refreshes for comparison. */

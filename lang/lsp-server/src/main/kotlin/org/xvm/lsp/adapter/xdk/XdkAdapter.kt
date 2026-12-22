@@ -336,17 +336,31 @@ class XdkAdapter
         /** Whether the workspace's modules may replace the bundled libraries of their names ([XdkLibraryReplacement]). */
         internal fun replacesLibraries(): Boolean = serverOptions.get().replaceLibraries
 
+        /** Discovers the workspace's sources, and reports how many folders it walks, and then how many modules it found. */
         override fun initializeWorkspace(
             workspaceFolders: List<String>,
             progressReporter: ((String, Int) -> Unit)?,
         ) {
-            discovery.updateAndGet {
-                it.copy(folders = workspaceFolders.map { path -> File(path).canonicalFile }.distinct())
-            }
+            val folders =
+                discovery
+                    .updateAndGet {
+                        it.copy(folders = workspaceFolders.map { path -> File(path).canonicalFile }.distinct())
+                    }.folders
+                    .size
             gradleFoldersMoved()
+            progressReporter?.invoke("Discovering the Ecstasy sources of ${counted(folders, "workspace folder")}", 0)
             refreshDiscoveredSources()
-            progressReporter?.invoke("Compiler source graph discovered", 100)
+            val modules = synchronized(lifecycle) { project.modules.size }
+            progressReporter?.invoke(
+                "Compiler source graph discovered: ${counted(modules, "module")} in ${counted(folders, "folder")}",
+                100,
+            )
         }
+
+        private fun counted(
+            count: Int,
+            noun: String,
+        ) = "$count $noun${if (count == 1) "" else "s"}"
 
         /** Returns retired scopes so the server can rebuild current document versions. */
         fun refreshDiscoveredSources(): Set<String> = scanDiscoveredSources()?.install?.invoke().orEmpty()

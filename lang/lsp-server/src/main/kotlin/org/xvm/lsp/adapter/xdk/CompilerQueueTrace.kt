@@ -193,7 +193,10 @@ internal class CompilerQueueTrace {
             )
         }
 
-    /** UI text from copied queue metadata only; never inspects an AST or enters compiler locks. */
+    /**
+     * UI text from copied queue metadata only; never inspects an AST or enters compiler locks: each running job, how many
+     * jobs run and are queued, and the first job that waits for edits to settle.
+     */
     fun progressDescription(): String? {
         val current = synchronized(lock) { jobs.values.toList() }
 
@@ -221,9 +224,10 @@ internal class CompilerQueueTrace {
             return "$operation ${ProgressLabels.source(span.uri.orEmpty())}" + (compiling[span.id]?.let { ": compiling $it" } ?: "")
         }
         return buildList {
-            current.filter { it.phase == Phase.RUNNING }.forEach { add(it.label()) }
+            val running = current.filter { it.phase == Phase.RUNNING }
+            running.forEach { add(it.label()) }
             val queued = current.count { it.phase == Phase.QUEUED }
-            if (queued > 0) add("$queued ${if (queued == 1) "job" else "jobs"} queued")
+            if (running.isNotEmpty() || queued > 0) add("jobs: ${running.size} running, $queued queued")
             current.firstOrNull { it.phase == Phase.DEBOUNCING }?.let {
                 add("waiting for edits to settle: ${it.label()}")
             }

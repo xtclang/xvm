@@ -18,24 +18,35 @@ import javax.management.NotificationEmitter
 import javax.management.NotificationListener
 import javax.management.openmbean.CompositeData
 import com.sun.management.OperatingSystemMXBean as ProcessCpu
+import com.sun.management.ThreadMXBean as ThreadCpu
 
 /**
  * What the server notices about its own health, for `xtc/languageServiceStatus` and the server log: the heap that the
- * garbage collections leave in use, and a compile queue whose jobs wait or run too long. Each threshold that the server
- * crosses is logged once, as a warning, and its recovery once, at the same level, and the latest of these lines stay in
- * [events].
+ * garbage collections leave in use, a compile queue whose jobs wait or run too long, a message whose handler holds up the
+ * reader or a request that waits long for its answer ([MessageWatch]), and a thread that spins ([SpinWatch]). Each
+ * threshold that the server crosses is logged once, as a warning, and its recovery once, at the same level, and the
+ * latest of these lines stay in [events].
  *
- * The JVM tells it of each collection, so nothing polls the heap; the queue it checks every [QUEUE_CHECK_SECONDS].
+ * The JVM tells it of each collection, so nothing polls the heap; the queue and the messages it checks every
+ * [QUEUE_CHECK_SECONDS], and the threads' CPU each [ACTIVITY_SECONDS], on a thread of its own, which the reader's
+ * messages never wait for.
  */
 internal class ServerHealth(
     /** The compile queue's snapshot, as `xtc/languageServiceStatus` reports it; null when there is no compiler. */
     private val queue: () -> Map<String, Any>?,
     /** Called with each warning about the heap, as [HeapReportOffer.warned] offers the user a report with it. */
     heapWarned: (String) -> Unit = {},
+    /** The messages that the server has in hand, as [ProtocolTrace] records them. */
+    private val messages: InFlightMessages = InFlightMessages(),
+    /** Shows the user a warning, as `window/showMessage` does, on the health thread; it must not wait for the reader. */
+    show: (String) -> Unit = {},
 ) : AutoCloseable {
     private val events = HealthEvents()
     private val heap = HeapWatch(events, heapWarned)
     private val jobs = QueueWatch(events)
+    private val handling = MessageWatch(events, show)
+    private val spinning = SpinWatch(events)
+    private val threads = ManagementFactory.getThreadMXBean()
     private val heapPools =
         ManagementFactory
             .getMemoryPoolMXBeans()
@@ -58,6 +69,7 @@ internal class ServerHealth(
     init {
         collectors.filterIsInstance<NotificationEmitter>().forEach { it.addNotificationListener(listener, null, null) }
         checks.scheduleWithFixedDelay(::checkQueue, QUEUE_CHECK_SECONDS, QUEUE_CHECK_SECONDS, TimeUnit.SECONDS)
+        checks.scheduleWithFixedDelay(::checkMessages, QUEUE_CHECK_SECONDS, QUEUE_CHECK_SECONDS, TimeUnit.SECONDS)
         checks.scheduleWithFixedDelay(::checkActivity, ACTIVITY_SECONDS, ACTIVITY_SECONDS, TimeUnit.SECONDS)
     }
 
@@ -107,6 +119,54 @@ internal class ServerHealth(
 
     private fun checkActivity() {
         val _ = runCatching { activity.window(sample(), heap.range(), maxHeap()) }
+        runCatching {
+            spinning.window(System.currentTimeMillis(), threadSamples(), ::threadStack, ::readerNote, runningJobs())
+        }.onFailure { logger.warn("Could not check the threads' CPU", it) }
+    }
+
+    private fun checkMessages() {
+        runCatching {
+            handling.check(
+                System.currentTimeMillis(),
+                messages.clock(),
+                messages.reading(),
+                messages.outstanding(),
+                queue()?.let(::queueNote),
+            )
+        }.onFailure { logger.warn("Could not check the messages in hand", it) }
+    }
+
+    /** Each platform thread's name and CPU time; none where the JVM does not measure them. */
+    private fun threadSamples(): Map<Long, SpinWatch.Sample> {
+        if (!threads.isThreadCpuTimeSupported || !threads.isThreadCpuTimeEnabled) return emptyMap()
+        val ids = threads.allThreadIds
+        val cpu = (threads as? ThreadCpu)?.getThreadCpuTime(ids) ?: LongArray(ids.size) { threads.getThreadCpuTime(ids[it]) }
+        val infos = threads.getThreadInfo(ids, 0)
+        return ids.indices
+            .filter { cpu[it] >= 0 && infos[it] != null }
+            .associate { ids[it] to SpinWatch.Sample(infos[it].threadName, cpu[it]) }
+    }
+
+    private fun threadStack(id: Long): Array<StackTraceElement> = threads.getThreadInfo(id, STACK_DEPTH)?.stackTrace ?: emptyArray()
+
+    /** What the reader handles now, with its own frames, as the warning of a carrier of virtual threads gives it. */
+    private fun readerNote(): String? =
+        messages.reading()?.takeIf { it.dispatched == InFlightMessages.UNFINISHED }?.let { message ->
+            val frames = serverFrames(message.thread.stackTrace)
+            "the server's reader has handled ${MessageWatch.subject(message)} for " +
+                "${duration((messages.clock() - message.received) / 1_000_000)}" +
+                (if (frames.isEmpty()) "" else ", in $frames")
+        }
+
+    /** The compile queue's running jobs, by their labels. */
+    private fun runningJobs(): List<String> = (queue()?.get("runningJobs") as? List<*>)?.map(Any?::toString).orEmpty()
+
+    /** What the compile queue does, for a request that waits: its running job and how many are queued; null when idle. */
+    private fun queueNote(snapshot: Map<String, Any>): String? {
+        val running = (snapshot["runningJobs"] as? List<*>)?.map(Any?::toString).orEmpty()
+        val queued = (snapshot["queueSize"] as? Int) ?: 0
+        if (running.isEmpty() && queued == 0) return null
+        return "${running.size} running${running.firstOrNull()?.let { ", $it" } ?: ""}, and $queued queued"
     }
 
     private fun sample() =
@@ -147,8 +207,11 @@ internal class ServerHealth(
         /** How often the compile queue is checked. */
         const val QUEUE_CHECK_SECONDS = 5L
 
-        /** How often the server logs what it did, if it worked; see [ActivityWatch]. */
+        /** How often the server logs what it did, if it worked, and checks its threads' CPU; see [ActivityWatch], [SpinWatch]. */
         const val ACTIVITY_SECONDS = 60L
+
+        /** How many frames of a spinning thread's stack are read, of which the server's own top frames are named. */
+        private const val STACK_DEPTH = 64
 
         private val logger = LoggerFactory.getLogger(ServerHealth::class.java)
     }
@@ -366,12 +429,6 @@ internal class QueueWatch(
         const val WAIT_MILLIS = 30_000L
         const val RUN_MILLIS = 120_000L
         private val logger = LoggerFactory.getLogger(ServerHealth::class.java)
-
-        /** [millis] as the health lines give a duration: in seconds under a minute, else in minutes and seconds. */
-        private fun duration(millis: Long): String {
-            val seconds = millis / 1000
-            return if (seconds < 60) "$seconds s" else "${seconds / 60} min ${seconds % 60} s"
-        }
     }
 }
 
@@ -455,5 +512,140 @@ internal class ActivityWatch(
     }
 }
 
+/**
+ * A thread that spins: one that has used [SHARE]% of a core or more in each window in which [ServerHealth] samples the
+ * threads' CPU, for [SPIN_MILLIS] in a row. It warns once of each, with its top frames of the server's own code, and
+ * says once that it no longer does, or has ended.
+ *
+ * The JVM measures the CPU of platform threads only: a virtual thread's counts for the carrier that it runs on, a
+ * platform thread such as `ForkJoinPool-1-worker-1`, whose own stack does not show the virtual thread. For a carrier
+ * the warning says so, and adds the message that the reader handles, with its frames, which may be what runs on it.
+ */
+internal class SpinWatch(
+    private val events: HealthEvents,
+) {
+    /** A platform thread's [name] and the CPU it has used, in nanoseconds. */
+    data class Sample(
+        val name: String,
+        val cpuNanos: Long,
+    )
+
+    /** A thread at its last sample, at [at] milliseconds, and since when it has used [SHARE]% of a core, with what CPU then. */
+    private data class Seen(
+        val sample: Sample,
+        val at: Long,
+        val hotSince: Long? = null,
+        val hotCpu: Long = 0,
+        val warned: Boolean = false,
+    )
+
+    private var seen: Map<Long, Seen> = emptyMap()
+
+    /**
+     * Called at [at] milliseconds with each platform thread's sample by its ID; the [stack] of a thread by its ID, the
+     * [reader]'s message, and the compile queue's [running] jobs are read only for a warning.
+     */
+    @Synchronized
+    fun window(
+        at: Long,
+        samples: Map<Long, Sample>,
+        stack: (Long) -> Array<StackTraceElement>,
+        reader: () -> String?,
+        running: List<String> = emptyList(),
+    ) {
+        (seen - samples.keys).values.filter { it.warned }.forEach {
+            events.recovered(at, "The thread ${it.sample.name} has ended, after ${duration(it.at - (it.hotSince ?: it.at))} spinning")
+        }
+        seen =
+            samples.mapValues { (id, sample) ->
+                val previous = seen[id] ?: return@mapValues Seen(sample, at)
+                val span = at - previous.at
+                val share = if (span <= 0) 0 else (sample.cpuNanos - previous.sample.cpuNanos) * 100 / (span * 1_000_000)
+                when {
+                    share < SHARE -> {
+                        if (previous.warned) {
+                            events.recovered(
+                                at,
+                                "The thread ${sample.name} has used $share% of a core in the last ${span / 1000} s, after " +
+                                    "${duration(previous.at - (previous.hotSince ?: previous.at))} spinning",
+                            )
+                        }
+                        Seen(sample, at)
+                    }
+
+                    previous.hotSince == null -> {
+                        Seen(sample, at, previous.at, previous.sample.cpuNanos)
+                    }
+
+                    else -> {
+                        val hot = at - previous.hotSince
+                        val warn = !previous.warned && hot >= SPIN_MILLIS
+                        if (warn) {
+                            warn(
+                                at,
+                                id,
+                                sample,
+                                hot,
+                                (sample.cpuNanos - previous.hotCpu) * 100 / (hot * 1_000_000),
+                                stack,
+                                reader,
+                                running,
+                            )
+                        }
+                        previous.copy(sample = sample, at = at, warned = previous.warned || warn)
+                    }
+                }
+            }
+    }
+
+    private fun warn(
+        at: Long,
+        id: Long,
+        sample: Sample,
+        hot: Long,
+        share: Long,
+        stack: (Long) -> Array<StackTraceElement>,
+        reader: () -> String?,
+        running: List<String>,
+    ) {
+        val frames = stack(id)
+        val carrier = frames.any { it.className == VIRTUAL_THREAD } || CARRIER.matches(sample.name)
+        val own = serverFrames(frames)
+        val where =
+            if (carrier) {
+                "it carries virtual threads, and its own stack does not show the one that runs on it; " +
+                    (reader()?.let { "$it, which may be what runs on it" } ?: "the server's reader handles no message")
+            } else if (own.isEmpty()) {
+                "its stack shows none of the server's code"
+            } else {
+                "it is in $own"
+            }
+        events.warn(
+            at,
+            "The thread ${sample.name} has used $share% of a core for ${duration(hot)}; $where" +
+                (running.firstOrNull()?.let { "; the compile queue runs $it" } ?: ""),
+        )
+    }
+
+    companion object {
+        /** The share of a core, in percent, at which a thread spins. */
+        const val SHARE = 80L
+
+        /** How long a thread uses [SHARE] or more before it is warned of. */
+        const val SPIN_MILLIS = 120_000L
+
+        private const val VIRTUAL_THREAD = "java.lang.VirtualThread"
+
+        /** The name of a carrier of virtual threads, as the JDK's default scheduler names its workers. */
+        private val CARRIER = Regex("ForkJoinPool-\\d+-worker-\\d+")
+    }
+}
+
 /** [bytes] in MB, as the health lines give it. */
 private fun mb(bytes: Long): String = "${bytes shr 20} MB"
+
+/** [millis] as the health lines give a duration: in seconds under a minute, else in minutes and seconds. */
+internal fun duration(millis: Long): String {
+    val seconds = millis / 1000
+    return if (seconds < 60) "$seconds s" else "${seconds / 60} min ${seconds % 60} s"
+}
