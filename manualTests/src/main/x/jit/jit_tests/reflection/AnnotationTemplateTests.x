@@ -38,6 +38,17 @@ class AnnotationTemplateTests {
         assert args[0].value.as(String) == "test";
         assert args[1].value.as(Int) == 3;
         assert args[2].value.as(Char) == '?';
+
+// TODO: TypeTemplate.annotate() drops the annotation arguments
+//       Consider wrapping each Argument.value in a JIT equivalent of HandleConstant for
+//       ensureAnnotatedTypeConstant(), as in xRTTypeTemplate.invokeAnnotate().
+//        Type type = Item;
+//        assert AnnotationTemplate reapplied := type.template.annotate(anno).annotated();
+//        val values = reapplied.arguments;
+//        assert values.size == 3;
+//        assert values[0].value.as(String) == "test";
+//        assert values[1].value.as(Int) == 3;
+//        assert values[2].value.as(Char) == '?';
     }
 
     void shouldDescribePropertyAnnotation() {
