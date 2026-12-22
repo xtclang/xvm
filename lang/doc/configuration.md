@@ -83,7 +83,7 @@ collector or an `-Xmx` among them overrides the memory policy and the maximum he
 | `xtc.trace.directory` | `XTC_LSP_TRACE_DIR` | The session directory | Where the execution trace is written. |
 | `xtc.trace.level` | `XTC_LSP_TRACE_LEVEL` | `INFO` | The trace's level. `OFF` turns it off; `DEBUG` adds each query's phases and answers. |
 | `xtc.trace.totalSizeMb` | | `xtc.logs.totalSizeMb` | The cap on the trace's rolled files. |
-| `xtc.cache.directory` | `XTC_CACHE_DIR` | `~/.xtclang/cache` | The root of javatools' module index cache. An absolute path moves it; `off` turns it off; any other value turns it off with a warning (nothing expands `~`). Read once per JVM. Run workers and test runs get the variable, not the property. |
+| `xtc.cache.directory` | `XTC_CACHE_DIR` | `~/.xtc/cache` | The root of javatools' module index cache. An absolute path moves it; `off` turns it off; any other value turns it off with a warning (nothing expands `~`). Read once per JVM. Run workers and test runs get the variable, not the property. |
 | `xtc.lsp.test.holdReferences` | `XTC_LSP_TEST_HOLD_REFERENCES` | unset | Test seam: reference searches in the file of that name wait until canceled. The IntelliJ playbook's X145 sets the property, VS Code's the variable. |
 
 A non-integer `xtc.logs.*` value counts as unset. A value out of range fails the start, with the reason on stderr;
@@ -206,19 +206,33 @@ as a ZIP file, at most 512 KB per file and 4 MB in all.
 
 ## Files and directories
 
+What a user's servers and editors keep from one session to the next is under `~/.xtc`, in the same place on every
+platform: the logs, the module index cache and the editors' CLI control. What lasts only while servers run is in the
+temporary root, which each platform gives the user alone. Build output is in the workspace folder, and what an editor
+keeps for itself is in that editor's own storage.
+
 | What | Where | Kept |
 |------|-------|------|
 | Log sessions | `~/.xtc/logs/lsp/server-<pid>-<start>/` ([Logs and traces](#logs-and-traces)) | Pruned at a later start |
-| Temporary root | `xtc-lsp-<user>/` under `$XDG_RUNTIME_DIR`, else `~/.cache`, on Linux; under `java.io.tmpdir` elsewhere | Shared by the user's servers |
+| Temporary root | `xtc-lsp-<user>/` under `$XDG_RUNTIME_DIR`, else under the cache, `$XDG_CACHE_HOME` or `~/.cache`, on Linux; under `java.io.tmpdir`, the user's own, on macOS and Windows | Shared by the user's servers |
 | Library source copies | `<temporary root>/xtc-library-sources-<random>/`, the read-only XDK sources that navigation opens | Deleted when the server exits, or by the next server |
 | Attached source snapshots | `<temporary root>/xtc-attached-sources-<random>/` | As the copies |
 | Bundled libraries | `<temporary root>/xtc-lsp-xdk-<fingerprint>/`, the `-L` of test runs | Shared by the servers of one build |
 | Tree-sitter native libraries | `java.io.tmpdir` | Deleted when the server exits |
 | Embedded build output | `<workspace folder>/build/xtc/embedded/`: `lib/`, `dependencies/`, `manifest.json`, `xunit/` | Rewritten by each build or test run |
-| Module index cache | `~/.xtclang/cache/dir-repository/` ([`xtc.cache.directory`](#system-properties-and-environment-variables)) | Rewritten when a folder's modules change |
+| Module index cache | `~/.xtc/cache/dir-repository/` ([`xtc.cache.directory`](#system-properties-and-environment-variables)) | Rewritten when a folder's modules change |
 | Gradle model | `<Gradle root>/.gradle/xtc/lsp-model.json` and `lsp-workspace.json`, written when an editor imports | Rewritten by each import |
-| Editor control | `~/.xtc/editor-control/<id>.json`, one per editor session, for `xtc-lsp restart` | Removed with the session |
+| Editor control | `~/.xtc/editor-control/<id>.json`, one per editor session, for `xtc-lsp restart`; `XTC_EDITOR_CONTROL_DIR`, an absolute path, moves it for both editors and `xtc-lsp` | Removed with the session; one that an editor that exited left, by the next editor that starts |
 | Downloaded Java | `<VS Code global storage>/jre` | Kept |
+
+Two kinds of file from earlier releases are deleted when they are found. Javatools deletes the module index cache that
+XDK 0.5.0 and 0.5.1 kept in `~/.xtclang/cache/dir-repository/`, and `~/.xtclang` with it once that leaves it empty. A
+server deletes the logs that servers wrote straight into `~/.xtc/logs` before each had a session directory:
+`lsp-server*.log`, `dap-server*.log` and `lsp-trace-*.jsonl`.
+
+A home directory that several machines share holds the editor control of each. An editor that starts deletes a record
+whose process it does not find, which on another machine may still be running, so give each machine its own
+`XTC_EDITOR_CONTROL_DIR` there.
 
 The temporary root is its owner's alone. A server that finds it unsafe, such as one another user made in a shared
 `/tmp`, logs why and uses a root of its own. `lang/scripts/xtc-lsp`, in both plugins' `bin` directories, restarts a

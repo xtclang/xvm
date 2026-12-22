@@ -233,9 +233,10 @@ internal class UserTemporary(
 
         /**
          * Where this user's root is made: on Linux, the user's `$XDG_RUNTIME_DIR`, which is theirs alone and which no
-         * cleaner of old files empties, or else their `~/.cache` where they have one, each where it is a directory of the
-         * user's that no one else can write; and [temporary], `java.io.tmpdir`, otherwise, which macOS and Windows give
-         * each user, and which on Linux is the last resort.
+         * cleaner of old files empties, or else their cache, `$XDG_CACHE_HOME` where that is an absolute path and
+         * `~/.cache` where it is not, each where it is a directory of the user's that no one else can write; and
+         * [temporary], `java.io.tmpdir`, otherwise, which macOS and Windows give each user, and which on Linux is the last
+         * resort.
          */
         internal fun base(
             environment: Map<String, String> = System.getenv(),
@@ -245,7 +246,8 @@ internal class UserTemporary(
         ): Path {
             if (!linux) return temporary
             val owned = ownedByUser(temporary)
-            return listOfNotNull(environment["XDG_RUNTIME_DIR"], "$home/.cache")
+            val cache = environment["XDG_CACHE_HOME"]?.takeIf { it.startsWith("/") } ?: "$home/.cache"
+            return listOfNotNull(environment["XDG_RUNTIME_DIR"], cache)
                 .map { Path.of(it) }
                 .firstOrNull { usable(it, owned) } ?: temporary
         }

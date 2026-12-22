@@ -155,6 +155,8 @@ internal class PlaybookIde(
                         // core for a process of many threads, which the container's memory pays for
                         addLine("-XX:NativeMemoryTracking=summary")
                         withEnv("MALLOC_ARENA_MAX", "2")
+                        // CLI control in the test task's directory, where X145's xtc-lsp, which this JVM starts, looks too
+                        System.getenv("XTC_EDITOR_CONTROL_DIR")?.let { withEnv("XTC_EDITOR_CONTROL_DIR", it) }
                         // command-line runs, X338's, run xtc from the PATH: the XDK built from this tree, whose xtc
                         // X336 runs
                         withEnv("PATH", listOfNotNull(XDK_BIN.toString(), System.getenv("PATH")).joinToString(File.pathSeparator))

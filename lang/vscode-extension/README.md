@@ -628,9 +628,11 @@ or select `--session` using an ID from `list` when several windows have the same
 Failures return a nonzero exit code; timeouts never trigger an automatic retry.
 
 Control remains available after a language-server crash. Each editor session publishes a private token
-under `~/.xtc/editor-control` and accepts authenticated requests only on IPv4 loopback. Unix records
+under `~/.xtc/editor-control`, or `XTC_EDITOR_CONTROL_DIR`, an absolute path, which the CLI reads too, and
+accepts authenticated requests only on IPv4 loopback. Unix records
 are owner-only; Windows records inherit the user-profile directory's permissions. Closing the window
-removes its record; stale records from crashed editors are ignored. For SSH, containers or WSL, run
+removes its record; stale records from crashed editors are ignored, and the next window that starts
+removes them. For SSH, containers or WSL, run
 the CLI where the extension host runs.
 
 **Bundled default** (the default setting) honors the server build's choice, normally Compiler.

@@ -1,10 +1,12 @@
 package org.xtclang.idea.lsp
 
 import com.google.gson.Gson
+import com.google.gson.JsonParser
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import java.net.InetSocketAddress
 import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
 import java.nio.file.attribute.PosixFilePermissions
 import java.security.MessageDigest
@@ -16,7 +18,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Editor-owned, authenticated loopback control for the CLI. The endpoint outlives server restarts,
- * accepts only status/restart operations, and removes its discovery file when the project closes.
+ * accepts only status/restart operations, and removes its discovery file when the project closes;
+ * as it starts, it removes those of editors that have exited ([removeExited]).
  * Project paths are queried live; the token never appears in responses or logs.
  */
 internal class ServerControlEndpoint(
@@ -39,6 +42,7 @@ internal class ServerControlEndpoint(
             require(!Files.isSymbolicLink(directory)) { "Control directory must not be a symbolic link" }
             val posix = Files.getFileStore(directory).supportsFileAttributeView("posix")
             if (posix) Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("rwx------"))
+            val _ = runCatching { removeExited(directory) }
             server.executor = executor
             server.createContext("/") { exchange -> exchange.use { handle(it) } }
             server.start()
@@ -111,5 +115,53 @@ internal class ServerControlEndpoint(
         server.stop(0)
         executor.shutdownNow()
         Files.deleteIfExists(descriptor)
+    }
+
+    companion object {
+        /** The environment variable that moves the discovery files, which `xtc-lsp` reads too. */
+        const val DIRECTORY_VARIABLE = "XTC_EDITOR_CONTROL_DIR"
+
+        /** The largest discovery file that [removeExited] reads, as `xtc-lsp` reads none larger. */
+        private const val RECORD_LIMIT = 65536L
+
+        /**
+         * The directory of the discovery files: [DIRECTORY_VARIABLE]'s where that is an absolute path, and else
+         * `~/.xtc/editor-control`, on every platform. A value that is set but is not an absolute path goes to [ignored].
+         */
+        fun directory(
+            environment: Map<String, String> = System.getenv(),
+            home: String = System.getProperty("user.home"),
+            ignored: (String) -> Unit = {},
+        ): Path {
+            val value = environment[DIRECTORY_VARIABLE]?.takeIf { it.isNotBlank() }
+            val moved = value?.let { runCatching { Path.of(it) }.getOrNull() }?.takeIf { it.isAbsolute }
+            if (value != null && moved == null) ignored(value)
+            return moved ?: Path.of(home, ".xtc", "editor-control")
+        }
+
+        /**
+         * Deletes the discovery files in [directory] of editors whose process is not [running], as one that crashed or
+         * was killed, or a test's, leaves, and returns the number deleted. A file that is not a discovery file, or that
+         * cannot be read whole, as one that its editor is still writing, is kept, and so is a link.
+         */
+        fun removeExited(
+            directory: Path,
+            running: (Long) -> Boolean = { pid -> ProcessHandle.of(pid).map { it.isAlive }.orElse(false) },
+        ): Int =
+            Files
+                .list(directory)
+                .use { paths ->
+                    paths.filter { it.fileName.toString().endsWith(".json") && Files.isRegularFile(it, NOFOLLOW_LINKS) }.toList()
+                }.count { file ->
+                    val pid = runCatching { process(file) }.getOrNull()
+                    pid != null && !running(pid) && runCatching { Files.deleteIfExists(file) }.getOrDefault(false)
+                }
+
+        /** The process of the editor that wrote the discovery file [file], or null where it is not one. */
+        private fun process(file: Path): Long? {
+            if (Files.size(file) > RECORD_LIMIT) return null
+            val record = JsonParser.parseString(Files.readString(file)).asJsonObject
+            return record["pid"]?.asLong?.takeIf { record["version"]?.asInt == 1 && it > 0 }
+        }
     }
 }

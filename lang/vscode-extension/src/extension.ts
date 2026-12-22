@@ -28,7 +28,7 @@ import { configuredSettings, configurationProperties } from './settings-report';
 import { supportLogs } from './support-logs';
 import { serviceFailure } from './service-notifications';
 import { registerTestExplorer } from './test-explorer';
-import { ServerControlEndpoint } from './server-control';
+import { controlDirectory, DIRECTORY_VARIABLE, ServerControlEndpoint } from './server-control';
 
 function ensureXtcLanguageAssociation(document: vscode.TextDocument): void {
     if (document.fileName.endsWith('.x') && document.languageId !== 'xtc') {
@@ -139,7 +139,8 @@ export function activate(context: vscode.ExtensionContext): void {
         controlClosed = true;
         void control?.close().catch(error => outputChannel.error(`CLI control cleanup failed: ${error}`));
     } });
-    void ServerControlEndpoint.start(path.join(os.homedir(), '.xtc', 'editor-control'),
+    void ServerControlEndpoint.start(controlDirectory(process.env, os.homedir(), value =>
+        outputChannel.warn(`${DIRECTORY_VARIABLE}="${value}" is not an absolute path, so CLI control uses its default`)),
         () => (vscode.workspace.workspaceFolders ?? []).filter(folder => folder.uri.scheme === 'file')
             .map(folder => fs.realpathSync(folder.uri.fsPath)),
         async () => {

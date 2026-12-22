@@ -39,7 +39,7 @@ public class DirRepositoryCacheTest {
     public void userCacheDirIsInTheHomeDirectory() {
         Path home = temp.resolve("home");
 
-        assertEquals(home.resolve(".xtclang/cache/dir-repository"),
+        assertEquals(home.resolve(".xtc/cache/dir-repository"),
                 DirRepository.getUserCacheDir(home.toString()));
 
         assertNull(DirRepository.getUserCacheDir("relative"));
@@ -128,12 +128,43 @@ public class DirRepositoryCacheTest {
     }
 
     /**
+     * The cache that XDK 0.5.0 and 0.5.1 kept in {@code ~/.xtclang} goes when the class loads, and
+     * so do the directories it leaves empty; a file that it did not write stays, with its
+     * directories, and so does all of it while the setting names that directory as the cache's.
+     */
+    @Test
+    public void oldCacheIsRemoved() throws IOException, InterruptedException {
+        String home   = temp.resolve("home").toString();
+        Path   dirTop = temp.resolve("home/.xtclang");
+        Path   dirOld = dirTop.resolve("cache/dir-repository");
+        String index  = "0123456789abcdef".repeat(4) + ".cache";
+        Path   other  = dirOld.resolve("notes.txt");
+
+        Files.createDirectories(dirOld);
+        Files.writeString(dirOld.resolve(index), "index");
+        Files.writeString(dirOld.resolve(index + "8364410853346279127.tmp"), "write");
+        DirRepository.removeOldCache(home, dirOld);
+        assertEquals(2, oldFiles(dirOld).size());
+
+        Files.writeString(other, "kept");
+        DirRepository.removeOldCache(home, null);
+        assertEquals(List.of(other), oldFiles(dirOld));
+
+        Files.delete(other);
+        Files.writeString(dirOld.resolve(index), "index");
+        String listed = "[" + name("one") + "]";
+        assertEquals(listed, probe(repository("repo", "one"), null, null));
+        assertFalse(Files.exists(dirTop));
+        assertEquals(1, cacheFiles(DirRepository.getUserCacheDir(home)).size());
+    }
+
+    /**
      * A repository writes its cache, making the directories it needs, and a later repository for
      * the same directory reads it back instead of loading the module files.
      */
     @Test
     public void cacheIsWrittenAndReadBack() throws IOException {
-        Path dirCache = temp.resolve("home/.xtclang/cache/dir-repository");
+        Path dirCache = temp.resolve("home/.xtc/cache/dir-repository");
         Path dirRepo  = repository("repo", "one", "two");
 
         assertEquals(Set.of(name("one"), name("two")),
@@ -281,6 +312,12 @@ public class DirRepositoryCacheTest {
         Path dirTmp = temp.resolve("tmp");
         try (Stream<Path> paths = Files.walk(temp)) {
             return paths.filter(path -> !path.startsWith(dirTmp)).sorted().toList();
+        }
+    }
+
+    private static List<Path> oldFiles(Path dirOld) throws IOException {
+        try (Stream<Path> files = Files.list(dirOld)) {
+            return files.sorted().toList();
         }
     }
 
