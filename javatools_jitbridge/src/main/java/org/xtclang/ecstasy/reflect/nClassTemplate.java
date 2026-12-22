@@ -87,15 +87,16 @@ public class nClassTemplate
 
         var list = clz.getContributionsAsList();
         for (var contrib : list) {
-            nType         type        = nType.$ensureType(ctx, contrib.getTypeConstant());
-            nTypeTemplate template    = type.template$get(ctx);
+            TypeConstant  type        = contrib.getTypeConstant();
             Object        delegatee   = Nullable.Null.$INSTANCE; // PropertyTemplate?
             Object        constraints = Nullable.Null.$INSTANCE; // Map<String, TypeTemplate>?
 
             switch (contrib.getComposition()) {
                 case Annotation:
                     action = Action.AnnotatedBy.$INSTANCE;
-                    // TODO - see xRTClassTemplate.getPropertyContribs()
+                    // the ingredient is the annotated class, including the original arguments
+                    type = ctx.pool().ensureAnnotatedTypeConstant(
+                            clz.getIdentityConstant().getType(), contrib.getAnnotation());
                     break;
                 case Extends:
                     action = Action.Extends.$INSTANCE;
@@ -108,7 +109,12 @@ public class nClassTemplate
                     break;
                 case Incorporates:
                     action = Action.Incorporates.$INSTANCE;
-                    // TODO - see xRTClassTemplate.getPropertyContribs()
+                    // TODO - requires Map support
+                    //  1. Retrieve the constraints using contrib.getTypeParams().
+                    //  2. Convert each parameter name to an Ecstasy String.
+                    //  3. Convert each constraint to a TypeTemplate, substituting Object for unconstrained parameters.
+                    //  4. Construct an Ecstasy ListMap<String, TypeTemplate>.
+                    //  5. Pass it to Contribution.$new() as constraints.
                     break;
                 case Into:
                     action = Action.MixesInto.$INSTANCE;
@@ -120,6 +126,7 @@ public class nClassTemplate
                     throw Exception.$illegalState(ctx, "Unsupported composition: "
                             + contrib.getComposition());
             }
+            nTypeTemplate template = nType.$ensureType(ctx, type).template$get(ctx);
             values.add(Contribution.$new(ctx, action, template, delegatee, constraints));
         }
 
