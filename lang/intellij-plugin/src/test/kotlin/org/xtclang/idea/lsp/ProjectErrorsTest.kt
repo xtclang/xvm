@@ -2,9 +2,10 @@ package org.xtclang.idea.lsp
 
 import com.intellij.analysis.problemsView.FileProblem
 import com.intellij.analysis.problemsView.ProblemsCollector
+import com.intellij.build.DefaultBuildDescriptor
+import com.intellij.build.events.BuildEvent
+import com.intellij.build.events.FileMessageEvent
 import com.intellij.build.events.MessageEvent
-import com.intellij.build.progress.BuildProgress
-import com.intellij.build.progress.BuildProgressDescriptor
 import com.intellij.openapi.fileEditor.OpenFileDescriptor
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
@@ -13,13 +14,13 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
 import org.junit.jupiter.api.io.TempDir
 import org.xtclang.idea.LightEditor
+import org.xtclang.idea.run.BuildWindow
 import org.xtclang.idea.run.EmbeddedBuild
 import org.xvm.lsp.protocol.BuildDiagnostic
 import org.xvm.lsp.protocol.BuildPosition
 import org.xvm.lsp.protocol.BuildRange
 import org.xvm.lsp.protocol.BuildResponse
 import org.xvm.lsp.protocol.DocumentDiagnostics
-import java.lang.reflect.Proxy
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -74,31 +75,21 @@ class ProjectErrorsTest {
         val project = editor.fixture.project
         val build =
             BuildResponse(diagnostics = listOf(DocumentDiagnostics(hand.uri, listOf(error("Expected \";\"\nbefore }", 18, "COMPILER-12")))))
-        val calls = buildList { EmbeddedBuild(project, false).report(recording { name, args -> add(name to args) }, build) }
+        val descriptor = DefaultBuildDescriptor(Any(), "Build Ecstasy Modules", project.basePath.orEmpty(), 0L)
+        val events =
+            buildList<BuildEvent> { EmbeddedBuild(project, false).report(BuildWindow({ _, event -> add(event) }, descriptor), build) }
 
         // a message, not a file message, which IntelliJ 2026.3 would copy into Project Errors beside the provider's
-        val messages = calls.filter { it.first == "message" || it.first == "fileMessage" }
-        assertThat(messages.map { it.first }).containsExactly("message")
-        val (title, message, kind, navigatable) = messages.single().second
-        assertThat(title).isEqualTo("Hand.x:19:5: Expected \";\"")
-        assertThat(message as String).endsWith("Hand.x:19:5\nExpected \";\"\nbefore } [COMPILER-12]")
-        assertThat(kind).isEqualTo(MessageEvent.Kind.ERROR)
-        val target = navigatable as OpenFileDescriptor
+        val message = events.filterIsInstance<MessageEvent>().single()
+        assertThat(message).isNotInstanceOf(FileMessageEvent::class.java)
+        assertThat(message.message).isEqualTo("Hand.x:19:5: Expected \";\"")
+        assertThat(message.description).endsWith("Hand.x:19:5\nExpected \";\"\nbefore } [COMPILER-12]")
+        assertThat(message.kind).isEqualTo(MessageEvent.Kind.ERROR)
+        val target = message.getNavigatable(project) as OpenFileDescriptor
         assertThat(listOf(target.file, target.line, target.column)).containsExactly(hand.file, 18, 4)
         assertThat(ProblemsCollector.getInstance(project).getFileProblems(hand.file).map { it.text }).containsExactly("Expected \";\"")
 
         ProjectErrors.getInstance(project).buildStarted()
-    }
-
-    /** A Build window's progress that hands each call, by its method's name, to [record]. */
-    private fun recording(record: (String, List<Any?>) -> Unit): BuildProgress<BuildProgressDescriptor> {
-        val progress =
-            Proxy.newProxyInstance(javaClass.classLoader, arrayOf(BuildProgress::class.java)) { proxy, method, args ->
-                record(method.name, args?.toList().orEmpty())
-                proxy
-            }
-        @Suppress("UNCHECKED_CAST")
-        return progress as BuildProgress<BuildProgressDescriptor>
     }
 
     /** A source file on the local file system, as the embedded build names it, by its `file:` URI. */

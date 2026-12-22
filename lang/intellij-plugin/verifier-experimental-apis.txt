@@ -21,8 +21,5 @@ com.redhat.devtools.lsp4ij.dap.descriptors.DebugAdapterDescriptorFactory = the d
 
 # The IntelliJ Platform's, read from the @ApiStatus annotations of IntelliJ IDEA 2026.2 and 2026.3
 com.intellij.analysis.problemsView.HighlightingDuplicateProblem = a build error in Project Errors once, not beside the same error from the highlighting; no stable API does it
-com.intellij.build.BuildViewManager.createBuildProgress = the embedded build's Build window, which BuildProgress reports to
 com.intellij.build.DefaultBuildDescriptor.withExecutionFilter = the Build window's link to the build settings page; every filter and action of DefaultBuildDescriptor is experimental
-com.intellij.build.progress.BuildProgress = the embedded build's start, output, messages and outcome in the Build window
-com.intellij.build.progress.BuildProgressDescriptor = the embedded build's title and descriptor, for BuildProgress
 com.intellij.lang.SuspendableImportOptimizer = Optimize Imports waits for the language server outside a read action; ImportOptimizer's processFile runs in one, where the wait holds back every write

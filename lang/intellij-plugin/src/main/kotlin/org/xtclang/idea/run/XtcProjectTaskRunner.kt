@@ -1,10 +1,17 @@
 package org.xtclang.idea.run
 
+import com.intellij.build.BuildDescriptor
+import com.intellij.build.BuildProgressListener
 import com.intellij.build.BuildViewManager
 import com.intellij.build.DefaultBuildDescriptor
+import com.intellij.build.events.BuildEvent
+import com.intellij.build.events.FinishBuildEvent
 import com.intellij.build.events.MessageEvent
-import com.intellij.build.progress.BuildProgress
-import com.intellij.build.progress.BuildProgressDescriptor
+import com.intellij.build.events.OutputBuildEvent
+import com.intellij.build.events.StartBuildEvent
+import com.intellij.build.events.impl.FailureResultImpl
+import com.intellij.build.events.impl.SkippedResultImpl
+import com.intellij.build.events.impl.SuccessResultImpl
 import com.intellij.execution.process.ProcessOutputType
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.fileEditor.OpenFileDescriptor
@@ -14,6 +21,7 @@ import com.intellij.openapi.project.DumbService
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.vfs.LocalFileSystem
+import com.intellij.pom.Navigatable
 import com.intellij.psi.search.FileTypeIndex
 import com.intellij.psi.search.GlobalSearchScopesCore
 import com.intellij.task.ModuleBuildTask
@@ -106,47 +114,49 @@ internal enum class EmbeddedBuildResult(
     override fun hasErrors() = errors
 }
 
-/** One embedded build of every source module, reported in the Build tool window. */
+/** One embedded build of every source module, reported in the Build tool window, which [buildView] is unless a test's. */
 internal class EmbeddedBuild(
     private val project: Project,
     private val rebuild: Boolean,
+    private val buildView: BuildProgressListener = project.getService(BuildViewManager::class.java),
 ) {
     fun start(): CompletableFuture<EmbeddedBuildResult> {
         val editsSent = EmbeddedExecution.editsSent(project)
+        return start {
+            EmbeddedExecution
+                .server(project)
+                .thenCombine(editsSent) { server, _ -> server }
+                .thenCompose { it.build(BuildParams(rebuild = rebuild)) }
+        }
+    }
+
+    /** Starts the build in the Build window, runs it with [build], and reports how it ended there. */
+    internal fun start(build: () -> CompletableFuture<BuildResponse>): CompletableFuture<EmbeddedBuildResult> {
         val title = if (rebuild) "Rebuild Ecstasy Modules" else "Build Ecstasy Modules"
         val descriptor =
             DefaultBuildDescriptor(Any(), title, project.basePath.orEmpty(), System.currentTimeMillis())
                 .withExecutionFilter(BuildSettingsLink)
-        val progress =
-            BuildViewManager.createBuildProgress(project).start(
-                object : BuildProgressDescriptor {
-                    override fun getTitle() = title
-
-                    override fun getBuildDescriptor() = descriptor
-                },
-            )
+        val window = BuildWindow(buildView, descriptor).apply { start() }
         // the previous build's errors leave Project Errors as this one starts, as a build view's leave the Build window
         ProjectErrors.getInstance(project).buildStarted()
-        progress.output("${if (rebuild) "Rebuilding" else "Building"} with the embedded compiler...\n", ProcessOutputType.STDOUT)
-        XtcBuildSettings.gradleNotUsed(project.basePath?.let(Path::of))?.let { progress.output("$it\n", ProcessOutputType.STDOUT) }
-        return EmbeddedExecution
-            .server(project)
-            .thenCombine(editsSent) { server, _ -> server }
-            .thenCompose { it.build(BuildParams(rebuild = rebuild)) }
-            .handle { build, failure ->
-                if (failure != null) {
-                    val cause = if (failure is CompletionException) failure.cause else failure
-                    progress.output("Build failed: ${cause?.message}\n", ProcessOutputType.STDERR)
-                    progress.fail()
-                    EmbeddedBuildResult.FAILURE
-                } else {
-                    report(progress, build)
-                    when {
-                        build.cancelled -> EmbeddedBuildResult.ABORTED.also { progress.cancel() }
-                        build.succeeded -> EmbeddedBuildResult.SUCCESS.also { progress.finish() }
-                        else -> EmbeddedBuildResult.FAILURE.also { progress.fail() }
+        window.output("${if (rebuild) "Rebuilding" else "Building"} with the embedded compiler...\n", ProcessOutputType.STDOUT)
+        XtcBuildSettings.gradleNotUsed(project.basePath?.let(Path::of))?.let { window.output("$it\n", ProcessOutputType.STDOUT) }
+        return build()
+            .handle { response, failure ->
+                val result =
+                    if (failure != null) {
+                        val cause = if (failure is CompletionException) failure.cause else failure
+                        window.output("Build failed: ${cause?.message}\n", ProcessOutputType.STDERR)
+                        EmbeddedBuildResult.FAILURE
+                    } else {
+                        report(window, response)
+                        when {
+                            response.cancelled -> EmbeddedBuildResult.ABORTED
+                            response.succeeded -> EmbeddedBuildResult.SUCCESS
+                            else -> EmbeddedBuildResult.FAILURE
+                        }
                     }
-                }
+                result.also(window::finish)
             }
     }
 
@@ -158,10 +168,10 @@ internal class EmbeddedBuild(
      * file and line in its title instead.
      */
     internal fun report(
-        progress: BuildProgress<BuildProgressDescriptor>,
+        window: BuildWindow,
         build: BuildResponse,
     ) {
-        build.copy(diagnostics = emptyList()).summary().forEach { progress.output("$it\n", ProcessOutputType.STDOUT) }
+        build.copy(diagnostics = emptyList()).summary().forEach { window.output("$it\n", ProcessOutputType.STDOUT) }
         ProjectErrors.getInstance(project).built(build)
         build.diagnostics.forEach { document ->
             val file = EmbeddedExecution.file(document.uri)
@@ -171,13 +181,13 @@ internal class EmbeddedBuild(
                 val kind = kind(diagnostic.severity)
                 if (file == null) {
                     // nothing to navigate to, so the diagnostic stays in the build output
-                    progress.output("${document.uri}: $message\n", ProcessOutputType.STDERR)
+                    window.output("${document.uri}: $message\n", ProcessOutputType.STDERR)
                 } else {
                     val start = diagnostic.range.start
                     val place = "${file.fileName}:${start.line + 1}:${start.character + 1}"
                     val title = "$place: ${diagnostic.message.lineSequence().first()}"
                     val navigatable = source?.let { OpenFileDescriptor(project, it, start.line, start.character) }
-                    progress.message(title, "$file:${start.line + 1}:${start.character + 1}\n$message", kind, navigatable)
+                    window.message(title, "$file:${start.line + 1}:${start.character + 1}\n$message", kind, navigatable)
                 }
             }
         }
@@ -190,4 +200,64 @@ internal class EmbeddedBuild(
             3, 4 -> MessageEvent.Kind.INFO
             else -> MessageEvent.Kind.ERROR
         }
+}
+
+/**
+ * One build in the Build tool window, which its [view] shows from the build's events: its start, its output and messages,
+ * and its finish with the build's result. They are the events that the platform's BuildProgress sends to the view, in its
+ * order, made by the events' own builders: BuildProgress and BuildViewManager.createBuildProgress are experimental API,
+ * and the events' classes are internal (#1083).
+ */
+internal class BuildWindow(
+    private val view: BuildProgressListener,
+    private val descriptor: BuildDescriptor,
+) {
+    fun start() = send(StartBuildEvent.builder(RUNNING, descriptor).build())
+
+    fun output(
+        text: String,
+        type: ProcessOutputType,
+    ) = send(
+        OutputBuildEvent
+            .builder(text)
+            .withParentId(descriptor.id)
+            .withOutputType(type)
+            .build(),
+    )
+
+    /** A message titled [title], which goes to [navigatable] when it has one. */
+    fun message(
+        title: String,
+        detail: String,
+        kind: MessageEvent.Kind,
+        navigatable: Navigatable?,
+    ) = send(
+        MessageEvent
+            .builder(title, kind)
+            .withParentId(descriptor.id)
+            .withDescription(detail)
+            .withNavigatable(navigatable)
+            .build(),
+    )
+
+    /** Ends the build as BuildProgress's finish, fail and cancel do: successful, failed or cancelled. */
+    fun finish(outcome: EmbeddedBuildResult) {
+        val (status, result) =
+            when (outcome) {
+                EmbeddedBuildResult.SUCCESS -> FINISHED to SuccessResultImpl(false)
+                EmbeddedBuildResult.FAILURE -> FAILED to FailureResultImpl()
+                EmbeddedBuildResult.ABORTED -> CANCELLED to SkippedResultImpl()
+            }
+        send(FinishBuildEvent.builder(descriptor.id, status, result).withTime(System.currentTimeMillis()).build())
+    }
+
+    private fun send(event: BuildEvent) = view.onEvent(descriptor.id, event)
+
+    private companion object {
+        // the statuses that BuildProgress gives its start and finish, from the platform's bundle, which is internal API
+        const val RUNNING = "running\u2026"
+        const val FINISHED = "finished"
+        const val FAILED = "failed"
+        const val CANCELLED = "cancelled"
+    }
 }
