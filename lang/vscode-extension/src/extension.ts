@@ -222,7 +222,8 @@ export function activate(context: vscode.ExtensionContext): void {
                             : choice === 'Open Settings' ? vscode.commands.executeCommand('workbench.action.openSettings', 'xtc.java.vmOptions') : undefined);
                 } catch (error) { serviceFailure(`Invalid Ecstasy runtime/log settings; running server retained: ${error}`); }
             }
-            if (event.affectsConfiguration('xtc.compiler.sourceModules') || event.affectsConfiguration('xtc.compiler.libraries')) {
+            if (event.affectsConfiguration('xtc.compiler.sourceModules') || event.affectsConfiguration('xtc.compiler.libraries')
+                || event.affectsConfiguration('xtc.compiler.exclude') || event.affectsConfiguration('files.exclude')) {
                 void updateCompilerConfiguration().catch(error => outputChannel.error(`Compiler configuration update failed: ${error}`));
             }
             // at once, unlike the other xtc.server settings

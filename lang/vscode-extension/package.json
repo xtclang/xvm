@@ -488,6 +488,15 @@
                                 }
                             }
                         }
+                    },
+                    "xtc.compiler.exclude": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "default": [],
+                        "scope": "window",
+                        "markdownDescription": "Globs of the folders and files that the language server's discovery of modules leaves out, relative to each workspace folder, in the style of `#files.exclude#`: `**/generated` at any depth, `vendor/**` at the top. Discovery also leaves out the patterns of `#files.exclude#` that are `true`, hidden directories, `build`, `out`, `node_modules`, symbolic links and linked Git worktrees. Applies without restarting."
                     }
                 }
             },
