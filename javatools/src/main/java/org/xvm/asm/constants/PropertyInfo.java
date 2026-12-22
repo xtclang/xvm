@@ -1481,11 +1481,12 @@ public class PropertyInfo
             return targetType.removeAccess().removeAnnotations();
         }
 
-        return switch (idOwner.getComponent().getFormat()) {
+        TypeConstant owner = switch (idOwner.getComponent().getFormat()) {
             case METHOD, PROPERTY
                     -> targetType;
             default -> idOwner.resolveType(pool, targetType);
         };
+        return owner.getJitCCType(builder.typeSystem);
     }
 
     /**

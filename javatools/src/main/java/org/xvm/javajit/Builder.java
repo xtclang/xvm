@@ -1226,7 +1226,6 @@ public abstract class Builder {
         if (!invokeStatic) {
             // resolve the descriptor against the implementation owner
             typeOwner = jitInfo.getCallableOwnerType(this, typeContainer);
-            typeOwner = typeOwner.getJitType(typeSystem);
             jitInfo   = propId.getPropertyInfo(typeOwner);
             jmdGet    = jitInfo.getGetterJitDesc(this, typeOwner);
         }

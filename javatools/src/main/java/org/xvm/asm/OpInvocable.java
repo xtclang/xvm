@@ -474,7 +474,10 @@ public abstract class OpInvocable extends Op {
         if (isPropCall) {
             call = hosting.resolveCall(infoMethod);
         } else {
-            if (typeTarget.getJitType(bctx.typeSystem).isAnnotated()) {
+            // Test<String>.size() is supplied by MixS and is absent from central Test.
+            TypeConstant typeJit = typeTarget.getJitType(bctx.typeSystem);
+            if (typeJit.isAnnotated() ||
+                    bodyHead.isMixin() && !typeJit.equals(typeTarget.getJitCCType(bctx.typeSystem))) {
                 // annotated targets are widened; dispatch through the declaring callable contract
                 typeInvoke = bodyHead.resolveDeclaringType(bctx.pool(), typeTarget);
                 cdInvoke   = bctx.builder.getCCDesc(typeInvoke);
@@ -505,7 +508,7 @@ public abstract class OpInvocable extends Op {
         }
 
         JitMethodDesc jmd = call == null
-                ? infoMethod.getJitDesc(bctx.builder, typeInvoke)
+                ? infoMethod.getJitDesc(bctx.builder, typeInvoke.getJitCCType(bctx.typeSystem))
                 : call.jmd();
 
         if (isTupleReturn()) {

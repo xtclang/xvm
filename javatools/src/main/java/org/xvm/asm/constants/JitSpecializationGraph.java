@@ -164,6 +164,14 @@ public final class JitSpecializationGraph {
             return l2;
         }
 
+        /**
+         * @return true if calls use the shoulder's central class, e.g. {@code Array<Number>}
+         *         calls through {@code Array} while {@code Array<Int>} keeps its specialized class
+         */
+        public boolean usesCentralClass() {
+            return hasCentralClass && !l2;
+        }
+
         public boolean hasMoreSpecializedForm() {
             return !subtypes().isEmpty();
         }

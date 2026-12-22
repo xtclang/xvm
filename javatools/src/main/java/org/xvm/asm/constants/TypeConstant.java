@@ -7470,6 +7470,17 @@ public abstract class TypeConstant
     }
 
     /**
+     * @return the type used to resolve member signatures on the JCC. For example, a call
+     *         through central Array uses the signatures of {@code Array<Object>} even for
+     *         an {@code Array<Number>} receiver.
+     */
+    public TypeConstant getJitCCType(TypeSystem ts) {
+        JitInfo                     info = ensureJitInfo(ts);
+        JitSpecializationGraph.Node node = info.specialization();
+        return node.usesCentralClass() ? node.graph().root() : info.jitType();
+    }
+
+    /**
      * Obtain a unique ClassDesc that represents a "JIT Call Class Name" for this type in the
      * specified TypeSystem.
      *
@@ -7831,7 +7842,7 @@ public abstract class TypeConstant
         JitSpecializationGraph.Node node = info.specialization();
         return node.graph() == JitSpecializationGraph.NONE
                 ? info.jitType().removeAnnotations().removeAutoNarrowing().isNormalized()
-                : node.isRoot();
+                : node.isRoot() || node.usesCentralClass();
     }
 
     /**
