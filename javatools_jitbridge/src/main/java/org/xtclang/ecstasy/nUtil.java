@@ -117,12 +117,20 @@ public final class nUtil {
             case StringConstant stringConst:
                 return String.of(ctx, stringConst.getValue());
 
+            case ByteConstant byteConstant:
+                int n = byteConstant.getValue();
+                return switch (byteConstant.getFormat()) {
+                    case Bit    -> Bit.$box(n);
+                    case Nibble -> Nibble.$box(n);
+                    case Int8   -> Int8.$box(n);
+                    case UInt8  -> UInt8.$box(n);
+                    default     -> throw Exception.$illegalState(ctx,
+                                    "Unsupported ByteConstant type " + constant.getFormat());
+                };
+
             case IntConstant intConstant:
                 PackedInteger i = intConstant.getValue();
                 return switch (intConstant.getFormat()) {
-                    case Bit     -> Bit.$box(i.getInt());
-                    case Nibble  -> Nibble.$box(i.getInt());
-                    case Int8    -> Int8.$box(i.getInt());
                     case Int16   -> Int16.$box(i.getInt());
                     case Int32   -> Int32.$box(i.getInt());
                     case Int64   -> Int64.$box(i.getLong());
@@ -131,7 +139,6 @@ public final class nUtil {
                         yield Int128.$box(lowValue, ctx.i0);
                     }
                     case IntN    -> IntN.$box(i.getBigInteger());
-                    case UInt8   -> UInt8.$box(i.getInt());
                     case UInt16  -> UInt16.$box(i.getInt());
                     case UInt32  -> UInt32.$box(i.getInt());
                     case UInt64  -> UInt64.$box(i.getLong());
@@ -175,9 +182,6 @@ public final class nUtil {
                     throw Exception.$illegalState(ctx,
                         "Unsupported Float64Constant type " + constant.getFormat());
                 }
-
-            case ByteConstant byteConstant:
-                return UInt8.$box(byteConstant.getValue());
 
             case RegisterConstant registerConstant:
                 return Register.$box(ctx, registerConstant.getRegisterIndex());
