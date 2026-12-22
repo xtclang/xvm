@@ -648,7 +648,7 @@ public class CommonBuilder
     public boolean isShoulderLevel() {
         // a construction-site annotation extends the unannotated base, one level below it
         return !hasConstructionSiteAnnotations() &&
-                thisType.ensureJitInfo(typeSystem).specializationGraph().hasCentralClass();
+                thisType.ensureJitInfo(typeSystem).specialization().hasCentralClass();
     }
 
     /**

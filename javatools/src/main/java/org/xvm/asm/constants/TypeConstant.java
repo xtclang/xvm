@@ -7475,9 +7475,7 @@ public abstract class TypeConstant
      *         an {@code Array<Number>} receiver.
      */
     public TypeConstant getJitCCType(TypeSystem ts) {
-        JitInfo                     info = ensureJitInfo(ts);
-        JitSpecializationGraph.Node node = info.specialization();
-        return node.usesCentralClass() ? node.graph().root() : info.jitType();
+        return ensureJitInfo(ts).jccType();
     }
 
     /**
@@ -7663,10 +7661,7 @@ public abstract class TypeConstant
         if (fParamSuffix && id.getComponent() instanceof ClassStructure clz
                 && equals(clz.getNormalizedType())) {
             // method mixins such as @Op can require a suffix even though they have no graph
-            JitSpecializationGraph graph = ensureJitInfo(ts).specializationGraph();
-            fParamSuffix = graph == JitSpecializationGraph.NONE
-                    ? clz.isJitL2Specializable()
-                    : graph.isL2Specializable();
+            fParamSuffix = clz.isJitL2Specializable();
         }
         if (fParamSuffix || isVirtualChild() ||
                 sb.indexOf(HASH_MARKER) >= 0) {
@@ -7709,6 +7704,24 @@ public abstract class TypeConstant
     }
 
     /**
+     * Find the normalized type whose {@link JitInfo} owns the specialization graph. For example,
+     * {@code Bag<Int>} and {@code Bag<Object>} share the root {@code Bag<Object>}.
+     *
+     * @return the normalized declaration with the type's modifiers, or null if the type
+     *         is excluded from consideration for both L1 and L2 specialization
+     */
+    public TypeConstant getJitSpecializationRoot() {
+        if (!isParameterizedDeep() || !isSingleUnderlyingClass(true)
+                || isTuple() || isFunction() || isMethod()) {
+            return null;
+        }
+        if (isModifyingType() && !(this instanceof ParameterizedTypeConstant)) {
+            return replaceUnderlying(getConstantPool(), TypeConstant::getJitSpecializationRoot);
+        }
+        return getSingleUnderlyingClass(true).getClassStructure().getNormalizedType();
+    }
+
+    /**
      * A type is layer one specializable if varying its type parameters or those of a virtual
      * parent can change which conditional mixins are incorporated. For example, both
      * {@code Range<Orderable>} and {@code Range<Sequential>} are specializable, even though
@@ -7720,7 +7733,7 @@ public abstract class TypeConstant
      */
     public boolean isJitL1Specializable(TypeSystem ts) {
         return isSingleUnderlyingClass(true) &&
-                normalizeParameters().ensureJitInfo(ts).specializationGraph().isL1Specializable();
+                normalizeParameters().ensureJitInfo(ts).specialization().isL1Specializable();
     }
 
     /**
@@ -7735,14 +7748,9 @@ public abstract class TypeConstant
      *
      * @see "doc/jit-class-names.txt"
      */
-    public boolean isJitL2Specializable(TypeSystem ts) {
-        if (!isSingleUnderlyingClass(true)) {
-            return false;
-        }
-
-        // normalize Holder.Child to Holder.Child<Object> so rootOf() sees the child's type
-        // argument even when Holder itself is not parameterized
-        return normalizeParameters().ensureJitInfo(ts).specializationGraph().isL2Specializable();
+    public boolean isJitL2Specializable() {
+        return isSingleUnderlyingClass(true) &&
+                getSingleUnderlyingClass(true).getClassStructure().isJitL2Specializable();
     }
 
     /**
@@ -7752,7 +7760,7 @@ public abstract class TypeConstant
      *         not qualify.
      */
     public boolean isJitPrimitiveL2Specialized(TypeSystem ts) {
-        return ensureJitInfo(ts).specialization().isL2Specialized();
+        return ensureJitInfo(ts).specialization().isPrimitiveL2Specialized();
     }
 
     /**
@@ -7790,7 +7798,7 @@ public abstract class TypeConstant
      *         particular type {@link #jitUsesCenterColumn uses it} for calls
      */
     public boolean jitHasCenterColumn(TypeSystem ts) {
-        return isJitL2Specializable(ts);
+        return isJitL2Specializable();
     }
 
     /**
@@ -7800,7 +7808,7 @@ public abstract class TypeConstant
      *         {@code iHBag} because it {@link #jitUsesCentralInterface}
      */
     public boolean jitUsesCenterColumn(TypeSystem ts) {
-        if (!isJitL2Specializable(ts)) {
+        if (!isJitL2Specializable()) {
             return false;
         }
 
@@ -7816,8 +7824,8 @@ public abstract class TypeConstant
             return true;
         }
 
-        JitSpecializationGraph.Node node = ensureJitInfo(ts).specialization();
-        return node.isRoot() || node.usesCentralClass();
+        JitInfo.Specialization spec = ensureJitInfo(ts).specialization();
+        return spec.isRoot() || spec.usesCentralClass();
     }
 
     /**
@@ -7830,7 +7838,7 @@ public abstract class TypeConstant
         // not the interface; on the other hand, HBag produces a central interface but no central
         // class, so calls are necessarily made against the interface
         return jitUsesCenterColumn(ts) &&
-                !normalizeParameters().ensureJitInfo(ts).specializationGraph().hasCentralClass();
+                !normalizeParameters().ensureJitInfo(ts).specialization().hasCentralClass();
     }
 
     /**

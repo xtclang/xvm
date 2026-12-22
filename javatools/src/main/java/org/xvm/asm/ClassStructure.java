@@ -598,8 +598,9 @@ public class ClassStructure
         markModified();
 
         // invalidate cached types
-        m_typeNormalized = null;
-        m_typeFormal     = null;
+        m_typeNormalized      = null;
+        m_typeFormal          = null;
+        m_FJitL2Specializable = null;
         return prop;
     }
 
@@ -636,6 +637,8 @@ public class ClassStructure
         PropertyStructure prop = (PropertyStructure) getChild(sName);
         prop.setType(typeConstraintType);
 
+        m_typeNormalized      = null;
+        m_FJitL2Specializable = null;
         markModified();
     }
 
@@ -2807,6 +2810,16 @@ public class ClassStructure
             return true;
         }
 
+        if (m_FJitL2Specializable != null) {
+            return m_FJitL2Specializable;
+        }
+        return m_FJitL2Specializable = computeJitL2Specializable();
+    }
+
+    /**
+     * @return true if this class's own type parameters allow layer-two specialization
+     */
+    private boolean computeJitL2Specializable() {
         if (!isParameterized()) {
             return false;
         }
@@ -3393,8 +3406,9 @@ public class ClassStructure
         m_constPath = pool.register(m_constPath);
 
         // invalidate cached types
-        m_typeNormalized = null;
-        m_typeFormal     = null;
+        m_typeNormalized      = null;
+        m_typeFormal          = null;
+        m_FJitL2Specializable = null;
     }
 
     @Override
@@ -3860,6 +3874,11 @@ public class ClassStructure
      * Cached canonical type.
      */
     private transient TypeConstant m_typeNormalized;
+
+    /**
+     * Cached L2 eligibility of this class's own type parameters.
+     */
+    private transient Boolean m_FJitL2Specializable;
 
     /**
      * Cached information about this class concurrency.
