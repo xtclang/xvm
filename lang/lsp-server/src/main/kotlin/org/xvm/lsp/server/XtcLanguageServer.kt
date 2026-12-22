@@ -167,6 +167,8 @@ class XtcLanguageServer internal constructor(
     private val folderXdkInstallation: (File) -> XdkBuildModel.Xdk = XdkInstallation::read,
     /** Where the bundled XDK was built, as its javatools' build information names it; a test names its own. */
     private val xdkBuild: XdkBuildModel.Build = XdkLibraries.build,
+    /** The level of the server's own loggers, which the editor's setting changes; a test has loggers of its own. */
+    private val loggers: ServerLoggers = ServerLoggers(),
 ) : XtcServerProtocol,
     LanguageClientAware,
     AutoCloseable {
@@ -877,6 +879,10 @@ class XtcLanguageServer internal constructor(
             registerFileWatcher()
             updateResourceWatchers()
         }
+        loggers.override?.let {
+            logger.info("initialized: log level {}, as {} sets it; the editor's log level does not apply", loggers.level(), it)
+        }
+        requestLogLevel()
         requestFormattingConfig()
         requestCompilerConfig()
         if (adapter is XdkAdapter) {
@@ -1059,6 +1065,28 @@ class XtcLanguageServer internal constructor(
             "Invalid ${CompilerConfiguration.SECTION}; previous source configuration retained: ${failure.message}"
         logger.warn(message)
         client?.showMessage(MessageParams(MessageType.Error, message))
+    }
+
+    /**
+     * Asks the client for the level of the server's own loggers, its `xtc.server.logLevel`, and sets them to it at once,
+     * unless `-Dxtc.logLevel` or `XTC_LOG_LEVEL` keeps them at theirs ([ServerLoggers]). A client without the setting
+     * leaves them at theirs, and so does an invalid level, with a warning.
+     */
+    fun requestLogLevel() {
+        if (!loggers.editable || !presentation.workspaceConfiguration || compilerSettings.get().closed) return
+        val c = client ?: return
+        val revision = loggers.request()
+        val item = ConfigurationItem().apply { section = ConfigurationSections.LOG_LEVEL }
+        c
+            .configuration(ConfigurationParams(listOf(item)))
+            .thenAccept { results ->
+                loggers.accept(revision, results?.firstOrNull()) { level, before ->
+                    logger.info("workspace/configuration: log level {}, as the editor sets it; it was {}", level, before)
+                }
+            }.exceptionally { failure ->
+                logger.warn("Invalid or unavailable log level; it stays {}: {}", loggers.level(), failure.message)
+                null
+            }
     }
 
     /**
@@ -1616,6 +1644,8 @@ class XtcLanguageServer internal constructor(
                 "runtime" to System.getProperty("java.runtime.version"),
                 "jvmOptions" to ManagementFactory.getRuntimeMXBean().inputArguments.filter { it.startsWith("-X") },
                 "logs" to ServerLogs.status(),
+                // the level of the server's own loggers, and the -D option or environment variable that keeps it, if any
+                "logLevel" to loggers.status(),
                 "textSynchronization" to if (synchronization.incremental) "incremental" else "full",
                 "serverSaveFormatting" to
                     (synchronization.formatOnSave && synchronization.waitUntil),
