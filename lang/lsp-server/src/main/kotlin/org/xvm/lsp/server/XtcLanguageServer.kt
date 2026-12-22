@@ -862,7 +862,7 @@ class XtcLanguageServer internal constructor(
                 "Ecstasy Language Server v{} ({}) is ready; its log is {}",
                 version,
                 adapter.displayName,
-                ServerLogs.directory.resolve("server.log"),
+                ServerLogs.directory.resolve("server.log").toUri(),
             )
         startupWarning?.let(::showWarning)
         if (

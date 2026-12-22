@@ -514,7 +514,7 @@ to the Gradle console in real time:
 [lsp-server] 10:23:45.120 INFO  XtcLanguageServerLauncherKt - ========================================
 [lsp-server] 10:23:45.121 INFO  XtcLanguageServerLauncherKt - Ecstasy Language Server v0.4.4
 [lsp-server] 10:23:45.121 INFO  XtcLanguageServerLauncherKt - backend: Ecstasy Compiler
-[lsp-server] 10:23:45.121 INFO  XtcLanguageServerLauncherKt - log file: .../.xtc/logs/lsp/server-<PID>-<start-time>/server.log
+[lsp-server] 10:23:45.121 INFO  XtcLanguageServerLauncherKt - log file: file:///.../.xtc/logs/lsp/server-<PID>-<start-time>/server.log
 [lsp-server] 10:23:45.121 INFO  XtcLanguageServerLauncherKt - ========================================
 [lsp-server] 10:23:46.402 INFO  XtcTextDocumentService - textDocument/didOpen: file:///path/to/Hello.x version=1
 ```
