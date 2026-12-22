@@ -624,7 +624,11 @@ public class BuildContext {
     public void process(CodeBuilder code, Op[] ops) {
         for (int iPC = 0, c = ops.length; iPC < c; iPC++) {
             try {
-                Op  op     = ops[currOpAddr = iPC];
+                Op op = ops[currOpAddr = iPC];
+                // specialized switches can leave whole cases unreachable
+                if (!typeMatrix.isReached(iPC) && !op.isEnter() && !op.isExit()) {
+                    continue;
+                }
                 int skipTo = op.build(this, code);
                 if (skipTo != -1) {
                     iPC = skipTo - 1;
@@ -1378,7 +1382,7 @@ public class BuildContext {
                 assert prop != null;
 
                 type = prop.inferImmutable(target).resolveAutoNarrowing(pool, false, target, null);
-                type = typeMatrix.augmentPropertyType(type, addr);
+                type = typeMatrix.augmentPropertyType(propId, type, addr);
             } else if (constant instanceof MethodConstant methodId && methodId.isLambda()) {
                 MethodStructure lambda = (MethodStructure) methodId.getComponent();
                 type = new MethodBody(lambda).asJitFunctionType(pool, typeSystem, thisType);

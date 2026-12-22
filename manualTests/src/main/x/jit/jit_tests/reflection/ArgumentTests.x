@@ -6,6 +6,7 @@ class ArgumentTests {
 
     void run() {
         shouldDescribeNamedArgument();
+        shouldConstructCharArguments();
         shouldFormatStrings();
         shouldFormatAnnotationArguments();
     }
@@ -15,6 +16,16 @@ class ArgumentTests {
         assert arg.name == "text";
         assert arg.value == "hello";
         checkFormat(arg, "\"hello\"");
+    }
+
+    void shouldConstructCharArguments() {
+        val letter = new Argument<Char>('a');
+        assert letter.name == Null;
+        assert letter.value == 'a';
+
+        val separator = new Argument<Char>('\n', "separator");
+        assert separator.name == "separator";
+        assert separator.value == '\n';
     }
 
     void shouldFormatStrings() {
@@ -35,13 +46,11 @@ class ArgumentTests {
         checkFormat(args[1], "'\\n'");
         checkFormat(args[2], "-42");
         checkFormat(args[3], "True");
-// TODO requires Argument.estimateStringLength() and Argument.appendTo()
-//        assert anno.estimateStringLength() == anno.toString().size;
+        assert anno.estimateStringLength() == anno.toString().size;
     }
 
     void checkFormat(Argument arg, String expected) {
-// TODO requires Argument.estimateStringLength() and Argument.appendTo()
-//        assert arg.toString() == expected;
-//        assert arg.estimateStringLength() == expected.size;
+        assert arg.toString() == expected;
+        assert arg.estimateStringLength() == expected.size;
     }
 }
