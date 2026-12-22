@@ -1,5 +1,6 @@
 package org.xtclang.idea
 
+import com.google.gson.Gson
 import com.intellij.openapi.extensions.DefaultPluginDescriptor
 import com.intellij.openapi.extensions.PluginId
 import com.intellij.openapi.project.Project
@@ -202,6 +203,9 @@ class StubLanguageServer(
     @Volatile
     var proves = true
 
+    /** The settings of each workspace/didChangeConfiguration that the client has sent, as JSON, in order. */
+    val configurationChanges = CopyOnWriteArrayList<String>()
+
     /** The client of each connection that LSP4IJ has made to the server, in order. */
     val clients = CopyOnWriteArrayList<LanguageClient>()
 
@@ -377,7 +381,9 @@ class StubLanguageServer(
 
     override fun didSave(params: DidSaveTextDocumentParams) = Unit
 
-    override fun didChangeConfiguration(params: DidChangeConfigurationParams) = Unit
+    override fun didChangeConfiguration(params: DidChangeConfigurationParams) {
+        configurationChanges += Gson().toJson(params.settings)
+    }
 
     override fun didChangeWatchedFiles(params: DidChangeWatchedFilesParams) = Unit
 

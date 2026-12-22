@@ -8,6 +8,7 @@ import com.intellij.openapi.components.State
 import com.intellij.openapi.components.Storage
 import com.intellij.util.xmlb.annotations.OptionTag
 import org.xvm.lsp.protocol.ServerLaunch
+import org.xvm.lsp.protocol.ServerLogLevel
 import org.xvm.lsp.protocol.ServerOptions
 
 /** How the language server's JVM uses memory, chosen on the Ecstasy › Server Runtime and Logs page. */
@@ -30,7 +31,8 @@ internal class ServerRuntimeSettings : SerializablePersistentStateComponent<Serv
      * opened XDK source is compiled with its whole library, for navigation in it. [replaceLibraries]: a workspace module
      * of a bundled library's name replaces that library, as the XVM repository's replace them all. [folderXdk]: the
      * directory of the XDK that the folders without a Gradle build compile with, which the server says when it is not
-     * the bundled one; blank for none.
+     * the bundled one; blank for none. [logLevel]: the level of the servers' own loggers, which running servers take at
+     * once ([ServerLogLevels]).
      */
     data class Options(
         // Explicit bindings preserve immutable fields in IntelliJ's XML serializer.
@@ -45,6 +47,7 @@ internal class ServerRuntimeSettings : SerializablePersistentStateComponent<Serv
         /** The maximum heap of [MemoryPolicy.DEFAULT], as `4G`; blank for the JVM's own. */
         @field:OptionTag @JvmField val maxHeap: String = "",
         @field:OptionTag @JvmField val folderXdk: String = "",
+        @field:OptionTag @JvmField val logLevel: ServerLogLevel = ServerLogLevel.DEFAULT,
     ) {
         fun arguments(): List<String> =
             ServerJvmOptions.validate(
@@ -82,6 +85,11 @@ internal class ServerRuntimeSettings : SerializablePersistentStateComponent<Serv
             require(it == expected) { "Runtime settings changed while this page was open. Reset before applying." }
             replacement
         }
+    }
+
+    /** Saves [level] as the servers' log level, which [ServerLogLevels.select] tells the running servers of. */
+    fun selectLogLevel(level: ServerLogLevel) {
+        updateState { it.copy(logLevel = level) }
     }
 
     companion object {

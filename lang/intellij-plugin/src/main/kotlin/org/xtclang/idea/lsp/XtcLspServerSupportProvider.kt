@@ -180,11 +180,12 @@ class XtcLspConnectionProvider(
                 addAll(adapter.launchArguments())
                 add("-Dapple.awt.UIElement=true") // macOS: no dock icon
                 add("-Djava.awt.headless=true") // No GUI components
-                // the server's own properties that the IDE runs with, as runIde and the playbooks set them: the log level, the
-                // trace and log settings, semantic tokens, and xtc.lsp.test.holdReferences, a test seam that only the
-                // IntelliJ playbook's X145 sets; the server reads its XTC_* environment variables itself, as it inherits them
+                // the server's own properties that the IDE runs with, as runIde and the playbooks set them: the log level,
+                // which then overrides the Log level setting, the trace and log settings, semantic tokens, and
+                // xtc.lsp.test.holdReferences, a test seam that only the IntelliJ playbook's X145 sets; the server reads its
+                // XTC_* environment variables itself, as it inherits them
                 listOf(
-                    "xtc.logLevel",
+                    ServerProperties.LOG_LEVEL,
                     ServerProperties.SEMANTIC_TOKENS,
                     ServerProperties.TRACE_DIRECTORY,
                     "xtc.trace.level",
