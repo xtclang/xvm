@@ -435,8 +435,7 @@ public class NativeTypeSystem
         nativeByType.put(pool.ensureArrayType(pool.typeObject()), Builder.N_ArrayObj);
 
         // nullable elements use reference storage, e.g. Int?[] cannot use ArrayᐸInt64ᐳ
-        for (TypeConstant type : pool.getJitPrimitiveTypes().stream()
-                .filter(t -> !t.isNullable()).sorted().toList()) {
+        for (TypeConstant type : pool.getNonNullableJitPrimitiveTypes()) {
             TypeConstant typeIter  = pool.ensureParameterizedTypeConstant(pool.typeIterator(), type);
             String       typeName  = type.getSingleUnderlyingClass(false).getName();
             String       className = "org.xtclang.ecstasy.Iterator" + L_ANGLE + typeName + R_ANGLE;

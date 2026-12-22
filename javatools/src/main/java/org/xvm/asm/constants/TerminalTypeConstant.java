@@ -23,6 +23,7 @@ import org.xvm.asm.MethodStructure;
 import org.xvm.asm.Parameter;
 import org.xvm.asm.Register;
 
+import org.xvm.javajit.JitTypeDesc;
 import org.xvm.javajit.ModuleLoader;
 import org.xvm.javajit.TypeSystem;
 
@@ -1991,49 +1992,12 @@ public class TerminalTypeConstant
 
     @Override
     public boolean isJavaPrimitive() {
-        if (isEnumValue()) {
-            TypeConstant enumType = getSingleUnderlyingClass(false)
-                                        .getParentConstant().getType();
-            return enumType.isJavaPrimitive();
-        }
-        if (isAutoNarrowing()) {
-            return removeAutoNarrowing().isJavaPrimitive();
-        }
-        if (isFormalType()) {
-            return resolveConstraints().isJavaPrimitive();
-        }
-        if (isSingleDefiningConstant() && getDefiningConstant() instanceof ClassConstant id
-                && id.getModuleConstant().isEcstasyModule()) {
-            return switch (id.getName()) {
-                case "Bit", "Nibble", "Byte",
-                     "Int8",  "Int16",  "Int32",  "Int64",
-                     "UInt8", "UInt16", "UInt32", "UInt64",
-                     "Float8e4", "Float8e5",
-                     "BFloat16", "Float16", "Float32", "Float64",
-                     "Boolean", "Char" -> true;
-
-                default -> false;
-            };
-        }
-        return false;
+        return JitTypeDesc.getJavaPrimitive(this) != null;
     }
 
     @Override
     public boolean isXvmPrimitive() {
-        if (isAutoNarrowing()) {
-            return removeAutoNarrowing().isXvmPrimitive();
-        }
-        if (isFormalType()) {
-            return resolveConstraints().isXvmPrimitive();
-        }
-        if (isSingleDefiningConstant() && getDefiningConstant() instanceof ClassConstant id
-                && id.getModuleConstant().isEcstasyModule()) {
-            return switch (id.getName()) {
-                case "Dec32", "Dec64", "Dec128", "Int128", "UInt128", "Date", "Duration" -> true;
-                default -> false;
-            };
-        }
-        return false;
+        return JitTypeDesc.getXvmPrimitiveClass(this) != null;
     }
 
     @Override
