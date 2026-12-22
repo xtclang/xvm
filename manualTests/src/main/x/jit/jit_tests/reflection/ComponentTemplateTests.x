@@ -4,6 +4,7 @@
 class ComponentTemplateTests {
     import ecstasy.reflect.ClassTemplate;
     import ecstasy.reflect.ComponentTemplate;
+    import ecstasy.reflect.PropertyTemplate;
 
     void run() {
         shouldIdentifyFormatRuntimeType();
@@ -67,9 +68,13 @@ class ComponentTemplateTests {
         for (ComponentTemplate child : item.children()) {
             assert val parent ?= child.parent;
             assert parent.path == item.path;
-            foundClass    |= child.name == "Detail";
-            foundProperty |= child.name == "title";
-            foundMethod   |= child.name == "reset";
+            foundClass  |= child.name == "Detail";
+            foundMethod |= child.name == "reset";
+            if (child.name == "title") {
+                assert child.is(PropertyTemplate);
+                assert child.type.name == "text.String";
+                foundProperty = True;
+            }
         }
         assert foundClass && foundProperty && foundMethod;
     }

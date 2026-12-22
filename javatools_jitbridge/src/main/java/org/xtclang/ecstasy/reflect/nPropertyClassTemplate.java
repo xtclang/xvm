@@ -134,7 +134,7 @@ public class nPropertyClassTemplate
 
         for (var child : clz.children()) {
             if (child instanceof PropertyStructure prop) {
-                values.add(new nPropertyTemplate(ctx, prop));
+                values.add(nPropertyTemplate.$create(ctx, prop));
             }
         }
 
