@@ -869,7 +869,10 @@ public class ParameterizedTypeConstant
             TypeConstant typeJit = fDiff
                     ? fFunction
                         ? pool.buildFunctionType(atypeParams, atypeReturns)
-                        : pool.buildMethodType(m_atypeParams[0], atypeParams, atypeReturns)
+                        : pool.buildMethodType(
+                                // m_atypeParams may be empty, e.g. if the type is Method<>
+                                m_atypeParams.length > 0 ? m_atypeParams[0] : pool.typeObject(),
+                               atypeParams, atypeReturns)
                     : this;
             return new JitInfo(loader, typeJit, false, false);
         }

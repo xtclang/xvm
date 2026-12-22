@@ -20,6 +20,9 @@ import org.xvm.asm.constants.TypeConstant;
 
 import org.xvm.javajit.Ctx;
 
+import org.xvm.javajit.annotations.JitGenerated;
+import org.xvm.javajit.annotations.JitName;
+
 import static java.lang.Character.toCodePoint;
 import static org.xvm.util.Handy.require;
 
@@ -60,6 +63,7 @@ import static org.xvm.util.Handy.require;
  * structure is a Java `long` (64-bit integer) array, allowing either 8x 8-bit (ISO 8859-1) or 3x
  * 21-bit (Unicode) values to be stored in each `long`.
  */
+@JitGenerated
 public class String
         extends nConst {
     // ----- constructors --------------------------------------------------------------------------
@@ -403,6 +407,18 @@ public class String
             buf = buf.add$p(ctx, getContinued(ctx, 0, i));
         }
         return buf;
+    }
+
+    @JitName
+    @JitGenerated
+    public boolean isEscaped$p(Ctx ctx) {
+        return false;
+    }
+
+    @JitName
+    @JitGenerated
+    public AppenderᐸCharᐳ appendEscaped(Ctx ctx, AppenderᐸCharᐳ appender) {
+        return appender;
     }
 
     @Override
