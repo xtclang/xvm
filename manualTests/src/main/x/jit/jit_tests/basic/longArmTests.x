@@ -5,7 +5,8 @@ package longArmTests {
     void run() {
         testSimple();
         testNullableElement();
-        testPartialSpecialization();
+        // testPartialSpecialization();
+        // testDependentBoundWidening();
         testConditionalMixin();
         testClasses();
     }
@@ -50,12 +51,23 @@ package longArmTests {
     void testPartialSpecialization() {
         // TODO support widening Pair<Int, Int> to Pair<Object, Int>;
         //      the interpreter returns 2; the JIT throws VerifyError
-//        Pair<Int, Int> pair = new Pair(1, 2);
-//        assert read(pair) == 2;
-//
-//        Int read(Pair<Object, Int> pair) = pair.right;
-//
-//        class Pair<L, R>(L left, R right) {}
+        Pair<Int, Int> pair = new Pair(1, 2);
+        assert read(pair) == 2;
+
+        Int read(Pair<Object, Int> pair) = pair.right;
+
+        class Pair<L, R>(L left, R right) {}
+    }
+
+    void testDependentBoundWidening() {
+        // TODO the JIT omits iNarrow<Object, Int> from Narrow<Int, Int>, causing
+        //      IncompatibleClassChangeError when read() accesses the value
+        Narrow<Int, Int> narrow = new Narrow(42);
+        assert read(narrow) == 42;
+
+        Int read(Narrow<Object, Int> view) = view.value;
+
+        class Narrow<Wide, Value extends Wide>(Value value) {}
     }
 
     void testConditionalMixin() {
