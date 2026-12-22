@@ -201,6 +201,7 @@ is only ever a deliberate catalog bump:
 | The IDEs: the one the plugin compiles against, and the playbook's next one | `lang-intellij-ide`, `lang-intellij-next-ide` |
 | LSP4IJ | `lang-intellij-lsp4ij` |
 | The Plugin Verifier | `lang-intellij-plugin-verifier` |
+| The EAP that `verifyPluginEap` reports on | `lang-intellij-eap-ide` |
 
 The Verifier runs offline. Online, it takes a dependency that the IDE doesn't bundle from the
 Marketplace, as the newest release that the IDE accepts, so a new LSP4IJ release could fail the
@@ -215,6 +216,21 @@ dependencies. `verifyPluginInternalApis` then checks each IDE's internal API rep
 doesn't name, and when the LSP4IJ that the build asks for, or the one the Verifier resolved, isn't
 the version that the file reviews. `verifyPlugin` always runs it, and `publishPlugin` depends on it.
 
+The plugin uses experimental API ([#1083](https://github.com/xtclang/xvm/issues/1083)), so no
+`failureLevel` can fail on it, and the Verifier's `ignoredProblemsFile` filters only compatibility
+problems, not API usages. `verifyPluginExperimentalApis` checks each IDE's experimental API report
+against [`verifier-experimental-apis.txt`](verifier-experimental-apis.txt) instead: it fails on an
+experimental API that no entry accepts, naming the API and the class that uses it, and on an entry
+that no report uses any more, so the file shrinks with the uses and a removed API can't come back
+unreviewed. An entry is one line, `<API> = <reason>`, where the API is a class, which accepts its
+members, or one of its members, by the exact name that the report gives it, without parameters. The
+reason says why the plugin needs the API and what would let it go, such as a stable replacement or
+the LSP4IJ release that stabilizes it, so that adding an entry is a review of the API, and a later
+LSP4IJ or IDE bump can tell when the entry is no longer needed. Replace a use with stable API where
+one exists rather than add an entry. `verifyPlugin` always runs the check, and `publishPlugin`
+depends on it; `build/reports/verifyPluginExperimentalApis/summary.txt` counts the uses by IDE and
+by entry.
+
 ```bash
 ./gradlew :lang:intellij-plugin:verifyPlugin
 ```
@@ -222,6 +238,17 @@ the version that the file reviews. `verifyPlugin` always runs it, and `publishPl
 The reports are in `build/reports/pluginVerifier/<IDE build>/plugins/org.xtclang.idea/<version>/`,
 one directory per IDE, where `dependencies.txt` shows the LSP4IJ that was verified against. CI runs
 `verifyPlugin` in its main build when a run verifies the plugin, and uploads the reports.
+
+`verifyPluginEap` verifies the plugin against the IntelliJ EAP that the catalog pins,
+`lang-intellij-eap-ide`: a Maven build of the next major from JetBrains' snapshots repository, which
+has the EAP before its installers are out. It is a report only. No finding fails it, nothing in
+`check` or `build` runs it, and the experimental and internal API checks don't read it. It downloads
+and extracts a third IDE of about 1.5 GB, so CI doesn't run it. To look at a newer EAP, bump the
+entry, then run it and read `build/reports/pluginVerifierEap/`:
+
+```bash
+./gradlew :lang:intellij-plugin:verifyPluginEap
+```
 
 ## LSP4IJ versions
 

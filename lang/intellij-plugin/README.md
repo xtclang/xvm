@@ -470,12 +470,17 @@ or module containers; a batch Move supports project Undo and Redo.
 | `runIde` | Launches sandbox IDE | Quick testing during development |
 | `verifyPlugin` | Verification report | Check IDE compatibility |
 
-`verifyPlugin` also runs `verifyPluginInternalApis`. Binary incompatibilities, invalid plugins
-and missing dependencies fail verification. Internal API usages are checked against
-[`verifier-lsp4ij-apis.txt`](verifier-lsp4ij-apis.txt), which names the reviewed LSP4IJ version
-and accepts none: the JetBrains Marketplace approves the plugin only without internal API,
-LSP4IJ's included. Any internal API usage and an LSP4IJ version change fail the check. Complete verifier reports are retained under `build/reports/pluginVerifier` and uploaded
-by CI. Publishing requires both checks.
+`verifyPlugin` also runs `verifyPluginInternalApis` and `verifyPluginExperimentalApis`. Binary
+incompatibilities, invalid plugins and missing dependencies fail verification. Internal API usages
+are checked against [`verifier-lsp4ij-apis.txt`](verifier-lsp4ij-apis.txt), which names the
+reviewed LSP4IJ version and accepts none: the JetBrains Marketplace approves the plugin only without
+internal API, LSP4IJ's included. Any internal API usage and an LSP4IJ version change fail the check.
+Experimental API usages are checked against
+[`verifier-experimental-apis.txt`](verifier-experimental-apis.txt), where each accepted API has a
+reason: an experimental API it doesn't accept, and an entry that nothing uses any more, fail the
+check. Complete verifier reports are retained under `build/reports/pluginVerifier` and uploaded
+by CI. Publishing requires all three checks. `verifyPluginEap` verifies against the catalog's
+IntelliJ EAP for a report only; see the [testing reference](testing.md#plugin-verifier).
 
 ### Running the plugin in a development IDE
 
