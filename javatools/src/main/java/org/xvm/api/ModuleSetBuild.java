@@ -15,6 +15,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 
+import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import org.xvm.asm.FileStructure;
@@ -184,9 +185,9 @@ public final class ModuleSetBuild {
      * @param failedDependencies  the modules of the set whose failure kept it from compiling, in name
      *                            order
      */
-    public record Outcome(ModuleSet.SourceModule sourceModule, @Nullable String name, String source, @Nullable String sourceFile,
-                          Status status, @Nullable ModuleFile file, List<String> group,
-                          Set<String> failedDependencies) {
+    public record Outcome(@NotNull ModuleSet.SourceModule sourceModule, @Nullable String name, @NotNull String source,
+                          @Nullable String sourceFile, @NotNull Status status, @Nullable ModuleFile file,
+                          @NotNull List<String> group, @NotNull Set<String> failedDependencies) {
         public Outcome {
             requireNonNull(sourceModule, "sourceModule");
             requireNonNull(source, "source");
