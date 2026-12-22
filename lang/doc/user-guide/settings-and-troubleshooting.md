@@ -13,6 +13,7 @@ Frameworks | Ecstasy**, which links each of them.
 | Inlay hints, reference counts | **Settings \| Languages & Frameworks \| Ecstasy \| Language Service** | `xtc.inlayHints.enabled`, `xtc.codeLens.references` |
 | Indentation, line width and comment wrapping | **Settings \| Editor \| Code Style \| Ecstasy** | `xtc.formatting.*` |
 | The server's memory and logs | **Settings \| Languages & Frameworks \| Ecstasy \| Server Runtime and Logs**: the memory policy, a maximum heap, JVM options, logs | `xtc.server.memoryPolicy`, `xtc.server.maxHeap`, `xtc.java.vmOptions`, `xtc.server.logs`, in user settings |
+| The server's log level, from `ERROR` to `TRACE` | **Server Runtime and Logs**' Log level, <kbd>Ctrl+Alt+X</kbd>, then <kbd>V</kbd> for the next level, or <kbd>Ctrl+Alt+X</kbd>, then <kbd>Shift+V</kbd> to choose | `xtc.server.logLevel`, <kbd>Ctrl+Alt+X</kbd>, then <kbd>V</kbd> for the next level, or <kbd>Ctrl+Alt+X</kbd>, then <kbd>Shift+V</kbd> to choose |
 | The Java that runs the server | IntelliJ's own | `xtc.java.home` |
 | Which modules the compiler builds, and libraries | **Settings \| Languages & Frameworks \| Ecstasy \| Compiler** | **Ecstasy: Configure Compiler Paths**, **Ecstasy: Configure Libraries and Sources** |
 
@@ -20,8 +21,8 @@ In VS Code, **Ecstasy: Open Language Service Settings** opens the extension's se
 of these settings, the compiler finds the project's modules itself, from its folders or its Gradle
 build, and uses the XDK it comes with.
 
-The language adapter and the server's runtime settings restart the server, which reopens your
-unsaved files; the others apply at once.
+The language adapter and the server's runtime settings, but for its log level, restart the server,
+which reopens your unsaved files; the others apply at once.
 
 <table><tr><td width="50%">
 
@@ -90,6 +91,11 @@ When something doesn't work as you expect, look at the language server first.
   Code's **Ecstasy: Restart Language Server**. Unsaved changes are kept. If the server's process
   dies, both editors start it again; should VS Code give up after it fails again and again, a click on the status
   bar item starts it.
+- **Log more, or less.** <kbd>Ctrl+Alt+X</kbd>, then <kbd>V</kbd> moves the server's log level to the next, which
+  logs more, and from `TRACE`, the most, back to `ERROR`; <kbd>Ctrl+Alt+X</kbd>, then <kbd>Shift+V</kbd> chooses one:
+  IntelliJ's **Tools | Cycle Ecstasy Server Log Level** and **Tools | Select Ecstasy Server Log Level**, VS Code's
+  **Ecstasy: Cycle Language Server Log Level** and **Ecstasy: Select Language Server Log Level**. A notification names
+  the level, and a running server takes it at once, unless `XTC_LOG_LEVEL` or `-Dxtc.logLevel` keeps it at its own.
 - **Export its logs.** IntelliJ's **Tools | Export Ecstasy Server Logs** and VS Code's **Ecstasy:
   Export Server Logs** save the server's recent logs, timing traces and status as one ZIP file, to
   attach to an [issue](https://github.com/xtclang/xvm/issues). It holds no source files, but it may

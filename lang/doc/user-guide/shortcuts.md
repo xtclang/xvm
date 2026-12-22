@@ -17,6 +17,8 @@ running the module at the cursor is <kbd>Ctrl+Shift+R</kbd>.
 | Choose the build mode | <kbd>Ctrl+Alt+X</kbd>, then <kbd>B</kbd> | <kbd>Ctrl+Alt+X</kbd>, then <kbd>B</kbd> |
 | Switch the language adapter: compiler or Tree-sitter | <kbd>Ctrl+Alt+X</kbd>, then <kbd>A</kbd> | <kbd>Ctrl+Alt+X</kbd>, then <kbd>A</kbd> |
 | Show or hide the language server's log | <kbd>Ctrl+Alt+X</kbd>, then <kbd>L</kbd> | <kbd>Ctrl+Alt+X</kbd>, then <kbd>L</kbd> |
+| The language server's next log level, from `ERROR` to `TRACE` and round again | <kbd>Ctrl+Alt+X</kbd>, then <kbd>V</kbd> | <kbd>Ctrl+Alt+X</kbd>, then <kbd>V</kbd> |
+| Choose the language server's log level | <kbd>Ctrl+Alt+X</kbd>, then <kbd>Shift+V</kbd> | <kbd>Ctrl+Alt+X</kbd>, then <kbd>Shift+V</kbd> |
 | Restart the language server | <kbd>Ctrl+Alt+X</kbd>, then <kbd>R</kbd> | <kbd>Ctrl+Alt+X</kbd>, then <kbd>R</kbd> |
 | Open the Command Palette, for the **Ecstasy:** commands | | <kbd>Ctrl+Shift+P</kbd> |
 
