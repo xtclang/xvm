@@ -75,6 +75,21 @@ class ServerHealthTest {
     }
 
     @Test
+    fun `each warning about the heap, and no recovery, goes to what offers a heap report`() {
+        val offered = mutableListOf<String>()
+        val heap = HeapWatch(events) { offered += it }
+        heap.collected(0, 600 * MB, 1000 * MB)
+        heap.collected(61_000, 610 * MB, 1000 * MB)
+        heap.collected(62_000, 390 * MB, 1000 * MB)
+        assertThat(logged.map { it.second }).hasSize(2)
+        assertThat(offered).containsExactly("The heap the garbage collections leave in use is at 60% of its maximum: 600 MB of 1000 MB")
+        val growth = HeapWatch(events) { offered += it }
+        growth.collected(100_000, 200 * MB, 16_384 * MB)
+        growth.collected(161_000, 460 * MB, 16_384 * MB)
+        assertThat(offered.last()).isEqualTo("The heap the garbage collections leave in use grew from 200 MB to 460 MB")
+    }
+
+    @Test
     fun `the heap warns when what the collections leave has doubled, by 256 MB or more`() {
         val heap = HeapWatch(events)
         val max = 16_384 * MB

@@ -30,9 +30,11 @@ import com.sun.management.OperatingSystemMXBean as ProcessCpu
 internal class ServerHealth(
     /** The compile queue's snapshot, as `xtc/languageServiceStatus` reports it; null when there is no compiler. */
     private val queue: () -> Map<String, Any>?,
+    /** Called with each warning about the heap, as [HeapReportOffer.warned] offers the user a report with it. */
+    heapWarned: (String) -> Unit = {},
 ) : AutoCloseable {
     private val events = HealthEvents()
-    private val heap = HeapWatch(events)
+    private val heap = HeapWatch(events, heapWarned)
     private val jobs = QueueWatch(events)
     private val heapPools =
         ManagementFactory
@@ -202,6 +204,8 @@ internal class HealthEvents(
  */
 internal class HeapWatch(
     private val events: HealthEvents,
+    /** Called with each warning, not with a recovery, after it is logged. */
+    private val warned: (String) -> Unit = {},
 ) {
     private val window = ArrayDeque<Pair<Long, Long>>()
     private var share = 0
@@ -225,7 +229,7 @@ internal class HeapWatch(
         val reached = SHARES.lastOrNull { percent >= it } ?: 0
         if (reached > share) {
             share = reached
-            events.warn(at, "The heap the garbage collections leave in use is at $percent% of its maximum: ${mb(live)} of ${mb(max)}")
+            warn(at, "The heap the garbage collections leave in use is at $percent% of its maximum: ${mb(live)} of ${mb(max)}")
         } else if (share > 0 && percent < share - RECOVERY) {
             events.recovered(at, "The heap the garbage collections leave in use is back at $percent% of its maximum, below $share%")
             share = SHARES.lastOrNull { percent >= it } ?: 0
@@ -233,9 +237,17 @@ internal class HeapWatch(
         if (grownFrom == 0L || live < grownFrom) {
             grownFrom = live
         } else if (live >= 2 * grownFrom && live - grownFrom >= GROWTH_BYTES) {
-            events.warn(at, "The heap the garbage collections leave in use grew from ${mb(grownFrom)} to ${mb(live)}")
+            warn(at, "The heap the garbage collections leave in use grew from ${mb(grownFrom)} to ${mb(live)}")
             grownFrom = live
         }
+    }
+
+    private fun warn(
+        at: Long,
+        text: String,
+    ) {
+        events.warn(at, text)
+        warned(text)
     }
 
     /** The lowest and the most that the collections of the last [WINDOW_MILLIS] left in use; null without one. */
