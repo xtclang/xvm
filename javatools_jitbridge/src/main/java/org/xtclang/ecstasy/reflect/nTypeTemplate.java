@@ -323,9 +323,9 @@ public class nTypeTemplate
             if (thisType.isA(typeInto) ||
                     pool.ensureParameterizedTypeConstant(pool.typeClass(), thisType).isA(typeInto)) {
 
-                Array args  = anno.arguments$get(ctx);
-                long          count = args.size$get$p(ctx);
-                Constant[]    constants;
+                Array      args  = anno.arguments$get(ctx);
+                long       count = args.size$get$p(ctx);
+                Constant[] constants;
                 if (count > 0) {
                     // TODO - see xRTTypeTemplate.invokeAnnotate - we would somehow need to get a
                     //  Constant from an Argument
