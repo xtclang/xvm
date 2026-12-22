@@ -233,10 +233,11 @@ public class NativeTypeSystem
             if (isNoMod) {
                 return ClassFile.of().transformClass(info.model, ClassTransform.ACCEPT_ALL);
             }
-            TypeConstant type = computeType(moduleLoader.module, name);
+
             // a mixin's native model reserves names (e.g. FreezableArray.freeze), but the
             // mixin itself is a pure interface and its code belongs to the incorporating class
-            if (!info.isJitGenerated || !Builder.isEmbedded(type.getExplicitClassFormat())) {
+            TypeConstant type = computeType(moduleLoader.module, name);
+            if (!type.getExplicitClassFormat().mixesIn()) {
                 return augmentNativeClass(info.model, className, type);
             }
         }
