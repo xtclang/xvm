@@ -10,40 +10,37 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.xvm.asm.ClassStructure;
 import org.xvm.asm.ConstantPool;
 
+import org.xvm.asm.constants.JitInfo.Specialization;
+
 /**
  * The specializations of one declaration. The normalized type (e.g. {@code Array<Object>}) is the
  * widest node. Each L1 composition is an intersection of whole conditional incorporations.
  * L2 choices are independent refinements of individual arguments; materialize only the
  * requested nodes, not the Cartesian product of all primitive arguments.
  */
-public final class JitSpecializationGraph {
+final class JitSpecializationGraph {
+    /**
+     * Shared empty graph for types without specializations.
+     */
     static final JitSpecializationGraph NONE =
             new JitSpecializationGraph(null, null, Set.of(), List.of(), false);
-
-    static TypeConstant rootOf(TypeConstant type) {
-        if (!type.isParameterizedDeep() || !type.isSingleUnderlyingClass(true)
-                || type.isTuple() || type.isFunction() || type.isMethod()) {
-            return null;
-        }
-        if (type.isModifyingType() && !(type instanceof ParameterizedTypeConstant)) {
-            return type.replaceUnderlying(type.getConstantPool(), JitSpecializationGraph::rootOf);
-        }
-        return type.getSingleUnderlyingClass(true).getClassStructure().getNormalizedType();
-    }
+    static final Specialization EMPTY = new Specialization(NONE, null, null);
 
     /**
-     * Uncached query for callers without a JIT type system. During compilation the class
-     * structure can still change; only JitInfo caches the graph.
+     * Build the graph from the declaration's L1 compositions and L2 specialization choices.
+     * A virtual child can specialize through its parent alone. For example, {@code P<Int>.C}
+     * and {@code P<Object>.C} are distinct nodes even when {@code C} declares no type parameters.
+     *
+     * @param root    the normalized declaration returned by
+     *                {@link TypeConstant#getJitSpecializationRoot()}
+     * @param parent  the graph of the enclosing type for a virtual child, otherwise {@link #NONE}
+     *
+     * @return the graph, or {@link #NONE} if neither the declaration nor its parent specializes
      */
-    static JitSpecializationGraph forType(TypeConstant type) {
-        TypeConstant root = rootOf(type);
-        return root == null ? NONE
-                : build(root, root.isVirtualChild() ? forType(root.getParentType()) : NONE);
-    }
-
     static JitSpecializationGraph build(TypeConstant root, JitSpecializationGraph parent) {
-        ConstantPool pool = root.getConstantPool();
+        ConstantPool            pool         = root.getConstantPool();
         Set<List<TypeConstant>> compositions = new LinkedHashSet<>();
+
         compositions.add(List.copyOf(root.getParamTypes()));
         if (root.isParamsSpecified()) {
             TypeCanonicalizer canonicalizer = new TypeCanonicalizer(root);
@@ -58,10 +55,9 @@ public final class JitSpecializationGraph {
         }
 
         // consult the declaration directly; the JIT lookup would re-enter graph construction
-        ClassStructure clz = root.getSingleUnderlyingClass(true).getClassStructure();
+        ClassStructure     clz        = root.getSingleUnderlyingClass(true).getClassStructure();
         List<TypeConstant> primitives = clz.isJitL2Specializable()
-                ? pool.getJitPrimitiveTypes().stream()
-                        .filter(t -> !t.isNullable()).sorted().toList()
+                ? pool.getNonNullableJitPrimitiveTypes()
                 : List.of();
         if (parent == NONE && compositions.size() == 1 && primitives.isEmpty()) {
             return NONE;
@@ -76,6 +72,9 @@ public final class JitSpecializationGraph {
         return new JitSpecializationGraph(root, parent, compositions, primitives, hasCentralClass);
     }
 
+    /**
+     * Construct {@link JitSpecializationGraph}.
+     */
     private JitSpecializationGraph(TypeConstant root, JitSpecializationGraph parent,
             Set<List<TypeConstant>> compositions, List<TypeConstant> primitives,
             boolean hasCentralClass) {
@@ -89,181 +88,152 @@ public final class JitSpecializationGraph {
     /**
      * @return the normalized root, or null if the declaration has no specializations
      */
-    public TypeConstant root() {
+    TypeConstant root() {
         return root;
     }
 
     /**
      * @return true if the declaration or a virtual parent has distinct L1 compositions
      */
-    public boolean isL1Specializable() {
+    boolean isL1Specializable() {
         return compositions.size() > 1 || parent != null && parent.isL1Specializable();
     }
 
     /**
      * @return true if a primitive argument can specialize this declaration
      */
-    public boolean isL2Specializable() {
+    boolean isL2Specializable() {
         return !primitives.isEmpty();
     }
 
     /**
      * @return true if the declaration has a central class in addition to its central interface
      */
-    public boolean hasCentralClass() {
+    boolean hasCentralClass() {
         return hasCentralClass;
     }
 
-    Node node(TypeConstant type) {
+    /**
+     * Look up or create the node for a JIT type of this declaration. Only nodes whose types
+     * belong to the graph's constant pool are cached.
+     *
+     * @param type  the JIT type, including any enclosing type arguments
+     *
+     * @return the node for the type, or the shared empty node for {@link #NONE}
+     */
+    Specialization specialization(TypeConstant type) {
         if (this == NONE) {
-            return empty;
+            return EMPTY;
         }
         // a foreign type must not keep a dependent pool alive through the shared graph
         ConstantPool pool = root.getConstantPool();
         if (type.getConstantPool() != pool) {
             type = pool.register(type);
             if (type.getConstantPool() != pool) {
-                return new Node(type);
+                return createSpecialization(type);
             }
         }
-        return nodes.computeIfAbsent(type, Node::new);
+        return nodes.computeIfAbsent(type, this::createSpecialization);
+    }
+
+    private Specialization createSpecialization(TypeConstant type) {
+        Specialization outer = parent == NONE ? null : parent.specialization(type.getParentType());
+        return new Specialization(this, type, outer);
     }
 
     /**
-     * A JIT representation may be both an L1 composition and an L2 specialization (e.g. Byte[]).
+     * @return true if a narrower L1 composition or primitive binding exists for the specialization
      */
-    public final class Node {
-        private Node(TypeConstant type) {
-            this.type = type;
-            // an auto-narrowing return type such as this:class(Array)<Object> uses the same root
-            this.isRoot = type != null && type.removeAutoNarrowing().equals(root);
-            this.outer  = type == null || parent == NONE ? null : parent.node(type.getParentType());
-            this.l1     = type != null && (compositions.size() > 1
-                    && compositions.contains(type.getParamTypes()) || outer != null && outer.l1);
-            // a formal argument can be constrained to a primitive without being in the list
-            this.l2 = type != null && isL2Specializable() && (outer != null && outer.l2
-                    || type.getParamTypes().stream().anyMatch(TypeConstant::isJitPrimitive));
+    boolean computeCanNarrow(Specialization spec) {
+        TypeConstant type = spec.type;
+        if (type == null) {
+            return false;
+        }
+        if (spec.outer != null && spec.outer.hasMoreSpecializedForm()) {
+            return true;
         }
 
-        public JitSpecializationGraph graph() {
-            return JitSpecializationGraph.this;
-        }
-
-        /**
-         * @return true if this node represents the normalized declaration
-         */
-        public boolean isRoot() {
-            return isRoot;
-        }
-
-        public boolean isL1Specialized() {
-            return l1;
-        }
-
-        public boolean isL2Specialized() {
-            return l2;
-        }
-
-        /**
-         * @return true if calls use the shoulder's central class, e.g. {@code Array<Number>}
-         *         calls through {@code Array} while {@code Array<Int>} keeps its specialized class
-         */
-        public boolean usesCentralClass() {
-            return hasCentralClass && !l2;
-        }
-
-        public boolean hasMoreSpecializedForm() {
-            return !subtypes().isEmpty();
-        }
-
-        /**
-         * @return immediate wider specializations, including those of the virtual parent
-         */
-        public Set<TypeConstant> supertypes() {
-            Set<TypeConstant> types = wider;
-            if (types == null) {
-                wider = types = neighbors(true);
+        List<TypeConstant> args = type.getParamTypes();
+        for (TypeConstant arg : args) {
+            for (TypeConstant primitive : primitives) {
+                if (primitive.isA(arg) && !arg.isA(primitive)) {
+                    return true;
+                }
             }
-            return types;
         }
 
-        /**
-         * @return immediate narrower specializations, whether or not their classes have been loaded
-         */
-        public Set<TypeConstant> subtypes() {
-            Set<TypeConstant> types = narrower;
-            if (types == null) {
-                narrower = types = neighbors(false);
+        boolean fPrimitive = spec.isPrimitiveL2Specialized();
+        for (List<TypeConstant> composition : compositions) {
+            List<TypeConstant> candidate = candidateFor(composition, args, fPrimitive);
+            if (candidate != null && !candidate.equals(args) && refines(candidate, args)) {
+                return true;
             }
-            return types;
+        }
+        return false;
+    }
+
+    /**
+     * @return the closest wider specializations of this type and its virtual parent
+     */
+    Set<TypeConstant> computeSupertypes(Specialization spec) {
+        TypeConstant type = spec.type;
+        if (type == null) {
+            return Set.of();
         }
 
-        private Set<TypeConstant> neighbors(boolean up) {
-            if (type == null) {
-                return Set.of();
-            }
+        boolean                 fPrimitive = spec.isPrimitiveL2Specialized();
+        List<TypeConstant>      args       = type.getParamTypes();
+        Set<List<TypeConstant>> closest    = new LinkedHashSet<>();
 
-            List<TypeConstant> args = type.getParamTypes();
-            Set<List<TypeConstant>> closest = new LinkedHashSet<>();
-            NextComposition: for (List<TypeConstant> composition : compositions) {
-                // keep existing primitive arguments in their positions
+        for (List<TypeConstant> composition : compositions) {
+            List<TypeConstant> candidate = candidateFor(composition, args, fPrimitive);
+            if (candidate == null || !refines(args, candidate)) {
+                continue;
+            }
+            if (!candidate.equals(args)) {
+                addClosest(closest, candidate);
+            } else if (fPrimitive) {
+                // relax just one primitive at a time (e.g. Map<Int, Int> has two parents)
                 for (int i = 0; i < args.size(); ++i) {
                     TypeConstant arg = args.get(i);
-                    if (l2 && arg.isJitPrimitive() && !arg.isA(composition.get(i))) {
-                        continue NextComposition;
-                    }
-                }
-
-                List<TypeConstant> candidate = l2 ? specialize(composition, args) : composition;
-                if (candidate.equals(args)) {
-                    if (up) {
-                        // relax just one primitive at a time (e.g. Map<Int, Int> has two parents)
-                        for (int i = 0; i < args.size(); ++i) {
-                            if (l2 && args.get(i).isJitPrimitive()
-                                    && !args.get(i).equals(composition.get(i))) {
-                                List<TypeConstant> relaxed = new ArrayList<>(args);
-                                relaxed.set(i, composition.get(i));
-                                addClosest(closest, specialize(composition, relaxed), true);
-                            }
-                        }
-                    }
-                } else if (up ? refines(args, candidate) : refines(candidate, args)) {
-                    addClosest(closest, candidate, up);
-                }
-            }
-
-            if (!up) {
-                for (int i = 0; i < args.size(); ++i) {
-                    TypeConstant arg = args.get(i);
-                    for (TypeConstant primitive : primitives) {
-                        if (primitive.isA(arg) && !arg.isA(primitive)) {
-                            List<TypeConstant> candidate = new ArrayList<>(args);
-                            candidate.set(i, primitive);
-                            addClosest(closest, specialize(args, candidate), false);
-                        }
+                    if (arg.isJitPrimitive() && !arg.equals(composition.get(i))) {
+                        List<TypeConstant> relaxed = new ArrayList<>(args);
+                        relaxed.set(i, composition.get(i));
+                        addClosest(closest, specialize(composition, relaxed));
                     }
                 }
             }
-
-            Set<TypeConstant> result = new LinkedHashSet<>();
-            if (outer != null) {
-                for (TypeConstant enclosing : up ? outer.supertypes() : outer.subtypes()) {
-                    result.add(variant(type, enclosing, args));
-                }
-            }
-            for (List<TypeConstant> candidate : closest) {
-                result.add(variant(type, null, candidate));
-            }
-            return Collections.unmodifiableSet(result);
         }
 
-        private final TypeConstant type;
-        private final boolean      isRoot;
-        private final Node         outer;
-        private final boolean      l1;
-        private final boolean      l2;
-        private volatile Set<TypeConstant> wider;
-        private volatile Set<TypeConstant> narrower;
+        Set<TypeConstant> result = new LinkedHashSet<>();
+        if (spec.outer != null) {
+            for (TypeConstant enclosing : spec.outer.supertypes()) {
+                result.add(variant(type, enclosing, args));
+            }
+        }
+        for (List<TypeConstant> candidate : closest) {
+            result.add(variant(type, null, candidate));
+        }
+        return Collections.unmodifiableSet(result);
+    }
+
+    /**
+     * @return the L1 composition with this node's primitive arguments, or null if incompatible
+     */
+    private List<TypeConstant> candidateFor(List<TypeConstant> composition,
+                                            List<TypeConstant> args, boolean fPrimitive) {
+        if (!fPrimitive) {
+            return composition;
+        }
+
+        // keep existing primitive arguments in their positions
+        for (int i = 0; i < args.size(); ++i) {
+            TypeConstant arg = args.get(i);
+            if (arg.isJitPrimitive() && !arg.isA(composition.get(i))) {
+                return null;
+            }
+        }
+        return specialize(composition, args);
     }
 
     private List<TypeConstant> specialize(List<TypeConstant> composition, List<TypeConstant> args) {
@@ -310,14 +280,13 @@ public final class JitSpecializationGraph {
         return true;
     }
 
-    private static void addClosest(Set<List<TypeConstant>> closest, List<TypeConstant> candidate,
-                                   boolean up) {
+    private static void addClosest(Set<List<TypeConstant>> closest, List<TypeConstant> candidate) {
         for (List<TypeConstant> other : closest) {
-            if (up ? refines(other, candidate) : refines(candidate, other)) {
+            if (refines(other, candidate)) {
                 return;
             }
         }
-        closest.removeIf(other -> up ? refines(candidate, other) : refines(other, candidate));
+        closest.removeIf(other -> refines(candidate, other));
         closest.add(candidate);
     }
 
@@ -326,6 +295,5 @@ public final class JitSpecializationGraph {
     private final Set<List<TypeConstant>> compositions;
     private final List<TypeConstant> primitives;
     private final boolean hasCentralClass;
-    private final ConcurrentHashMap<TypeConstant, Node> nodes = new ConcurrentHashMap<>();
-    private final Node empty = new Node(null);
+    private final ConcurrentHashMap<TypeConstant, Specialization> nodes = new ConcurrentHashMap<>();
 }
