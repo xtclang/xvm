@@ -221,8 +221,21 @@ class XtcLanguageServer internal constructor(
             show = { uri -> showsDocuments.get() && client?.showDocument(ShowDocumentParams(uri).apply { takeFocus = true }) != null },
         )
 
-    /** The heap the garbage collections leave in use and the compile queue's waits, which the status reports. */
-    private val health = ServerHealth({ (adapter as? XdkAdapter)?.compilerQueueSnapshot() }, heapReportOffer::warned)
+    /** The message that the reader handles and the requests not yet answered, as the wire's trace records them. */
+    internal val messages = InFlightMessages()
+
+    /**
+     * The heap the garbage collections leave in use, the compile queue's waits, the messages that hold the server up and
+     * the threads that spin, which the status reports; a message that holds up the reader is shown to the user too, and a
+     * warning about the heap comes with the offer of a heap report.
+     */
+    private val health =
+        ServerHealth(
+            queue = { (adapter as? XdkAdapter)?.compilerQueueSnapshot() },
+            heapWarned = heapReportOffer::warned,
+            messages = messages,
+            show = ::showWarning,
+        )
 
     /** Counts a request that the server answered, for its activity lines in the log. */
     internal fun answered() = health.answered()

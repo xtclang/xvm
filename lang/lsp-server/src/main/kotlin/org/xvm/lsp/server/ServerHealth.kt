@@ -21,21 +21,27 @@ import com.sun.management.OperatingSystemMXBean as ProcessCpu
 
 /**
  * What the server notices about its own health, for `xtc/languageServiceStatus` and the server log: the heap that the
- * garbage collections leave in use, and a compile queue whose jobs wait or run too long. Each threshold that the server
- * crosses is logged once, as a warning, and its recovery once, at the same level, and the latest of these lines stay in
- * [events].
+ * garbage collections leave in use, a compile queue whose jobs wait or run too long, and a message whose handler holds
+ * up the reader or a request that waits long for its answer ([MessageWatch]). Each threshold that the server crosses is
+ * logged once, as a warning, and its recovery once, at the same level, and the latest of these lines stay in [events].
  *
- * The JVM tells it of each collection, so nothing polls the heap; the queue it checks every [QUEUE_CHECK_SECONDS].
+ * The JVM tells it of each collection, so nothing polls the heap; the queue and the messages it checks every
+ * [QUEUE_CHECK_SECONDS], on a thread of its own, which the reader's messages never wait for.
  */
 internal class ServerHealth(
     /** The compile queue's snapshot, as `xtc/languageServiceStatus` reports it; null when there is no compiler. */
     private val queue: () -> Map<String, Any>?,
     /** Called with each warning about the heap, as [HeapReportOffer.warned] offers the user a report with it. */
     heapWarned: (String) -> Unit = {},
+    /** The messages that the server has in hand, as [ProtocolTrace] records them. */
+    private val messages: InFlightMessages = InFlightMessages(),
+    /** Shows the user a warning, as `window/showMessage` does, on the health thread; it must not wait for the reader. */
+    show: (String) -> Unit = {},
 ) : AutoCloseable {
     private val events = HealthEvents()
     private val heap = HeapWatch(events, heapWarned)
     private val jobs = QueueWatch(events)
+    private val handling = MessageWatch(events, show)
     private val heapPools =
         ManagementFactory
             .getMemoryPoolMXBeans()
@@ -58,6 +64,7 @@ internal class ServerHealth(
     init {
         collectors.filterIsInstance<NotificationEmitter>().forEach { it.addNotificationListener(listener, null, null) }
         checks.scheduleWithFixedDelay(::checkQueue, QUEUE_CHECK_SECONDS, QUEUE_CHECK_SECONDS, TimeUnit.SECONDS)
+        checks.scheduleWithFixedDelay(::checkMessages, QUEUE_CHECK_SECONDS, QUEUE_CHECK_SECONDS, TimeUnit.SECONDS)
         checks.scheduleWithFixedDelay(::checkActivity, ACTIVITY_SECONDS, ACTIVITY_SECONDS, TimeUnit.SECONDS)
     }
 
@@ -107,6 +114,26 @@ internal class ServerHealth(
 
     private fun checkActivity() {
         val _ = runCatching { activity.window(sample(), heap.range(), maxHeap()) }
+    }
+
+    private fun checkMessages() {
+        runCatching {
+            handling.check(
+                System.currentTimeMillis(),
+                messages.clock(),
+                messages.reading(),
+                messages.outstanding(),
+                queue()?.let(::queueNote),
+            )
+        }.onFailure { logger.warn("Could not check the messages in hand", it) }
+    }
+
+    /** What the compile queue does, for a request that waits: its running job and how many are queued; null when idle. */
+    private fun queueNote(snapshot: Map<String, Any>): String? {
+        val running = (snapshot["runningJobs"] as? List<*>)?.map(Any?::toString).orEmpty()
+        val queued = (snapshot["queueSize"] as? Int) ?: 0
+        if (running.isEmpty() && queued == 0) return null
+        return "${running.size} running${running.firstOrNull()?.let { ", $it" } ?: ""}, and $queued queued"
     }
 
     private fun sample() =
@@ -366,12 +393,6 @@ internal class QueueWatch(
         const val WAIT_MILLIS = 30_000L
         const val RUN_MILLIS = 120_000L
         private val logger = LoggerFactory.getLogger(ServerHealth::class.java)
-
-        /** [millis] as the health lines give a duration: in seconds under a minute, else in minutes and seconds. */
-        private fun duration(millis: Long): String {
-            val seconds = millis / 1000
-            return if (seconds < 60) "$seconds s" else "${seconds / 60} min ${seconds % 60} s"
-        }
     }
 }
 
@@ -457,3 +478,9 @@ internal class ActivityWatch(
 
 /** [bytes] in MB, as the health lines give it. */
 private fun mb(bytes: Long): String = "${bytes shr 20} MB"
+
+/** [millis] as the health lines give a duration: in seconds under a minute, else in minutes and seconds. */
+internal fun duration(millis: Long): String {
+    val seconds = millis / 1000
+    return if (seconds < 60) "$seconds s" else "${seconds / 60} min ${seconds % 60} s"
+}

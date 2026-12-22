@@ -94,6 +94,13 @@ When something doesn't work as you expect, look at the language server first.
   directory that several machines share, give each machine its own. A server deletes the logs that
   earlier servers wrote straight into `~/.xtc/logs`. The [configuration
   reference](../configuration.md#files-and-directories) lists every file, temporary ones too.
+- **When it is stuck.** The server reads one message at a time, so while one takes long, every request
+  waits, and the editor shows only its own spinner, such as "Resolving reference…". Its log then says
+  so, at the warning level: "The server has spent 12 s on textDocument/didOpen Mapping.x, and reads no
+  other message until it ends; it is in …", with where in the server it is, again as it goes on, and
+  "The server has finished …" once it ends. After 30 s the editor also shows one message, "The Ecstasy
+  server has been busy for 30 s with …", at most once every five minutes. The log likewise names a
+  request that waits more than a minute for its answer. Attach the log when you report it.
 - **Restart it.** <kbd>Ctrl+Alt+X</kbd>, then <kbd>R</kbd>: IntelliJ's **Tools | Restart Ecstasy Language Server**, VS
   Code's **Ecstasy: Restart Language Server**. Unsaved changes are kept. If the server's process
   dies, both editors start it again; should VS Code give up after it fails again and again, a click on the status
