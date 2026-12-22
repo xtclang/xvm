@@ -104,6 +104,10 @@ lang-intellij-next-ide = "2026.3"
 lang-intellij-next-starter = "263.7307.200"
 lang-intellij-next-kodein = "7.33.0"
 lang-intellij-next-coroutines = "1.11.0-intellij-1"
+# The IntelliJ EAP that verifyPluginEap verifies the plugin against, for its report only: a Maven build of IntelliJ IDEA's
+# next major from JetBrains' snapshots repository, which has the 2027.1 EAP before its installers are out. Pinned, as
+# the IDEs above are, so that a newer EAP is a deliberate bump.
+lang-intellij-eap-ide = "271.4796-EAP-CANDIDATE"
 
 # =============================================================================
 # Lang tooling - Tree-sitter native library

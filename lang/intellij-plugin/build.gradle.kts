@@ -707,21 +707,52 @@ val preparePluginVerifierHome =
         into(pluginVerifierHome.map { it.dir("loaded-plugins") })
     }
 
-val verifyPlugin =
-    tasks.named<VerifyPluginTask>("verifyPlugin") {
-        offline = true
-        // the Verifier adds an empty .downloads directory to loaded-plugins, which says nothing about the plugins
-        inputs
-            .files(preparePluginVerifierHome)
-            .withPropertyName("verifierPlugins")
-            .withPathSensitivity(PathSensitivity.RELATIVE)
-            .ignoreEmptyDirectories()
-        val home = pluginVerifierHome
-        jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-Dplugin.verifier.home.dir=${home.get().asFile.absolutePath}") })
-        // it holds two IDEs at once: not beside the stdio and VS Code tests, which start servers and Electron, the other
-        // heaviest tasks of CI's lang job, whose runner was shut down mid-build twice with all three side by side
-        mustRunAfter(":lsp-server:compilerStdioTest", ":vscode-extension:testVscodeExtension")
+// verifyPlugin and verifyPluginEap alike: offline, and not beside the heaviest tests
+tasks.withType<VerifyPluginTask>().configureEach {
+    offline = true
+    // the Verifier adds an empty .downloads directory to loaded-plugins, which says nothing about the plugins
+    inputs
+        .files(preparePluginVerifierHome)
+        .withPropertyName("verifierPlugins")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+        .ignoreEmptyDirectories()
+    val home = pluginVerifierHome
+    jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-Dplugin.verifier.home.dir=${home.get().asFile.absolutePath}") })
+    // verifyPlugin holds two IDEs at once: not beside the stdio and VS Code tests, which start servers and Electron, the
+    // other heaviest tasks of CI's lang job, whose runner was shut down mid-build twice with all three side by side
+    mustRunAfter(":lsp-server:compilerStdioTest", ":vscode-extension:testVscodeExtension")
+}
+val verifyPlugin = tasks.named<VerifyPluginTask>("verifyPlugin")
+
+// The catalog's IntelliJ EAP, lang-intellij-eap-ide, for verifyPluginEap's report: what the next IntelliJ deprecates,
+// makes experimental or removes, before a catalog bump takes it. The IntelliJ Platform Gradle Plugin verifies every
+// VerifyPluginTask against the IDEs of pluginVerification.ides, so verifyPluginEap takes the EAP from a configuration of
+// its own instead, which resolves the EAP's Maven build and extracts it as the plugin's own IDEs are.
+val eapIdeVersion: String =
+    libs.versions.lang.intellij.eap.ide
+        .get()
+val pluginVerifierEapIde =
+    configurations.create("pluginVerifierEapIde") {
+        isCanBeConsumed = false
+        isCanBeResolved = true
+        attributes { attribute(Constants.Configurations.Attributes.extracted, true) }
     }
+dependencies {
+    val idea = requireNotNull(IntelliJPlatformType.IntellijIdea.maven)
+    pluginVerifierEapIde("${idea.groupId}:${idea.artifactId}:$eapIdeVersion")
+}
+
+// The Verifier on the EAP, for its report alone: it fails on no finding, so an EAP can't fail a build, and no check depends
+// on it. It holds a third IDE, so it runs after verifyPlugin when both run. Run it with
+// ./gradlew :lang:intellij-plugin:verifyPluginEap -PincludeBuildLang=true -PincludeBuildAttachLang=true
+tasks.register<VerifyPluginTask>("verifyPluginEap") {
+    group = "verification"
+    description = "Verify the plugin against the catalog's IntelliJ EAP ($eapIdeVersion), for the report only: no finding fails it."
+    ides.setFrom(pluginVerifierEapIde)
+    failureLevel = emptyList()
+    verificationReportsDirectory = layout.buildDirectory.dir("reports/pluginVerifierEap")
+    mustRunAfter(verifyPlugin)
+}
 val verifyPluginInternalApis =
     tasks.register<VerifyPluginInternalApis>("verifyPluginInternalApis") {
         group = "verification"
