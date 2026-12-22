@@ -41,6 +41,7 @@ import org.eclipse.lsp4j.SemanticTokensWithRegistrationOptions
 import org.eclipse.lsp4j.ServerCapabilities
 import org.eclipse.lsp4j.ServerInfo
 import org.eclipse.lsp4j.SetTraceParams
+import org.eclipse.lsp4j.ShowDocumentParams
 import org.eclipse.lsp4j.SignatureHelpOptions
 import org.eclipse.lsp4j.SymbolInformation
 import org.eclipse.lsp4j.TextDocumentIdentifier
@@ -209,8 +210,19 @@ class XtcLanguageServer internal constructor(
         }
     private val debugSessions = DebugSessions(embeddedRuns, { client })
 
+    /** Whether the client opens a document that the server names, as `window/showDocument` asks. */
+    private val showsDocuments = AtomicBoolean()
+
+    /** The heap report that the server offers with a warning about the heap, which opens in the editor. */
+    private val heapReportOffer =
+        HeapReportOffer(
+            ask = { client?.showMessageRequest(it) },
+            report = { dump -> heapReport(HeapReportParams(dump = dump)) },
+            show = { uri -> showsDocuments.get() && client?.showDocument(ShowDocumentParams(uri).apply { takeFocus = true }) != null },
+        )
+
     /** The heap the garbage collections leave in use and the compile queue's waits, which the status reports. */
-    private val health = ServerHealth { (adapter as? XdkAdapter)?.compilerQueueSnapshot() }
+    private val health = ServerHealth({ (adapter as? XdkAdapter)?.compilerQueueSnapshot() }, heapReportOffer::warned)
 
     /** Counts a request that the server answered, for its activity lines in the log. */
     internal fun answered() = health.answered()
@@ -600,6 +612,12 @@ class XtcLanguageServer internal constructor(
 
     override fun initialize(params: InitializeParams): CompletableFuture<InitializeResult> {
         supportsProgress.set(params.capabilities?.window?.workDoneProgress == true)
+        showsDocuments.set(
+            params.capabilities
+                ?.window
+                ?.showDocument
+                ?.isSupport == true,
+        )
         clientPresentation.set(ClientPresentation.read(params))
         clientTrace.configure(params.trace)
         logServerBanner()
