@@ -651,8 +651,10 @@ intellijPlatform {
     // catalog's IDEs, the one the plugin compiles against and the playbook's next one, and the catalog's LSP4IJ (see
     // verifyPlugin below), so a new IDE or LSP4IJ is only ever a deliberate catalog bump. failureLevel is explicit: the
     // build fails on real breaks, and on any use of deprecated API or of API scheduled for removal, of which the plugin
-    // has none (#1084), so that a catalog bump that deprecates something the plugin uses fails in its own PR; it does
-    // not fail on experimental API, which the plugin uses (#1083).
+    // has none (#1084), so that a catalog bump that deprecates something the plugin uses fails in its own PR. It does
+    // not fail on experimental API, which the plugin uses (#1083): verifyPluginExperimentalApis below fails on a use that
+    // verifier-experimental-apis.txt doesn't accept, as no failureLevel can, and the ignoredProblemsFile filters only
+    // compatibility problems, not API usages.
     //
     // Internal API reports are checked by verifyPluginInternalApis below, against a
     // version-bound list that accepts none: the Marketplace counts LSP4IJ's internal API
@@ -730,8 +732,20 @@ val verifyPluginInternalApis =
         lsp4ijVersion.set(marketplaceLsp4ijVersion)
     }
 
+// Experimental API, which the plugin uses, can't grow unnoticed: a use that verifier-experimental-apis.txt doesn't accept
+// fails, and so does an entry that no use needs any more, so the list shrinks with the uses, as when LSP4IJ 0.31.1 makes
+// its client features API stable.
+val verifyPluginExperimentalApis =
+    tasks.register<VerifyPluginExperimentalApis>("verifyPluginExperimentalApis") {
+        group = "verification"
+        description = "Reject experimental APIs that verifier-experimental-apis.txt doesn't accept, and its entries that nothing uses."
+        reportsDirectory.set(verifyPlugin.flatMap { it.verificationReportsDirectory })
+        acceptedApis.set(layout.projectDirectory.file("verifier-experimental-apis.txt"))
+        summary.set(layout.buildDirectory.file("reports/verifyPluginExperimentalApis/summary.txt"))
+    }
+
 // A direct verifyPlugin invocation must enforce the same policy as publishing.
-verifyPlugin.configure { finalizedBy(verifyPluginInternalApis) }
+verifyPlugin.configure { finalizedBy(verifyPluginInternalApis, verifyPluginExperimentalApis) }
 
 val publishPlugin =
     tasks.named("publishPlugin") {
@@ -740,7 +754,7 @@ val publishPlugin =
         // Enforce binary-compat verification before publishing, regardless of who
         // invokes publishPlugin (CI, local, snapshot pipeline). Catches removed/
         // changed APIs and missing dependencies that would otherwise reach users.
-        dependsOn(verifyPluginInternalApis)
+        dependsOn(verifyPluginInternalApis, verifyPluginExperimentalApis)
     }
 
 val buildSearchableOptions =
