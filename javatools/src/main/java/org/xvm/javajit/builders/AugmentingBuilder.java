@@ -264,9 +264,8 @@ public class AugmentingBuilder extends CommonBuilder {
     }
 
     @Override
-    protected void assembleMethod(
-            ClassBuilder classBuilder, MethodInfo method,
-            String jitName, JitMethodDesc jmd) {
+    protected void assembleMethod(ClassBuilder classBuilder, MethodInfo method, String jitName,
+                                  JitMethodDesc jmd, PropertyHosting hosting) {
         if (method.isConstructorOnly()) {
             String        newName  = jitName.replace("construct", typeInfo.isSingleton() ? INIT : NEW);
             JitMethodDesc newJmd   = Builder.convertConstructToNew(typeInfo, art.CD(), (JitCtorDesc) jmd);
@@ -318,7 +317,7 @@ public class AugmentingBuilder extends CommonBuilder {
             return;
         }
 
-        super.assembleMethod(classBuilder, method, jitName, jmd);
+        super.assembleMethod(classBuilder, method, jitName, jmd, hosting);
     }
 
     @Override

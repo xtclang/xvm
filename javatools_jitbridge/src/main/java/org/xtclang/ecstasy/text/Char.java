@@ -11,9 +11,13 @@ import org.xtclang.ecstasy.numbers.UIntN;
 
 import org.xvm.javajit.Ctx;
 
+import org.xvm.javajit.annotations.JitGenerated;
+import org.xvm.javajit.annotations.JitName;
+
 /**
  * Native shell for "ecstasy.text.Char".
  */
+@JitGenerated
 public class Char extends nConst {
     private Char(int codepoint) {
         super(null);
@@ -127,6 +131,18 @@ public class Char extends nConst {
 
     public static AppenderᐸCharᐳ appendTo$p(int thi$, Ctx ctx, AppenderᐸCharᐳ appender) {
         return appender.add$p(ctx, thi$);
+    }
+
+    @JitName
+    @JitGenerated
+    public static boolean isEscaped$p(int thi$, Ctx ctx) {
+        return false;
+    }
+
+    @JitName
+    @JitGenerated
+    public AppenderᐸCharᐳ appendEscaped(Ctx ctx, AppenderᐸCharᐳ appender) {
+        return appender;
     }
 
     /**

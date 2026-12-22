@@ -2814,8 +2814,9 @@ public class ClassStructure
         ConstantPool     pool = getConstantPool();
         IdentityConstant id   = getIdentityConstant();
         if (id.getModuleConstant().isEcstasyModule()) {
-            // Class and Enumeration use their native classes for both calls and storage
-            if (id.equals(pool.clzClass()) || id.equals(pool.clzEnumeration())) {
+            // Type, Class and Enumeration use their native classes for both calls and storage
+            if (id.equals(pool.clzType()) || id.equals(pool.clzClass())
+                    || id.equals(pool.clzEnumeration())) {
                 return false;
             }
 

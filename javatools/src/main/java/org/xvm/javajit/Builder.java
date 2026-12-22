@@ -978,7 +978,7 @@ public abstract class Builder {
      *
      * @return true iff the static field holds a computation handle instead of the property value
      */
-    protected boolean isContainerScoped(PropertyInfo prop) {
+    public static boolean isContainerScoped(PropertyInfo prop) {
         return prop.isConstant() &&
                 (prop.isJitInflated() || prop.isInjected() ||
                  prop.getInitializer() != null && !prop.getType().isConst());
@@ -1002,7 +1002,7 @@ public abstract class Builder {
      *
      * @return true iff {@code $INSTANCE} holds a computation handle instead of the singleton value
      */
-    protected boolean isContainerScoped(TypeConstant type) {
+    public static boolean isContainerScoped(TypeConstant type) {
         TypeInfo info = type.ensureTypeInfo();
         if (info.isSingleton()) {
             if (type.isService()) {
@@ -1824,8 +1824,8 @@ public abstract class Builder {
         switch (name) {
             case "Bit"     -> code.getfield(CD_Bit,     "$value",    CD_int);
             case "Boolean" -> code.getfield(CD_Boolean, "$value",    CD_boolean);
-            case "True"    -> code.iconst_1();
-            case "False"   -> code.iconst_0();
+            case "True"    -> code.pop().iconst_1();
+            case "False"   -> code.pop().iconst_0();
             case "Char"    -> code.getfield(CD_Char,    "codepoint", CD_int);
             case "Dec32"   -> code.getfield(CD_Dec32,   "$bits",     CD_int);
             case "Dec64"   -> code.getfield(CD_Dec64,   "$bits",     CD_long);
@@ -1926,6 +1926,8 @@ public abstract class Builder {
         switch (name) {
             case "Bit"      -> code.invokestatic(CD_Bit,      "$box", MD_Bit_box);
             case "Boolean"  -> code.invokestatic(CD_Boolean,  "$box", MD_Boolean_box);
+            case "True"     -> code.getstatic(CD_True,  Instance, CD_True);
+            case "False"    -> code.getstatic(CD_False, Instance, CD_False);
             case "Char"     -> code.invokestatic(CD_Char,     "$box", MD_Char_box);
             case "Dec32"    -> code.invokestatic(CD_Dec32,    "$box", MD_Dec32_box);
             case "Dec64"    -> code.invokestatic(CD_Dec64,    "$box", MD_Dec64_box);
@@ -2799,6 +2801,8 @@ public abstract class Builder {
     public static final String N_ArrayObj     = "org.xtclang.ecstasy.collections.ArrayᐸObjectᐳ";
     public static final String N_Bit          = "org.xtclang.ecstasy.numbers.Bit";
     public static final String N_Boolean      = "org.xtclang.ecstasy.Boolean";
+    public static final String N_True         = "org.xtclang.ecstasy.Boolean$True";
+    public static final String N_False        = "org.xtclang.ecstasy.Boolean$False";
     public static final String N_Char         = "org.xtclang.ecstasy.text.Char";
     public static final String N_Class        = "org.xtclang.ecstasy.reflect.Class";
     public static final String N_Dec32        = "org.xtclang.ecstasy.numbers.Dec32";
@@ -2953,6 +2957,8 @@ public abstract class Builder {
 
     public static final ClassDesc CD_Bit                 = ClassDesc.of(N_Bit);
     public static final ClassDesc CD_Boolean             = ClassDesc.of(N_Boolean);
+    public static final ClassDesc CD_True                = ClassDesc.of(N_True);
+    public static final ClassDesc CD_False               = ClassDesc.of(N_False);
     public static final ClassDesc CD_Char                = ClassDesc.of(N_Char);
     public static final ClassDesc CD_Dec32               = ClassDesc.of(N_Dec32);
     public static final ClassDesc CD_Dec64               = ClassDesc.of(N_Dec64);
@@ -3061,6 +3067,8 @@ public abstract class Builder {
     // various commonly used MethodDesc constants
     public static final MethodTypeDesc MD_Bit_box      = md(CD_Bit, CD_int);
     public static final MethodTypeDesc MD_Boolean_box  = md(CD_Boolean, CD_boolean);
+    public static final MethodTypeDesc MD_True_box     = md(CD_True, CD_boolean);
+    public static final MethodTypeDesc MD_False_box    = md(CD_False, CD_boolean);
     public static final MethodTypeDesc MD_Char_box     = md(CD_Char, CD_int);
     public static final MethodTypeDesc MD_Char_addInt  = md(CD_int, CD_int, CD_Ctx, CD_long);
     public static final MethodTypeDesc MD_Char_subInt  = md(CD_int, CD_int, CD_Ctx, CD_long);

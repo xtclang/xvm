@@ -108,6 +108,14 @@ public class ArrayᐸObjectᐳ
         throw new UnsupportedOperationException();
     }
 
+    public static ArrayᐸObjectᐳ $makeStringArray(Ctx ctx, java.util.List<String> values) {
+        return $makeStringArray(ctx, Mutability.Constant.$INSTANCE, values);
+    }
+
+    public static ArrayᐸObjectᐳ $makeStringArray(Ctx ctx, Mutability mutability, java.util.List<String> values) {
+        return $makeArray(ctx, ctx.pool().typeString(), mutability, values);
+    }
+
     public static ArrayᐸObjectᐳ $makeStringArray(Ctx ctx, String... values) {
         return $makeStringArray(ctx, Mutability.Constant.$INSTANCE, values);
     }
@@ -128,6 +136,18 @@ public class ArrayᐸObjectᐳ
         ArrayᐸObjectᐳ array = new ArrayᐸObjectᐳ(ctx, type);
         array.$storage = Arrays.copyOf(values, values.length);
         array.$size(values.length);
+        array.$mut((int) mutability.ordinal$get$p(ctx));
+        return array;
+    }
+
+    public static <T extends Object> ArrayᐸObjectᐳ $makeArray(Ctx ctx, TypeConstant type, java.util.List<T> values) {
+        return $makeArray(ctx, type, Mutability.Constant.$INSTANCE, values);
+    }
+
+    public static <T extends Object> ArrayᐸObjectᐳ $makeArray(Ctx ctx, TypeConstant type, Mutability mutability, java.util.List<T> values) {
+        ArrayᐸObjectᐳ array = new ArrayᐸObjectᐳ(ctx, type);
+        array.$storage = values.toArray(Object[]::new);
+        array.$size(values.size());
         array.$mut((int) mutability.ordinal$get$p(ctx));
         return array;
     }

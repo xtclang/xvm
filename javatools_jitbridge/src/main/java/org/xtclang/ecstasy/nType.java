@@ -3,27 +3,46 @@ package org.xtclang.ecstasy;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
 
+import org.xtclang.ecstasy.collections.ArrayᐸObjectᐳ;
 import org.xtclang.ecstasy.collections.Hashable;
 
 import org.xtclang.ecstasy.numbers.*;
 
+import org.xtclang.ecstasy.reflect.Access;
+import org.xtclang.ecstasy.reflect.Annotation;
 import org.xtclang.ecstasy.reflect.Class;
+import org.xtclang.ecstasy.reflect.InvalidType;
+import org.xtclang.ecstasy.reflect.nProperty;
+import org.xtclang.ecstasy.reflect.nTypeTemplate;
 import org.xtclang.ecstasy.reflect.Type;
-
-import org.xtclang.ecstasy.text.Char;
-import org.xtclang.ecstasy.text.String;
+import org.xtclang.ecstasy.reflect.TypeTemplate;
 
 import org.xtclang.ecstasy.temporal.Duration;
 import org.xtclang.ecstasy.temporal.Date;
 
-import org.xvm.asm.ConstantPool;
+import org.xtclang.ecstasy.text.Char;
+import org.xtclang.ecstasy.text.String;
 
+import org.xvm.asm.Constant;
+import org.xvm.asm.ConstantPool;
+import org.xvm.asm.Constants;
+
+import org.xvm.asm.constants.IdentityConstant;
 import org.xvm.asm.constants.MethodConstant;
+import org.xvm.asm.constants.PropertyConstant;
+import org.xvm.asm.constants.PropertyInfo;
+import org.xvm.asm.constants.PseudoConstant;
+import org.xvm.asm.constants.RecursiveTypeConstant;
+import org.xvm.asm.constants.RelationalTypeConstant;
 import org.xvm.asm.constants.TypeConstant;
 
 import org.xvm.javajit.Ctx;
+
 import org.xvm.javajit.TypeSystem;
 
 import org.xvm.util.ByteHashCollector;
@@ -52,6 +71,13 @@ public class nType
     private Method hashCodeMethod;
     private Class  xvmClass;
 
+    /**
+     * Context and represented type precede the values in equals, compare and hashCode methods.
+     */
+    private static final java.lang.Class<?>[] METHOD_PARAMETER_PREFIX = {Ctx.class, nType.class};
+
+    public static final nType[] NO_TYPES = new nType[0];
+
     public nObject alloc(Ctx ctx) {
         throw Exception.$unsupported(ctx, "Type " + $dataType);
     }
@@ -61,22 +87,7 @@ public class nType
      */
     public Class $xvmClass(Ctx ctx) {
         if (xvmClass == null) {
-            TypeSystem       typeSystem  = ctx.container.typeSystem;
-            java.lang.String className   = $dataType.getJitImplName(typeSystem);
-            java.lang.String classOfType = TypeSystem.classOfClass(className);
-            try {
-                java.lang.Class clz;
-                try {
-                    clz = typeSystem.loader.loadClass(classOfType);
-                } catch (ClassNotFoundException cnfe) {
-                    return xvmClass = new Class(ctx, $dataType);
-                }
-                xvmClass = (Class) clz.getDeclaredConstructor(Ctx.class, TypeConstant.class).
-                            newInstance(ctx, $dataType);
-
-            } catch (java.lang.Exception e) {
-                throw new Exception(ctx).$init(ctx, "Failed to load a class for: " + className, e);
-            }
+            xvmClass = Class.$xvmClass(ctx, $dataType);
         }
         return xvmClass;
     }
@@ -112,11 +123,389 @@ public class nType
         throw Exception.$unsupported(ctx, "Type " + $dataType);
     }
 
+    // ----- state representation ------------------------------------------------------------------
+
+    public nType DataType$get(Ctx ctx) {
+        return $typeForName(ctx, "DataType");
+    }
+
+    public nType OuterType$get(Ctx ctx) {
+        return $typeForName(ctx, "OuterType");
+    }
+
+    @Override
+    public org.xtclang.ecstasy.reflect.TypeSystem typeSystem$get(Ctx ctx) {
+        // TODO
+        throw Exception.$unsupported(ctx, "TODO");
+    }
+
+    @Override
+    public TypeTemplate.Form form$get(Ctx ctx) {
+        return $getForm(ctx, $dataType);
+    }
+
+    /**
+     * @return the {@link TypeTemplate.Form} for the specified type
+     */
+    private TypeTemplate.Form $getForm(Ctx ctx, TypeConstant type) {
+        switch (type.getFormat()) {
+            case TerminalType:
+                if (!type.isShared(ctx.pool())) {
+                    return TypeTemplate.Form.Pure.$INSTANCE;
+                }
+                if (type.isSingleDefiningConstant()) {
+                    return switch (type.getDefiningConstant().getFormat()) {
+                        case NativeClass ->
+                                TypeTemplate.Form.Pure.$INSTANCE;
+
+                        case Module, Package, Class, ThisClass, ParentClass, ChildClass,
+                             IsClass, IsConst, IsEnum, IsModule, IsPackage ->
+                                TypeTemplate.Form.Class.$INSTANCE;
+
+                        case Property ->
+                               TypeTemplate.Form.FormalProperty.$INSTANCE;
+
+                        case TypeParameter ->
+                                TypeTemplate.Form.FormalParameter.$INSTANCE;
+
+                        case FormalTypeChild ->
+                                TypeTemplate.Form.FormalChild.$INSTANCE;
+
+                        default ->
+                                throw Exception.$illegalState(ctx, "unsupported format: " +
+                                        type.getDefiningConstant().getFormat());
+                    };
+                } else {
+                    return TypeTemplate.Form.Typedef.$INSTANCE;
+                }
+
+            case ImmutableType:
+                return TypeTemplate.Form.Immutable.$INSTANCE;
+
+            case AccessType:
+                return TypeTemplate.Form.Access.$INSTANCE;
+
+            case AnnotatedType:
+                return TypeTemplate.Form.Annotated.$INSTANCE;
+
+            case ServiceType:
+                return TypeTemplate.Form.Service.$INSTANCE;
+
+            case ParameterizedType:
+                // the underlying type will be "Class" or "Child"
+                return $getForm(ctx, type.getUnderlyingType());
+
+            case TurtleType:
+                return TypeTemplate.Form.Sequence.$INSTANCE;
+
+            case VirtualChildType:
+                return TypeTemplate.Form.Child.$INSTANCE;
+
+            case InnerChildType:
+            case AnonymousClassType:
+                return TypeTemplate.Form.Class.$INSTANCE;
+
+            case PropertyClassType:
+                return TypeTemplate.Form.Property.$INSTANCE;
+
+            case UnionType:
+                return TypeTemplate.Form.Union.$INSTANCE;
+
+            case IntersectionType:
+                return TypeTemplate.Form.Intersection.$INSTANCE;
+
+            case DifferenceType:
+                return TypeTemplate.Form.Difference.$INSTANCE;
+
+            case RecursiveType:
+                return TypeTemplate.Form.Typedef.$INSTANCE;
+
+            case UnresolvedType:
+            default:
+                throw Exception.$illegalState(ctx, "unsupported type: " + type);
+        }
+    }
+
+    /**
+     * The native implementation of the property
+     * {@code @RO Type!<>[] underlyingTypes}.
+     */
+    public ArrayᐸObjectᐳ underlyingTypes$get(Ctx ctx) {
+        // TODO what about foreign types?
+        nType[] underlying;
+        if ($dataType.isModifyingType()) {
+            underlying = new nType[] {$ensureType(ctx, $dataType.getUnderlyingType())};
+        } else if ($dataType.isRelationalType()) {
+            underlying = new nType[] {
+                    $ensureType(ctx, $dataType.getUnderlyingType()),
+                    $ensureType(ctx, $dataType.getUnderlyingType2())
+            };
+        } else if ($dataType.isFormalTypeSequence()) {
+            underlying = new nType[] {this}; // turtle type
+        } else {
+            underlying = NO_TYPES;
+        }
+
+        return ArrayᐸObjectᐳ.$makeArray(ctx, ctx.pool().typeType(), underlying);
+    }
+
+    /**
+     * The native implementation of the property
+     * {@code @RO Property<DataType>[] properties}.
+     */
+    public ArrayᐸObjectᐳ properties$get(Ctx ctx) {
+        // TODO what about foreign types?
+        var             props = $dataType.ensureTypeInfo().sortedProperties();
+        List<nProperty> list  = new ArrayList<>(props.length);
+
+        for (Map.Entry<PropertyConstant, PropertyInfo> entry : props) {
+            PropertyConstant idProp = entry.getKey();
+            PropertyInfo infoProp = entry.getValue();
+            if (!infoProp.isConstant() && idProp.isTopLevel()) {
+                list.add(new nProperty(ctx, $dataType, infoProp));
+            }
+        }
+        return ArrayᐸObjectᐳ.$makeArray(ctx, ctx.pool().typeProperty(), list);
+    }
+
+    @Override
+    public ArrayᐸObjectᐳ constants$get(Ctx ctx) {
+        // TODO what about foreign types?
+        var             props = $dataType.ensureTypeInfo().sortedProperties();
+        List<nProperty> list  = new ArrayList<>(props.length);
+
+        for (Map.Entry<PropertyConstant, PropertyInfo> entry : props) {
+            PropertyInfo infoProp = entry.getValue();
+            if (infoProp.isConstant()) {
+                list.add(new nProperty(ctx, $dataType, infoProp));
+            }
+        }
+        return ArrayᐸObjectᐳ.$makeArray(ctx, ctx.pool().typeProperty(), list);
+    }
+
+    public ArrayᐸObjectᐳ methods$get(Ctx ctx) {
+        // TODO
+        return ArrayᐸObjectᐳ.$makeArray(ctx, ctx.pool().typeProperty());
+    }
+
+    public ArrayᐸObjectᐳ functions$get(Ctx ctx)  {
+        // TODO
+        return ArrayᐸObjectᐳ.$makeArray(ctx, ctx.pool().typeFunction());
+    }
+
+    @Override
+    public boolean fromClass$p(Ctx ctx) {
+        if ($dataType.isExplicitClassIdentity(true)) {
+            ctx.o0 = $xvmClass(ctx);
+            return true;
+        }
+        return false;
+    }
+
+    @Override
+    public boolean fromProperty$p(Ctx ctx) {
+        if ($dataType.isSingleDefiningConstant()) {
+            Constant constant = $dataType.getDefiningConstant();
+            if (constant instanceof PropertyConstant prop) {
+                TypeConstant parent = prop.getParentConstant().getType();
+                ConstantPool pool   = ctx.pool();
+                PropertyInfo info   = pool.ensureAccessTypeConstant(parent, Constants.Access.PRIVATE)
+                                          .ensureTypeInfo()
+                                          .findProperty(prop, true);
+                if (info != null) {
+                    ctx.o0 = new nProperty(ctx, parent, info);
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    @Override
+    public boolean modifying$p(Ctx ctx) {
+        if ($dataType.isModifyingType()) {
+            ctx.o0 = $ensureType(ctx, $dataType.getUnderlyingType());
+            return true;
+        }
+        return false;
+    }
+
+    @Override
+    public boolean relational$p(Ctx ctx) {
+        if ($dataType.isRelationalType()) {
+            ctx.o0 = $ensureType(ctx, $dataType.getUnderlyingType());
+            ctx.o1 = $ensureType(ctx, $dataType.getUnderlyingType2());
+            return true;
+        }
+        return false;
+    }
+
+    @Override
+    public boolean named$p(Ctx ctx) {
+        java.lang.String name = null;
+        if ($dataType.isSingleDefiningConstant()) {
+            Constant id = $dataType.getDefiningConstant();
+            name = switch (id.getFormat()) {
+                case Module, Package, Class, NativeClass, Property, TypeParameter, FormalTypeChild,
+                     Typedef -> ((IdentityConstant) id).getName();
+                case ThisClass, ParentClass, ChildClass ->
+                        ((PseudoConstant) id).getDeclarationLevelClass().getName();
+                default -> null;
+            };
+        } else if ($dataType instanceof RecursiveTypeConstant typeRecursive) {
+            name = typeRecursive.getTypedef().getName();
+        }
+
+        if (name != null) {
+            ctx.o0 = String.of(ctx, name);
+            return true;
+        }
+        return false;
+    }
+
+    @Override
+    public boolean contained$p(Ctx ctx) {
+        if ($dataType.isVirtualChild() || $dataType.isAnonymousClass()) {
+            ctx.o0 = $ensureType(ctx, $dataType.getParentType());
+            return true;
+        }
+        return false;
+    }
+
+    @Override
+    public boolean accessSpecified$p(Ctx ctx) {
+        if ($dataType.isAccessSpecified()) {
+            ctx.o0 = Access.$convert(ctx, $dataType.getAccess());
+            return true;
+        }
+        return false;
+    }
+
+    @Override
+    public boolean annotated$p(Ctx ctx) {
+        if ($dataType.isAnnotated()) {
+            ctx.o0 = Annotation.$convert(ctx, $dataType.getAnnotations()[0]);
+            return true;
+        }
+        return false;
+    }
+
+    @Override
+    public boolean parameterized$p(Ctx ctx) {
+        if ($dataType.isParamsSpecified()) {
+            List<nType> params = Arrays.stream($dataType.getParamTypesArray())
+                                       .map(type -> $ensureType(ctx, type))
+                                       .toList();
+            ctx.o0 = ArrayᐸObjectᐳ.$makeArray(ctx, ctx.pool().typeType(), params);
+            return true;
+        }
+        return false;
+    }
+
+    @Override
+    public boolean recursive$get$p(Ctx ctx) {
+        return $dataType.containsRecursiveType();
+    }
+
+    @Override
+    public boolean explicitlyImmutable$get$p(Ctx ctx) {
+        return $dataType.isImmutabilitySpecified();
+    }
+
+    @Override
+    public nType purify(Ctx ctx) {
+        // TODO
+        throw Exception.$unsupported(ctx, "TODO");
+    }
+
+    @Override
+    public nTypeTemplate template$get(Ctx ctx) {
+        return nTypeTemplate.$create(ctx, $dataType);
+    }
+
+    // ----- type operations -----------------------------------------------------------------------
+
+    @Override
+    public boolean isA$p(Ctx ctx, nType other) {
+        return $dataType.isA(other.$dataType);
+    }
+
+    @Override
+    public boolean isNullable$p(Ctx ctx) {
+        if ($dataType.isNullable()) {
+            ctx.o0 = $ensureType(ctx, $dataType.removeNullable());
+            return true;
+        }
+        return false;
+    }
+
+    @Override
+    public boolean resolveFormalType$p(Ctx ctx, String typeName) {
+        TypeConstant type  = $dataType.getParamType(0);
+        TypeConstant typeR = type.resolveGenericType(typeName.toString());
+        if (typeR != null) {
+            ctx.o0 = $ensureType(ctx, typeR);
+            return true;
+        }
+        return false;
+    }
+
+    @Override
+    public nType parameterize(Ctx ctx, ArrayᐸObjectᐳ paramTypes) {
+        TypeConstant[] types;
+
+        if (paramTypes != null) {
+            long count = paramTypes.size$get$p(ctx);
+            types = new TypeConstant[(int) count];
+            for (long i = 0; i < count; i++) {
+                nType paramType = (nType) paramTypes.getElement$p(ctx, i);
+                types[(int) i] = paramType.$dataType;
+            }
+        } else {
+            // default paramTypes parameter is empty array
+            types = TypeConstant.NO_TYPES;
+        }
+        return $ensureType(ctx, $dataType.adoptParameters(ctx.pool(), types));
+    }
+
+    @Override
+    public nType annotate(Ctx ctx, Annotation anno) {
+        throw Exception.$unsupported(ctx, "TODO");
+    }
+
+    @Override
+    public nType add(Ctx ctx, nType other) {
+        if ($dataType.isOnlyImmutable()) {
+            return ensureImmutable(ctx, other);
+        } else if (other.$dataType.isOnlyImmutable()) {
+            return ensureImmutable(ctx, this);
+        }
+        return makeRelationalType(ctx, $dataType, other.$dataType, RelationalOp.Add);
+    }
+
+    @Override
+    public nType or(Ctx ctx, nType other) {
+        return makeRelationalType(ctx, $dataType, other.$dataType, RelationalOp.Or);
+    }
+
+    @Override
+    public nType and(Ctx ctx, nType other) {
+        throw Exception.$unsupported(ctx, "TODO");
+    }
+
+    @Override
+    public nType sub(Ctx ctx, nType other) {
+        return makeRelationalType(ctx, $dataType, other.$dataType, RelationalOp.Sub);
+    }
+
+    // ----- operators -----------------------------------------------------------------------------
+
     /**
      * Native implementation of {@code conditional Hasher<DataType> hashed()}.
      *
      * TODO: this is temporary - it needs to be removed here and naturally generated
      */
+    @Override
     public boolean hashed$p(Ctx ctx) {
         ConstantPool pool = ctx.pool();
         if (!$dataType.isA(pool.typeHashable())) {
@@ -145,23 +534,6 @@ public class nType
             throw new Exception(ctx).$init(ctx,
                     "Failed to create a natural hasher for " + $dataType.getValueString(), e);
         }
-    }
-
-    // TODO: Stringable methods below are temporary; remove when we can compile Type.x
-    public long estimateStringLength$p(Ctx ctx) {
-        return 0;
-    }
-
-    public AppenderᐸCharᐳ appendTo(Ctx ctx, AppenderᐸCharᐳ appender) {
-        for (char c : $dataType.getValueString().toCharArray()) {
-            appender = appender.add$p(ctx, c);
-        }
-        return appender;
-    }
-
-    @Override
-    public String toString(Ctx ctx) {
-        return String.of(ctx, $dataType.getValueString());
     }
 
     /**
@@ -239,7 +611,7 @@ public class nType
         }
 
         if (equalsMethod == null) {
-            equalsMethod = ensureMethod(ctx, "equals$p", 2);
+            equalsMethod = $ensureMethod(ctx, "equals$p", 2);
         }
 
         try {
@@ -305,7 +677,7 @@ public class nType
         }
 
         if (compareMethod == null) {
-            compareMethod = ensureMethod(ctx, "compare", 2);
+            compareMethod = $ensureMethod(ctx, "compare", 2);
         }
 
         try {
@@ -353,7 +725,7 @@ public class nType
         }
 
         if (hashCodeMethod == null) {
-            hashCodeMethod = ensureMethod(ctx, "hashCode$p", 1);
+            hashCodeMethod = $ensureMethod(ctx, "hashCode$p", 1);
         }
 
         try {
@@ -365,7 +737,9 @@ public class nType
 
     }
 
-    private Method ensureMethod(Ctx ctx, java.lang.String methodName, int valueCount) {
+    // ----- JIT helpers ---------------------------------------------------------------------------
+
+    private Method $ensureMethod(Ctx ctx, java.lang.String methodName, int valueCount) {
         TypeSystem         typeSystem = ctx.container.typeSystem;
         java.lang.String   className  = $dataType.getJitCCName(typeSystem);
         java.lang.Class<?> targetClass;
@@ -415,8 +789,40 @@ public class nType
             "No method " + methodName + " on class " + $dataType.getValueString());
     }
 
-    /**
-     * Context and represented type precede the values in equals, compare and hashCode methods.
-     */
-    private static final java.lang.Class<?>[] METHOD_PARAMETER_PREFIX = {Ctx.class, nType.class};
+    private nType ensureImmutable(Ctx ctx, nType type) {
+        return type.$dataType.isImmutabilitySpecified()
+                ? type
+                : $ensureType(ctx, type.$dataType.freeze());
+    }
+
+    private nType makeRelationalType(Ctx ctx, TypeConstant type1, TypeConstant type2, RelationalOp op) {
+
+        ConstantPool pool;
+        if (type1.isShared(type2.getConstantPool())) {
+            pool = type2.getConstantPool();
+        } else if (type2.isShared(type1.getConstantPool())) {
+            pool = type1.getConstantPool();
+        } else {
+            throw InvalidType.$create(ctx,"No common TypeSystem for "
+                    + type1.getValueString() + " and " + type2.getValueString());
+        }
+
+        TypeConstant typeResult = switch (op) {
+            case Add -> pool.ensureIntersectionTypeConstant(type1, type2);
+            case Sub -> pool.ensureDifferenceTypeConstant(type1, type2);
+            case Or -> pool.ensureUnionTypeConstant(type1, type2);
+        };
+
+        if (typeResult instanceof RelationalTypeConstant typeRel) {
+            typeResult = typeRel.simplify(pool);
+        }
+        return $ensureType(ctx, typeResult);
+    }
+
+    // ----- inner enum: RelationalOp --------------------------------------------------------------
+
+    private enum RelationalOp {
+        Add, Sub, Or;
+    }
+
 }

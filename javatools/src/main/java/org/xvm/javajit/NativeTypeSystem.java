@@ -209,47 +209,6 @@ public class NativeTypeSystem
                 }
             }
         }
-
-        // TODO remove this assertion error checking after Arrays are fixed and we know this code
-        //  returns the same as the original NativeNames code
-        String test = NativeNames.findReservedJitName(methodId);
-        if (!Objects.equals(test, jitName)) {
-            TypeInfo        typeInfo  = type.ensureTypeInfo();
-            MethodInfo      method    = typeInfo.getMethodById(methodId);
-            MethodStructure structure = method != null
-                                                ? method.getTopmostMethodStructure(typeInfo)
-                                                : (MethodStructure) methodId.getComponent();
-            String message;
-            if (structure != null) {
-                int               flags      = JitMethodDesc.flagsFor(structure);
-                SignatureConstant signature  = methodId.getSignature();
-                TypeConstant[]    params     = signature.getRawParams();
-                TypeConstant[]    returns    = signature.getRawReturns();
-                int               paramCount = structure.getRequiredParamCount();
-                JitMethodDesc     jmd        = JitMethodDesc.of(this, type, flags,
-                                                        params, returns, paramCount);
-
-                if (jmd.isOptimized) {
-                    message = className
-                            + " test: " + test + ", " + "jitName: " + jitName
-                            + " standard: "
-                            + debugMethodDesc(test, jmd.standardMD)
-                            + " optimized: "
-                            + debugMethodDesc(test + Builder.OPT, jmd.optimizedMD);
-                } else {
-                    message = className
-                            + " test: " + test + ", " + "jitName: " + jitName
-                            + " standard: "
-                            + debugMethodDesc(test, jmd.standardMD);
-                }
-            } else {
-                message = className
-                        + " test: " + test + ", " + "jitName: " + jitName
-                        + " " + className + " " + methodId;
-            }
-            throw new AssertionError("NativeNames mismatch for: " + message);
-        }
-
         return jitName;
     }
 
@@ -275,10 +234,24 @@ public class NativeTypeSystem
         NativeModelInfo info      = getNativeModelInfo(className);
         if (info != null) {
             String simpleName = name.substring(name.lastIndexOf('.') + 1);
-            simpleName = simpleName.substring(simpleName.lastIndexOf('$') + 1);
-            if (simpleName.codePointAt(0) == NO_MOD || className.equals(Builder.N_Function)) {
-                // by convention the classes that start with the NO_MOD character are
-                // "no-modification" classes that we use "as is" (they must not be augmented)
+            // by convention the classes that start with the NO_MOD character are
+            // "no-modification" classes that we use "as is" (they must not be augmented)
+            // if the simple class name is nFunction then we will not augment it
+            boolean isNoMod = simpleName.codePointAt(0) == NO_MOD;
+
+            if (!isNoMod) {
+                int idxDollar = simpleName.lastIndexOf('$');
+                if (idxDollar > 0) {
+                    // we are loading an inner class
+                    simpleName = simpleName.substring(idxDollar + 1);
+                    int firstChar = simpleName.codePointAt(0);
+                    // if the inner class name starts with the NO_MOD character, or its name
+                    // starts with a digit (meaning it is anonymous) then we will not augment it
+                    isNoMod = firstChar == NO_MOD || (firstChar >= '0' && firstChar <= '9');
+                }
+            }
+
+            if (isNoMod) {
                 return ClassFile.of().transformClass(info.model, ClassTransform.ACCEPT_ALL);
             }
             return augmentNativeClass(info.model, className, computeType(moduleLoader.module, name));

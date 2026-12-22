@@ -306,10 +306,9 @@ public class CommonBuilder
             }
         }
 
-        if (interfaces.isEmpty()) {
-            throw new IllegalStateException("Failed to find funky interface");
+        if (!interfaces.isEmpty()) {
+            classBuilder.withInterfaceSymbols(interfaces.toArray(new ClassDesc[0]));
         }
-        classBuilder.withInterfaceSymbols(interfaces.toArray(new ClassDesc[0]));
 
         // add the constructor
         classBuilder.withMethodBody(INIT_NAME, MD_xvmInitType, ClassFile.ACC_PUBLIC, code ->
@@ -1079,6 +1078,11 @@ public class CommonBuilder
             }
         }
 
+        for (PropertyInfo prop : lazyList(constProperties)) {
+            // generate a static getter for constant properties
+            assembleConstantPropertyGetter(classBuilder, prop);
+        }
+
         if (!isInterface()) {
             assembleInit(classBuilder, lazyList(initProps));
         }
@@ -1219,6 +1223,57 @@ public class CommonBuilder
                         .ireturn();
                 }
             }
+        });
+    }
+
+    /**
+     * Generate a static getter method for a constant initialized property.
+     * <p>
+     * Only the standard getter method is generated, this method is only called by reflection code
+     * in Property.x method {@code conditional Referent isConstant()}.
+     */
+    protected void assembleConstantPropertyGetter(ClassBuilder classBuilder, PropertyInfo prop) {
+        String         fieldName = prop.ensureJitName(typeSystem);
+        String         jitName   = fieldName + "$get";
+        int            flags     = ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC;
+        TypeConstant   type      = prop.getType();
+        JitMethodDesc  jmd       = prop.getGetterJitDesc(this, type);
+        MethodTypeDesc md        = jmd.standardMD;
+
+        classBuilder.withMethodBody(jitName, md, flags, code -> {
+            ClassDesc   thisCD = art.CD();
+            JitTypeDesc jtd    = prop.getType().getJitDesc(this);
+            switch (jtd.flavor) {
+                case Primitive:
+                    code.getstatic(thisCD, fieldName, JitTypeDesc.requirePrimitiveFieldClass(prop.getType()));
+                    box(code, type);
+                    break;
+
+                case NullablePrimitive:
+                    code.getstatic(thisCD, fieldName, JitTypeDesc.requirePrimitiveFieldClass(prop.getType()));
+                    code.getstatic(thisCD, fieldName + EXT, CD_boolean);
+                    boxNullable(code, type);
+                    break;
+
+                case XvmPrimitive:
+                case NullableXvmPrimitive:
+                    ClassDesc[] cds = JitTypeDesc.getXvmPrimitiveClasses(prop.getType());
+                    assert cds != null && cds.length > 0;
+                    for (int i = 0; i < cds.length; i++) {
+                        code.getstatic(thisCD, fieldName + "$" + i, cds[i]);
+                    }
+                    if (jtd.flavor == NullableXvmPrimitive) {
+                        code.getstatic(thisCD, fieldName + EXT, CD_boolean);
+                        boxNullable(code, type);
+                    } else {
+                        box(code, type);
+                    }
+                    break;
+
+                default:
+                    code.getstatic(thisCD, fieldName, jtd.cd);
+            }
+            code.areturn();
         });
     }
 
@@ -3273,6 +3328,9 @@ public class CommonBuilder
      * methods do not already exist.
      */
     protected void assembleConstEquals(ClassBuilder classBuilder) {
+        if (isNoJitMethod("equals")) {
+            return;
+        }
         SignatureConstant eqSig    = pool().sigEquals();
         MethodInfo        eqMethod = requireMethod(typeInfo, eqSig);
         Implementation    impl     = eqMethod.getHead().getImplementation();
@@ -3495,6 +3553,9 @@ public class CommonBuilder
      * }</pre>
      */
     protected void assembleConstCompare(ClassBuilder classBuilder) {
+        if (isNoJitMethod("compare")) {
+            return;
+        }
         SignatureConstant cmpSig    = pool().sigCompare();
         MethodInfo        cmpMethod = requireMethod(typeInfo, cmpSig);
         Implementation    impl      = cmpMethod.getHead().getImplementation();
@@ -3723,6 +3784,9 @@ public class CommonBuilder
      * }</pre>
      */
     protected void assembleConstHashCode(ClassBuilder classBuilder) {
+        if (isNoJitMethod("hashCode")) {
+            return;
+        }
         SignatureConstant hashSig    = pool().sigHashCode();
         MethodInfo        hashMethod = requireMethod(typeInfo, hashSig);
         Implementation    impl       = hashMethod.getHead().getImplementation();
@@ -5286,7 +5350,11 @@ public class CommonBuilder
 
             // a signature entry exempts one overload without disabling the others
             Set<String> excluded = NO_JIT_METHODS.get(className);
-            if (excluded == null || !(excluded.contains(methodId.getName()) ||
+            String      name     = methodId.getName();
+            if (methodId.getNamespace() instanceof PropertyConstant prop) {
+                name = prop.getName();
+            }
+            if (excluded == null || !(excluded.contains(name) ||
                                       excluded.contains(methodId.getSignature().getValueString()))) {
                 bctx.assembleCode(code);
                 return;
@@ -5295,6 +5363,12 @@ public class CommonBuilder
 
         defaultLoad(code, md.returnType());
         addReturn(code, md.returnType());
+    }
+
+    protected boolean isNoJitMethod(String methodName) {
+        String      className = removeJitSuffix(art.className());
+        Set<String> excluded  = NO_JIT_METHODS.get(className);
+        return excluded != null && excluded.contains(methodName);
     }
 
     // ----- debugging support ---------------------------------------------------------------------
@@ -5317,8 +5391,6 @@ public class CommonBuilder
         "org.xtclang.ecstasy.numbers.DecN",     // TODO: constant loading
         "org.xtclang.ecstasy.numbers.Float128", // TODO: constant loading
         "org.xtclang.ecstasy.numbers.FloatN",   // TODO: constant loading
-        "org.xtclang.ecstasy.reflect.Class",
-        "org.xtclang.ecstasy.reflect.Type",
     };
 
     private static final Map<String, Set<String>> NO_JIT_METHODS = Map.ofEntries(
@@ -5341,6 +5413,21 @@ public class CommonBuilder
         Map.entry("org.xtclang._native.fs.OSStorage",
             Set.of("onEvent")), // TODO: Future support
         Map.entry("org.xtclang._native.io.RTChannel",
-            Set.of("read", "write")) // TODO: Future support
+            Set.of("read", "write")), // TODO: Future support
+
+        Map.entry("org.xtclang.ecstasy.reflect.Class",
+            Set.of("formalTypes", "childClasses")),
+        Map.entry("org.xtclang.ecstasy.reflect.ClassTemplate",
+                Set.of("containingModule")), // TODO fails to invoke super() - interface method to invoke is not in a direct superinterface
+        Map.entry("org.xtclang.ecstasy.reflect.ClassTemplate$Composition",
+                Set.of("implements")), // TODO fails to get format property after casting to ClassTemplate
+        Map.entry("org.xtclang.ecstasy.reflect.ComponentTemplate",
+            Set.of("path")), // TODO TypeMatrix.mergeType:403 assert fails
+        Map.entry("org.xtclang.ecstasy.reflect.Method", // TODO errors with Tuple type processing
+            Set.of("consumesFormalType", "producesFormalType", "isSubstitutableFor")),
+        Map.entry("org.xtclang.ecstasy.reflect.Argument",
+            Set.of("estimateStringLength", "appendTo", "compare", "equals", "hashCode")),
+        Map.entry("org.xtclang.ecstasy.reflect.Type",
+            Set.of("collectMultimethods", "defaultConstructor", "duckTypeableTo"))
     );
 }

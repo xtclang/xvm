@@ -7890,7 +7890,24 @@ public abstract class TypeConstant
      * @return the JitTypeDesc for this type
      */
     public JitTypeDesc getJitDesc(Builder builder) {
-        TypeSystem ts = builder.typeSystem;
+        return getJitDesc(builder, builder.typeSystem);
+    }
+
+    /**
+     * TODO add this to JitInfo
+     *
+     * @return the JitTypeDesc for this type
+     */
+    public JitTypeDesc getJitDesc(TypeSystem ts) {
+        return getJitDesc(null, ts);
+    }
+
+    /**
+     * TODO add this to JitInfo
+     *
+     * @return the JitTypeDesc for this type
+     */
+    private JitTypeDesc getJitDesc(Builder builder, TypeSystem ts) {
         ClassDesc cd;
         if ((cd = JitTypeDesc.getJavaPrimitive(this)) != null) {
             return new JitTypeDesc(getJitType(ts), Primitive, cd);
@@ -7913,8 +7930,10 @@ public abstract class TypeConstant
         assert isSingleUnderlyingClass(true);
 
         // TODO review / change - currently hacked to allow some array support
-        return new JitTypeDesc(getJitType(ts), Specific, builder.getCCDesc(this));
-//        return new JitTypeDesc(getJitType(ts), Specific, getJitCCDesc(ts));
+        if (builder != null) {
+            return new JitTypeDesc(getJitType(ts), Specific, builder.getCCDesc(this));
+        }
+        return new JitTypeDesc(getJitType(ts), Specific, getJitCCDesc(ts));
     }
 
     /**
