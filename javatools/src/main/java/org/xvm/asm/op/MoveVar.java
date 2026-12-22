@@ -122,7 +122,7 @@ public class MoveVar
 
     @Override
     public void computeTypes(BuildContext bctx) {
-        TypeConstant typeReferent = bctx.getArgumentType(m_nFromValue).removeAccess();
+        TypeConstant typeReferent = bctx.getReferentType(m_nFromValue, m_nToValue);
         bctx.typeMatrix.assign(getAddress(), m_nToValue, bctx.pool().ensureVarType(typeReferent));
     }
 
@@ -134,7 +134,8 @@ public class MoveVar
         assert regFrom.isVar();
         code.aload(regFrom.slot());
 
-        RegisterInfo regTo = bctx.realizeRef(code, m_nToValue, regFrom.referentType(), true);
+        TypeConstant typeReferent = bctx.getReferentType(m_nFromValue, m_nToValue);
+        RegisterInfo regTo = bctx.realizeRef(code, m_nToValue, typeReferent, true);
         code.astore(regTo.slot());
         return -1;
     }

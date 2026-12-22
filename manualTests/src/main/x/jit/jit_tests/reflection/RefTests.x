@@ -4,6 +4,9 @@
 class RefTests {
     void run() {
         shouldDescribeRuntimeType(new Book());
+        shouldTrackLocalVariableType();
+        shouldInferLocalReference();
+        shouldAllowBaseTypeReplacement();
         shouldTrackPropertyType();
         shouldDistinguishNullFromUnassigned();
         shouldCompareReferentIdentity();
@@ -27,6 +30,47 @@ class RefTests {
         assert Item actual := ref.peek();
         assert &actual == ref;
         assert ref.get().is(Book);
+        assert ref.type.isA(Book);
+        assert ref.class.baseTemplate.name == "Book";
+    }
+
+    void shouldTrackLocalVariableType() {
+        Item item = new Book();
+        Ref<Item> ref = &item;
+        assert ref.get() == item;
+        checkBookReference(ref);
+    }
+
+    void shouldInferLocalReference() {
+        Item item = new Book();
+        val ref = &item;
+        checkBookReference(ref);
+    }
+
+    void shouldAllowBaseTypeReplacement() {
+        Item item = new Book();
+        Var<Item> ref = &item;
+        checkBookReference(ref);
+
+        Item replacement = new Item();
+        // TODO see comment on replaceItem below
+        // ref.set(replacement);
+        replaceItem(ref, replacement);
+        assert &item == &replacement;
+        assert ref.class.baseTemplate.name == "Item";
+    }
+
+    // TODO the compiler narrows ref to Var<Book> in the caller and rejects ref.set(replacement).
+    //   passing it as a Var<Item> parameter avoids that narrowing.
+    //   See https://github.com/xtclang/xvm/issues/1094
+    void replaceItem(Var<Item> ref, Item replacement) {
+        ref.set(replacement);
+    }
+
+    void checkBookReference(Ref ref) {
+        assert ref.assigned;
+        assert ref.Referent.isA(Item);
+        assert !ref.Referent.isA(Book);
         assert ref.type.isA(Book);
         assert ref.class.baseTemplate.name == "Book";
     }
