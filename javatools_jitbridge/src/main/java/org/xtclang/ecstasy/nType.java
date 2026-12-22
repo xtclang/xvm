@@ -441,8 +441,7 @@ public class nType
 
     @Override
     public boolean resolveFormalType$p(Ctx ctx, String typeName) {
-        TypeConstant type  = $dataType.getParamType(0);
-        TypeConstant typeR = type.resolveGenericType(typeName.toString());
+        TypeConstant typeR = $dataType.resolveGenericType(typeName.toString());
         if (typeR != null) {
             ctx.o0 = $ensureType(ctx, typeR);
             return true;
@@ -822,7 +821,6 @@ public class nType
     // ----- inner enum: RelationalOp --------------------------------------------------------------
 
     private enum RelationalOp {
-        Add, Sub, Or;
+        Add, Sub, Or
     }
-
 }
