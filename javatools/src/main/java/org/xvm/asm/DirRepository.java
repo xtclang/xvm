@@ -11,9 +11,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 
 import java.nio.file.AtomicMoveNotSupportedException;
-import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
-import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 
@@ -29,8 +27,6 @@ import java.util.Set;
 import java.util.TreeMap;
 
 import java.util.function.Consumer;
-
-import java.util.regex.Pattern;
 
 /**
  * A simple ModuleRepository that manages its contents in a directory.
@@ -425,53 +421,6 @@ public class DirRepository
         }
     }
 
-    /**
-     * Delete the cache that XDK 0.5.0 and 0.5.1 kept in {@code ~/.xtclang/cache/dir-repository},
-     * which {@link #getUserCacheDir} replaces: its index files, and those of its writes that were
-     * left behind, and then the directories {@code dir-repository}, {@code cache} and
-     * {@code .xtclang}, each only if that leaves it empty. Nothing else is deleted, no link is
-     * followed, and nothing at all is deleted if the setting names that directory as the cache's.
-     *
-     * @param sHome     the user's home directory, or null
-     * @param dirCache  the directory of the cache in use, or null
-     */
-    static void removeOldCache(String sHome, Path dirCache) {
-        try {
-            if (sHome == null || !new File(sHome).isAbsolute()) {
-                return;
-            }
-
-            Path dirTop = Path.of(sHome, ".xtclang");
-            Path dirOld = dirTop.resolve("cache").resolve(CACHE_NAME);
-            if (dirCache != null && dirOld.equals(dirCache.toAbsolutePath().normalize())
-                    || !isRealDir(dirTop) || !isRealDir(dirOld.getParent()) || !isRealDir(dirOld)) {
-                return;
-            }
-
-            try (DirectoryStream<Path> files = Files.newDirectoryStream(dirOld)) {
-                for (Path file : files) {
-                    if (OLD_CACHE_FILE.matcher(file.getFileName().toString()).matches()
-                            && Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
-                        Files.deleteIfExists(file);
-                    }
-                }
-            }
-
-            for (Path dir = dirOld; !dir.equals(dirTop.getParent()); dir = dir.getParent()) {
-                Files.delete(dir);
-            }
-        } catch (IOException | RuntimeException _) {
-            // a directory with anything else in it stays, and so does what another process holds
-        }
-    }
-
-    /**
-     * @return true if the path is a directory, and not a link to one
-     */
-    private static boolean isRealDir(Path dir) {
-        return Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS);
-    }
-
     private static Path getTempDir() {
         try {
             return Path.of(System.getProperty("java.io.tmpdir")).toRealPath();
@@ -591,17 +540,6 @@ public class DirRepository
             getCacheDir(System.getProperty(CACHE_PROPERTY), System.getenv(CACHE_ENV),
                     System.getProperty("user.home"), System.err::println);
     private static final Path   TEMP_DIR              = getTempDir();
-
-    /**
-     * The names of the files that {@link #removeOldCache} deletes: an index, and an index's write
-     * that {@link Files#createTempFile} named.
-     */
-    private static final Pattern OLD_CACHE_FILE =
-            Pattern.compile("[0-9a-f]{64}\\.cache(?:[0-9]+\\.tmp)?");
-
-    static {
-        removeOldCache(System.getProperty("user.home"), CACHE_DIR);
-    }
 
     // ----- fields --------------------------------------------------------------------------------
 

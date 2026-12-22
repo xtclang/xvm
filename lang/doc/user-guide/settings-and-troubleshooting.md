@@ -90,9 +90,8 @@ When something doesn't work as you expect, look at the language server first.
   every platform: the logs in `logs/lsp`, the module index cache in `cache`, which you can delete at any
   time, and in `editor-control` the records through which `lang/scripts/xtc-lsp restart` reaches an open
   editor. `XTC_EDITOR_CONTROL_DIR` moves those records, for both editors and `xtc-lsp`; on a home
-  directory that several machines share, give each machine its own. The tools delete what earlier
-  versions left: the module index cache in `~/.xtclang`, from XDK 0.5.0 and 0.5.1, and the logs that
-  servers wrote straight into `~/.xtc/logs`. The [configuration
+  directory that several machines share, give each machine its own. A server deletes the logs that
+  earlier servers wrote straight into `~/.xtc/logs`. The [configuration
   reference](../configuration.md#files-and-directories) lists every file, temporary ones too.
 - **Restart it.** <kbd>Ctrl+Alt+X</kbd>, then <kbd>R</kbd>: IntelliJ's **Tools | Restart Ecstasy Language Server**, VS
   Code's **Ecstasy: Restart Language Server**. Unsaved changes are kept. If the server's process

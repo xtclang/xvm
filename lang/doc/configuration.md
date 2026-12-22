@@ -225,9 +225,7 @@ keeps for itself is in that editor's own storage.
 | Editor control | `~/.xtc/editor-control/<id>.json`, one per editor session, for `xtc-lsp restart`; `XTC_EDITOR_CONTROL_DIR`, an absolute path, moves it for both editors and `xtc-lsp` | Removed with the session; one that an editor that exited left, by the next editor that starts |
 | Downloaded Java | `<VS Code global storage>/jre` | Kept |
 
-Two kinds of file from earlier releases are deleted when they are found. Javatools deletes the module index cache that
-XDK 0.5.0 and 0.5.1 kept in `~/.xtclang/cache/dir-repository/`, and `~/.xtclang` with it once that leaves it empty. A
-server deletes the logs that servers wrote straight into `~/.xtc/logs` before each had a session directory:
+A server deletes the logs that servers wrote straight into `~/.xtc/logs` before each had a session directory:
 `lsp-server*.log`, `dap-server*.log` and `lsp-trace-*.jsonl`.
 
 A home directory that several machines share holds the editor control of each. An editor that starts deletes a record
