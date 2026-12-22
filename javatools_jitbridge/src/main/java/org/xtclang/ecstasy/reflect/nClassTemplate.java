@@ -87,9 +87,9 @@ public class nClassTemplate
 
         var list = clz.getContributionsAsList();
         for (var contrib : list) {
-            TypeConstant  type        = contrib.getTypeConstant();
-            Object        delegatee   = Nullable.Null.$INSTANCE; // PropertyTemplate?
-            Object        constraints = Nullable.Null.$INSTANCE; // Map<String, TypeTemplate>?
+            TypeConstant type        = contrib.getTypeConstant();
+            Object       delegatee   = Nullable.Null.$INSTANCE; // PropertyTemplate?
+            Object       constraints = Nullable.Null.$INSTANCE; // Map<String, TypeTemplate>?
 
             switch (contrib.getComposition()) {
                 case Annotation:
