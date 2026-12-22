@@ -63,6 +63,46 @@ class ServerControlEndpointTest {
     }
 
     @Test
+    fun `the directory is the variable's where that is an absolute path, and else in the home directory`() {
+        val home = directory.resolve("home").toString()
+        val default = Path.of(home, ".xtc", "editor-control")
+        val moved = directory.resolve("moved")
+        val ignored = mutableListOf<String>()
+
+        fun of(value: String?) =
+            ServerControlEndpoint.directory(
+                listOfNotNull(value?.let { ServerControlEndpoint.DIRECTORY_VARIABLE to it }).toMap(),
+                home,
+            ) { ignored += it }
+        assertThat(of(moved.toString())).isEqualTo(moved)
+        assertThat(of(null)).isEqualTo(default)
+        assertThat(of(" ")).isEqualTo(default)
+        assertThat(of("relative")).isEqualTo(default)
+        assertThat(ignored).containsExactly("relative")
+    }
+
+    @Test
+    fun `starting removes the discovery files of editors that have exited, and keeps the rest`() {
+        fun write(
+            name: String,
+            text: String,
+        ): Path = Files.writeString(directory.resolve(name), text)
+        val exited = write("exited.json", """{"version":1,"id":"exited","ide":"vscode","pid":2147483646,"projects":[]}""")
+        val live = write("live.json", """{"version":1,"id":"live","ide":"intellij","pid":${ProcessHandle.current().pid()},"projects":[]}""")
+        // one that its editor is still writing, one of another version, and a file that is no discovery file
+        val kept = listOf(live, write("partial.json", ""), write("other.json", """{"version":2,"pid":2147483646}"""))
+        val notes = write("notes.txt", """{"version":1,"pid":2147483646}""")
+        ServerControlEndpoint(directory, { listOf("/project") }) { CompletableFuture.completedFuture(null) }.use {
+            assertThat(exited).doesNotExist()
+            assertThat(kept).allMatch { Files.exists(it) }
+            assertThat(notes).exists()
+        }
+        assertThat(ServerControlEndpoint.removeExited(directory) { true }).isZero()
+        assertThat(ServerControlEndpoint.removeExited(directory) { false }).isEqualTo(1)
+        assertThat(live).doesNotExist()
+    }
+
+    @Test
     fun `failed restart reports failure and does not stop the control endpoint`() {
         ServerControlEndpoint(directory, { listOf("/project") }) {
             CompletableFuture.failedFuture<Void>(IllegalStateException("Launch failed"))

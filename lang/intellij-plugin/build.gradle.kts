@@ -1183,6 +1183,14 @@ val test =
         inputs.files(testTextMateBundle).withPropertyName("textMateBundle")
         val bundle = testTextMateDirectory
         jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-Dxtc.test.textmate=${bundle.get().asFile.absolutePath}") })
+        // the test projects' CLI control, which a test JVM's exit leaves behind, stays out of the user's home directory
+        environment(
+            "XTC_EDITOR_CONTROL_DIR",
+            layout.buildDirectory
+                .dir("tmp/test/editor-control")
+                .get()
+                .asFile.absolutePath,
+        )
         // instrumentCode is off, so nothing writes build/instrumented any more, but the IntelliJ Platform Gradle
         // Plugin still puts build/instrumented/instrumentTestCode first among the test classes and on the classpath.
         // A checkout that built before it was turned off (#766) keeps its old test classes there, which shadow the
@@ -1244,6 +1252,14 @@ intellijPlatformTesting.testIdeUi.register("testCompilerPlaybook") {
         useJUnitPlatform { excludeTags("harness") }
         dependsOn(testPlaybookHarness)
         systemProperty("xtc.playbook.ideVersion", playbookIdeVersion)
+        // the IDE's CLI control, which PlaybookIde passes on and the CLI case's xtc-lsp reads, stays out of the user's home
+        environment(
+            "XTC_EDITOR_CONTROL_DIR",
+            layout.buildDirectory
+                .dir("tmp/testCompilerPlaybook/editor-control")
+                .get()
+                .asFile.absolutePath,
+        )
         localLsp4ijPlugin.orNull?.let { pluginDirectory ->
             inputs.dir(pluginDirectory).withPropertyName("localLsp4ijPlugin")
             systemProperty("xtc.playbook.lsp4ijPlugin", pluginDirectory.absolutePath)

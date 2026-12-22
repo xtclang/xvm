@@ -39,7 +39,7 @@ public class DirRepositoryCacheTest {
     public void userCacheDirIsInTheHomeDirectory() {
         Path home = temp.resolve("home");
 
-        assertEquals(home.resolve(".xtclang/cache/dir-repository"),
+        assertEquals(home.resolve(".xtc/cache/dir-repository"),
                 DirRepository.getUserCacheDir(home.toString()));
 
         assertNull(DirRepository.getUserCacheDir("relative"));
@@ -133,7 +133,7 @@ public class DirRepositoryCacheTest {
      */
     @Test
     public void cacheIsWrittenAndReadBack() throws IOException {
-        Path dirCache = temp.resolve("home/.xtclang/cache/dir-repository");
+        Path dirCache = temp.resolve("home/.xtc/cache/dir-repository");
         Path dirRepo  = repository("repo", "one", "two");
 
         assertEquals(Set.of(name("one"), name("two")),

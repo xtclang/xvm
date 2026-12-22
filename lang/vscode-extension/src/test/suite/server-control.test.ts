@@ -4,7 +4,7 @@ import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { promisify } from 'node:util';
-import { ServerControlEndpoint } from '../../server-control';
+import { controlDirectory, removeExited, ServerControlEndpoint } from '../../server-control';
 
 /** Exercise the actual CLI against real endpoints, including ambiguous windows and restart failures. */
 suite('Editor-owned server control', () => {
@@ -42,6 +42,44 @@ suite('Editor-owned server control', () => {
             assert.ok(!listing.includes(descriptor.token));
             if (process.platform !== 'win32') assert.strictEqual((await fs.stat(path.join(directory, file))).mode & 0o077, 0);
         }
+    });
+
+    test('the directory is the variable\'s where that is an absolute path, and else in the home directory', async () => {
+        const home = path.join(directory, 'home');
+        const fallback = path.join(home, '.xtc', 'editor-control');
+        const moved = path.join(directory, 'moved');
+        const ignored: string[] = [];
+        const of = (value?: string) => controlDirectory(value === undefined ? {} : { XTC_EDITOR_CONTROL_DIR: value }, home,
+            ignoredValue => ignored.push(ignoredValue));
+        assert.strictEqual(of(moved), moved);
+        assert.strictEqual(of(), fallback);
+        assert.strictEqual(of(' '), fallback);
+        assert.strictEqual(of('relative'), fallback);
+        assert.deepStrictEqual(ignored, ['relative']);
+        // the CLI reads it so too, and says so
+        const { stdout, stderr } = await execute('python3', [script, 'list'], {
+            env: { ...process.env, XTC_EDITOR_CONTROL_DIR: 'relative', HOME: home, USERPROFILE: home }, timeout: 10000
+        });
+        assert.match(stderr, /XTC_EDITOR_CONTROL_DIR="relative" is not an absolute path/);
+        assert.match(stdout, /No live Ecstasy editor sessions/);
+    });
+
+    test('starting removes the discovery files of editors that have exited, and keeps the rest', async () => {
+        const write = async (name: string, text: string) => {
+            await fs.writeFile(path.join(directory, name), text);
+            return path.join(directory, name);
+        };
+        const exited = await write('exited.json', JSON.stringify({ version: 1, id: 'exited', ide: 'intellij', pid: 2147483646, projects: [] }));
+        const live = await write('live.json', JSON.stringify({ version: 1, id: 'live', ide: 'vscode', pid: process.pid, projects: [] }));
+        // one that its editor is still writing, one of another version, and a file that is no discovery file
+        const kept = [live, await write('partial.json', ''), await write('other.json', '{"version":2,"pid":2147483646}'),
+            await write('notes.txt', '{"version":1,"pid":2147483646}')];
+        controls.push(await ServerControlEndpoint.start(directory, () => ['/project'], async () => {}));
+        await assert.rejects(fs.access(exited));
+        for (const file of kept) await fs.access(file);
+        assert.strictEqual(await removeExited(directory, () => true), 0);
+        // the live one's and the endpoint's own
+        assert.strictEqual(await removeExited(directory, () => false), 2);
     });
 
     test('authentication, operation and busy checks precede restart, and disposal removes discovery', async () => {

@@ -53,7 +53,7 @@ public class DirRepository
 
     /**
      * Construct a File System ModuleRepository. It saves its index of module names in
-     * {@code ~/.xtclang/cache/dir-repository}, unless the system property
+     * {@code ~/.xtc/cache/dir-repository}, unless the system property
      * {@code xtc.cache.directory}, or else the environment variable {@code XTC_CACHE_DIR}, moves
      * that cache or turns it off; the setting is read once, when this class loads.
      *
@@ -414,7 +414,7 @@ public class DirRepository
     static Path getUserCacheDir(String sHome) {
         try {
             return sHome != null && new File(sHome).isAbsolute()
-                    ? Path.of(sHome, ".xtclang", "cache", CACHE_NAME)
+                    ? Path.of(sHome, ".xtc", "cache", CACHE_NAME)
                     : null;
         } catch (RuntimeException _) {
             return null;

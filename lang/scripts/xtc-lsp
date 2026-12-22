@@ -69,6 +69,16 @@ def sessions(directory):
     return live
 
 
+def control_directory(environment):
+    """XTC_EDITOR_CONTROL_DIR where that is an absolute path, as the editors read it, and else ~/.xtc/editor-control."""
+    value = environment.get("XTC_EDITOR_CONTROL_DIR", "")
+    if value.strip() and os.path.isabs(value):
+        return Path(value)
+    if value.strip():
+        print(f'xtc-lsp: XTC_EDITOR_CONTROL_DIR="{value}" is not an absolute path, so the default is used', file=sys.stderr)
+    return Path.home() / ".xtc" / "editor-control"
+
+
 def describe(session):
     return f"{session['id']}  {session['ide']}  " + ", ".join(session["projects"])
 
@@ -84,7 +94,7 @@ def main():
     restart.add_argument("--timeout", type=float, default=65, help="Seconds to wait for restart (default: 65)")
     args = parser.parse_args()
     try:
-        directory = Path(os.environ.get("XTC_EDITOR_CONTROL_DIR", Path.home() / ".xtc/editor-control"))
+        directory = control_directory(os.environ)
         live = sessions(directory)
         if args.command == "list":
             print("\n".join(map(describe, live)) if live else "No live Ecstasy editor sessions.")

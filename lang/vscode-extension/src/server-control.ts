@@ -1,9 +1,64 @@
 import * as fs from 'node:fs/promises';
 import * as http from 'node:http';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import { randomUUID, timingSafeEqual } from 'node:crypto';
 
-/** Editor-owned CLI endpoint: survives server crashes and delegates restart to the existing client lifecycle. */
+/** The environment variable that moves the discovery files, which `xtc-lsp` reads too. */
+export const DIRECTORY_VARIABLE = 'XTC_EDITOR_CONTROL_DIR';
+
+/** The largest discovery file that `removeExited` reads, as `xtc-lsp` reads none larger. */
+const RECORD_LIMIT = 65536;
+
+/**
+ * The directory of the discovery files: `XTC_EDITOR_CONTROL_DIR`'s where that is an absolute path, and else
+ * `~/.xtc/editor-control`, on every platform. A value that is set but is not an absolute path goes to `ignored`.
+ */
+export function controlDirectory(environment: NodeJS.ProcessEnv = process.env, home: string = os.homedir(),
+    ignored: (value: string) => void = () => {}): string {
+    const value = environment[DIRECTORY_VARIABLE]?.trim() ? environment[DIRECTORY_VARIABLE] : undefined;
+    if (value !== undefined && path.isAbsolute(value)) return value;
+    if (value !== undefined) ignored(value);
+    return path.join(home, '.xtc', 'editor-control');
+}
+
+/**
+ * Deletes the discovery files in `directory` of editors whose process is not running, as one that crashed or was
+ * killed, or a test's, leaves, and returns the number deleted. A file that is not a discovery file, or that cannot be
+ * read whole, as one that its editor is still writing, is kept, and so is a link.
+ */
+export async function removeExited(directory: string, running: (pid: number) => boolean = isRunning): Promise<number> {
+    let removed = 0;
+    for (const name of (await fs.readdir(directory)).filter(name => name.endsWith('.json'))) {
+        const file = path.join(directory, name);
+        try {
+            const info = await fs.lstat(file);
+            if (!info.isFile() || info.size > RECORD_LIMIT) continue;
+            const record = JSON.parse(await fs.readFile(file, 'utf8'));
+            if (record?.version !== 1 || !Number.isSafeInteger(record.pid) || record.pid <= 0 || running(record.pid)) continue;
+            await fs.rm(file, { force: true });
+            removed++;
+        } catch {
+            // one that its editor is still writing, or that another editor removed first
+        }
+    }
+    return removed;
+}
+
+/** Whether the process `pid` is running: signal 0 only asks, and a process of another user's answers EPERM. */
+function isRunning(pid: number): boolean {
+    try {
+        process.kill(pid, 0);
+        return true;
+    } catch (error) {
+        return (error as NodeJS.ErrnoException).code === 'EPERM';
+    }
+}
+
+/**
+ * Editor-owned CLI endpoint: survives server crashes and delegates restart to the existing client lifecycle. It removes
+ * its discovery file when it closes and, as it starts, those of editors that have exited (`removeExited`).
+ */
 export class ServerControlEndpoint {
     private readonly id = randomUUID();
     private readonly token = randomUUID() + randomUUID();
@@ -25,6 +80,7 @@ export class ServerControlEndpoint {
         await fs.mkdir(directory, { recursive: true, mode: 0o700 });
         if ((await fs.lstat(directory)).isSymbolicLink()) throw new Error('Control directory must not be a symbolic link');
         if (process.platform !== 'win32') await fs.chmod(directory, 0o700);
+        await removeExited(directory).catch(() => 0);
         const control = new ServerControlEndpoint(directory, projects, restart);
         try {
             await new Promise<void>((resolve, reject) => {

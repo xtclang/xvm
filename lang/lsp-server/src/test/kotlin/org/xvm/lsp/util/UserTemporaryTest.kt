@@ -94,7 +94,13 @@ class UserTemporaryTest {
         fun base(
             runtimeDirectory: String?,
             linux: Boolean = true,
-        ) = UserTemporary.base(listOfNotNull(runtimeDirectory?.let { "XDG_RUNTIME_DIR" to it }).toMap(), home.toString(), temporary, linux)
+            cacheHome: String? = null,
+        ) = UserTemporary.base(
+            listOfNotNull(runtimeDirectory?.let { "XDG_RUNTIME_DIR" to it }, cacheHome?.let { "XDG_CACHE_HOME" to it }).toMap(),
+            home.toString(),
+            temporary,
+            linux,
+        )
 
         assertThat(base(runtime.toString())).isEqualTo(runtime)
         assertThat(base(runtime.toString(), linux = false)).describedAs("Elsewhere than on Linux").isEqualTo(temporary)
@@ -104,6 +110,13 @@ class UserTemporaryTest {
         assertThat(base(directory.resolve("none").toString())).describedAs("No runtime directory").isEqualTo(cache)
         assertThat(base("runtime")).describedAs("A relative runtime directory").isEqualTo(cache)
         assertThat(base(null)).isEqualTo(cache)
+        // the cache is $XDG_CACHE_HOME where that is an absolute path, and only there
+        val moved = private(directory.resolve("moved-cache"))
+        assertThat(base(null, cacheHome = moved.toString())).describedAs("A moved cache").isEqualTo(moved)
+        assertThat(base(null, cacheHome = "moved-cache")).describedAs("A relative cache setting").isEqualTo(cache)
+        assertThat(base(null, cacheHome = directory.resolve("none").toString()))
+            .describedAs("A moved cache that is not there")
+            .isEqualTo(temporary)
         // and so is a cache that others can write, or none
         Files.setPosixFilePermissions(cache, PosixFilePermissions.fromString("rwxrwxrwx"))
         assertThat(base(null)).describedAs("A cache that others can write").isEqualTo(temporary)

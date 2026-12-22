@@ -15,7 +15,12 @@ class ServerControlStartup : ProjectActivity {
         try {
             val control =
                 ServerControlEndpoint(
-                    Path.of(System.getProperty("user.home"), ".xtc", "editor-control"),
+                    ServerControlEndpoint.directory { ignored ->
+                        logger<ServerControlStartup>().warn(
+                            "${ServerControlEndpoint.DIRECTORY_VARIABLE}=\"$ignored\" is not an absolute path, " +
+                                "so CLI control uses its default",
+                        )
+                    },
                     { listOf(Path.of(requireNotNull(project.basePath)).toRealPath().toString()) },
                 ) {
                     check(!project.isDisposed) { "Project is closing" }

@@ -86,6 +86,13 @@ When something doesn't work as you expect, look at the language server first.
   `~/.xtc/logs/lsp/server-<pid>-<start>/server.log`. VS Code marks every line of the server's log
   `[error]`, as the server writes it to its standard error; the level after the time, such as `INFO`,
   is the line's real one.
+- **Its files.** What the server and the editors keep from one session to the next is in `~/.xtc`, on
+  every platform: the logs in `logs/lsp`, the module index cache in `cache`, which you can delete at any
+  time, and in `editor-control` the records through which `lang/scripts/xtc-lsp restart` reaches an open
+  editor. `XTC_EDITOR_CONTROL_DIR` moves those records, for both editors and `xtc-lsp`; on a home
+  directory that several machines share, give each machine its own. A server deletes the logs that
+  earlier servers wrote straight into `~/.xtc/logs`. The [configuration
+  reference](../configuration.md#files-and-directories) lists every file, temporary ones too.
 - **Restart it.** <kbd>Ctrl+Alt+X</kbd>, then <kbd>R</kbd>: IntelliJ's **Tools | Restart Ecstasy Language Server**, VS
   Code's **Ecstasy: Restart Language Server**. Unsaved changes are kept. If the server's process
   dies, both editors start it again; should VS Code give up after it fails again and again, a click on the status

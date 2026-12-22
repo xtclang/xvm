@@ -387,6 +387,16 @@ internal object ServerLogs {
      * it, and the cleanup deletes a closed session's at once, whatever the retention keeps of the session's logs.
      */
     private val dumpName = Regex("heap-[0-9-]+\\.(?:hprof|analysis)")
+
+    /**
+     * What servers wrote straight into `~/.xtc/logs` before each had a session directory: the server's log, the debug
+     * adapter's and the trace, each also rolled, as `lsp-server.2026-11-30.0.log`.
+     */
+    private val oldLogName =
+        Regex(
+            "(?:lsp|dap)-server(?:\\.[0-9]{4}-[0-9]{2}-[0-9]{2}\\.[0-9]+)?\\.log" +
+                "|lsp-trace-[0-9]+-[0-9]+(?:\\.[0-9]{4}-[0-9]{2}-[0-9]{2}\\.[0-9]+)?\\.jsonl",
+        )
     private const val FILE_LIMIT = 512 * 1024
     private const val EXPORT_LIMIT = 4 * 1024 * 1024
 
@@ -463,6 +473,31 @@ internal object ServerLogs {
             }.count { (path, files, _) ->
                 files.forEach(Files::deleteIfExists)
                 Files.deleteIfExists(path)
+            }
+    }
+
+    /**
+     * Deletes the files in [directory], `~/.xtc/logs`, that servers wrote there before each had a session directory
+     * ([oldLogName]), which no retention deletes, and returns the number deleted. Nothing else there is deleted, and
+     * nothing at all while [directory] is the trace directory, where this server's own trace has such a name.
+     */
+    fun pruneOld(directory: Path = Path.of(System.getProperty("user.home"), ".xtc", "logs")): Int {
+        if (!Files.isDirectory(directory, NOFOLLOW_LINKS) ||
+            directory.toAbsolutePath().normalize() == traceDirectory.toAbsolutePath().normalize()
+        ) {
+            return 0
+        }
+        return Files
+            .list(directory)
+            .use { paths ->
+                paths.filter { Files.isRegularFile(it, NOFOLLOW_LINKS) && oldLogName.matches(it.fileName.toString()) }.toList()
+            }.count {
+                try {
+                    Files.deleteIfExists(it)
+                } catch (_: IOException) {
+                    // an old server that still writes it, on Windows; the next server's start tries again
+                    false
+                }
             }
     }
 

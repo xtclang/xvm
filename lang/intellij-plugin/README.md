@@ -321,9 +321,11 @@ or send process signals. Omit `--ide` when only one editor has that exact projec
 windows match, use `--session` with an ID from `list`. A failed startup is reported to the CLI; the
 editor control endpoint remains available for another attempt. A timeout does not automatically retry.
 
-Discovery records live in `~/.xtc/editor-control`. The endpoint binds only to IPv4 loopback and requires
+Discovery records live in `~/.xtc/editor-control`, or in `XTC_EDITOR_CONTROL_DIR`, an absolute path, which
+the CLI reads too. The endpoint binds only to IPv4 loopback and requires
 a per-session token. Unix records are owner-only; Windows records inherit the user-profile directory's
-permissions. Records are removed on project close; stale records left by an IDE crash are ignored.
+permissions. Records are removed on project close; stale records left by an IDE crash are ignored, and
+the next IDE that starts removes them.
 For remote IDE sessions, run the CLI on the machine hosting the IDE backend.
 
 ### Quick server log access

@@ -133,6 +133,8 @@ async function main(): Promise<void> {
             extensionTestsEnv: {
                 // the user's settings, which a playbook case's cleanup, and the harness's test of it, puts back as it found them
                 XTC_TEST_USER_SETTINGS: path.join(profile, 'User', 'settings.json'),
+                // the window's CLI control, and the xtc-lsp that a playbook case runs from it, stay out of the user's home
+                XTC_EDITOR_CONTROL_DIR: path.join(runDirectory, 'editor-control'),
                 ...playbook ? {
                     XTC_PLAYBOOK_REPORT_DIR: runDirectory,
                     XTC_LSP_LOG_DIR: path.join(runDirectory, 'server-logs'),
