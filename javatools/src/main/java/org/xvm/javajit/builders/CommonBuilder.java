@@ -1586,8 +1586,8 @@ public class CommonBuilder
             .invokevirtual(CD_Ctx, "allocated", md(CD_void, CD_long))
             .aload(ctxSlot);
         if (hasRuntimeType()) {
-            code.getstatic(CD_this, CONST_PROP + '0', CD_TypeConstant)
-                .invokevirtual(CD_this, jitInit, mdx(CD_this, CD_TypeConstant));
+            loadPoolConstant(code, jitType);
+            code.invokevirtual(CD_this, jitInit, mdx(CD_this, CD_TypeConstant));
         } else {
             code.invokevirtual(CD_this, jitInit, mdx(CD_this));
         }
@@ -2694,16 +2694,15 @@ public class CommonBuilder
                     .getfield(CD_this, "$type", CD_TypeConstant);
             } else {
                 // the static <CONST_PROP + '0'> field is initialized in assembleCLInit()
-                String sc0 = CONST_PROP + '0';
                 if (classStruct.isVirtualChild()) {
                     // this.$outer.$childType(ctx, $sc0)
                     code.aload(0)
                         .getfield(CD_this, Outer, CD_nObject)
-                        .aload(code.parameterSlot(0))
-                        .getstatic(CD_this, sc0, CD_TypeConstant)
-                        .invokevirtual(CD_nObject, "$childType", MD_xvmChildType);
+                        .aload(code.parameterSlot(0));
+                    loadPoolConstant(code, jitType);
+                    code.invokevirtual(CD_nObject, "$childType", MD_xvmChildType);
                 } else {
-                    code.getstatic(CD_this, sc0, CD_TypeConstant);
+                    loadPoolConstant(code, jitType);
                 }
             }
             code.areturn();
