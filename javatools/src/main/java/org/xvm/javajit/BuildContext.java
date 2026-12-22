@@ -2868,7 +2868,9 @@ public class BuildContext {
         }
 
         RegisterInfo  targetReg = ensureRegister(code, targetId);
-        JitMethodDesc getterJmd = propInfo.getGetterJitDesc(builder, targetType);
+        TypeConstant  callType  = propInfo.getCallableOwnerType(builder, targetType);
+        PropertyInfo  callProp  = propId.getPropertyInfo(callType);
+        JitMethodDesc getterJmd = callProp.getGetterJitDesc(builder, callType);
         boolean       isHosted  = builder.isHostedProperty(propInfo);
         TypeConstant  refType   = isHosted
                 ? pool.ensurePropertyClassTypeConstant(targetType, propInfo.getIdentity())
@@ -2888,7 +2890,7 @@ public class BuildContext {
                 propInfo.ensureGetterJitMethodName(typeSystem), getterJmd);
 
         if (isVar) {
-            JitMethodDesc setterJmd = propInfo.getSetterJitDesc(builder, targetType);
+            JitMethodDesc setterJmd = callProp.getSetterJitDesc(builder, callType);
             loadPropertyAccessor(code, targetReg, propInfo,
                     propInfo.ensureSetterJitMethodName(typeSystem), setterJmd);
         } else {
@@ -2911,7 +2913,7 @@ public class BuildContext {
      */
     private void loadPropertyAccessor(CodeBuilder code, RegisterInfo targetReg,
                                       PropertyInfo propInfo, String methodName, JitMethodDesc jmd) {
-        TypeConstant ownerType   = propInfo.getCallableOwnerType(builder, targetReg.type());
+        TypeConstant ownerType   = jmd.typeTarget;
         boolean      isInterface = !propInfo.isNative() && ownerType.isJitCCInterface(typeSystem);
 
         assert !jmd.isStandardStatic;
@@ -3067,7 +3069,15 @@ public class BuildContext {
         PropertyInfo propInfo = prop.getPropertyInfo(targetType);
         assert !propInfo.isConstant();
 
-        JitMethodDesc jmd        = propInfo.getSetterJitDesc(builder, targetType);
+        // A setter on central Test takes Object even when Test<Number> stores a Number.
+        boolean      useField = targetType.getAccess() == Access.STRUCT;
+        TypeConstant callType = targetType;
+        if (!useField) {
+            callType = propInfo.getCallableOwnerType(builder, targetType);
+            propInfo = prop.getPropertyInfo(callType);
+        }
+
+        JitMethodDesc jmd        = propInfo.getSetterJitDesc(builder, callType);
         String        setterName = propInfo.ensureSetterJitMethodName(typeSystem);
 
         MethodTypeDesc md;
@@ -3083,12 +3093,9 @@ public class BuildContext {
             throw new UnsupportedOperationException("Multislot P_Set");
         }
 
-        boolean      useField = targetType.getAccess() == Access.STRUCT;
-        TypeConstant callType = targetType;
-        ClassDesc    targetCD = targetReg.cd();
+        ClassDesc targetCD = targetReg.cd();
 
         if (!useField && !jmd.isOptimizedStatic) {
-            callType = propInfo.getCallableOwnerType(builder, targetType);
             targetCD = builder.getCCDesc(callType);
             if (!targetCD.equals(targetReg.cd())) {
                 code.checkcast(targetCD);
