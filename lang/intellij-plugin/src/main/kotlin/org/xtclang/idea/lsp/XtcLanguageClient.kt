@@ -227,13 +227,18 @@ class XtcLanguageClient(
         )
 
     /**
-     * Specialize editor formatting and reference-lens preferences. Other sections preserve compiler graphs,
+     * Specialize editor formatting, reference-lens and log level preferences. Other sections preserve compiler graphs,
      * null entries for unknown sections and the base client's asynchronous response ordering.
      */
     override fun findSettings(section: String?): Any? =
         when (section) {
             FORMATTING_SECTION -> readFormattingSettings()
+
             ConfigurationSections.CODE_LENS -> mapOf("references" to LanguageServiceSettings.validated(project).referenceCodeLens)
+
+            // the IDE's, for every project's servers, from the Server Runtime and Logs page
+            ConfigurationSections.LOG_LEVEL -> ServerLogLevels.saved().name
+
             else -> super.findSettings(section)
         }
 

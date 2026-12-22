@@ -115,16 +115,15 @@ val jetbrainsPublishVersionProvider =
         "$baseVersion.$suffix"
     }
 
-// Log level: -Plog=DEBUG or XTC_LOG_LEVEL=DEBUG (default: INFO)
+// Log level: -Plog=DEBUG or XTC_LOG_LEVEL=DEBUG, else none.
 // Propagated to the IDE JVM as a system property and environment variable, so the
-// IntelliJ plugin passes it to the out-of-process LSP/DAP server child processes.
+// IntelliJ plugin passes it to the out-of-process LSP/DAP server child processes,
+// where it overrides the plugin's Log level setting; without either, the setting applies.
 // Resolved via xdkProperties to read from composite root gradle.properties.
-val logLevel: String =
-    xdkProperties
-        .stringValue(
-            "log",
-            System.getenv("XTC_LOG_LEVEL")?.uppercase() ?: "INFO",
-        ).uppercase()
+val logLevel: String? =
+    (if (xdkProperties.has("log")) xdkProperties.stringValue("log") else System.getenv("XTC_LOG_LEVEL"))
+        ?.takeIf(String::isNotBlank)
+        ?.uppercase()
 
 // Run the branch's full editor path by default: LSP semantic tokens on.
 // Override with -Pxtc.intellij.semanticTokens=false when debugging TextMate-only behavior.
@@ -1126,8 +1125,10 @@ val runIde =
 
         // Pass log level to the IDE JVM so the IntelliJ plugin can forward it to the
         // out-of-process LSP server. Set both system property and env var for robustness.
-        systemProperty("xtc.logLevel", logLevel)
-        environment("XTC_LOG_LEVEL", logLevel)
+        logLevel?.let {
+            systemProperty("xtc.logLevel", it)
+            environment("XTC_LOG_LEVEL", it)
+        }
         systemProperty("xtc.lsp.semanticTokens", ideLspSemanticTokens)
         environment("XTC_LSP_SEMANTIC_TOKENS", ideLspSemanticTokens)
         // IntelliJ's classloader setup disables JVM CDS optimizations and otherwise prints

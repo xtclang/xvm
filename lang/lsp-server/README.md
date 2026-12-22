@@ -320,8 +320,11 @@ Each server process logs to its own session directory:
 Warnings and errors also go to stderr. IntelliJ shows stderr in LSP4IJ's **Language Servers** tool
 window, and VS Code in the server's output channel. The server prunes old sessions at startup.
 
-To raise the level, start the server with `-Dxtc.logLevel=DEBUG` or set `XTC_LOG_LEVEL=DEBUG`. Gradle
-takes `-Plog=DEBUG` for `runIde` and the tests. To follow the newest logs:
+To raise the level, choose it in the editor: its `xtc.server.logLevel` setting, which a running server
+takes at once, or **Ctrl+Alt+X, then V** for the next level and **Ctrl+Alt+X, then Shift+V** to
+choose one. Starting the server with `-Dxtc.logLevel=DEBUG` or `XTC_LOG_LEVEL=DEBUG` keeps it at that
+level whatever the editor's setting says. Gradle takes `-Plog=DEBUG` for `runIde` and the tests. To
+follow the newest logs:
 
 ```bash
 tail -f ~/.xtc/logs/lsp/server-*/server.log

@@ -332,6 +332,14 @@ For remote IDE sessions, run the CLI on the machine hosting the IDE backend.
 
 Press **Ctrl+Alt+X, then L** (**Control+Option+X, then L** on macOS) to show/hide the server log.
 The view retains its history while hidden. Change the shortcut in the editor's native keymap.
+
+**Ctrl+Alt+X, then V** (**Tools → Cycle Ecstasy Server Log Level**) moves the servers' log level from
+the one it is at to the next, which logs more, and from `TRACE` back to `ERROR`, so that from the
+default, `INFO`, a press gives `DEBUG`; **Ctrl+Alt+X, then Shift+V**
+(**Tools → Select Ecstasy Server Log Level**) chooses one from a popup. Both set the Log level of
+**Settings → Languages & Frameworks → Ecstasy → Server Runtime and Logs**. A notification names the
+level in effect, and running servers take it at once, unless the IDE runs with `-Dxtc.logLevel` or
+`XTC_LOG_LEVEL`, which keeps them at its level.
 See the [manual playbook](../doc/manual-test-plan.md#server-log-shortcut-acceptance) for acceptance
 steps and the distinction between server logs and protocol tracing.
 

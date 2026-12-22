@@ -27,6 +27,7 @@ import { buildJvmArgs, findJavaExecutable } from './java';
 import { compilerSourceModules, moveWithConfiguration, renameWithConfiguration } from './rename-proposal';
 import { updateStatusBar } from './status-bar';
 import { runtimeJvmOptions, runtimeLogArguments, runtimeMemoryOptions, runtimeServerOptions, validateFolderXdk } from './runtime-settings';
+import { logLevelSetting } from './log-level';
 import { supportLogs } from './support-logs';
 import { serviceFailure } from './service-notifications';
 
@@ -114,6 +115,13 @@ function compilerConfiguration(): { sourceModules: unknown[] | null; buildModels
 export async function updateEditorConfiguration(): Promise<void> {
     if (client?.state === State.Running) {
         await client.sendNotification('workspace/didChangeConfiguration', { settings: { xtc: { presentation: {} } } });
+    }
+}
+
+/** Tells a running server that xtc.server.logLevel changed, after which it asks for the level again. */
+export async function updateServerLogLevel(): Promise<void> {
+    if (client?.state === State.Running) {
+        await client.sendNotification('workspace/didChangeConfiguration', { settings: { xtc: { server: {} } } });
     }
 }
 
@@ -276,6 +284,9 @@ async function startConnection(context: vscode.ExtensionContext, serverJar: stri
                     return params.items.map(item => {
                         if (item.section === 'xtc.compiler') {
                             return compilerConfiguration();
+                        }
+                        if (item.section === 'xtc.server.logLevel') {
+                            return logLevelSetting();
                         }
                         if (item.section === 'xtc.codeLens') {
                             const resource = item.scopeUri ? vscode.Uri.parse(item.scopeUri) : undefined;

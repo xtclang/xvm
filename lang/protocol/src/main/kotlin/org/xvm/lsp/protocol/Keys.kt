@@ -13,10 +13,23 @@ object ConfigurationSections {
      * wrapping, the EditorConfig switch and the formatter tags.
      */
     const val FORMATTING: String = "xtc.formatting"
+
+    /**
+     * The level of the server's own loggers, one of [ServerLogLevel]'s names, which a client's settings hold as
+     * `xtc.server.logLevel`. The server sets its loggers to it at once, unless [ServerProperties.LOG_LEVEL] or
+     * [ServerLogLevel.VARIABLE] keeps them at theirs.
+     */
+    const val LOG_LEVEL: String = "xtc.server.logLevel"
 }
 
 /** The system properties that a client starts the language server's JVM with, as `-D` options, and the server reads. */
 object ServerProperties {
+    /**
+     * The level of the server's own loggers for its whole life, which [ConfigurationSections.LOG_LEVEL] does not change;
+     * [ServerLogLevel.VARIABLE] where it is not set.
+     */
+    const val LOG_LEVEL: String = "xtc.logLevel"
+
     /** Where the server writes its logs, a session directory for each process. */
     const val LOGS_DIRECTORY: String = "xtc.logs.directory"
 

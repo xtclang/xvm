@@ -61,6 +61,7 @@ class XtcWorkspaceService(
      */
     override fun didChangeConfiguration(params: DidChangeConfigurationParams) {
         logger.info("workspace/didChangeConfiguration: updating editor configuration")
+        server.requestLogLevel()
         server.requestFormattingConfig()
         server.refreshPresentation()
         server.changeCompilerConfig(params.settings)

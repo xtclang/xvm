@@ -11,6 +11,7 @@ import com.intellij.ui.dsl.builder.Align
 import com.intellij.ui.dsl.builder.MAX_LINE_LENGTH_WORD_WRAP
 import com.intellij.ui.dsl.builder.panel
 import org.xvm.lsp.protocol.ServerLaunch
+import org.xvm.lsp.protocol.ServerLogLevel
 import javax.swing.JComponent
 import javax.swing.JSpinner
 import javax.swing.JTextArea
@@ -49,6 +50,14 @@ class ServerRuntimeConfigurable : Configurable {
                 "holds lib and javatools. The server says when it is not the bundled XDK, which it analyzes, builds and " +
                 "runs with; a folder with a Gradle build has its build's XDK. Empty: none."
         }
+    private val logLevel =
+        ComboBox(ServerLogLevel.entries.toTypedArray()).apply {
+            name = "xtc.server.logLevel"
+            toolTipText =
+                "The level of the language server's own lines in server.log, from ERROR, the fewest, to TRACE, the most. " +
+                "Tools | Cycle Ecstasy Server Log Level (Ctrl+Alt+X, then V) moves it to the next, and Tools | Select " +
+                "Ecstasy Server Log Level (Ctrl+Alt+X, then Shift+V) chooses one."
+        }
     private val policy = ComboBox(MemoryPolicy.entries.toTypedArray()).apply { name = "xtc.runtime.memoryPolicy" }
     private val maxHeap =
         JBTextField(12).apply {
@@ -64,7 +73,8 @@ class ServerRuntimeConfigurable : Configurable {
         panel {
             row {
                 comment(
-                    "Machine-local settings; uses IntelliJ's bundled Java runtime. Apply saves them for the next server start.",
+                    "Machine-local settings; uses IntelliJ's bundled Java runtime. Apply saves them for the next server start, " +
+                        "except the log level, which applies at once.",
                     MAX_LINE_LENGTH_WORD_WRAP,
                 )
             }
@@ -96,6 +106,11 @@ class ServerRuntimeConfigurable : Configurable {
                 MAX_LINE_LENGTH_WORD_WRAP,
             )
             row("Maximum heap, with the Default policy:") { cell(maxHeap) }
+            row("Log level:") { cell(logLevel) }.rowComment(
+                "Applies at once to running servers, unless the IDE runs with -Dxtc.logLevel or XTC_LOG_LEVEL, which " +
+                    "keeps its servers at the level they set.",
+                MAX_LINE_LENGTH_WORD_WRAP,
+            )
             row("Log history (days):") { cell(history) }
             row("Each log file (MB):") { cell(fileSize) }
             row("Rolled archive cap per stream (MB):") { cell(totalSize) }
@@ -131,6 +146,7 @@ class ServerRuntimeConfigurable : Configurable {
             memoryPolicy = policy.selectedItem as MemoryPolicy,
             maxHeap = maxHeap.text.trim(),
             folderXdk = folderXdk.text.trim(),
+            logLevel = logLevel.selectedItem as ServerLogLevel,
         )
 
     override fun isModified(): Boolean = draft() != original
@@ -147,11 +163,15 @@ class ServerRuntimeConfigurable : Configurable {
         policy.selectedItem = original.memoryPolicy
         maxHeap.text = original.maxHeap
         folderXdk.text = original.folderXdk
+        logLevel.selectedItem = original.logLevel
     }
 
     override fun apply() {
         try {
-            ServerRuntimeSettings.getInstance().install(original, draft())
+            val draft = draft()
+            ServerRuntimeSettings.getInstance().install(original, draft)
+            // the log level applies at once, unlike the rest of the page
+            if (draft.logLevel != original.logLevel) ServerLogLevels.changed()
             reset()
         } catch (failure: IllegalArgumentException) {
             throw ConfigurationException(

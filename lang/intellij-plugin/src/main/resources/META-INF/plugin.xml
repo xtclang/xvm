@@ -101,6 +101,24 @@
             <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="ctrl alt X" second-keystroke="L"/>
             <add-to-group group-id="ToolsMenu" anchor="last"/>
         </action>
+        <!-- The level of the language servers' own log lines, Server Runtime and Logs' Log level, which running servers take
+             at once: the next level, from ERROR to TRACE and round again, or one chosen from a popup -->
+        <action id="xtc.cycleServerLogLevel" class="org.xtclang.idea.lsp.CycleServerLogLevelAction"
+                text="Cycle Ecstasy Server Log Level"
+                description="Move the Ecstasy language servers' log level to the next, which logs more, and from TRACE back to ERROR">
+            <keyboard-shortcut keymap="$default" first-keystroke="ctrl alt X" second-keystroke="V"/>
+            <keyboard-shortcut keymap="Mac OS X" first-keystroke="ctrl alt X" second-keystroke="V"/>
+            <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="ctrl alt X" second-keystroke="V"/>
+            <add-to-group group-id="ToolsMenu" anchor="last"/>
+        </action>
+        <action id="xtc.selectServerLogLevel" class="org.xtclang.idea.lsp.SelectServerLogLevelAction"
+                text="Select Ecstasy Server Log Level"
+                description="Choose the level of the Ecstasy language servers' own log lines, from ERROR to TRACE">
+            <keyboard-shortcut keymap="$default" first-keystroke="ctrl alt X" second-keystroke="shift V"/>
+            <keyboard-shortcut keymap="Mac OS X" first-keystroke="ctrl alt X" second-keystroke="shift V"/>
+            <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="ctrl alt X" second-keystroke="shift V"/>
+            <add-to-group group-id="ToolsMenu" anchor="last"/>
+        </action>
         <!-- Go to Type Declaration's and Go to Implementation's keys in an Ecstasy editor, where IntelliJ's actions find
              nothing in the flat PSI: LSP4IJ's Type Definition(s) and Implementation(s); see XtcLspNavigation (TODO LSP4IJ: UP107) -->
         <action id="xtc.gotoTypeDeclaration" class="org.xtclang.idea.editor.XtcLspNavigation$TypeDeclaration"
@@ -159,6 +177,11 @@
         <notificationGroup id="Ecstasy Language Server"
                            displayType="BALLOON"
                            isLogByDefault="true"/>
+        <!-- Which log level the servers log at, after a change by key or popup: each in place of the one before, briefly,
+             and not kept in the Notifications tool window -->
+        <notificationGroup id="Ecstasy Server Log Level"
+                           displayType="BALLOON"
+                           isLogByDefault="false"/>
 
         <!-- Tip of the Day, which IntelliJ paces and the user can turn off. Each tip belongs to a feature in
              XtcProductivityFeatures.xml, whose tracked actions count its uses, so tips about what the user already

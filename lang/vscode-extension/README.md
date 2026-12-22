@@ -396,6 +396,8 @@ Open the Command Palette (`Cmd+Shift+P` / `Ctrl+Shift+P`) and search for **Ecsta
 | `Ecstasy: Switch Language Adapter`                           | Choose the compiler or Tree-sitter adapter ([details](#lsp-adapter-selection))                           |
 | `Ecstasy: Show Language Server Output`                       | Open the LSP output channel                                                                              |
 | `Ecstasy: Hide Language Server Output`                       | Close it again (both are on `Ctrl+Alt+X`, then `L`)                                                      |
+| `Ecstasy: Cycle Language Server Log Level`                   | Move `xtc.server.logLevel` from its level to the next, which logs more, and from `TRACE` to `ERROR`; from the default, `INFO`, to `DEBUG` (`Ctrl+Alt+X`, then `V`) |
+| `Ecstasy: Select Language Server Log Level`                  | Choose `xtc.server.logLevel` from a list (`Ctrl+Alt+X`, then `Shift+V`)                                   |
 | `Ecstasy: Open Language Service Settings`                    | Open the extension's settings in the Settings editor                                                     |
 | `Ecstasy: Show Effective Language Service Configuration`     | Show the settings in effect, the running server and its negotiated features                              |
 | `Ecstasy: Configure Compiler Paths`                          | Edit the compiler's source modules, resources and Gradle model ([details](#compiler-project-settings))   |
@@ -662,7 +664,10 @@ Apache License 2.0 — see [LICENSE.md](LICENSE.md).
 ### Quick server log access
 
 Press **Ctrl+Alt+X, then L** (**Control+Option+X, then L** on macOS) to show/hide the server log.
-The view retains its history while hidden. To remap the toggle, bind both Show and Hide Language
+The view retains its history while hidden. **Ctrl+Alt+X, then V** moves the server's log level,
+`xtc.server.logLevel`, to the next level, which logs more, and from `TRACE` back to `ERROR`;
+**Ctrl+Alt+X, then Shift+V** chooses one. A notification names the level in effect, and a running
+server takes it at once, unless the `XTC_LOG_LEVEL` environment variable keeps it at its own. To remap the toggle, bind both Show and Hide Language
 Server Output to the same chord in Keyboard Shortcuts, preserving the Hide action's `when` clause.
 See the [manual playbook](../doc/manual-test-plan.md#server-log-shortcut-acceptance) for acceptance
 steps and the distinction between server logs and protocol tracing.

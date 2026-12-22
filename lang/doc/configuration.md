@@ -17,7 +17,8 @@ A setting takes the first of these channels that fits it.
 
 The editors build a server's command line from JVM options and process settings only. A setting the server reads
 from `initializationOptions` or `workspace/configuration` is never also a `-D` option, except source roots, whose three
-channels are merged. Otherwise a system property wins over the environment variable of the same setting.
+channels are merged, and the log level, which `xtc.logLevel` and `XTC_LOG_LEVEL` keep for the server's life
+([The log level](#the-log-level)). Otherwise a system property wins over the environment variable of the same setting.
 
 `lang/protocol/src/main/resources/org/xvm/lsp/protocol/server-launch.json` defines what both editors and the server
 share about a launch: the adaptive memory policy's options, the JVM options the editors accept, and the log
@@ -91,8 +92,30 @@ both editors check the ranges before they start the server.
 
 Both editors start the server with their own environment, so the variables above reach it from there. IntelliJ also
 passes on those of `xtc.logLevel`, `xtc.lsp.semanticTokens`, `xtc.trace.*`, `xtc.logs.directory`,
-`xtc.logs.stderrLevel` and `xtc.lsp.test.holdReferences` that are set in its own JVM; `runIde` sets the first two
-from `-Plog` and `-Pxtc.intellij.semanticTokens`.
+`xtc.logs.stderrLevel` and `xtc.lsp.test.holdReferences` that are set in its own JVM; `runIde` sets the first from
+`-Plog`, when it is given, and the second from `-Pxtc.intellij.semanticTokens`.
+
+#### The log level
+
+The level of the server's own loggers, `org.xvm.lsp` and the debug adapter's `org.xvm.debug`, is one of `ERROR`,
+`WARN`, `INFO`, `DEBUG` and `TRACE`, from the fewest lines in `server.log` to the most. It is `INFO` at the start, or
+what `xtc.logLevel`, else `XTC_LOG_LEVEL`, sets. Once the handshake completes, the server asks the editor for its
+`xtc.server.logLevel` ([`workspace/configuration` sections](#workspaceconfiguration-sections)), and again at each
+`workspace/didChangeConfiguration`, and sets its loggers to it at once, saying so in `server.log`.
+
+- `xtc.logLevel` or `XTC_LOG_LEVEL` wins: while either is set, the server keeps its level for its whole life, never
+  asks for the editor's, and says so in `server.log`. The editors' commands still save the setting, and say that the
+  override keeps the servers at its level.
+- What the server logs before the editor's level arrives, as `initialize`, is at the start's level.
+- The trace (`xtc.trace.level`), stderr (`xtc.logs.stderrLevel`) and the other loggers keep their own levels.
+- `xtc/languageServiceStatus` reports it as `logLevel`: the `level`, and the `override` that keeps it, if any.
+
+Each editor has the setting, a command that moves it from the level it is at to the next, which logs more, and from
+`TRACE` to `ERROR` again, so that from the default, `INFO`, the presses give `DEBUG`, `TRACE`, `ERROR`, `WARN` and
+`INFO`, with <kbd>Ctrl+Alt+X</kbd>, then <kbd>V</kbd>, and one that chooses it from a list, with <kbd>Ctrl+Alt+X</kbd>,
+then <kbd>Shift+V</kbd>; on macOS, <kbd>Control+Option+X</kbd>, then the key. After each, a notification names the
+level in effect for a few seconds, in place of the one before. `OFF` is not one of the levels, as it would also silence
+the warnings and errors that the editors' consoles show; `-Dxtc.logLevel=OFF` still turns the loggers off.
 
 ### Initialization options
 
@@ -158,10 +181,11 @@ The server asks for these only when the client declares `workspace.configuration
 | | `formatterOffTag`, `formatterOnTag` | strings, `@formatter:off`, `@formatter:on` | The tags. An empty tag matches nothing. |
 | | `formatterTagsAcceptRegexp` | boolean, `false` | The tags are regular expressions. |
 | `xtc.codeLens` | `references` | boolean, `true` | Reference-count lenses, asked per document. Without an answer in 10 seconds, the lenses are off. |
+| `xtc.server.logLevel` | (the section itself) | string, `INFO` | The level of the server's own loggers, in any case ([The log level](#the-log-level)). Null or an empty object keeps the level; another value keeps it, with a warning. Not asked for while `xtc.logLevel` or `XTC_LOG_LEVEL` is set. |
 
-On `workspace/didChangeConfiguration` the server asks for `xtc.formatting` again and refreshes inlay hints and
-lenses. It asks for `xtc.compiler` again unless the notification names only `formatting`, `presentation` or
-`languageService`. An invalid compiler configuration keeps the previous one and shows an error.
+On `workspace/didChangeConfiguration` the server asks for `xtc.server.logLevel` and `xtc.formatting` again and
+refreshes inlay hints and lenses. It asks for `xtc.compiler` again unless the notification names only `formatting`,
+`presentation`, `languageService` or `server`, which the editors send for a change of the log level. An invalid compiler configuration keeps the previous one and shows an error.
 
 ### `.editorconfig`
 
@@ -318,9 +342,11 @@ from the user settings only: `xtc.java.vmOptions` and every `xtc.server.*` setti
 | `xtc.server.replaceLibraries` | `true` | `xtcServer.replaceLibraries` |
 | `xtc.server.folderXdk` | `""` | `xtcServer.folderXdk`, left out while empty |
 | `xtc.server.logs` | `{"historyDays": 7, "maxFileMb": 10, "totalSizeMb": 50, "retainedSessions": 5}` | `-Dxtc.logs.<name>` |
+| `xtc.server.logLevel` | `INFO` | The `xtc.server.logLevel` section ([The log level](#the-log-level)); **Ecstasy: Cycle Language Server Log Level** and **Ecstasy: Select Language Server Log Level** set it too |
 
 A change of `xtc.java.home`, `xtc.sourceRoots` or `xtc.languageService.*` restarts the server. A change of
-`xtc.java.vmOptions` or `xtc.server.*` applies at the next start, and a notice offers to restart. The others apply at
+`xtc.java.vmOptions` or `xtc.server.*` applies at the next start, and a notice offers to restart, except
+`xtc.server.logLevel`, which applies at once. The others apply at
 once. `package.json` also sets VS Code's own defaults for `[xtc]` files, such as `editor.tabSize` 4 and
 `editor.formatOnType`.
 
@@ -330,7 +356,7 @@ The plugin's pages are under **Settings | Languages & Frameworks | Ecstasy**.
 
 | Page | Stored | Fields, and how each reaches the server |
 |------|--------|------------------------------------------|
-| **Server Runtime and Logs** | Per machine, in `ecstasy-server-runtime.xml`, not synced | Memory policy and maximum heap, and JVM options, as VS Code's. Log retention as `-Dxtc.logs.*`. Compile libraries, replace libraries and the XDK of folders without a Gradle build as `xtcServer`. Apply saves for the next start; the page's button restarts running servers. |
+| **Server Runtime and Logs** | Per machine, in `ecstasy-server-runtime.xml`, not synced | Memory policy and maximum heap, and JVM options, as VS Code's. Log retention as `-Dxtc.logs.*`. Compile libraries, replace libraries and the XDK of folders without a Gradle build as `xtcServer`. Apply saves for the next start; the page's button restarts running servers. Log level as the `xtc.server.logLevel` section, which applies at once; **Tools \| Cycle Ecstasy Server Log Level** and **Tools \| Select Ecstasy Server Log Level** set it too. |
 | **Language Service Defaults** (application) and **Language Service** (project) | LSP4IJ's settings for `xtcLanguageServer`, under `xtc.languageService`; a project value wins key by key | Language adapter (`-Dxtc.lsp.adapter`), text synchronization and save formatting (`xtcDocumentSync`), reference lenses (`xtc.codeLens`), inlay hints (not sent) |
 | **Compiler** | LSP4IJ's project settings, under `xtc.compiler` | Source modules and libraries, as the `xtc.compiler` section, with `buildModels` from the Gradle model |
 | **Build and Run** | The project's `ecstasy-build.xml` | The build mode, as VS Code's `xtc.build.mode` |
@@ -380,7 +406,7 @@ The test JVMs get a 1 GB heap, 2 GB when `lspTests` is not `default`.
 |----------|---------|--------------|
 | `lsp4ijPlugin` | unset | A built LSP4IJ plugin directory to use instead of the Marketplace release (Gradle only). |
 | `lsp4ijChannel`, `lsp4ijVersion` | The catalog's version | The LSP4IJ to use from the Marketplace: a channel's newest, or a version (Gradle only). |
-| `log` | `XTC_LOG_LEVEL`, else `INFO` | `runIde`'s `xtc.logLevel` and `XTC_LOG_LEVEL`, which reach the server. |
+| `log` | `XTC_LOG_LEVEL`, else none | `runIde`'s `xtc.logLevel` and `XTC_LOG_LEVEL`, which reach the server and override the Log level setting; without either, the setting applies. |
 | `xtc.intellij.semanticTokens` | `true` | `runIde`'s `xtc.lsp.semanticTokens` and `XTC_LSP_SEMANTIC_TOKENS`. |
 | `XTC_LSP_LOG_DIR` (environment) | `~/.xtc/logs/lsp` | The directory whose server log `runIde` tails. |
 | `lsp.buildSearchableOptions` | `false` | Build the settings search index. |
