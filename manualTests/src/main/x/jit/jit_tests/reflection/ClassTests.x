@@ -8,6 +8,8 @@ class ClassTests {
         shouldHaveBaseTemplate();
         shouldIdentifyAbstractClasses();
         shouldIdentifySuperclass();
+        shouldIdentifyImplementedInterface();
+        shouldRejectUnrelatedClasses();
         shouldIdentifyVirtualChildren();
         shouldExposeAccessTypes();
         shouldReturnSingletonInstance();
@@ -27,6 +29,8 @@ class ClassTests {
         void test() {}
     }
 
+    static class Grandchild extends Derived {}
+
     static interface Contract {
         void test();
     }
@@ -36,6 +40,11 @@ class ClassTests {
 
     static annotation Marker {}
     static @Marker class Marked {}
+
+    static annotation Label(String text, Int count = 10, Char suffix = '!');
+    static @Label("test", 3, '?') class Labeled {}
+    static @Label("test", suffix='?') class SkippedDefault {}
+    static @Label("test") class TrailingDefaults {}
 
     Class classFor(Type type) {
         assert Class clz := type.fromClass();
@@ -72,6 +81,20 @@ class ClassTests {
         assert derived.extends(parent);
         assert !parent.extends(derived);
         assert !derived.extends(classFor(Contract));
+    }
+
+    void shouldIdentifyImplementedInterface() {
+        Class contract = classFor(Contract);
+        assert classFor(Derived).implements(contract);
+        assert !classFor(Parent).implements(contract);
+    }
+
+    void shouldRejectUnrelatedClasses() {
+        Class parent = classFor(Parent);
+        assert !parent.derivesFrom(classFor(Derived));
+        assert !parent.derivesFrom(classFor(Contract));
+        assert !parent.derivesFrom(classFor(Feature));
+        assert !parent.derivesFrom(classFor(Marker));
     }
 
     void shouldIdentifyVirtualChildren() {

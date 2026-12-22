@@ -460,7 +460,7 @@ public abstract class OpTest
         }
 
         if (getOpCode() == OP_IS_NTYPE) {
-            code.iconst_m1().ixor(); // "not"
+            code.iconst_1().ixor(); // "not"
         }
     }
 

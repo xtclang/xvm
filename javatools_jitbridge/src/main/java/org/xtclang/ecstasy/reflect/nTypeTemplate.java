@@ -12,6 +12,7 @@ import org.xtclang.ecstasy.collections.ArrayᐸObjectᐳ;
 import org.xtclang.ecstasy.nType;
 import org.xtclang.ecstasy.text.String;
 
+import org.xvm.asm.Annotation;
 import org.xvm.asm.ClassStructure;
 import org.xvm.asm.Component;
 import org.xvm.asm.Constant;
@@ -192,7 +193,16 @@ public class nTypeTemplate
     public boolean fromClass$p(Ctx ctx) {
         if ($type.isExplicitClassIdentity(true)) {
             IdentityConstant id = $type.getSingleUnderlyingClass(true);
-            ctx.o0 = nClassTemplate.$create(ctx, (ClassStructure) id.getComponent());
+            ClassTemplate$Composition composition =
+                    nClassTemplate.$create(ctx, (ClassStructure) id.getComponent());
+            if ($type.isAnnotated()) {
+                Annotation[] annotations = $type.getAnnotations();
+                for (int i = annotations.length - 1; i >= 0; --i) {
+                    AnnotationTemplate anno = AnnotationTemplate.$create(ctx, annotations[i]);
+                    composition = ClassTemplate.AnnotatingComposition.$new(ctx, anno, composition);
+                }
+            }
+            ctx.o0 = composition;
             return true;
         }
         return false;

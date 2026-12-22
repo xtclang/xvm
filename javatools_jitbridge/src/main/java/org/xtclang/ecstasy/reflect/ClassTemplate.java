@@ -5,6 +5,8 @@ import org.xtclang.ecstasy.Object;
 
 import org.xtclang.ecstasy.collections.ArrayᐸObjectᐳ;
 
+import org.xtclang.ecstasy.text.String;
+
 import org.xvm.javajit.Ctx;
 
 import org.xvm.javajit.annotations.JitGenerated;
@@ -16,6 +18,15 @@ import org.xvm.javajit.annotations.JitName;
 @JitGenerated
 public interface ClassTemplate
         extends Object, ComponentTemplate, ClassTemplate$Composition {
+    /**
+     * The native implementation of the getter method for the property:
+     * {@code @RO String displayName.get()}.
+     */
+    @JitGenerated
+    default String displayName$get(Ctx ctx) {
+        return null;
+    }
+
     /**
      * The primitive implementation of the method:
      * {@code conditional PropertyTemplate fromProperty()}.
@@ -66,8 +77,8 @@ public interface ClassTemplate
          */
         @JitGenerated
         @JitName
-        public static Annotation $new(Ctx ctx, AnnotationTemplate annoTemplate,
-                                      ClassTemplate$Composition composition) {
+        public static AnnotatingComposition $new(Ctx ctx, AnnotationTemplate annoTemplate,
+                                                 ClassTemplate$Composition composition) {
             return null;
         }
 

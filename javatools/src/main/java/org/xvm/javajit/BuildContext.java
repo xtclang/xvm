@@ -16,6 +16,7 @@ import java.lang.invoke.LambdaMetafactory;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
@@ -329,6 +330,8 @@ public class BuildContext {
      * The current op address.
      */
     private int currOpAddr;
+
+    private BitSet branchTargets;
 
     /**
      * The registers whose Java slots require verifier-visible default values because they are not
@@ -1164,6 +1167,26 @@ public class BuildContext {
     }
 
     /**
+     * Check for incoming branches during preprocessing, before Java labels have been bound.
+     */
+    public boolean isBranchTarget(int address) {
+        if (branchTargets == null) {
+            Op[] ops = methodStruct.getOps();
+            branchTargets = new BitSet(ops.length);
+            List<Integer> offsets = new ArrayList<>();
+            for (int i = 0; i < ops.length; i++) {
+                if (ops[i].branches(ops, offsets)) {
+                    for (int offset : offsets) {
+                        branchTargets.set(i + offset);
+                    }
+                    offsets.clear();
+                }
+            }
+        }
+        return branchTargets.get(address);
+    }
+
+    /**
      * Ensure there is a Java label associated with the specified Op address.
      */
     public java.lang.classfile.Label ensureLabel(CodeBuilder code, int opAddress) {
@@ -1342,13 +1365,19 @@ public class BuildContext {
             } else if (constant instanceof PropertyConstant propId) {
                 int addr = isReturn ? currOpAddr + 1 : currOpAddr;
 
-                PropertyInfo prop = propertyHosting == null ? null : propertyHosting.getField(propId);
+                TypeConstant target = thisType;
+                PropertyInfo prop   = propertyHosting == null ? null : propertyHosting.getField(propId);
                 if (prop == null) {
                     prop = typeInfo.findProperty(propId);
                 }
+                if (prop == null) {
+                    // the property may only be visible on a narrowed "this"
+                    target = getArgumentType(Op.A_THIS);
+                    prop   = propId.getPropertyInfo(target);
+                }
                 assert prop != null;
 
-                type = prop.inferImmutable(thisType).resolveAutoNarrowing(pool, false, thisType, null);
+                type = prop.inferImmutable(target).resolveAutoNarrowing(pool, false, target, null);
                 type = typeMatrix.augmentPropertyType(type, addr);
             } else if (constant instanceof MethodConstant methodId && methodId.isLambda()) {
                 MethodStructure lambda = (MethodStructure) methodId.getComponent();
