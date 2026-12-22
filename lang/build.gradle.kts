@@ -128,9 +128,25 @@ val updateGeneratedExamples =
 //
 //   ./gradlew :lang:detekt :lang:cpdKotlin :lang:cpdTypeScript -PincludeBuildLang=true -PincludeBuildAttachLang=true
 
+// detekt runs on a JVM: its classpath asks for the runtime variants that a JVM application uses, as guava (JRE or
+// Android) and caffeine (shadowed or not) publish more than one. detekt's Kotlin analysis API asks for
+// org.lz4:lz4-java 1.7.1 and opentelemetry-api 1.41.0, both with Dependabot alerts. lz4-java goes on as the fork
+// at.yawk.lz4, which has the fixes under the same packages and is IntelliJ's own; the OpenTelemetry BOM, below,
+// raises opentelemetry-api.
 val detektTool =
     configurations.create("detektTool") {
         isCanBeConsumed = false
+        attributes {
+            attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.JAVA_RUNTIME))
+            attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category.LIBRARY))
+            attribute(Bundling.BUNDLING_ATTRIBUTE, objects.named(Bundling.EXTERNAL))
+            attribute(TargetJvmEnvironment.TARGET_JVM_ENVIRONMENT_ATTRIBUTE, objects.named(TargetJvmEnvironment.STANDARD_JVM))
+        }
+        resolutionStrategy.dependencySubstitution {
+            substitute(module("org.lz4:lz4-java"))
+                .using(module("at.yawk.lz4:lz4-java:${libs.versions.lang.intellij.lz4.get()}"))
+                .because("org.lz4:lz4-java has unfixed vulnerabilities; at.yawk.lz4 is its maintained fork")
+        }
     }
 val pmdTool =
     configurations.create("pmdTool") {
@@ -139,6 +155,7 @@ val pmdTool =
 
 dependencies {
     detektTool(libs.lang.detekt.cli)
+    detektTool(platform(libs.lang.intellij.opentelemetry.bom))
     pmdTool(libs.lang.pmd.cli)
     pmdTool(libs.lang.pmd.kotlin)
     pmdTool(libs.lang.pmd.javascript)

@@ -45,9 +45,6 @@ naming:
     excludes: *tests
 
 performance:
-  ForEachOnRange:
-    # The default excludes only src/test; the plugin's other test source sets are test code alike.
-    excludes: *tests
   SpreadOperator:
     # The default excludes only src/test; the plugin's other test source sets are test code alike.
     excludes: *tests
