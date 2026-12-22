@@ -1,7 +1,13 @@
 package org.xvm.lsp.server
 
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.AppenderBase
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import org.slf4j.LoggerFactory
+import org.slf4j.event.Level
+import ch.qos.logback.classic.Level as LogbackLevel
 
 /** The health rules, fed with figures and times, so that no test depends on a collection or the clock. */
 class ServerHealthTest {
@@ -86,21 +92,89 @@ class ServerHealthTest {
 
     @Test
     fun `the queue warns once when it backs up, says once that it caught up, and warns of each long job once`() {
-        val queue = QueueWatch(events)
-        queue.check(0, 3, 29_000, 1_000, "#7 compile file:///A.x")
+        val queue = QueueWatch(events) { _, _ -> }
+        val running = listOf("#7 compile file:///A.x")
+        queue.check(0, jobs(3), 29_000, 1_000, running)
         assertThat(logged).isEmpty()
-        queue.check(5_000, 3, 34_000, 6_000, "#7 compile file:///A.x")
+        queue.check(5_000, jobs(3), 34_000, 6_000, running)
         assertThat(logged).containsExactly(
             true to "The compile queue is backing up: 3 jobs queued, the oldest for 34 s; running: #7 compile file:///A.x",
         )
-        queue.check(10_000, 12, 39_000, 11_000, "#7 compile file:///A.x")
+        queue.check(10_000, jobs(12), 39_000, 11_000, running)
         assertThat(logged).hasSize(1)
-        queue.check(15_000, 0, 0, 0, null)
-        assertThat(logged.last()).isEqualTo(false to "The compile queue has caught up")
-        queue.check(20_000, 0, 0, 120_000, "#9 compile ecstasy.x")
-        queue.check(25_000, 0, 0, 125_000, "#9 compile ecstasy.x")
+        queue.check(80_000, emptyList(), 0, 0, emptyList())
+        assertThat(logged.last()).isEqualTo(
+            false to
+                "The compile queue has caught up, 1 min 15 s after it began backing up; it held as many as 12 jobs, one of them for 39 s",
+        )
+        queue.check(85_000, emptyList(), 0, 0, emptyList())
+        assertThat(logged).hasSize(2)
+        queue.check(90_000, emptyList(), 0, 120_000, listOf("#9 compile ecstasy.x"))
+        queue.check(95_000, emptyList(), 0, 125_000, listOf("#9 compile ecstasy.x"))
         assertThat(logged.last()).isEqualTo(true to "A compile job has run for 120 s: #9 compile ecstasy.x")
         assertThat(logged).hasSize(3)
+    }
+
+    @Test
+    fun `a backed up queue lists its jobs at DEBUG when it warns, and at TRACE at each check whose jobs changed`() {
+        val listings = mutableListOf<Pair<Level, String>>()
+        val queue = QueueWatch(events) { level, text -> listings += level to text() }
+        val running = listOf("#1 compile file:///A.x")
+        queue.check(0, jobs(2), 1_000, 1_000, running)
+        assertThat(listings).isEmpty()
+        queue.check(5_000, jobs(10), 6_000, 6_000, running)
+        assertThat(listings).containsExactly(
+            Level.DEBUG to
+                (
+                    listOf("The compile queue's jobs: 1 running, 10 queued, oldest first", "    running #1 compile file:///A.x") +
+                        jobs(10).map { "    queued  $it" }
+                ).joinToString("\n"),
+        )
+        // the same jobs, so nothing new to list
+        queue.check(10_000, jobs(10), 11_000, 11_000, running)
+        assertThat(listings).hasSize(1)
+        // #2 left the queue and runs
+        queue.check(15_000, jobs(10).drop(1), 16_000, 16_000, listOf("#2 compile file:///M2.x"))
+        assertThat(listings.last().first).isEqualTo(Level.TRACE)
+        assertThat(listings.last().second.lines())
+            .startsWith("The compile queue's jobs: 1 running, 9 queued, oldest first", "    running #2 compile file:///M2.x")
+            .doesNotContain("    queued  #2 compile file:///M2.x")
+            .hasSize(11)
+        queue.check(20_000, emptyList(), 0, 0, emptyList())
+        assertThat(listings).hasSize(2)
+    }
+
+    @Test
+    fun `the server log has the all-clear at WARN, as the warning, and the queue's jobs only at DEBUG and TRACE`() {
+        val logger = LoggerFactory.getLogger(ServerHealth::class.java) as Logger
+        val levels = mutableListOf<String>()
+        val appender =
+            object : AppenderBase<ILoggingEvent>() {
+                override fun append(event: ILoggingEvent) {
+                    levels += event.level.toString()
+                }
+            }.apply { start() }
+        val before = logger.level
+        logger.addAppender(appender)
+        try {
+            fun backUpAndCatchUp() =
+                QueueWatch(HealthEvents()).apply {
+                    check(0, jobs(10), 1_000, 1_000, emptyList())
+                    check(5_000, jobs(10).drop(1), 6_000, 1_000, emptyList())
+                    check(10_000, emptyList(), 0, 0, emptyList())
+                }
+            logger.level = LogbackLevel.INFO
+            backUpAndCatchUp()
+            assertThat(levels).containsExactly("WARN", "WARN")
+            levels.clear()
+            logger.level = LogbackLevel.TRACE
+            backUpAndCatchUp()
+            assertThat(levels).containsExactly("WARN", "DEBUG", "TRACE", "WARN")
+        } finally {
+            logger.detachAppender(appender)
+            appender.stop()
+            logger.level = before
+        }
     }
 
     @Test
@@ -116,5 +190,8 @@ class ServerHealthTest {
 
     private companion object {
         const val MB = 1L shl 20
+
+        /** The labels of [count] queued jobs, oldest first, from #2. */
+        fun jobs(count: Int) = (2..count + 1).map { "#$it compile file:///M$it.x" }
     }
 }

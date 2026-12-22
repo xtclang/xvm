@@ -5,6 +5,7 @@ import com.sun.management.HotSpotDiagnosticMXBean
 import com.sun.management.VMOption
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
+import org.slf4j.event.Level
 import java.lang.management.ManagementFactory
 import java.lang.management.MemoryType
 import java.time.Instant
@@ -21,7 +22,8 @@ import com.sun.management.OperatingSystemMXBean as ProcessCpu
 /**
  * What the server notices about its own health, for `xtc/languageServiceStatus` and the server log: the heap that the
  * garbage collections leave in use, and a compile queue whose jobs wait or run too long. Each threshold that the server
- * crosses is logged once, as a warning, and its recovery once, and the latest of these lines stay in [events].
+ * crosses is logged once, as a warning, and its recovery once, at the same level, and the latest of these lines stay in
+ * [events].
  *
  * The JVM tells it of each collection, so nothing polls the heap; the queue it checks every [QUEUE_CHECK_SECONDS].
  */
@@ -121,10 +123,10 @@ internal class ServerHealth(
             val snapshot = queue() ?: return
             jobs.check(
                 System.currentTimeMillis(),
-                (snapshot["queueSize"] as? Int) ?: 0,
+                (snapshot["queuedJobs"] as? List<*>)?.map(Any?::toString).orEmpty(),
                 (snapshot["oldestQueuedMs"] as? Long) ?: 0,
                 (snapshot["longestRunningMs"] as? Long) ?: 0,
-                (snapshot["runningJobs"] as? List<*>)?.firstOrNull()?.toString(),
+                (snapshot["runningJobs"] as? List<*>)?.map(Any?::toString).orEmpty(),
             )
         }.onFailure { logger.warn("Could not check the compile queue's health", it) }
     }
@@ -150,11 +152,13 @@ internal class ServerHealth(
     }
 }
 
-/** The latest [CAPACITY] lines that the server logged about its health, which [warn] and [recovered] log too. */
+/**
+ * The latest [CAPACITY] lines that the server logged about its health, which [warn] and [recovered] log too. Both log at
+ * WARN: the line that says a problem is over goes wherever the warning went, as the editors' consoles, which show WARN
+ * and above.
+ */
 internal class HealthEvents(
-    private val log: (warning: Boolean, text: String) -> Unit = { warning, text ->
-        if (warning) logger.warn(text) else logger.info(text)
-    },
+    private val log: (warning: Boolean, text: String) -> Unit = { _, text -> logger.warn(text) },
 ) {
     private val recent = ArrayDeque<Map<String, Any>>()
 
@@ -261,40 +265,87 @@ internal class HeapWatch(
 
 /**
  * The compile queue's health: it warns once when the queue holds [QUEUED_JOBS] jobs or more, or its oldest job has
- * waited [WAIT_MILLIS], and says once that it is back when the queue is empty; and it warns once of each job that runs
- * [RUN_MILLIS] or longer.
+ * waited [WAIT_MILLIS], and says once that it has caught up when the queue is empty, how long after, and how far it
+ * backed up; and it warns once of each job that runs [RUN_MILLIS] or longer.
+ *
+ * At DEBUG, the warning is followed by the queue's jobs, and at TRACE, by the jobs again at each check while it is backed
+ * up, whenever they changed: the queued ones, oldest first, and the running ones.
  */
 internal class QueueWatch(
     private val events: HealthEvents,
+    private val detail: (Level, () -> String) -> Unit = { level, text ->
+        if (logger.isEnabledForLevel(level)) logger.atLevel(level).log(text())
+    },
 ) {
-    private var stalled = false
+    /** A backlog that began at [since], with the most jobs queued at a check and the longest that one had waited. */
+    private data class Backlog(
+        val since: Long,
+        val mostQueued: Int,
+        val longestWait: Long,
+    )
+
+    private var backlog: Backlog? = null
+    private var listed: List<String> = emptyList()
     private var longRunning: String? = null
 
     /**
-     * Called at [at] milliseconds with the number of queued jobs, how long the oldest has waited and the longest running
-     * job has run, in milliseconds, and the running job's label.
+     * Called at [at] milliseconds with the labels of the queued jobs, oldest first, how long the oldest has waited and
+     * the longest running job has run, in milliseconds, and the labels of the running jobs.
      */
     @Synchronized
     fun check(
         at: Long,
-        queued: Int,
+        queued: List<String>,
         oldestWait: Long,
         longestRun: Long,
-        running: String?,
+        running: List<String>,
     ) {
-        if (!stalled && (queued >= QUEUED_JOBS || oldestWait >= WAIT_MILLIS)) {
-            stalled = true
-            events.warn(
-                at,
-                "The compile queue is backing up: $queued jobs queued, the oldest for ${oldestWait / 1000} s; running: ${running ?: "none"}",
-            )
-        } else if (stalled && queued == 0) {
-            stalled = false
-            events.recovered(at, "The compile queue has caught up")
+        val current = backlog
+        when {
+            current == null && (queued.size >= QUEUED_JOBS || oldestWait >= WAIT_MILLIS) -> {
+                backlog = Backlog(at, queued.size, oldestWait)
+                events.warn(
+                    at,
+                    "The compile queue is backing up: ${queued.size} jobs queued, the oldest for ${oldestWait / 1000} s; " +
+                        "running: ${running.firstOrNull() ?: "none"}",
+                )
+                list(Level.DEBUG, queued, running)
+            }
+
+            current != null && queued.isEmpty() -> {
+                backlog = null
+                listed = emptyList()
+                events.recovered(
+                    at,
+                    "The compile queue has caught up, ${duration(at - current.since)} after it began backing up; " +
+                        "it held as many as ${current.mostQueued} jobs, one of them for ${current.longestWait / 1000} s",
+                )
+            }
+
+            current != null -> {
+                backlog =
+                    current.copy(mostQueued = maxOf(current.mostQueued, queued.size), longestWait = maxOf(current.longestWait, oldestWait))
+                if (queued != listed) list(Level.TRACE, queued, running)
+            }
         }
-        if (running != null && longestRun >= RUN_MILLIS && running != longRunning) {
-            longRunning = running
-            events.warn(at, "A compile job has run for ${longestRun / 1000} s: $running")
+        val first = running.firstOrNull()
+        if (first != null && longestRun >= RUN_MILLIS && first != longRunning) {
+            longRunning = first
+            events.warn(at, "A compile job has run for ${longestRun / 1000} s: $first")
+        }
+    }
+
+    private fun list(
+        level: Level,
+        queued: List<String>,
+        running: List<String>,
+    ) {
+        listed = queued
+        detail(level) {
+            (
+                listOf("The compile queue's jobs: ${running.size} running, ${queued.size} queued, oldest first") +
+                    running.map { "    running $it" } + queued.map { "    queued  $it" }
+            ).joinToString("\n")
         }
     }
 
@@ -302,6 +353,13 @@ internal class QueueWatch(
         const val QUEUED_JOBS = 10
         const val WAIT_MILLIS = 30_000L
         const val RUN_MILLIS = 120_000L
+        private val logger = LoggerFactory.getLogger(ServerHealth::class.java)
+
+        /** [millis] as the health lines give a duration: in seconds under a minute, else in minutes and seconds. */
+        private fun duration(millis: Long): String {
+            val seconds = millis / 1000
+            return if (seconds < 60) "$seconds s" else "${seconds / 60} min ${seconds % 60} s"
+        }
     }
 }
 
