@@ -11,6 +11,7 @@ plugins {
     alias(libs.plugins.xdk.build.java)
     alias(libs.plugins.gradle.portal.publish)  // Automatically applies java-gradle-plugin
     alias(libs.plugins.xdk.build.publishing)
+    alias(libs.plugins.xdk.build.spotless)
 }
 
 private val minimumGradleVersion = xdkProperties.stringValue(

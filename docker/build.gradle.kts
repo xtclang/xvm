@@ -16,6 +16,7 @@ plugins {
     base
     alias(libs.plugins.palantir.git.version)  // Provides git info for Docker builds
     alias(libs.plugins.xdk.build.docker)
+    alias(libs.plugins.xdk.build.spotless)
 }
 
 // Create consumer configuration for XDK distribution zip

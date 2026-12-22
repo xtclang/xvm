@@ -62,9 +62,11 @@ Non-`clean` combinations are fine: `./gradlew build installDist`, `./gradlew tes
   what they need, not full `check`/`build`.
 - `testXtc` is wired into `check`, so `build` runs it — but `runXtc`/`greet` do not.
 - Spotless also rides `check`, asymmetrically: locally `check` runs **`spotlessApply`** (rewrites your files,
-  build goes green), under `CI=true` only **`spotlessCheck`** (fails). A green local `build` therefore says
-  nothing about CI — it may have repaired the tree and left the fix uncommitted. Pre-push gate:
-  `./gradlew spotlessCheck` (read-only in both) plus `git status`.
+  build goes green), under `CI=true` only **`spotlessCheck`** (fails). Every included build but `lang` formats its
+  own Java and Ecstasy sources, and the root formats the rest, lang's among them; so `:javatools:build` formats
+  javatools, and root `installDist` and `distZip` format the whole tree, as `check` does. `test` and `compileJava`
+  do not format. A green local `build` therefore says nothing about CI — it may have repaired the tree and left the
+  fix uncommitted. Pre-push gate: `./gradlew spotlessCheck` (read-only in both, over every build) plus `git status`.
 
 ## Running tests so they actually run
 
