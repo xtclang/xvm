@@ -356,6 +356,13 @@ public class MethodConstant
         }
     }
 
+    /**
+     * @return true iff this method is declared directly on a JIT-embedded class
+     */
+    public boolean isJitEmbedded() {
+        return getNamespace().getComponent() instanceof ClassStructure clz && clz.isJitEmbedded();
+    }
+
     // ----- GenericTypeResolver interface ---------------------------------------------------------
 
     @Override

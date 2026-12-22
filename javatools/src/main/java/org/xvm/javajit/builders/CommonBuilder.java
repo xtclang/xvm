@@ -927,7 +927,7 @@ public class CommonBuilder
         }
 
         // mixins and annotations are represented as Java interfaces
-        boolean isJitInterface = isInterface() || isEmbedded(classStruct.getFormat());
+        boolean isJitInterface = isInterface() || classStruct.isJitEmbedded();
         addContributionInterfaces(typeInfo, interfaces, isJitInterface);
 
         if (interfaces.isEmpty()) {
@@ -958,7 +958,7 @@ public class CommonBuilder
                 case Extends: {
                     if (isInterface) {
                         // iHBag extends iBag, while iHBag<Int> extends iBag<Int>
-                        if (isEmbedded(contribType.getExplicitClassFormat())) {
+                        if (contribType.getExplicitClassFormat().mixesIn()) {
                             interfaces.add(getCCDesc(contribType));
                         } else if (isCentralInterface() && contribType.jitHasCenterColumn(typeSystem)) {
                             interfaces.add(getCentralInterfaceDesc(contribType));
@@ -2025,8 +2025,7 @@ public class CommonBuilder
                     break;
 
                 case Explicit, Default:
-                    Format container = body.getIdentity().getNamespace().getComponent().getFormat();
-                    if (prop.getHead().hasGetter() || isEmbedded(container)) {
+                    if (prop.getHead().hasGetter() || body.getIdentity().isJitEmbedded()) {
                         assemblePropertyGetter(classBuilder, prop);
                     }
                     break;
@@ -2602,8 +2601,7 @@ public class CommonBuilder
                     typeInfo.findProperty(propId) instanceof PropertyInfo prop) {
 
                 if (getPropertyHosting(prop) instanceof PropertyHosting hosting) {
-                    MethodConstant   headId   = method.getHead().getIdentity();
-                    IdentityConstant parentId = headId.getNamespace();
+                    MethodConstant headId = method.getIdentity();
 
                     // emit methods supplied by this property's annotations:
                     // - accessors and constructors/validators have separate assembly paths;
@@ -2611,8 +2609,8 @@ public class CommonBuilder
                     if (!method.isNative() && !method.isCtorOrValidator() &&
                             !methodId.getName().equals("get") &&
                             !methodId.getName().equals("set") &&
-                            (isEmbedded(parentId.getComponent().getFormat()) || parentId.equals(propId)) &&
-                             extraMethods.add(hosting.nestedIdentity(headId))) {
+                            (headId.isJitEmbedded() || headId.getNamespace().equals(propId)) &&
+                            extraMethods.add(hosting.nestedIdentity(headId))) {
 
                         JitCallDesc call = hosting.resolveCall(method);
                         assembleMethod(classBuilder, method, call.name(), call.jmd(), hosting);
@@ -5143,12 +5141,12 @@ public class CommonBuilder
                     MethodBody       body        = chain[depth];
                     MethodConstant   validatorId = body.getIdentity();
                     IdentityConstant containerId = validatorId.getNamespace();
-                    Format           format      = containerId.getComponent().getFormat();
+                    boolean          isEmbedded  = validatorId.isJitEmbedded();
 
                     // mixin and annotation validators are generated on this incorporating class;
                     // this class's own validator is supplied by the constructor owner;
                     // inherited class validators are supplied by their declaring types
-                    TypeConstant typeTarget = isEmbedded(format)
+                    TypeConstant typeTarget = isEmbedded
                             ? thisType
                             : containerId.equals(thisId)
                                     ? ownerType
@@ -5163,7 +5161,7 @@ public class CommonBuilder
                     ClassDesc cdTarget = typeTarget.isVirtualChildClass()
                             ? getImplDesc(typeTarget)
                             : cdReceiver;
-                    String validatorName = depth > 0 && isEmbedded(format)
+                    String validatorName = depth > 0 && isEmbedded
                             ? addJitSuffix(validator.ensureJitMethodName(typeSystem), depth)
                             : validatorId.ensureJitMethodName(typeSystem);
 
@@ -5279,8 +5277,7 @@ public class CommonBuilder
             // them; see step 7 in assembleNew()
             MethodBody[] chain = bctx.callChain;
             for (int depth = 1; depth < chain.length; depth++) {
-                Format format = chain[depth].getIdentity().getNamespace().getComponent().getFormat();
-                if (isEmbedded(format)) {
+                if (chain[depth].getIdentity().isJitEmbedded()) {
                     bctx.buildSuper(addJitSuffix(jitName, depth), depth);
                 }
             }

@@ -26,7 +26,7 @@ import org.xvm.javajit.TypeSystem.ClassfileShape;
  */
 public class PureBuilder extends CommonBuilder {
     public PureBuilder(TypeSystem typeSystem, Artifact art, boolean assembleFunctions) {
-        assert art.shape() == ClassfileShape.Pure || isEmbedded(art.clz().getFormat());
+        assert art.shape() == ClassfileShape.Pure || art.clz().isJitEmbedded();
         super(typeSystem, art);
 
         this.assembleFunctions = assembleFunctions;

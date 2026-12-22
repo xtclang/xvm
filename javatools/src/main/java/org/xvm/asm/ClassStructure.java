@@ -2836,6 +2836,14 @@ public class ClassStructure
         return false;
     }
 
+    /**
+     * @return true iff the JIT embeds this class's instance method implementations in each
+     *         incorporating class
+     */
+    public boolean isJitEmbedded() {
+        return getFormat().mixesIn();
+    }
+
     // ----- interpreter support -------------------------------------------------------------------
 
     /**

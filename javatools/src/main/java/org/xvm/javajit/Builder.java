@@ -168,7 +168,7 @@ public abstract class Builder {
 
         // super() always targets this, so check the caller's format
         Format format = owner.getComponent().getFormat();
-        if (isEmbedded(format) || format == Format.INTERFACE && !getThisType().isInterfaceType()) {
+        if (format.mixesIn() || format == Format.INTERFACE && !getThisType().isInterfaceType()) {
             // a class routes interface super calls through its superclass or a synthetic body
             TypeConstant superType = getSuperType();
             if (superType != null) {
@@ -277,7 +277,7 @@ public abstract class Builder {
                 : id.getNamespace();
 
         IdentityConstant thisId = (IdentityConstant) getThisType().getDefiningConstant();
-        return containerId.equals(thisId) || isEmbedded(containerId.getComponent().getFormat());
+        return containerId.equals(thisId) || containerId.getComponent().getFormat().mixesIn();
     }
 
     /**
@@ -2710,14 +2710,6 @@ public abstract class Builder {
             }
         }
         return code;
-    }
-
-    /**
-     * @return true iff code from the component of the specified format is embedded in an
-     *         incorporating class
-     */
-    public static boolean isEmbedded(Format format) {
-        return format == Format.MIXIN || format == Format.ANNOTATION;
     }
 
     // ----- TEMPORARY: debugging support ----------------------------------------------------------

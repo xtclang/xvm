@@ -241,7 +241,7 @@ public class PropertyHosting {
             if (!property.containsBody(container)) {
                 return null;
             }
-        } else if (!Builder.isEmbedded(id.getClassIdentity().getComponent().getFormat()) &&
+        } else if (!id.getClassIdentity().getClassStructure().isJitEmbedded() &&
                 !id.getClassIdentity().equals(pool.clzRef()) &&
                 !id.getClassIdentity().equals(pool.clzVar())) {
             return null;
