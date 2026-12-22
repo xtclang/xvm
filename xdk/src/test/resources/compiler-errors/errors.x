@@ -203,6 +203,13 @@ module TestCompilerErrors {
             };
     }
 
+    Int testIncompleteInt8Switch(Int8 n) {
+        return switch (n) { // expect-error: COMPILER-76 (zero is not covered)
+            case -128..-1: -1;
+            case 1..127:    1;
+        };
+    }
+
     void testVirtualChild() {
         class Parent {
             class Child {}

@@ -7290,16 +7290,16 @@ public abstract class TypeConstant
             return pool.ensureBitConstant(0);
 
         case "numbers.Nibble":
-            return pool.ensureIntConstant(PackedInteger.valueOf(0), Format.Nibble);
+            return pool.ensureByteConstant(Format.Nibble, 0);
 
         case "text.Char":
             return pool.ensureCharConstant(0);
 
         case "numbers.Int8":
-            return pool.ensureIntConstant(PackedInteger.valueOf(Byte.MIN_VALUE), Format.Int8);
+            return pool.ensureByteConstant(Format.Int8, Byte.MIN_VALUE);
 
         case "numbers.UInt8":
-            return pool.ensureIntConstant(PackedInteger.valueOf(0), Format.UInt8);
+            return pool.ensureByteConstant(Format.UInt8, 0);
 
         case "numbers.Int16":
             return pool.ensureIntConstant(PackedInteger.valueOf(Short.MIN_VALUE), Format.Int16);

@@ -41,6 +41,13 @@ class AnnotationTests {
         assert args[2].value.as(Char) == '?';
 // TODO requires Argument.estimateStringLength() and Argument.appendTo()
 //        assert anno.toString() == "@" + anno.annoClass.displayName + "(\"test\", 3, '?')";
+
+        annotation Header(Bit flag, Nibble version, Int8 offset, UInt8 length);
+        val fields = annotationFor(new @Header(1, 15, -3, 255) Item()).arguments;
+        assert fields[0].value.as(Bit) == 1;
+        assert fields[1].value.as(Nibble) == 15;
+        assert fields[2].value.as(Int8) == -3;
+        assert fields[3].value.as(UInt8) == 255;
     }
 
     void shouldResolveTrailingDefaults() {
