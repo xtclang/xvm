@@ -651,8 +651,10 @@ intellijPlatform {
     // catalog's IDEs, the one the plugin compiles against and the playbook's next one, and the catalog's LSP4IJ (see
     // verifyPlugin below), so a new IDE or LSP4IJ is only ever a deliberate catalog bump. failureLevel is explicit: the
     // build fails on real breaks, and on any use of deprecated API or of API scheduled for removal, of which the plugin
-    // has none (#1084), so that a catalog bump that deprecates something the plugin uses fails in its own PR; it does
-    // not fail on experimental API, which the plugin uses (#1083).
+    // has none (#1084), so that a catalog bump that deprecates something the plugin uses fails in its own PR. It does
+    // not fail on experimental API, which the plugin uses (#1083): verifyPluginExperimentalApis below fails on a use that
+    // verifier-experimental-apis.txt doesn't accept, as no failureLevel can, and the ignoredProblemsFile filters only
+    // compatibility problems, not API usages.
     //
     // Internal API reports are checked by verifyPluginInternalApis below, against a
     // version-bound list that accepts none: the Marketplace counts LSP4IJ's internal API
@@ -705,21 +707,52 @@ val preparePluginVerifierHome =
         into(pluginVerifierHome.map { it.dir("loaded-plugins") })
     }
 
-val verifyPlugin =
-    tasks.named<VerifyPluginTask>("verifyPlugin") {
-        offline = true
-        // the Verifier adds an empty .downloads directory to loaded-plugins, which says nothing about the plugins
-        inputs
-            .files(preparePluginVerifierHome)
-            .withPropertyName("verifierPlugins")
-            .withPathSensitivity(PathSensitivity.RELATIVE)
-            .ignoreEmptyDirectories()
-        val home = pluginVerifierHome
-        jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-Dplugin.verifier.home.dir=${home.get().asFile.absolutePath}") })
-        // it holds two IDEs at once: not beside the stdio and VS Code tests, which start servers and Electron, the other
-        // heaviest tasks of CI's lang job, whose runner was shut down mid-build twice with all three side by side
-        mustRunAfter(":lsp-server:compilerStdioTest", ":vscode-extension:testVscodeExtension")
+// verifyPlugin and verifyPluginEap alike: offline, and not beside the heaviest tests
+tasks.withType<VerifyPluginTask>().configureEach {
+    offline = true
+    // the Verifier adds an empty .downloads directory to loaded-plugins, which says nothing about the plugins
+    inputs
+        .files(preparePluginVerifierHome)
+        .withPropertyName("verifierPlugins")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+        .ignoreEmptyDirectories()
+    val home = pluginVerifierHome
+    jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-Dplugin.verifier.home.dir=${home.get().asFile.absolutePath}") })
+    // verifyPlugin holds two IDEs at once: not beside the stdio and VS Code tests, which start servers and Electron, the
+    // other heaviest tasks of CI's lang job, whose runner was shut down mid-build twice with all three side by side
+    mustRunAfter(":lsp-server:compilerStdioTest", ":vscode-extension:testVscodeExtension")
+}
+val verifyPlugin = tasks.named<VerifyPluginTask>("verifyPlugin")
+
+// The catalog's IntelliJ EAP, lang-intellij-eap-ide, for verifyPluginEap's report: what the next IntelliJ deprecates,
+// makes experimental or removes, before a catalog bump takes it. The IntelliJ Platform Gradle Plugin verifies every
+// VerifyPluginTask against the IDEs of pluginVerification.ides, so verifyPluginEap takes the EAP from a configuration of
+// its own instead, which resolves the EAP's Maven build and extracts it as the plugin's own IDEs are.
+val eapIdeVersion: String =
+    libs.versions.lang.intellij.eap.ide
+        .get()
+val pluginVerifierEapIde =
+    configurations.create("pluginVerifierEapIde") {
+        isCanBeConsumed = false
+        isCanBeResolved = true
+        attributes { attribute(Constants.Configurations.Attributes.extracted, true) }
     }
+dependencies {
+    val idea = requireNotNull(IntelliJPlatformType.IntellijIdea.maven)
+    pluginVerifierEapIde("${idea.groupId}:${idea.artifactId}:$eapIdeVersion")
+}
+
+// The Verifier on the EAP, for its report alone: it fails on no finding, so an EAP can't fail a build, and no check depends
+// on it. It holds a third IDE, so it runs after verifyPlugin when both run. Run it with
+// ./gradlew :lang:intellij-plugin:verifyPluginEap -PincludeBuildLang=true -PincludeBuildAttachLang=true
+tasks.register<VerifyPluginTask>("verifyPluginEap") {
+    group = "verification"
+    description = "Verify the plugin against the catalog's IntelliJ EAP ($eapIdeVersion), for the report only: no finding fails it."
+    ides.setFrom(pluginVerifierEapIde)
+    failureLevel = emptyList()
+    verificationReportsDirectory = layout.buildDirectory.dir("reports/pluginVerifierEap")
+    mustRunAfter(verifyPlugin)
+}
 val verifyPluginInternalApis =
     tasks.register<VerifyPluginInternalApis>("verifyPluginInternalApis") {
         group = "verification"
@@ -730,8 +763,20 @@ val verifyPluginInternalApis =
         lsp4ijVersion.set(marketplaceLsp4ijVersion)
     }
 
+// Experimental API, which the plugin uses, can't grow unnoticed: a use that verifier-experimental-apis.txt doesn't accept
+// fails, and so does an entry that no use needs any more, so the list shrinks with the uses, as when LSP4IJ 0.31.1 makes
+// its client features API stable.
+val verifyPluginExperimentalApis =
+    tasks.register<VerifyPluginExperimentalApis>("verifyPluginExperimentalApis") {
+        group = "verification"
+        description = "Reject experimental APIs that verifier-experimental-apis.txt doesn't accept, and its entries that nothing uses."
+        reportsDirectory.set(verifyPlugin.flatMap { it.verificationReportsDirectory })
+        acceptedApis.set(layout.projectDirectory.file("verifier-experimental-apis.txt"))
+        summary.set(layout.buildDirectory.file("reports/verifyPluginExperimentalApis/summary.txt"))
+    }
+
 // A direct verifyPlugin invocation must enforce the same policy as publishing.
-verifyPlugin.configure { finalizedBy(verifyPluginInternalApis) }
+verifyPlugin.configure { finalizedBy(verifyPluginInternalApis, verifyPluginExperimentalApis) }
 
 val publishPlugin =
     tasks.named("publishPlugin") {
@@ -740,7 +785,7 @@ val publishPlugin =
         // Enforce binary-compat verification before publishing, regardless of who
         // invokes publishPlugin (CI, local, snapshot pipeline). Catches removed/
         // changed APIs and missing dependencies that would otherwise reach users.
-        dependsOn(verifyPluginInternalApis)
+        dependsOn(verifyPluginInternalApis, verifyPluginExperimentalApis)
     }
 
 val buildSearchableOptions =
