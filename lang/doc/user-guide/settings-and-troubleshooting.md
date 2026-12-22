@@ -100,7 +100,8 @@ When something doesn't work as you expect, look at the language server first.
   other message until it ends; it is in …", with where in the server it is, again as it goes on, and
   "The server has finished …" once it ends. After 30 s the editor also shows one message, "The Ecstasy
   server has been busy for 30 s with …", at most once every five minutes. The log likewise names a
-  request that waits more than a minute for its answer. Attach the log when you report it.
+  request that waits more than a minute for its answer, and a thread that keeps a core busy for two
+  minutes. Attach the log when you report it.
 - **Restart it.** <kbd>Ctrl+Alt+X</kbd>, then <kbd>R</kbd>: IntelliJ's **Tools | Restart Ecstasy Language Server**, VS
   Code's **Ecstasy: Restart Language Server**. Unsaved changes are kept. If the server's process
   dies, both editors start it again; should VS Code give up after it fails again and again, a click on the status
