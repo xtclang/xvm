@@ -62,8 +62,6 @@ import org.xvm.asm.constants.UInt8ArrayConstant;
 
 import org.xvm.javajit.Builder;
 import org.xvm.javajit.Ctx;
-
-import org.xvm.javajit.JitTypeDesc;
 import org.xvm.javajit.ModuleLoader;
 import org.xvm.javajit.TypeSystem;
 
@@ -224,10 +222,8 @@ public final class nUtil {
                     }
                 }
 
-                TypeConstant     type    = singleton.getType();
-                JitTypeDesc      jtd     = type.getJitDesc(typeSystem);
-                java.lang.String clzName = jtd.cd.packageName() + "." + jtd.cd.displayName();
                 // retrieve from Singleton.$INSTANCE (see CommonBuilder.assembleCLInit)
+                java.lang.String clzName = singleton.getType().getJitImplName(typeSystem);
                 return loadStaticRef(ctx, clzName, Instance, nObject.class);
             }
 
