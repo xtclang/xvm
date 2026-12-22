@@ -112,6 +112,9 @@ When something doesn't work as you expect, look at the language server first.
   IntelliJ's **Tools | Cycle Ecstasy Server Log Level** and **Tools | Select Ecstasy Server Log Level**, VS Code's
   **Ecstasy: Cycle Language Server Log Level** and **Ecstasy: Select Language Server Log Level**. A notification names
   the level, and a running server takes it at once, unless `XTC_LOG_LEVEL` or `-Dxtc.logLevel` keeps it at its own.
+  The level is `server.log`'s: the editor's server console shows no more than the startup banner, warnings and errors,
+  whatever the level. For more in the console, start the editor with `XTC_LSP_STDERR_LEVEL` set, to `INFO` for
+  example ([configuration reference](../configuration.md)).
 - **Export its logs.** IntelliJ's **Tools | Export Ecstasy Server Logs** and VS Code's **Ecstasy:
   Export Server Logs** save the server's recent logs, timing traces and status as one ZIP file, to
   attach to an [issue](https://github.com/xtclang/xvm/issues). It holds no source files, but it may
