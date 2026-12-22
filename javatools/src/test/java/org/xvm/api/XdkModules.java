@@ -22,7 +22,7 @@ public final class XdkModules {
      * writes: a file that one of them cannot read fails the test.
      */
     public static final ErrorListener FAIL_ON_UNREADABLE =
-            err -> fail("a repository cannot read a module file: " + err);
+            err -> fail(err.toString());
 
     private XdkModules() {
     }
