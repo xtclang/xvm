@@ -50,6 +50,8 @@ internal class XdkProjectQueries(
     private val actionCache: XdkCodeActionCache = XdkCodeActionCache(),
     // The folders discovery walks; a root moved outside them would leave the discovered graph.
     private val discoveryFolders: List<File> = emptyList(),
+    // What discovery leaves out of them; a root moved there would leave the discovered graph too.
+    private val discoveryExclusions: XdkWorkspaceDiscovery.Exclusions = XdkWorkspaceDiscovery.Exclusions.NONE,
     // Whether the graph is a Gradle model's own, which holds every module of its composite build.
     private val composite: Boolean = false,
     // The editors' documents as they are when the query checks that its sources are current (isCurrent).
@@ -826,7 +828,7 @@ internal class XdkProjectQueries(
                             ?.text
                             ?.values
                             ?.any(XdkLexical::mayUseResources) != false ||
-                        !XdkWorkspaceDiscovery.includes(discoveryFolders, to)
+                        !XdkWorkspaceDiscovery.includes(discoveryFolders, to, discoveryExclusions)
                     ) {
                         return null
                     }

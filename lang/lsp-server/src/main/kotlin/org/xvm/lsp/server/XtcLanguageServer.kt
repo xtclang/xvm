@@ -647,6 +647,8 @@ class XtcLanguageServer internal constructor(
                 compilerSettings.set(settings)
                 try {
                     val raw = CompilerConfiguration.initial(params.initializationOptions)
+                    // before the first walk, which the workspace's indexing runs after this
+                    adapter.excludeSources(CompilerConfiguration.exclusions(raw))
                     val model = CompilerConfiguration.buildModel(raw)
                     if (applyLibraryConfiguration(raw, folders, model)) {
                         // All source and binary inputs were validated and installed together.
@@ -987,7 +989,11 @@ class XtcLanguageServer internal constructor(
     ) {
         synchronized(compilerSettings) {
             if (settings.closed || compilerSettings.get() !== settings) return
+            val compiler = adapter as XdkAdapter
+            val excluded = compiler.sourceExclusions()
             try {
+                // first, so that a walk that the settings below run leaves out what they exclude
+                compiler.excludeSources(CompilerConfiguration.exclusions(raw))
                 val model = CompilerConfiguration.buildModel(raw)
                 if (applyLibraryConfiguration(raw, settings.folders, model)) {
                     updateResourceWatchers()
@@ -995,13 +1001,13 @@ class XtcLanguageServer internal constructor(
                     val inputs = model.resolve(replacesLibraries())
                     gradleModel(inputs)
                     textDocumentService.refreshDependencies(XtcTextDocumentService.BUILD_CHANGED) {
-                        (adapter as XdkAdapter).replaceBuildInputs(inputs)
+                        compiler.replaceBuildInputs(inputs)
                     }
                     updateResourceWatchers()
                 } else if (CompilerConfiguration.automatic(raw)) {
                     gradleModel(null)
                     textDocumentService.refreshDependencies(XtcTextDocumentService.GRAPH_CHANGED) {
-                        (adapter as XdkAdapter).discoverSourceModules()
+                        compiler.discoverSourceModules()
                     }
                     updateResourceWatchers()
                 } else {
@@ -1011,6 +1017,8 @@ class XtcLanguageServer internal constructor(
                         ?.let(::replaceCompilerSourceModules)
                 }
             } catch (e: IllegalArgumentException) {
+                // the previous configuration stays, with what it excluded
+                compiler.excludeSources(excluded)
                 reportCompilerConfigError(e)
             }
         }

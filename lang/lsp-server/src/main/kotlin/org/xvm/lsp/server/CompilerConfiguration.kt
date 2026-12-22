@@ -2,12 +2,17 @@ package org.xvm.lsp.server
 
 import com.google.gson.GsonBuilder
 import com.google.gson.JsonElement
+import org.slf4j.LoggerFactory
 import org.xvm.lsp.adapter.xdk.XdkBuildModel
 import org.xvm.lsp.adapter.xdk.XdkLibraryReplacement
 import org.xvm.lsp.adapter.xdk.XdkSourceModule
 import org.xvm.lsp.adapter.xdk.XdkSources
+import org.xvm.lsp.adapter.xdk.XdkWorkspaceDiscovery
 import org.xvm.lsp.protocol.ConfigurationSections
+import org.xvm.lsp.protocol.SourceExclusions
+import java.io.File
 import java.net.URI
+import java.net.URISyntaxException
 
 /**
  * Strict editor configuration; absent values preserve the host graph and an empty list clears it.
@@ -16,6 +21,7 @@ internal object CompilerConfiguration {
     const val SECTION = ConfigurationSections.COMPILER
     const val INITIALIZATION_KEY = "xtcCompiler"
     private val gson = GsonBuilder().serializeNulls().create()
+    private val logger = LoggerFactory.getLogger(CompilerConfiguration::class.java)
 
     fun initial(options: Any?): JsonElement? = objectValue(options)?.get(INITIALIZATION_KEY)
 
@@ -104,6 +110,42 @@ internal object CompilerConfiguration {
                 XdkSourceModule(name, uri, dependencies, resources)
             }.let { XdkLibraryReplacement.apply(it, workspaceUris.mapNotNull(XdkSources::file), replaceLibraries) }
     }
+
+    /**
+     * What discovery leaves out beside its own rules ([XdkWorkspaceDiscovery.Exclusions]): the globs of
+     * [SourceExclusions.EXCLUDE] and the folders of [SourceExclusions.EXCLUDED_FOLDERS], absolute `file:` URIs. Unlike
+     * the source graph, an absent field, or section, is none: each answer of the section says all that it excludes. A
+     * field that is not an array of strings is an invalid configuration, as other fields' wrong types are; a folder that
+     * is not an absolute file URI, and a glob that does not compile, are logged at WARN and left out.
+     */
+    fun exclusions(raw: Any?): XdkWorkspaceDiscovery.Exclusions {
+        val config = objectValue(raw) ?: return XdkWorkspaceDiscovery.Exclusions.NONE
+
+        fun strings(field: String): List<String> =
+            config[field]
+                ?.takeUnless { it.isJsonNull }
+                ?.let { values ->
+                    require(values.isJsonArray && values.asJsonArray.all { it.isJsonPrimitive && it.asJsonPrimitive.isString }) {
+                        "$field must be an array of strings"
+                    }
+                    values.asJsonArray.map { it.asString }
+                }.orEmpty()
+        val folders =
+            strings(SourceExclusions.EXCLUDED_FOLDERS).mapNotNull { uri ->
+                excludedFolder(uri).also {
+                    if (it == null) logger.warn("Source discovery ignores the excluded folder '{}', which is not an absolute file URI", uri)
+                }
+            }
+        return XdkWorkspaceDiscovery.Exclusions.of(folders, strings(SourceExclusions.EXCLUDE))
+    }
+
+    /** The canonical folder that [uri] names, when it is an absolute `file:` URI. */
+    private fun excludedFolder(uri: String): File? =
+        try {
+            URI(uri).takeIf { it.scheme == "file" }?.let { XdkSources.file(uri) }
+        } catch (_: URISyntaxException) {
+            null
+        }
 
     private fun objectValue(raw: Any?) =
         gson

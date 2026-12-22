@@ -321,6 +321,8 @@ class XdkAdapter
             /** Each discovered module root whose name another root declares too, with those others' roots. */
             val duplicates: Map<String, List<String>> = emptyMap(),
             val catalog: XdkWorkspaceDiscovery.Catalog = XdkWorkspaceDiscovery.Catalog(),
+            /** What the editor and the user's settings leave out of the walk, beside discovery's own rules. */
+            val exclusions: XdkWorkspaceDiscovery.Exclusions = XdkWorkspaceDiscovery.Exclusions.NONE,
         )
 
         private val discovery = AtomicReference(Discovery())
@@ -349,6 +351,26 @@ class XdkAdapter
         /** Returns retired scopes so the server can rebuild current document versions. */
         fun refreshDiscoveredSources(): Set<String> = scanDiscoveredSources()?.install?.invoke().orEmpty()
 
+        /** What discovery leaves out beside its own rules, as [excludeSources] last set it. */
+        internal fun sourceExclusions(): XdkWorkspaceDiscovery.Exclusions = discovery.get().exclusions
+
+        /**
+         * Takes what discovery leaves out of the workspace beside its own rules: the editor's excluded folders and the
+         * exclude globs ([XdkWorkspaceDiscovery.Exclusions]). The walk, file events and documents read them from now on;
+         * the caller rescans, as [discoverSourceModules] does, to drop what the last walk found there. Other exclusions
+         * stop a walk or events under way, whose caller tries again; the same ones change nothing.
+         */
+        internal fun excludeSources(exclusions: XdkWorkspaceDiscovery.Exclusions) {
+            val before = discovery.getAndUpdate { if (it.exclusions == exclusions) it else it.copy(exclusions = exclusions) }
+            if (before.exclusions != exclusions) {
+                logger.info(
+                    "Source discovery leaves out {} excluded folders and the globs {}",
+                    exclusions.folders.size,
+                    exclusions.globs,
+                )
+            }
+        }
+
         /**
          * A workspace rescan, taken without holding any lock so that a slow filesystem walk never delays
          * editing. [install] adopts it and returns the affected scopes, or null when an edit, a closed
@@ -366,7 +388,7 @@ class XdkAdapter
             val superseded = { closed || discovery.get() !== settings }
             val catalog =
                 try {
-                    settings.catalog.rescan(settings.folders, buffers, superseded)
+                    settings.catalog.rescan(settings.folders, buffers, settings.exclusions, superseded)
                 } catch (failure: RuntimeException) {
                     // a superseded walk stops by aborting tokenization; the caller scans again
                     if (superseded()) return DiscoveryScan { null } else throw failure
@@ -400,7 +422,7 @@ class XdkAdapter
             closing: Boolean = false,
         ): Set<String> {
             val file = XdkSources.file(uri) ?: return emptySet()
-            if (settings.explicit || !XdkWorkspaceDiscovery.includes(settings.folders, file)) {
+            if (settings.explicit || !XdkWorkspaceDiscovery.includes(settings.folders, file, settings.exclusions)) {
                 return emptySet()
             }
             val catalog =
@@ -426,7 +448,7 @@ class XdkAdapter
                 val superseded = { closed || discovery.get() !== settings }
                 val catalog =
                     try {
-                        settings.catalog.withEvents(settings.folders, paths, buffers, superseded)
+                        settings.catalog.withEvents(settings.folders, paths, buffers, settings.exclusions, superseded)
                     } catch (failure: RuntimeException) {
                         // a superseded read stops by aborting tokenization; read again from the newer catalog
                         if (superseded()) null else throw failure
@@ -1591,6 +1613,7 @@ class XdkAdapter
                                                 navigationIndex = navigationIndex,
                                                 actionCache = actionCache,
                                                 discoveryFolders = settings.folders,
+                                                discoveryExclusions = settings.exclusions,
                                                 composite = settings.composite,
                                                 compiling = work.task::compiling,
                                             ).also { queries = it },
@@ -2299,7 +2322,7 @@ class XdkAdapter
                     file
                         ?.takeIf {
                             !settings.explicit &&
-                                XdkWorkspaceDiscovery.includes(settings.folders, it) &&
+                                XdkWorkspaceDiscovery.includes(settings.folders, it, settings.exclusions) &&
                                 it.isFile
                         }?.let(XdkSources::read)
                 } catch (_: IOException) {
