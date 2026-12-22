@@ -1,6 +1,5 @@
 package org.xvm.asm.constants;
 
-import org.xvm.javajit.Builder;
 import org.xvm.javajit.ModuleLoader;
 import org.xvm.javajit.TypeSystem;
 
@@ -196,7 +195,7 @@ public class JitInfo {
      * @return true iff JIT type's Impl shape is a Java interface
      */
     public boolean isJitImplInterface() {
-        return (jitType.isInterfaceType() || Builder.isEmbedded(jitType.getExplicitClassFormat()))
+        return (jitType.isInterfaceType() || jitType.getExplicitClassFormat().mixesIn())
                 && !jitType.isTuple() && !jitType.isTypeOfType() && !jitType.isNativeRef();
     }
 

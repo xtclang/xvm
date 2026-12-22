@@ -23,7 +23,6 @@ import org.xvm.asm.MethodStructure;
 import org.xvm.asm.Parameter;
 import org.xvm.asm.Register;
 
-import org.xvm.javajit.Builder;
 import org.xvm.javajit.ModuleLoader;
 import org.xvm.javajit.TypeSystem;
 
@@ -1985,7 +1984,7 @@ public class TerminalTypeConstant
         boolean fNewable = isNativeRef() || !isInterfaceType() && !isTuple() && !isTypeOfType()
                 && !isFunction() && !isMethod()
                 && !getSingleUnderlyingClass(true).equals(getConstantPool().clzClass())
-                && !Builder.isEmbedded(getExplicitClassFormat())
+                && !getExplicitClassFormat().mixesIn()
                 && ensureTypeInfo().isNewable(false, silent(PROBE));
         return new JitInfo(loader, type, fNewable);
     }

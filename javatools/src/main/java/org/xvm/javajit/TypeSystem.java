@@ -530,7 +530,7 @@ public class TypeSystem {
                     : new PureBuilder(this, art, false);
         }
 
-        if (Builder.isEmbedded(type.getExplicitClassFormat())) {
+        if (art.clz().isJitEmbedded()) {
             return new PureBuilder(this, art, true);
         }
 

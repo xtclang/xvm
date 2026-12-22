@@ -7850,7 +7850,7 @@ public abstract class TypeConstant
         // Ecstasy: A --into--> C, so A.isA(C), but
         // Java:    JCC(A) is not a subtype of JCC(C); A -> C requires a checkcast
         boolean fIntoCast = typeThisJit.isExplicitClassIdentity(true) &&
-                Builder.isEmbedded(typeThisJit.getExplicitClassFormat()) &&
+                typeThisJit.getExplicitClassFormat().mixesIn() &&
                 typeThisJit.getExplicitClassInto(true).isA(typeThatJit);
 
         return !fIntoCast && typeThisJit.isA(typeThatJit);
