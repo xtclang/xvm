@@ -1,7 +1,6 @@
 package org.xvm.asm.constants;
 
 import org.xvm.asm.Annotation;
-import org.xvm.asm.ClassStructure;
 import org.xvm.asm.Component.Format;
 import org.xvm.asm.Constant;
 import org.xvm.asm.Constants.Access;
@@ -311,10 +310,10 @@ public class MethodBody {
      */
     public boolean isMixin() {
         if (getImplementation().EXISTS == Existence.Class) {
-            MethodStructure structMethod = getMethodStructure();
-            if (structMethod != null && structMethod.getContaining() instanceof ClassStructure clz) {
-                    Format fmt = clz.getFormat();
-                    return fmt == Format.ANNOTATION || fmt == Format.MIXIN;
+            MethodStructure method = getMethodStructure();
+            if (method != null) {
+                Format fmt = method.getContainingClass().getFormat();
+                return fmt == Format.ANNOTATION || fmt == Format.MIXIN;
             }
         }
         return false;
