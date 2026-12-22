@@ -9,6 +9,12 @@ class ClassTests {
         shouldIdentifyAbstractClasses();
         shouldIdentifySuperclass();
         shouldIdentifyImplementedInterface();
+        shouldIdentifyIncorporatedMixin();
+        shouldIdentifyAnnotation();
+        shouldPreserveAnnotationArguments();
+        shouldResolveSkippedAnnotationDefault();
+        shouldResolveTrailingAnnotationDefaults();
+        shouldIdentifyDerivation();
         shouldRejectUnrelatedClasses();
         shouldIdentifyVirtualChildren();
         shouldExposeAccessTypes();
@@ -87,6 +93,59 @@ class ClassTests {
         Class contract = classFor(Contract);
         assert classFor(Derived).implements(contract);
         assert !classFor(Parent).implements(contract);
+    }
+
+    void shouldIdentifyIncorporatedMixin() {
+        Class feature = classFor(Feature);
+        assert classFor(Featured).incorporates(feature);
+        assert !classFor(Parent).incorporates(feature);
+    }
+
+    void shouldIdentifyAnnotation() {
+        Class marker = classFor(Marker);
+        assert !classFor(Parent).annotatedBy(marker);
+        assert ecstasy.reflect.AnnotationTemplate anno := classFor(Marked).annotatedBy(marker);
+        assert anno.template == marker.baseTemplate;
+    }
+
+    void shouldPreserveAnnotationArguments() {
+        assert val anno := classFor(Labeled).annotatedBy(classFor(Label));
+        val args = anno.arguments;
+        assert args.size == 3;
+        assert args[0].value.as(String) == "test";
+        assert args[1].value.as(Int) == 3;
+        assert args[2].value.as(Char) == '?';
+    }
+
+    void shouldResolveSkippedAnnotationDefault() {
+        assert val anno := classFor(SkippedDefault).annotatedBy(classFor(Label));
+        val args = anno.arguments;
+        assert args.size == 3;
+        assert args[1].value.as(Int) == 10;
+        assert args[2].value.as(Char) == '?';
+    }
+
+    void shouldResolveTrailingAnnotationDefaults() {
+        assert val anno := classFor(TrailingDefaults).annotatedBy(classFor(Label));
+        val args = anno.arguments;
+        assert args.size == 3;
+        assert args[0].value.as(String) == "test";
+        assert args[1].value.as(Int) == 10;
+        assert args[2].value.as(Char) == '!';
+    }
+
+    void shouldIdentifyDerivation() {
+        Class derived = classFor(Derived);
+        // TODO Enable when Class.equals() can compare canonicalParams with Map support.
+        // assert derived.derivesFrom(derived);
+        assert derived.derivesFrom(classFor(Parent));
+        assert derived.derivesFrom(classFor(Contract));
+        assert classFor(Featured).derivesFrom(classFor(Feature));
+        assert classFor(Marked).derivesFrom(classFor(Marker));
+
+        Class grandchild = classFor(Grandchild);
+        assert grandchild.derivesFrom(classFor(Parent));
+        assert grandchild.derivesFrom(classFor(Contract));
     }
 
     void shouldRejectUnrelatedClasses() {

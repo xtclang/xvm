@@ -3,6 +3,7 @@ package org.xtclang.ecstasy.reflect;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.xtclang.ecstasy.Exception;
 import org.xtclang.ecstasy.Nullable;
 import org.xtclang.ecstasy.nConst;
 import org.xtclang.ecstasy.nObject;
@@ -11,14 +12,21 @@ import org.xtclang.ecstasy.nUtil;
 import org.xtclang.ecstasy.collections.ArrayᐸObjectᐳ;
 
 import org.xvm.asm.ClassStructure;
+import org.xvm.asm.Constant;
 import org.xvm.asm.ConstantPool;
+import org.xvm.asm.MethodStructure;
+
 import org.xvm.asm.constants.ClassConstant;
 import org.xvm.asm.constants.IdentityConstant;
 import org.xvm.asm.constants.TypeConstant;
+
 import org.xvm.javajit.Ctx;
+
 import org.xvm.javajit.ModuleLoader;
 import org.xvm.javajit.annotations.JitGenerated;
 import org.xvm.javajit.annotations.JitName;
+
+import org.xvm.runtime.Utils;
 
 /**
  * The native implementation of {@code ecstasy.reflect.AnnotatingTemplate}.
@@ -92,11 +100,20 @@ public class AnnotationTemplate extends nConst {
      *         {@code org.xvm.asm.Annotation}.
      */
     public static AnnotationTemplate $create(Ctx ctx, org.xvm.asm.Annotation ann) {
-        IdentityConstant id      = (IdentityConstant) ann.getAnnotationClass();
-        ClassTemplate    clz     = nClassTemplate.$create(ctx, (ClassStructure) id.getComponent());
-        List<Argument>   argList = new ArrayList<>();
+        IdentityConstant id          = (IdentityConstant) ann.getAnnotationClass();
+        ClassStructure   structure   = (ClassStructure) id.getComponent();
+        ClassTemplate    clz         = nClassTemplate.$create(ctx, structure);
+        Constant[]       params      = ann.getParams();
+        MethodStructure  constructor = structure.findMethod("construct", params.length);
+        List<Argument>   argList     = new ArrayList<>(params.length);
 
-        for (org.xvm.asm.Constant param : ann.getParams()) {
+        // resolve default placeholders without adding arguments absent from the template
+        for (int i = 0; i < params.length; i++) {
+            Constant param = Utils.getAnnoArgument(constructor, params, i);
+            if (param == null) {
+                throw Exception.$illegalState(ctx, "Missing annotation argument " + i + " for "
+                        + id.getValueString());
+            }
             nObject value = nUtil.loadConstant(ctx, param);
             argList.add(Argument.$newInstance(ctx, param.getType(), value, Nullable.Null.$INSTANCE));
         }
