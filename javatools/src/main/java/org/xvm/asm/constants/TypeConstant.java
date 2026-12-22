@@ -7740,12 +7740,9 @@ public abstract class TypeConstant
             return false;
         }
 
-        // unlike terminal types, bare child types don't normalize their parameters in buildJitInfo
-        JitSpecializationGraph graph = normalizeParameters().ensureJitInfo(ts).specializationGraph();
-
-        // Method retains its target parameter but has no specialization graph
-        return graph.isL2Specializable() ||
-                getSingleUnderlyingClass(true).equals(getConstantPool().clzMethod()); // TODO GG review "method" thing
+        // normalize Holder.Child to Holder.Child<Object> so rootOf() sees the child's type
+        // argument even when Holder itself is not parameterized
+        return normalizeParameters().ensureJitInfo(ts).specializationGraph().isL2Specializable();
     }
 
     /**
@@ -7755,15 +7752,7 @@ public abstract class TypeConstant
      *         not qualify.
      */
     public boolean isJitPrimitiveL2Specialized(TypeSystem ts) {
-        JitInfo info = ensureJitInfo(ts);
-        JitSpecializationGraph.Node node = info.specialization();
-        if (node.graph() != JitSpecializationGraph.NONE) {
-            return node.isL2Specialized();
-        }
-
-        // Method preserves its target type but has no specialization graph
-        TypeConstant type = info.jitType();
-        return type.isParamsSpecified() && type.isMethod() && type.getParamType(0).isJitPrimitive();
+        return ensureJitInfo(ts).specialization().isL2Specialized();
     }
 
     /**
@@ -7827,12 +7816,8 @@ public abstract class TypeConstant
             return true;
         }
 
-        // TODO GG REVIEW: Chet says "Method has a center column but no specialization graph"
-        JitInfo                     info = ensureJitInfo(ts);
-        JitSpecializationGraph.Node node = info.specialization();
-        return node.graph() == JitSpecializationGraph.NONE
-                ? info.jitType().removeAnnotations().removeAutoNarrowing().isNormalized()
-                : node.isRoot() || node.usesCentralClass();
+        JitSpecializationGraph.Node node = ensureJitInfo(ts).specialization();
+        return node.isRoot() || node.usesCentralClass();
     }
 
     /**
