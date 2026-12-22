@@ -1060,6 +1060,11 @@ public class CommonBuilder
 
             if (prop.isConstant()) {
                 constProperties = lazyAdd(constProperties, prop);
+                if (initializer != null && !isContainerScoped(prop)) {
+                    // compile-time constants are available directly from PropertyInfo;
+                    // container-scoped fields hold a MethodHandle, not the property value
+                    assembleConstantPropertyGetter(classBuilder, prop);
+                }
             } else if (prop.isJitInflated() || prop.requiresJitInitialization()) {
                 initProps = lazyAdd(initProps, prop);
             }
@@ -1076,11 +1081,6 @@ public class CommonBuilder
             if (shouldGenerate(hosting.property.getIdentity())) {
                 hosting.assembleFields(classBuilder);
             }
-        }
-
-        for (PropertyInfo prop : lazyList(constProperties)) {
-            // generate a static getter for constant properties
-            assembleConstantPropertyGetter(classBuilder, prop);
         }
 
         if (!isInterface()) {
