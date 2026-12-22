@@ -1323,6 +1323,23 @@ public class BuildContext {
     }
 
     /**
+     * Use the local's declared type for a reference unless the compiler explicitly inferred
+     * a reference to the narrowed value (e.g. {@code val ref = &item}).
+     */
+    public TypeConstant getReferentType(int fromId, int toId) {
+        TypeConstant type = getArgumentType(fromId);
+        while (fromId >= 0 && type instanceof CastTypeConstant cast) {
+            TypeConstant dest = typeMatrix.getType(toId, currOpAddr);
+            if (dest != null && dest.isA(pool().typeRef()) &&
+                    dest.getParamType(0).equals(cast.getUnderlyingType2())) {
+                return dest.getParamType(0);
+            }
+            type = cast.getBaseType();
+        }
+        return type.removeAccess();
+    }
+
+    /**
      * Obtain the type of the specified return value.
      *
      * <p>Note: during the {@link Op#computeTypes} cycle, the ops most commonly use the {@link

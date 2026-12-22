@@ -69,6 +69,17 @@ public class Ref
         return type();
     }
 
+    /**
+     * Return the type of the storage shared by all narrowed views of this reference.
+     */
+    public TypeConstant declaredReferentType() {
+        Ref ref = this;
+        while (ref.origRef != null) {
+            ref = ref.origRef;
+        }
+        return ref.referentType();
+    }
+
     public JitFlavor referentFlavor() {
         return referentFlavor;
     }
@@ -143,7 +154,7 @@ public class Ref
         }
         else {
             // the Ref has not been created yet
-            bctx.buildCreateRef(code, type, isVar, () -> code.aload(tempSlot));
+            bctx.buildCreateRef(code, declaredReferentType(), isVar, () -> code.aload(tempSlot));
             code.astore(slot());
         }
         return this;
