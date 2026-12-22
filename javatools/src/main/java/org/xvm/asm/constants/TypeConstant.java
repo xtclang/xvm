@@ -7767,16 +7767,6 @@ public abstract class TypeConstant
     }
 
     /**
-     * @return the immediate wider parameterizations of this specialized type, prior to mapping
-     *         them to JIT artifacts; for example, {@code List<Int>} widens to {@code List<Object>}
-     */
-    public Set<TypeConstant> getSpecializationSupertypes() {
-        return !isParameterizedDeep() || isNormalized()
-                ? Set.of()
-                : JitSpecializationGraph.forType(this).node(this).supertypes();
-    }
-
-    /**
      * Determine whether the specified type is represented by a hard-left virtual child class, as
      * defined in the class name specification.
      *
