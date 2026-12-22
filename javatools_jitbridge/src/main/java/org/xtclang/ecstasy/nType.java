@@ -285,7 +285,7 @@ public class nType
 
     public ArrayᐸObjectᐳ methods$get(Ctx ctx) {
         // TODO
-        return ArrayᐸObjectᐳ.$makeArray(ctx, ctx.pool().typeProperty());
+        return ArrayᐸObjectᐳ.$makeArray(ctx, ctx.pool().typeMethod());
     }
 
     public ArrayᐸObjectᐳ functions$get(Ctx ctx)  {
