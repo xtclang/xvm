@@ -28,7 +28,7 @@ public class Ref
     /**
      * @param bctx            the {@link BuildContext} associated with this register
      * @param regId           the register id
-     * @param slot            the Java slot that stores the primitive value
+     * @param slot            the Java slot that holds the reference
      * @param name            the register name
      * @param isVar           true for a Var; false for a Ref
      * @param referentType    the {@link TypeConstant} for the referent
@@ -61,10 +61,17 @@ public class Ref
         return slot;
     }
 
+    /**
+     * @return true iff this register represents a {@code Var}
+     */
     public boolean isVar() {
         return isVar;
     }
 
+    /**
+     * @return the referent type in this view, which may be narrower than
+     *         {@link #declaredReferentType()}
+     */
     public TypeConstant referentType() {
         return type();
     }
@@ -80,14 +87,23 @@ public class Ref
         return ref.referentType();
     }
 
+    /**
+     * @return the JIT flavor of the referent value on the Java stack
+     */
     public JitFlavor referentFlavor() {
         return referentFlavor;
     }
 
+    /**
+     * @return the scope depth of this narrowing, or zero for the initial Ref
+     */
     public int scopeDepth() {
         return scopeDepth;
     }
 
+    /**
+     * @return the Ref from which this view was narrowed, or null for the initial Ref
+     */
     public Ref origRef() {
         return origRef;
     }
@@ -128,6 +144,12 @@ public class Ref
         };
     }
 
+    /**
+     * Store the value on the Java stack as the referent. The first assignment creates the
+     * reference using its declared referent type, even if this view is narrowed.
+     *
+     * @return this register if the value fits the current view, or a new view for the assigned type
+     */
     @Override
     public RegisterInfo store(BuildContext bctx, CodeBuilder code, TypeConstant type) {
         // the actual value is on the Java stack
