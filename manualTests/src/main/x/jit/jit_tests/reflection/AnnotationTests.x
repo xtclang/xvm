@@ -39,8 +39,7 @@ class AnnotationTests {
         assert args[0].value.as(String) == "test";
         assert args[1].value.as(Int) == 3;
         assert args[2].value.as(Char) == '?';
-// TODO requires Argument.estimateStringLength() and Argument.appendTo()
-//        assert anno.toString() == "@" + anno.annoClass.displayName + "(\"test\", 3, '?')";
+        assert anno.toString() == "@" + anno.annoClass.displayName + "(\"test\", 3, '?')";
 
         annotation Header(Bit flag, Nibble version, Int8 offset, UInt8 length);
         val fields = annotationFor(new @Header(1, 15, -3, 255) Item()).arguments;
@@ -72,13 +71,11 @@ class AnnotationTests {
         Int values = args[0].estimateStringLength() + args[1].estimateStringLength()
                    + args[2].estimateStringLength();
         Int overhead = ("@" + anno.annoClass.displayName + "(, , )").size;
-// TODO requires Argument.estimateStringLength()
-//        assert anno.estimateStringLength() == overhead + values;
+        assert anno.estimateStringLength() == overhead + values;
     }
 
     void shouldEscapeArguments() {
         Annotation anno = annotationFor(new @Label("a\"b", 2, '\n') Item());
-// TODO requires Argument.estimateStringLength() and Argument.appendTo()
-//        assert anno.toString() == "@" + anno.annoClass.displayName + "(\"a\\\"b\", 2, '\\n')";
+        assert anno.toString() == "@" + anno.annoClass.displayName + "(\"a\\\"b\", 2, '\\n')";
     }
 }
