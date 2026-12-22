@@ -146,7 +146,7 @@ itself on startup:
 ========================================
 Ecstasy Language Server v<version>
 backend: Ecstasy Compiler
-log file: /Users/you/.xtc/logs/lsp/server-<PID>-<start-time>/server.log
+log file: file:///Users/you/.xtc/logs/lsp/server-<PID>-<start-time>/server.log
 ========================================
 ```
 

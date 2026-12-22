@@ -18,6 +18,7 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.MethodSource
 import org.xvm.testing.awaited
+import java.net.URI
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.LinkedBlockingQueue
@@ -111,13 +112,16 @@ class LspProcessLifecycleTest {
             // stderr, the editor's console, has the banner but no INFO of what the server does; server.log, which the
             // banner names, has that
             if (termination != Termination.EOF_BEFORE_INITIALIZE) {
+                // a file: URI, which the editors' consoles make a link
                 val log =
                     Path.of(
-                        Files
-                            .readString(stderr)
-                            .substringAfter("log file: ")
-                            .substringBefore('\n')
-                            .trim(),
+                        URI(
+                            Files
+                                .readString(stderr)
+                                .substringAfter("log file: ")
+                                .substringBefore('\n')
+                                .trim(),
+                        ),
                     )
                 assertThat(Files.readString(stderr)).doesNotContain(INITIALIZED, UNMATCHED_CANCEL)
                 assertThat(Files.readString(log)).contains(INITIALIZED).doesNotContain(UNMATCHED_CANCEL)

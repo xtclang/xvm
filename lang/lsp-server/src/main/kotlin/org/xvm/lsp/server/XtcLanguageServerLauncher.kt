@@ -193,7 +193,8 @@ fun main(args: Array<String>) {
     val (adapter, backend) = createAdapter(requested)
 
     // Log startup banner prominently
-    val logFile = ServerLogs.directory.resolve("server.log").toString()
+    // as a file: URI, which the editors' consoles make a link that opens the log
+    val logFile = ServerLogs.directory.resolve("server.log").toUri()
     runCatching { ServerLogs.prune() }.onFailure { logger.warn("Could not prune inactive Ecstasy log sessions", it) }
     runCatching { ServerLogs.pruneOld() }.onFailure { logger.warn("Could not delete the logs of earlier Ecstasy servers", it) }
     // on stderr also where it shows only warnings and errors, so that the editor's console says where the rest is

@@ -33,13 +33,14 @@ To choose one:
 - **Otherwise:** the server uses the default built into the jar. That is the `lsp.adapter` Gradle
   property, `compiler` unless you set it.
 
-The startup banner on stderr names the active backend and the log file:
+The startup banner on stderr names the active backend and the log file, as a `file:` URI, which
+the editors' consoles turn into a link that opens it:
 
 ```text
 ========================================
 Ecstasy Language Server v0.5.1-SNAPSHOT
 backend: Ecstasy Compiler
-log file: /home/user/.xtc/logs/lsp/server-<pid>-<start>/server.log
+log file: file:///home/user/.xtc/logs/lsp/server-<pid>-<start>/server.log
 ========================================
 ```
 
