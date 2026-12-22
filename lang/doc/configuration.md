@@ -110,8 +110,9 @@ what `xtc.logLevel`, else `XTC_LOG_LEVEL`, sets. Once the handshake completes, t
 - The trace (`xtc.trace.level`), stderr (`xtc.logs.stderrLevel`) and the other loggers keep their own levels.
 - `xtc/languageServiceStatus` reports it as `logLevel`: the `level`, and the `override` that keeps it, if any.
 
-Each editor has the setting, a command that moves it to the next level, which logs more, and from `TRACE` to `ERROR`
-again, with <kbd>Ctrl+Alt+X</kbd>, then <kbd>V</kbd>, and one that chooses it from a list, with <kbd>Ctrl+Alt+X</kbd>,
+Each editor has the setting, a command that moves it from the level it is at to the next, which logs more, and from
+`TRACE` to `ERROR` again, so that from the default, `INFO`, the presses give `DEBUG`, `TRACE`, `ERROR`, `WARN` and
+`INFO`, with <kbd>Ctrl+Alt+X</kbd>, then <kbd>V</kbd>, and one that chooses it from a list, with <kbd>Ctrl+Alt+X</kbd>,
 then <kbd>Shift+V</kbd>; on macOS, <kbd>Control+Option+X</kbd>, then the key. After each, a notification names the
 level in effect for a few seconds, in place of the one before. `OFF` is not one of the levels, as it would also silence
 the warnings and errors that the editors' consoles show; `-Dxtc.logLevel=OFF` still turns the loggers off.

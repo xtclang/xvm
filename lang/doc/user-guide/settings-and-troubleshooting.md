@@ -91,8 +91,9 @@ When something doesn't work as you expect, look at the language server first.
   Code's **Ecstasy: Restart Language Server**. Unsaved changes are kept. If the server's process
   dies, both editors start it again; should VS Code give up after it fails again and again, a click on the status
   bar item starts it.
-- **Log more, or less.** <kbd>Ctrl+Alt+X</kbd>, then <kbd>V</kbd> moves the server's log level to the next, which
-  logs more, and from `TRACE`, the most, back to `ERROR`; <kbd>Ctrl+Alt+X</kbd>, then <kbd>Shift+V</kbd> chooses one:
+- **Log more, or less.** <kbd>Ctrl+Alt+X</kbd>, then <kbd>V</kbd> moves the server's log level from the one it is at
+  to the next, which logs more, and from `TRACE`, the most, back to `ERROR`, so that from the default, `INFO`, a press
+  gives `DEBUG`; <kbd>Ctrl+Alt+X</kbd>, then <kbd>Shift+V</kbd> chooses one:
   IntelliJ's **Tools | Cycle Ecstasy Server Log Level** and **Tools | Select Ecstasy Server Log Level**, VS Code's
   **Ecstasy: Cycle Language Server Log Level** and **Ecstasy: Select Language Server Log Level**. A notification names
   the level, and a running server takes it at once, unless `XTC_LOG_LEVEL` or `-Dxtc.logLevel` keeps it at its own.

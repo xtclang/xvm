@@ -396,7 +396,7 @@ Open the Command Palette (`Cmd+Shift+P` / `Ctrl+Shift+P`) and search for **Ecsta
 | `Ecstasy: Switch Language Adapter`                           | Choose the compiler or Tree-sitter adapter ([details](#lsp-adapter-selection))                           |
 | `Ecstasy: Show Language Server Output`                       | Open the LSP output channel                                                                              |
 | `Ecstasy: Hide Language Server Output`                       | Close it again (both are on `Ctrl+Alt+X`, then `L`)                                                      |
-| `Ecstasy: Cycle Language Server Log Level`                   | Move `xtc.server.logLevel` to the next level, from `ERROR` to `TRACE` and round again (`Ctrl+Alt+X`, then `V`) |
+| `Ecstasy: Cycle Language Server Log Level`                   | Move `xtc.server.logLevel` from its level to the next, which logs more, and from `TRACE` to `ERROR`; from the default, `INFO`, to `DEBUG` (`Ctrl+Alt+X`, then `V`) |
 | `Ecstasy: Select Language Server Log Level`                  | Choose `xtc.server.logLevel` from a list (`Ctrl+Alt+X`, then `Shift+V`)                                   |
 | `Ecstasy: Open Language Service Settings`                    | Open the extension's settings in the Settings editor                                                     |
 | `Ecstasy: Show Effective Language Service Configuration`     | Show the settings in effect, the running server and its negotiated features                              |
