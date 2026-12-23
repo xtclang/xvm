@@ -21,7 +21,7 @@ package int32SwitchTests {
         testMultiSwitchMultiCasesWithRanges();
 
         testRangeSwitch();
-
+        testMinMaxSwitch();
     }
 
     void testSimpleSwitch() {
@@ -36,6 +36,24 @@ package int32SwitchTests {
             return "one";
         case 2:
             return "two";
+        default:
+            return "default";
+        }
+    }
+
+    void testMinMaxSwitch() {
+        assert performMinMaxSwitch(Int32.MinValue) == "min";
+        assert performMinMaxSwitch(Int32.MaxValue) == "max";
+        assert performMinMaxSwitch(0) == "default";
+        assert performMinMaxSwitch(-1) == "default";
+    }
+
+    String performMinMaxSwitch(Int32 n) {
+        switch (n) {
+        case -2147483648:
+            return "min";
+        case 2147483647:
+            return "max";
         default:
             return "default";
         }

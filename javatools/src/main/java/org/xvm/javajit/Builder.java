@@ -1446,6 +1446,22 @@ public abstract class Builder {
     }
 
     /**
+     * Narrow a zero-based long switch value to an int. Any value outside of the range
+     * {@code [0, cValues)} remains outside of that range.
+     *
+     * <p>In: a long value<br>
+     * Out: an int value
+     *
+     * @param cValues  the size of the range covered by the switch
+     */
+    public static CodeBuilder narrowSwitchValue(CodeBuilder code, int cValues) {
+        return code.iconst_m1()
+                   .loadConstant(cValues)
+                   .invokestatic(ClassDesc.of(Math.class.getName()), "clamp",
+                        md(CD_int, CD_long, CD_int, CD_int));
+    }
+
+    /**
      * Generate a value "load" for the specified Java class.
      */
     public static CodeBuilder load(CodeBuilder code, ClassDesc cd, int slot) {

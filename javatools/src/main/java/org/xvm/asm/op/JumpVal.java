@@ -521,11 +521,13 @@ public class JumpVal
         }
 
         Plan plan;
-        if (lMax - lMin > Integer.MAX_VALUE) {
-            // JVM's lookupswitch and tableswitch instructions only accept int operands
+        long lSpread = lMax - lMin;
+        if (lSpread < 0 || lSpread >= Integer.MAX_VALUE) {
+            // JVM's lookupswitch and tableswitch instructions only accept int operands;
+            // a negative spread is an overflow
             plan = Plan.IfLadder;
         } else {
-            cSpread = (int) (lMax - lMin);
+            cSpread = (int) lSpread;
 
             int nDensity = cSpread / cCases;
             if (cSpread > 256 || (cSpread > 32 && nDensity < 4)) {
@@ -541,8 +543,8 @@ public class JumpVal
         case TableSwitch, LookupSwitch:
             regArg.load(code);
             code.ldc(lMin)
-                .lsub()
-                .l2i(); // (int) (lArg - lMin);
+                .lsub(); // (lArg - lMin);
+            Builder.narrowSwitchValue(code, cSpread + 1);
 
             Map<Integer, Label> mapCases = new TreeMap<>();
             for (int iRow = 0; iRow < cRows; iRow++) {
@@ -634,7 +636,8 @@ public class JumpVal
         cSpread = nMax - nMin;
 
         int nDensity = cSpread / cCases;
-        if (cSpread > 256 || (cSpread > 32 && nDensity < 4)) {
+        // a negative spread is an overflow, which lookupswitch can handle
+        if (cSpread < 0 || cSpread > 256 || (cSpread > 32 && nDensity < 4)) {
             plan = Plan.LookupSwitch;
         } else {
             plan = Plan.TableSwitch;

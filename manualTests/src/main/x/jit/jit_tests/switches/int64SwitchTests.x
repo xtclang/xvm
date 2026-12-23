@@ -22,6 +22,9 @@ package int64SwitchTests {
 
         testRangeSwitch();
         testValuesBeyondInt32();
+        testSparseSwitchMultiCases();
+        testSparseRangeSwitch();
+        testMinMaxSwitch();
     }
 
     void testSimpleSwitch() {
@@ -47,6 +50,75 @@ package int64SwitchTests {
         assert performSimpleSwitch(-0xFFFF_FFFF) == "default";
         assert performSimpleSwitch(Int64.MinValue) == "default";
         assert performSimpleSwitch(Int64.MaxValue) == "default";
+    }
+
+    void testSparseSwitchMultiCases() {
+        assert performSparseSwitchMultiCases(1) == "1, 2 or 3";
+        assert performSparseSwitchMultiCases(2) == "1, 2 or 3";
+        assert performSparseSwitchMultiCases(3) == "1, 2 or 3";
+        assert performSparseSwitchMultiCases(1000) == "mucho dinero";
+        assert performSparseSwitchMultiCases(1000000) == "mucho dinero";
+        assert performSparseSwitchMultiCases(10000000) == "mucho dinero";
+        assert performSparseSwitchMultiCases(0) == "default";
+        assert performSparseSwitchMultiCases(4) == "default";
+        assert performSparseSwitchMultiCases(10000001) == "default";
+
+        assert performSparseSwitchMultiCases(0x1_0000_0000 + 1) == "default";
+        assert performSparseSwitchMultiCases(0x1_0000_0000 + 1000) == "default";
+        assert performSparseSwitchMultiCases(1 - 0x1_0000_0000) == "default";
+        assert performSparseSwitchMultiCases(Int64.MinValue) == "default";
+        assert performSparseSwitchMultiCases(Int64.MaxValue) == "default";
+    }
+
+    String performSparseSwitchMultiCases(Int64 n) {
+        switch (n) {
+        case 1, 2, 3:
+            return "1, 2 or 3";
+        case 1000, 1000000, 10000000:
+            return "mucho dinero";
+        default:
+            return "default";
+        }
+    }
+
+    void testSparseRangeSwitch() {
+        assert performSparseRangeSwitch(-1000) == "low";
+        assert performSparseRangeSwitch(-995) == "low";
+        assert performSparseRangeSwitch(1000) == "high";
+        assert performSparseRangeSwitch(1005) == "high";
+        assert performSparseRangeSwitch(0) == "default";
+
+        assert performSparseRangeSwitch(0x1_0000_0000 - 1000) == "default";
+        assert performSparseRangeSwitch(1005 - 0x1_0000_0000) == "default";
+    }
+
+    String performSparseRangeSwitch(Int64 n) {
+        switch (n) {
+        case -1000..-995:
+            return "low";
+        case 1000..1005:
+            return "high";
+        default:
+            return "default";
+        }
+    }
+
+    void testMinMaxSwitch() {
+        assert performMinMaxSwitch(Int64.MinValue) == "min";
+        assert performMinMaxSwitch(Int64.MaxValue) == "max";
+        assert performMinMaxSwitch(0) == "default";
+        assert performMinMaxSwitch(-1) == "default";
+    }
+
+    String performMinMaxSwitch(Int64 n) {
+        switch (n) {
+        case -9223372036854775808:
+            return "min";
+        case 9223372036854775807:
+            return "max";
+        default:
+            return "default";
+        }
     }
 
     void testSimpleSwitchWithNullable() {
