@@ -30,6 +30,7 @@ import java.util.concurrent.Phaser;
 import java.util.concurrent.ThreadPoolExecutor;
 
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -43,6 +44,7 @@ import org.xvm.api.EmbeddingSupport.EntryPoint;
 import org.xvm.asm.ClassStructure;
 import org.xvm.asm.DirRepository;
 import org.xvm.asm.ErrorList;
+import org.xvm.asm.ErrorListener;
 import org.xvm.asm.ErrorListener.ErrorInfo;
 import org.xvm.asm.MethodStructure;
 import org.xvm.asm.ModuleRepository;
@@ -928,6 +930,41 @@ public class EmbeddingSupportTest {
         }
     }
 
+    @Test
+    public void joiningOrClosingARunFromTheReportOfItsEndIsRefusedAndTheRunEnds() throws IOException {
+        compileAndStore("""
+                module FailsOnALine {
+                    void run() {
+                        @Inject Console console;
+                        console.readLine();
+                        throw new IllegalState("failed");
+                    }
+                }
+                """);
+        AtomicReference<Control>                    control  = new AtomicReference<>();
+        CopyOnWriteArrayList<IllegalStateException> refusals = new CopyOnWriteArrayList<>();
+        // both operations would wait for the run, which does not end until this report returns
+        ErrorListener errs = ErrorListener.collecting(err -> {
+            if (err.getCode().equals(EmbeddingSupport.ERR_UNHANDLED_EXCEPTION)) {
+                Control run = control.get();
+                refusals.add(assertThrows(IllegalStateException.class, run::join));
+                refusals.add(assertThrows(IllegalStateException.class, run::close));
+            }
+        });
+        // the run fails once it has its line, which it gets once its control is known here
+        CompletableFuture<String> line = new CompletableFuture<>();
+        control.set(support.runMethod(input(), "FailsOnALine", null, EntryPoint.RUN,
+                new PrintWriter(new StringWriter(), true), _ -> line.join(), rootDir.toFile(), errs));
+        assertNotNull(control.get());
+        line.complete("line");
+
+        // bounded, unlike a try's close, so that a close that never returns fails the test
+        Control run = control.get();
+        Await.run("the run's end", run::join);
+        assertEquals(2, refusals.size(), refusals::toString);
+        Await.run("the run's close", run::close);
+    }
+
     // ----- helpers -------------------------------------------------------------------------------
 
     /**
@@ -1026,11 +1063,12 @@ public class EmbeddingSupportTest {
                        ConsoleInput consoleIn) {
         StringWriter output  = new StringWriter();
         ErrorList    errs    = new ErrorList(25);
-        Control      control = support.runMethod(input(), moduleName, null,
-                new EntryPoint(methodName, args), new PrintWriter(output, true), consoleIn,
-                rootDir.toFile(), errs);
+        EntryPoint   entry   = new EntryPoint(methodName, args);
+        Control      control = support.runMethod(input(), moduleName, null, entry,
+                new PrintWriter(output, true), consoleIn, rootDir.toFile(), errs);
         assertNotNull(control, () -> moduleName + " did not start: " + errs.getErrors());
         try (control) {
+            assertEquals(entry, control.entryPoint());
             Await.run(control::join);
         }
         return output.toString();
@@ -1046,6 +1084,8 @@ public class EmbeddingSupportTest {
         assertNotNull(control, () -> moduleName + " did not start: " + errs.getErrors());
         try (control) {
             Await.run(control::join);
+            // even ignored arguments are part of the caller's request
+            assertEquals(entry, control.entryPoint());
         }
         return errs;
     }

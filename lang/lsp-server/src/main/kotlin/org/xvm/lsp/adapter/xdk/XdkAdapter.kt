@@ -1737,11 +1737,13 @@ class XdkAdapter
         }
 
         /**
-         * Called under lifecycle, after queuing editor work for a project file, which must not wait seconds for an XDK
-         * copy's compile: the compiler runs one compile at a time, as EmbeddingSupport asks of compiles that share its
-         * repository. A copy's compile that runs stops at the compiler's next check for cancellation and runs again
-         * after that work ([requeued]); one that waits moves behind it. A project's queries, which can come many at a
-         * time, wait as before.
+         * Called under lifecycle after queuing editor work for a project file. The adapter uses one
+         * worker to compile modules and inspect their live structures. Editor work should not have
+         * to wait for that worker to finish compiling a copy of an XDK module.
+         *
+         * A running compilation of a copy stops at the next cancellation check and is [requeued]
+         * behind the editor work. Queued copies move behind it too. Project queries keep their
+         * place in the queue.
          */
         private fun yieldCopyCompiles() {
             runningCopy?.takeUnless { it.preempted }?.let {

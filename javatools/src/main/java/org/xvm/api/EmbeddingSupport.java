@@ -9,7 +9,6 @@ import java.time.Instant;
 
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -17,17 +16,12 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-import java.util.function.Function;
-
-import java.util.stream.Stream;
-
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.TestOnly;
 
 import org.xvm.asm.ConstantPool;
 import org.xvm.asm.DirRepository;
-import org.xvm.asm.ErrorList;
 import org.xvm.asm.ErrorListener;
 import org.xvm.asm.FileStructure;
 import org.xvm.asm.LinkedRepository;
@@ -38,45 +32,29 @@ import org.xvm.asm.Version;
 
 import org.xvm.asm.constants.TypeConstant;
 
-import org.xvm.compiler.BuildRepository;
-import org.xvm.compiler.Compiler;
-import org.xvm.compiler.CompilerException;
 import org.xvm.compiler.InstantRepository;
-import org.xvm.compiler.Parser;
 import org.xvm.compiler.Source;
 
-import org.xvm.compiler.Token.Id;
-import org.xvm.compiler.ast.AstNode;
 import org.xvm.compiler.ast.InvocationExpression;
 import org.xvm.compiler.ast.NewExpression;
 import org.xvm.compiler.ast.PropertyDeclarationStatement;
 import org.xvm.compiler.ast.StatementBlock;
-import org.xvm.compiler.ast.TypeCompositionStatement;
-import org.xvm.compiler.ast.bindings.BindingCollectors;
 import org.xvm.compiler.ast.bindings.CursorBinding;
 import org.xvm.compiler.ast.bindings.InitializerBinding;
 import org.xvm.compiler.ast.bindings.InvocationBinding;
 import org.xvm.compiler.ast.partial.IncompleteStatement;
-import org.xvm.compiler.ast.partial.PartialSyntax;
 
 import org.xvm.runtime.Debugger;
 import org.xvm.runtime.SessionDebugger;
 
-import org.xvm.runtime.template._native.io.xExternalConsole;
-
 import org.xvm.tool.Console;
-import org.xvm.tool.Launcher.LauncherException;
-import org.xvm.tool.LauncherOptions.CompilerOptions;
 import org.xvm.tool.ModuleInfo;
-import org.xvm.tool.ModuleInfo.Node;
 
 import static java.util.Objects.requireNonNull;
 
 import static org.xvm.asm.ErrorListener.NOWHERE;
 import static org.xvm.asm.ErrorListener.at;
 import static org.xvm.util.Handy.quoted;
-import static org.xvm.util.Handy.resolveFile;
-import static org.xvm.util.Severity.ERROR;
 
 /**
  * A class used to support embedding Ecstasy tools. This implementation uses the Connector API to
@@ -84,29 +62,17 @@ import static org.xvm.util.Severity.ERROR;
  * any number of child containers to "run()" modules. EmbeddingSupport is a singleton, but it does
  * require configuration; specifically, it requires a Module Repository from which to load the core
  * Ecstasy classes. Without configuration, EmbeddingSupport will attempt to locate the core Ecstasy
- * classes using the "XDK_HOME" OS property.
+ * classes in the lib/ and javatools/ directories of the XDK that the "XDK_HOME" environment
+ * variable names.
  *
- * <p>Hosts must serialize compilations that share this instance's configured repository.
- * Configuration must complete before compilation or execution begins.
+ * <p>EmbeddingSupport is a singleton because running a module requires the interpreter, whose state
+ * is shared by the whole JVM. For the same reason, its core repository can be configured only once,
+ * and configuration must complete before compilation or execution begins.
  *
- * <p>EmbeddingSupport is a singleton because running a module requires the interpreter, and the
- * interpreter keeps JVM-wide state. When the Connector creates its NativeContainer, the container
- * constructs every native class template, and the template constructors assign static fields such
- * as {@code xObject.INSTANCE} and {@code xObject.CLASS}; there are about 150 such assignments in
- * the {@code org.xvm.runtime} classes. A second interpreter in the same JVM would overwrite them
- * underneath the first, so there can be only one interpreter, and therefore only one
- * EmbeddingSupport, whose core repository can be configured only once.
- *
- * <p>Compiling does not use the interpreter, so it does not need the singleton: a
- * {@link ModuleCompiler} can be created for any core repository, any number of times. The compile
- * methods here are a convenience that compile against the configured core repository.
- *
- * <p>The restriction could be removed by making the static runtime state belong to the runtime
- * that creates it: the templates and class compositions that are now in static fields would be
- * held by the NativeContainer, which already maps types to their templates, and reached through
- * the container that each template already refers to. With no JVM-wide state left, a Connector,
- * and with it EmbeddingSupport, could be an ordinary object created for a given core repository,
- * and {@link #configure} would become a constructor.
+ * <p>Compiling does not need the interpreter. The compile methods here compile through a
+ * {@link ModuleCompiler} over the configured core repository, so they take turns with the other
+ * compilations over that repository object, as ModuleCompiler describes. To compile against
+ * another core repository, create a ModuleCompiler for it.
  */
 public class EmbeddingSupport {
     // ----- internal (construction etc.) ----------------------------------------------------------
@@ -125,22 +91,11 @@ public class EmbeddingSupport {
 
     private static final Object LOCK = new Object();
 
-    private static final Console SILENT_CONSOLE = new Console() {
-        @Override
-        public String out(Object value) {
-            return String.valueOf(value);
-        }
-
-        @Override
-        public String err(Object value) {
-            return String.valueOf(value);
-        }
-    };
-
     private volatile boolean configured;
     private ModuleRepository cfgRepo;
+    private ModuleCompiler   compiler;
     private String           cfgInjector;
-    private Connector        connector;
+    private Engine           engine;
 
     /**
      * Build a read-only repository over whichever of the given directories exist.
@@ -216,18 +171,18 @@ public class EmbeddingSupport {
      */
     private boolean verifyConfigured() {
         if (!configured) {
-            // attempt to auto-configure
-            String home = System.getenv("XDK_HOME");
-            if (home != null) {
-                // an XDK keeps its libraries in lib/ and the two modules the compiler bootstraps
-                // against - the turtle, mack.xtclang.org, and the native bridge - in javatools/.
-                // Configuring only lib/ produced a repository that could never compile anything:
-                // every compile failed in prelinkSystemLibraries with "Unable to load module:
-                // mack.xtclang.org", reported as an internal error with no location
-                var dirHome = new File(home);
-                var repo = repoOver(new File(dirHome, "lib"), new File(dirHome, "javatools"));
-                if (repo != null) {
-                    configure(repo, null);
+            // attempt to auto-configure, under the lock so that threads that find the instance
+            // unconfigured at the same time configure it once; an XDK keeps its libraries in lib/
+            // and the two modules the compiler bootstraps against - the turtle, mack.xtclang.org,
+            // and the native bridge - in javatools/
+            synchronized (LOCK) {
+                String home = System.getenv("XDK_HOME");
+                if (!configured && home != null) {
+                    var dirHome = new File(home);
+                    var repo = repoOver(new File(dirHome, "lib"), new File(dirHome, "javatools"));
+                    if (repo != null) {
+                        configure(repo, null);
+                    }
                 }
             }
 
@@ -237,6 +192,15 @@ public class EmbeddingSupport {
             }
         }
         return true;
+    }
+
+    /**
+     * @return the compiler over the configured core repository
+     * @throws IllegalStateException if not configured
+     */
+    private ModuleCompiler compiler() {
+        verifyConfigured();
+        return compiler;
     }
 
     /**
@@ -250,13 +214,18 @@ public class EmbeddingSupport {
      * @return the Connector instance
      */
     public Connector ensureConnector() {
+        return engine().connector();
+    }
+
+    /**
+     * @return the engine that runs this instance's modules, which is started on first use
+     */
+    private Engine engine() {
         synchronized (LOCK) {
-            if (connector == null) {
-                this.connector = useJit()
-                        ? JitControl.createConnector(cfgRepo)
-                        : InterpreterControl.createConnector(cfgRepo);
+            if (engine == null) {
+                engine = useJit() ? new JitEngine(cfgRepo) : new InterpreterEngine(cfgRepo);
             }
-            return connector;
+            return engine;
         }
     }
 
@@ -268,9 +237,9 @@ public class EmbeddingSupport {
     @TestOnly
     void shutdown() {
         synchronized (LOCK) {
-            if (connector != null) {
-                connector.shutdown();
-                connector = null;
+            if (engine != null) {
+                engine.connector().shutdown();
+                engine = null;
             }
         }
     }
@@ -283,9 +252,7 @@ public class EmbeddingSupport {
      * @return the number of registered external consoles
      */
     public int registeredConsoles() {
-        return ensureConnector() instanceof InterpreterConnector interpreter
-                ? xExternalConsole.registeredCount(interpreter.getNativeContainer())
-                : 0;
+        return engine().registeredConsoles();
     }
 
     /**
@@ -297,9 +264,7 @@ public class EmbeddingSupport {
      * @return the number of threads in the runtime's pool
      */
     public int runtimeThreads() {
-        return ensureConnector() instanceof InterpreterConnector interpreter
-                ? interpreter.getNativeContainer().f_runtime.f_executorXVM.getPoolSize()
-                : 0;
+        return engine().runtimeThreads();
     }
 
     // ----- API -----------------------------------------------------------------------------------
@@ -323,7 +288,8 @@ public class EmbeddingSupport {
      *
      * @return this configured host support instance
      */
-    public EmbeddingSupport configure(ModuleRepository coreRepo, String customInjector) {
+    public EmbeddingSupport configure(@NotNull ModuleRepository coreRepo, String customInjector) {
+        requireNonNull(coreRepo, "coreRepo");
         synchronized (LOCK) {
             if (configured) {
                 if (!(Objects.equals(coreRepo, cfgRepo) && Objects.equals(customInjector, cfgInjector))) {
@@ -331,6 +297,7 @@ public class EmbeddingSupport {
                 }
             } else {
                 cfgRepo     = coreRepo;
+                compiler    = new ModuleCompiler(coreRepo);
                 cfgInjector = customInjector;
                 configured  = true;
             }
@@ -389,8 +356,8 @@ public class EmbeddingSupport {
      * each root's Source; child parent pointers may not yet be installed. Binding maps are
      * immutable identity snapshots: keys and values compare by reference, not structural equality.
      *
-     * @param module               the compiled module, or null if the compilation did not get
-     *                             that far
+     * @param module               the compiled module, or null if the compilation did not
+     *                             succeed, as after an error or a cancellation after emission
      * @param file                 the file structure that was built, or null if it did not get
      *                             that far
      * @param ast                  the assembled source tree, or null if loading/parsing failed;
@@ -467,13 +434,11 @@ public class EmbeddingSupport {
     /**
      * Compile a module held in memory, and answer with everything the attempt produced.
      *
-     * <p>A diagnostic's identity includes the name of the source it came from, so a host holding
-     * several documents that are not on disk - an editor's unsaved buffers - has to be able to
-     * tell them apart. Without a name, two documents with a problem at the same offset produce
-     * the same identity and a listener that deduplicates discards the second. The name belongs to
-     * the document rather than to the act of compiling it, which is why this takes a
-     * {@link Source}: {@code new Source(text, uri)} says it once, where a second String parameter
-     * would sit next to the first and be silently swappable with it.
+     * <p>The source's name is part of the identity of each diagnostic from it. A host that compiles
+     * several documents that are not on disk, such as an editor's unsaved buffers, must give each
+     * one its own name, as in {@code new Source(text, uri)}. Otherwise two problems at the same
+     * offset in different documents have the same identity, and a listener that deduplicates
+     * diagnostics discards one of them.
      *
      * @param source  the source to compile, carrying whatever name it was created with
      * @param input   (optional) the module repository to read any required modules from
@@ -484,7 +449,7 @@ public class EmbeddingSupport {
     public Compilation compileModule(Source source, ModuleRepository input, @NotNull ErrorListener errs) {
         requireNonNull(source, "source");
         requireNonNull(errs, "errs");
-        return compileModule(listener -> ParsedSources.parse(source, listener), input, errs);
+        return compiler().compileModule(source, input, errs);
     }
 
     /**
@@ -503,7 +468,7 @@ public class EmbeddingSupport {
     public Compilation compileModule(ModuleInfo sources, ModuleRepository input, @NotNull ErrorListener errs) {
         requireNonNull(sources, "sources");
         requireNonNull(errs, "errs");
-        return compileModule(listener -> ParsedSources.parse(sources, listener), input, errs);
+        return compiler().compileModule(sources, input, errs);
     }
 
     /**
@@ -545,7 +510,7 @@ public class EmbeddingSupport {
                                                              @NotNull ErrorListener errs) {
         requireNonNull(source, "source");
         requireNonNull(errs, "errs");
-        return analyzeDeclarations(listener -> ParsedSources.parse(source, listener), input, errs);
+        return compiler().analyzeDeclarations(source, input, errs);
     }
 
     /**
@@ -561,16 +526,7 @@ public class EmbeddingSupport {
                                                              @NotNull ErrorListener errs) {
         requireNonNull(sources, "sources");
         requireNonNull(errs, "errs");
-        return analyzeDeclarations(listener -> ParsedSources.parse(sources, listener), input, errs);
-    }
-
-    private Optional<DeclarationAnalysis> analyzeDeclarations(Function<ErrorListener, ParsedSources> parse,
-                                                            ModuleRepository input, ErrorListener errs) {
-        var attempt = runCompiler(parse, input, errs, CursorBinding.Collector.NONE, CompilationGoal.DECLARATIONS);
-        var compiler = attempt.compiler();
-        return attempt.succeeded()
-                ? Optional.of(new DeclarationAnalysis(compiler.file, compiler.ast, compiler.sourceTrees))
-                : Optional.empty();
+        return compiler().analyzeDeclarations(sources, input, errs);
     }
 
     /**
@@ -601,7 +557,7 @@ public class EmbeddingSupport {
         /**
          * No facts: no source syntax and no sites, and no semantic analysis.
          */
-        private static final PartialAnalysis NONE = syntaxOnly(List.of());
+        static final PartialAnalysis NONE = syntaxOnly(List.of());
 
         public PartialAnalysis {
             sourceTrees      = List.copyOf(sourceTrees);
@@ -616,7 +572,7 @@ public class EmbeddingSupport {
          *
          * @return the syntax alone, without sites and without semantic analysis
          */
-        private static PartialAnalysis syntaxOnly(List<StatementBlock> sourceTrees) {
+        static PartialAnalysis syntaxOnly(List<StatementBlock> sourceTrees) {
             return new PartialAnalysis(sourceTrees, List.of(), null, Map.of(), Map.of(), Map.of());
         }
     }
@@ -637,10 +593,7 @@ public class EmbeddingSupport {
     public PartialAnalysis analyzeIncomplete(Source source, ModuleRepository input, @NotNull ErrorListener errs) {
         requireNonNull(source, "source");
         requireNonNull(errs, "errs");
-        return analyzeIncomplete(listener -> {
-            var tree = Parser.forPartialAnalysis(source, listener).parseSource();
-            return new ParsedSources(tree, List.of(tree));
-        }, Parser.UNEXPECTED_EOF, input, errs);
+        return compiler().analyzeIncomplete(source, input, errs);
     }
 
     /**
@@ -663,10 +616,7 @@ public class EmbeddingSupport {
                                              @NotNull ErrorListener errs) {
         requireNonNull(source, "source");
         requireNonNull(errs, "errs");
-        return analyzeIncomplete(listener -> {
-            var tree = Parser.forPartialAnalysis(source, cursor, listener).parseSource();
-            return new ParsedSources(tree, List.of(tree));
-        }, Parser.INCOMPLETE_EXPRESSION, input, errs);
+        return compiler().analyzeIncomplete(source, cursor, input, errs);
     }
 
     /**
@@ -689,80 +639,8 @@ public class EmbeddingSupport {
                                             ModuleRepository input, @NotNull ErrorListener errs) {
         requireNonNull(sources, "sources");
         requireNonNull(errs, "errs");
-        var name = resolveFile(requireNonNull(sourceFile, "sourceFile")).getPath();
-        return analyzeIncomplete(listener -> {
-            var assembly = ErrorListener.cancellable(ErrorListener.collecting(listener::log), listener::isAbortDesired);
-            var root = sources.getSourceTree(assembly, (source, nodeErrors) -> {
-                if (!name.equals(source.getFileName())) {
-                    return new Parser(source, nodeErrors).parseSource();
-                }
-                ErrorListener partial = ErrorListener.cancellable(ErrorListener.collecting(error -> {
-                    if (error.getCode().equals(Parser.INCOMPLETE_EXPRESSION)) {
-                        listener.log(error);
-                    } else {
-                        nodeErrors.log(error);
-                    }
-                }), listener::isAbortDesired);
-                return Parser.forPartialAnalysis(source, cursor, partial).parseSource();
-            });
-            return ParsedSources.of(sources, root);
-        }, Parser.INCOMPLETE_EXPRESSION, input, errs);
-    }
-
-    private PartialAnalysis analyzeIncomplete(Function<ErrorListener, ParsedSources> parse, String boundaryCode,
-                                             ModuleRepository input, ErrorListener errs) {
-        verifyConfigured();
-        var delivered = new HashSet<String>();
-        var host = ErrorListener.cancellable(ErrorListener.collecting(error -> {
-            if (delivered.add(error.genUID())) {
-                errs.log(error);
-            }
-        }), errs::isAbortDesired);
-        var syntaxErrors = new ErrorList(ErrorList.UNLIMITED);
-        ParsedSources parsed;
-        try {
-            if (host.isAbortDesired()) {
-                return PartialAnalysis.NONE;
-            }
-            parsed = parse.apply(ErrorListener.tee(syntaxErrors, host));
-        } catch (CompilerException e) {
-            return PartialAnalysis.NONE;
-        } catch (RuntimeException | AssertionError e) {
-            host.error(ERR_INTERNAL, NOWHERE, e, "Incomplete-source parsing failed");
-            return PartialAnalysis.NONE;
-        }
-
-        if (parsed.root() == null) {
-            return PartialAnalysis.syntaxOnly(parsed.sources());
-        }
-        var sites = incompleteSites(parsed.root()).distinct().toList();
-        if (sites.size() != 1 || syntaxErrors.getErrors().stream().anyMatch(error ->
-                error.getSeverity().isAtLeast(ERROR) && !error.getCode().equals(boundaryCode))) {
-            return PartialAnalysis.syntaxOnly(parsed.sources());
-        }
-
-        var cursors = new CursorBinding.Collector();
-        var attempt = runCompiler(listener -> parsed, input, host,
-                cursors, CompilationGoal.PARTIAL).compiler().result();
-        // Anonymous construction can replace its deferred body with an owned class/validation
-        // clone. Publish only surviving syntax, never the pre-validation cursor identity.
-        // Primary-constructor defaults can expose the same surviving node through both the
-        // written parameter and generated property getter. Publish each identity only once.
-        var surviving = incompleteSites(parsed.root()).distinct().toList();
-        return new PartialAnalysis(parsed.sources(), surviving, attempt.pool(),
-                attempt.callBindings(), cursors.finish(parsed.sources()), attempt.functionBindings());
-    }
-
-    /**
-     * Parsed children exist before parent links; expose the innermost unfinished operations.
-     */
-    private static Stream<IncompleteStatement> incompleteSites(AstNode node) {
-        var nested = PartialSyntax.children(node).flatMap(EmbeddingSupport::incompleteSites);
-        if (node instanceof IncompleteStatement site) {
-            var descendants = nested.toList();
-            return descendants.isEmpty() ? Stream.of(site) : descendants.stream();
-        }
-        return nested;
+        requireNonNull(sourceFile, "sourceFile");
+        return compiler().analyzeIncomplete(sources, sourceFile, cursor, input, errs);
     }
 
     /**
@@ -772,219 +650,6 @@ public class EmbeddingSupport {
         var copy = new IdentityHashMap<K, V>();
         source.forEach((key, value) -> copy.put(requireNonNull(key), requireNonNull(value)));
         return Collections.unmodifiableMap(copy);
-    }
-
-    /**
-     * Available source trees, with an assembled root only when parsing and loading succeeded.
-     */
-    private record ParsedSources(StatementBlock root, List<StatementBlock> sources) {
-        /**
-         * Keep recovered syntax for diagnostics even when errors prevent compiling the root.
-         */
-        static ParsedSources parse(Source source, ErrorListener errs) {
-            var tree = new Parser(source, errs).parseSource();
-            return new ParsedSources(errs.hasSeriousErrors() ? null : tree, List.of(tree));
-        }
-
-        /**
-         * Assemble the module before reading the per-source trees populated during parsing.
-         */
-        static ParsedSources parse(ModuleInfo sources, ErrorListener errs) {
-            return of(sources, sources.getSourceTree(errs));
-        }
-
-        /**
-         * The module's assembled root, if loading and parsing succeeded, and its per-source trees.
-         */
-        static ParsedSources of(ModuleInfo sources, Node root) {
-            return new ParsedSources(root == null ? null : (StatementBlock) root.ast(), sources.getParsedSources());
-        }
-    }
-
-    private Compilation compileModule(Function<ErrorListener, ParsedSources> parse,
-                                      ModuleRepository input, ErrorListener errs) {
-        return runCompiler(parse, input, errs, CursorBinding.Collector.NONE,
-                CompilationGoal.MODULE).compiler().result();
-    }
-
-    /**
-     * Selects declaration resolution alone, the full validation and emission pipeline, or that
-     * pipeline up to its first error, as a partial analysis needs: the diagnostic of its incomplete
-     * site is what stops the method that holds it from emitting.
-     */
-    private enum CompilationGoal { DECLARATIONS, MODULE, PARTIAL }
-
-    /**
-     * Keeps partial compiler state alongside whether the requested goal completed successfully.
-     */
-    private record CompilerAttempt(EmbeddingCompiler compiler, boolean succeeded) {}
-
-    private CompilerAttempt runCompiler(Function<ErrorListener, ParsedSources> parse,
-                                       ModuleRepository input, ErrorListener errs,
-                                       CursorBinding.Collector cursors, CompilationGoal goal) {
-        verifyConfigured();
-        var compiler = new EmbeddingCompiler(parse, input, cfgRepo, errs, cursors, goal);
-        try {
-            return new CompilerAttempt(compiler, !errs.isAbortDesired() && compiler.process() == 0
-                    && !errs.hasSeriousErrors() && !errs.isAbortDesired());
-        } catch (LauncherException e) {
-            // Expected aborts already have diagnostics or a cancellation request.
-            if (!errs.hasSeriousErrors() && !errs.isAbortDesired()) {
-                errs.error(ERR_INTERNAL, NOWHERE, e, "Compilation failed");
-            }
-        } catch (RuntimeException | AssertionError e) {
-            // An earlier source error must not hide an unexpected compiler failure.
-            errs.error(ERR_INTERNAL, NOWHERE, e, "Compilation failed");
-        }
-        return new CompilerAttempt(compiler, false);
-    }
-
-    /**
-     * Adapter that supplies the source and repositories to the standard compiler pipeline and
-     * captures its single compiled module instead of writing it to disk.
-     */
-    private static class EmbeddingCompiler
-            extends org.xvm.tool.Compiler {
-        private final Function<ErrorListener, ParsedSources> parse;
-        private final InvocationBinding.Collector bindings = new InvocationBinding.Collector();
-        private final CursorBinding.Collector cursors;
-        private final CompilationGoal goal;
-
-        private final ModuleRepository     inRepo;
-        private final ModuleRepository     coreRepo;
-        private       ModuleStructure      module;
-        private       FileStructure        file;
-        private       StatementBlock       ast;
-        private       List<StatementBlock> sourceTrees = List.of();
-
-        /**
-         * Everything this attempt produced.
-         *
-         * <p>Each part is present when the attempt got that far and null when it did not, which the
-         * fields already say: the module is only ever assigned on success, and the file structure
-         * and the AST only once they exist. So there is nothing for the caller to decide, and no
-         * success flag to pass in and get wrong.
-         *
-         * @return the outcome; never null, though its parts may be
-         */
-        Compilation result() {
-            var facts = bindings.finishFacts(ast == null ? List.of() : List.of(ast));
-            return new Compilation(module, file, ast, sourceTrees, facts.methods(), facts.functions(),
-                    facts.constructors(), facts.initializers());
-        }
-
-        @Override
-        public boolean isAbortDesired() {
-            // Cancellation must also stop between phases; stopping only an individual compiler
-            // loop would let the following phase run against an unfinished predecessor.
-            return super.isAbortDesired() || m_errors.isAbortDesired();
-        }
-
-        protected EmbeddingCompiler(Function<ErrorListener, ParsedSources> parse,
-                                    ModuleRepository input, ModuleRepository core, ErrorListener errs,
-                                    CursorBinding.Collector cursors, CompilationGoal goal) {
-            super(CompilerOptions.builder().build(), SILENT_CONSOLE, errs);
-
-            this.parse    = parse;
-            this.cursors  = cursors;
-            this.goal     = goal;
-            this.inRepo   = input;
-            this.coreRepo = core;
-        }
-
-        @Override
-        protected int process() {
-            var repoLib = ensureLibraryRepo();
-            checkErrors("repository setup");
-
-            prelinkSystemLibraries(repoLib);
-            checkErrors("system library linking");
-
-            // The launcher stops the next compilation stage on any error. Each stage still goes on
-            // past its own errors, subject to the host's budget and cancellation, and so reports
-            // all of them: a stage logging to the launcher directly would stop at its first error,
-            // and a changed method would be an error in one of its callers instead of in each. A
-            // partial analysis is the exception, which stops at its incomplete site's error.
-            var errs = ErrorListener.cancellable(ErrorListener.collecting(this::log), m_errors::isAbortDesired);
-            StatementBlock block;
-            try {
-                var parsed = parse.apply(errs);
-                block = this.ast = parsed.root();
-                this.sourceTrees = parsed.sources();
-            } catch (CompilerException e) {
-                return 1;
-            }
-            if (checkErrors("source parsing") != 0) {
-                return 1;
-            }
-
-            if (block == null) {
-                error(ERR_MODULE_SOURCE, NOWHERE);
-                return 1;
-            }
-
-            if (block.getStatements().isEmpty()) {
-                block.log(this, ERROR, ERR_MODULE_SOURCE);
-                return checkErrors("source parsing");
-            }
-            var stmt = block.getStatements().getLast();
-            if (!(stmt instanceof TypeCompositionStatement stmtModule)
-                    || stmtModule.getCategory().getId() != Id.MODULE) {
-                stmt.log(this, ERROR, ERR_MODULE_SOURCE);
-                return checkErrors("source parsing");
-            }
-
-            var compiler = new Compiler(stmtModule, goal == CompilationGoal.PARTIAL ? this : errs,
-                    new BindingCollectors(bindings, cursors));
-            var struct = compiler.generateInitialFileStructure();
-            this.file = struct;
-            if (struct == null || checkErrors("module creation") != 0) {
-                return 1;
-            }
-
-            try {
-                repoLib.storeModule(struct.getModule());
-            } catch (IOException e) {
-                log(ERROR, e, "I/O exception storing module: {}", struct.getModule().getName());
-                return 1;
-            }
-
-            if (goal == CompilationGoal.DECLARATIONS) {
-                resolveDeclarations(List.of(compiler), repoLib);
-                return hasSeriousErrors() || isAbortDesired() ? 1 : 0;
-            }
-
-            int result = super.compile(List.of(compiler), repoLib);
-            if (result == 0 && !isAbortDesired()) {
-                this.module = struct.getModule();
-            }
-            return result;
-        }
-
-        @Override
-        protected int compile(List<Compiler> compilers, ModuleRepository repoLib) {
-            throw new IllegalStateException("This method must not be called");
-        }
-
-        @Override
-        protected ModuleRepository configureLibraryRepo(List<File> ignore) {
-            var build = new BuildRepository();
-            return inRepo == null || inRepo == coreRepo
-                    ? new LinkedRepository(true, build, coreRepo)
-                    : new LinkedRepository(true, build, inRepo, coreRepo);
-        }
-
-        @Override
-        protected int emitModules(List<Node> allNodes, ModuleRepository ignore) {
-            throw new IllegalStateException("This method must not be called");
-        }
-
-        /**
-         * @return the result of the compilation
-         */
-        protected ModuleStructure getModule() {
-            return module;
-        }
     }
 
     /**
@@ -1022,7 +687,7 @@ public class EmbeddingSupport {
     }
 
     /**
-     * The method to invoke as a module's entry point, and the arguments to pass it.
+     * The entry method and arguments requested by the caller.
      *
      * @param name  the name of the entry method, conventionally "run"
      * @param args  the arguments for the entry method; never shell-parsed
@@ -1052,6 +717,13 @@ public class EmbeddingSupport {
     public interface Control
             extends AutoCloseable {
         /**
+         * @return the execution entry point requested by the caller (including its arguments)
+         *
+         * @see EmbeddingSupport#WARN_ARGUMENTS_IGNORED
+         */
+        EntryPoint entryPoint();
+
+        /**
          * @return true if the module is still running: until its entry method has returned and,
          *         as on the command line, its services have nothing left to do, none of them at
          *         work or waiting and nothing pending that keeps it alive, such as a "keepAlive"
@@ -1061,6 +733,9 @@ public class EmbeddingSupport {
 
         /**
          * Wait for the module to finish running, as {@link #running()} defines it.
+         *
+         * @throws IllegalStateException if called from this run's end report, which must
+         *                               return before the run can finish
          */
         void join();
 
@@ -1085,6 +760,9 @@ public class EmbeddingSupport {
          * Stop the app if necessary, wait for it to terminate, and release all of its resources.
          * Closing again, also from another thread while the first close is in progress, returns
          * once the first close is done.
+         *
+         * @throws IllegalStateException if called from the report of this run's end, such as its
+         *                               error listener: the close would wait for the report
          */
         @Override
         void close();
@@ -1247,11 +925,8 @@ public class EmbeddingSupport {
         }
 
         try {
-            Connector connector = ensureConnector();
-            return useJit()
-                    ? JitControl.create(connector, module, repository, console, rootDir, errs)
-                    : InterpreterControl.create(connector, module, repository, entry, console,
-                            consoleIn, rootDir, debugger, errs);
+            return engine().run(module, repository, entry, console, consoleIn, rootDir, debugger,
+                    errs);
         } catch (RuntimeException | AssertionError e) {
             // an AssertionError is an Error, so the RuntimeException guard alone let a tripped
             // assertion in the structure code past this report and out to the host. Errors are

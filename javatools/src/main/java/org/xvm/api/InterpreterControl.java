@@ -12,6 +12,9 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import org.xvm.api.EmbeddingSupport.ConsoleInput;
+import org.xvm.api.EmbeddingSupport.EntryPoint;
+
 import org.xvm.asm.ErrorListener;
 import org.xvm.asm.FileStructure;
 import org.xvm.asm.MethodStructure;
@@ -50,17 +53,6 @@ import static org.xvm.api.EmbeddingSupport.WARN_ARGUMENTS_IGNORED;
 class InterpreterControl
         implements EmbeddingSupport.Control {
     /**
-     * Create and start the shared interpreter connector that hosts the runner module.
-     */
-    static Connector createConnector(ModuleRepository repository) {
-        InterpreterConnector connector = new InterpreterConnector(repository);
-        connector.setDebugger(Debugger.NONE);
-        connector.loadModule("runner.xtclang.org");
-        connector.start(null);
-        return connector;
-    }
-
-    /**
      * Create and start a control for the specified module.
      *
      * @param entry       the entry method to invoke and its arguments
@@ -69,15 +61,10 @@ class InterpreterControl
      * @param debugger    the run's debugger, or null; it is set before the task starts and
      *                    replaced by {@link Debugger#NONE} when the run ends or is closed
      */
-    static EmbeddingSupport.Control create(Connector connector, ModuleStructure module,
-                                           ModuleRepository repository,
-                                           EmbeddingSupport.EntryPoint entry, PrintWriter console,
-                                           EmbeddingSupport.ConsoleInput consoleIn, File rootDir,
-                                           Debugger debugger, ErrorListener errs) {
-        if (!(connector instanceof InterpreterConnector interpreter)) {
-            throw new IllegalArgumentException("An InterpreterConnector is required");
-        }
-
+    static EmbeddingSupport.Control create(InterpreterConnector interpreter, ModuleStructure module,
+                                           ModuleRepository repository, EntryPoint entry,
+                                           PrintWriter console, ConsoleInput consoleIn,
+                                           File rootDir, Debugger debugger, ErrorListener errs) {
         Instant started   = Instant.now();
         Long    consoleId = null;
 
@@ -122,8 +109,8 @@ class InterpreterControl
             long taskId = ((JavaLong) hTaskId).getValue();
 
             CompletableFuture<Void> completion = new CompletableFuture<>();
-            InterpreterControl      control    = new InterpreterControl(interpreter, module, rootDir,
-                    errs, taskId, consoleId, debugger, started, completion);
+            InterpreterControl      control    = new InterpreterControl(interpreter, module, entry,
+                    rootDir, errs, taskId, consoleId, debugger, started, completion);
             if (debugger != null) {
                 // the runner's own code is not the program; breakpoints are in place before the
                 // program's first op
@@ -180,11 +167,12 @@ class InterpreterControl
     }
 
     private InterpreterControl(InterpreterConnector connector, ModuleStructure module,
-                               File rootDir, ErrorListener errs, long taskId, Long consoleId,
-                               Debugger debugger, Instant started,
+                               EntryPoint entry, File rootDir, ErrorListener errs, long taskId,
+                               Long consoleId, Debugger debugger, Instant started,
                                CompletableFuture<Void> completion) {
         this.connector  = connector;
         this.module     = module;
+        this.entry      = entry;
         this.rootDir    = rootDir;
         this.errs       = errs;
         this.taskId     = taskId;
@@ -210,7 +198,12 @@ class InterpreterControl
                 this.result = result;
             } else {
                 this.result = null;
-                errs.error(ERR_UNHANDLED_EXCEPTION, at(module), failure);
+                REPORTING.set(this);
+                try {
+                    errs.error(ERR_UNHANDLED_EXCEPTION, at(module), failure);
+                } finally {
+                    REPORTING.remove();
+                }
             }
         } finally {
             this.stopped = Instant.now();
@@ -227,12 +220,18 @@ class InterpreterControl
     }
 
     @Override
+    public EntryPoint entryPoint() {
+        return entry;
+    }
+
+    @Override
     public boolean running() {
         return running;
     }
 
     @Override
     public void join() {
+        checkCanWait();
         completion.join();
     }
 
@@ -251,8 +250,15 @@ class InterpreterControl
         return result;
     }
 
+    private void checkCanWait() {
+        if (REPORTING.get() == this) {
+            throw new IllegalStateException("Cannot wait for a run while reporting its own end");
+        }
+    }
+
     @Override
     public void close() {
+        checkCanWait();
         if (!closed.compareAndSet(false, true)) {
             // another close stops and releases the run: return once it is done, not while the
             // run may still be going
@@ -298,8 +304,14 @@ class InterpreterControl
                 .join()).getStringValue();
     }
 
+    /**
+     * The run whose end the current thread reports to the run's listener, if any.
+     */
+    private static final ThreadLocal<InterpreterControl> REPORTING = new ThreadLocal<>();
+
     private final InterpreterConnector    connector;
     private final ModuleStructure         module;
+    private final EntryPoint              entry;
     private final File                    rootDir;
     private final ErrorListener           errs;
     private final long                    taskId;
