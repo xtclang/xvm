@@ -350,12 +350,13 @@ public record ModuleSet(List<SourceModule> modules, @Nullable ModuleRepository i
          */
         record Reuse(byte[] bytes) implements Plan {
             public Reuse {
-                bytes = requireNonNull(bytes, "bytes").clone();
+                requireNonNull(bytes, "bytes");
+                bytes = Arrays.copyOf(bytes, bytes.length);
             }
 
             @Override
             public byte[] bytes() {
-                return bytes.clone();
+                return Arrays.copyOf(bytes, bytes.length);
             }
 
             @Override

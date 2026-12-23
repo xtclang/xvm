@@ -55,7 +55,8 @@ public final class ModuleSetBuild {
      */
     public record ModuleFile(byte[] bytes) {
         public ModuleFile {
-            bytes = requireNonNull(bytes, "bytes").clone();
+            requireNonNull(bytes, "bytes");
+            bytes = Arrays.copyOf(bytes, bytes.length);
         }
 
         /**
@@ -63,7 +64,7 @@ public final class ModuleSetBuild {
          */
         @Override
         public byte[] bytes() {
-            return bytes.clone();
+            return Arrays.copyOf(bytes, bytes.length);
         }
 
         /**
