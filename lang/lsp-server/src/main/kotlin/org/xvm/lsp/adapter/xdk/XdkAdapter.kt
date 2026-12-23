@@ -23,6 +23,7 @@ import org.xvm.lsp.adapter.CallHierarchyItem
 import org.xvm.lsp.adapter.CallHierarchyOutgoingCall
 import org.xvm.lsp.adapter.CodeAction
 import org.xvm.lsp.adapter.CodeActionCompiles
+import org.xvm.lsp.adapter.CodeActionTrigger
 import org.xvm.lsp.adapter.CodeLens
 import org.xvm.lsp.adapter.CodeLensCommand
 import org.xvm.lsp.adapter.CompletionItem
@@ -1457,6 +1458,9 @@ class XdkAdapter
             SYMBOLS,
             NAVIGATION,
             CODE_ACTIONS(background = true),
+
+            /** The graph's compile that code actions prove against, made before a request waits for it ([prepareCodeActions]). */
+            CODE_ACTION_BASE(background = true),
             COMPLETION_IMPORTS,
             DIAGNOSTICS(background = true),
         }
@@ -3595,6 +3599,16 @@ class XdkAdapter
             diagnostics: List<Diagnostic>,
         ): List<CodeAction> = getCodeActionsAsync(uri, range, diagnostics).join()
 
+        /**
+         * Starts the graph's compile that code actions prove against, as a background query, which yields to the editor's
+         * work. The requests that come while it is pending share it; a change of the graph retires it, as it does a
+         * request's.
+         */
+        private fun prepareCodeActions() {
+            val root = synchronized(lifecycle) { project.buildOrder().firstOrNull()?.uri } ?: return
+            projectQuery(ProjectQueryKey(root, ProjectQueryKind.CODE_ACTION_BASE), Unit, asks = Unit) { it.prepareCodeActions() }
+        }
+
         /** Each kind's proofs run only when it is asked for: a request for one kind proves no other. */
         override fun getCodeActionsAsync(
             uri: String,
@@ -3603,15 +3617,26 @@ class XdkAdapter
             kinds: Set<CodeAction.CodeActionKind>,
         ): CompletableFuture<List<CodeAction>> = getCodeActionsAsync(uri, range, diagnostics, kinds) {}
 
-        /** As [getCodeActionsAsync]; [compiled] gets the module compiles that the request ran, which the server logs. */
+        /**
+         * As [getCodeActionsAsync]; [compiled] gets the module compiles that the request ran, which the server logs. A
+         * request that the editor sent as the caret moved ([CodeActionTrigger.AUTOMATIC]) and that names no diagnostics
+         * waits for no compile while no revision has one to prove against: it has no actions, and the graph's compile
+         * starts in the background ([prepareCodeActions]) for the requests after it. A quick fix, which names its
+         * diagnostics, still waits, as does a request of a client that names no [trigger].
+         */
         fun getCodeActionsAsync(
             uri: String,
             range: Range,
             diagnostics: List<Diagnostic>,
             kinds: Set<CodeAction.CodeActionKind>,
+            trigger: CodeActionTrigger? = null,
             compiled: (CodeActionCompiles) -> Unit,
         ): CompletableFuture<List<CodeAction>> =
             if (kinds.isEmpty()) {
+                CompletableFuture.completedFuture(emptyList())
+            } else if (trigger == CodeActionTrigger.AUTOMATIC && diagnostics.isEmpty() && hasProject(uri) && actionCache.base() == null) {
+                prepareCodeActions()
+                compiled(CodeActionCompiles(0, 0, cachedBase = false, building = true))
                 CompletableFuture.completedFuture(emptyList())
             } else if (hasProject(uri)) {
                 // a request that shares another's answer compiles nothing of its own, which its report says

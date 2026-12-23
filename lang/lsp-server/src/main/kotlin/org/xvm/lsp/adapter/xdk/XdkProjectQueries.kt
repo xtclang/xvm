@@ -1173,6 +1173,11 @@ internal class XdkProjectQueries(
             XdkRename.preservesBindings(before.within(affected), after.within(movedScopes), plan)
     }
 
+    /** Makes the revision's compile that code actions share ([revisionBase]), unless a request already made it. */
+    fun prepareCodeActions() {
+        revisionBase(revision())
+    }
+
     /**
      * Candidate syntax is insufficient: every edit must compile and preserve all existing bindings. A quick
      * fix names the request's [diagnostics] it resolves, those overlapping the code it repairs, so editors
