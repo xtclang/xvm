@@ -61,7 +61,7 @@ it already makes them, and partial queries reuse its existing validation and fit
 flowchart TD
     A[Editor document and workspace revisions] --> B[LSP adapter captures source and dependency inputs]
     B --> C[Serialized compiler worker]
-    C --> D[EmbeddingSupport and the ordinary compiler pipeline]
+    C --> D[EmbeddingSupport delegates to ModuleCompiler]
     D --> E[Attempt-owned diagnostics, syntax, structures and bindings]
     E --> F[SemanticModelBuilder copies facts into detached models]
     F --> G[Adapter checks that input revisions are still current]
@@ -80,7 +80,8 @@ The production path is visible in these files:
 | Capture module text, membership, URI aliases and resources; create fresh compilation inputs. | [XdkSources.kt](../lang/lsp-server/src/main/kotlin/org/xvm/lsp/adapter/xdk/XdkSources.kt) |
 | Schedule and serialize work, cancel obsolete attempts, and gate publication against current inputs. | [XdkAdapter.kt](../lang/lsp-server/src/main/kotlin/org/xvm/lsp/adapter/xdk/XdkAdapter.kt) |
 | Call and time the embedding APIs for ordinary, dependency and refactoring compilations. | [CompilerCalls.kt](../lang/lsp-server/src/main/kotlin/org/xvm/lsp/adapter/xdk/CompilerCalls.kt) |
-| Drive parsing, linking, resolution, validation and emission, or stop at the requested analysis goal. | [EmbeddingSupport.java](src/main/java/org/xvm/api/EmbeddingSupport.java), [tool/Compiler.java](src/main/java/org/xvm/tool/Compiler.java), [compiler/Compiler.java](src/main/java/org/xvm/compiler/Compiler.java) |
+| Delegate compilation and analysis to the compiler for the configured core repository. | [EmbeddingSupport.java](src/main/java/org/xvm/api/EmbeddingSupport.java) |
+| Drive parsing, linking, resolution, validation and emission, or stop at the requested analysis goal. | [ModuleCompiler.java](src/main/java/org/xvm/api/ModuleCompiler.java), [tool/Compiler.java](src/main/java/org/xvm/tool/Compiler.java), [compiler/Compiler.java](src/main/java/org/xvm/compiler/Compiler.java) |
 | Convert compiler objects and source positions to independently owned semantic data. | [SemanticModelBuilder.kt](../lang/lsp-server/src/main/kotlin/org/xvm/lsp/adapter/xdk/SemanticModelBuilder.kt), [SemanticModel.kt](../lang/lsp-server/src/main/kotlin/org/xvm/lsp/adapter/xdk/SemanticModel.kt), [PartialSemanticModel.kt](../lang/lsp-server/src/main/kotlin/org/xvm/lsp/adapter/xdk/PartialSemanticModel.kt) |
 
 The compiler does not know a document's LSP version or decide whether a response is stale. The
@@ -91,15 +92,33 @@ make that policy effective during compilation rather than only after it finishes
 
 ### Configure compiler libraries without starting an interpreter
 
-`EmbeddingSupport.configure` accepts the core repository used by compilation. The `XDK_HOME`
-fallback includes both `lib/` and `javatools/`: the compiler needs the bootstrap turtle module
-(`mack.xtclang.org`) and native bridge (`_native.xtclang.org`), not just the ordinary libraries.
-Missing a bootstrap module prevents compilation before the user's source can be analyzed.
+The language server calls `EmbeddingSupport.instance().configure(bundle.repository, null)` in
+[XdkLibraries.kt](../lang/lsp-server/src/main/kotlin/org/xvm/lsp/adapter/xdk/XdkLibraries.kt).
+The singleton keeps one `ModuleCompiler` for that core repository and delegates compilation,
+declaration analysis and incomplete-source analysis to it. Compiling does not start the interpreter.
 
-The language server instead supplies its bundled compiler libraries through
-[XdkLibraries.kt](../lang/lsp-server/src/main/kotlin/org/xvm/lsp/adapter/xdk/XdkLibraries.kt). Library
-setup, compiler attempts and runtime/interpreter initialization are separate responsibilities;
-loading the compiler's required modules does not mean executing the user's program.
+If the host leaves the singleton unconfigured, it looks for libraries in `XDK_HOME/lib` and
+`XDK_HOME/javatools`. The compiler needs the bootstrap turtle module (`mack.xtclang.org`) and
+native bridge (`_native.xtclang.org`) before it can analyze the user's source.
+
+To compile against another set of libraries, use `new ModuleCompiler(coreRepository)` or
+`ModuleCompiler.forModulePath(path)`. The latter searches directories and `.xtc` files in the
+order supplied. Neither changes the singleton's configuration.
+
+### Sharing repositories across compilations
+
+All `ModuleCompiler` instances using the **same core repository object** share a lock, including
+the compiler used by `EmbeddingSupport`. They compile one at a time. For `compile(File, ...)`,
+the lock also covers storing the module in the output repository.
+
+Compilations over independent repositories can run concurrently. Distinct core repository objects
+have separate locks even if they share loaded modules. For example, if two `LinkedRepository`
+instances wrap one `DirRepository`, use one shared wrapper as the core repository or serialize
+those compilations in the host.
+
+The lock does not cover inspection of a returned AST or constant pool. The host must prevent
+that inspection from overlapping another compilation over the same repository. The LSP adapter
+uses one worker for both compilation and inspection, then hands detached data to request threads.
 
 ### Reuse normal module assembly with host-provided inputs
 
@@ -134,20 +153,22 @@ The `compileModule(Source, ...)` and `compileModule(ModuleInfo, ...)` overloads 
 
 | Result member | What the host can rely on |
 | --- | --- |
-| `module()` / `succeeded()` | An executable module was produced successfully. A failed attempt has no successful module. |
+| `module()` / `succeeded()` | Only a successful attempt returns a module. If the final cancellation check stops the attempt after emission, `module()` is null and `succeeded()` is false. |
 | `file()` / `pool()` | Registration got far enough to construct a file structure and its constant pool. Their existence alone does not establish successful validation. |
 | `ast()` / `parsed()` | The assembled source root is available after loading/parsing succeeded. Semantic validation may still have failed. |
 | `sourceTrees()` | Available per-source syntax, including recovered trees when parsing failed. Positions belong to each tree's own `Source`; recovered trees may not yet have parent links. |
 | Binding maps | Facts established by the relevant successful validations and retained by the collector. Their presence does not turn the whole compilation into a successful one. |
 
-`EmbeddingSupport` creates a fresh embedded compiler for the attempt and drives the normal tool
-compiler pipeline. It retains state as each phase reaches it, instead of converting every failure
-into a single null. Expected compiler aborts remain distinct from unexpected exceptions and
-assertions, which are reported as internal failures even if an earlier source diagnostic exists.
+`ModuleCompiler` creates a fresh embedded compiler for each attempt and drives the normal tool
+compiler pipeline. The result retains the syntax, structures and binding facts available when
+the attempt failed or was canceled. Expected compiler aborts remain distinct from unexpected
+exceptions and assertions, which are reported as internal failures even if an earlier source
+diagnostic exists.
 
-The existing convenience APIs in [ModuleCompiler.java](src/main/java/org/xvm/api/ModuleCompiler.java)
-and `EmbeddingSupport` keep their module/null or boolean result shapes. Hosts that need intermediate
-state use `compileModule` explicitly.
+Both `ModuleCompiler` and `EmbeddingSupport` provide `compile(String, ...)` to callers that need
+only the module or null. `ModuleCompiler.compile(File, ...)` returns a boolean and stores the
+module only on success when an output repository is supplied. Use the `compileModule` method if you
+need to be able to inspect intermediate state.
 
 For example, with `embedding` already configured and `dependencies` supplied by the host:
 
@@ -382,8 +403,8 @@ listener.
 
 Use a fresh collector for an independent attempt. An `ErrorList` is mutable; even `clear()` keeps
 its previously seen diagnostic UIDs. A new operation should not inherit that deduplication history.
-Hosts must serialize compiler access and listener callbacks. Final references and non-null
-parameters do not make compiler objects or their accumulated state thread-safe.
+Serialize callbacks to the same listener. Independent attempts can use separate listeners
+concurrently, subject to the [repository sharing rules](#sharing-repositories-across-compilations).
 
 #### 2. Report data, then make the control-flow decision
 
@@ -937,7 +958,7 @@ semantics enabled by an editor flag.
 - **Partial facts have narrower guarantees than complete results.** An available syntax tree,
   resolved declaration graph, fitted candidate and emitted module answer different questions.
   Unsupported source damage yields diagnostics or absent facts, not invented semantic certainty.
-- **Compiler objects remain mutable and confined to their worker.** Immutable binding-map wrappers,
+- **Live objects from a compilation remain confined to their worker.** Immutable binding-map wrappers,
   final listeners and `copyTree()` do not make a compilation safe for concurrent access.
 - **Cancellation is cooperative.** Polling and phase checks stop obsolete work where supported;
   the adapter must still check revisions before publication.
@@ -968,6 +989,7 @@ through its transport and editor integration.
 
 | Contract | Representative tests |
 | --- | --- |
+| Repository locking, concurrent compilation with independent libraries and cancellation after emission. | [ModuleCompilerTest](src/test/java/org/xvm/api/ModuleCompilerTest.java). |
 | Callback delivery, budgets, branches, suppression and cancellation. | [ErrorListenerHostRegressionTest](src/test/java/org/xvm/asm/ErrorListenerHostRegressionTest.java), [ErrorListenerBranchTest](src/test/java/org/xvm/asm/ErrorListenerBranchTest.java), [ErrorListenerSilenceTest](src/test/java/org/xvm/asm/ErrorListenerSilenceTest.java), [ErrorListenerCancelTest](src/test/java/org/xvm/asm/ErrorListenerCancelTest.java), [CompilerCancellationTest](src/test/java/org/xvm/compiler/CompilerCancellationTest.java). |
 | Reporting restoration and parser speculation. | [ReportingTest](src/test/java/org/xvm/asm/ReportingTest.java), [ParserAttemptTest](src/test/java/org/xvm/compiler/ParserAttemptTest.java), [NameResolverReportingTest](src/test/java/org/xvm/compiler/ast/NameResolverReportingTest.java), [ValidationScopeTest](src/test/java/org/xvm/compiler/ast/ValidationScopeTest.java). |
 | Tree copying, traversal and source provenance. | [AstTreeCopyTest](src/test/java/org/xvm/compiler/ast/AstTreeCopyTest.java), [AstChildTraversalTest](src/test/java/org/xvm/compiler/ast/AstChildTraversalTest.java), [DeclarationProvenanceTest](src/test/java/org/xvm/compiler/ast/DeclarationProvenanceTest.java), [RegisteredChildFieldsTest](src/test/java/org/xvm/compiler/ast/partial/RegisteredChildFieldsTest.java). |
