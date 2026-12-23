@@ -41,6 +41,10 @@ class MethodTests {
     static class SpecialCounter extends Counter {
         @Override
         String describe() = "special";
+
+        @Override
+        Int add(Int delta) = super(delta);
+
     }
 
     void shouldBindIndependentTargets() {
@@ -75,6 +79,15 @@ class MethodTests {
         Method<Counter, <>, <String>> method = Counter.describe;
         assert method.bindTarget(new Counter())() == "counter";
         assert method.invoke(new SpecialCounter(), ())[0] == "special";
+
+        Method<Counter, <Int>, <Int>> add = Counter.add;
+        function Int(Int) bound = add.bindTarget(new SpecialCounter());
+        assert String original := add.params[0].hasName();
+        assert original == "amount";
+        assert String name := bound.params[0].hasName();
+        assert name == "delta";
+        assert val template := bound.hasTemplate();
+        assert template.parameters[0].name == "delta";
     }
 
     void shouldDispatchInterfaceMethod() {

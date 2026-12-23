@@ -5,6 +5,10 @@ import java.lang.invoke.MethodHandle;
 import org.xtclang.ecstasy.reflect.Method;
 import org.xtclang.ecstasy.reflect.nSignature;
 
+import org.xvm.asm.Constants.Access;
+import org.xvm.asm.MethodStructure;
+
+import org.xvm.asm.constants.MethodBody;
 import org.xvm.asm.constants.MethodConstant;
 import org.xvm.asm.constants.TypeConstant;
 
@@ -45,14 +49,26 @@ public class nMethod
     public nFunction bindTarget(Ctx ctx, Object target) {
         try {
             nObject      receiver     = (nObject) target;
+            TypeConstant targetType   = receiver.$xvmType(ctx);
             TypeConstant functionType = ctx.pool().bindMethodTarget(type);
             if (functionType.containsFormalType(true)) {
-                functionType = functionType.resolveGenerics(ctx.pool(), receiver.$xvmType(ctx));
+                functionType = functionType.resolveGenerics(ctx.pool(), targetType);
             }
 
-            MethodHandle std = stdMethod.bindTo(target);
-            MethodHandle opt = optMethod == null ? null : optMethod.bindTo(target);
-            return new nFunction(ctx, functionType, methodId, std, opt, receiver.$isImmut());
+            // find the "top of the virtual chain" method on the target type
+            MethodStructure method = (MethodStructure) methodId.getComponent();
+            if (method == null || method.getAccess() != Access.PRIVATE) {
+                MethodBody[] chain = targetType.ensureAccess(Access.PRIVATE).ensureTypeInfo()
+                        .getOptimizedMethodChain(methodId);
+                if (chain != null && chain.length > 0) {
+                    method = chain[0].getMethodStructure();
+                }
+            }
+
+            MethodConstant boundId = method == null ? methodId : method.getIdentityConstant();
+            MethodHandle   std     = stdMethod.bindTo(target);
+            MethodHandle   opt     = optMethod == null ? null : optMethod.bindTo(target);
+            return new nFunction(ctx, functionType, boundId, std, opt, receiver.$isImmut());
         } catch (ClassCastException e) {
             throw Exception.$typeMismatch(ctx, e.getMessage());
         }
@@ -61,10 +77,5 @@ public class nMethod
     @Override
     public TypeConstant $xvmType(Ctx ctx) {
         return type;
-    }
-
-    @Override
-    public boolean $isImmut() {
-        return true;
     }
 }
