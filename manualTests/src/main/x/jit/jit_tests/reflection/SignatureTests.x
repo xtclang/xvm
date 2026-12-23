@@ -89,6 +89,20 @@ class SignatureTests {
         assert results[1].ReturnType == Int;
         assert String value := results[1].hasName();
         assert value == "value";
+
+        // TODO: use JITLA's Array.$makeArray() in nUtil.loadConstant() for array defaults
+        // static void configure(String[] labels = ["A", "B"], Int[] weights = [2, 3]) {}
+
+        // function void(String[], Int[]) arrays = configure;
+        // assert val labels := arrays.params[0].defaultValue();
+        // assert labels.is(String[]);
+        // assert labels.mutability == Constant;
+        // assert labels.size == 2 && labels[0] == "A" && labels[1] == "B";
+        //
+        // assert val weights := arrays.params[1].defaultValue();
+        // assert weights.is(Int[]);
+        // assert weights.mutability == Constant;
+        // assert weights.size == 2 && weights[0] == 2 && weights[1] == 3;
     }
 
     static class Box<Element> {
