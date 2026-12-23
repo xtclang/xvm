@@ -6,6 +6,7 @@ package condMixinTests {
         test1();
         test2();
         testBothParameters();
+        testIndependentParameters();
         testIncompatibleConditions();
         testGrandchild();
         testStaticChild();
@@ -85,6 +86,54 @@ package condMixinTests {
     mixin Both<Key extends Hashable, Value extends Number> into Object {
         construct() {
             console.print("Both");
+        }
+    }
+
+    void testIndependentParameters() {
+        console.reset();
+        new independent.Pair<Object, Object>();
+        check("");
+
+        new independent.Pair<Hashable, Object>();
+        check("KeyHasher\n");
+        new independent.Pair<Int, Object>();
+        check("KeyHasher\n");
+
+        new independent.Pair<Object, Number>();
+        check("ValueNumeric\n");
+        new independent.Pair<Object, Int>();
+        check("ValueNumeric\n");
+
+        new independent.Pair<Hashable, Number>();
+        check("KeyHasher\nValueNumeric\n");
+        new independent.Pair<Int, Number>();
+        check("KeyHasher\nValueNumeric\n");
+        new independent.Pair<Hashable, Int>();
+        check("KeyHasher\nValueNumeric\n");
+        new independent.Pair<Int, Int>();
+        check("KeyHasher\nValueNumeric\n");
+
+        void check(String expected) {
+            assert console.output() == expected;
+            console.reset();
+        }
+    }
+
+    package independent {
+        class Pair<Key, Value>
+                incorporates conditional KeyHasher<Key extends Hashable>
+                incorporates conditional ValueNumeric<Value extends Number> {}
+
+        mixin KeyHasher<Key extends Hashable> into Object {
+            construct() {
+                console.print("KeyHasher");
+            }
+        }
+
+        mixin ValueNumeric<Value extends Number> into Object {
+            construct() {
+                console.print("ValueNumeric");
+            }
         }
     }
 
