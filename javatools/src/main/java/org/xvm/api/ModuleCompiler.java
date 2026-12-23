@@ -6,7 +6,6 @@ import java.io.IOException;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 
 import java.util.function.Function;
@@ -116,7 +115,7 @@ public class ModuleCompiler {
      * @param coreRepo  the ModuleRepository to load the core libraries from
      */
     public ModuleCompiler(ModuleRepository coreRepo) {
-        this.coreRepo    = Objects.requireNonNull(coreRepo, "coreRepo");
+        this.coreRepo    = requireNonNull(coreRepo, "coreRepo");
         this.compileLock = COMPILE_LOCKS.computeIfAbsent(coreRepo, _ -> new Object());
     }
 
@@ -153,7 +152,7 @@ public class ModuleCompiler {
      * @return the resulting ModuleStructure, or null if a compiler error occurred
      */
     public ModuleStructure compile(String source, ModuleRepository input, @NotNull ErrorListener errs) {
-        Objects.requireNonNull(errs, "errs");
+        requireNonNull(errs, "errs");
         return compileModule(new Source(source), input, errs).module();
     }
 
@@ -169,7 +168,7 @@ public class ModuleCompiler {
      */
     public boolean compile(File file, ModuleRepository input, ModuleRepository output,
                            @NotNull ErrorListener errs) {
-        Objects.requireNonNull(errs, "errs");
+        requireNonNull(errs, "errs");
         String source;
         try {
             source = new String(readFileChars(file));
@@ -489,7 +488,7 @@ public class ModuleCompiler {
             StatementBlock ast = compiler.ast;
             InvocationBinding.Facts facts = compiler.bindings.finishFacts(
                     ast == null ? List.of() : List.of(ast));
-            return new Compilation(succeeded ? compiler.getModule() : null, compiler.file, ast,
+            return new Compilation(succeeded ? compiler.module : null, compiler.file, ast,
                     compiler.sourceTrees, facts.methods(), facts.functions(), facts.constructors(),
                     facts.initializers());
         }
@@ -638,13 +637,6 @@ public class ModuleCompiler {
         @Override
         protected int emitModules(List<Node> allNodes, ModuleRepository ignore) {
             throw new IllegalStateException("This method must not be called");
-        }
-
-        /**
-         * @return the result of the compilation
-         */
-        protected ModuleStructure getModule() {
-            return module;
         }
     }
 }
