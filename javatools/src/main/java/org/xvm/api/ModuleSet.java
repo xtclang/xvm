@@ -38,8 +38,8 @@ import static java.util.Objects.requireNonNull;
  * that it imports, against what they compiled to, and modules that import each other, such as
  * {@code ecstasy.xtclang.org} and {@code mack.xtclang.org}, compile together, as one group. Where
  * the imports leave the order free, the modules come in the order given, depth first: each one
- * right after the modules it imports that have not come yet. A module that the set does not hold
- * comes from the input repository, and then from the core repository of the ModuleCompiler.
+ * right after the modules it imports that have not come yet. Imports resolve to the first visible
+ * match in the set, the input repository, or the core repository of the ModuleCompiler.
  *
  * @param modules  the source modules, each with the listener for its own diagnostics; a source
  *                 module may not be in the set twice
@@ -102,10 +102,12 @@ public record ModuleSet(List<SourceModule> modules, @Nullable ModuleRepository i
      * <p>A source module says which modules it may see, as a Gradle project's dependencies say
      * which modules its module path holds: the modules of the set and those of the input repository
      * that its {@link Visibility} names, besides the core repository's and the system modules,
-     * which every module sees. A module that imports a module of the set or of the input repository
-     * that it may not see fails with {@link EmbeddingSupport#ERR_NOT_VISIBLE}, which names both and
-     * says that a dependency on the imported one is missing, also when that module failed; it is
-     * not skipped for it. A module that imports a module that is nowhere hears the compiler's
+     * which every module sees. An import hidden in the set and input repository can resolve in
+     * core even if a module of the same name in the set fails or is skipped. A group links one
+     * module per name. If another member imports a visible copy from the set or input repository,
+     * the group must use that copy. An importer that cannot see the required copy fails with
+     * {@link EmbeddingSupport#ERR_NOT_VISIBLE}, even if that copy failed to compile. A module
+     * that imports a module that is nowhere hears the compiler's
      * "Cannot find a module". Its group links only the modules that its modules may see, so, as a
      * module path does, the visible modules include the ones that they import in turn: a visible
      * module whose own import is not visible fails the group's link with "Cannot find a module".
