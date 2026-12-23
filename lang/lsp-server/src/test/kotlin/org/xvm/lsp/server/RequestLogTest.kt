@@ -42,7 +42,7 @@ class RequestLogTest {
                 server.tests().awaited()
                 server.healthCheck().awaited()
                 // a query's end is logged once its result is complete, which its caller can hear of first
-                awaitLine("textDocument/hover: completed in ")
+                awaitLine(Level.DEBUG, "textDocument/hover: completed in ")
             }
         }
         // the query's start and end, its work's, within it, and the server's own requests' start and end; a start that
@@ -83,7 +83,9 @@ class RequestLogTest {
                 assertThatThrownBy { server.healthCheck().awaited() }
                 health.set { throw ResponseErrorException(ResponseError(ResponseErrorCode.InvalidParams, "refused", null)) }
                 assertThatThrownBy { server.healthCheck().awaited() }
-                awaitLine("textDocument/hover: failed in ")
+                // the query's own end, at INFO: its work's, at DEBUG, starts alike and is logged before the caller hears
+                // of the failure, which can be before the query's end
+                awaitLine(Level.INFO, "textDocument/hover: failed in ")
             }
         }
         // the query's own end, not its work's, which is within it
@@ -140,7 +142,10 @@ class RequestLogTest {
     /** The lines of the requests' starts and ends. */
     private fun requests() = lines.filter { (_, line) -> METHODS.any { line == it || line.startsWith("$it: ") } }
 
-    private fun awaitLine(prefix: String) = awaitUntil(prefix) { lines.any { it.second.startsWith(prefix) } }
+    private fun awaitLine(
+        level: Level,
+        prefix: String,
+    ) = awaitUntil("$level $prefix") { lines.any { it.first == level && it.second.startsWith(prefix) } }
 
     private fun hover() = HoverParams(TextDocumentIdentifier(URI), Position(0, 0))
 
