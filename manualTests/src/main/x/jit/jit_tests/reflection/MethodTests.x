@@ -6,7 +6,7 @@ class MethodTests {
         shouldBindIndependentTargets();
         shouldInvokeWithArguments();
         shouldInvokeWithoutResults();
-        shouldDispatchOverride();
+        shouldDispatchOverride(new SpecialCounter());
         shouldDispatchInterfaceMethod();
         shouldCollectMultipleReturns();
         shouldPropagateException();
@@ -75,19 +75,24 @@ class MethodTests {
         assert counter.count == 0;
     }
 
-    void shouldDispatchOverride() {
+    void shouldDispatchOverride(Counter special) {
         Method<Counter, <>, <String>> method = Counter.describe;
         assert method.bindTarget(new Counter())() == "counter";
-        assert method.invoke(new SpecialCounter(), ())[0] == "special";
+        assert method.invoke(special, ())[0] == "special";
 
         Method<Counter, <Int>, <Int>> add = Counter.add;
-        function Int(Int) bound = add.bindTarget(new SpecialCounter());
+        function Int(Int) bound = add.bindTarget(special);
         assert String original := add.params[0].hasName();
         assert original == "amount";
         assert String name := bound.params[0].hasName();
         assert name == "delta";
         assert val template := bound.hasTemplate();
         assert template.parameters[0].name == "delta";
+
+        function Int(Int) direct = special.add;
+        assert String directName := direct.params[0].hasName();
+        assert directName == "delta";
+        assert direct(2) == 2;
     }
 
     void shouldDispatchInterfaceMethod() {
