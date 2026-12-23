@@ -73,11 +73,14 @@ import static org.xvm.util.Severity.ERROR;
  *
  * <p>Compilations over one core repository object run one at a time, whichever ModuleCompiler runs
  * them, the one behind {@link EmbeddingSupport}'s compile methods included; compilers over
- * different repository objects compile concurrently. The compilations over a core repository share
- * the modules that it loads, so two repository objects that share loaded modules, such as two
+ * different core repository objects compile concurrently. The compilations over a core repository
+ * share the modules that it loads, so two repository objects that share loaded modules, such as two
  * LinkedRepository objects over one DirRepository, must either be the same object or have their
- * compilations serialized by the host. A host that reads the structures of a finished compilation
- * while it compiles over the same repository on another thread must serialize the two.
+ * compilations serialized by the host. The lock covers the core repository alone: the host must
+ * also serialize compilations over different core repositories that share an input or output
+ * repository, or that use one compilation's core repository as another's input or output. A host
+ * that reads the structures of a finished compilation while it compiles over the same repository
+ * on another thread must serialize the two.
  *
  * <p>The compile methods report the same errors as the command-line compiler: every error found in
  * a compiler stage, with the compilation stopping at the end of the first stage that found any.
@@ -114,7 +117,7 @@ public class ModuleCompiler {
      *
      * @param coreRepo  the ModuleRepository to load the core libraries from
      */
-    public ModuleCompiler(ModuleRepository coreRepo) {
+    public ModuleCompiler(@NotNull ModuleRepository coreRepo) {
         this.coreRepo    = requireNonNull(coreRepo, "coreRepo");
         this.compileLock = COMPILE_LOCKS.computeIfAbsent(coreRepo, _ -> new Object());
     }
@@ -130,6 +133,7 @@ public class ModuleCompiler {
      * @throws IllegalArgumentException if the path is empty or an entry does not exist
      */
     public static ModuleCompiler forModulePath(@NotNull List<File> path) {
+        requireNonNull(path, "path");
         if (path.isEmpty()) {
             throw new IllegalArgumentException("The module path is empty");
         }
@@ -164,7 +168,8 @@ public class ModuleCompiler {
      * @param output  (optional) the module repository to write any compiled modules to
      * @param errs    the ErrorListener to log any compiler messages to
      *
-     * @return true if the compilation succeeded and the result was placed into the output
+     * @return true if the compilation succeeded and its module was stored in the output, or there
+     *         is no output
      */
     public boolean compile(File file, ModuleRepository input, ModuleRepository output,
                            @NotNull ErrorListener errs) {

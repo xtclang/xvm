@@ -116,6 +116,10 @@ have separate locks even if they share loaded modules. For example, if two `Link
 instances wrap one `DirRepository`, use one shared wrapper as the core repository or serialize
 those compilations in the host.
 
+The lock covers only the core repository. The host must also serialize compilations over
+different core repositories that share an input or output repository, or that use one
+compilation's core repository as another's input or output.
+
 The lock does not cover inspection of a returned AST or constant pool. The host must prevent
 that inspection from overlapping another compilation over the same repository. The LSP adapter
 uses one worker for both compilation and inspection, then hands detached data to request threads.

@@ -64,7 +64,8 @@ import static org.xvm.util.Handy.quoted;
  * any number of child containers to "run()" modules. EmbeddingSupport is a singleton, but it does
  * require configuration; specifically, it requires a Module Repository from which to load the core
  * Ecstasy classes. Without configuration, EmbeddingSupport will attempt to locate the core Ecstasy
- * classes using the "XDK_HOME" OS property.
+ * classes in the lib/ and javatools/ directories of the XDK that the "XDK_HOME" environment
+ * variable names.
  *
  * <p>EmbeddingSupport is a singleton because running a module requires the interpreter, whose state
  * is shared by the whole JVM. For the same reason, its core repository can be configured only once,
@@ -172,18 +173,18 @@ public class EmbeddingSupport {
      */
     private boolean verifyConfigured() {
         if (!configured) {
-            // attempt to auto-configure
-            String home = System.getenv("XDK_HOME");
-            if (home != null) {
-                // an XDK keeps its libraries in lib/ and the two modules the compiler bootstraps
-                // against - the turtle, mack.xtclang.org, and the native bridge - in javatools/.
-                // Configuring only lib/ produced a repository that could never compile anything:
-                // every compile failed in prelinkSystemLibraries with "Unable to load module:
-                // mack.xtclang.org", reported as an internal error with no location
-                var dirHome = new File(home);
-                var repo = repoOver(new File(dirHome, "lib"), new File(dirHome, "javatools"));
-                if (repo != null) {
-                    configure(repo, null);
+            // attempt to auto-configure, under the lock so that threads that find the instance
+            // unconfigured at the same time configure it once; an XDK keeps its libraries in lib/
+            // and the two modules the compiler bootstraps against - the turtle, mack.xtclang.org,
+            // and the native bridge - in javatools/
+            synchronized (LOCK) {
+                String home = System.getenv("XDK_HOME");
+                if (!configured && home != null) {
+                    var dirHome = new File(home);
+                    var repo = repoOver(new File(dirHome, "lib"), new File(dirHome, "javatools"));
+                    if (repo != null) {
+                        configure(repo, null);
+                    }
                 }
             }
 
@@ -356,8 +357,8 @@ public class EmbeddingSupport {
      * each root's Source; child parent pointers may not yet be installed. Binding maps are
      * immutable identity snapshots: keys and values compare by reference, not structural equality.
      *
-     * @param module               the compiled module, or null if the compilation did not get
-     *                             that far
+     * @param module               the compiled module, or null if the compilation did not
+     *                             succeed, as after an error or a cancellation after emission
      * @param file                 the file structure that was built, or null if it did not get
      *                             that far
      * @param ast                  the assembled source tree, or null if loading/parsing failed;
@@ -434,13 +435,11 @@ public class EmbeddingSupport {
     /**
      * Compile a module held in memory, and answer with everything the attempt produced.
      *
-     * <p>A diagnostic's identity includes the name of the source it came from, so a host holding
-     * several documents that are not on disk - an editor's unsaved buffers - has to be able to
-     * tell them apart. Without a name, two documents with a problem at the same offset produce
-     * the same identity and a listener that deduplicates discards the second. The name belongs to
-     * the document rather than to the act of compiling it, which is why this takes a
-     * {@link Source}: {@code new Source(text, uri)} says it once, where a second String parameter
-     * would sit next to the first and be silently swappable with it.
+     * <p>The source's name is part of the identity of each diagnostic from it. A host that compiles
+     * several documents that are not on disk, such as an editor's unsaved buffers, must give each
+     * one its own name, as in {@code new Source(text, uri)}. Otherwise two problems at the same
+     * offset in different documents have the same identity, and a listener that deduplicates
+     * diagnostics discards one of them.
      *
      * @param source  the source to compile, carrying whatever name it was created with
      * @param input   (optional) the module repository to read any required modules from
