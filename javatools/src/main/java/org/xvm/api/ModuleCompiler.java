@@ -546,11 +546,11 @@ public class ModuleCompiler {
      * dropped again, as {@link ModuleSet.SourceModule} says. The modules then compile group by
      * group, each group from its sources loaded again as its turn comes: each group is the modules
      * that import each other, or a single module, and compiles after the groups it imports, in an
-     * attempt of its own, against what they compiled to. A module of the set comes before a module
-     * of the same name in the input or core repository. As on the command line, a group stops at
-     * the end of the first compiler stage after which one of its modules has an error. Unlike the
-     * command line, which writes nothing when any module fails, the other groups go on: those that
-     * import a failed module are skipped, and the others compile. Each module that compiles is
+     * attempt of its own, against what they compiled to. A visible module in the set takes
+     * precedence over a module of the same name in the input or core repository. As on the
+     * command line, a group stops at the end of the first stage that reports an error. The
+     * command line writes nothing when any module fails. Here, groups that depend on a failed
+     * module are skipped and independent groups continue. Each module that compiles is
      * stamped as the options say and read back from the bytes it compiled to, which is the module
      * that later groups link against, kept only while a later group needs it, directly or through
      * the modules it imports; the outcome holds the bytes, as its file.

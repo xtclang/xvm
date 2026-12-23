@@ -87,6 +87,14 @@ class ModuleSetTest {
             }
             """;
 
+    private static final String USES_JSON = """
+            module UsesJson {
+                package json import json.xtclang.org;
+
+                String run() = json.Printer.DEFAULT.render("text");
+            }
+            """;
+
     /**
      * Library, with a syntax error after its declaration's name.
      */
@@ -411,14 +419,99 @@ class ModuleSetTest {
                 seeing("Importer", IMPORTER, blind, ModuleSet.Visibility.NONE),
                 seeing("Seeing", IMPORTER.replace("module Importer", "module Seeing"), seeing, ModuleSet.Visibility.only(Set.of("Library"))),
                 // the core repository's modules every module sees
-                seeing("UsesJson", "module UsesJson { package json import json.xtclang.org; String run() = json.Printer.DEFAULT.render(\"text\"); }\n",
-                        json, ModuleSet.Visibility.NONE))));
+                seeing("UsesJson", USES_JSON, json, ModuleSet.Visibility.NONE))));
 
         assertEquals(Status.COMPILED, build.outcome("Library").orElseThrow().status());
         assertEquals(Status.FAILED, build.outcome("Importer").orElseThrow().status());
         assertNotVisible(blind, "Importer", "Library");
         assertEquals(Status.COMPILED, build.outcome("Seeing").orElseThrow().status(), seeing::toString);
         assertEquals(Status.COMPILED, build.outcome("UsesJson").orElseThrow().status(), json::toString);
+    }
+
+    @Test
+    void skippingALocalModuleOnlyBlocksClientsThatCanSeeIt() throws IOException {
+        String       json   = "json.xtclang.org";
+        ErrorList    errs   = new ErrorList(25);
+        SourceModule local  = sourceModule("json", "module json.xtclang.org {}", new ErrorList(25));
+        SourceModule client = seeing("UsesJson", USES_JSON, errs, ModuleSet.Visibility.NONE);
+        SourceModule other  = seeing("UsesLocal", USES_JSON.replace("UsesJson", "UsesLocal"),
+                new ErrorList(25), ModuleSet.Visibility.only(Set.of(json)));
+
+        ModuleSetBuild build = compiler.compileModuleSet(
+                new ModuleSet(List.of(local, client, other)),
+                planner(Map.of(json, Plan.SKIP), new ArrayList<>()));
+
+        assertEquals(Status.SKIPPED, build.outcome(json).orElseThrow().status());
+        assertEquals(Status.SKIPPED, build.outcome("UsesLocal").orElseThrow().status());
+        assertEquals(Status.COMPILED, build.outcome("UsesJson").orElseThrow().status(),
+                errs::toString);
+        assertTrue(errs.getErrors().isEmpty(), errs::toString);
+    }
+
+    @Test
+    void importingCoreJsonDoesNotCreateACycleWithLocalJson() throws IOException {
+        SourceModule local  = sourceModule("json", """
+                module json.xtclang.org {
+                    package client import UsesJson;
+                }
+                """, new ErrorList(25));
+        ErrorList    errs   = new ErrorList(25);
+        SourceModule client = seeing("UsesJson", USES_JSON, errs, ModuleSet.Visibility.NONE);
+
+        ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(List.of(local, client)));
+
+        assertTrue(build.succeeded(), errs::toString);
+        assertEquals(List.of("UsesJson", "json.xtclang.org"), names(build));
+        assertEquals(List.of("UsesJson"), build.outcome("UsesJson").orElseThrow().group());
+    }
+
+    @Test
+    void anUnrestrictedPeerDoesNotExposeLocalJsonToTheClient() throws IOException {
+        Map<String, ErrorList> errs = new HashMap<>();
+        SourceModule local  = sourceModule("json", "module json.xtclang.org {}", errs);
+        SourceModule client = usesCoreJsonWithPeer(new ErrorList(25));
+        SourceModule peer   = sourceModule("Peer",
+                "module Peer { package client import UsesJson; }", errs);
+
+        // keep the local JSON module available while the cycle compiles
+        SourceModule later = sourceModule("Later",
+                "module Later { package json import json.xtclang.org; }", errs);
+
+        ModuleSetBuild build = compiler.compileModuleSet(
+                new ModuleSet(List.of(local, client, peer, later)));
+
+        assertEquals(List.of("UsesJson", "Peer"), build.outcome("UsesJson").orElseThrow().group());
+        assertTrue(build.succeeded(), client.errs()::toString);
+    }
+
+    @Test
+    void aCycleCannotLinkBothLocalAndCoreJson() throws IOException {
+        ErrorList    errs   = new ErrorList(25);
+        SourceModule local  = sourceModule("json", "module json.xtclang.org {}", new ErrorList(25));
+        SourceModule client = usesCoreJsonWithPeer(errs);
+        SourceModule peer   = sourceModule("Peer", """
+                module Peer {
+                    package client import UsesJson;
+                    package json import json.xtclang.org;
+                }
+                """, new ErrorList(25));
+
+        ModuleSetBuild build = compiler.compileModuleSet(
+                new ModuleSet(List.of(local, client, peer)));
+
+        assertEquals(Status.FAILED, build.outcome("UsesJson").orElseThrow().status());
+        assertNotVisible(errs, "UsesJson", "json.xtclang.org");
+        assertEquals(Status.SKIPPED, build.outcome("Peer").orElseThrow().status());
+    }
+
+    private SourceModule usesCoreJsonWithPeer(ErrorList errs) throws IOException {
+        return seeing("UsesJson", """
+                module UsesJson {
+                    package peer import Peer;
+                    package json import json.xtclang.org;
+                    String run() = json.Printer.DEFAULT.render("text");
+                }
+                """, errs, ModuleSet.Visibility.only(Set.of("Peer")));
     }
 
     @Test

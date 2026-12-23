@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 
 import java.util.function.BooleanSupplier;
@@ -647,24 +648,26 @@ final class ModuleSetCompiler {
     }
 
     /**
-     * @return the modules that a module imports and may not see, in name order: modules of the set
-     *         or of the input repository outside its visible modules, which the core repository
-     *         does not hold; the system modules every module sees
+     * @return the imports that the module may not see, in name order. A group links one module
+     *         per name, so it can use the core copy only if no peer requires a local one.
      */
-    private List<String> unseen(Unit unit) {
+    private List<String> unseen(Unit unit, Set<String> required) {
         var visible = unit.sourceModule().visible();
         return unit.imports().stream()
                 .filter(name -> !visible.sees(name) && (setNames.contains(name) || inputNames.contains(name)))
-                .filter(name -> !coreNames.contains(name) && !name.equals(ECSTASY_MODULE) && !name.equals(TURTLE_MODULE))
+                .filter(name -> !name.equals(ECSTASY_MODULE) && !name.equals(TURTLE_MODULE))
+                .filter(name -> !coreNames.contains(name) || required.contains(name))
                 .toList();
     }
 
     /**
-     * @return the names of the modules that a module needs to have compiled before it: those it
-     *         imports, and the system modules, which the compiler links into every compile
+     * @return the visible imports and the system modules, which every compilation needs
      */
     private static List<String> needs(Unit unit) {
-        return Stream.concat(unit.imports().stream(), Stream.of(ECSTASY_MODULE, TURTLE_MODULE))
+        // a hidden import can resolve in core; unseen() checks the original imports
+        Stream<String> imports = unit.imports().stream()
+                .filter(unit.sourceModule().visible()::sees);
+        return Stream.concat(imports, Stream.of(ECSTASY_MODULE, TURTLE_MODULE))
                 .filter(name -> !name.equals(unit.known()))
                 .distinct()
                 .toList();
@@ -761,22 +764,31 @@ final class ModuleSetCompiler {
                     .toList();
         }
 
+        Set<String> required = group.stream()
+                .flatMap(unit -> needs(unit).stream())
+                .collect(toCollection(HashSet::new));
+
         // a module that imports a module that it may not see fails, and hears that a dependency on
         // it is missing; it is not skipped for it, also when that module failed
-        if (group.stream().anyMatch(unit -> !unseen(unit).isEmpty())) {
-            var blind = group.stream().filter(unit -> !unseen(unit).isEmpty()).map(Unit::name).collect(toCollection(TreeSet::new));
+        Map<String, List<String>> hidden = new TreeMap<>();
+        for (Unit unit : group) {
+            List<String> unseen = unseen(unit, required);
+            if (!unseen.isEmpty()) {
+                hidden.put(unit.name(), unseen);
+            }
+        }
+        if (!hidden.isEmpty()) {
             return group.stream().map(unit -> {
-                var unseen = unseen(unit);
-                if (unseen.isEmpty()) {
-                    return skipped(unit, names, blind);
+                List<String> unseen = hidden.get(unit.name());
+                if (unseen == null) {
+                    return skipped(unit, names, hidden.keySet());
                 }
                 unseen.forEach(name -> unit.errs().error(ERR_NOT_VISIBLE, NOWHERE, unit.name(), name));
                 return new Result(unit, outcome(unit, Status.FAILED, null, names, Set.of()), unit.compilation(null));
             }).toList();
         }
 
-        var failed = group.stream()
-                .flatMap(unit -> needs(unit).stream())
+        var failed = required.stream()
                 .filter(name -> !names.contains(name) && done.containsKey(name) && !done.get(name).hasModule())
                 .collect(toCollection(TreeSet::new));
         if (!failed.isEmpty()) {
@@ -1201,8 +1213,7 @@ final class ModuleSetCompiler {
 
         /**
          * The build repository first, then what the groups before this one compiled to, then the
-         * set's input and the core repository: a module of the set comes before one of the same
-         * name in those.
+         * set's input and the core repository. A visible module of the set takes precedence.
          */
         @Override
         protected ModuleRepository configureLibraryRepo(List<File> ignore) {
@@ -1210,12 +1221,26 @@ final class ModuleSetCompiler {
             outputs.values().forEach(linked::storeModule);
             // the group links only the modules that its modules may see
             var visible = group.stream().map(unit -> unit.sourceModule().visible()).toList();
-            if (visible.stream().anyMatch(ModuleSet.Visibility.All.class::isInstance)) {
+            if (visible.stream().allMatch(ModuleSet.Visibility.All.class::isInstance)) {
                 return new LinkedRepository(true, new BuildRepository(), linked, set.input(), core);
             }
-            var names = visible.stream()
-                    .flatMap(only -> only instanceof ModuleSet.Visibility.Only(var seen) ? seen.stream() : Stream.empty())
-                    .collect(toCollection(HashSet::new));
+            Set<String> names = new HashSet<>();
+            for (ModuleSet.Visibility visibility : visible) {
+                if (visibility instanceof ModuleSet.Visibility.All) {
+                    names.addAll(outputs.keySet());
+                    names.addAll(inputNames);
+                    break;
+                }
+                if (visibility instanceof ModuleSet.Visibility.Only(var seen)) {
+                    names.addAll(seen);
+                }
+            }
+            if (group.size() > 1) {
+                // peers share a module path for transitive dependencies, but only the modules
+                // importing a name can make a local copy take precedence over core
+                group.forEach(unit -> names.removeAll(unit.imports()));
+                group.forEach(unit -> names.addAll(needs(unit)));
+            }
             names.addAll(List.of(ECSTASY_MODULE, TURTLE_MODULE));
             return new LinkedRepository(true, new BuildRepository(), new Seen(linked, names),
                     set.input() == null ? null : new Seen(set.input(), names), core);
