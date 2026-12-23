@@ -186,15 +186,16 @@ public class JitInfo {
             return specialization = Specialization.EMPTY;
         }
 
+        TypeSystem ts    = typeSystem();
+        JitInfo    owner = root.ensureJitInfo(ts);
+
         // Bag<Int> and Bag<Object> must synchronize on the same JitInfo to create their graph
-        JitInfo                owner = root.ensureJitInfo(typeSystem());
         JitSpecializationGraph graph;
         synchronized (owner) {
             if (owner.specialization == null) {
-                TypeConstant type = owner.jitType;
+                TypeConstant           type   = owner.jitType;
                 JitSpecializationGraph parent = type.isVirtualChild()
-                        ? type.getParentType().ensureJitInfo(owner.typeSystem())
-                                .specializationGraph()
+                        ? type.getParentType().ensureJitInfo(ts).specializationGraph()
                         : JitSpecializationGraph.NONE;
                 graph = JitSpecializationGraph.build(type, parent);
                 owner.specialization = graph.specialization(type);

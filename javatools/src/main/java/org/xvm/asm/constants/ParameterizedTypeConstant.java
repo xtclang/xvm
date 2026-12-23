@@ -921,7 +921,7 @@ public class ParameterizedTypeConstant
      * Apply primitive arguments to an L1 composition, including their effect on dependent bounds.
      */
     static TypeConstant[] specializeParameters(ConstantPool pool, ClassStructure clz,
-            TypeConstant[] aconstL1, TypeConstant[] aconstOriginal) {
+                                               TypeConstant[] aconstL1, TypeConstant[] aconstOriginal) {
         TypeConstant[] aconstCanonical = aconstL1;
         var            listTypeParams  = clz.getTypeParamsAsList();
 
