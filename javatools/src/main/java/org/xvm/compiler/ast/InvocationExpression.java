@@ -458,24 +458,7 @@ public class InvocationExpression
                             sigMethod.resolveAutoNarrowing(pool, typeLeft, null).getRawReturns());
                 }
 
-                TypeConstant typeFn = m_fBindTarget
-                        ? method.isVirtualConstructor()
-                            ? idMethod.getSignature().asConstructorType(pool, typeLeft)
-                            : idMethod.getSignature().asFunctionType()
-                        : idMethod.getValueType(pool, typeLeft);
-
-                if (cTypeParams > 0) {
-                    typeFn = removeTypeParameters(typeFn, cTypeParams);
-                }
-
-                if (resolver != null) {
-                    typeFn = typeFn.resolveGenerics(pool, resolver);
-                }
-
-                if (m_fBindParams) {
-                    typeFn = bindFunctionParameters(typeFn);
-                }
-                return new TypeConstant[]{typeFn};
+                return new TypeConstant[] {resolveBoundType(idMethod, typeLeft, resolver)};
             }
 
             // must be a property or a variable of type function (@Auto conversion possibility
@@ -933,7 +916,7 @@ public class InvocationExpression
                             atypeResult = atypeReturn;
                         } else if (calculateReturnFit(sigMethod, fCall, atypeReturn, ctx.getThisType(),
                                 silent(PROBE)).isPacking()) {
-                            atypeResult = new TypeConstant[]{pool.ensureTupleType(atypeResult)};
+                            atypeResult = new TypeConstant[] {pool.ensureTupleType(atypeResult)};
                             m_fPack     = true;
                         }
                     }
@@ -943,25 +926,9 @@ public class InvocationExpression
                         log(errs, Severity.ERROR, Compiler.LVALUE_REQUIRED);
                         return null;
                     }
-                    TypeConstant typeFn = m_fBindTarget
-                            ? method.isVirtualConstructor()
-                                ? idMethod.getSignature().asConstructorType(pool, typeLeft)
-                                : idMethod.getSignature().asFunctionType()
-                            : idMethod.getValueType(pool, typeLeft);
 
-                    if (cTypeParams > 0) {
-                        typeFn = removeTypeParameters(typeFn, cTypeParams);
-                    }
-
-                    if (m_fBindParams) {
-                        typeFn = bindFunctionParameters(typeFn);
-                    }
-
-                    if (!mapTypeParams.isEmpty()) {
-                        typeFn = typeFn.resolveGenerics(pool, mapTypeParams::get);
-                    }
-
-                    atypeResult = new TypeConstant[] {typeFn};
+                    GenericTypeResolver resolver = cTypeParams == 0 ? null : mapTypeParams::get;
+                    atypeResult = new TypeConstant[] {resolveBoundType(idMethod, typeLeft, resolver)};
                 }
             } else {
                 // must be a property or a variable of type function (@Auto conversion possibility
@@ -2953,20 +2920,31 @@ public class InvocationExpression
     }
 
     /**
-     * Create a new function type by removing the type parameters from the function arguments.
-     *
-     * @param typeFn       the original function type
-     * @param cTypeParams  the number of type parameters to remove
-     *
-     * @return a new function type that skips all bound parameters
+     * @return the type of the method or function after binding the target and arguments
      */
-    private TypeConstant removeTypeParameters(TypeConstant typeFn, int cTypeParams) {
-        ConstantPool   pool        = pool();
-        TypeConstant[] atypeParams = pool.extractFunctionParams(typeFn);
+    private TypeConstant resolveBoundType(MethodConstant idMethod, TypeConstant typeLeft,
+                                          GenericTypeResolver resolver) {
+        TypeConstant type;
+        if (m_fBindTarget || m_method.isFunction()) {
+            // argument indices exclude the hidden type parameters in the signature
+            SignatureConstant sig         = idMethod.getSignature();
+            int               cTypeParams = m_method.getTypeParamCount();
+            if (cTypeParams > 0) {
+                sig = sig.truncateParams(cTypeParams, -1);
+            }
 
-        return pool.buildFunctionType(
-                Arrays.copyOfRange(atypeParams, cTypeParams, atypeParams.length),
-                pool.extractFunctionReturns(typeFn));
+            type = m_method.isVirtualConstructor()
+                    ? sig.asConstructorType(pool(), typeLeft)
+                    : sig.asFunctionType();
+        } else {
+            // an unbound method remains a Method
+            type = idMethod.getValueType(pool(), typeLeft);
+        }
+
+        if (resolver != null) {
+            type = type.resolveGenerics(pool(), resolver);
+        }
+        return m_fBindParams ? bindFunctionParameters(type) : type;
     }
 
     /**

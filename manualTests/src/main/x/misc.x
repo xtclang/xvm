@@ -766,6 +766,15 @@ module TestMisc {
         function void (Int, Int) fn4 = &bar(3);
         fn4(2, 4);
 
+        // bind all or some of the arguments of a generic function
+        String[]              values = ["a", "b"];
+        function String ()    first  = &elementAt(values, 0);
+        function String (Int) lookup = elementAt(values, _);
+        assert first() == "a";
+        assert lookup(1) == "b";
+
+        static <T> T elementAt(T[] values, Int index) = values[index];
+
         // bind native method
         Byte[]                 bytes = #616263;
         function Boolean (Int) find  = bytes.indexOf(#6263, _);
