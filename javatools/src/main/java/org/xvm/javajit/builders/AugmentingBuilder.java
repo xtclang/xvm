@@ -191,19 +191,15 @@ public class AugmentingBuilder extends CommonBuilder {
     @Override
     protected void assemblePropertyAccessor(ClassBuilder classBuilder, PropertyInfo prop,
                                             String jitName, JitMethodDesc jmd, boolean isGetter) {
-        MethodTypeDesc md       = jmd.isOptimized ? jmd.optimizedMD : jmd.standardMD;
-        MethodModel    mm       = findMethod(jitName, md);
-        boolean        isNative = mm != null && isNativeElement(mm);
+        MethodModel mm = jmd.isOptimized
+                ? findMethod(jitName + OPT, jmd.optimizedMD)
+                : findMethod(jitName, jmd.standardMD);
+        boolean isNative = mm != null && isNativeElement(mm);
         if (isNative && ((mm.flags().flagsMask() & ClassFile.ACC_ABSTRACT) == 0 ||
                     prop.isAbstract() || prop.isNative())) {
-            // the native accessor still need its boxed entry point
-            if (jmd.isOptimized) {
-                String standardName = isGetter
-                        ? prop.ensureGetterJitMethodName(typeSystem)
-                        : prop.ensureSetterJitMethodName(typeSystem);
-                if (!isNativeMethod(standardName, jmd.standardMD)) {
-                    assembleMethodWrapper(classBuilder, standardName, jmd);
-                }
+            // the native accessor still needs its boxed entry point
+            if (jmd.isOptimized && !isNativeMethod(jitName, jmd.standardMD)) {
+                assembleMethodWrapper(classBuilder, jitName, jmd);
             }
             return;
         }

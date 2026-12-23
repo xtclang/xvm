@@ -2175,18 +2175,12 @@ public class CommonBuilder
     private void assemblePropertyGetter(ClassBuilder classBuilder, PropertyInfo prop) {
         String        jitName = prop.ensureGetterJitMethodName(typeSystem);
         JitMethodDesc jmDesc  = prop.getGetterJitDesc(this, thisType);
-        if (jmDesc.isOptimized) {
-            jitName += OPT;
-        }
         assemblePropertyAccessor(classBuilder, prop, jitName, jmDesc, true);
     }
 
     private void assemblePropertySetter(ClassBuilder classBuilder, PropertyInfo prop) {
         String        jitName = prop.ensureSetterJitMethodName(typeSystem);
         JitMethodDesc jmDesc  = prop.getSetterJitDesc(this, thisType);
-        if (jmDesc.isOptimized) {
-            jitName += OPT;
-        }
         assemblePropertyAccessor(classBuilder, prop, jitName, jmDesc, false);
     }
 
@@ -5192,14 +5186,15 @@ public class CommonBuilder
 
     /**
      * Assemble the property accessor (optimized if possible, standard otherwise).
+     *
+     * @param jitName  the standard accessor name
      */
     protected void assemblePropertyAccessor(ClassBuilder classBuilder, PropertyInfo prop,
                                             String jitName, JitMethodDesc jmd, boolean isGetter) {
         PropertyHosting hosting = getPropertyHosting(prop);
         if (jmd.isOptimized && hosting != null) {
             // hosted accessors bypass the method loop that supplies the boxed entry point
-            String standardName = jitName.substring(0, jitName.length() - OPT.length());
-            assembleMethodWrapper(classBuilder, standardName, jmd);
+            assembleMethodWrapper(classBuilder, jitName, jmd);
         }
 
         int flags = ClassFile.ACC_PUBLIC;
@@ -5211,10 +5206,11 @@ public class CommonBuilder
         if (isAbstract) {
             flags |= ClassFile.ACC_ABSTRACT;
         }
-        MethodTypeDesc md = jmd.isOptimized ? jmd.optimizedMD : jmd.standardMD;
+        String         name = jmd.isOptimized ? jitName + OPT   : jitName;
+        MethodTypeDesc md   = jmd.isOptimized ? jmd.optimizedMD : jmd.standardMD;
 
         if (isAbstract) {
-            classBuilder.withMethod(jitName, md, flags, _ -> {});
+            classBuilder.withMethod(name, md, flags, _ -> {});
 
             if (isGetter && prop.getPropertyBodies().length > 1) {
                 // an abstract override can narrow a getter's return type; assembleStandardCap()
@@ -5224,19 +5220,18 @@ public class CommonBuilder
                 PropertyInfo  base    = prop.getIdentity().getPropertyInfo(owner);
                 JitMethodDesc jmdBase = base.getGetterJitDesc(this, owner);
                 if (!jmdBase.standardMD.equals(jmd.standardMD)) {
-                    String name = prop.ensureGetterJitMethodName(typeSystem);
                     // for hosted properties we already generated its wrapper above
                     if (jmd.isOptimized && hosting == null) {
-                        assembleMethodWrapper(classBuilder, name, jmd);
+                        assembleMethodWrapper(classBuilder, jitName, jmd);
                     }
-                    assembleStandardCap(classBuilder, name, name, jmdBase, jmd);
+                    assembleStandardCap(classBuilder, jitName, jitName, jmdBase, jmd);
                 }
             }
         } else {
             BuildContext bctx   = new BuildContext(this, typeInfo, prop, isGetter, jmd, hosting);
             MethodInfo   method = typeInfo.getMethodById(
                     isGetter ? prop.getGetterId() : prop.getSetterId());
-            doAssembleMethod(classBuilder, bctx, method, jitName, md, flags);
+            doAssembleMethod(classBuilder, bctx, method, name, md, flags);
         }
     }
 
