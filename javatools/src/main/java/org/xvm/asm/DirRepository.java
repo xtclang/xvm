@@ -474,11 +474,11 @@ public class DirRepository
          * @param file  the module file
          * @param errs  the ErrorListener to report the file to if it cannot be read
          */
-        public ModuleInfo(File file, ErrorListener errs) {
+        public ModuleInfo(File file, @NotNull ErrorListener errs) {
             this.file      = file;
             this.timestamp = file.lastModified();
             this.size      = file.length();
-            this.errs      = errs;
+            this.errs      = requireNonNull(errs, "errs");
 
             ModuleStructure module = tryLoad();
             if (module == null) {
