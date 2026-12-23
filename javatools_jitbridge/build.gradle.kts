@@ -5,6 +5,7 @@
 
 plugins {
     alias(libs.plugins.xdk.build.java)
+    alias(libs.plugins.xdk.build.spotless)
 }
 
 // Special configuration for javatools-jitbridge - this is a binary blob that gets

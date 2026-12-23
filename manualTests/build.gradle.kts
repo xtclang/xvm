@@ -84,6 +84,7 @@ tasks.withType<XtcRunTask>().configureEach {
 
 plugins {
     alias(libs.plugins.xdk.build.properties)
+    alias(libs.plugins.xdk.build.spotless)
     alias(libs.plugins.xtc)
 }
 

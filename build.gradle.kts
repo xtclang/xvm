@@ -1,9 +1,5 @@
 import XdkDistribution.Companion.DISTRIBUTION_TASK_GROUP
-import com.diffplug.gradle.spotless.SpotlessCheck
-import com.diffplug.spotless.FormatterFunc
-import com.diffplug.spotless.LineEnding
 import org.gradle.api.publish.plugins.PublishingPlugin.PUBLISH_TASK_GROUP
-import java.io.Serializable
 
 /*
  * Main build file for the XVM project, producing the XDK.
@@ -15,63 +11,33 @@ plugins {
     alias(libs.plugins.spotless)
 }
 
-// Repository code standards. Spotless attaches spotlessCheck to check.
-// Add future language-specific standards here as they are adopted.
-spotless {
-    format("javaLayout") {
-        // Include new Java sources and optional builds without maintaining a separate file list.
-        target(fileTree(layout.projectDirectory) {
-            include("**/*.java")
-            exclude(
-                "**/build/**", "**/out/**", "**/node_modules/**",
-                "**/.*/**"
-            )
-        })
-        lineEndings = LineEnding.PRESERVE
-        custom("binaryOperatorSpacing", object : FormatterFunc, Serializable {
-            override fun apply(input: String): String = JavaBinaryOperatorSpacing.format(input)
-        })
-        custom("localPaddingAndControlSpacing", object : FormatterFunc, Serializable {
-            override fun apply(input: String): String = JavaWhitespace.format(input)
-        })
-    }
-    format("javaAndXtc") {
-        // Cover the complete source tree, even when optional composite builds are disabled.
-        // New files are checked before staging; generated output and local worktrees are excluded.
-        target(fileTree(layout.projectDirectory) {
-            include("**/*.java", "**/*.x")
-            exclude(
-                "**/build/**", "**/out/**", "**/node_modules/**",
-                "**/.*/**"
-            )
-        })
-        // Accept LF and CRLF without imposing a repository-wide line-ending convention.
-        lineEndings = LineEnding.PRESERVE
-        trimTrailingWhitespace()
-        leadingTabsToSpaces(4)
-        // A remaining tab may be literal data: require an explicit repair rather than alter it.
-        forbidRegex("noTabs", "\t", "Literal tabs are forbidden; use spaces or a \\t escape in string literals.")
-        replaceRegex("consecutiveBlankLines", "(?m)^(?:\\h*\\n){2,}", "\n")
-        endWithNewline()
-    }
-}
+// Repository code standards, in formatJavaAndXtcSources. Spotless attaches spotlessCheck to check.
+// Add future language-specific standards there as they are adopted.
+//
+// These included builds format their own sources with org.xtclang.build.spotless, so that building one formats it;
+// the xdk build formats its modules too, which lie beside it. The root formats the rest of the tree, lang's Java and
+// Ecstasy sources among them, and leaves those builds out, so that no source file has two spotlessApply tasks.
+private val formattingBuilds = listOf(
+    "javatools",
+    "javatools_jitbridge",
+    "javatools_utils",
+    "javatools_unicode",
+    "plugin",
+    "xdk",
+    "docker",
+    "manualTests"
+).map(gradle::includedBuild)
+private val xdkModuleDirs = listOf("lib_*", "javatools_turtle", "javatools_bridge")
 
-// Both formats cover Java files. Apply layout first so the shared whitespace step
-// reads its output instead of racing to overwrite the same source files.
-tasks.matching { it.name == "spotlessJavaAndXtc" }.configureEach {
-    mustRunAfter("spotlessJavaLayoutApply")
-}
+val formatting = formatJavaAndXtcSources(
+    excluded = (formattingBuilds.map { it.projectDir.relativeTo(rootDir).invariantSeparatorsPath } + xdkModuleDirs)
+        .map { "$it/**" }
+)
 
-// Local check/build repairs formatting first; CI only verifies committed source.
-// An explicit spotlessCheck stays read-only in both environments.
-if (!providers.environmentVariable("CI").isPresent) {
-    val spotlessApply = tasks.named("spotlessApply")
-    tasks.named("check") {
-        dependsOn(spotlessApply)
-    }
-    // Order the actual per-format checks, not just their aggregate lifecycle task.
-    tasks.withType<SpotlessCheck>().configureEach {
-        mustRunAfter(spotlessApply)
+// The root spotless tasks reach every build's sources: ./gradlew spotlessCheck is the whole-repo, read-only gate.
+listOf("spotlessApply", "spotlessCheck").forEach { taskName ->
+    tasks.named(taskName) {
+        dependsOn(formattingBuilds.map { it.task(":$taskName") })
     }
 }
 
@@ -112,12 +78,16 @@ val distZip = tasks.register("distZip") {
     group = DISTRIBUTION_TASK_GROUP
     description = "Build the XDK distribution zip in the xdk/build/distributions directory."
     dependsOn(xdk.task(":$name"))
+    // Building the distribution formats the sources, as check does.
+    dependsOn(formatting)
 }
 
 val installDist = tasks.register("installDist") {
     group = DISTRIBUTION_TASK_GROUP
     description = "Install the XDK distribution in the xdk/build/distributions and xdk/build/install directories."
     dependsOn(xdk.task(":$name"))
+    // Building the distribution formats the sources, as check does.
+    dependsOn(formatting)
 }
 
 private val xdk = gradle.includedBuild("xdk")

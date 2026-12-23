@@ -24,6 +24,7 @@ import javax.inject.Inject
 
 plugins {
     alias(libs.plugins.xdk.build.java)
+    alias(libs.plugins.xdk.build.spotless)
     alias(libs.plugins.download)
 }
 

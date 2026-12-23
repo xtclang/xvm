@@ -38,6 +38,7 @@ plugins {
     alias(libs.plugins.xdk.build.java)  // Provides java plugin + test framework
     alias(libs.plugins.xtc)  // Apply after properties are set
     alias(libs.plugins.xdk.build.publishing)
+    alias(libs.plugins.xdk.build.spotless)
     application
     distribution
 }
@@ -262,6 +263,13 @@ subprojects {
         listOf("check", "build", "assemble", "clean").forEach { taskName ->
             rootProject.tasks.named(taskName) { dependsOn(tasks.named(taskName)) }
         }
+    }
+
+    // Each module formats its own sources, since Spotless formats only files in the project directory and the modules
+    // lie beside xdk, not in it. The xdk spotless tasks aggregate them, as its lifecycle tasks do.
+    pluginManager.apply("org.xtclang.build.spotless")
+    listOf("spotlessApply", "spotlessCheck").forEach { taskName ->
+        rootProject.tasks.named(taskName) { dependsOn(tasks.named(taskName)) }
     }
 }
 

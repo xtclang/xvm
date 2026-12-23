@@ -39,6 +39,9 @@ dependencies {
     // Publishing plugin dependencies - from libs.versions.toml
     implementation(pluginMarker(libs.plugins.vanniktech.maven.publish))
 
+    // Source formatting: org.xtclang.build.spotless applies Spotless with the repository's formats.
+    implementation(pluginMarker(libs.plugins.spotless))
+
     // Archive handling for native library builds (XZ/tar support)
     implementation(libs.apache.commons.compress)
     implementation(libs.tukaani.xz)

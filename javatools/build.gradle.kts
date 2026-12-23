@@ -15,6 +15,7 @@ buildscript {
 
 plugins {
     alias(libs.plugins.xdk.build.java)
+    alias(libs.plugins.xdk.build.spotless)
     alias(libs.plugins.palantir.git.version)
 }
 
