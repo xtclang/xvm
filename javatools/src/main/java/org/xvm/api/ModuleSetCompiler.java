@@ -656,15 +656,17 @@ final class ModuleSetCompiler {
     }
 
     /**
-     * @return the imports that the module may not see, in name order. A group links one module
-     *         per name, so it can use the core copy only if no peer requires a local one.
+     * @return the imports that the module may not see, in name order. A group links one module of
+     *         each name: the set's or the input repository's if a module of the group may see it,
+     *         so the core repository's serves a module that may not see it only if none may.
      */
-    private List<String> unseen(Unit unit, Set<String> required) {
+    private List<String> unseen(Unit unit, List<Unit> group) {
         var visible = unit.sourceModule().visible();
         return unit.imports().stream()
                 .filter(name -> !visible.sees(name) && (setNames.contains(name) || inputNames.contains(name)))
                 .filter(name -> !name.equals(ECSTASY_MODULE) && !name.equals(TURTLE_MODULE))
-                .filter(name -> !coreNames.contains(name) || required.contains(name))
+                .filter(name -> !coreNames.contains(name)
+                        || group.stream().anyMatch(peer -> peer.sourceModule().visible().sees(name)))
                 .toList();
     }
 
@@ -780,7 +782,7 @@ final class ModuleSetCompiler {
         // it is missing; it is not skipped for it, also when that module failed
         Map<String, List<String>> hidden = new TreeMap<>();
         for (Unit unit : group) {
-            List<String> unseen = unseen(unit, required);
+            List<String> unseen = unseen(unit, group);
             if (!unseen.isEmpty()) {
                 hidden.put(unit.name(), unseen);
             }
@@ -1230,26 +1232,12 @@ final class ModuleSetCompiler {
             outputs.values().forEach(linked::storeModule);
             // the group links only the modules that its modules may see
             var visible = group.stream().map(unit -> unit.sourceModule().visible()).toList();
-            if (visible.stream().allMatch(ModuleSet.Visibility.All.class::isInstance)) {
+            if (visible.stream().anyMatch(ModuleSet.Visibility.All.class::isInstance)) {
                 return new LinkedRepository(true, new BuildRepository(), linked, set.input(), core);
             }
-            Set<String> names = new HashSet<>();
-            for (ModuleSet.Visibility visibility : visible) {
-                if (visibility instanceof ModuleSet.Visibility.All) {
-                    names.addAll(outputs.keySet());
-                    names.addAll(inputNames);
-                    break;
-                }
-                if (visibility instanceof ModuleSet.Visibility.Only(var seen)) {
-                    names.addAll(seen);
-                }
-            }
-            if (group.size() > 1) {
-                // peers share a module path for transitive dependencies, but only the modules
-                // importing a name can make a local copy take precedence over core
-                group.forEach(unit -> names.removeAll(unit.imports()));
-                group.forEach(unit -> names.addAll(needs(unit)));
-            }
+            var names = visible.stream()
+                    .flatMap(only -> only instanceof ModuleSet.Visibility.Only(var seen) ? seen.stream() : Stream.empty())
+                    .collect(toCollection(HashSet::new));
             names.addAll(List.of(ECSTASY_MODULE, TURTLE_MODULE));
             return new LinkedRepository(true, new BuildRepository(), new Seen(linked, names),
                     set.input() == null ? null : new Seen(set.input(), names), core);
