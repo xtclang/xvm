@@ -1044,6 +1044,74 @@ class ModuleSetTest {
     }
 
     @Test
+    void cancellationDuringOrderingSilencesDuplicateNamesAndMissingSources() throws IOException {
+        File      empty = Files.createDirectories(work.resolve("empty")).toFile();
+        ErrorList errs  = new ErrorList(25);
+        ModuleSet set   = new ModuleSet(List.of(
+                sourceModule("First", "module First {}", errs),
+                sourceModule("Library", LIBRARY, errs),
+                sourceModule("Library", LIBRARY, errs),
+                new SourceModule(() -> new ModuleInfo(empty, false), errs)));
+
+        ModuleSetBuild build = compiler.compileModuleSet(set,
+                planner(Map.of(), new ArrayList<>(), () -> true));
+
+        assertAll(
+                () -> assertEquals(List.of(Status.CANCELLED, Status.CANCELLED,
+                                Status.CANCELLED, Status.CANCELLED),
+                        build.outcomes().stream().map(Outcome::status).toList()),
+                () -> assertEquals(List.of(), codes(errs)));
+    }
+
+    @Test
+    void cancellationAfterTheFirstDuplicatePreservesOnlyTheErrorAlreadyReported() throws IOException {
+        ErrorList first  = new ErrorList(25);
+        ErrorList second = new ErrorList(25);
+        ModuleSet set    = new ModuleSet(List.of(
+                sourceModule("Library", LIBRARY, first),
+                sourceModule("Library", LIBRARY, second)));
+
+        ModuleSetBuild build = compiler.compileModuleSet(set,
+                planner(Map.of(), new ArrayList<>(), first::hasSeriousErrors));
+
+        assertAll(
+                () -> assertEquals(List.of(Status.FAILED, Status.CANCELLED),
+                        build.outcomes().stream().map(Outcome::status).toList()),
+                () -> assertEquals(List.of(EmbeddingSupport.ERR_DUPLICATE_MODULE), codes(first)),
+                () -> assertEquals(List.of(), codes(second)));
+    }
+
+    @Test
+    void cancellationWhileReloadingAGroupSilencesALaterMissingSource() throws IOException {
+        File          ping      = write("Ping", PING);
+        File          pong      = write("Pong", PONG);
+        File          empty     = Files.createDirectories(work.resolve("empty")).toFile();
+        ErrorList     errs      = new ErrorList(25);
+        AtomicInteger pingLoads = new AtomicInteger();
+        AtomicInteger pongLoads = new AtomicInteger();
+        ModuleSet     set       = new ModuleSet(List.of(
+                new SourceModule(() -> {
+                    pingLoads.incrementAndGet();
+                    return new ModuleInfo(ping, false);
+                }, errs),
+                new SourceModule(() -> {
+                    File source = pongLoads.incrementAndGet() == 1 ? pong : empty;
+                    return new ModuleInfo(source, false);
+                }, errs)));
+
+        // Ping and Pong compile together; cancelling during Ping's second load should spare
+        // Pong a second load, even if its source has disappeared
+        ModuleSetBuild build = compiler.compileModuleSet(set,
+                planner(Map.of(), new ArrayList<>(), () -> pingLoads.get() == 2));
+
+        assertAll(
+                () -> assertEquals(1, pongLoads.get()),
+                () -> assertEquals(List.of(Status.CANCELLED, Status.CANCELLED),
+                        build.outcomes().stream().map(Outcome::status).toList()),
+                () -> assertEquals(List.of(), codes(errs)));
+    }
+
+    @Test
     void aCancelKeepsWhatCompiledBeforeItCancelsTheRestAndIsNotAskedAgain() throws IOException {
         var heard   = new ArrayList<String>();
         var errs    = new HashMap<String, ErrorList>();

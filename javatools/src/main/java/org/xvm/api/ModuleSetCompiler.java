@@ -254,7 +254,7 @@ final class ModuleSetCompiler {
             done.forEach(result -> {
                 var outcome = result.outcome();
                 outcomes.add(outcome);
-                // modules of one name all fail, so none of them has a module to keep; what a
+                // modules of one name fail or are cancelled, so none has a module to keep; what a
                 // module of a name ended as never takes the place of a module that another did
                 var known = result.unit().known();
                 if (known != null) {
@@ -438,9 +438,9 @@ final class ModuleSetCompiler {
 
     /**
      * Load a module to learn its name and what it imports, which order the modules before any of
-     * them compiles, and drop its sources again, which its group's turn loads anew. Its
-     * diagnostics are held back, as that load gives them again; a module that does not load hears
-     * them now, and keeps its failed attempt.
+     * them compiles, and drop its sources again, which its group's turn loads anew. Hold back
+     * diagnostics because the second load reports them again. If the first load fails, keep the
+     * failed attempt and report the diagnostics now, stopping if the host cancels the call.
      */
     private Unit order(SourceModule sourceModule) {
         var diagnostics = new Diagnostics(sourceModule.errs(), set.options().warnings(), this::isCancelled);
@@ -449,7 +449,14 @@ final class ModuleSetCompiler {
                 () -> sourceModule.errs().isAbortDesired() || isCancelled());
         var unit        = load(sourceModule, diagnostics, sources(sourceModule), errs);
         if (!unit.loaded()) {
-            held.forEach(diagnostics.listener()::log);
+            // a diagnostic delivered after cancellation would turn a canceled module into a
+            // failed one; the host can also cancel in response to the first diagnostic
+            for (ErrorInfo err : held) {
+                if (isCancelled()) {
+                    break;
+                }
+                diagnostics.listener().log(err);
+            }
             return unit;
         }
         return unit.ordered();
@@ -602,16 +609,17 @@ final class ModuleSetCompiler {
     }
 
     /**
-     * Fail every module whose name another module of the set has too, as the command line does,
-     * also when one of them did not load: its source still declares the name.
+     * Fail each module that shares its name with another module in the set, as the command line
+     * does, until the host cancels the call. Even a module that did not load can declare a name
+     * in its source.
      */
-    private static List<Unit> duplicatesFailed(List<Unit> units) {
+    private List<Unit> duplicatesFailed(List<Unit> units) {
         var counts = units.stream()
                 .map(Unit::known)
                 .filter(Objects::nonNull)
                 .collect(groupingBy(Function.identity(), counting()));
         return units.stream().map(unit -> {
-            if (unit.known() != null && counts.get(unit.known()) > 1) {
+            if (unit.known() != null && counts.get(unit.known()) > 1 && !isCancelled()) {
                 unit.errs().error(ERR_DUPLICATE_MODULE, NOWHERE, unit.known());
                 return unit.failed();
             }
@@ -813,8 +821,9 @@ final class ModuleSetCompiler {
         }
 
         // the group's sources load now, and are dropped once its outcomes are heard
-        var loaded = group.stream().map(this::reload).toList();
-        if (loaded.stream().anyMatch(unit -> !unit.loaded())) {
+        // after cancellation the original units suffice for the remaining outcomes
+        List<Unit> loaded = group.stream().map(unit -> isCancelled() ? unit : reload(unit)).toList();
+        if (cancelled || loaded.stream().anyMatch(unit -> !unit.loaded())) {
             var unloaded = loaded.stream().filter(unit -> !unit.loaded()).map(Unit::name).collect(toCollection(TreeSet::new));
             return loaded.stream().map(unit -> isCancelled(unit)
                     ? cancelled(unit, names, unit.loaded() ? null : unit.compilation(null))
