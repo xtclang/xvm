@@ -2180,6 +2180,15 @@ public abstract class Builder {
     }
 
     /**
+     * A class can require runtime selection of its implementation for conditional mixins (L1)
+     * or primitive arguments (L2). Instance children also need their enclosing object.
+     */
+    public boolean hasSpecializationInstantiator(TypeConstant type) {
+        return !type.isInstanceChild() &&
+                (type.isJitL2Specializable() || type.isJitL1Specializable(typeSystem));
+    }
+
+    /**
      * Emit a call to the {@code $new} instantiator without an enclosing object.
      *
      * @param argsLoader  loads the constructor arguments onto the Java stack
@@ -2221,9 +2230,8 @@ public abstract class Builder {
 
         // new Array<Element> must select the factory for the resolved Element. Instance
         // children take their enclosing object through the child instantiator below.
-        if (targetType.ensureJitInfo(typeSystem).jicForm() == JitInfo.JICForm.Dynamic &&
-                targetType.jitHasCenterColumn(typeSystem) && !targetType.isInstanceChild() &&
-                !targetType.isAnnotated()) {
+        if (targetType.ensureJitInfo(typeSystem).isDynamic() && !targetType.isAnnotated() &&
+                hasSpecializationInstantiator(targetType)) {
             assert bctx != null : "Out of context";
 
             JitMethodDesc router = getSpecializationConstructorDesc(targetInfo.getIdentity(), ctor);

@@ -304,7 +304,9 @@ public class CommonBuilder
                 interfaces.add(ClassDesc.of(TypeSystem.funkyInterface(targetName)));
                 instors.add(ctor);
             }
-        } else if (isSpecialized && !classStruct.isInstanceChild() && !typeInfo.isAbstract()) {
+        } else if (!typeInfo.isAbstract() && hasSpecializationInstantiator(thisType)) {
+            assert !isCentralColumn() : thisType.getValueString();
+
             // cBag<Int> implements sBag so new Bag<Element> can select Bag<Int> at runtime
             interfaces.add(thisType.getJitInstantiatorDesc(typeSystem));
             for (MethodConstant id : typeInfo.findMethods("construct", -1, MethodKind.Constructor)) {
@@ -580,7 +582,8 @@ public class CommonBuilder
 
         classBuilder.withFlags(flags | ClassFile.ACC_INTERFACE);
 
-        if (!isInterface() && (classStruct.isVirtualChild() || isCentralColumn())) {
+        if (!isInterface() &&
+                (classStruct.isVirtualChild() || hasSpecializationInstantiator(thisType))) {
             for (MethodConstant ctorId : typeInfo.findMethods("construct", -1, MethodKind.Constructor)) {
                 MethodInfo    ctor   = typeInfo.getMethodById(ctorId);
                 MethodInfo    origin = classStruct.isVirtualChild() ? ctor.getChildConstructorOrigin() : ctor;
