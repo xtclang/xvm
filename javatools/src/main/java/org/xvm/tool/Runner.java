@@ -201,7 +201,7 @@ public class Runner extends Launcher<RunnerOptions> {
                         .enableVerbose(opts.isVerbose());
                 outFile.ifPresent(builder::setOutputLocation);
 
-                int exitCode = new Compiler(builder.build(), m_console, m_errors).run();
+                int exitCode = new Compiler(builder.build(), m_console, errs).run();
                 if (exitCode != 0) {
                     log(ERROR, "Runner invoked compilation failed with exit code {}", exitCode);
                     return checkErrors("compilation");

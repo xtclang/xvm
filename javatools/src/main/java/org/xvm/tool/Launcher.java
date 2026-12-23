@@ -131,7 +131,7 @@ public abstract class Launcher<T extends LauncherOptions>
      * The supplied listener receives diagnostics for external programmatic access. The command
      * line supplies an explicit discard listener because its Console already displays them.
      */
-    protected final ErrorListener m_errors;
+    protected final ErrorListener errs;
 
     /**
      * The worst severity issue encountered thus far.
@@ -154,7 +154,7 @@ public abstract class Launcher<T extends LauncherOptions>
      */
     protected Launcher(T options, Console console, @NotNull ErrorListener errs) {
         m_console = console == null ? DEFAULT_CONSOLE : console;
-        m_errors = requireNonNull(errs, "errs");
+        this.errs = requireNonNull(errs, "errs");
         m_options = options;
         moduleCache = new HashMap<>();
     }
@@ -590,7 +590,7 @@ public abstract class Launcher<T extends LauncherOptions>
     public void log(ErrorInfo err) {
         m_sevWorst = worstOf(m_sevWorst, err.getSeverity());
         // Console reporting may throw for FATAL; deliver the original diagnostic first.
-        m_errors.log(err);
+        errs.log(err);
         log(err.getSeverity(), err.toString());
     }
 

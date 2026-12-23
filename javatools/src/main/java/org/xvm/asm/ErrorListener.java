@@ -671,8 +671,8 @@ public interface ErrorListener {
          * @param why   the reason for discarding reports
          */
         public SilentErrorListener(@Nullable ErrorListener errs, @NotNull Silence why) {
-            f_errs = errs;
-            f_why  = requireNonNull(why, "why");
+            this.errs = errs;
+            f_why     = requireNonNull(why, "why");
         }
 
         /**
@@ -685,7 +685,7 @@ public interface ErrorListener {
          */
         @Nullable
         public ErrorListener suppressed() {
-            return f_errs;
+            return errs;
         }
 
         @Override
@@ -701,7 +701,7 @@ public interface ErrorListener {
         @Override
         public boolean isAbortDesired() {
             // Suppressing reports does not make cancelled work useful again.
-            return f_errs != null && f_errs.isAbortDesired();
+            return errs != null && errs.isAbortDesired();
         }
 
         @Override
@@ -725,11 +725,11 @@ public interface ErrorListener {
 
         @Override
         public String toString() {
-            return f_errs == null ? "(" + f_why + ")" : "(" + f_why + " of " + f_errs + ")";
+            return errs == null ? "(" + f_why + ")" : "(" + f_why + " of " + errs + ")";
         }
 
         @Nullable
-        private final ErrorListener f_errs;
+        private final ErrorListener errs;
         @NotNull
         private final Silence       f_why;
     }
@@ -760,7 +760,7 @@ public interface ErrorListener {
          * @param errs  the destination for runtime diagnostics
          */
         public RuntimeErrorListener(@NotNull ErrorListener errs) {
-            f_errs = requireNonNull(errs, "errs");
+            this.errs = requireNonNull(errs, "errs");
         }
 
         @Override
@@ -768,7 +768,7 @@ public interface ErrorListener {
             if (err.getSeverity().isAtLeast(Severity.ERROR)) {
                 m_fAbort = true;
             }
-            f_errs.log(err);
+            errs.log(err);
         }
 
         /**
@@ -780,7 +780,7 @@ public interface ErrorListener {
             return m_fAbort;
         }
 
-        private final ErrorListener f_errs;
+        private final ErrorListener errs;
         private volatile boolean    m_fAbort;
 
         @Override
