@@ -1,5 +1,7 @@
 package org.xtclang.plugin.runtime.impl;
 
+import static java.util.Objects.requireNonNull;
+
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -7,6 +9,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+
+import org.jetbrains.annotations.NotNull;
 
 import org.xvm.asm.DirRepository;
 import org.xvm.asm.ErrorListener;
@@ -40,7 +44,8 @@ final class LibraryModules {
      * @param errs the compile's error listener, which a module file that cannot be read is reported to
      * @return the library repository
      */
-    ModuleRepository libraryRepository(final List<File> path, final ErrorListener errs) {
+    ModuleRepository libraryRepository(final List<File> path, final @NotNull ErrorListener errs) {
+        requireNonNull(errs, "errs");
         if (path == null || path.isEmpty()) {
             return new BuildRepository();
         }
