@@ -353,8 +353,7 @@ module TestMisc {
         default: assert as "switch complete miss";
         }
 
-        // TODO GG
-        // assert baz(Int64:4294967297) == "many";
+        assert baz(Int64:4294967297) == "many";
         private String baz(Int64 x) {
             console.print($"{x=}");
             switch (x) {

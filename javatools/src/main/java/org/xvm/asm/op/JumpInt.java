@@ -8,6 +8,9 @@ import java.lang.classfile.CodeBuilder;
 import java.lang.classfile.Label;
 import java.lang.classfile.instruction.SwitchCase;
 
+import java.lang.constant.ClassDesc;
+import java.lang.constant.MethodTypeDesc;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -23,6 +26,9 @@ import org.xvm.runtime.Frame;
 import org.xvm.runtime.ObjectHandle;
 import org.xvm.runtime.ObjectHandle.JavaLong;
 import org.xvm.runtime.ObjectHandle.ExceptionHandle;
+
+import static java.lang.constant.ConstantDescs.CD_int;
+import static java.lang.constant.ConstantDescs.CD_long;
 
 import static org.xvm.util.Handy.readPackedInt;
 import static org.xvm.util.Handy.writePackedLong;
@@ -127,10 +133,12 @@ public class JumpInt
     }
 
     protected int complete(Frame frame, int iPC, ObjectHandle hValue) {
-        int nCase = (int) ((JavaLong) hValue).getValue();
-        return nCase >= 0 && nCase < m_aofCase.length
-                ? jump(frame, iPC + m_aofCase[nCase], m_acExits[nCase])
-                : jump(frame, iPC + m_ofDefault, m_cDefaultExits);
+        long lCase = ((JavaLong) hValue).getValue();
+        if (lCase >= 0 && lCase < m_aofCase.length) {
+            int nCase = (int) lCase;
+            return jump(frame, iPC + m_aofCase[nCase], m_acExits[nCase]);
+        }
+        return jump(frame, iPC + m_ofDefault, m_cDefaultExits);
     }
 
     @Override
@@ -212,23 +220,26 @@ public class JumpInt
 
     @Override
     public int build(BuildContext bctx, CodeBuilder code) {
-        RegisterInfo regArg = bctx.loadArgument(code, m_nArg);
+        RegisterInfo regArg  = bctx.loadArgument(code, m_nArg);
+        int[]        aofCase = m_aofCase;
+        int          cCases  = aofCase.length;
 
         switch (regArg.cd().descriptorString()) {
         case "I", "S", "B", "Z":
             break;
 
         case "J":
-            code.l2i();
+            // any value outside of the table must stay outside of it when narrowed to an int
+            code.iconst_m1()
+                .loadConstant(cCases)
+                .invokestatic(CD_Math, "clamp", MD_clamp);
             break;
 
         default:
             throw new IllegalStateException();
         }
 
-        int[] aofCase = m_aofCase;
-        int   cCases  = aofCase.length;
-        int   nThis   = getAddress();
+        int nThis = getAddress();
 
         Label            labelDflt = bctx.ensureLabel(code, nThis + m_ofDefault);
         List<SwitchCase> listCases = new ArrayList<>();
@@ -240,6 +251,10 @@ public class JumpInt
     }
 
     // ----- fields --------------------------------------------------------------------------------
+
+    private static final ClassDesc      CD_Math  = ClassDesc.of("java.lang.Math");
+    private static final MethodTypeDesc MD_clamp =
+            MethodTypeDesc.of(CD_int, CD_long, CD_int, CD_int);
 
     protected int   m_nArg;
     protected int[] m_aofCase;

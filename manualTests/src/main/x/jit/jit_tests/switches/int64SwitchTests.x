@@ -21,7 +21,7 @@ package int64SwitchTests {
         testMultiSwitchMultiCasesWithRanges();
 
         testRangeSwitch();
-
+        testValuesBeyondInt32();
     }
 
     void testSimpleSwitch() {
@@ -39,6 +39,14 @@ package int64SwitchTests {
         default:
             return "default";
         }
+    }
+
+    void testValuesBeyondInt32() {
+        assert performSimpleSwitch(0x1_0000_0001) == "default";
+        assert performSimpleSwitch(0x1_0000_0002) == "default";
+        assert performSimpleSwitch(-0xFFFF_FFFF) == "default";
+        assert performSimpleSwitch(Int64.MinValue) == "default";
+        assert performSimpleSwitch(Int64.MaxValue) == "default";
     }
 
     void testSimpleSwitchWithNullable() {
