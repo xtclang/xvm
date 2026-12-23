@@ -2801,6 +2801,7 @@ public abstract class Builder {
     public static final String N_Dec64        = "org.xtclang.ecstasy.numbers.Dec64";
     public static final String N_Dec128       = "org.xtclang.ecstasy.numbers.Dec128";
     public static final String N_Function     = "org.xtclang.ecstasy.reflect.Function";
+    public static final String N_Method       = "org.xtclang.ecstasy.reflect.Method";
     public static final String N_Enumeration  = "org.xtclang.ecstasy.reflect.Enumeration";
     public static final String N_Exception    = "org.xtclang.ecstasy.Exception";
     public static final String N_Hashable     = "org.xtclang.ecstasy.collections.Hashable";

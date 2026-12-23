@@ -166,6 +166,13 @@ public class JitInfo {
     }
 
     /**
+     * @return true iff the class to instantiate is selected at runtime
+     */
+    public boolean isDynamic() {
+        return jicForm == JICForm.Dynamic;
+    }
+
+    /**
      * @return the JICForm that defines how an instance of the type gets created
      */
     public JICForm jicForm() {
