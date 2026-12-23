@@ -1459,6 +1459,9 @@ class XdkAdapter
             NAVIGATION,
             CODE_ACTIONS(background = true),
 
+            /** Code actions that the user asked for ([CodeActionTrigger.INVOKED]), which the background queries yield to. */
+            INVOKED_CODE_ACTIONS,
+
             /** The graph's compile that code actions prove against, made before a request waits for it ([prepareCodeActions]). */
             CODE_ACTION_BASE(background = true),
             COMPLETION_IMPORTS,
@@ -1668,7 +1671,9 @@ class XdkAdapter
                                 if (!yielded) projectQueries.remove(key, work)
                                 // a code action request's line is the server's, which knows how the request ended
                                 val compiles = queries?.compiles ?: 0
-                                if (compiles > 0 && key.kind != ProjectQueryKind.CODE_ACTIONS) {
+                                val codeActions =
+                                    key.kind == ProjectQueryKind.CODE_ACTIONS || key.kind == ProjectQueryKind.INVOKED_CODE_ACTIONS
+                                if (compiles > 0 && !codeActions) {
                                     // the time and heap of a query, whose compiles of a whole graph can take a minute
                                     logger.info(
                                         "project query: kind={} uri={} outcome={} in {}: compiles={} in {}, heap {} -> {} of {}",
@@ -3622,7 +3627,8 @@ class XdkAdapter
          * request that the editor sent as the caret moved ([CodeActionTrigger.AUTOMATIC]) and that names no diagnostics
          * waits for no compile while no revision has one to prove against: it has no actions, and the graph's compile
          * starts in the background ([prepareCodeActions]) for the requests after it. A quick fix, which names its
-         * diagnostics, still waits, as does a request of a client that names no [trigger].
+         * diagnostics, still waits, as does a request of a client that names no [trigger]. A request that the user asked for
+         * ([CodeActionTrigger.INVOKED]) is the editor's work: the background queries yield to it, as to a rename.
          */
         fun getCodeActionsAsync(
             uri: String,
@@ -3640,7 +3646,15 @@ class XdkAdapter
                 CompletableFuture.completedFuture(emptyList())
             } else if (hasProject(uri)) {
                 // a request that shares another's answer compiles nothing of its own, which its report says
-                projectQuery(ProjectQueryKey(uri, ProjectQueryKind.CODE_ACTIONS, range, kinds = kinds), emptyList(), asks = diagnostics) {
+                val kind =
+                    if (trigger ==
+                        CodeActionTrigger.INVOKED
+                    ) {
+                        ProjectQueryKind.INVOKED_CODE_ACTIONS
+                    } else {
+                        ProjectQueryKind.CODE_ACTIONS
+                    }
+                projectQuery(ProjectQueryKey(uri, kind, range, kinds = kinds), emptyList(), asks = diagnostics) {
                     it.codeActions(uri, range, diagnostics, kinds, compiled)
                 }
             } else {
