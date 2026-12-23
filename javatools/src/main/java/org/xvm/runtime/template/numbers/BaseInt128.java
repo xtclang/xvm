@@ -114,21 +114,16 @@ public abstract class BaseInt128
                 xException.illegalArgument(frame, "Invalid byte count: " + cBytes));
         }
 
-        long lLo = xConstrainedInteger.fromByteArray(ab, 0, 8, false);
-        long lHi = xConstrainedInteger.fromByteArray(ab, 8, 8, f_fSigned);
+        long lLo = xConstrainedInteger.fromByteArray(ab, 8, 8, false);
+        long lHi = xConstrainedInteger.fromByteArray(ab, 0, 8, f_fSigned);
         return frame.assignValue(iReturn, makeHandle(new LongLong(lLo, lHi)));
     }
 
     @Override
     protected int constructFromBits(Frame frame, byte[] ab, int cBits, int iReturn) {
-        if (cBits != 128) {
-            return frame.raiseException(
-                xException.illegalArgument(frame, "Invalid bit count: " + cBits));
-        }
-
-        long lLo = xConstrainedInteger.fromByteArray(ab, 0, 8, false);
-        long lHi = xConstrainedInteger.fromByteArray(ab, 8, 8, f_fSigned);
-        return frame.assignValue(iReturn, makeHandle(new LongLong(lLo, lHi)));
+        return cBits == 128
+            ? constructFromBytes(frame, ab, 16, iReturn)
+            : frame.raiseException(xException.illegalArgument(frame, "Invalid bit count: " + cBits));
     }
 
     @Override
