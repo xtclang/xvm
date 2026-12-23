@@ -16,6 +16,8 @@ import java.util.Random;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertSame;
 
 import static org.xvm.util.Handy.appendByteArrayAsHex;
 import static org.xvm.util.Handy.appendByteAsHex;
@@ -215,6 +217,23 @@ public class PackedIntegerTest {
         assertEquals(pint, pint2);
         BigInteger bigint2 = pint2.getBigInteger();
         assertEquals(bigint, bigint2);
+    }
+
+    /**
+     * Each value from -1024 to 3071 has one PackedInteger, which valueOf returns from its first
+     * call on, holding that value; a value outside that range gets a new PackedInteger each time.
+     */
+    @Test
+    public void testValueOfCache() {
+        for (long n = -1024; n <= 3071; ++n) {
+            PackedInteger pint = PackedInteger.valueOf(n);
+            assertEquals(n, pint.getLong(), "n=" + n);
+            assertSame(pint, PackedInteger.valueOf(n), "n=" + n);
+        }
+        assertSame(PackedInteger.ZERO, PackedInteger.valueOf(0));
+        assertSame(PackedInteger.NEG_ONE, PackedInteger.valueOf(-1));
+        assertNotSame(PackedInteger.valueOf(-1025), PackedInteger.valueOf(-1025));
+        assertNotSame(PackedInteger.valueOf(3072), PackedInteger.valueOf(3072));
     }
 
     private static DataInput dis(String s) {
