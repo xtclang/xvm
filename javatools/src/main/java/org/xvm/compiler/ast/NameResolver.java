@@ -119,7 +119,7 @@ public class NameResolver
         // Direct resolution uses the explicit listener parameter. ResolutionCollector callbacks
         // have no such parameter, so lend them the same listener for this call and restore the
         // previous destination on every exit (including nested calls and exceptions).
-        try (var _ = f_errs.to(errs)) {
+        try (var _ = reporting.to(errs)) {
             return resolveStage(errs);
         }
     }
@@ -636,7 +636,7 @@ public class NameResolver
         // it is possible that the name "resolved to" an ambiguous component, which is an error
         IdentityConstant id = component.getIdentityConstant();
         if (component instanceof CompositeComponent composite && composite.isAmbiguous()) {
-            m_node.log(f_errs.get(), Severity.ERROR, Compiler.NAME_AMBIGUOUS, m_sName);
+            m_node.log(reporting.get(), Severity.ERROR, Compiler.NAME_AMBIGUOUS, m_sName);
             m_stage = Stage.ERROR;
             return ResolutionResult.ERROR;
         }
@@ -648,7 +648,7 @@ public class NameResolver
                 // typedef is allowed in type mode, but not in formal type mode
                 if (m_typeMode == TypeMode.FORMAL_TYPE &&
                         !component.getParent().getIdentityConstant().equals(getPool().clzType())) {
-                    m_node.log(f_errs.get(), Severity.ERROR, Compiler.TYPEDEF_UNEXPECTED,
+                    m_node.log(reporting.get(), Severity.ERROR, Compiler.TYPEDEF_UNEXPECTED,
                             m_sName, id.getParentConstant().getValueString());
                     m_stage = Stage.ERROR;
                     return ResolutionResult.ERROR;
@@ -692,7 +692,7 @@ public class NameResolver
             }
 
             if (fNameMissing) {
-                m_node.log(f_errs.get(), Severity.ERROR, Compiler.NAME_MISSING, component.getName(), m_constant);
+                m_node.log(reporting.get(), Severity.ERROR, Compiler.NAME_MISSING, component.getName(), m_constant);
                 m_stage = Stage.ERROR;
                 return ResolutionResult.ERROR;
             }
@@ -709,7 +709,7 @@ public class NameResolver
                             ? module.getFingerprintOrigin()
                             : module;
                     if (component == null) {
-                        m_node.log(f_errs.get(), Severity.ERROR, Compiler.MODULE_MISSING, module.getName());
+                        m_node.log(reporting.get(), Severity.ERROR, Compiler.MODULE_MISSING, module.getName());
                         m_stage = Stage.ERROR;
                         return ResolutionResult.ERROR;
                     }
@@ -764,7 +764,7 @@ public class NameResolver
 
     @Override
     public ErrorListener getErrorListener() {
-        return f_errs.get();
+        return reporting.get();
     }
 
     // ----- inner classes -------------------------------------------------------------------------
@@ -864,5 +864,5 @@ public class NameResolver
      * Where the callbacks made during a resolution report. Empty outside {@link #resolve}, which
      * holds the caller's listener here for the duration of the call.
      */
-    private final Reporting f_errs = new Reporting(null);
+    private final Reporting reporting = new Reporting(null);
 }

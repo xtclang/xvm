@@ -1065,32 +1065,32 @@ public class ModuleInfo {
 
         @Override
         public boolean isAbortDesired() {
-            return f_errs.isAbortDesired();
+            return errs.isAbortDesired();
         }
 
         @Override
         public boolean hasSeriousErrors() {
-            return f_errs.hasSeriousErrors();
+            return errs.hasSeriousErrors();
         }
 
         @Override
         public boolean hasError(String sCode) {
-            return f_errs.hasError(sCode);
+            return errs.hasError(sCode);
         }
 
         /**
          * @return the list containing any errors accumulated on (or under) this node
          */
         public ErrorList errs() {
-            return f_errs;
+            return errs;
         }
 
         /**
          * Log any errors accumulated on (or under) this node
          */
         public void logErrors(ErrorListener errs) {
-            f_errs.logTo(errs);
-            f_errs.clear();
+            this.errs.logTo(errs);
+            this.errs.clear();
         }
 
         // ----- fields ------------------------------------------------------------------------
@@ -1116,7 +1116,7 @@ public class ModuleInfo {
          * with the node, so the three queries above answer for it from the start, and two threads
          * can't build two lists and keep different halves of the errors.
          */
-        private final ErrorList f_errs = new ErrorList();
+        private final ErrorList errs = new ErrorList();
     }
 
     /**

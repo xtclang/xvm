@@ -54,8 +54,8 @@ public class Lexer
         }
         requireNonNull(errs, "errs");
 
-        m_source        = source;
-        m_errorListener = errs;
+        m_source  = source;
+        this.errs = errs;
 
         long lLimit = source.findPositionLimit();
         if (lLimit != -1) {
@@ -71,9 +71,9 @@ public class Lexer
      * @param parent a Lexer that this Lexer can delegate to
      */
     protected Lexer(Lexer parent) {
-        m_source        = parent.m_source;
-        m_errorListener = parent.m_errorListener;
-        m_fWhitespace   = parent.m_fWhitespace;
+        m_source      = parent.m_source;
+        errs          = parent.errs;
+        m_fWhitespace = parent.m_fWhitespace;
     }
 
     // ----- Iterator methods ----------------------------------------------------------------------
@@ -146,7 +146,7 @@ public class Lexer
             @Override
             public Token next() {
         // Valid input must also observe cancellation; no diagnostic may be emitted.
-        if (m_errorListener.isAbortDesired()) {
+        if (errs.isAbortDesired()) {
             throw new CompilerException("Tokenization aborted");
         }
                 if (hasNext()) {
@@ -250,7 +250,7 @@ public class Lexer
     @Override
     public Token next() {
         // Valid input must also observe cancellation; no diagnostic may be emitted.
-        if (m_errorListener.isAbortDesired()) {
+        if (errs.isAbortDesired()) {
             throw new CompilerException("Tokenization aborted");
         }
         boolean fWhitespaceBefore = m_fWhitespace;
@@ -2562,9 +2562,9 @@ public class Lexer
      * to build one by hand.
      */
     protected void log(Severity severity, String sCode, ErrorListener.Site site, Object... aoParam) {
-        m_errorListener.log(severity, sCode, site, aoParam);
-        if (m_errorListener.isAbortDesired()) {
-            throw new CompilerException("error list is full: " + m_errorListener);
+        errs.log(severity, sCode, site, aoParam);
+        if (errs.isAbortDesired()) {
+            throw new CompilerException("error list is full: " + errs);
         }
     }
 
@@ -2926,7 +2926,7 @@ public class Lexer
     /**
      * The ErrorListener to report errors to.
      */
-    private final ErrorListener m_errorListener;
+    private final ErrorListener errs;
 
     /**
      * Keeps track of whether whitespace was encountered.

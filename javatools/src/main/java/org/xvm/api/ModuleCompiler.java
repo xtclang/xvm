@@ -544,7 +544,7 @@ public class ModuleCompiler {
         public boolean isAbortDesired() {
             // Cancellation must also stop between phases; stopping only an individual compiler
             // loop would let the following phase run against an unfinished predecessor.
-            return super.isAbortDesired() || m_errors.isAbortDesired();
+            return super.isAbortDesired() || errs.isAbortDesired();
         }
 
         protected EmbeddingCompiler(Function<ErrorListener, ParsedSources> parse,
@@ -572,7 +572,7 @@ public class ModuleCompiler {
             // all of them: a stage logging to the launcher directly would stop at its first error,
             // and a changed method would be an error in one of its callers instead of in each. A
             // partial analysis is the exception, which stops at its incomplete site's error.
-            var errs = ErrorListener.cancellable(ErrorListener.collecting(this::log), m_errors::isAbortDesired);
+            var errs = ErrorListener.cancellable(ErrorListener.collecting(this::log), this.errs::isAbortDesired);
             StatementBlock block;
             try {
                 var parsed = parse.apply(errs);

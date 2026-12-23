@@ -64,7 +64,6 @@ public class EvalCompiler {
      */
     public MethodStructure createLambda(TypeConstant typeReturn) {
         ConstantPool pool = f_frame.poolContext();
-        ErrorList    errs = f_errs;
 
         MethodStructure      method = f_frame.f_function;
         ClassStructure       clz    = method.getContainingClass();
@@ -154,7 +153,7 @@ public class EvalCompiler {
      * @return a list of errors
      */
     public List<ErrorListener.ErrorInfo> getErrors() {
-        return f_errs.getErrors();
+        return errs.getErrors();
     }
 
     /**
@@ -320,7 +319,7 @@ public class EvalCompiler {
     /**
      * Diagnostics owned by this evaluation, available before lambda compilation starts.
      */
-    private final ErrorList f_errs = new ErrorList(ErrorList.FIRST_ERROR);
+    private final ErrorList errs = new ErrorList(ErrorList.FIRST_ERROR);
 
     /**
      * A synthetic MethodDeclarationStatement that contains the eval body.
