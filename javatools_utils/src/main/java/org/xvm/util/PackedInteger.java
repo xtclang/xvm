@@ -93,15 +93,7 @@ public class PackedInteger
      */
     public static PackedInteger valueOf(long lVal) {
         if (lVal >= CACHE_MIN & lVal <= CACHE_MAX) {
-            final int iCache = (int) (lVal - CACHE_MIN);
-
-            PackedInteger pint = CACHE[iCache];
-            if (pint == null) {
-                pint = new PackedInteger(lVal);
-                CACHE[iCache] = pint;
-            }
-
-            return pint;
+            return CACHE[(int) (lVal - CACHE_MIN)];
         }
 
         return new PackedInteger(lVal);
@@ -962,7 +954,9 @@ public class PackedInteger
     private BigInteger m_bigint;
 
     /**
-     * Cache of PackedInteger instances for small integers.
+     * Cache of PackedInteger instances for small integers, filled when the class is initialized,
+     * which publishes them safely to every thread: a PackedInteger's fields are not final, so a
+     * cache filled on demand could hand another thread an instance whose value it does not see yet.
      */
     private static final PackedInteger[] CACHE = new PackedInteger[0x1000];
 
@@ -979,6 +973,12 @@ public class PackedInteger
      * positive integer values.
      */
     private static final long CACHE_MAX = CACHE_MIN + CACHE.length - 1;
+
+    static {
+        for (int i = 0; i < CACHE.length; ++i) {
+            CACHE[i] = new PackedInteger(CACHE_MIN + i);
+        }
+    }
 
     /**
      * The PackedInteger for the value <code>0</code>. Also used as the smallest 1-, 2-, 4-, 8-, 16-,
