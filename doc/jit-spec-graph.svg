@@ -1,0 +1,172 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1872" height="1120" viewBox="0 0 1872 1120" role="img" aria-labelledby="title description">
+  <title id="title">JitSpecializationGraph for condMixinTests.independent.Pair</title>
+  <desc id="description">The nine canonical JIT types reachable from Pair&lt;Int, Int&gt; by following JitInfo.Specialization.supertypes(). Columns specialize Key and rows specialize Value. KeyHasher and ValueNumeric apply independently. Each dashed arrow drops one mixin and each solid arrow widens one primitive. All paths lead to Pair&lt;Object, Object&gt;.</desc>
+    <rect x="0" y="0" width="1872" height="1120" rx="0" fill="#ffffff" stroke="none" stroke-width="2"/>
+  <g id="heading">
+    <text x="52" y="69" fill="#152c46" font-family="Helvetica, Arial, sans-serif" font-size="48" font-weight="700" text-anchor="start" letter-spacing="-1.2">JitSpecializationGraph</text>
+    <text x="1820" y="65" fill="#50677d" font-family="Menlo, Consolas, monospace" font-size="25" font-weight="600" text-anchor="end" letter-spacing="-0.3">condMixinTests.independent.Pair</text>
+    <path d="M52 105 H1820" stroke="#bbccd9" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <g id="ecstasy-declaration">
+    <title>Independent conditional incorporations in condMixinTests.x</title>
+    <text x="52" y="148" fill="#334e67" font-family="Menlo, Consolas, monospace" font-size="27" font-weight="400" text-anchor="start">class</text>
+    <text x="149.53" y="148" fill="#152c46" font-family="Menlo, Consolas, monospace" font-size="27" font-weight="700" text-anchor="start">Pair&lt;Key, Value&gt;</text>
+    <text x="117" y="185" fill="#334e67" font-family="Menlo, Consolas, monospace" font-size="27" font-weight="400" text-anchor="start">incorporates conditional</text>
+    <text x="523.38" y="185" fill="#07584f" font-family="Menlo, Consolas, monospace" font-size="27" font-weight="700" text-anchor="start">KeyHasher&lt;Key extends Hashable&gt;</text>
+    <text x="117" y="222" fill="#334e67" font-family="Menlo, Consolas, monospace" font-size="27" font-weight="400" text-anchor="start">incorporates conditional</text>
+    <text x="523.38" y="222" fill="#5b3d85" font-family="Menlo, Consolas, monospace" font-size="27" font-weight="700" text-anchor="start">ValueNumeric&lt;Value extends Number&gt;</text>
+    <text x="1092.32" y="222" fill="#334e67" font-family="Menlo, Consolas, monospace" font-size="27" font-weight="400" text-anchor="start">{}</text>
+  </g>
+  <g id="edge-key">
+    <path d="M1215 133 V226" stroke="#c6d4df" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M1364 155 L1292 155" stroke="#b34c11" stroke-width="4.4" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="11 10"/>
+    <path d="M1276 155 L1294 146.4 L1294 163.6 Z" fill="#b34c11" stroke="#b34c11" stroke-width="1.4" stroke-linejoin="round"/>
+    <text x="1392" y="163" fill="#b34c11" font-family="Helvetica, Arial, sans-serif" font-size="24" font-weight="700" text-anchor="start">L1</text>
+    <text x="1440" y="163" fill="#334e67" font-family="Helvetica, Arial, sans-serif" font-size="25" font-weight="500" text-anchor="start">Drop one mixin</text>
+    <path d="M1364 207 L1292 207" stroke="#315c88" stroke-width="4.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M1276 207 L1294 198.4 L1294 215.6 Z" fill="#315c88" stroke="#315c88" stroke-width="1.4" stroke-linejoin="round"/>
+    <text x="1392" y="215" fill="#315c88" font-family="Helvetica, Arial, sans-serif" font-size="24" font-weight="700" text-anchor="start">L2</text>
+    <text x="1440" y="215" fill="#334e67" font-family="Helvetica, Arial, sans-serif" font-size="25" font-weight="500" text-anchor="start">Widen one primitive</text>
+  </g>
+  <g id="composition-base">
+    <title>No mixins</title>
+    <rect x="52" y="258" width="580" height="229" rx="20" fill="#eff3f7" stroke="none" stroke-width="2"/>
+    <text x="80" y="303" fill="#1d3d62" font-family="Helvetica, Arial, sans-serif" font-size="25" font-weight="700" text-anchor="start" letter-spacing="-0.3">No mixins</text>
+  </g>
+  <g id="composition-key">
+    <title>KeyHasher only</title>
+    <rect x="650" y="258" width="1170" height="229" rx="20" fill="#eaf7f3" stroke="none" stroke-width="2"/>
+    <text x="678" y="303" fill="#07584f" font-family="Helvetica, Arial, sans-serif" font-size="25" font-weight="700" text-anchor="start" letter-spacing="-0.3">KeyHasher only</text>
+  </g>
+  <g id="composition-value">
+    <title>ValueNumeric only</title>
+    <rect x="52" y="505" width="580" height="542" rx="20" fill="#f4f1fa" stroke="none" stroke-width="2"/>
+    <text x="80" y="550" fill="#5b3d85" font-family="Helvetica, Arial, sans-serif" font-size="25" font-weight="700" text-anchor="start" letter-spacing="-0.3">ValueNumeric only</text>
+  </g>
+  <g id="composition-both">
+    <title>Both mixins</title>
+    <rect x="650" y="505" width="1170" height="542" rx="20" fill="#e9f2fc" stroke="none" stroke-width="2"/>
+    <text x="678" y="550" fill="#224c79" font-family="Helvetica, Arial, sans-serif" font-size="25" font-weight="700" text-anchor="start" letter-spacing="-0.3">Both mixins</text>
+  </g>
+  <g id="edge-ii-hi">
+    <title>L2 · Widen Key from Pair&lt;Int, Int&gt; to Pair&lt;Hashable, Int&gt;</title>
+    <path d="M1305 927 L1178 927" stroke="#315c88" stroke-width="4.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M1162 927 L1180 918.4 L1180 935.6 Z" fill="#315c88" stroke="#315c88" stroke-width="1.4" stroke-linejoin="round"/>
+  </g>
+  <g id="edge-ii-in">
+    <title>L2 · Widen Value from Pair&lt;Int, Int&gt; to Pair&lt;Int, Number&gt;</title>
+    <path d="M1530 867 L1530 735" stroke="#315c88" stroke-width="4.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M1530 719 L1538.6 737 L1521.4 737 Z" fill="#315c88" stroke="#315c88" stroke-width="1.4" stroke-linejoin="round"/>
+  </g>
+  <g id="edge-hi-oi">
+    <title>L1 · Widen Key from Pair&lt;Hashable, Int&gt; to Pair&lt;Object, Int&gt;</title>
+    <path d="M711 927 L584 927" stroke="#b34c11" stroke-width="4.4" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="11 10"/>
+    <path d="M568 927 L586 918.4 L586 935.6 Z" fill="#b34c11" stroke="#b34c11" stroke-width="1.4" stroke-linejoin="round"/>
+  </g>
+  <g id="edge-hi-hn">
+    <title>L2 · Widen Value from Pair&lt;Hashable, Int&gt; to Pair&lt;Hashable, Number&gt;</title>
+    <path d="M936 867 L936 735" stroke="#315c88" stroke-width="4.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M936 719 L944.6 737 L927.4 737 Z" fill="#315c88" stroke="#315c88" stroke-width="1.4" stroke-linejoin="round"/>
+  </g>
+  <g id="edge-in-io">
+    <title>L1 · Widen Value from Pair&lt;Int, Number&gt; to Pair&lt;Int, Object&gt;</title>
+    <path d="M1530 598 L1530 466" stroke="#b34c11" stroke-width="4.4" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="11 10"/>
+    <path d="M1530 450 L1538.6 468 L1521.4 468 Z" fill="#b34c11" stroke="#b34c11" stroke-width="1.4" stroke-linejoin="round"/>
+  </g>
+  <g id="edge-in-hn">
+    <title>L2 · Widen Key from Pair&lt;Int, Number&gt; to Pair&lt;Hashable, Number&gt;</title>
+    <path d="M1305 658 L1178 658" stroke="#315c88" stroke-width="4.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M1162 658 L1180 649.4 L1180 666.6 Z" fill="#315c88" stroke="#315c88" stroke-width="1.4" stroke-linejoin="round"/>
+  </g>
+  <g id="edge-oi-on">
+    <title>L2 · Widen Value from Pair&lt;Object, Int&gt; to Pair&lt;Object, Number&gt;</title>
+    <path d="M342 867 L342 735" stroke="#315c88" stroke-width="4.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M342 719 L350.6 737 L333.4 737 Z" fill="#315c88" stroke="#315c88" stroke-width="1.4" stroke-linejoin="round"/>
+  </g>
+  <g id="edge-hn-ho">
+    <title>L1 · Widen Value from Pair&lt;Hashable, Number&gt; to Pair&lt;Hashable, Object&gt;</title>
+    <path d="M936 598 L936 466" stroke="#b34c11" stroke-width="4.4" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="11 10"/>
+    <path d="M936 450 L944.6 468 L927.4 468 Z" fill="#b34c11" stroke="#b34c11" stroke-width="1.4" stroke-linejoin="round"/>
+  </g>
+  <g id="edge-hn-on">
+    <title>L1 · Widen Key from Pair&lt;Hashable, Number&gt; to Pair&lt;Object, Number&gt;</title>
+    <path d="M711 658 L584 658" stroke="#b34c11" stroke-width="4.4" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="11 10"/>
+    <path d="M568 658 L586 649.4 L586 666.6 Z" fill="#b34c11" stroke="#b34c11" stroke-width="1.4" stroke-linejoin="round"/>
+  </g>
+  <g id="edge-io-ho">
+    <title>L2 · Widen Key from Pair&lt;Int, Object&gt; to Pair&lt;Hashable, Object&gt;</title>
+    <path d="M1305 389 L1178 389" stroke="#315c88" stroke-width="4.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M1162 389 L1180 380.4 L1180 397.6 Z" fill="#315c88" stroke="#315c88" stroke-width="1.4" stroke-linejoin="round"/>
+  </g>
+  <g id="edge-on-oo">
+    <title>L1 · Widen Value from Pair&lt;Object, Number&gt; to Pair&lt;Object, Object&gt;</title>
+    <path d="M342 598 L342 466" stroke="#b34c11" stroke-width="4.4" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="11 10"/>
+    <path d="M342 450 L350.6 468 L333.4 468 Z" fill="#b34c11" stroke="#b34c11" stroke-width="1.4" stroke-linejoin="round"/>
+  </g>
+  <g id="edge-ho-oo">
+    <title>L1 · Widen Key from Pair&lt;Hashable, Object&gt; to Pair&lt;Object, Object&gt;</title>
+    <path d="M711 389 L584 389" stroke="#b34c11" stroke-width="4.4" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="11 10"/>
+    <path d="M568 389 L586 380.4 L586 397.6 Z" fill="#b34c11" stroke="#b34c11" stroke-width="1.4" stroke-linejoin="round"/>
+  </g>
+  <g id="node-oo">
+    <title>Pair&lt;Object, Object&gt; · Normalized root</title>
+    <rect x="121" y="333" width="442" height="112" rx="13" fill="#1d3d62" stroke="#1d3d62" stroke-width="2.8"/>
+    <text x="342" y="374" fill="#d6e7fc" font-family="Helvetica, Arial, sans-serif" font-size="21" font-weight="600" text-anchor="middle">Normalized root</text>
+    <text x="342" y="416" fill="#ffffff" font-family="Menlo, Consolas, monospace" font-size="28" font-weight="700" text-anchor="middle" letter-spacing="-0.62">Pair&lt;Object, Object&gt;</text>
+  </g>
+  <g id="node-ho">
+    <title>Pair&lt;Hashable, Object&gt; · Hashable Key</title>
+    <rect x="715" y="333" width="442" height="112" rx="13" fill="#07584f" stroke="#07584f" stroke-width="2.8"/>
+    <text x="936" y="374" fill="#cbefe7" font-family="Helvetica, Arial, sans-serif" font-size="21" font-weight="600" text-anchor="middle">Hashable Key</text>
+    <text x="936" y="416" fill="#ffffff" font-family="Menlo, Consolas, monospace" font-size="28" font-weight="700" text-anchor="middle" letter-spacing="-0.62">Pair&lt;Hashable, Object&gt;</text>
+  </g>
+  <g id="node-io">
+    <title>Pair&lt;Int, Object&gt; · Primitive Key</title>
+    <rect x="1309" y="333" width="442" height="112" rx="13" fill="#ffffff" stroke="#187b70" stroke-width="2.8"/>
+    <text x="1530" y="374" fill="#07584f" font-family="Helvetica, Arial, sans-serif" font-size="21" font-weight="600" text-anchor="middle">Primitive Key</text>
+    <text x="1530" y="416" fill="#07584f" font-family="Menlo, Consolas, monospace" font-size="28" font-weight="700" text-anchor="middle" letter-spacing="-0.62">Pair&lt;Int, Object&gt;</text>
+  </g>
+  <g id="node-on">
+    <title>Pair&lt;Object, Number&gt; · Numeric Value</title>
+    <rect x="121" y="602" width="442" height="112" rx="13" fill="#5b3d85" stroke="#5b3d85" stroke-width="2.8"/>
+    <text x="342" y="643" fill="#e9dffd" font-family="Helvetica, Arial, sans-serif" font-size="21" font-weight="600" text-anchor="middle">Numeric Value</text>
+    <text x="342" y="685" fill="#ffffff" font-family="Menlo, Consolas, monospace" font-size="28" font-weight="700" text-anchor="middle" letter-spacing="-0.62">Pair&lt;Object, Number&gt;</text>
+  </g>
+  <g id="node-hn">
+    <title>Pair&lt;Hashable, Number&gt; · Hashable Key and numeric Value</title>
+    <rect x="715" y="602" width="442" height="112" rx="13" fill="#224c79" stroke="#224c79" stroke-width="2.8"/>
+    <text x="936" y="643" fill="#daeaff" font-family="Helvetica, Arial, sans-serif" font-size="21" font-weight="600" text-anchor="middle">Hashable Key and numeric Value</text>
+    <text x="936" y="685" fill="#ffffff" font-family="Menlo, Consolas, monospace" font-size="28" font-weight="700" text-anchor="middle" letter-spacing="-0.62">Pair&lt;Hashable, Number&gt;</text>
+  </g>
+  <g id="node-in">
+    <title>Pair&lt;Int, Number&gt; · Primitive Key</title>
+    <rect x="1309" y="602" width="442" height="112" rx="13" fill="#ffffff" stroke="#3c6ea1" stroke-width="2.8"/>
+    <text x="1530" y="643" fill="#224c79" font-family="Helvetica, Arial, sans-serif" font-size="21" font-weight="600" text-anchor="middle">Primitive Key</text>
+    <text x="1530" y="685" fill="#224c79" font-family="Menlo, Consolas, monospace" font-size="28" font-weight="700" text-anchor="middle" letter-spacing="-0.62">Pair&lt;Int, Number&gt;</text>
+  </g>
+  <g id="node-oi">
+    <title>Pair&lt;Object, Int&gt; · Primitive Value</title>
+    <rect x="121" y="871" width="442" height="112" rx="13" fill="#ffffff" stroke="#79569e" stroke-width="2.8"/>
+    <text x="342" y="912" fill="#5b3d85" font-family="Helvetica, Arial, sans-serif" font-size="21" font-weight="600" text-anchor="middle">Primitive Value</text>
+    <text x="342" y="954" fill="#5b3d85" font-family="Menlo, Consolas, monospace" font-size="28" font-weight="700" text-anchor="middle" letter-spacing="-0.62">Pair&lt;Object, Int&gt;</text>
+  </g>
+  <g id="node-hi">
+    <title>Pair&lt;Hashable, Int&gt; · Primitive Value</title>
+    <rect x="715" y="871" width="442" height="112" rx="13" fill="#ffffff" stroke="#3c6ea1" stroke-width="2.8"/>
+    <text x="936" y="912" fill="#224c79" font-family="Helvetica, Arial, sans-serif" font-size="21" font-weight="600" text-anchor="middle">Primitive Value</text>
+    <text x="936" y="954" fill="#224c79" font-family="Menlo, Consolas, monospace" font-size="28" font-weight="700" text-anchor="middle" letter-spacing="-0.62">Pair&lt;Hashable, Int&gt;</text>
+  </g>
+  <g id="node-ii">
+    <title>Pair&lt;Int, Int&gt; · Primitive Key and Value</title>
+    <rect x="1309" y="871" width="442" height="112" rx="13" fill="#ffffff" stroke="#3c6ea1" stroke-width="2.8"/>
+    <text x="1530" y="912" fill="#224c79" font-family="Helvetica, Arial, sans-serif" font-size="21" font-weight="600" text-anchor="middle">Primitive Key and Value</text>
+    <text x="1530" y="954" fill="#224c79" font-family="Menlo, Consolas, monospace" font-size="28" font-weight="700" text-anchor="middle" letter-spacing="-0.62">Pair&lt;Int, Int&gt;</text>
+  </g>
+  <g id="footer">
+    <path d="M52 1070 H1820" stroke="#bbccd9" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="52" y="1103" fill="#50677d" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="700" text-anchor="start" letter-spacing="1.6">XVM   /   JIT</text>
+    <text x="936" y="1103" fill="#334e67" font-family="Helvetica, Arial, sans-serif" font-size="21" font-weight="400" text-anchor="middle">Arrows follow JitInfo.Specialization.supertypes() toward the root.</text>
+    <text x="1820" y="1103" fill="#50677d" font-family="Menlo, Consolas, monospace" font-size="17" font-weight="400" text-anchor="end">jit_tests/basic/condMixinTests.x</text>
+  </g>
+</svg>
