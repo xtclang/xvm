@@ -102,15 +102,15 @@ public record ModuleSet(List<SourceModule> modules, @Nullable ModuleRepository i
      * <p>A source module says which modules it may see, as a Gradle project's dependencies say
      * which modules its module path holds: the modules of the set and those of the input repository
      * that its {@link Visibility} names, besides the core repository's and the system modules,
-     * which every module sees. An import hidden in the set and input repository can resolve in
-     * core even if a module of the same name in the set fails or is skipped. A group links one
-     * module per name. If another member imports a visible copy from the set or input repository,
-     * the group must use that copy. An importer that cannot see the required copy fails with
-     * {@link EmbeddingSupport#ERR_NOT_VISIBLE}, even if that copy failed to compile. A module
-     * that imports a module that is nowhere hears the compiler's
-     * "Cannot find a module". Its group links only the modules that its modules may see, so, as a
-     * module path does, the visible modules include the ones that they import in turn: a visible
-     * module whose own import is not visible fails the group's link with "Cannot find a module".
+     * which every module sees. A module that imports a module of the set or of the input repository
+     * that it may not see gets the core repository's module of that name, if there is one and no
+     * module of its group may see the set's or the input's: a group links one module of each name.
+     * Otherwise it fails with {@link EmbeddingSupport#ERR_NOT_VISIBLE}, which names both and says
+     * that a dependency on the imported one is missing, also when that module failed; it is not
+     * skipped for it. A module that imports a module that is nowhere hears the compiler's "Cannot
+     * find a module". Its group links only the modules that its modules may see, so, as a module
+     * path does, the visible modules include the ones that they import in turn: a visible module
+     * whose own import is not visible fails the group's link with "Cannot find a module".
      *
      * @param sources  supplies the module's sources, when the call asks for them
      * @param errs     the listener for this module's diagnostics

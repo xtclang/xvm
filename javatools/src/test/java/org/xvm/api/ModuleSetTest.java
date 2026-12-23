@@ -466,22 +466,58 @@ class ModuleSetTest {
     }
 
     @Test
-    void anUnrestrictedPeerDoesNotExposeLocalJsonToTheClient() throws IOException {
+    void aCycleWithAPeerThatMaySeeEveryModuleLinksLocalJsonWhichTheClientMayNotSee() throws IOException {
         Map<String, ErrorList> errs = new HashMap<>();
+        ErrorList    heard  = new ErrorList(25);
         SourceModule local  = sourceModule("json", "module json.xtclang.org {}", errs);
-        SourceModule client = usesCoreJsonWithPeer(new ErrorList(25));
+        SourceModule client = usesCoreJsonWithPeer(heard);
         SourceModule peer   = sourceModule("Peer",
                 "module Peer { package client import UsesJson; }", errs);
 
-        // keep the local JSON module available while the cycle compiles
-        SourceModule later = sourceModule("Later",
-                "module Later { package json import json.xtclang.org; }", errs);
-
-        ModuleSetBuild build = compiler.compileModuleSet(
-                new ModuleSet(List.of(local, client, peer, later)));
+        ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(List.of(local, client, peer)));
 
         assertEquals(List.of("UsesJson", "Peer"), build.outcome("UsesJson").orElseThrow().group());
-        assertTrue(build.succeeded(), client.errs()::toString);
+        assertEquals(Status.FAILED, build.outcome("UsesJson").orElseThrow().status());
+        assertNotVisible(heard, "UsesJson", "json.xtclang.org");
+        assertEquals(Status.SKIPPED, build.outcome("Peer").orElseThrow().status());
+    }
+
+    @Test
+    void aCycleCannotLinkCoreJsonForOneModuleWhileAnotherSeesLocalJsonThroughAModuleItImports()
+            throws IOException {
+        // A reaches the local JSON module only through Y, and imports B, which uses the core one
+        String       json  = "json.xtclang.org";
+        ErrorList    heard = new ErrorList(25);
+        SourceModule local = sourceModule("json",
+                "module json.xtclang.org { class Local { String name = \"local\"; } }", new ErrorList(25));
+        SourceModule user  = seeing("Y", """
+                module Y {
+                    package json import json.xtclang.org;
+                    json.Local make() = new json.Local();
+                }
+                """, new ErrorList(25), ModuleSet.Visibility.only(Set.of(json)));
+        SourceModule a     = seeing("A", """
+                module A {
+                    package y import Y;
+                    package b import B;
+                    String run() = y.make().name;
+                }
+                """, new ErrorList(25), ModuleSet.Visibility.only(Set.of("Y", json, "B")));
+        SourceModule b     = seeing("B", """
+                module B {
+                    package a import A;
+                    package json import json.xtclang.org;
+                    String run() = json.Printer.DEFAULT.render("text");
+                }
+                """, heard, ModuleSet.Visibility.only(Set.of("A")));
+
+        ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(List.of(local, user, a, b)));
+
+        assertEquals(Status.COMPILED, build.outcome("Y").orElseThrow().status());
+        assertEquals(List.of("A", "B"), build.outcome("A").orElseThrow().group());
+        assertEquals(Status.FAILED, build.outcome("B").orElseThrow().status());
+        assertNotVisible(heard, "B", json);
+        assertEquals(Status.SKIPPED, build.outcome("A").orElseThrow().status());
     }
 
     @Test
