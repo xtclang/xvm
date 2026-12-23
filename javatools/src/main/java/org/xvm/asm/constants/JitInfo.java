@@ -183,7 +183,7 @@ public class JitInfo {
 
         TypeConstant root = jitType.getJitSpecializationRoot();
         if (root == null) {
-            return specialization = JitSpecializationGraph.NONE.specialization(jitType);
+            return specialization = Specialization.EMPTY;
         }
 
         // Bag<Int> and Bag<Object> must synchronize on the same JitInfo to create their graph
@@ -362,21 +362,36 @@ public class JitInfo {
      */
     public static class Specialization {
         /**
-         * @param graph  the graph shared by this declaration's specializations
-         * @param type   the canonical JIT type, or null for the shared empty specialization
-         * @param outer  the enclosing specialization of a virtual child, if any
+         * Construct the shared empty specialization for types without a specialization graph.
          */
-        Specialization(JitSpecializationGraph graph, TypeConstant type, Specialization outer) {
-            this.graph = graph;
-            this.type  = type;
-            this.outer = outer;
+        private Specialization() {
+            graph     = JitSpecializationGraph.NONE;
+            jitType   = null;
+            outer     = null;
+            isRoot    = false;
+            isL2      = false;
+            wider     = Set.of();
+            canNarrow = false;
+        }
+
+        /**
+         * @param graph    the graph shared by this declaration's specializations
+         * @param jitType  the canonical JIT type
+         * @param outer    the enclosing specialization of a virtual child, if any
+         */
+        Specialization(JitSpecializationGraph graph, TypeConstant jitType, Specialization outer) {
+            assert graph != null && graph != JitSpecializationGraph.NONE && jitType != null;
+
+            this.graph   = graph;
+            this.jitType = jitType;
+            this.outer   = outer;
 
             // an auto-narrowing return type such as this:class(Array)<Object> uses the same root
-            this.isRoot = type != null && type.removeAutoNarrowing().equals(graph.root());
+            this.isRoot = jitType.removeAutoNarrowing().equals(graph.root());
 
             // a formal argument can be constrained to a primitive without being in the list
-            this.isL2 = type != null && graph.isL2Specializable() && (outer != null && outer.isL2
-                    || type.getParamTypes().stream().anyMatch(TypeConstant::isJitPrimitive));
+            this.isL2 = graph.isL2Specializable() && (outer != null && outer.isL2
+                    || jitType.getParamTypes().stream().anyMatch(TypeConstant::isJitPrimitive));
         }
 
         /**
@@ -445,12 +460,20 @@ public class JitInfo {
             return types;
         }
 
-        final TypeConstant   type;
-        final Specialization outer;
+        static final Specialization EMPTY = new Specialization();
 
         /**
-         * Shared by all specializations of the normalized declaration, including negative results.
+         * The canonical JIT type represented by this specialization, or {@code null} for
+         * {@link #EMPTY}.
          */
+        final TypeConstant jitType;
+
+        /**
+         * The virtual parent's specialization, or {@code null} if there is no virtual parent with a
+         * specialization graph.
+         */
+        final Specialization outer;
+
         private final    JitSpecializationGraph graph;
         private final    boolean                isRoot;
         private final    boolean                isL2;
