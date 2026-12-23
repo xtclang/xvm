@@ -54,6 +54,13 @@ public class Float8e4Constant
         return Float.valueOf(toFloat(m_nBits));
     }
 
+    /**
+     * @return the original FP8 encoding, including the sign and NaN payload bits
+     */
+    public byte getRawBits() {
+        return (byte) m_nBits;
+    }
+
     // ----- Constant methods ----------------------------------------------------------------------
 
     @Override

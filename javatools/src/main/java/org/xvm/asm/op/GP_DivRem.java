@@ -29,6 +29,12 @@ import org.xvm.runtime.ObjectHandle;
 import org.xvm.runtime.ObjectHandle.ExceptionHandle;
 import org.xvm.runtime.Utils;
 
+import static java.lang.constant.ConstantDescs.CD_byte;
+
+import static org.xvm.javajit.Builder.CD_Dec128;
+import static org.xvm.javajit.Builder.CD_Dec32;
+import static org.xvm.javajit.Builder.CD_Dec64;
+
 import static org.xvm.util.Handy.readPackedInt;
 import static org.xvm.util.Handy.writePackedLong;
 
@@ -175,7 +181,12 @@ public class GP_DivRem
         ClassDesc    cdTarget   = regTarget.cd();
         TypeConstant typeTarget = regTarget.type();
 
-        if (cdTarget.isPrimitive()) {
+        if (    cdTarget.equals(CD_byte) ||
+                cdTarget.equals(CD_Dec32) ||
+                cdTarget.equals(CD_Dec64) ||
+                cdTarget.equals(CD_Dec128)) {
+            buildFPDivRem(bctx, code, regTarget);
+        } else if (cdTarget.isPrimitive()) {
             if (!regTarget.isSingle()) {
                 throw new UnsupportedOperationException(toName(getOpCode())
                         + " operation on multi-slot");
@@ -242,6 +253,47 @@ public class GP_DivRem
             bctx.storeValue(code, m_anRetValue[1], typeTarget);
         }
         return -1;
+    }
+
+    /**
+     * FP8 and decimal division round the result. Divrem needs the integral quotient and the
+     * remainder computed before any rounding of that quotient.
+     */
+    private void buildFPDivRem(BuildContext bctx, CodeBuilder code, RegisterInfo target) {
+        TypeConstant  type = target.type();
+        ClassDesc     cd   = bctx.builder.getCCDesc(type.getSingleUnderlyingClass(false).getType());
+        JitMethodDesc jmd  = findOpMethod(bctx, type).getJitDesc(bctx.builder, type);
+
+        target.load(code);
+        bctx.loadCtx(code);
+        bctx.loadArgument(code, m_nArgValue);
+        code.invokestatic(cd, "$divrem", jmd.optimizedMD);
+
+        int          quotient  = m_anRetValue[0];
+        int          remainder = m_anRetValue[1];
+        RegisterInfo saved     = null;
+        if (quotient == A_IGNORE) {
+            // only the first word is on the stack, including for Dec128
+            Builder.pop(code, jmd.optimizedMD.returnType());
+        } else {
+            bctx.loadFromContext(code, jmd, 0);
+            if (remainder != A_IGNORE && bctx.isProperty(quotient)) {
+                // a property setter can overwrite the context's remaining return slots
+                // save the remainder before the first assignment, preserving assignment order
+                bctx.loadFromContext(code, jmd, 1);
+                saved = bctx.storeTempRegister(code, remainder, target);
+            }
+            bctx.storeValue(code, quotient, type);
+        }
+
+        if (remainder != A_IGNORE) {
+            if (saved == null) {
+                bctx.loadFromContext(code, jmd, 1);
+            } else {
+                saved.load(code);
+            }
+            bctx.storeValue(code, remainder, type);
+        }
     }
 
     /**

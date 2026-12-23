@@ -465,7 +465,7 @@ public class ArrayᐸBitᐳ
      * The primitive implementation of:
      *     Float8e4 toFloat8e4()
      */
-    public int toFloat8e4$p(Ctx ctx) {
+    public byte toFloat8e4$p(Ctx ctx) {
         if ($delegate != null) {
             return $delegate.toFloat8e4$p(ctx);
         }
@@ -473,14 +473,14 @@ public class ArrayᐸBitᐳ
         if (size != 8) {
             throw Exception.$oob(ctx, "\"size == 8\": size=" + size);
         }
-        return (int) ($storage[0] >>> 56);
+        return (byte) ($storage[0] >>> 56);
     }
 
     /**
      * The primitive implementation of:
      *     Float8e5 toFloat8e5()
      */
-    public int toFloat8e5$p(Ctx ctx) {
+    public byte toFloat8e5$p(Ctx ctx) {
         if ($delegate != null) {
             return $delegate.toFloat8e5$p(ctx);
         }
@@ -488,7 +488,7 @@ public class ArrayᐸBitᐳ
         if (size != 8) {
             throw Exception.$oob(ctx, "\"size == 8\": size=" + size);
         }
-        return (int) ($storage[0] >>> 56);
+        return (byte) ($storage[0] >>> 56);
     }
 
     /**

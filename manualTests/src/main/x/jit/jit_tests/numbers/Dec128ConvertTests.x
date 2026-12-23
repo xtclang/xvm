@@ -36,10 +36,10 @@ class Dec128ConvertTests {
         testDec128ToInt8Rounding(-11.1, -11, TiesToEven);
         testDec128ToInt8Rounding(-11.5, -12, TiesToEven);
         testDec128ToInt8Rounding(-11.9, -12, TiesToEven);
-        testDec128ToInt8Rounding(10.1, 11, TiesToAway); // rounds up
-        testDec128ToInt8Rounding(10.5, 11, TiesToAway);
+        testDec128ToInt8Rounding(10.1, 10, TiesToAway);
+        testDec128ToInt8Rounding(10.5, 11, TiesToAway); // rounds up
         testDec128ToInt8Rounding(10.9, 11, TiesToAway);
-        testDec128ToInt8Rounding(-10.1, -11, TiesToAway);
+        testDec128ToInt8Rounding(-10.1, -10, TiesToAway);
         testDec128ToInt8Rounding(-10.5, -11, TiesToAway);
         testDec128ToInt8Rounding(-10.9, -11, TiesToAway);
         testDec128ToInt8Rounding(10.4, 11, TowardPositive); // rounds towards +ve infinity
@@ -87,10 +87,10 @@ class Dec128ConvertTests {
         testDec128ToInt16Rounding(-11.1, -11, TiesToEven);
         testDec128ToInt16Rounding(-11.5, -12, TiesToEven);
         testDec128ToInt16Rounding(-11.9, -12, TiesToEven);
-        testDec128ToInt16Rounding(10.1, 11, TiesToAway); // rounds up
-        testDec128ToInt16Rounding(10.5, 11, TiesToAway);
+        testDec128ToInt16Rounding(10.1, 10, TiesToAway);
+        testDec128ToInt16Rounding(10.5, 11, TiesToAway); // rounds up
         testDec128ToInt16Rounding(10.9, 11, TiesToAway);
-        testDec128ToInt16Rounding(-10.1, -11, TiesToAway);
+        testDec128ToInt16Rounding(-10.1, -10, TiesToAway);
         testDec128ToInt16Rounding(-10.5, -11, TiesToAway);
         testDec128ToInt16Rounding(-10.9, -11, TiesToAway);
         testDec128ToInt16Rounding(10.4, 11, TowardPositive); // rounds towards +ve infinity
@@ -137,10 +137,10 @@ class Dec128ConvertTests {
         testDec128ToInt32Rounding(-11.1, -11, TiesToEven);
         testDec128ToInt32Rounding(-11.5, -12, TiesToEven);
         testDec128ToInt32Rounding(-11.9, -12, TiesToEven);
-        testDec128ToInt32Rounding(10.1, 11, TiesToAway); // rounds up
-        testDec128ToInt32Rounding(10.5, 11, TiesToAway);
+        testDec128ToInt32Rounding(10.1, 10, TiesToAway);
+        testDec128ToInt32Rounding(10.5, 11, TiesToAway); // rounds up
         testDec128ToInt32Rounding(10.9, 11, TiesToAway);
-        testDec128ToInt32Rounding(-10.1, -11, TiesToAway);
+        testDec128ToInt32Rounding(-10.1, -10, TiesToAway);
         testDec128ToInt32Rounding(-10.5, -11, TiesToAway);
         testDec128ToInt32Rounding(-10.9, -11, TiesToAway);
         testDec128ToInt32Rounding(10.4, 11, TowardPositive); // rounds towards +ve infinity
@@ -173,6 +173,7 @@ class Dec128ConvertTests {
         testDec128ToInt64WithBoundsCheck(0, 0, False);
         testDec128ToInt64WithBoundsCheck(100, 100, False);
 
+        testDec128ToInt128(-18446744073709551658.75, -18_446_744_073_709_551_658);
         testDec128ToInt128(-100, -100);
         testDec128ToInt128(0, 0);
         testDec128ToInt128(100, 100);
@@ -236,6 +237,7 @@ class Dec128ConvertTests {
 
         testDec128ToUInt128(0, 0);
         testDec128ToUInt128(100, 100);
+        testDec128ToUInt128(18446744073709551658.75, 18_446_744_073_709_551_658);
         testDec128ToUInt128Rounding(10.5, 10, TowardZero);
         testDec128ToUInt128Rounding(10.5, 10, TiesToEven);
         testDec128ToUInt128Rounding(10.5, 11, TiesToAway);

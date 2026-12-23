@@ -48,11 +48,11 @@ public abstract class nLongBasedArray<ArrayType extends nLongBasedArray<ArrayTyp
         implements Cloneable {
 
     private static final MethodType INITIALIZER_SIGNATURE =
-            MethodType.methodType(int.class, Ctx.class, long.class);
+            MethodType.methodType(byte.class, Ctx.class, long.class);
     private static final MethodType BOXED_INITIALIZER_SIGNATURE =
             MethodType.methodType(Object.class, Ctx.class, Int64.class);
     private static final MethodType UNBOX_SIGNATURE =
-            MethodType.methodType(int.class, Object.class);
+            MethodType.methodType(byte.class, Object.class);
 
     protected nLongBasedArray(Ctx ctx, TypeConstant type) {
         super(ctx, type);
@@ -118,34 +118,34 @@ public abstract class nLongBasedArray<ArrayType extends nLongBasedArray<ArrayTyp
      * @param factory  the constructor for the concrete array type
      */
     protected static <A extends nLongBasedArray<A>> A $new8Bit(
-            Ctx ctx, TypeConstant type, long size, int value,
+            Ctx ctx, TypeConstant type, long size, byte value,
             BiFunction<Ctx, TypeConstant, A> factory) {
-        ctx.alloc(size); // REVIEW + HEADER_SIZE?
-        A array = factory.apply(ctx, type);
-        array.$mut($FIXED);
-
-        long bits = value & 0xFFL;
-        long fill = bits | (bits << 8) | (bits << 16) | (bits << 24);
-        fill |= (fill << 32);
-
-        if (!array.$growInPlace(ctx, size)) {
-            throw array.$oob(ctx, size);
+        A array = $allocate8Bit(ctx, type, size, factory);
+        if (size > 0) {
+            long bits = value & 0xFFL;
+            long fill = bits | (bits << 8) | (bits << 16) | (bits << 24);
+            fill |= (fill << 32);
+            Arrays.fill(array.$storage, fill);
         }
-
-        Arrays.fill(array.$storage, fill);
-        array.$size((int) size);
         return array;
     }
 
     /**
      * Construct a fixed-size 8-bit array initialized by an index function.
      *
-     * @param unboxValue  the element unboxer, with signature {@code (Object)int}
+     * @param unboxValue  the element unboxer, with signature {@code (Object)byte}
      * @param factory     the constructor for the concrete array type
      */
     protected static <A extends nLongBasedArray<A>> A $new8Bit(
             Ctx ctx, TypeConstant type, long size, nFunction fn, MethodHandle unboxValue,
             BiFunction<Ctx, TypeConstant, A> factory) {
+        A array = $allocate8Bit(ctx, type, size, factory);
+        array.$fill8Bit(ctx, size, fn, unboxValue);
+        return array;
+    }
+
+    private static <A extends nLongBasedArray<A>> A $allocate8Bit(
+            Ctx ctx, TypeConstant type, long size, BiFunction<Ctx, TypeConstant, A> factory) {
         if (size < 0) {
             throw Exception.$illegalArg(ctx, "Invalid array size: " + size);
         }
@@ -157,7 +157,6 @@ public abstract class nLongBasedArray<ArrayType extends nLongBasedArray<ArrayTyp
             throw array.$oob(ctx, size);
         }
 
-        array.$fill8Bit(ctx, size, fn, unboxValue);
         array.$size((int) size);
         return array;
     }
@@ -633,7 +632,7 @@ public abstract class nLongBasedArray<ArrayType extends nLongBasedArray<ArrayTyp
      * Initialize allocated 8-bit storage from an index function. Select the primitive calling
      * convention once, retaining direct calls in both loops without composing adapter chains.
      *
-     * @param unboxValue  the element unboxer, with signature {@code (Object)int}
+     * @param unboxValue  the element unboxer, with signature {@code (Object)byte}
      */
     protected void $fill8Bit(Ctx ctx, long size, nFunction fn, MethodHandle unboxValue) {
         if (size == 0) {
@@ -644,7 +643,7 @@ public abstract class nLongBasedArray<ArrayType extends nLongBasedArray<ArrayTyp
             if (fn.$hasOptMethod(INITIALIZER_SIGNATURE)) {
                 MethodHandle initializer = fn.optMethod;
                 for (long i = 0; i < size; i++) {
-                    $set8bitElement(i, (int) initializer.invokeExact(ctx, i));
+                    $set8bitElement(i, (byte) initializer.invokeExact(ctx, i));
                 }
                 return;
             }
@@ -652,7 +651,7 @@ public abstract class nLongBasedArray<ArrayType extends nLongBasedArray<ArrayTyp
             MethodHandle initializer = fn.stdMethod.asType(BOXED_INITIALIZER_SIGNATURE);
             for (long i = 0; i < size; i++) {
                 Object value = (Object) initializer.invokeExact(ctx, Int64.$box(i));
-                $set8bitElement(i, (int) unboxValue.invokeExact(value));
+                $set8bitElement(i, (byte) unboxValue.invokeExact(value));
             }
         } catch (nException e) {
             throw e;

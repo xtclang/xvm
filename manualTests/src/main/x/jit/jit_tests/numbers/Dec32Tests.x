@@ -4,7 +4,7 @@ class Dec32Tests {
         // Comparison tests
         testDec32CompareEq();
         testDec32CompareGe();
-        testDec32CompareGt();
+        testDec32CompareGt(1234, 1234.0);
         testDec32CompareLe();
         testDec32CompareLt();
 
@@ -37,14 +37,17 @@ class Dec32Tests {
         testNullableDecConditionalReturn();
 
         // Number tests
-        testDec32Rounding();
+        testDec32Rounding(2.1, 2.5);
+        testDec32Functions(1, 2);
+        testDec32Split(-89.12345);
 
         // Stringable
         testAppendTo();
         testEstimateStringLength();
 
         // Op tests
-
+        testDec32Arithmetic(1, 3);
+        testDec32SpecialValues(1, 0);
     }
 
     // ----- comparison tests ----------------------------------------------------------------------
@@ -60,9 +63,13 @@ class Dec32Tests {
         assert n >= 1234;
     }
 
-    void testDec32CompareGt() {
-        Dec32 n = 1234;
+    void testDec32CompareGt(Dec32 n, Dec32 equal) {
         assert n > 1233;
+        Boolean greater = n > equal;
+        assert !greater && n >= equal;
+        if (n > equal) {
+            assert as "Equal decimals must not compare greater";
+        }
     }
 
     void testDec32CompareLe() {
@@ -310,9 +317,14 @@ class Dec32Tests {
 
     // ----- Number tests --------------------------------------------------------------------------
 
-    void testDec32Rounding() {
+    void testDec32Rounding(Dec32 belowHalf, Dec32 tie) {
         Dec32 three = 3;
         Dec32 four  = 4;
+
+        assert belowHalf.round() == 2;
+        assert tie.round() == three;
+        assert (-tie).round(TiesToAway) == -three;
+        assert tie.round(TiesToEven) == 2;
 
         Dec32 positive = 3.8;
         assert positive.round() == four;
@@ -325,6 +337,55 @@ class Dec32Tests {
         assert negative.floor() == -four;
         assert negative.ceil() == -three;
         assert negative.round(TowardZero) == -three;
+    }
+
+    void testDec32Functions(Dec32 one, Dec32 two) {
+        assert two.sqrt() == 1.414214;
+        assert two.cbrt() == 1.259921;
+        assert two.pow(two) == 4;
+        assert two.log2() == one;
+        assert one.log().exp() == one;
+        assert one.deg2rad() == 0.01745329;
+        assert one.atan2(one) == 0.7853982;
+        assert two.scaleByPow(-2) == 0.02;
+        assert one.nextUp() == 1.000001;
+        assert one.nextDown() == 0.9999999;
+    }
+
+    void testDec32Split(Dec32 value) {
+        (Boolean negative, Int coefficient, Int exponent) = value.split();
+        assert negative;
+        assert coefficient == 8912345;
+        assert exponent == -5;
+        assert value.significand.toInt() == coefficient;
+        assert value.exponent.toInt() == exponent;
+    }
+
+    void testDec32Arithmetic(Dec32 one, Dec32 three) {
+        assert one + 0.1 == 1.1;
+        assert one - 0.9 == 0.1;
+        assert one / three == 0.3333333;
+        assert one / three * three == 0.9999999;
+        assert (-one) % three == 2;
+        assert one % (-three) == -2;
+        assert (-one).remainder(three) == -one;
+        (Dec32 quotient, Dec32 remainder) = (-one) /% three;
+        assert quotient == 0;
+        assert remainder == -one;
+    }
+
+    void testDec32SpecialValues(Dec32 one, Dec32 zero) {
+        Dec32 negativeZero = -zero;
+        assert negativeZero == zero;
+        assert negativeZero.negative;
+        assert negativeZero.toDec64().negative;
+        assert negativeZero.toDec128().negative;
+        assert negativeZero.toFloat32().negative;
+        assert negativeZero.toFloat64().negative;
+        assert one / zero == Dec32.PositiveInfinity;
+        assert one / negativeZero == Dec32.NegativeInfinity;
+        assert (zero / zero).NaN;
+        assert (zero * Dec32.PositiveInfinity).NaN;
     }
 
     // ----- Stringable tests ----------------------------------------------------------------------

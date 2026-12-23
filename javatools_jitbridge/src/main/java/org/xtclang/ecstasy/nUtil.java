@@ -167,8 +167,8 @@ public final class nUtil {
                 return switch (floatConstant.getFormat()) {
                     case Float16  -> Float16.$box(floatConstant.getValue());
                     case Float32  -> Float32.$box(floatConstant.getValue());
-                    case Float8e4 -> Float8e4.$box(Float8e4Constant.toBits(floatConstant.getValue()));
-                    case Float8e5 -> Float8e5.$box(Float8e5Constant.toBits(floatConstant.getValue()));
+                    case Float8e4 -> Float8e4.$box(((Float8e4Constant) floatConstant).getRawBits());
+                    case Float8e5 -> Float8e5.$box(((Float8e5Constant) floatConstant).getRawBits());
                     default     -> throw Exception.$illegalState(ctx,
                                     "Unsupported FloatConstant type " + constant.getFormat());
                 };

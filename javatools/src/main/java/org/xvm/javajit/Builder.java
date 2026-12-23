@@ -507,12 +507,12 @@ public abstract class Builder {
                 }
                 case Float8e4 -> {
                     // an FP8 value is carried as its 8-bit encoding, not as a Java float
-                    code.loadConstant(Float8e4Constant.toBits(floatConstant.getValue()));
-                    yield new SingleSlot(constant.getType(), Primitive, CD_int, "");
+                    code.bipush(((Float8e4Constant) floatConstant).getRawBits());
+                    yield new SingleSlot(constant.getType(), Primitive, CD_byte, "");
                 }
                 case Float8e5 -> {
-                    code.loadConstant(Float8e5Constant.toBits(floatConstant.getValue()));
-                    yield new SingleSlot(constant.getType(), Primitive, CD_int, "");
+                    code.bipush(((Float8e5Constant) floatConstant).getRawBits());
+                    yield new SingleSlot(constant.getType(), Primitive, CD_byte, "");
                 }
                 default ->
                         throw new IllegalStateException("Unsupported FloatConstant type "
@@ -1125,12 +1125,12 @@ public abstract class Builder {
 
             case "Float8e4":
                 cdArray = CD_ArrayFloat8e4;
-                mdAdd   = mdx(cdArray, CD_int);
+                mdAdd   = mdx(cdArray, CD_byte);
                 break;
 
             case "Float8e5":
                 cdArray = CD_ArrayFloat8e5;
-                mdAdd   = mdx(cdArray, CD_int);
+                mdAdd   = mdx(cdArray, CD_byte);
                 break;
 
             case "BFloat16":
@@ -1840,8 +1840,8 @@ public abstract class Builder {
                 code.getfield(CD_Dec128, "$highBits", CD_long);
                 // stack is (long, long_2, long, long_2)
             }
-            case "Float8e4" -> code.getfield(CD_Float8e4, "$value", CD_byte).ldc(0xFF).iand();
-            case "Float8e5" -> code.getfield(CD_Float8e5, "$value", CD_byte).ldc(0xFF).iand();
+            case "Float8e4" -> code.getfield(CD_Float8e4, "$value", CD_byte);
+            case "Float8e5" -> code.getfield(CD_Float8e5, "$value", CD_byte);
             case "BFloat16" -> code.getfield(CD_BFloat16, "$value", CD_float);
             case "Float16" -> code.getfield(CD_Float16, "$value", CD_float);
             case "Float32" -> code.getfield(CD_Float32, "$value", CD_float);
@@ -2064,7 +2064,10 @@ public abstract class Builder {
 
             // convert the long to the corresponding Java primitive
             switch (cd.descriptorString()) {
-            case "I", "S", "B", "Z":
+            case "B":
+                code.l2i().i2b();
+                break;
+            case "I", "S", "Z":
                 code.l2i();
                 break;
             case "J":
@@ -2689,8 +2692,8 @@ public abstract class Builder {
      * The stack depth never changes.
      *
      * <p>The types that need normalizing are the ones whose register form is unsigned but whose
-     * field carrier is a signed {@code byte} or {@code short}: {@code Byte}/{@code UInt8} and
-     * {@code Float8e4}/{@code Float8e5} in a {@code byte}, {@code UInt16} in a {@code short}. For
+     * field carrier is a signed {@code byte} or {@code short}: {@code Byte}/{@code UInt8}
+     * in a {@code byte}, {@code UInt16} in a {@code short}. For
      * those the field load sign-extends, so the high bits have to be masked off again to get back
      * the unsigned register form, exactly as {@link #adjustIntValue} does after arithmetic.
      *
@@ -2705,8 +2708,8 @@ public abstract class Builder {
         TypeConstant baseType = type.removeNullable();
         if (baseType.isJavaPrimitive()) {
             switch (baseType.getSingleUnderlyingClass(false).getName()) {
-                case "Byte", "UInt8", "Float8e4", "Float8e5" -> code.ldc(0xFF).iand();
-                case "UInt16"                                -> code.ldc(0xFFFF).iand();
+                case "Byte", "UInt8" -> code.ldc(0xFF).iand();
+                case "UInt16"        -> code.ldc(0xFFFF).iand();
             }
         }
         return code;
@@ -3066,8 +3069,8 @@ public abstract class Builder {
     public static final MethodTypeDesc MD_Dec32_box    = md(CD_Dec32, CD_int);
     public static final MethodTypeDesc MD_Dec64_box    = md(CD_Dec64, CD_long);
     public static final MethodTypeDesc MD_Dec128_box   = md(CD_Dec128, CD_long, CD_long);
-    public static final MethodTypeDesc MD_Float8e4_box = md(CD_Float8e4, CD_int);
-    public static final MethodTypeDesc MD_Float8e5_box = md(CD_Float8e5, CD_int);
+    public static final MethodTypeDesc MD_Float8e4_box = md(CD_Float8e4, CD_byte);
+    public static final MethodTypeDesc MD_Float8e5_box = md(CD_Float8e5, CD_byte);
     public static final MethodTypeDesc MD_BFloat16_box = md(CD_BFloat16, CD_float);
     public static final MethodTypeDesc MD_Float16_box  = md(CD_Float16, CD_float);
     public static final MethodTypeDesc MD_Float32_box  = md(CD_Float32, CD_float);
@@ -3092,8 +3095,9 @@ public abstract class Builder {
     public static final MethodTypeDesc MD_FloorModJ    = md(CD_long, CD_long, CD_long);
     public static final MethodTypeDesc MD_UDivInt      = md(CD_int, CD_int, CD_int);
     public static final MethodTypeDesc MD_UDivLong     = md(CD_long, CD_long, CD_long);
-    public static final MethodTypeDesc MD_FP8Binary    = md(CD_int, CD_int, CD_int);
-    public static final MethodTypeDesc MD_FP8Predicate = md(CD_boolean, CD_int);
+    public static final MethodTypeDesc MD_FP8BinaryOp  = md(CD_byte, CD_byte, CD_byte);
+    public static final MethodTypeDesc MD_FP8Compare   = md(CD_int, CD_byte, CD_byte);
+    public static final MethodTypeDesc MD_FP8Predicate = md(CD_boolean, CD_byte);
     public static final MethodTypeDesc MD_D2L          = md(CD_long, CD_double);
     public static final MethodTypeDesc MD_L2D          = md(CD_double, CD_long);
     public static final MethodTypeDesc MD_F2I          = md(CD_int, CD_float);
