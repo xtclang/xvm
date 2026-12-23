@@ -52,7 +52,6 @@ import static org.xtclang.plugin.XtcPluginUtils.argumentArrayToList;
 @DisableCachingByDefault(because = "Abstract base class; concrete subclasses should declare caching intent")
 public abstract class XtcLauncherTask<E extends XtcLauncherTaskExtension> extends XtcDefaultTask implements XtcLauncherTaskExtension {
     public static final int EXIT_CODE_ERROR = 1;
-    private static final String DIRECT_RUNTIME_SERVICE_NAME = "xtcDirectRuntime";
 
     // All inherited from launcher task extension and turned into input
     final ConfigurableFileCollection modulePath;
@@ -80,6 +79,7 @@ public abstract class XtcLauncherTask<E extends XtcLauncherTaskExtension> extend
     // Using Provider ensures values are resolved at execution time, allowing configuration
     // via tasks.configureEach {} to work correctly. Configuration cache compatible.
     protected final Provider<@NotNull String> toolchainExecutable;
+    protected final Provider<@NotNull Integer> toolchainJavaVersion;
     protected final Provider<@NotNull String> projectVersion;
     protected final Provider<DirectRuntimeBuildService> directRuntimeService;
 
@@ -152,13 +152,20 @@ public abstract class XtcLauncherTask<E extends XtcLauncherTaskExtension> extend
             }
             return null;
         });
+        this.toolchainJavaVersion = project.provider(() -> {
+            final var exts = project.getExtensions();
+            final var javaExtension = exts.findByType(JavaPluginExtension.class);
+            if (javaExtension != null) {
+                final var toolchains = exts.getByType(JavaToolchainService.class);
+                return toolchains.launcherFor(javaExtension.getToolchain()).get().getMetadata().getLanguageVersion().asInt();
+            }
+            return null;
+        });
         this.projectVersion = project.provider(() -> project.getVersion().toString());
         // Direct mode needs a build-scoped runtime owner, not daemon-global static state.
         // Registering the shared service here keeps it available to launcher tasks without
         // forcing any particular execution mode to use it until execution time.
-        this.directRuntimeService = project.getGradle().getSharedServices()
-            .registerIfAbsent(DIRECT_RUNTIME_SERVICE_NAME, DirectRuntimeBuildService.class, spec -> {
-            });
+        this.directRuntimeService = DirectRuntimeBuildService.register(project.getGradle());
 
     }
 
@@ -302,7 +309,7 @@ public abstract class XtcLauncherTask<E extends XtcLauncherTaskExtension> extend
      * Set execution mode from command line.
      * Example: ./gradlew runXtc --mode=DETACHED
      */
-    @Option(option = "mode", description = "Execution mode: DIRECT, ATTACHED, or DETACHED")
+    @Option(option = "mode", description = "Execution mode: DIRECT, ATTACHED, DETACHED, or EMBEDDED (compiles only)")
     public void setExecutionModeOption(final ExecutionMode mode) {
         this.executionMode.set(mode);
     }
