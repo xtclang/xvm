@@ -883,7 +883,10 @@ public final class FileStructure
                     ModuleStructure moduleUnlinked = idModule.getVersion() == null
                             ? repository.loadModule(sModule)
                             : repository.loadModule(sModule, idModule.getVersion(), !fRuntime);
-                    assert moduleUnlinked != null;
+                    if (moduleUnlinked == null) {
+                        // the repository has the module, but not the version imported
+                        return idModule;
+                    }
 
                     FileStructure fileUnlinked = moduleUnlinked.getFileStructure();
                     if (!setFilesChecked.contains(sModule)) {
