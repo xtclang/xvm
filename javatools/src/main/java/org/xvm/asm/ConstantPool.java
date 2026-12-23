@@ -3454,15 +3454,6 @@ public class ConstantPool
     }
 
     /**
-     * Associate the specified ConstantPool with the current thread.
-     *
-     * @param pool  a ContextPool
-     */
-    public static void setCurrentPool(ConstantPool pool) {
-        s_tloPool.get()[0] = pool;
-    }
-
-    /**
      * Temporarily update the current ConstantPool, restoring it when the returned AutoCloseable
      * is closed.
      *

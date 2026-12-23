@@ -99,15 +99,18 @@ public class NativeContainer
 
         f_repository = repository;
 
-        ConstantPool pool = loadNativeTemplates();
+        // the templates and resources are made with the merged pool as the thread's pool; the
+        // scope gives the thread back its own pool afterwards, and when the boot fails
+        ConstantPool pool = loadNativeModules();
         try (var _ = ConstantPool.withPool(pool)) {
+            loadNativeTemplates(pool);
             initResources(pool);
         }
     }
 
     // ----- initialization ------------------------------------------------------------------------
 
-    private ConstantPool loadNativeTemplates() {
+    private ConstantPool loadNativeModules() {
         ModuleStructure moduleRoot   = f_repository.loadModule(ECSTASY_MODULE);
         ModuleStructure moduleTurtle = f_repository.loadModule(TURTLE_MODULE);
         ModuleStructure moduleNative = f_repository.loadModule(NATIVE_MODULE);
@@ -146,9 +149,10 @@ public class NativeContainer
         m_moduleTurtle = fileRoot.getChild(TURTLE_MODULE);
         m_moduleNative = fileRoot.getChild(NATIVE_MODULE);
 
-        ConstantPool pool = fileRoot.getConstantPool();
-        ConstantPool.setCurrentPool(pool);
+        return fileRoot.getConstantPool();
+    }
 
+    private void loadNativeTemplates(ConstantPool pool) {
         if (pool.getNakedRefType() == null) {
             ClassStructure clzNakedRef = (ClassStructure) m_moduleTurtle.getChild("NakedRef");
             pool.setNakedRefType(clzNakedRef.getFormalType());
@@ -217,9 +221,6 @@ public class NativeContainer
         }
 
         ensureServiceContext();
-
-        ConstantPool.setCurrentPool(null);
-        return pool;
     }
 
     private void scanNativeJarDirectory(String sJarFile, String sPackage, Map<String, Class> mapTemplateClasses) {
