@@ -67,19 +67,17 @@ public class nFunction extends nSignature implements Function {
                 returns = new nObject[retCount];
                 returns[0] = retVal;
 
-                int ret = retCount;
-                if (ret >= 9) {
-                    // the ninth return value and above are stored in the ctx.oN array
-                    for (int i = 0; i < ctx.oN.length; i++) {
-                        returns[9 + i] = (nObject) ctx.oN[i];
-                    }
-                    ret = 9;
+                if (retCount > 9) {
+                    // the function has more than 9 return values
+                    // copy (retCount - 9)) return values from the ctx.oN array to positions 9 and
+                    // above in the returns array
+                    System.arraycopy(ctx.oN, 0, returns, 9, retCount - 9);
                 }
 
                 // process return values eight and below
                 // each matching case will fall through to the next case to process the
                 // remaining return values
-                switch (ret) {
+                switch (Math.min(retCount, 9)) {
                     case 9:
                         returns[8] = (nObject) ctx.o7;
                     case 8:
