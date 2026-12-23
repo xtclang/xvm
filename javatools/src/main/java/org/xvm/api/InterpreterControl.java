@@ -53,17 +53,6 @@ import static org.xvm.api.EmbeddingSupport.WARN_ARGUMENTS_IGNORED;
 class InterpreterControl
         implements EmbeddingSupport.Control {
     /**
-     * Create and start the shared interpreter connector that hosts the runner module.
-     */
-    static Connector createConnector(ModuleRepository repository) {
-        InterpreterConnector connector = new InterpreterConnector(repository);
-        connector.setDebugger(Debugger.NONE);
-        connector.loadModule("runner.xtclang.org");
-        connector.start(null);
-        return connector;
-    }
-
-    /**
      * Create and start a control for the specified module.
      *
      * @param entry       the entry method to invoke and its arguments
@@ -72,14 +61,10 @@ class InterpreterControl
      * @param debugger    the run's debugger, or null; it is set before the task starts and
      *                    replaced by {@link Debugger#NONE} when the run ends or is closed
      */
-    static EmbeddingSupport.Control create(Connector connector, ModuleStructure module,
+    static EmbeddingSupport.Control create(InterpreterConnector interpreter, ModuleStructure module,
                                            ModuleRepository repository, EntryPoint entry,
                                            PrintWriter console, ConsoleInput consoleIn,
                                            File rootDir, Debugger debugger, ErrorListener errs) {
-        if (!(connector instanceof InterpreterConnector interpreter)) {
-            throw new IllegalArgumentException("An InterpreterConnector is required");
-        }
-
         Instant started   = Instant.now();
         Long    consoleId = null;
 

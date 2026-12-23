@@ -47,8 +47,6 @@ import org.xvm.compiler.ast.partial.IncompleteStatement;
 import org.xvm.runtime.Debugger;
 import org.xvm.runtime.SessionDebugger;
 
-import org.xvm.runtime.template._native.io.xExternalConsole;
-
 import org.xvm.tool.Console;
 import org.xvm.tool.ModuleInfo;
 
@@ -97,7 +95,7 @@ public class EmbeddingSupport {
     private ModuleRepository cfgRepo;
     private ModuleCompiler   compiler;
     private String           cfgInjector;
-    private Connector        connector;
+    private Engine           engine;
 
     /**
      * Build a read-only repository over whichever of the given directories exist.
@@ -216,13 +214,18 @@ public class EmbeddingSupport {
      * @return the Connector instance
      */
     public Connector ensureConnector() {
+        return engine().connector();
+    }
+
+    /**
+     * @return the engine that runs this instance's modules, which is started on first use
+     */
+    private Engine engine() {
         synchronized (LOCK) {
-            if (connector == null) {
-                this.connector = useJit()
-                        ? JitControl.createConnector(cfgRepo)
-                        : InterpreterControl.createConnector(cfgRepo);
+            if (engine == null) {
+                engine = useJit() ? new JitEngine(cfgRepo) : new InterpreterEngine(cfgRepo);
             }
-            return connector;
+            return engine;
         }
     }
 
@@ -234,9 +237,9 @@ public class EmbeddingSupport {
     @TestOnly
     void shutdown() {
         synchronized (LOCK) {
-            if (connector != null) {
-                connector.shutdown();
-                connector = null;
+            if (engine != null) {
+                engine.connector().shutdown();
+                engine = null;
             }
         }
     }
@@ -249,9 +252,7 @@ public class EmbeddingSupport {
      * @return the number of registered external consoles
      */
     public int registeredConsoles() {
-        return ensureConnector() instanceof InterpreterConnector interpreter
-                ? xExternalConsole.registeredCount(interpreter.getNativeContainer())
-                : 0;
+        return engine().registeredConsoles();
     }
 
     /**
@@ -263,9 +264,7 @@ public class EmbeddingSupport {
      * @return the number of threads in the runtime's pool
      */
     public int runtimeThreads() {
-        return ensureConnector() instanceof InterpreterConnector interpreter
-                ? interpreter.getNativeContainer().f_runtime.f_executorXVM.getPoolSize()
-                : 0;
+        return engine().runtimeThreads();
     }
 
     // ----- API -----------------------------------------------------------------------------------
@@ -926,11 +925,8 @@ public class EmbeddingSupport {
         }
 
         try {
-            Connector connector = ensureConnector();
-            return useJit()
-                    ? JitControl.create(connector, module, repository, console, rootDir, errs)
-                    : InterpreterControl.create(connector, module, repository, entry, console,
-                            consoleIn, rootDir, debugger, errs);
+            return engine().run(module, repository, entry, console, consoleIn, rootDir, debugger,
+                    errs);
         } catch (RuntimeException | AssertionError e) {
             // an AssertionError is an Error, so the RuntimeException guard alone let a tripped
             // assertion in the structure code past this report and out to the host. Errors are
