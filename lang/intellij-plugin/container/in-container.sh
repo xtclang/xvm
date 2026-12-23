@@ -46,6 +46,39 @@ if [ -n "$wrapper_version" ]; then
                 ;;
         esac
     done
+    # and each IDE that a run tests with, unpacked in the workspace of the transform that unpacked it, 4.5 GB each: the
+    # transform's key changes with the build's classpath, as when the build logic changes, so the same IDE is unpacked
+    # again under a new key, and Gradle removes an unpack only once it has gone unused for a week. Five unpacks of one
+    # IntelliJ filled the disk (#1119). Keep the newest unpack of each IDE build; a run that needs an older one unpacks it
+    # again
+    kept=" "
+    while read -r _ build workspace; do
+        if [[ "$kept" == *" $build "* ]]; then
+            echo "gradle: removing $workspace, an older unpack of $build"
+            rm -rf "$workspace"
+        else
+            kept+="$build "
+        fi
+    done < <(
+        for ide in /gradle/caches/"$wrapper_version"/transforms/*/transformed/extracted; do
+            [ -f "$ide/build.txt" ] && [ -f "$ide/product-info.json" ] || continue
+            workspace="${ide%/transformed/extracted}"
+            printf '%s %s %s\n' "$(stat -c %Y "$workspace")" "$(tr -d '[:space:]' < "$ide/build.txt")" "$workspace"
+        done | sort -rn
+    )
+fi
+
+# a run that unpacks an IDE needs 4.5 GB for that alone, so one that starts with less than 6 GiB free on the disk of the
+# volumes would fail in the middle, as one did with 12 MB left (#1119): it stops here, with what holds the space
+free="$(df -Pk /gradle | awk 'NR == 2 {print $4}')"
+if [ "$free" -lt $((6 * 1048576)) ]; then
+    echo "error: $((free / 1024)) MiB free on the disk of the playbook's volumes; a run needs 6 GiB. The largest:" >&2
+    # what of them there is: du fails for a path that a fresh volume has not got yet
+    du -sh /gradle/caches/* /gradle/vscode-test /work /home/playbook/.m2 2> /dev/null | sort -rh | head -12 >&2 || true
+    echo "The slot's volumes are xvm-playbook-gradle, xvm-playbook-work and xvm-playbook-m2, with -sN in slot N," \
+        "beside the engine's images (podman system df -v, or docker's); removing a slot's volume makes its next run" \
+        "download or build what it held again" >&2
+    exit 1
 fi
 
 # container-local Gradle settings: modest heaps for an 8 GiB VM, no file watching on overlay storage
