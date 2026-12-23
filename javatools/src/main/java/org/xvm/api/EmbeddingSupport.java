@@ -689,7 +689,7 @@ public class EmbeddingSupport {
     }
 
     /**
-     * The method to invoke as a module's entry point, and the arguments to pass it.
+     * The entry method and arguments requested by the caller.
      *
      * @param name  the name of the entry method, conventionally "run"
      * @param args  the arguments for the entry method; never shell-parsed
@@ -719,7 +719,9 @@ public class EmbeddingSupport {
     public interface Control
             extends AutoCloseable {
         /**
-         * @return the execution EntryPoint
+         * @return the execution entry point requested by the caller (including its arguments)
+         *
+         * @see EmbeddingSupport#WARN_ARGUMENTS_IGNORED
          */
         EntryPoint entryPoint();
 

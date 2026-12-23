@@ -1063,11 +1063,12 @@ public class EmbeddingSupportTest {
                        ConsoleInput consoleIn) {
         StringWriter output  = new StringWriter();
         ErrorList    errs    = new ErrorList(25);
-        Control      control = support.runMethod(input(), moduleName, null,
-                new EntryPoint(methodName, args), new PrintWriter(output, true), consoleIn,
-                rootDir.toFile(), errs);
+        EntryPoint   entry   = new EntryPoint(methodName, args);
+        Control      control = support.runMethod(input(), moduleName, null, entry,
+                new PrintWriter(output, true), consoleIn, rootDir.toFile(), errs);
         assertNotNull(control, () -> moduleName + " did not start: " + errs.getErrors());
         try (control) {
+            assertEquals(entry, control.entryPoint());
             Await.run(control::join);
         }
         return output.toString();
@@ -1083,6 +1084,8 @@ public class EmbeddingSupportTest {
         assertNotNull(control, () -> moduleName + " did not start: " + errs.getErrors());
         try (control) {
             Await.run(control::join);
+            // even ignored arguments are part of the caller's request
+            assertEquals(entry, control.entryPoint());
         }
         return errs;
     }
