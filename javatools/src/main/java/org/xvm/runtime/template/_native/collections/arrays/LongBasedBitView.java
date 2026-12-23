@@ -34,16 +34,26 @@ public abstract class LongBasedBitView
 
     @Override
     public DelegateHandle createBitViewDelegate(DelegateHandle hSource, Mutability mutability) {
-        // REVIEW: we probably need some logic similar to ByteBasedBitView.java
-
         ClassComposition clzView = getCanonicalClass();
         if (hSource instanceof SliceHandle hSlice) {
             // ints.slice().asBitArray() -> ints.asBitArray().slice()
+            if (hSlice.f_hSource instanceof xRTViewFromByte.ViewHandle hBytes) {
+                DelegateHandle hBits = createBitViewDelegate(hBytes, mutability);
+                return ((xRTDelegate) hBits.getTemplate()).slice(hBits,
+                        hSlice.f_ofStart * f_nBitsPerValue, hSlice.m_cSize * f_nBitsPerValue,
+                        false);
+            }
+
             LongArrayHandle hLong = (LongArrayHandle) hSlice.f_hSource;
             int             cBits = getBitsPerValue(hLong);
             ViewHandle      hView = new ViewHandle(clzView,
                                         hLong, hLong.m_cSize * cBits, mutability);
             return slice(hView, hSlice.f_ofStart * cBits, hSlice.m_cSize * cBits, false);
+        }
+
+        if (hSource instanceof xRTViewFromByte.ViewHandle hView) {
+            return xRTViewToBitFromUInt8.INSTANCE.createBitViewDelegate(
+                    hView.f_hSource, mutability);
         }
 
         if (hSource instanceof xRTViewFromBit.ViewHandle hView) {

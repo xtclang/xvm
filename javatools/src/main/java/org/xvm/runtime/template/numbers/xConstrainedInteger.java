@@ -753,9 +753,9 @@ public abstract class xConstrainedInteger
      * @return the long value
      */
     public static long fromByteArray(byte[] aBytes, int of, int cBytes, boolean fSigned) {
-        long l = fSigned & aBytes[cBytes - 1] < 0 ? -1 : 0;
-        for (int i = of; i < cBytes; i++) {
-            l = l << 8 | (aBytes[i] & 0xFF);
+        long l = fSigned && aBytes[of] < 0 ? -1 : 0;
+        for (int i = 0; i < cBytes; i++) {
+            l = l << 8 | (aBytes[of + i] & 0xFF);
         }
         return l;
     }

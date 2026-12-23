@@ -124,6 +124,10 @@ module TestNumbers {
     void testInt128() {
         console.print("\n** testInt128()");
 
+        Int128 negative = -0x0102030405060708_090A0B0C0D0E0F10;
+        assert negative.toByteArray().toInt128() == negative;
+        assert new Int128(negative.bits) == negative;
+
         Int128 n1 = 42;
         console.print("n1=" + n1);
 
@@ -155,6 +159,11 @@ module TestNumbers {
 
     void testUInt128() {
         console.print("\n** testUInt128()");
+
+        Byte[]  bytes = new Byte[16](i -> (i+1).toByte());
+        UInt128 value = 0x0102030405060708_090A0B0C0D0E0F10;
+        assert bytes.toUInt128() == value;
+        assert new UInt128(bytes.asBitArray()) == value;
 
         UInt128 n1 = 42;
         console.print("n1=" + n1);
@@ -601,6 +610,32 @@ module TestNumbers {
 
         bytes[0] = 255;
         assert bytes.asInt8Array()[0] == -1;
+
+        Byte[]    data  = new Byte[32](i -> (i+1).toByte());
+        UInt64[]  words = data.asUInt64Array();
+        UInt128[] pairs = data.asUInt128Array();
+        assert words.size == 4 && pairs.size == 2;
+        assert words[1] == 0x090A0B0C0D0E0F10;
+        assert pairs[0] == 0x0102030405060708_090A0B0C0D0E0F10;
+
+        UInt128[] copy = pairs.reify();
+        pairs[1] = 0xFFEEDDCCBBAA9988_7766554433221100;
+        assert copy[1] == 0x1112131415161718_191A1B1C1D1E1F20;
+        assert words[2] == 0xFFEEDDCCBBAA9988;
+        assert words[3] == 0x7766554433221100;
+        words[3] = 0xFEDCBA9876543210;
+        data[16] = 0x80;
+        assert pairs[1] == 0x80EEDDCCBBAA9988_FEDCBA9876543210;
+        assert data[31] == 0x10;
+        assert words.asByteArray() == data;
+        assert pairs[1..1].asByteArray() == data[16..31];
+
+        assert data[1..8].asUInt64Array()[0] == 0x0203040506070809;
+        assert data[15..0].asUInt128Array()[0] == 0x100F0E0D0C0B0A09_0807060504030201;
+        try {
+            data[1..31].asUInt128Array();
+            assert;
+        } catch (OutOfBounds expected) {}
     }
 
     package agg import aggregate.xtclang.org;

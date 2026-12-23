@@ -52,6 +52,10 @@ public class xRTViewFromBitToByte
             return slice(hView, hSlice.f_ofStart / 8, hSlice.m_cSize / 8, hSlice.f_fReverse);
         }
 
+        if (hSource instanceof ByteBasedBitView.ViewHandle hView) {
+            return new ViewHandle(clzView, hView.f_hSource, hView.m_cSize / 8, mutability);
+        }
+
         if (hSource instanceof LongBasedBitView.ViewHandle hView) {
             return new ViewHandle(clzView, hView.f_hSource, hView.m_cSize / 8, mutability);
         }

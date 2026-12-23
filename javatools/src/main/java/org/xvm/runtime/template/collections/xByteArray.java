@@ -30,10 +30,13 @@ import org.xvm.runtime.template._native.collections.arrays.ByteView;
 import org.xvm.runtime.template._native.collections.arrays.xRTDelegate.DelegateHandle;
 import org.xvm.runtime.template._native.collections.arrays.xRTSlicingDelegate.SliceHandle;
 import org.xvm.runtime.template._native.collections.arrays.xRTUInt8Delegate;
+import org.xvm.runtime.template._native.collections.arrays.xRTViewFromByteToFloat64;
 import org.xvm.runtime.template._native.collections.arrays.xRTViewFromByteToInt8;
 import org.xvm.runtime.template._native.collections.arrays.xRTViewFromByteToInt16;
 import org.xvm.runtime.template._native.collections.arrays.xRTViewFromByteToInt64;
-import org.xvm.runtime.template._native.collections.arrays.xRTViewFromByteToFloat64;
+import org.xvm.runtime.template._native.collections.arrays.xRTViewFromByteToUInt;
+import org.xvm.runtime.template._native.collections.arrays.xRTViewFromByteToUInt64;
+import org.xvm.runtime.template._native.collections.arrays.xRTViewFromByteToUInt128;
 
 /**
  * Native ByteArray implementation.
@@ -58,6 +61,8 @@ public class xByteArray
         mixin.markNativeMethod("asInt8Array",    VOID, null);
         mixin.markNativeMethod("asInt16Array",   VOID, null);
         mixin.markNativeMethod("asInt64Array",   VOID, null);
+        mixin.markNativeMethod("asUInt64Array",  VOID, null);
+        mixin.markNativeMethod("asUInt128Array", VOID, null);
         mixin.markNativeMethod("asFloat64Array", VOID, null);
 
         invalidateTypeInfo();
@@ -160,6 +165,12 @@ public class xByteArray
                     new ArrayHandle(getInt64ArrayComposition(), hView, mutability));
         }
 
+        case "asUInt64Array":
+            return invokeUIntView(frame, (ArrayHandle) hTarget, xRTViewFromByteToUInt64.INSTANCE, iReturn);
+
+        case "asUInt128Array":
+            return invokeUIntView(frame, (ArrayHandle) hTarget, xRTViewFromByteToUInt128.INSTANCE, iReturn);
+
         case "asFloat64Array": {
             ArrayHandle hArray = (ArrayHandle) hTarget;
             if (hArray.m_hDelegate.m_cSize % 8 != 0) {
@@ -176,6 +187,21 @@ public class xByteArray
         }
 
         return super.invokeNativeN(frame, method, hTarget, ahArg, iReturn);
+    }
+
+    private int invokeUIntView(Frame frame, ArrayHandle hArray, xRTViewFromByteToUInt view,
+                               int iReturn) {
+        long cBytes = hArray.m_hDelegate.m_cSize;
+        if (cBytes % view.getBytesPerElement() != 0) {
+            return frame.raiseException(
+                    xException.outOfBounds(frame, "Invalid array size: " + cBytes));
+        }
+
+        Mutability      mutability = hArray.m_mutability;
+        DelegateHandle  hView      = view.createByteView(hArray.m_hDelegate, mutability);
+        TypeConstant    typeArray  = pool().ensureArrayType(hView.getElementType());
+        TypeComposition clzArray   = f_container.resolveClass(typeArray);
+        return frame.assignValue(iReturn, new ArrayHandle(clzArray, hView, mutability));
     }
 
     /**
