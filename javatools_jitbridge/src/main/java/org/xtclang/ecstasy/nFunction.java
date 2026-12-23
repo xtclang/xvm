@@ -6,6 +6,7 @@ import java.lang.invoke.MethodType;
 import org.xtclang.ecstasy.reflect.Function;
 import org.xtclang.ecstasy.reflect.nSignature;
 
+import org.xvm.asm.constants.MethodConstant;
 import org.xvm.asm.constants.TypeConstant;
 
 import org.xvm.javajit.Ctx;
@@ -14,16 +15,63 @@ import org.xvm.javajit.Ctx;
  * Native "Function" support.
  */
 public class nFunction extends nSignature implements Function {
+    /**
+     * Create a native function without an Ecstasy declaration.
+     *
+     * @param ctx        the current execution context
+     * @param type       the Ecstasy function type
+     * @param stdMethod  the standard invocation handle
+     * @param optMethod  the optimized invocation handle, or {@code null} if unavailable
+     * @param immutable  whether the function is immutable
+     */
     public nFunction(Ctx ctx, TypeConstant type,
-                     MethodHandle stdMethod, MethodHandle optMethod, boolean immmutable) {
-        super(ctx, type);
+                     MethodHandle stdMethod, MethodHandle optMethod, boolean immutable) {
+        this(ctx, type, null, stdMethod, optMethod, immutable);
+    }
+
+    /**
+     * Create a function that retains its original declaration across bindings.
+     *
+     * @param ctx        the current execution context
+     * @param type       the effective function type with only the remaining parameters
+     * @param methodId   the original Ecstasy declaration identity, or {@code null} if unavailable
+     * @param stdMethod  the standard invocation handle
+     * @param optMethod  the optimized invocation handle, or {@code null} if unavailable
+     * @param immutable  whether the function is immutable
+     */
+    public nFunction(Ctx ctx, TypeConstant type, MethodConstant methodId,
+                     MethodHandle stdMethod, MethodHandle optMethod, boolean immutable) {
+        super(ctx, type, methodId);
 
         assert type.isFunction();
 
         this.type      = type;
         this.stdMethod = stdMethod;
         this.optMethod = optMethod;
-        this.immutable = immmutable;
+        this.immutable = immutable;
+    }
+
+    /**
+     * Create a partially bound function with the remaining parameters of the source function.
+     *
+     * @param ctx        the current execution context
+     * @param type       the resulting function type
+     * @param source     the function before binding
+     * @param bound      the zero-based parameter positions bound in the source, in ascending order
+     * @param stdMethod  the bound standard invocation handle
+     * @param optMethod  the bound optimized invocation handle, or {@code null} if unavailable
+     * @param immutable  whether the resulting function is immutable
+     */
+    public nFunction(Ctx ctx, TypeConstant type, nFunction source, int[] bound,
+                     MethodHandle stdMethod, MethodHandle optMethod, boolean immutable) {
+        super(ctx, type, source, bound);
+
+        assert type.isFunction();
+
+        this.type      = type;
+        this.stdMethod = stdMethod;
+        this.optMethod = optMethod;
+        this.immutable = immutable;
     }
 
     public final TypeConstant type;

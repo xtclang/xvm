@@ -764,6 +764,15 @@ public abstract class Builder {
     }
 
     /**
+     * Load a raw {@link MethodConstant} from the module's constant pool.
+     */
+    public void loadMethodIdentity(CodeBuilder code, MethodBody body) {
+        MethodStructure method = body.getMethodStructure();
+        loadPoolConstant(code, method == null ? body.getIdentity() : method.getIdentityConstant());
+        code.checkcast(CD_MethodConstant);
+    }
+
+    /**
      * Load a function or method constant, optionally binding its receiver.
      *
      * @param bctx            the method context, or null if deferred bodies are already assembled
@@ -876,11 +885,12 @@ public abstract class Builder {
             receiverSlot = code.allocateLocal(TypeKind.REFERENCE);
             code.checkcast(CD_nObject).astore(receiverSlot);
             sigType = pool().bindMethodTarget(body.asJitFunctionType(pool(), typeSystem, containerType));
+            sigType = sigType.resolveGenerics(pool(), receiver.type());
         }
 
         // 3) instantiate a function object or an unbound nMethod object
-        //      new nFunction(ctx, type, stdHandle, optHandle, immutable);
-        //      new nMethod(ctx, type, stdHandle, optHandle);
+        //      new nFunction(ctx, type, methodId, stdHandle, optHandle, immutable);
+        //      new nMethod(ctx, type, methodId, stdHandle, optHandle);
         ClassDesc cd = isFunction || isBound ? CD_nFunction : CD_nMethod;
         assert cd.equals(CD_nFunction) ? sigType.isFunction() : sigType.isMethod();
 
@@ -888,6 +898,7 @@ public abstract class Builder {
             .dup()
             .aload(ctxSlot);
         loadTypeConstant(bctx, code, sigType);
+        loadMethodIdentity(code, body);
         code.ldc(stdMD);
 
         if (isBound) {
@@ -911,10 +922,10 @@ public abstract class Builder {
             } else {
                 code.iconst_1(); // immutable = true
             }
-            code.invokespecial(cd, INIT_NAME, mdx(CD_void, CD_TypeConstant,
+            code.invokespecial(cd, INIT_NAME, mdx(CD_void, CD_TypeConstant, CD_MethodConstant,
                     CD_MethodHandle, CD_MethodHandle, CD_boolean));
         } else {
-            code.invokespecial(cd, INIT_NAME, mdx(CD_void, CD_TypeConstant,
+            code.invokespecial(cd, INIT_NAME, mdx(CD_void, CD_TypeConstant, CD_MethodConstant,
                     CD_MethodHandle, CD_MethodHandle));
         }
         return new SingleSlot(sigType, Specific, cd, "");
@@ -2988,6 +2999,7 @@ public abstract class Builder {
     public static final ClassDesc CD_CtorCtx             = ClassDesc.of(Ctx.CtorCtx.class.getName());
     public static final ClassDesc CD_FormalConstant      = ClassDesc.of(FormalConstant.class.getName());
     public static final ClassDesc CD_GenericTypeResolver = ClassDesc.of(GenericTypeResolver.class.getName());
+    public static final ClassDesc CD_MethodConstant      = ClassDesc.of(MethodConstant.class.getName());
     public static final ClassDesc CD_IdentityConstant    = ClassDesc.of(IdentityConstant.class.getName());
     public static final ClassDesc CD_TypeConstant        = ClassDesc.of(TypeConstant.class.getName());
 

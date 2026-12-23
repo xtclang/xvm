@@ -102,6 +102,7 @@ import static org.xvm.javajit.Builder.CD_FormalConstant;
 import static org.xvm.javajit.Builder.CD_GenericTypeResolver;
 import static org.xvm.javajit.Builder.CD_JavaObject;
 import static org.xvm.javajit.Builder.CD_JavaString;
+import static org.xvm.javajit.Builder.CD_MethodConstant;
 import static org.xvm.javajit.Builder.CD_TypeConstant;
 import static org.xvm.javajit.Builder.CD_nException;
 import static org.xvm.javajit.Builder.CD_nFunction;
@@ -1899,6 +1900,7 @@ public class BuildContext {
             .dup();
         loadCtx(code);
         loadTypeConstant(code, fnType);
+        builder.loadMethodIdentity(code, body);
         code.ldc(stdMD)
             .aload(0)
             .invokevirtual(CD_MethodHandle, "bindTo", bindDesc);
@@ -1919,7 +1921,7 @@ public class BuildContext {
             }
         }
         code.iconst_1() // immutable = true
-            .invokespecial(cd, INIT_NAME, mdx(CD_void, CD_TypeConstant,
+            .invokespecial(cd, INIT_NAME, mdx(CD_void, CD_TypeConstant, CD_MethodConstant,
                 CD_MethodHandle, CD_MethodHandle, CD_boolean));
         return new SingleSlot(fnType, Specific, cd, "");
     }

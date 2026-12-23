@@ -4,7 +4,9 @@ import org.xtclang.ecstasy.nConst;
 import org.xtclang.ecstasy.nType;
 
 import org.xtclang.ecstasy.text.String;
+
 import org.xvm.asm.ConstantPool;
+
 import org.xvm.asm.constants.ClassConstant;
 import org.xvm.asm.constants.TypeConstant;
 
@@ -18,11 +20,19 @@ public class nReturn
         extends nConst
         implements Return {
 
-    public nReturn(Ctx ctx, long ordinal, org.xvm.asm.Parameter param) {
+    /**
+     * Create a return value in a method or function signature.
+     *
+     * @param ctx      the current execution context
+     * @param ordinal  the zero-based position in the return tuple
+     * @param param    the original return declaration, or {@code null} if unavailable
+     * @param type     the return type after generic type resolution
+     */
+    public nReturn(Ctx ctx, long ordinal, org.xvm.asm.Parameter param, TypeConstant type) {
         super(ctx);
         $ordinal = ordinal;
         $param   = param;
-        $xvmType = ctx.pool().ensureParameterizedTypeConstant($baseType, param.getType());
+        $xvmType = ctx.pool().ensureParameterizedTypeConstant($baseType, type);
     }
 
     private final long $ordinal;
@@ -51,7 +61,7 @@ public class nReturn
 
     @Override
     public nType ReturnType$get(Ctx ctx) {
-        return nType.$ensureType(ctx, $param.getType());
+        return nType.$ensureType(ctx, $xvmType.getParamType(0));
     }
 
     @Override
@@ -61,7 +71,7 @@ public class nReturn
 
     @Override
     public boolean hasName$p(Ctx ctx) {
-        var name = $param.getName();
+        var name = $param == null ? null : $param.getName();
         if (name != null) {
             ctx.o0 = String.of(ctx, name);
             return true;

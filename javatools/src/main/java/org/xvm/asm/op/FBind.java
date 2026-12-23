@@ -6,6 +6,7 @@ import java.io.IOException;
 
 import java.lang.classfile.CodeBuilder;
 import java.lang.classfile.Label;
+import java.lang.classfile.TypeKind;
 
 import java.lang.constant.ClassDesc;
 
@@ -367,11 +368,17 @@ public class FBind
             .dup();
         bctx.loadCtx(code);
         bctx.loadTypeConstant(code, typeFn);
+        regFn.load(code);
+        code.loadConstant(cArgs)
+            .newarray(TypeKind.INT);
+        for (int i = 0; i < cArgs; i++) {
+            code.dup().loadConstant(i).loadConstant(m_anParamIx[i]).iastore();
+        }
         code.aload(slotStd)
             .aload(slotOpt)
             .iload(slotImm)
-            .invokespecial(cdFn, INIT_NAME, mdx(CD_void, CD_TypeConstant,
-                    CD_MethodHandle, CD_MethodHandle, CD_boolean));
+            .invokespecial(cdFn, INIT_NAME, mdx(CD_void, CD_TypeConstant, CD_nFunction,
+                    CD_int.arrayType(), CD_MethodHandle, CD_MethodHandle, CD_boolean));
 
         RegisterInfo regRet = bctx.ensureRegister(code, m_nRetValue, typeFn, cdFn, "");
         bctx.storeValue(code, regRet, typeFn);

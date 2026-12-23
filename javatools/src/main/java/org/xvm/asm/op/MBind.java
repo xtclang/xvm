@@ -31,6 +31,7 @@ import static java.lang.constant.ConstantDescs.CD_void;
 import static java.lang.constant.ConstantDescs.INIT_NAME;
 
 import static org.xvm.javajit.Builder.CD_JavaObject;
+import static org.xvm.javajit.Builder.CD_MethodConstant;
 import static org.xvm.javajit.Builder.CD_TypeConstant;
 import static org.xvm.javajit.Builder.CD_nMethod;
 import static org.xvm.javajit.Builder.CD_nObject;
@@ -119,7 +120,8 @@ public class MBind
     public void computeTypes(BuildContext bctx) {
         TypeConstant typeMethod = bctx.getArgumentType(m_nMethodId);
 
-        bctx.typeMatrix.assign(getAddress(), m_nRetValue, bctx.pool().bindMethodTarget(typeMethod));
+        bctx.typeMatrix.assign(getAddress(), m_nRetValue, bctx.pool().bindMethodTarget(typeMethod)
+                .resolveGenerics(bctx.pool(), bctx.getArgumentType(m_nTarget)));
     }
 
     @Override
@@ -177,16 +179,19 @@ public class MBind
         code.invokevirtual(CD_nObject, "$isImmut", md(CD_boolean));
         int slotImm = bctx.storeTempValue(code, CD_boolean);
 
-        TypeConstant typeFn = bctx.pool().bindMethodTarget(regMethod.type());
+        TypeConstant typeFn = bctx.pool().bindMethodTarget(regMethod.type())
+                .resolveGenerics(bctx.pool(), regTarget.type());
         ClassDesc    cdFn   = bctx.builder.getCCDesc(typeFn);
         code.new_(cdFn)
             .dup();
         bctx.loadCtx(code);
         bctx.loadTypeConstant(code, typeFn);
-        code.aload(slotStd)
+        regMethod.load(code);
+        code.getfield(CD_nMethod, "methodId", CD_MethodConstant)
+            .aload(slotStd)
             .aload(slotOpt)
             .iload(slotImm)
-            .invokespecial(cdFn, INIT_NAME, mdx(CD_void, CD_TypeConstant,
+            .invokespecial(cdFn, INIT_NAME, mdx(CD_void, CD_TypeConstant, CD_MethodConstant,
                     CD_MethodHandle, CD_MethodHandle, CD_boolean));
 
         bctx.storeValue(code, m_nRetValue, typeFn);

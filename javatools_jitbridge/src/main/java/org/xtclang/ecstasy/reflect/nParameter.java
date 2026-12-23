@@ -19,13 +19,18 @@ public class nParameter
         implements Parameter {
 
     /**
-     * Create a {@link nParameter} that wraps a {@link org.xvm.asm.Parameter}.
+     * Create a parameter in a method or function signature.
+     *
+     * @param ctx      the current execution context
+     * @param ordinal  the zero-based position among the unbound parameters
+     * @param param    the original parameter declaration, or {@code null} if unavailable
+     * @param type     the parameter type after generic type resolution
      */
-    public nParameter(Ctx ctx, long ordinal, org.xvm.asm.Parameter param) {
+    public nParameter(Ctx ctx, long ordinal, org.xvm.asm.Parameter param, TypeConstant type) {
         super(ctx);
         this.ordinal  = ordinal;
         this.param    = param;
-        this.$xvmType = ctx.pool().ensureParameterizedTypeConstant($baseType, param.getType());
+        this.$xvmType = ctx.pool().ensureParameterizedTypeConstant($baseType, type);
     }
 
     /**
@@ -61,7 +66,7 @@ public class nParameter
 
     @Override
     public nType ParamType$get(Ctx ctx) {
-        return nType.$ensureType(ctx, param.getType());
+        return nType.$ensureType(ctx, $xvmType.getParamType(0));
     }
 
     @Override
@@ -71,7 +76,7 @@ public class nParameter
 
     @Override
     public boolean hasName$p(Ctx ctx) {
-        var name = param.getName();
+        var name = param == null ? null : param.getName();
         if (name != null) {
             ctx.o0 = String.of(ctx, name);
             return true;
@@ -81,12 +86,12 @@ public class nParameter
 
     @Override
     public boolean formal$get$p(Ctx ctx) {
-        return param.isTypeParameter();
+        return param != null && param.isTypeParameter();
     }
 
     @Override
     public boolean defaultValue$p(Ctx ctx) {
-        if (param.hasDefaultValue()) {
+        if (param != null && param.hasDefaultValue()) {
             ctx.o0 = nUtil.loadConstant(ctx, param.getDefaultValue());
             return true;
         }
