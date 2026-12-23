@@ -871,7 +871,6 @@ public class ParameterizedTypeConstant
             return new JitInfo(loader, typeJit, false, false);
         }
 
-        // TODO GG a formal parameterization keeps its unspecialized callable class
         ClassStructure clz     = getSingleUnderlyingClass(true).getClassStructure();
         boolean        fFormal = containsFormalType(true);
 
@@ -918,7 +917,7 @@ public class ParameterizedTypeConstant
     }
 
     /**
-     * Apply primitive arguments to an L1 composition, including their effect on dependent bounds.
+     * Apply primitive arguments to an L1 composition, resolving any dependent type constraints.
      */
     static TypeConstant[] specializeParameters(ConstantPool pool, ClassStructure clz,
                                                TypeConstant[] aconstL1, TypeConstant[] aconstOriginal) {
@@ -935,7 +934,8 @@ public class ParameterizedTypeConstant
                 if (typeConstraint.isFormalTypeSequence()) {
                     aconstCanonical = cow(aconstL1, aconstCanonical, i, pool.typeObject());
                 } else if (aconstCanonical != aconstL1 && typeConstraint.containsFormalType(true)) {
-                    // an earlier primitive argument can narrow a dependent bound such as Result
+                    // a type parameter may be constrained by an earlier parameter whose type has
+                    // changed during specialization
                     TypeConstant typeBound = typeConstraint.resolveGenerics(pool,
                             clz.new SimpleTypeResolver(pool, Arrays.asList(aconstCanonical)));
                     aconstCanonical = cow(aconstL1, aconstCanonical, i,

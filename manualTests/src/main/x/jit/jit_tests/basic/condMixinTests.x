@@ -12,6 +12,7 @@ package condMixinTests {
         testStaticChild();
         testAnnotationConditions();
         testL1Widening();
+        testL1Construction();
 
         // TODO: both runtimes construct Outer but skip Numeric for Printable<Number>.
         // testNestedConditions();
@@ -252,6 +253,13 @@ package condMixinTests {
         assert read(bag) == 42;
 
         Int read(Bag<Value> bag) = bag.answer();
+    }
+
+    void testL1Construction() {
+        static <Element extends Value> Bag<Element> makeBag(Element value) = new Bag<Element>();
+
+        Bag<More> bag = makeBag(new More());
+        assert bag.answer() == 42;
     }
 
     class Value {}
