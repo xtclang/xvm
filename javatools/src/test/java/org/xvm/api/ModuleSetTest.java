@@ -825,7 +825,7 @@ class ModuleSetTest {
     @Test
     void aReusedModuleIsStampedWithTheVersionAsACopy() throws IOException {
         var earlier = compiledBytes("Library", LIBRARY);
-        var given   = earlier.clone();
+        var given   = Arrays.copyOf(earlier, earlier.length);
         var version = new Version("4.5.6");
         var build   = compiler.compileModuleSet(new ModuleSet(List.of(sourceModule("Library", LIBRARY, new HashMap<>())), null,
                 ModuleSet.Options.DEFAULT.withVersion(version)), planner(Map.of("Library", Plan.reuse(earlier)), new ArrayList<>()));
