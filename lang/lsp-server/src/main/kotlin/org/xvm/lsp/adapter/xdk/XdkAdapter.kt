@@ -1466,6 +1466,10 @@ class XdkAdapter
             val uri: String,
             val kind: ProjectQueryKind,
             val range: Range? = null,
+            /**
+             * A request's own identity: its query replaces no other, and no other replaces it, as a pull that a newer
+             * one canceled would count as failed; it still shares one that is alike but for this ([projectQuery]).
+             */
             val requestId: UUID? = null,
             /** The code action kinds asked for: a request for other kinds is another query, not this one's replacement. */
             val kinds: Set<CodeAction.CodeActionKind>? = null,
@@ -1571,7 +1575,9 @@ class XdkAdapter
          * A request that [asks] what a pending query of [key] asks, of the same graph, libraries and documents, shares
          * that query's answer, as an editor and a client of its own ask a document's code lenses at once; one that asks
          * something else, or of other inputs, takes its place. By default a request asks something of its own. It asks
-         * [graph], the whole graph unless the request needs less of it, as a rename does ([renameGraph]).
+         * [graph], the whole graph unless the request needs less of it, as a rename does ([renameGraph]). A key with a
+         * [ProjectQueryKey.requestId] takes no query's place, and shares a pending one whose key is alike but for that ID,
+         * as the listings of the tests that IntelliJ asks for each open file at once share the workspace's diagnostics.
          */
         private fun <T> projectQuery(
             key: ProjectQueryKey,
@@ -1590,12 +1596,19 @@ class XdkAdapter
                             ?: CompletableFuture.completedFuture(unavailable)
                     }
                     val queried = graph()
+                    val pending =
+                        if (key.requestId == null) {
+                            listOfNotNull(projectQueries[key])
+                        } else {
+                            projectQueries.values.filter { it.key.copy(requestId = key.requestId) == key }
+                        }
                     @Suppress("UNCHECKED_CAST")
-                    (projectQueries[key] as ProjectRequest<T>?)
-                        ?.takeIf {
+                    (
+                        pending.firstOrNull {
                             it.waiting > 0 && !it.result.isDone && it.asks == asks && it.project === queried &&
                                 it.dependencies === dependencies && it.overlays == overlays
-                        }?.let { return share(it) }
+                        } as ProjectRequest<T>?
+                    )?.let { return share(it) }
                     val request =
                         ProjectRequest(key, asks, queried, dependencies, overlays.toMap(), queueTrace) { work: ProjectRequest<T> ->
                             fun superseded(): Boolean = projectQueries[key] !== work || work.result.isCancelled
@@ -3170,7 +3183,8 @@ class XdkAdapter
         }
 
         /**
-         * Detached current diagnostics for every configured/discovered root, including closed files.
+         * Detached current diagnostics for every configured/discovered root, including closed files. The requests that
+         * come while a compile of the same inputs is pending share its job, which asks nothing beyond the graph.
          */
         fun workspaceDiagnosticsAsync(): CompletableFuture<List<CompilationResult>> {
             val root =
@@ -3180,6 +3194,7 @@ class XdkAdapter
             return projectQuery(
                 ProjectQueryKey(root, ProjectQueryKind.DIAGNOSTICS, requestId = UUID.randomUUID()),
                 emptyList(),
+                asks = Unit,
             ) {
                 it.diagnostics()
             }

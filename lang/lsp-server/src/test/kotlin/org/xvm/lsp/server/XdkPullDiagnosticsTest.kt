@@ -744,6 +744,63 @@ class XdkPullDiagnosticsTest {
         }
     }
 
+    @Test
+    fun `listings of the tests and workspace pulls that come while the graph's compile is pending share its job`() {
+        CompilerTestSupport.configure()
+        val lib = directory.resolve("Lib.x").toFile().apply { writeText("module Lib {\n    Int one() = 1;\n}\n") }
+        val tests = directory.resolve("LibTest.x").toFile().apply { writeText(libTest("adds")) }
+        val uri = lib.toURI().toString()
+        val hold = AtomicBoolean()
+        val held = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val adapter =
+            XdkAdapter(
+                { source, repository, errors -> EmbeddingSupport.instance().compileModule(source, repository, errors) },
+                { sources, repository, errors ->
+                    if (hold.compareAndSet(true, false)) {
+                        held.countDown()
+                        check(release.awaited())
+                    }
+                    EmbeddingSupport.instance().compileModule(sources, repository, errors)
+                },
+                { _, _, _, _, _ -> error("No cursor analysis") },
+            )
+        try {
+            Session(adapter = adapter).use { session ->
+                session.server.replaceCompilerSourceModules(
+                    listOf(
+                        XdkSourceModule("Lib", uri),
+                        XdkSourceModule("LibTest", tests.toURI().toString(), setOf("Lib")),
+                    ),
+                )
+                session.open(uri, lib.readText(), 1)
+                assertThat(session.pull(uri).left.items).isEmpty()
+                TraceRecording().use { trace ->
+                    hold.set(true)
+                    val first = session.server.tests()
+                    assertThat(held.awaited()).isTrue()
+                    // as IntelliJ's gutter asks for each open file at once, and its workspace pull meanwhile
+                    val listings = listOf(first) + List(3) { session.server.tests() }
+                    val pull = session.server.workspaceService.diagnostic(WorkspaceDiagnosticParams(emptyList()))
+                    release.countDown()
+                    listings.forEach { listing ->
+                        assertThat(
+                            listing
+                                .awaited()
+                                .single()
+                                .tests.children
+                                .map { it.selector },
+                        ).containsExactly("adds")
+                    }
+                    assertThat(pull.awaited().items.map { it.left.uri.substringAfterLast('/') }).contains("LibTest.x")
+                    assertThat(trace.count("project-DIAGNOSTICS", "submitted")).isEqualTo(1)
+                }
+            }
+        } finally {
+            release.countDown()
+        }
+    }
+
     /** A test module of Lib's with a test, each [names]d, that calls it. */
     private fun libTest(vararg names: String) =
         "module LibTest {\n    package lib import Lib;\n" +
