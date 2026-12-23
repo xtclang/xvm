@@ -156,7 +156,7 @@ public class Decimal128
 
         // process the T portion in the low bits (including the 6 LSBs of the high bits)
         long nLSig = 0;
-        if (nHSig != 0 || nLBits != 0) {
+        if (nHSig != 0 || nHBits != 0 || nLBits != 0) {
             // grab the 6 bits from the 7th declet that overflowed to the "high bits" long, and
             // combine those with the highest 4 bits from the "low bits" long
             nHSig = nHSig * 1000 + decletToInt((int) ((nHBits << 4) | (nLBits >>> 60)));

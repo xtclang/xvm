@@ -39,6 +39,9 @@ module TestNumbers {
         assert n12 == n1;
 
         UInt64 n2 = 0xFFFF_FFFF_FFFF_FFFF;
+        // UInt64.MaxValue = 2^64 - 1 = 18_446_744_073_709_551_615
+        // With 16 significant digits, Dec64 rounds this value to the nearest 10_000
+        assert n2.toDec64() == 18_446_744_073_709_550_000.0;
         console.print("n2=" + n2);
         console.print("-1=" + (--n2));
         console.print("+1=" + (++n2));
@@ -49,6 +52,8 @@ module TestNumbers {
         console.print("n3=" + (d3*1000 + n2 % 1000));
 
         Int64 un1 = MaxValue;
+        // Dec128's 34 significant digits preserve all 19 digits of Int64.MaxValue (2^63 - 1)
+        assert un1.toDec128() == 9_223_372_036_854_775_807.0;
         Int64 un2 = un1 + 1;
         assert un2 == Int64.MinValue; // wraps around w/out exception
 
@@ -139,6 +144,9 @@ module TestNumbers {
         console.print("-------");
 
         Int128 n4 = -n2 - 1;
+        // Int128.MinValue = -(2^127) = -1.7014118346046923...e38
+        // Dec64 keeps 16 significant digits, so the next digit (3) leaves the final 2 unchanged
+        assert n4.toDec64() == -1.701411834604692e38;
         console.print("n4=" + n4);
         console.print("+1=" + (++n4));
         console.print("-1=" + (--n4));
@@ -160,6 +168,9 @@ module TestNumbers {
         console.print("n1=" + n1);
 
         UInt128 n2 = 0xFFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF;
+        // UInt128.MaxValue = 2^128 - 1 = 3.4028236...e38
+        // Dec32 keeps 7 significant digits, so the next digit (6) rounds the final 3 up to 4
+        assert n2.toDec32() == 3.402824e38;
         console.print("n2=" + n2);
         console.print("-1=" + (--n2));
         console.print("+1=" + (++n2));
