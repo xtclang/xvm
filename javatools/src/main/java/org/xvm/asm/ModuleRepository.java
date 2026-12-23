@@ -20,6 +20,12 @@ public interface ModuleRepository {
     String UNREADABLE_MODULE = "REPOSITORY-01";
 
     /**
+     * A module that a repository found but cannot copy into the one that keeps the modules it
+     * reads, so that it is not loaded: {0} is the module's name, and {1} why.
+     */
+    String UNCOPIED_MODULE = "REPOSITORY-02";
+
+    /**
      * Create a filesystem repository. An existing directory selects a directory repository; every
      * other path selects a file repository. A file need not exist yet, allowing a writable
      * repository to create it.

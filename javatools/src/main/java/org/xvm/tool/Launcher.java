@@ -694,7 +694,7 @@ public abstract class Launcher<T extends LauncherOptions>
         for (File file : path) {
             repos.add(ModuleRepository.of(file, true, this));
         }
-        return new LinkedRepository(true, repos.toArray(ModuleRepository[]::new));
+        return new LinkedRepository(true, this, repos.toArray(ModuleRepository[]::new));
     }
 
     /**

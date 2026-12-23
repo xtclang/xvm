@@ -8,6 +8,16 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 
+import org.jetbrains.annotations.NotNull;
+
+import static java.util.Objects.requireNonNull;
+
+import static org.xvm.asm.ErrorListener.NOWHERE;
+import static org.xvm.asm.ErrorListener.Silence.DISCARD;
+import static org.xvm.asm.ErrorListener.silent;
+
+import static org.xvm.util.Severity.ERROR;
+
 /**
  * A repository that delegates to a chain of repositories. Reads occur from the repositories in the
  * order that they were provided to the constructor. Writes occur to the first repository only.
@@ -17,29 +27,33 @@ public class LinkedRepository
     // ----- constructors  -------------------------------------------------------------------------
 
     /**
-     * Construct a LinkedRepository.
+     * Construct a LinkedRepository that only searches: it copies no module, so it has nothing to
+     * report.
      *
      * @param repos  a sequence of repositories to use, in order, to search through; null entries
      *               and repeats of an earlier repository are skipped
      */
     public LinkedRepository(ModuleRepository... repos) {
-        this(false, repos);
+        this(false, silent(DISCARD), repos);
     }
 
     /**
      * Construct a LinkedRepository.
      *
      * @param fReadThrough  pass true to store a copy of all read modules in the first repository
+     * @param errs          the ErrorListener to report a module that cannot be copied to
      * @param repos         a sequence of repositories to use, in order, to search through; null
      *                      entries and repeats of an earlier repository are skipped, so an optional
      *                      repository can be passed as it is
      */
-    public LinkedRepository(boolean fReadThrough, ModuleRepository... repos) {
+    public LinkedRepository(boolean fReadThrough, @NotNull ErrorListener errs,
+                            ModuleRepository... repos) {
         this.repos       = Arrays.stream(repos)
                                  .filter(Objects::nonNull)
                                  .distinct()
                                  .toArray(ModuleRepository[]::new);
         this.readThrough = fReadThrough;
+        this.errs        = requireNonNull(errs, "errs");
 
         assert this.repos.length > 0;
     }
@@ -108,7 +122,7 @@ public class LinkedRepository
                         FileStructure fileClone = new FileStructure(module, false);
                         repos[0].storeModule(module = fileClone.getModule());
                     } catch (IOException e) {
-                        System.err.println(e.getMessage());
+                        errs.log(ERROR, UNCOPIED_MODULE, NOWHERE, sModule, e.getMessage());
                         break;
                     }
                 }
@@ -129,7 +143,7 @@ public class LinkedRepository
                     try {
                         repos[0].storeModule(module);
                     } catch (IOException e) {
-                        System.err.println(e.getMessage());
+                        errs.log(ERROR, UNCOPIED_MODULE, NOWHERE, sModule, e.getMessage());
                         break;
                     }
                 }
@@ -158,4 +172,9 @@ public class LinkedRepository
      * A value of true stores a copy of all read modules in the first repository.
      */
     private final boolean            readThrough;
+
+    /**
+     * The ErrorListener to report a module that cannot be copied to the first repository to.
+     */
+    private final ErrorListener      errs;
 }

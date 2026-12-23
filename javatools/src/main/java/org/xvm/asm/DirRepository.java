@@ -92,7 +92,7 @@ public class DirRepository
         m_fRO      = fReadOnly;
         m_dirCache = dirCache;
         m_dirTemp  = dirTemp;
-        m_errs     = requireNonNull(errs, "errs");
+        this.errs  = requireNonNull(errs, "errs");
     }
 
     // ----- accessors -----------------------------------------------------------------------------
@@ -245,7 +245,7 @@ public class DirRepository
      * @return the module information
      */
     protected ModuleInfo createModuleInfo(File file) {
-        return new ModuleInfo(file, m_errs);
+        return new ModuleInfo(file, errs);
     }
 
     /**
@@ -287,7 +287,7 @@ public class DirRepository
                 String  name      = err ? null : in.readUTF();
 
                 if (modulesByFile.put(file,
-                        new ModuleInfo(file, name, timestamp, size, err, m_errs)) != null) {
+                        new ModuleInfo(file, name, timestamp, size, err, errs)) != null) {
                     return null;
                 }
             }
@@ -575,7 +575,7 @@ public class DirRepository
     /**
      * The ErrorListener to report a module file that cannot be read to.
      */
-    private final ErrorListener m_errs;
+    private final ErrorListener errs;
 
     private       Map<File  , ModuleInfo> modulesByFile = new HashMap<>();
     private final Map<String, ModuleInfo> modulesByName = new TreeMap<>();

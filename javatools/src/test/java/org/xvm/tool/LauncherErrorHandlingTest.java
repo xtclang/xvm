@@ -3,6 +3,9 @@ package org.xvm.tool;
 import org.junit.jupiter.api.Test;
 import org.xvm.asm.ErrorList;
 import org.xvm.asm.ErrorListener;
+import org.xvm.compiler.Parser;
+import org.xvm.compiler.Source;
+import org.xvm.compiler.ast.TypeCompositionStatement;
 import org.xvm.tool.Launcher.LauncherException;
 import org.xvm.tool.LauncherOptions.CompilerOptions;
 import org.xvm.util.Severity;
@@ -41,6 +44,30 @@ class LauncherErrorHandlingTest {
         assertEquals(1, errors.getErrors().size());
         assertEquals("PARSER-03", errors.getErrors().getFirst().getCode());
         assertEquals(FATAL, errors.getErrors().getFirst().getSeverity());
+    }
+
+    /**
+     * An embedded compile's console shows nothing, so a crash of the compiler must reach the
+     * ErrorListener, with its stack trace.
+     */
+    @Test
+    void codeGenerationCrashReachesHostWithItsStackTrace() {
+        var errors = new ErrorList();
+        var tool   = new TestCompiler(CompilerOptions.builder().build(), new TestConsole(), errors);
+        var module = (TypeCompositionStatement) new Parser(new Source("module Crash {}"), errors)
+                .parseSource().getStatements().getLast();
+        // a compiler that has not validated its module refuses to generate code for it
+        var compiler = new org.xvm.compiler.Compiler(module, errors);
+
+        tool.generateCode(List.of(compiler));
+
+        assertEquals(1, errors.getErrors().size(), errors::toString);
+        var report = errors.getErrors().getFirst();
+        assertEquals(org.xvm.compiler.Compiler.FATAL_ERROR, report.getCode());
+        assertEquals(ERROR, report.getSeverity());
+        assertTrue(report.getMessage().contains("Failed to generate code for Compiler (Module=Crash"), report::toString);
+        assertTrue(report.getMessage().contains("at org.xvm.compiler.Compiler.generateCode("), report::toString);
+        assertTrue(tool.hasSeriousErrors());
     }
 
     /**

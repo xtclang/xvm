@@ -637,8 +637,8 @@ public class ModuleCompiler {
         protected ModuleRepository configureLibraryRepo(List<File> ignore) {
             var build = new BuildRepository();
             return inRepo == null || inRepo == coreRepo
-                    ? new LinkedRepository(true, build, coreRepo)
-                    : new LinkedRepository(true, build, inRepo, coreRepo);
+                    ? new LinkedRepository(true, this, build, coreRepo)
+                    : new LinkedRepository(true, this, build, inRepo, coreRepo);
         }
 
         @Override
