@@ -31,6 +31,18 @@ public class nMethod
     public final MethodHandle optMethod;
 
     @Override
+    public nFunction bindTarget(Ctx ctx, Object target) {
+        TypeConstant functionType = ctx.pool().bindMethodTarget(type);
+        try {
+            MethodHandle std = stdMethod.bindTo(target);
+            MethodHandle opt = optMethod == null ? null : optMethod.bindTo(target);
+            return new nFunction(ctx, functionType, std, opt, ((nObject) target).$isImmut());
+        } catch (ClassCastException e) {
+            throw Exception.$typeMismatch(ctx, e.getMessage());
+        }
+    }
+
+    @Override
     public TypeConstant $xvmType(Ctx ctx) {
         return type;
     }

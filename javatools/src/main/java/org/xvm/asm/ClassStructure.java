@@ -2824,6 +2824,11 @@ public class ClassStructure
             if (id.equals(pool.clzArray())) {
                 return false;
             }
+
+            // the method handles carry the optimized signatures for Method and Function
+            if (id.equals(pool.clzMethod()) || id.equals(pool.clzFunction())) {
+                return false;
+            }
         }
 
         for (TypeConstant typeConstraint : getNormalizedType().getParamTypes()) {
