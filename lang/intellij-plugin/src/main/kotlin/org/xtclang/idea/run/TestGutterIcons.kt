@@ -40,11 +40,20 @@ internal object TestGutterIcons {
     fun refresh(
         project: Project,
         file: VirtualFile,
+    ) = refresh(project, listOf(file))
+
+    /** Marks the lines of each of [files]' tests, and clears marks whose test is gone, from one listing of the tests. */
+    fun refresh(
+        project: Project,
+        files: List<VirtualFile>,
     ) {
-        if (project.isDisposed || file.fileType != XtcFileType || !file.isInLocalFileSystem) return
+        val marked = files.filter { it.fileType == XtcFileType && it.isInLocalFileSystem }
+        if (project.isDisposed || marked.isEmpty()) return
         XtcTestCatalog.refresh(project).thenAccept { modules ->
             ApplicationManager.getApplication().invokeLater({
-                FileDocumentManager.getInstance().getCachedDocument(file)?.let { show(project, it, declaredIn(modules, file)) }
+                marked.forEach { file ->
+                    FileDocumentManager.getInstance().getCachedDocument(file)?.let { show(project, it, declaredIn(modules, file)) }
+                }
             }, project.disposed)
         }
     }

@@ -23,6 +23,7 @@ import org.xvm.lsp.adapter.CallHierarchyItem
 import org.xvm.lsp.adapter.CallHierarchyOutgoingCall
 import org.xvm.lsp.adapter.CodeAction
 import org.xvm.lsp.adapter.CodeActionCompiles
+import org.xvm.lsp.adapter.CodeActionTrigger
 import org.xvm.lsp.adapter.CodeLens
 import org.xvm.lsp.adapter.CodeLensCommand
 import org.xvm.lsp.adapter.CompletionItem
@@ -1457,6 +1458,12 @@ class XdkAdapter
             SYMBOLS,
             NAVIGATION,
             CODE_ACTIONS(background = true),
+
+            /** Code actions that the user asked for ([CodeActionTrigger.INVOKED]), which the background queries yield to. */
+            INVOKED_CODE_ACTIONS,
+
+            /** The graph's compile that code actions prove against, made before a request waits for it ([prepareCodeActions]). */
+            CODE_ACTION_BASE(background = true),
             COMPLETION_IMPORTS,
             DIAGNOSTICS(background = true),
         }
@@ -1466,6 +1473,10 @@ class XdkAdapter
             val uri: String,
             val kind: ProjectQueryKind,
             val range: Range? = null,
+            /**
+             * A request's own identity: its query replaces no other, and no other replaces it, as a pull that a newer
+             * one canceled would count as failed; it still shares one that is alike but for this ([projectQuery]).
+             */
             val requestId: UUID? = null,
             /** The code action kinds asked for: a request for other kinds is another query, not this one's replacement. */
             val kinds: Set<CodeAction.CodeActionKind>? = null,
@@ -1571,7 +1582,9 @@ class XdkAdapter
          * A request that [asks] what a pending query of [key] asks, of the same graph, libraries and documents, shares
          * that query's answer, as an editor and a client of its own ask a document's code lenses at once; one that asks
          * something else, or of other inputs, takes its place. By default a request asks something of its own. It asks
-         * [graph], the whole graph unless the request needs less of it, as a rename does ([renameGraph]).
+         * [graph], the whole graph unless the request needs less of it, as a rename does ([renameGraph]). A key with a
+         * [ProjectQueryKey.requestId] takes no query's place, and shares a pending one whose key is alike but for that ID,
+         * as the listings of the tests that IntelliJ asks for each open file at once share the workspace's diagnostics.
          */
         private fun <T> projectQuery(
             key: ProjectQueryKey,
@@ -1590,12 +1603,19 @@ class XdkAdapter
                             ?: CompletableFuture.completedFuture(unavailable)
                     }
                     val queried = graph()
+                    val pending =
+                        if (key.requestId == null) {
+                            listOfNotNull(projectQueries[key])
+                        } else {
+                            projectQueries.values.filter { it.key.copy(requestId = key.requestId) == key }
+                        }
                     @Suppress("UNCHECKED_CAST")
-                    (projectQueries[key] as ProjectRequest<T>?)
-                        ?.takeIf {
+                    (
+                        pending.firstOrNull {
                             it.waiting > 0 && !it.result.isDone && it.asks == asks && it.project === queried &&
                                 it.dependencies === dependencies && it.overlays == overlays
-                        }?.let { return share(it) }
+                        } as ProjectRequest<T>?
+                    )?.let { return share(it) }
                     val request =
                         ProjectRequest(key, asks, queried, dependencies, overlays.toMap(), queueTrace) { work: ProjectRequest<T> ->
                             fun superseded(): Boolean = projectQueries[key] !== work || work.result.isCancelled
@@ -1651,7 +1671,9 @@ class XdkAdapter
                                 if (!yielded) projectQueries.remove(key, work)
                                 // a code action request's line is the server's, which knows how the request ended
                                 val compiles = queries?.compiles ?: 0
-                                if (compiles > 0 && key.kind != ProjectQueryKind.CODE_ACTIONS) {
+                                val codeActions =
+                                    key.kind == ProjectQueryKind.CODE_ACTIONS || key.kind == ProjectQueryKind.INVOKED_CODE_ACTIONS
+                                if (compiles > 0 && !codeActions) {
                                     // the time and heap of a query, whose compiles of a whole graph can take a minute
                                     logger.info(
                                         "project query: kind={} uri={} outcome={} in {}: compiles={} in {}, heap {} -> {} of {}",
@@ -3172,7 +3194,8 @@ class XdkAdapter
         }
 
         /**
-         * Detached current diagnostics for every configured/discovered root, including closed files.
+         * Detached current diagnostics for every configured/discovered root, including closed files. The requests that
+         * come while a compile of the same inputs is pending share its job, which asks nothing beyond the graph.
          */
         fun workspaceDiagnosticsAsync(): CompletableFuture<List<CompilationResult>> {
             val root =
@@ -3182,6 +3205,7 @@ class XdkAdapter
             return projectQuery(
                 ProjectQueryKey(root, ProjectQueryKind.DIAGNOSTICS, requestId = UUID.randomUUID()),
                 emptyList(),
+                asks = Unit,
             ) {
                 it.diagnostics()
             }
@@ -3582,6 +3606,16 @@ class XdkAdapter
             diagnostics: List<Diagnostic>,
         ): List<CodeAction> = getCodeActionsAsync(uri, range, diagnostics).join()
 
+        /**
+         * Starts the graph's compile that code actions prove against, as a background query, which yields to the editor's
+         * work. The requests that come while it is pending share it; a change of the graph retires it, as it does a
+         * request's.
+         */
+        private fun prepareCodeActions() {
+            val root = synchronized(lifecycle) { project.buildOrder().firstOrNull()?.uri } ?: return
+            projectQuery(ProjectQueryKey(root, ProjectQueryKind.CODE_ACTION_BASE), Unit, asks = Unit) { it.prepareCodeActions() }
+        }
+
         /** Each kind's proofs run only when it is asked for: a request for one kind proves no other. */
         override fun getCodeActionsAsync(
             uri: String,
@@ -3590,19 +3624,39 @@ class XdkAdapter
             kinds: Set<CodeAction.CodeActionKind>,
         ): CompletableFuture<List<CodeAction>> = getCodeActionsAsync(uri, range, diagnostics, kinds) {}
 
-        /** As [getCodeActionsAsync]; [compiled] gets the module compiles that the request ran, which the server logs. */
+        /**
+         * As [getCodeActionsAsync]; [compiled] gets the module compiles that the request ran, which the server logs. A
+         * request that the editor sent as the caret moved ([CodeActionTrigger.AUTOMATIC]) and that names no diagnostics
+         * waits for no compile while no revision has one to prove against: it has no actions, and the graph's compile
+         * starts in the background ([prepareCodeActions]) for the requests after it. A quick fix, which names its
+         * diagnostics, still waits, as does a request of a client that names no [trigger]. A request that the user asked for
+         * ([CodeActionTrigger.INVOKED]) is the editor's work: the background queries yield to it, as to a rename.
+         */
         fun getCodeActionsAsync(
             uri: String,
             range: Range,
             diagnostics: List<Diagnostic>,
             kinds: Set<CodeAction.CodeActionKind>,
+            trigger: CodeActionTrigger? = null,
             compiled: (CodeActionCompiles) -> Unit,
         ): CompletableFuture<List<CodeAction>> =
             if (kinds.isEmpty()) {
                 CompletableFuture.completedFuture(emptyList())
+            } else if (trigger == CodeActionTrigger.AUTOMATIC && diagnostics.isEmpty() && hasProject(uri) && actionCache.base() == null) {
+                prepareCodeActions()
+                compiled(CodeActionCompiles(0, 0, cachedBase = false, building = true))
+                CompletableFuture.completedFuture(emptyList())
             } else if (hasProject(uri)) {
                 // a request that shares another's answer compiles nothing of its own, which its report says
-                projectQuery(ProjectQueryKey(uri, ProjectQueryKind.CODE_ACTIONS, range, kinds = kinds), emptyList(), asks = diagnostics) {
+                val kind =
+                    if (trigger ==
+                        CodeActionTrigger.INVOKED
+                    ) {
+                        ProjectQueryKind.INVOKED_CODE_ACTIONS
+                    } else {
+                        ProjectQueryKind.CODE_ACTIONS
+                    }
+                projectQuery(ProjectQueryKey(uri, kind, range, kinds = kinds), emptyList(), asks = diagnostics) {
                     it.codeActions(uri, range, diagnostics, kinds, compiled)
                 }
             } else {

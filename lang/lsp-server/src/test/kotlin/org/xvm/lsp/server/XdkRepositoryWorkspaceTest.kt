@@ -268,7 +268,8 @@ class XdkRepositoryWorkspaceTest {
                     server.textDocumentService.didOpen(
                         DidOpenTextDocumentParams(TextDocumentItem(array.toURI().toString(), "ecstasy", 1, array.readText())),
                     )
-                    // as IntelliJ asks as the caret moves: the refactorings and source actions there
+                    // the refactorings and source actions that IntelliJ asks for as the caret moves, invoked: an automatic
+                    // request, before any revision has its compile, has no actions and waits for no compile
                     val kinds =
                         listOf(
                             CodeActionKind.Refactor,
@@ -283,7 +284,7 @@ class XdkRepositoryWorkspaceTest {
                             CodeActionParams(
                                 TextDocumentIdentifier(array.toURI().toString()),
                                 Range(Position(0, 0), Position(0, 0)),
-                                CodeActionContext(emptyList(), kinds).apply { triggerKind = CodeActionTriggerKind.Automatic },
+                                CodeActionContext(emptyList(), kinds).apply { triggerKind = CodeActionTriggerKind.Invoked },
                             ),
                         ).awaited()
                 }

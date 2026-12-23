@@ -106,27 +106,19 @@ internal data class XdkResources
                 return XdkResources(immutableList(roots), immutableMap(entries))
             }
 
+            /**
+             * The content hashes of the files that captures read, which every capture of every module shares: a capture
+             * walks a module's source directory as well as its resources, every time, and a file that has not changed
+             * since it was read is not read again.
+             */
+            private val hashes = XdkResourceHashes()
+
             internal fun entry(
                 path: Path,
                 cancelled: () -> Boolean,
             ): String {
                 val attrs = Files.readAttributes(path, BasicFileAttributes::class.java)
-                val content =
-                    if (attrs.isDirectory) {
-                        "directory"
-                    } else {
-                        val hash = MessageDigest.getInstance("SHA-256")
-                        Files.newInputStream(path).use { input ->
-                            val buffer = ByteArray(8192)
-                            while (true) {
-                                if (cancelled()) throw CancellationException()
-                                val read = input.read(buffer)
-                                if (read < 0) break
-                                hash.update(buffer, 0, read)
-                            }
-                        }
-                        HexFormat.of().formatHex(hash.digest())
-                    }
+                val content = if (attrs.isDirectory) "directory" else hashes.hash(path, attrs, cancelled)
                 return "$content:${attrs.creationTime()}:${attrs.lastModifiedTime()}"
             }
 

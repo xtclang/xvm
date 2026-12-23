@@ -241,12 +241,12 @@ class XtcLanguageClient(
         return super<LanguageClientImpl>.refreshCodeLenses()
     }
 
-    /** The gutter Run icons follow the Run lenses, from the same analysis, and the test icons its tests. */
-    private fun refreshRunIcons() =
-        FileEditorManager.getInstance(project).openFiles.forEach {
-            RunGutterIcons.refresh(project, it)
-            TestGutterIcons.refresh(project, it)
-        }
+    /** The gutter Run icons follow the Run lenses, from the same analysis, and the test icons its tests, listed once. */
+    private fun refreshRunIcons() {
+        val open = FileEditorManager.getInstance(project).openFiles.toList()
+        open.forEach { RunGutterIcons.refresh(project, it) }
+        TestGutterIcons.refresh(project, open)
+    }
 
     private fun semanticUpdate(update: () -> Unit): CompletableFuture<Void> =
         CompletableFuture.runAsync(

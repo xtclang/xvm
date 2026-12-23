@@ -29,6 +29,8 @@ import com.intellij.execution.testframework.sm.runner.ui.SMTRunnerConsoleView
 import com.intellij.execution.ui.ConsoleView
 import com.intellij.icons.AllIcons
 import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.components.Service
+import com.intellij.openapi.components.service
 import com.intellij.openapi.fileEditor.OpenFileDescriptor
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.ComponentContainer
@@ -265,8 +267,14 @@ internal class XtcTestLocator(
 internal object XtcTestCatalog {
     private val latest = Key.create<List<ModuleTests>>("xtc.tests")
 
-    /** Asks the language server for the tests again; the answer is also kept for [location]. */
-    fun refresh(project: Project): CompletableFuture<List<ModuleTests>> {
+    /**
+     * Asks the language server for the tests again; the answer is also kept for [location]. Refreshes asked while a
+     * listing is in flight share the one after it ([OneAfterAnother]), as each open file's gutter asks at once.
+     */
+    fun refresh(project: Project): CompletableFuture<List<ModuleTests>> = project.service<XtcTestListings>().listing.ask()
+
+    /** The language servers' listing of the tests, which [refresh] makes one at a time. */
+    fun list(project: Project): CompletableFuture<List<ModuleTests>> {
         val requests =
             XtcConnections
                 .of(project)
@@ -298,6 +306,14 @@ internal object XtcTestCatalog {
         test: ServerTest,
         selector: String,
     ): ServerTest? = test.takeIf { it.selector == selector } ?: test.children.firstNotNullOfOrNull { find(it, selector) }
+}
+
+/** The project's listings of the tests, one at a time ([XtcTestCatalog.refresh]). */
+@Service(Service.Level.PROJECT)
+internal class XtcTestListings(
+    project: Project,
+) {
+    val listing = OneAfterAnother { XtcTestCatalog.list(project) }
 }
 
 /** Runs or debugs tests of a module from the editor, as a temporary Ecstasy Application configuration with tests. */

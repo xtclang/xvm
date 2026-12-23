@@ -10,6 +10,7 @@ import org.eclipse.lsp4j.CallHierarchyOutgoingCallsParams
 import org.eclipse.lsp4j.CallHierarchyPrepareParams
 import org.eclipse.lsp4j.CodeAction
 import org.eclipse.lsp4j.CodeActionParams
+import org.eclipse.lsp4j.CodeActionTriggerKind
 import org.eclipse.lsp4j.CodeLens
 import org.eclipse.lsp4j.CodeLensParams
 import org.eclipse.lsp4j.Command
@@ -111,6 +112,7 @@ import org.slf4j.LoggerFactory
 import org.xvm.lsp.adapter.Adapter
 import org.xvm.lsp.adapter.AdapterCapability
 import org.xvm.lsp.adapter.CodeActionCompiles
+import org.xvm.lsp.adapter.CodeActionTrigger
 import org.xvm.lsp.adapter.CodeLensCommand
 import org.xvm.lsp.adapter.FormattingConfig
 import org.xvm.lsp.adapter.InlineCompletionContext
@@ -2414,7 +2416,14 @@ class XtcTextDocumentService(
                 val range = toAdapterRange(params.range)
                 val diagnostics = originals.keys.toList()
                 // only the compiler's adapter compiles for its actions
-                (adapter as? XdkAdapter)?.getCodeActionsAsync(uri, range, diagnostics, kinds) { compiles.set(it) }
+                // a client that names no trigger is taken as before: its request waits, and yields as the caret's do
+                val trigger =
+                    when (params.context.triggerKind) {
+                        CodeActionTriggerKind.Automatic -> CodeActionTrigger.AUTOMATIC
+                        CodeActionTriggerKind.Invoked -> CodeActionTrigger.INVOKED
+                        null -> null
+                    }
+                (adapter as? XdkAdapter)?.getCodeActionsAsync(uri, range, diagnostics, kinds, trigger) { compiles.set(it) }
                     ?: adapter.getCodeActionsAsync(uri, range, diagnostics, kinds)
             },
             workspace = true,
@@ -2532,8 +2541,8 @@ class XtcTextDocumentService(
                 else -> "failed"
             },
             actions ?: 0,
-            compiles?.let { "base ${it.base} + proofs ${it.proofs}" } ?: "none",
-            compiles?.cachedBase ?: "none",
+            compiles?.takeUnless { it.building }?.let { "base ${it.base} + proofs ${it.proofs}" } ?: "none",
+            compiles?.let { if (it.building) "building" else it.cachedBase } ?: "none",
         )
     }
 

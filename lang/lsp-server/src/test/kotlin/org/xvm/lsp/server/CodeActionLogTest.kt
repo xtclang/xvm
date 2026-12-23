@@ -11,7 +11,9 @@ import org.eclipse.lsp4j.CodeActionKindCapabilities
 import org.eclipse.lsp4j.CodeActionLiteralSupportCapabilities
 import org.eclipse.lsp4j.CodeActionParams
 import org.eclipse.lsp4j.CodeActionTriggerKind
+import org.eclipse.lsp4j.DiagnosticCapabilities
 import org.eclipse.lsp4j.DidOpenTextDocumentParams
+import org.eclipse.lsp4j.DocumentDiagnosticParams
 import org.eclipse.lsp4j.InitializeParams
 import org.eclipse.lsp4j.InitializedParams
 import org.eclipse.lsp4j.Position
@@ -29,6 +31,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.mockito.Mockito.mock
 import org.slf4j.LoggerFactory
+import org.xvm.api.EmbeddingSupport
 import org.xvm.lsp.adapter.Adapter
 import org.xvm.lsp.adapter.CodeAction
 import org.xvm.lsp.adapter.CompilerTestSupport
@@ -36,10 +39,13 @@ import org.xvm.lsp.adapter.mock.MockAdapter
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.adapter.xdk.XdkLibrarySources
 import org.xvm.lsp.model.Diagnostic
+import org.xvm.testing.awaitUntil
 import org.xvm.testing.awaited
 import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import org.xvm.lsp.adapter.Range as AdapterRange
 
@@ -98,6 +104,77 @@ class CodeActionLogTest {
                 "project query: kind=rename uri=App\\.x outcome=completed in [0-9.]+ s: compiles=1 in [0-9.]+ s " +
                     "\\(App [0-9.]+ s\\), heap [0-9]+ MB -> [0-9]+ MB of [0-9]+ MB",
             )
+    }
+
+    @Test
+    fun `an automatic request before the graph's first compile waits for none, and the compile it starts answers the next`() {
+        CompilerTestSupport.configure()
+        val workspace = directory.toRealPath().toFile()
+        val file = workspace.resolve("App.x").apply { writeText(SOURCE) }
+        val uri = file.toURI().toString()
+        // the graph's compile, once armed, waits until the test releases it
+        val hold = AtomicBoolean()
+        val held = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val adapter =
+            XdkAdapter(
+                { source, repository, errors -> EmbeddingSupport.instance().compileModule(source, repository, errors) },
+                { sources, repository, errors ->
+                    if (hold.compareAndSet(true, false)) {
+                        held.countDown()
+                        check(release.awaited())
+                    }
+                    EmbeddingSupport.instance().compileModule(sources, repository, errors)
+                },
+                { _, _, _, _, _ -> error("No cursor analysis") },
+            )
+        val lines =
+            logged {
+                try {
+                    XtcLanguageServer(adapter).use { server ->
+                        server.connect(mock(LanguageClient::class.java))
+                        // with pulled diagnostics, by which the test waits for the document's own analysis
+                        val pulls =
+                            parameters(workspace.toURI().toString()).apply {
+                                capabilities.textDocument.diagnostic = DiagnosticCapabilities()
+                            }
+                        server.initialize(pulls).awaited()
+                        server.initialized(InitializedParams())
+                        val service = server.textDocumentService
+
+                        // as the caret moves: IntelliJ sends each request automatic, its intention list's and its quick fixes'
+                        fun automatic() =
+                            service.codeAction(
+                                CodeActionParams(
+                                    TextDocumentIdentifier(uri),
+                                    Range(Position(9, 15), Position(9, 24)),
+                                    CodeActionContext(emptyList()).apply { triggerKind = CodeActionTriggerKind.Automatic },
+                                ),
+                            )
+                        service.didOpen(DidOpenTextDocumentParams(TextDocumentItem(uri, "xtc", 1, SOURCE)))
+                        // the document's own analysis, before the hold, which is then the code actions' compile's
+                        service.diagnostic(DocumentDiagnosticParams(TextDocumentIdentifier(uri))).awaited()
+                        hold.set(true)
+                        // answered while the compile it started is held
+                        assertThat(automatic().awaited()).isEmpty()
+                        assertThat(held.awaited()).isTrue()
+                        assertThat(adapter.codeActionBase()).isNull()
+                        release.countDown()
+                        awaitUntil("the graph's compile for code actions has been made") { adapter.codeActionBase() != null }
+                        assertThat(automatic().awaited()).hasSize(6)
+                    }
+                } finally {
+                    release.countDown()
+                }
+            }
+        assertThat(lines.filter { it.startsWith("code actions:") }).containsExactly(
+            "code actions: uri=App.x range=9:15-9:24 trigger=automatic only=[] outcome=answered actions=0 compiles=none cached-base=building",
+            "code actions: uri=App.x range=9:15-9:24 trigger=automatic only=[] outcome=answered actions=6 compiles=base 0 + proofs 6 cached-base=true",
+        )
+        assertThat(lines.filter { it.startsWith("project query: kind=code_action_base") })
+            .singleElement()
+            .asString()
+            .contains("outcome=completed", "compiles=1")
     }
 
     @Test

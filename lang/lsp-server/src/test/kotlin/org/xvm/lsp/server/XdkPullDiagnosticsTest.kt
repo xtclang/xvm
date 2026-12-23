@@ -5,6 +5,9 @@ import com.google.gson.JsonObject
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.eclipse.lsp4j.ClientCapabilities
+import org.eclipse.lsp4j.CodeActionContext
+import org.eclipse.lsp4j.CodeActionParams
+import org.eclipse.lsp4j.CodeActionTriggerKind
 import org.eclipse.lsp4j.DiagnosticCapabilities
 import org.eclipse.lsp4j.DiagnosticWorkspaceCapabilities
 import org.eclipse.lsp4j.DidChangeTextDocumentParams
@@ -22,6 +25,7 @@ import org.eclipse.lsp4j.InitializedParams
 import org.eclipse.lsp4j.Position
 import org.eclipse.lsp4j.PreviousResultId
 import org.eclipse.lsp4j.PublishDiagnosticsParams
+import org.eclipse.lsp4j.Range
 import org.eclipse.lsp4j.RenameFilesParams
 import org.eclipse.lsp4j.ServerCapabilities
 import org.eclipse.lsp4j.TextDocumentClientCapabilities
@@ -738,6 +742,119 @@ class XdkPullDiagnosticsTest {
                         .tests.children
                         .map { it.selector },
                 ).containsExactly("adds")
+            }
+        } finally {
+            release.countDown()
+        }
+    }
+
+    @Test
+    fun `listings of the tests and workspace pulls that come while the graph's compile is pending share its job`() {
+        CompilerTestSupport.configure()
+        val lib = directory.resolve("Lib.x").toFile().apply { writeText("module Lib {\n    Int one() = 1;\n}\n") }
+        val tests = directory.resolve("LibTest.x").toFile().apply { writeText(libTest("adds")) }
+        val uri = lib.toURI().toString()
+        val hold = AtomicBoolean()
+        val held = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val adapter =
+            XdkAdapter(
+                { source, repository, errors -> EmbeddingSupport.instance().compileModule(source, repository, errors) },
+                { sources, repository, errors ->
+                    if (hold.compareAndSet(true, false)) {
+                        held.countDown()
+                        check(release.awaited())
+                    }
+                    EmbeddingSupport.instance().compileModule(sources, repository, errors)
+                },
+                { _, _, _, _, _ -> error("No cursor analysis") },
+            )
+        try {
+            Session(adapter = adapter).use { session ->
+                session.server.replaceCompilerSourceModules(
+                    listOf(
+                        XdkSourceModule("Lib", uri),
+                        XdkSourceModule("LibTest", tests.toURI().toString(), setOf("Lib")),
+                    ),
+                )
+                session.open(uri, lib.readText(), 1)
+                assertThat(session.pull(uri).left.items).isEmpty()
+                TraceRecording().use { trace ->
+                    hold.set(true)
+                    val first = session.server.tests()
+                    assertThat(held.awaited()).isTrue()
+                    // as IntelliJ's gutter asks for each open file at once, and its workspace pull meanwhile
+                    val listings = listOf(first) + List(3) { session.server.tests() }
+                    val pull = session.server.workspaceService.diagnostic(WorkspaceDiagnosticParams(emptyList()))
+                    release.countDown()
+                    listings.forEach { listing ->
+                        assertThat(
+                            listing
+                                .awaited()
+                                .single()
+                                .tests.children
+                                .map { it.selector },
+                        ).containsExactly("adds")
+                    }
+                    assertThat(pull.awaited().items.map { it.left.uri.substringAfterLast('/') }).contains("LibTest.x")
+                    assertThat(trace.count("project-DIAGNOSTICS", "submitted")).isEqualTo(1)
+                }
+            }
+        } finally {
+            release.countDown()
+        }
+    }
+
+    @Test
+    fun `the workspace pull's compile yields to a code action request that the user asked for, not to one as the caret moves`() {
+        CompilerTestSupport.configure()
+        val lib = directory.resolve("Lib.x").toFile().apply { writeText("module Lib {\n    Int one() = 1;\n}\n") }
+        val uri = lib.toURI().toString()
+        val hold = AtomicBoolean()
+        val held = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val adapter =
+            XdkAdapter(
+                { source, repository, errors -> EmbeddingSupport.instance().compileModule(source, repository, errors) },
+                { sources, repository, errors ->
+                    if (hold.compareAndSet(true, false)) {
+                        held.countDown()
+                        check(release.awaited())
+                    }
+                    EmbeddingSupport.instance().compileModule(sources, repository, errors)
+                },
+                { _, _, _, _, _ -> error("No cursor analysis") },
+            )
+
+        fun Session.codeActions(trigger: CodeActionTriggerKind) =
+            server.textDocumentService.codeAction(
+                CodeActionParams(
+                    TextDocumentIdentifier(uri),
+                    Range(Position(1, 8), Position(1, 11)),
+                    CodeActionContext(emptyList()).apply { triggerKind = trigger },
+                ),
+            )
+        try {
+            Session(adapter = adapter).use { session ->
+                session.server.replaceCompilerSourceModules(listOf(XdkSourceModule("Lib", uri)))
+                session.open(uri, lib.readText(), 1)
+                assertThat(session.pull(uri).left.items).isEmpty()
+                TraceRecording().use { trace ->
+                    hold.set(true)
+                    val pull = session.server.workspaceService.diagnostic(WorkspaceDiagnosticParams(emptyList()))
+                    assertThat(held.awaited()).isTrue()
+                    // as the caret moves: answered with none, and the compile it starts waits behind the pull's
+                    assertThat(session.codeActions(CodeActionTriggerKind.Automatic).awaited()).isEmpty()
+                    assertThat(trace.count("project-DIAGNOSTICS", "preempted")).isZero()
+                    // asked for: the pull's compile stops for it, and runs again after it
+                    val invoked = session.codeActions(CodeActionTriggerKind.Invoked)
+                    awaitUntil("the pull's compile has been told to stop") { trace.count("project-DIAGNOSTICS", "preempted") == 1 }
+                    release.countDown()
+                    invoked.awaited()
+                    assertThat(pull.awaited().items.map { it.left.uri.substringAfterLast('/') }).contains("Lib.x")
+                    assertThat(trace.count("project-DIAGNOSTICS", "requeued")).isEqualTo(1)
+                    assertThat(trace.count("project-INVOKED_CODE_ACTIONS", "preempted")).isZero()
+                }
             }
         } finally {
             release.countDown()

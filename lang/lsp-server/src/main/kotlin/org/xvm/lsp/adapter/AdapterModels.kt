@@ -176,14 +176,22 @@ data class CodeAction(
     }
 }
 
+/** How a code action request came: as the caret moved, or as the user asked for the actions. */
+enum class CodeActionTrigger {
+    AUTOMATIC,
+    INVOKED,
+}
+
 /**
  * The module compiles that a code action request ran: those of its revision's compile, none when it came from the
- * cache, and those of its proofs.
+ * cache, and those of its proofs. [building] says that the request waited for no compile: none had been made yet, and
+ * one is being made in the background for the requests after it.
  */
 data class CodeActionCompiles(
     val base: Int,
     val proofs: Int,
     val cachedBase: Boolean,
+    val building: Boolean = false,
 )
 
 /** Semantic tokens for enhanced syntax highlighting. */
