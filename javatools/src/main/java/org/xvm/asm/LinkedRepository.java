@@ -127,7 +127,10 @@ public class LinkedRepository
             if (module != null) {
                 if (i > 0 && readThrough) {
                     try {
-                        repos[0].storeModule(module);
+                        // create a copy, as loadModule(String) does: the module is the repository's,
+                        // which other compilations read too, and the compiler mutates what it loads
+                        FileStructure fileClone = new FileStructure(module, false);
+                        repos[0].storeModule(module = fileClone.getModule());
                     } catch (IOException e) {
                         System.err.println(e.getMessage());
                         break;
