@@ -164,9 +164,9 @@ class JitSpecializationGraph {
             }
         }
 
-        boolean fPrimitive = spec.isPrimitiveL2Specialized();
+        boolean isPrimitive = spec.isPrimitiveL2Specialized();
         for (List<TypeConstant> composition : compositions) {
-            List<TypeConstant> candidate = candidateFor(composition, args, fPrimitive);
+            List<TypeConstant> candidate = candidateFor(composition, args, isPrimitive);
             if (candidate != null && !candidate.equals(args) && refines(candidate, args)) {
                 return true;
             }
@@ -178,19 +178,19 @@ class JitSpecializationGraph {
      * @return the closest wider specializations of this type and its virtual parent
      */
     Set<TypeConstant> computeSupertypes(Specialization spec) {
-        TypeConstant            type       = spec.jitType;
-        boolean                 fPrimitive = spec.isPrimitiveL2Specialized();
-        List<TypeConstant>      args       = type.getParamTypes();
-        Set<List<TypeConstant>> closest    = new LinkedHashSet<>();
+        TypeConstant            type        = spec.jitType;
+        boolean                 isPrimitive = spec.isPrimitiveL2Specialized();
+        List<TypeConstant>      args        = type.getParamTypes();
+        Set<List<TypeConstant>> closest     = new LinkedHashSet<>();
 
         for (List<TypeConstant> composition : compositions) {
-            List<TypeConstant> candidate = candidateFor(composition, args, fPrimitive);
+            List<TypeConstant> candidate = candidateFor(composition, args, isPrimitive);
             if (candidate == null || !refines(args, candidate)) {
                 continue;
             }
             if (!candidate.equals(args)) {
                 addClosest(closest, candidate);
-            } else if (fPrimitive) {
+            } else if (isPrimitive) {
                 // relax just one primitive at a time (e.g. Map<Int, Int> has two parents)
                 for (int i = 0; i < args.size(); ++i) {
                     TypeConstant arg = args.get(i);
@@ -219,8 +219,8 @@ class JitSpecializationGraph {
      * @return the L1 composition with this node's primitive arguments, or null if incompatible
      */
     private List<TypeConstant> candidateFor(List<TypeConstant> composition,
-                                            List<TypeConstant> args, boolean fPrimitive) {
-        if (!fPrimitive) {
+                                            List<TypeConstant> args, boolean isPrimitive) {
+        if (!isPrimitive) {
             return composition;
         }
 
