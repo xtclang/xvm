@@ -7,7 +7,7 @@ package stringTests {
         createStringFromEmptyArray();
         createStringFromArray();
         shouldConcatenateFromEmptyString();
-
+        shouldConcatenateNumber();
     }
 
     void shouldGetCharArrayForEmptyString() {
@@ -63,5 +63,12 @@ package stringTests {
             text += "yo";
         }
         assert text == "yoyoyo";
+    }
+
+    void shouldConcatenateNumber() {
+        Int     i = 123;
+        Float64 f = 1.5;
+        assert "i=" + i == "i=123";
+        assert "f=" + f == "f=1.5";
     }
 }

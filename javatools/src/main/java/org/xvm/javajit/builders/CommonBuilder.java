@@ -2622,21 +2622,26 @@ public class CommonBuilder
                 }
             }
 
-            if (method.isNative()) {
-                // TODO GG REVIEW chet work
-                // a native body can be supplied by a Java implementation class, but its Ecstasy
-                // interface still needs to declare the method when the Java interface does not.
+            // skip native methods except virtual methods on primitive classes; assembleMethod()
+            // below generates instance wrappers for their static implementations, e.g.:
+            // Float64.estimateStringLength$p(Ctx) -> Float64.estimateStringLength$p(double, Ctx)
+            if (method.isNative() && !(isPrimitive && method.isVirtual())) {
+                // a method marked as native in TypeInfo is not necessarily declared by the Java
+                // bridge interface; generate any missing declarations and wrappers
                 if (isInterface() && !method.isFunction() && !method.isCtorOrValidator()
                         && shouldGenerate(method.getIdentity())) {
-                    String        name = method.ensureJitMethodName(typeSystem);
-                    JitMethodDesc jmd  = method.getJitDesc(this);
-                    if (jmd.isOptimized && !isNativeMethod(name, jmd.standardMD)) {
-                        assembleMethodWrapper(classBuilder, name, jmd);
-                    }
+                    String         name = method.ensureJitMethodName(typeSystem);
+                    JitMethodDesc  jmd  = method.getJitDesc(this);
+                    MethodTypeDesc md   = jmd.standardMD;
+
                     if (jmd.isOptimized) {
+                        if (!isNativeMethod(name, md)) {
+                            assembleMethodWrapper(classBuilder, name, jmd);
+                        }
                         name += OPT;
+                        md    = jmd.optimizedMD;
                     }
-                    MethodTypeDesc md = jmd.isOptimized ? jmd.optimizedMD : jmd.standardMD;
+
                     if (!isNativeMethod(name, md)) {
                         classBuilder.withMethod(name, md,
                                 ClassFile.ACC_PUBLIC | ClassFile.ACC_ABSTRACT, ignored -> {});
@@ -5210,6 +5215,23 @@ public class CommonBuilder
 
         if (isAbstract) {
             classBuilder.withMethod(jitName, md, flags, _ -> {});
+
+            if (isGetter && prop.getPropertyBodies().length > 1) {
+                // an abstract override can narrow a getter's return type; assembleStandardCap()
+                // below generates a router with the inherited signature; e.g. on IntNumber:
+                // Number magnitude$get(Ctx) -> UIntNumber magnitude$get(Ctx)
+                TypeConstant  owner   = prop.getCallableOwnerType(this, thisType);
+                PropertyInfo  base    = prop.getIdentity().getPropertyInfo(owner);
+                JitMethodDesc jmdBase = base.getGetterJitDesc(this, owner);
+                if (!jmdBase.standardMD.equals(jmd.standardMD)) {
+                    String name = prop.ensureGetterJitMethodName(typeSystem);
+                    // for hosted properties we already generated its wrapper above
+                    if (jmd.isOptimized && hosting == null) {
+                        assembleMethodWrapper(classBuilder, name, jmd);
+                    }
+                    assembleStandardCap(classBuilder, name, name, jmdBase, jmd);
+                }
+            }
         } else {
             BuildContext bctx   = new BuildContext(this, typeInfo, prop, isGetter, jmd, hosting);
             MethodInfo   method = typeInfo.getMethodById(
