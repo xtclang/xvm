@@ -18,6 +18,7 @@ package reflection {
                 passed &= runTest(() -> new AnnotationTemplateTests().run());
                 passed &= runTest(() -> new AnnotationTests().run());
                 passed &= runTest(() -> new ArgumentTests().run());
+                passed &= runTest(() -> new FunctionTests().run());
                 passed &= runTest(() -> new ClassTests().run());
                 passed &= runTest(() -> new ComponentTemplateTests().run());
                 passed &= runTest(() -> new FileTemplateTests().run());

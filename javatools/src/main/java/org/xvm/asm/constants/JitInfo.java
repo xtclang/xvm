@@ -196,7 +196,8 @@ public class JitInfo {
      */
     public boolean isJitImplInterface() {
         return (jitType.isInterfaceType() || jitType.getExplicitClassFormat().mixesIn())
-                && !jitType.isTuple() && !jitType.isTypeOfType() && !jitType.isNativeRef();
+                && !jitType.isTuple() && !jitType.isTypeOfType() && !jitType.isNativeRef()
+                && !jitType.isFunction();
     }
 
     /**
