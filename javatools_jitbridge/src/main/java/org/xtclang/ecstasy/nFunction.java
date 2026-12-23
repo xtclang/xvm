@@ -45,7 +45,6 @@ public class nFunction extends nSignature implements Function {
 
         assert type.isFunction();
 
-        this.type      = type;
         this.stdMethod = stdMethod;
         this.optMethod = optMethod;
         this.immutable = immutable;
@@ -68,13 +67,11 @@ public class nFunction extends nSignature implements Function {
 
         assert type.isFunction();
 
-        this.type      = type;
         this.stdMethod = stdMethod;
         this.optMethod = optMethod;
         this.immutable = immutable;
     }
 
-    public final TypeConstant type;
     public final MethodHandle stdMethod;
     public final MethodHandle optMethod;
     public final boolean      immutable;
@@ -86,11 +83,6 @@ public class nFunction extends nSignature implements Function {
      */
     public boolean $hasOptMethod(MethodType type) {
         return optMethod != null && optMethod.type().equals(type);
-    }
-
-    @Override
-    public TypeConstant $xvmType(Ctx ctx) {
-        return type;
     }
 
     @Override

@@ -36,12 +36,10 @@ public class nMethod
 
         assert type.isMethod();
 
-        this.type      = type;
         this.stdMethod = stdMethod;
         this.optMethod = optMethod;
     }
 
-    public final TypeConstant type;
     public final MethodHandle stdMethod;
     public final MethodHandle optMethod;
 
@@ -75,10 +73,5 @@ public class nMethod
         } catch (ClassCastException e) {
             throw Exception.$typeMismatch(ctx, e.getMessage());
         }
-    }
-
-    @Override
-    public TypeConstant $xvmType(Ctx ctx) {
-        return type;
     }
 }

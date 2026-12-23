@@ -90,6 +90,11 @@ public class nSignature
      */
     private ArrayᐸObjectᐳ $returns;
 
+    @Override
+    public TypeConstant $xvmType(Ctx ctx) {
+        return type;
+    }
+
     /**
      * The native getter method for the property:
      * {@code @RO String name}.
