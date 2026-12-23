@@ -54,10 +54,12 @@ record EmbeddedTests(Instant whenStarted, CompletableFuture<End> end)
      * @param module  the tests' module
      * @param input   the repository of the modules it needs
      * @param core    the XDK's modules
+     * @param errs    the ErrorListener for a module that cannot be copied
      *
      * @return the repository to create the runtime's connector with
      */
-    static ModuleRepository repository(ModuleStructure module, ModuleRepository input, ModuleRepository core) {
+    static ModuleRepository repository(ModuleStructure module, ModuleRepository input,
+                                       ModuleRepository core, ErrorListener errs) {
         var copies = new BuildRepository();
         copies.storeModule(EmbeddingSupport.copyOf(module));
 
@@ -68,7 +70,7 @@ record EmbeddedTests(Instant whenStarted, CompletableFuture<End> end)
                 return true;
             }
         };
-        return new LinkedRepository(true, copies, input, libraries);
+        return new LinkedRepository(true, errs, copies, input, libraries);
     }
 
     /**

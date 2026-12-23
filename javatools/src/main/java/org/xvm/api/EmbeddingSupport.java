@@ -1028,7 +1028,7 @@ public class EmbeddingSupport {
                 if (engine != null || tests != null) {
                     throw new IllegalStateException("This JVM already runs other modules or tests");
                 }
-                ModuleRepository repository = EmbeddedTests.repository(module, input, cfgRepo);
+                ModuleRepository repository = EmbeddedTests.repository(module, input, cfgRepo, errs);
                 Connector        connector  = createConnector(repository, debugger);
                 tests = EmbeddedTests.start(connector, module, injections, errs, () -> {
                     synchronized (LOCK) {

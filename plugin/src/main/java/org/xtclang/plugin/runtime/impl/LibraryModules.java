@@ -49,7 +49,7 @@ final class LibraryModules {
         for (final var entry : path) {
             repositories.add(repositoryOf(entry, errs));
         }
-        return new LinkedRepository(true, repositories.toArray(ModuleRepository[]::new));
+        return new LinkedRepository(true, errs, repositories.toArray(ModuleRepository[]::new));
     }
 
     /**

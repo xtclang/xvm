@@ -294,7 +294,6 @@ public class Runner extends Launcher<RunnerOptions> {
         } catch (LauncherException e) {
             throw e;
         } catch (Exception e) {
-            e.printStackTrace(System.err);
             log(FATAL, e, "Unhandled exception");
             return 1;  // Unreachable - log(FATAL) throws
         }
