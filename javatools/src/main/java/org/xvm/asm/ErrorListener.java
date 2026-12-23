@@ -56,9 +56,10 @@ import static org.xvm.util.Handy.quotedString;
  * temporary work instead of replacing the owner with a discard sink. This preserves the destination
  * and its stop policy for later work; it does not make the listener's accumulated state immutable.
  *
- * <p>Listeners belong to an operation. Hosts must serialize callbacks and compiler access;
- * these factories do not make compilation or listener state thread-safe. Reporting callbacks
- * may throw, and the forwarding helpers do not catch or translate those exceptions.
+ * <p>Listeners belong to an operation. Serialize callbacks to the same listener and access to
+ * the mutable compiler state of that operation. Independent operations can use separate listeners
+ * concurrently. Reporting callbacks may throw, and the forwarding helpers do not catch or
+ * translate those exceptions.
  *
  * <p>Factory and constructor parameters annotated {@link NotNull} are required collaborators,
  * not optional reporting destinations. Null arguments are rejected when the listener is created.
