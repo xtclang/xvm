@@ -1,5 +1,6 @@
 package org.xvm.runtime.template.numbers;
 
+import java.math.BigDecimal;
 import java.math.BigInteger;
 
 import org.xvm.asm.ClassStructure;
@@ -290,6 +291,15 @@ public abstract class BaseInt128
         case "abs":
             return invokeAbs(frame, hTarget, iReturn);
 
+        case "toDec32":
+            return convertToDecimal(frame, xDec32.INSTANCE, hTarget, iReturn);
+
+        case "toDec64":
+            return convertToDecimal(frame, xDec64.INSTANCE, hTarget, iReturn);
+
+        case "toDec128":
+            return convertToDecimal(frame, xDec128.INSTANCE, hTarget, iReturn);
+
         case "toInt8":
         case "toInt16":
         case "toInt32":
@@ -505,6 +515,19 @@ public abstract class BaseInt128
     }
 
     // ----- helpers -------------------------------------------------------------------------------
+
+    /**
+     * Convert a signed or unsigned 128-bit integer to the specified decimal type.
+     */
+    private int convertToDecimal(Frame frame, BaseDecFP template, ObjectHandle hTarget, int iReturn) {
+        LongLong ll = ((LongLongHandle) hTarget).getValue();
+        if (ll.isSmall(f_fSigned)) {
+            return template.convertInteger(frame, ll.getLowValue(), iReturn, f_fSigned);
+        }
+
+        BigInteger n = f_fSigned ? ll.toBigInteger() : ll.toUnsignedBigInteger();
+        return template.convertInteger(frame, new BigDecimal(n), iReturn);
+    }
 
     /**
      * Produce an array of bytes for the specified LongLong value.

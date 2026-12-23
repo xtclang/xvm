@@ -5,7 +5,6 @@ import java.io.DataOutput;
 import java.io.IOException;
 
 import java.math.BigDecimal;
-import java.math.BigInteger;
 import java.math.MathContext;
 
 /**
@@ -238,7 +237,7 @@ public class Decimal32
         dec = dec.round(MathContext.DECIMAL32);
 
         // obtain the significand
-        int nSig = dec.unscaledValue().intValueExact();
+        int nSig = dec.movePointRight(dec.scale()).intValueExact();
         if (nSig < -9999999 || nSig > 9999999) {
             throw new ArithmeticException("significand is >7 digits: " + nSig);
         }
@@ -312,7 +311,7 @@ public class Decimal32
                       * 1000 + decletToInt(nBits       ))
                       * (((nBits & SIGN_BIT) >> 31) | 1);       // apply sign
 
-        return new BigDecimal(BigInteger.valueOf(nSig), -nExp, MathContext.DECIMAL32);
+        return BigDecimal.valueOf(nSig, -nExp);
     }
 
     // ----- constants -----------------------------------------------------------------------------
