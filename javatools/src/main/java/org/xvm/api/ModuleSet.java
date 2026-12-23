@@ -4,6 +4,7 @@ import java.io.File;
 
 import java.time.Instant;
 
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -24,6 +25,8 @@ import org.xvm.asm.ModuleRepository;
 import org.xvm.asm.Version;
 
 import org.xvm.tool.ModuleInfo;
+
+import org.xvm.util.Hash;
 
 import static java.util.Objects.requireNonNull;
 
@@ -351,6 +354,16 @@ public record ModuleSet(List<SourceModule> modules, @Nullable ModuleRepository i
             @Override
             public byte[] bytes() {
                 return bytes.clone();
+            }
+
+            @Override
+            public boolean equals(Object obj) {
+                return obj instanceof Reuse that && Arrays.equals(bytes, that.bytes);
+            }
+
+            @Override
+            public int hashCode() {
+                return Hash.of(bytes);
             }
         }
     }
