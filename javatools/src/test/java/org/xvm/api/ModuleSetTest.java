@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -660,6 +661,21 @@ class ModuleSetTest {
             @Override
             public void finished(ModuleSet.Done done) {}
         }));
+    }
+
+    @Test
+    void reusePlansCompareByModuleBytes() {
+        byte[]     bytes = {1, 2, 3};
+        Plan.Reuse plan  = new Plan.Reuse(bytes);
+        Plan.Reuse copy  = new Plan.Reuse(plan.bytes());
+
+        // neither the original array nor a returned copy can change the plan
+        bytes[0] = 4;
+        plan.bytes()[1] = 5;
+
+        assertEquals(plan, copy);
+        assertEquals(plan.hashCode(), copy.hashCode());
+        assertNotEquals(plan, Plan.reuse(bytes));
     }
 
     @Test

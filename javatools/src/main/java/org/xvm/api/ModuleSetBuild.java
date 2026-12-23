@@ -21,6 +21,8 @@ import org.jetbrains.annotations.Nullable;
 import org.xvm.asm.FileStructure;
 import org.xvm.asm.ModuleStructure;
 
+import org.xvm.util.Hash;
+
 import static java.util.Objects.requireNonNull;
 
 /**
@@ -94,7 +96,7 @@ public final class ModuleSetBuild {
 
         @Override
         public int hashCode() {
-            return Arrays.hashCode(bytes);
+            return Hash.of(bytes);
         }
 
         @Override
