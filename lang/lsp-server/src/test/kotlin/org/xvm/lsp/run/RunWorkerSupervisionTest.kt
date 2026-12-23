@@ -160,15 +160,18 @@ class RunWorkerSupervisionTest {
 
     @Test
     fun `a connection with another token is refused, and the worker's own then serves its run`() {
+        var worker = 0L
         val events =
             logged {
                 workers(LIVELOCK_LIMITS, mode = "wrongToken").use { workers ->
                     val (_, quick) = workers.run("Quick")
                     assertThat(quick.exit()).isEqualTo(0L to null)
                     assertThat(quick.output.toString()).contains("ok")
+                    worker = workers.workerPids().single()
                 }
             }
-        assertThat(events.filter { it.formattedMessage.startsWith("execution worker connection refused:") }.map { it.formattedMessage })
+        // this worker's alone: another test's worker, whose idle connection ends with it, can be refused meanwhile
+        assertThat(events.map { it.formattedMessage }.filter { it.startsWith("execution worker connection refused: worker=$worker ") })
             .singleElement()
             .matches { it.endsWith("reason=a wrong token") }
     }
