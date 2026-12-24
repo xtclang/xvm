@@ -5,12 +5,13 @@ import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 
 import org.xvm.asm.ClassStructure;
 import org.xvm.asm.ConstantPool;
 
 import org.xvm.asm.constants.JitInfo.Specialization;
+
+import org.xvm.javajit.TypeSystem;
 
 /**
  * The specializations of one declaration. The normalized type (e.g. {@code Array<Object>}) is the
@@ -18,18 +19,21 @@ import org.xvm.asm.constants.JitInfo.Specialization;
  * L2 choices are independent refinements of individual arguments; materialize only the
  * requested nodes, not the Cartesian product of all primitive arguments.
  */
-class JitSpecializationGraph {
+public class JitSpecializationGraph {
     /**
      * Build the graph from the declaration's L1 compositions and L2 specialization choices.
      * A virtual child can specialize through its parent alone. For example, {@code P<Int>.C}
      * and {@code P<Object>.C} are distinct nodes even when {@code C} declares no type parameters.
      *
-     * @param root    the normalized type returned by {@link TypeConstant#getJitSpecializationRoot()}
-     * @param parent  the graph of the parent type for a virtual child, otherwise {@link #NONE}
+     * @param root  the normalized declaration type, including any modifiers
      *
      * @return the graph, or {@link #NONE} if neither the declaration nor its parent specializes
      */
-    static JitSpecializationGraph build(TypeConstant root, JitSpecializationGraph parent) {
+    public static JitSpecializationGraph build(TypeConstant root) {
+        JitSpecializationGraph parent = root.isVirtualChild()
+                ? root.getParentType().getJitSpecializationGraph()
+                : NONE;
+
         ConstantPool            pool         = root.getConstantPool();
         Set<List<TypeConstant>> compositions = new LinkedHashSet<>();
 
@@ -121,30 +125,28 @@ class JitSpecializationGraph {
     }
 
     /**
-     * Look up or create the node for a JIT type of this declaration.
+     * Create the node for a JIT type of this declaration.
      *
      * @param type  the JIT type, including any enclosing type arguments
+     * @param ts    the type system used to look up the enclosing specialization
      *
      * @return the node for the type, or the shared empty node for {@link #NONE}
      */
-    Specialization specialization(TypeConstant type) {
+    Specialization specialization(TypeConstant type, TypeSystem ts) {
         if (this == NONE) {
             return Specialization.EMPTY;
         }
-        // a foreign type must not keep a dependent pool alive through the shared graph
-        ConstantPool pool = root.getConstantPool();
-        if (type.getConstantPool() != pool) {
-            type = pool.register(type);
-            if (type.getConstantPool() != pool) {
-                return createSpecialization(type);
-            }
-        }
-        return nodes.computeIfAbsent(type, this::createSpecialization);
+
+        Specialization outer = parent == NONE ? null
+                : parent.resolveSpecialization(type.getParentType(), ts);
+        return new Specialization(this, type, outer);
     }
 
-    private Specialization createSpecialization(TypeConstant type) {
-        Specialization outer = parent == NONE ? null : parent.specialization(type.getParentType());
-        return new Specialization(this, type, outer);
+    private Specialization resolveSpecialization(TypeConstant type, TypeSystem ts) {
+        // an intermediate type can canonicalize to a different specialization; for example,
+        // widening Parent<Number> to Parent<Object> can erase a conditional child's Hashable
+        JitInfo info = type.ensureJitInfo(ts);
+        return type.equals(info.jitType()) ? info.specialization() : specialization(type, ts);
     }
 
     /**
@@ -219,16 +221,16 @@ class JitSpecializationGraph {
     /**
      * @return all direct and indirect supertypes of the specified node
      */
-    Set<TypeConstant> computeAllSupertypes(Specialization spec) {
+    Set<TypeConstant> computeAllSupertypes(Specialization spec, TypeSystem ts) {
         Set<TypeConstant> result = new LinkedHashSet<>();
-        collectSupertypes(spec, result);
+        collectSupertypes(spec, ts, result);
         return Collections.unmodifiableSet(result);
     }
 
-    private void collectSupertypes(Specialization spec, Set<TypeConstant> result) {
+    private void collectSupertypes(Specialization spec, TypeSystem ts, Set<TypeConstant> result) {
         for (TypeConstant supertype : spec.supertypes()) {
             if (result.add(supertype)) {
-                collectSupertypes(specialization(supertype), result);
+                collectSupertypes(resolveSpecialization(supertype, ts), ts, result);
             }
         }
     }
@@ -311,11 +313,10 @@ class JitSpecializationGraph {
      */
     static final JitSpecializationGraph NONE = new JitSpecializationGraph();
 
-    private final TypeConstant root;
-    private final JitSpecializationGraph parent;
-    private final Set<List<TypeConstant>> compositions;
-    private final List<TypeConstant> primitives;
-    private final boolean isL1Specializable;
-    private final boolean hasCentralClass;
-    private final ConcurrentHashMap<TypeConstant, Specialization> nodes = new ConcurrentHashMap<>();
+    private final TypeConstant             root;
+    private final JitSpecializationGraph   parent;
+    private final Set<List<TypeConstant>>  compositions;
+    private final List<TypeConstant>       primitives;
+    private final boolean                  isL1Specializable;
+    private final boolean                  hasCentralClass;
 }
