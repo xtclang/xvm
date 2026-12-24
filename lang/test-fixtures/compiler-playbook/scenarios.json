@@ -9176,6 +9176,7 @@
         "afterRoot": "moved/Library.x",
         "from": "Library.x",
         "to": "moved/Library.x",
+        "destination": "moved",
         "consumer": "Consumer.x",
         "directories": [
           "moved"
@@ -9199,10 +9200,8 @@
         ]
       },
       "intellij": {
-        "coverage": "not-implemented",
-        "limitations": [
-          "The IntelliJ type-move driver works on a configured graph; running it on the discovered graph of one case folder needs a discovery helper at the ParityWorkspace level. The server behavior is covered by XdkFileOperationsTest."
-        ]
+        "coverage": "full",
+        "limitations": []
       }
     },
     "X303": {
