@@ -4,6 +4,7 @@ import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.AppenderBase
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.eclipse.lsp4j.ClientCapabilities
 import org.eclipse.lsp4j.CodeActionCapabilities
 import org.eclipse.lsp4j.CodeActionContext
@@ -26,6 +27,8 @@ import org.eclipse.lsp4j.WorkspaceClientCapabilities
 import org.eclipse.lsp4j.WorkspaceEditCapabilities
 import org.eclipse.lsp4j.WorkspaceFolder
 import org.eclipse.lsp4j.WorkspaceSymbolParams
+import org.eclipse.lsp4j.jsonrpc.ResponseErrorException
+import org.eclipse.lsp4j.jsonrpc.messages.ResponseErrorCode
 import org.eclipse.lsp4j.services.LanguageClient
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -45,6 +48,7 @@ import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutionException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import org.xvm.lsp.adapter.Range as AdapterRange
@@ -107,7 +111,7 @@ class CodeActionLogTest {
     }
 
     @Test
-    fun `an automatic request before the graph's first compile waits for none, and the compile it starts answers the next`() {
+    fun `an automatic request before the graph's first compile answers ContentModified, and the compile it starts answers the next`() {
         CompilerTestSupport.configure()
         val workspace = directory.toRealPath().toFile()
         val file = workspace.resolve("App.x").apply { writeText(SOURCE) }
@@ -155,8 +159,13 @@ class CodeActionLogTest {
                         // the document's own analysis, before the hold, which is then the code actions' compile's
                         service.diagnostic(DocumentDiagnosticParams(TextDocumentIdentifier(uri))).awaited()
                         hold.set(true)
-                        // answered while the compile it started is held
-                        assertThat(automatic().awaited()).isEmpty()
+                        // answered while the compile it started is held, as content that changes, which LSP4IJ asks for again
+                        assertThatThrownBy { automatic().awaited() }
+                            .isInstanceOf(ExecutionException::class.java)
+                            .cause()
+                            .isInstanceOfSatisfying(ResponseErrorException::class.java) {
+                                assertThat(it.responseError.code).isEqualTo(ResponseErrorCode.ContentModified.value)
+                            }
                         assertThat(held.awaited()).isTrue()
                         assertThat(adapter.codeActionBase()).isNull()
                         release.countDown()
@@ -168,7 +177,7 @@ class CodeActionLogTest {
                 }
             }
         assertThat(lines.filter { it.startsWith("code actions:") }).containsExactly(
-            "code actions: uri=App.x range=9:15-9:24 trigger=automatic only=[] outcome=answered actions=0 compiles=none cached-base=building",
+            "code actions: uri=App.x range=9:15-9:24 trigger=automatic only=[] outcome=content-modified actions=0 compiles=none cached-base=building",
             "code actions: uri=App.x range=9:15-9:24 trigger=automatic only=[] outcome=answered actions=6 compiles=base 0 + proofs 6 cached-base=true",
         )
         assertThat(lines.filter { it.startsWith("project query: kind=code_action_base") })
