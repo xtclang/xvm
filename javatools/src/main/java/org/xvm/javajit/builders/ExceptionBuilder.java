@@ -104,6 +104,6 @@ public class ExceptionBuilder extends CommonBuilder {
         TypeConstant superType = getSuperType();
         return superType.equals(typeSystem.pool().typeException())
                 ? CD_nException
-                : getShapeDesc(getCCName(superType), ClassfileShape.Exception);
+                : getShapeDesc(superType.getJitCCName(typeSystem), ClassfileShape.Exception);
     }
 }

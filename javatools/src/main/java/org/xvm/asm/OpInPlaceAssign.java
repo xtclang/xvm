@@ -156,7 +156,7 @@ public abstract class OpInPlaceAssign
         TypeConstant  typeTarget = regTarget.type();
         MethodInfo    method     = findOpMethod(bctx, typeTarget);
         String        sJitName   = method.ensureJitMethodName(bctx.typeSystem);
-        JitMethodDesc jmd        = method.getJitDesc(bctx.builder, typeTarget);
+        JitMethodDesc jmd        = method.getJitDesc(bctx.typeSystem, typeTarget);
 
         MethodTypeDesc md;
         if (jmd.isOptimized) {

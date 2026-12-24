@@ -169,7 +169,7 @@ public class ArrayBuilder extends AugmentingBuilder {
             return;
         }
 
-        JitMethodDesc  jmdBase = baseMethod.getJitDesc(this, baseArrayType);
+        JitMethodDesc  jmdBase = baseMethod.getJitDesc(typeSystem, baseArrayType);
         JitMethodDesc  jmdThis = bctx.methodDesc;
         String         jitName = bctx.methodJitName;
         MethodTypeDesc mdBase;

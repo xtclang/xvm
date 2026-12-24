@@ -146,7 +146,8 @@ public abstract class Builder {
      */
     public JitCallDesc resolveConstructorCall(MethodInfo constructor, TypeConstant targetType,
                                               ClassDesc targetCD, String name) {
-        return JitCallDesc.static_(targetCD, name, constructor.getJitDesc(this, targetType), false);
+        return JitCallDesc.static_(targetCD, name,
+                constructor.getJitDesc(typeSystem, targetType), false);
     }
 
     /**
@@ -179,7 +180,7 @@ public abstract class Builder {
                     // superclass implementation belongs to the required owner - use invokespecial
                     return JitCallDesc.special(getSuperCD(),
                             superMethod.ensureJitMethodName(typeSystem),
-                            superMethod.getJitDesc(this, superType), false);
+                            superMethod.getJitDesc(typeSystem, superType), false);
                 }
             }
 
@@ -193,15 +194,16 @@ public abstract class Builder {
             bctx.buildSuper(methodName, depth);
         } else {
             TypeConstant type = owner.resolveType(pool(), bctx.thisType);
+            JitInfo      info = type.ensureJitInfo(typeSystem);
 
             // HashMap.clear() calls super on the HasherMap implementation even when its JCC
             // is iHasherMap. A default method must be invoked on a direct superinterface
             isIface    = type.isJitImplInterface(typeSystem);
-            cd         = isIface ? getCCDesc(type) : getImplDesc(type);
+            cd         = isIface ? info.jccDesc() : info.jImplDesc();
             methodName = MethodInfo.getJitIdentity(bctx.callChain, depth).ensureJitMethodName(typeSystem);
         }
         return JitCallDesc.special(cd, methodName,
-                body.getJitDesc(this, bctx.getMethodTargetType()), isIface);
+                body.getJitDesc(typeSystem, bctx.getMethodTargetType()), isIface);
     }
 
     /**
@@ -220,7 +222,7 @@ public abstract class Builder {
                     head.getMethodStructure() instanceof MethodStructure structure &&
                     structure.getAccess() == Access.PRIVATE) {
 
-                return VirtualChildBuilder.resolveChildMethodCall(this, head, receiverType);
+                return VirtualChildBuilder.resolveChildMethodCall(typeSystem, head, receiverType);
             }
         }
         return null;
@@ -243,10 +245,11 @@ public abstract class Builder {
      * expose raw accessors because the declaring JIC need not be a Java ancestor of the receiver.
      */
     public void loadField(CodeBuilder code, TypeConstant owner, String name, ClassDesc cd) {
+        JitInfo info = owner.ensureJitInfo(typeSystem);
         if (shouldInvokeFieldAccessor(owner)) {
-            code.invokeinterface(getCCDesc(owner), FieldGet + name, md(cd));
+            code.invokeinterface(info.jccDesc(), FieldGet + name, md(cd));
         } else {
-            code.getfield(getImplDesc(owner), name, cd);
+            code.getfield(info.jImplDesc(), name, cd);
         }
     }
 
@@ -254,10 +257,11 @@ public abstract class Builder {
      * Store a backing field without invoking an Ecstasy property setter or its mutability check.
      */
     public void storeField(CodeBuilder code, TypeConstant owner, String name, ClassDesc cd) {
+        JitInfo info = owner.ensureJitInfo(typeSystem);
         if (shouldInvokeFieldAccessor(owner)) {
-            code.invokeinterface(getCCDesc(owner), FieldSet + name, md(CD_void, cd));
+            code.invokeinterface(info.jccDesc(), FieldSet + name, md(CD_void, cd));
         } else {
-            code.putfield(getImplDesc(owner), name, cd);
+            code.putfield(info.jImplDesc(), name, cd);
         }
     }
 
@@ -328,10 +332,10 @@ public abstract class Builder {
      * Obtain the ClassDesc for the central interface of a class, e.g. iBag or iHBag.
      */
     protected ClassDesc getCentralInterfaceDesc(TypeConstant type) {
-        TypeConstant base = type.getSingleUnderlyingClass(true).getType();
-        return base.isJitCCInterface(typeSystem)
-                ? getCCDesc(base)
-                : ClassDesc.of(TypeSystem.pureInterface(getCCName(base)));
+        JitInfo base = type.getSingleUnderlyingClass(true).getType().ensureJitInfo(typeSystem);
+        return base.isJccInterface()
+                ? base.jccDesc()
+                : ClassDesc.of(TypeSystem.pureInterface(base.jccName()));
     }
 
     /**
@@ -340,26 +344,6 @@ public abstract class Builder {
      */
     public ClassDesc getPureImplDesc(TypeConstant type) {
         return ClassDesc.of(TypeSystem.pureInterface(type.getJitImplName(typeSystem)));
-    }
-
-    /**
-     * Obtain a unique Java class that represents a "JIT Call Class Name" for the specified type in
-     * this builder's TypeSystem.
-     *
-     * @see "doc/jit-class-names.txt"
-     */
-    public String getCCName(TypeConstant type) {
-        return type.getJitCCName(typeSystem);
-    }
-
-    /**
-     * Obtain a unique Java class that represents a "JIT Instance Class Name" for the specified type
-     * in this builder's TypeSystem.
-     *
-     * @see "doc/jit-class-names.txt"
-     */
-    public String getICName(TypeConstant type) {
-        return type.getJitICName(typeSystem);
     }
 
     /**
@@ -549,7 +533,7 @@ public abstract class Builder {
                 }
 
                 TypeConstant propType     = singleton.getType();
-                JitTypeDesc  jtd          = propType.getJitDesc(this);
+                JitTypeDesc  jtd          = propType.getJitDesc(typeSystem);
                 RegisterInfo singletonReg = new SingleSlot(propType, jtd.flavor, jtd.cd, "");
 
                 if (propInfo.isJitInflated()) {
@@ -639,7 +623,7 @@ public abstract class Builder {
             }
 
             TypeConstant type = singleton.getType();
-            JitTypeDesc  jtd  = type.getJitDesc(this);
+            JitTypeDesc  jtd  = type.getJitDesc(typeSystem);
             assert jtd.flavor == Specific;
 
             // retrieve from Singleton.$INSTANCE (see CommonBuilder.assembleCLInit)
@@ -677,7 +661,7 @@ public abstract class Builder {
             if (type.isA(pool.typeEnumeration())) {
                 // the enum's class-of-class holds the singleton, not the generalized Enumeration
                 String    name = TypeSystem.enumerationClass(
-                        getCCName(type.getParamType(0)));
+                        type.getParamType(0).getJitCCName(typeSystem));
                 ClassDesc cd   = ClassDesc.of(name);
                 code.getstatic(cd, Instance, cd);
                 return new SingleSlot(type, Specific, cd, "");
@@ -733,10 +717,9 @@ public abstract class Builder {
             TypeInfo       typeInfo = mapType.ensureTypeInfo();
             MethodConstant ctorId   = typeInfo.findConstructor(keysType, valsType.freeze(), pool.typeBoolean());
             MethodInfo     ctorInfo = typeInfo.getMethodById(ctorId);
-            JitCtorDesc    ctorJmd  = (JitCtorDesc) ctorInfo.getJitDesc(this, mapType);
+            JitCtorDesc    ctorJmd  = (JitCtorDesc) ctorInfo.getJitDesc(typeSystem, mapType);
             String         ctorName = ctorInfo.ensureJitMethodName(typeSystem).replace("construct", NEW);
-            String         clzName  = getICName(mapType);
-            ClassDesc      mapCd    = ClassDesc.of(clzName);
+            ClassDesc      mapCd    = getICDesc(mapType);
             JitMethodDesc  newJmd   = convertConstructToNew(typeInfo, mapCd, ctorJmd);
 
             assert newJmd.isOptimized;
@@ -857,7 +840,7 @@ public abstract class Builder {
                     : getCCDesc(containerType);
         }
 
-        JitMethodDesc jmd = call == null ? body.getJitDesc(this, containerType) : call.jmd();
+        JitMethodDesc jmd = call == null ? body.getJitDesc(typeSystem, containerType) : call.jmd();
         boolean isInterface = isDeferred || isFunction
                 ? containerType.isJitImplInterface(typeSystem)
                 : containerType.isJitCCInterface(typeSystem);
@@ -956,7 +939,7 @@ public abstract class Builder {
                 : loadProperty(code, targetReg.type(), propId, true, ctxSlot);
 
         TypeConstant type = info.getType();
-        JitTypeDesc  jtd  = type.getJitDesc(this);
+        JitTypeDesc  jtd  = type.getJitDesc(typeSystem);
         switch (jtd.flavor) {
         case NullablePrimitive:
             // load the null flag value from the context to the stack
@@ -1096,20 +1079,21 @@ public abstract class Builder {
 
     private SingleSlot loadArray(BuildContext bctx, CodeBuilder code, TypeConstant arrayType,
                                  TypeConstant storageType, Constant[] values) {
-        TypeConstant elType = storageType.getParamType(0);
-        TypeConstant type   = pool().ensureArrayType(elType);
-        boolean      direct = elType.isJitPrimitive() && !elType.isNullable();
+        TypeConstant elType  = storageType.getParamType(0);
+        TypeConstant type    = pool().ensureArrayType(elType);
+        JitInfo      info    = type.ensureJitInfo(typeSystem);
+        boolean      direct  = elType.isJitPrimitive() && !elType.isNullable();
+        ClassDesc    cdArray = info.jicDesc();
 
         // TODO: how/where to cache the result
         // Note: we remove the immutability here; it will be added back upon "$makeImmut"
-        if (type.ensureJitInfo(typeSystem).jicForm() == JitInfo.JICForm.Dynamic) {
+        if (info.isDynamic()) {
             // new Array<Element>(capacity) selects the implementation using the resolved Element
             assert bctx != null : "Out of context";
             MethodConstant ctor = pool().clzArray().getClassStructure()
                     .findMethod("construct", 1, pool().typeInt64()).getIdentityConstant();
             bctx.buildNew(code, type, ctor, _ -> code.loadConstant((long) values.length).iconst_0());
         } else {
-            ClassDesc cdArray = getICDesc(type);
             loadCtx(bctx, code);
             loadTypeConstant(bctx, code, arrayType.removeImmutable());
             code.loadConstant((long) values.length)
@@ -1117,7 +1101,7 @@ public abstract class Builder {
                 .invokestatic(cdArray, "$new$p", mdx(cdArray, CD_TypeConstant, CD_long, CD_boolean));
         }
 
-        ClassDesc      owner     = direct ? getICDesc(type) : CD_Array;
+        ClassDesc      owner     = direct ? cdArray : CD_Array;
         String         addMethod = direct ? "add$p" : "add";
         MethodTypeDesc mdAdd     = direct
                 ? mdx(owner, JitTypeDesc.getXvmPrimitiveClasses(elType))
@@ -1220,18 +1204,19 @@ public abstract class Builder {
         }
 
         TypeConstant  typeOwner    = typeJit;
-        JitMethodDesc jmdGet       = jitInfo.getGetterJitDesc(this, typeContainer);
+        JitMethodDesc jmdGet       = jitInfo.getGetterJitDesc(typeSystem, typeContainer);
         boolean       invokeStatic = jmdGet.isOptimizedStatic && allowUnboxing;
 
         if (!invokeStatic) {
             // resolve the descriptor against the implementation owner
-            typeOwner = jitInfo.getCallableOwnerType(this, typeContainer);
+            typeOwner = jitInfo.getCallableOwnerType(typeSystem, typeContainer);
             jitInfo   = propId.getPropertyInfo(typeOwner);
-            jmdGet    = jitInfo.getGetterJitDesc(this, typeOwner);
+            jmdGet    = jitInfo.getGetterJitDesc(typeSystem, typeOwner);
         }
 
         String    getterName = jitInfo.ensureGetterJitMethodName(typeSystem);
-        ClassDesc ownerCD    = getCCDesc(typeOwner);
+        JitInfo   ownerInfo  = typeOwner.ensureJitInfo(typeSystem);
+        ClassDesc ownerCD    = ownerInfo.jccDesc();
         if (!invokeStatic && !typeReceiver.isJitAssignableTo(typeSystem, typeOwner)) {
             // the resolved property owner may be narrower than the receiver's JVM type
             code.checkcast(ownerCD);
@@ -1249,7 +1234,7 @@ public abstract class Builder {
         code.aload(ctxSlot);
         if (invokeStatic) {
             code.invokestatic(ownerCD, getterName, md);
-        } else if (typeOwner.isJitCCInterface(typeSystem)) {
+        } else if (ownerInfo.isJccInterface()) {
             code.invokeinterface(ownerCD, getterName, md);
         } else {
             code.invokevirtual(ownerCD, getterName, md);
@@ -1579,14 +1564,14 @@ public abstract class Builder {
      * Generate a "pop()" opcode for a type, assuming the corresponding value is already on the Java
      * stack.
      */
-    public static CodeBuilder pop(CodeBuilder code, Builder builder, TypeConstant type) {
+    public static CodeBuilder pop(CodeBuilder code, TypeSystem ts, TypeConstant type) {
         TypeConstant baseType = type.removeNullable();
         if (baseType.isXvmPrimitive()) {
             for (ClassDesc cd : JitTypeDesc.getXvmPrimitiveClasses(baseType)) {
                 pop(code, cd);
             }
         } else {
-            pop(code, JitTypeDesc.getJitClass(builder, baseType));
+            pop(code, JitTypeDesc.getJitClass(ts, baseType));
         }
         return code;
     }
@@ -2168,7 +2153,7 @@ public abstract class Builder {
         }
 
         JitMethodDesc jmd = convertConstructToNew(info, getCCDesc(type),
-                (JitCtorDesc) constructor.getJitDesc(this, type));
+                (JitCtorDesc) constructor.getJitDesc(typeSystem, type));
         return new JitCtorDesc(type, null, false, true, true,
                 jmd.standardReturns, jmd.standardParams, jmd.optimizedReturns, jmd.optimizedParams);
     }
@@ -2183,7 +2168,7 @@ public abstract class Builder {
         TypeConstant formal = id.getFormalType();
         ClassDesc    cd     = getCCDesc(id.getType());
         return (JitCtorDesc) convertConstructToNew(formal.ensureTypeInfo(), cd,
-                (JitCtorDesc) ctor.getJitDesc(this, formal));
+                (JitCtorDesc) ctor.getJitDesc(typeSystem, formal));
     }
 
     /**
@@ -2235,9 +2220,11 @@ public abstract class Builder {
                     ctorId.getValueString() + "\" for " + targetType.getValueString());
         }
 
+        JitInfo targetJit = targetType.ensureJitInfo(typeSystem);
+
         // new Array<Element> must select the factory for the resolved Element. Instance
         // children take their enclosing object through the child instantiator below.
-        if (targetType.ensureJitInfo(typeSystem).isDynamic() && !targetType.isAnnotated() &&
+        if (targetJit.isDynamic() && !targetType.isAnnotated() &&
                 hasSpecializationInstantiator(targetType)) {
             assert bctx != null : "Out of context";
 
@@ -2262,9 +2249,7 @@ public abstract class Builder {
             return router;
         }
 
-        ClassDesc targetCD = targetType.isVirtualChild()
-                ? getCCDesc(targetType)
-                : getICDesc(targetType);
+        ClassDesc targetCD = targetType.isVirtualChild() ? targetJit.jccDesc() : targetJit.jicDesc();
 
         if (targetType.isVirtualChild()) {
             assert outer != null : "Virtual child without an outer";
@@ -2276,7 +2261,7 @@ public abstract class Builder {
             ClassDesc     instorIface  = ClassDesc.of(TypeSystem.funkyInterface(targetName));
             String        instorName   = origin.ensureJitMethodName(typeSystem).replace("construct", NEW);
             JitMethodDesc instorMD     = convertConstructToNew(targetInfo, targetCD,
-                                                (JitCtorDesc) ctor.getJitDesc(this, targetType));
+                                            (JitCtorDesc) ctor.getJitDesc(typeSystem, targetType));
 
             JitMethodDesc callMD = instorRouter;
             if (targetType.isAnnotated()) {
@@ -2333,7 +2318,7 @@ public abstract class Builder {
         } else {
             String        instorName = ctor.ensureJitMethodName(typeSystem).replace("construct", NEW);
             JitMethodDesc instorMD   = convertConstructToNew(targetInfo, targetCD,
-                                        (JitCtorDesc) ctor.getJitDesc(this, targetType));
+                                        (JitCtorDesc) ctor.getJitDesc(typeSystem, targetType));
 
             JitMethodDesc callMD = instorMD;
             if (targetType.isAnnotated()) {
