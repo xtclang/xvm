@@ -80,11 +80,6 @@ public class ArrayBuilder extends AugmentingBuilder {
     }
 
     @Override
-    protected boolean isNativeField(String jitName) {
-        return jitName.equals("$type") || super.isNativeField(jitName);
-    }
-
-    @Override
     protected boolean shouldAddInterface(TypeConstant type) {
         if (type.isA(DELEGATE_TYPE)) {
             // skip the ArrayDelegate

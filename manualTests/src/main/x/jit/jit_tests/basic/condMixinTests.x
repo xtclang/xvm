@@ -13,6 +13,7 @@ package condMixinTests {
         testAnnotationConditions();
         testL1Widening();
         testL1Construction();
+        testDependentConstraint();
 
         // TODO: both runtimes construct Outer but skip Numeric for Printable<Number>.
         // testNestedConditions();
@@ -260,6 +261,16 @@ package condMixinTests {
 
         Bag<More> bag = makeBag(new More());
         assert bag.answer() == 42;
+    }
+
+    void testDependentConstraint() {
+        Narrow<More, More> narrow = new Narrow(new More());
+        assert read(narrow).is(More);
+
+        Value read(Narrow<Value, Value> view) = view.value;
+
+        class Narrow<Wide extends Value, Element extends Wide>(Element value)
+                extends Bag<Wide> {}
     }
 
     class Value {}

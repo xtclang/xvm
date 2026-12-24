@@ -121,7 +121,7 @@ public interface EnumValueBuilderSupport {
     default void assembleEnumValueProperties(CommonBuilder builder, ClassBuilder classBuilder) {
         // public static final String $name;
         String fieldName = EnumerationBuilderSupport.FIELD_NAMES;
-        if (!builder.isNativeField(fieldName)) {
+        if (!builder.isDeclaredNativeField(fieldName)) {
             classBuilder.withField(fieldName, CD_String,
                     ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC | ClassFile.ACC_FINAL);
         }

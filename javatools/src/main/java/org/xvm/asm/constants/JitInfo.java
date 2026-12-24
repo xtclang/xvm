@@ -366,13 +366,13 @@ public class JitInfo {
          * Construct the shared empty specialization for types without a specialization graph.
          */
         private Specialization() {
-            graph     = JitSpecializationGraph.NONE;
-            jitType   = null;
-            outer     = null;
-            isRoot    = false;
-            isL2      = false;
-            wider     = Set.of();
-            canNarrow = false;
+            graph      = JitSpecializationGraph.NONE;
+            jitType    = null;
+            outer      = null;
+            isRoot     = false;
+            isL2       = false;
+            supertypes = Set.of();
+            canNarrow  = false;
         }
 
         /**
@@ -451,17 +451,23 @@ public class JitInfo {
         }
 
         /**
-         * @return immediate wider specializations, including those of the virtual parent
+         * @return the immediate supertypes in the specialization graph, including those
+         *         arising from specialization of the virtual parent
          */
         public Set<TypeConstant> supertypes() {
-            Set<TypeConstant> types = wider;
+            Set<TypeConstant> types = supertypes;
             if (types == null) {
-                wider = types = graph.computeSupertypes(this);
+                supertypes = types = graph.computeSupertypes(this);
             }
             return types;
         }
 
-        static final Specialization EMPTY = new Specialization();
+        /**
+         * @return all direct and indirect supertypes in the specialization graph
+         */
+        public Set<TypeConstant> allSupertypes() {
+            return graph.computeAllSupertypes(this);
+        }
 
         /**
          * The canonical JIT type represented by this specialization, or {@code null} for
@@ -478,8 +484,10 @@ public class JitInfo {
         private final    JitSpecializationGraph graph;
         private final    boolean                isRoot;
         private final    boolean                isL2;
-        private volatile Set<TypeConstant>      wider;
+        private volatile Set<TypeConstant>      supertypes;
         private volatile Boolean                canNarrow;
+
+        static final Specialization EMPTY = new Specialization();
     }
 
     // ----- JICForm enumeration -------------------------------------------------------------------

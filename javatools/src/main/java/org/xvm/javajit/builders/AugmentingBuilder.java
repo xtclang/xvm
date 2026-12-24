@@ -165,12 +165,12 @@ public class AugmentingBuilder extends CommonBuilder {
                 boolean any = false;
                 boolean all = true;
                 for (int i = 0; i < cds.length; i++) {
-                    boolean present = findField(jitName + "$" + i) != null;
+                    boolean present = findDeclaredField(jitName + "$" + i) != null;
                     any |= present;
                     all &= present;
                 }
                 if (jtd.flavor == JitFlavor.NullableXvmPrimitive) {
-                    boolean present = findField(jitName + EXT) != null;
+                    boolean present = findDeclaredField(jitName + EXT) != null;
                     any |= present;
                     all &= present;
                 }
@@ -181,7 +181,7 @@ public class AugmentingBuilder extends CommonBuilder {
                 }
                 yield all;
             }
-            default -> findField(jitName) != null;
+            default -> findDeclaredField(jitName) != null;
         };
 
         if (!isNativeField) {
@@ -429,7 +429,7 @@ public class AugmentingBuilder extends CommonBuilder {
     /**
      * Find a FieldModel for the specified property.
      */
-    protected FieldModel findField(String jitName) {
+    protected FieldModel findDeclaredField(String jitName) {
         for (FieldModel fm : model.fields()) {
             if (fm.fieldName().equalsString(jitName)) {
                 return fm;
@@ -493,8 +493,8 @@ public class AugmentingBuilder extends CommonBuilder {
     }
 
     @Override
-    protected boolean hasNativeBridge(String name, MethodTypeDesc md) {
-        return isNativeElement(findDeclaredMethod(name, md));
+    protected boolean isDeclaredNativeMethod(String jitName, MethodTypeDesc md) {
+        return isNativeElement(findDeclaredMethod(jitName, md));
     }
 
     @Override
@@ -506,9 +506,9 @@ public class AugmentingBuilder extends CommonBuilder {
     }
 
     @Override
-    protected boolean isNativeField(String jitName) {
+    protected boolean isDeclaredNativeField(String jitName) {
         return nativeElements.computeIfAbsent(new NativeKey(jitName, null, true), k -> {
-                    FieldModel fm = findField(jitName);
+                    FieldModel fm = findDeclaredField(jitName);
                     return isNativeElement(fm);
                 });
     }

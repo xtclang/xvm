@@ -948,8 +948,7 @@ public class CommonBuilder
             interfaces.add(getCentralInterfaceDesc(thisType));
         }
 
-        // L1 specializations need not have an L2 center column
-        if (!jitType.isParameterizedDeep() || thisType.containsFormalType(true)) {
+        if (isCentralColumn()) {
             return;
         }
 
@@ -1093,7 +1092,7 @@ public class CommonBuilder
             }
         }
 
-        if (typeInfo.isSingleton() && !isNativeField(Instance)) {
+        if (typeInfo.isSingleton() && !isDeclaredNativeField(Instance)) {
             // public static final $INSTANCE;
             ClassDesc cd = isContainerScoped(thisType) ? CD_MethodHandle : art.CD();
             classBuilder.withField(Instance, cd,
@@ -1546,7 +1545,7 @@ public class CommonBuilder
                 }
             }
 
-            if (typeInfo.isSingleton() && !isNativeField(Instance)) {
+            if (typeInfo.isSingleton() && !isDeclaredNativeField(Instance)) {
                 if (isScoped) {
                     // store the singleton construction handle; each container computes its instance
                     code.ldc(MethodHandleDesc.ofMethod(
@@ -2701,7 +2700,7 @@ public class CommonBuilder
     protected void assembleXvmType(ClassBuilder classBuilder) {
         boolean hasType = hasRuntimeType();
 
-        if (hasType && !isNativeField("$type")) {
+        if (hasType && !isDeclaredNativeField("$type")) {
             classBuilder.withField("$type", CD_TypeConstant, ClassFile.ACC_PUBLIC);
         }
 
@@ -2738,13 +2737,28 @@ public class CommonBuilder
      * to {@code Bag<Int>.set(Int64)}.
      */
     private void assembleSpecializationRouters(ClassBuilder classBuilder) {
-        if (!isShoulderClass()) {
+        if (isCentralColumn()) {
             return;
         }
 
-        TypeConstant centralType = classStruct.getFormalType().ensureAccess(Access.PRIVATE);
-        TypeInfo     centralInfo = centralType.ensureTypeInfo();
-        for (MethodInfo method : centralInfo.getMethods().values()) {
+        Set<RouterSignature> routers = new HashSet<>();
+        if (isShoulderClass()) {
+            assembleSpecializationRouters(classBuilder, classStruct.getFormalType(), routers);
+        }
+
+        // a wider Pure interface can also require a different signature, even without a
+        // central class; for example, a getter with a narrower return type needs a router
+        // because the JVM includes the return type in the method descriptor
+        for (TypeConstant source : thisType.ensureJitInfo(typeSystem).specialization().allSupertypes()) {
+            assembleSpecializationRouters(classBuilder, source, routers);
+        }
+    }
+
+    private void assembleSpecializationRouters(ClassBuilder classBuilder, TypeConstant source,
+                                               Set<RouterSignature> routers) {
+        TypeConstant sourceType = source.ensureAccess(Access.PRIVATE);
+        TypeInfo     sourceInfo = sourceType.ensureTypeInfo();
+        for (MethodInfo method : sourceInfo.getMethods().values()) {
             MethodConstant id = method.getIdentity();
             if (!id.isTopLevel() || !method.isVirtual() || method.isCtorOrValidator()
                     || method.isCapped() || !shouldGenerate(id)) {
@@ -2753,13 +2767,13 @@ public class CommonBuilder
 
             MethodInfo target = typeInfo.getMethodById(id);
             if (target != null && !target.isCapped()) {
-                assembleSpecializationRouter(classBuilder, method.ensureJitMethodName(typeSystem),
-                        target.ensureJitMethodName(typeSystem), method.getJitDesc(this, centralType),
-                        target.getJitDesc(this, thisType), method.isConditionalReturn(centralInfo));
+                assembleSpecializationRouter(classBuilder, routers, method.ensureJitMethodName(typeSystem),
+                        target.ensureJitMethodName(typeSystem), method.getJitDesc(this, sourceType),
+                        target.getJitDesc(this, thisType), method.isConditionalReturn(sourceInfo));
             }
         }
 
-        for (PropertyInfo property : centralInfo.getProperties().values()) {
+        for (PropertyInfo property : sourceInfo.getProperties().values()) {
             PropertyConstant id = property.getIdentity();
             if (!id.isTopLevel() || !property.isVirtual() || property.isFormalType()
                     || !shouldGenerate(id) || isContainerScoped(property)) {
@@ -2768,36 +2782,43 @@ public class CommonBuilder
 
             PropertyInfo target = typeInfo.findProperty(id);
             if (target != null) {
+                TypeConstant targetType = thisType;
+                if (target.hasField() && !shouldGenerate(target.getFieldIdentity())) {
+                    // HBag<Hashable> inherits Bag<Object>'s getter, which returns Object.
+                    targetType = target.getCallableOwnerType(this, thisType);
+                    target     = target.getFieldIdentity().getPropertyInfo(targetType);
+                }
+
                 String getter = property.ensureGetterJitMethodName(typeSystem);
-                assembleSpecializationRouter(classBuilder, getter, getter,
-                        property.getGetterJitDesc(this, centralType),
-                        target.getGetterJitDesc(this, thisType), false);
+                assembleSpecializationRouter(classBuilder, routers, getter, getter,
+                        property.getGetterJitDesc(this, sourceType),
+                        target.getGetterJitDesc(this, targetType), false);
                 if (property.isVar() && target.isVar()) {
                     String setter = property.ensureSetterJitMethodName(typeSystem);
-                    assembleSpecializationRouter(classBuilder, setter, setter,
-                            property.getSetterJitDesc(this, centralType),
-                            target.getSetterJitDesc(this, thisType), false);
+                    assembleSpecializationRouter(classBuilder, routers, setter, setter,
+                            property.getSetterJitDesc(this, sourceType),
+                            target.getSetterJitDesc(this, targetType), false);
                 }
             }
         }
     }
 
-    /**
-     * @return true if the native implementation already declares this router
-     */
-    protected boolean hasNativeBridge(String name, MethodTypeDesc md) {
-        return false;
-    }
+    // Several supertypes can declare the same JVM signature.
+    private record RouterSignature(String name, MethodTypeDesc md) {}
 
-    private void assembleSpecializationRouter(ClassBuilder builder, String name, String targetName,
+    private void assembleSpecializationRouter(ClassBuilder builder, Set<RouterSignature> routers,
+                                              String name, String targetName,
                                               JitMethodDesc source, JitMethodDesc target, boolean conditional) {
         // javac may already have emitted a covariant bridge, e.g. Array<Int>.getElement
-        if (!source.standardMD.equals(target.standardMD) && !hasNativeBridge(name, source.standardMD)) {
+        if (!source.standardMD.equals(target.standardMD)
+                && routers.add(new RouterSignature(name, source.standardMD))
+                && !isDeclaredNativeMethod(name, source.standardMD)) {
             assembleStandardCap(builder, name, targetName, source, target);
         }
         if (source.isOptimized && target.isOptimized
                 && !source.optimizedMD.equals(target.optimizedMD)
-                && !hasNativeBridge(name + OPT, source.optimizedMD)) {
+                && routers.add(new RouterSignature(name + OPT, source.optimizedMD))
+                && !isDeclaredNativeMethod(name + OPT, source.optimizedMD)) {
             assembleOptimizedCap(builder, name + OPT, targetName + OPT, source, target, conditional);
         }
     }
@@ -3311,22 +3332,26 @@ public class CommonBuilder
     }
 
     /**
-     * If this builder is an {@link AugmentingBuilder}, determine whether the specified method
-     * exists in a native class.
-     *
-     * @return {@code true} if the specified method exists for the native (augmented) class
+     * @return {@code true} if the class being augmented directly declares the specified
+     *         native method
+     */
+    protected boolean isDeclaredNativeMethod(String jitName, MethodTypeDesc md) {
+        return false;
+    }
+
+    /**
+     * @return {@code true} if the class being augmented declares the specified native method
+     *         or inherits it from a superclass
      */
     protected boolean isNativeMethod(String jitName, MethodTypeDesc md) {
         return false;
     }
 
     /**
-     * If this builder is an {@link AugmentingBuilder}, determine whether the specified field
-     * exists in a native class.
-     *
-     * @return {@code true} if the specified field exists for the native (augmented) class
+     * @return {@code true} if the class being augmented directly declares the specified
+     *         native field
      */
-    protected boolean isNativeField(String jitName) {
+    protected boolean isDeclaredNativeField(String jitName) {
         return false;
     }
 
@@ -4560,14 +4585,11 @@ public class CommonBuilder
             for (int i = 0, c = srcParams.length; i < c; i++) {
                 JitParamDesc srcPd = srcParams[i];
                 assert srcPd.index != -1;
-                int          srcParamSlot = code.parameterSlot(extraCount + srcPd.index);
-                TypeConstant srcParamType = srcPd.type;
-                JitParamDesc dstPd        = dstParams[i];
-                TypeConstant dstParamType = dstPd.type;
-
-                code.aload(srcParamSlot);
-                if (!srcParamType.equals(dstParamType)) {
-                    generateCheckCast(code, dstParamType);
+                JitParamDesc dstPd = dstParams[i];
+                code.aload(code.parameterSlot(extraCount + srcPd.index));
+                if (!srcPd.cd.equals(dstPd.cd)) {
+                    // a boxed nullable primitive uses nObject in the standard signature
+                    generateCheckCast(code, dstPd.cd, code.parameterSlot(jmdSrc.standardCtx()));
                 }
             }
             for (int i = srcParams.length, c = dstParams.length; i < c; i++) {
@@ -4665,19 +4687,25 @@ public class CommonBuilder
                         break;
 
                     case "Specific->Primitive",
-                         "Specific->XvmPrimitive":
+                         "Specific->XvmPrimitive",
+                         "Widened->Primitive",
+                         "Widened->XvmPrimitive",
+                         "Specific->NullablePrimitive",
+                         "Specific->NullableXvmPrimitive",
+                         "Widened->NullablePrimitive",
+                         "Widened->NullableXvmPrimitive":
                         code.aload(srcSlot);
-                        if (!srcType.equals(dstType)) {
-                            generateCheckCast(code, dstType, ctxSlot);
+                        if (dstFlavor.isNullablePrimitive()) {
+                            unboxNullable(code, dstType, getCCDesc(dstType.removeNullable()));
+                        } else {
+                            if (!srcType.equals(dstType)) {
+                                generateCheckCast(code, dstType, ctxSlot);
+                            }
+                            unbox(code, dstType);
                         }
-                        Builder.unbox(code, dstType);
-                        int paramIndex = srcPd.index;
-                        while (srcIndex < srcParams.length &&
-                                srcParams[srcIndex].index == paramIndex) {
-                            srcIndex++;
-                        }
+                        srcIndex++;
                         while (dstIndex < dstParams.length &&
-                                dstParams[dstIndex].index == paramIndex) {
+                                dstParams[dstIndex].index == srcPd.index) {
                             dstIndex++;
                         }
                         break;

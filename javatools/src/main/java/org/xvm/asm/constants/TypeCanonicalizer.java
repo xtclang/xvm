@@ -19,7 +19,7 @@ import org.xvm.asm.GenericTypeResolver;
  * are retained while walking contributions, so constraints can be traced back to the original
  * class even when a contribution renames or rearranges its parameters.
  *
- * TODO CP simplify this and clean it up
+ * TODO simplify this and clean it up
  */
 class TypeCanonicalizer {
     TypeCanonicalizer(TypeConstant type) {
@@ -105,9 +105,14 @@ class TypeCanonicalizer {
             return withoutParameters(type);
         }
 
+        resolveDependentConstraints(typeFormal);
+        return typeFormal.resolveGenerics(pool, mapCanonical::get);
+    }
+
+    private void resolveDependentConstraints(TypeConstant typeFormal) {
         // narrowing T also narrows U when U is declared as "U extends T"
         GenericTypeResolver resolver = resolver(typeFormal);
-        boolean changed;
+        boolean             changed;
         do {
             changed = false;
             for (FormalConstant formal : mapCanonical.keySet()) {
@@ -121,8 +126,6 @@ class TypeCanonicalizer {
                 }
             }
         } while (changed);
-
-        return typeFormal.resolveGenerics(pool, mapCanonical::get);
     }
 
     private TypeConstant withoutParameters(TypeConstant type) {
@@ -182,9 +185,12 @@ class TypeCanonicalizer {
                             typeMixin, contribution, resolver, candidates);
                     if (narrowed != null) {
                         if (conditions != null && !mapCanonical.equals(previous)) {
+                            TypeConstant typeRoot = this.clz.getFormalType();
+                            resolveDependentConstraints(typeRoot);
+
                             List<TypeConstant> limits = new ArrayList<>();
                             // express inherited mixin conditions in the root class's parameters
-                            for (TypeConstant param : this.clz.getFormalType().getParamTypes()) {
+                            for (TypeConstant param : typeRoot.getParamTypes()) {
                                 limits.add(mapCanonical.get((FormalConstant) param.getDefiningConstant()));
                             }
                             conditions.add(List.copyOf(limits));
