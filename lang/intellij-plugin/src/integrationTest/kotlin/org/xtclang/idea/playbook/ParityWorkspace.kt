@@ -45,6 +45,9 @@ class ParityWorkspace(
     val projectRoot: Path = with(driver) { Path.of(singleProject().getBasePath()) }
     val directory: Path = projectRoot.resolve("parity/$id")
 
+    /** Whether [discover] made [directory] the language server's workspace folder, which [close] gives back. */
+    private var discovering = false
+
     init {
         Files.createDirectories(directory)
         // Existing cases use the common workspace. Close its tabs before same-named per-case files
@@ -387,6 +390,25 @@ class ParityWorkspace(
         return open(setup.string("root")).also(::clean)
     }
 
+    /**
+     * Makes [directory] the language server's only workspace folder, with no configured modules, so that the server
+     * discovers the case's graph there, as VS Code's playbook does for its discovered cases; [close] makes the project
+     * the workspace folder again.
+     */
+    fun discover() {
+        with(driver) {
+            // a case run alone can be the first to need the server: the project's own copy of the common
+            // graph's consumer starts it, so that this case's folder is neither written nor opened
+            if (service<LanguageClients>(singleProject()).getStartedServers().isEmpty()) {
+                open(projectRoot.resolve(shared.dependencyNavigation.file), shared.dependencyNavigation.file)
+                closeAllEditors()
+            }
+            changeWorkspaceFolders(projectRoot, directory)
+            configure("""{"xtc":{"compiler":{"sourceModules":null}}}""")
+        }
+        discovering = true
+    }
+
     /** Gives the language server [modules] as the workspace's, with [project]'s trace of it verbose. */
     fun configure(
         modules: List<SharedScenarios.SourceModule>?,
@@ -551,6 +573,7 @@ class ParityWorkspace(
             // Closing a tab does not discard its dirty document. A later Save All must
             // not format or save fixtures belonging to an already completed scenario.
             reloadUnsaved(directory)
+            if (discovering) changeWorkspaceFolders(directory, projectRoot)
         }
         configure(
             shared.common.sourceModules.map {

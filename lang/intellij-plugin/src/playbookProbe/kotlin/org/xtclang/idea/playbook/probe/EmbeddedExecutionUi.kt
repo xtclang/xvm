@@ -32,7 +32,6 @@ import com.intellij.openapi.options.ex.ConfigurableExtensionPointUtil
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.Key
-import com.intellij.openapi.vfs.encoding.EncodingManager
 import com.intellij.task.ProjectTaskManager
 import com.intellij.xdebugger.XDebuggerManager
 import org.jetbrains.concurrency.Promise
@@ -326,23 +325,26 @@ object EmbeddedExecutionUi {
         }
     }
 
-    /** Sends text to the module's run through its process input, the stream the Run console writes typed lines to. */
+    /**
+     * Shows the module's run in the Run tool window, as a click on its tab does, so that what works on the selected
+     * run, such as typing in the Run console and its Send EOF, reaches this run and not an earlier case's run or debug
+     * session; answers whether it is the selected run, which it is once the window is active.
+     */
     @JvmStatic
-    fun input(
+    fun show(
+        project: Project,
         module: String,
-        text: String,
-    ) {
+    ): Boolean {
         val handler = requireNotNull(runs[module]?.handler) { "No run of $module has started" }
-        val input = requireNotNull(handler.processInput) { "The run of $module accepts no input" }
-        input.write(text.toByteArray(EncodingManager.getInstance().defaultConsoleEncoding))
-        input.flush()
-    }
-
-    /** Ends the module's console input, as the Run console's Send EOF does. */
-    @JvmStatic
-    fun endInput(module: String) {
-        val handler = requireNotNull(runs[module]?.handler) { "No run of $module has started" }
-        requireNotNull(handler.processInput) { "The run of $module accepts no input" }.close()
+        var shown = false
+        ApplicationManager.getApplication().invokeAndWait {
+            val manager = RunContentManager.getInstance(project)
+            val descriptor = manager.allDescriptors.single { it.processHandler === handler }
+            manager.selectRunContent(descriptor)
+            manager.getToolWindowByDescriptor(descriptor)?.activate(null)
+            shown = manager.selectedContent === descriptor
+        }
+        return shown
     }
 
     /** Presses Stop for the module's run. */

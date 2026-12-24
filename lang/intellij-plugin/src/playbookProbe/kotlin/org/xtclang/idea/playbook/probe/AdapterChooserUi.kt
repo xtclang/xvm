@@ -1,14 +1,8 @@
 package org.xtclang.idea.playbook.probe
 
-import com.intellij.ide.DataManager
 import com.intellij.openapi.actionSystem.ActionManager
-import com.intellij.openapi.actionSystem.ActionPlaces
-import com.intellij.openapi.actionSystem.ActionUiKind
-import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.DefaultActionGroup
 import com.intellij.openapi.actionSystem.KeyboardShortcut
-import com.intellij.openapi.actionSystem.ex.ActionUtil
-import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.keymap.KeymapManager
 import java.awt.Component
 import java.awt.Container
@@ -72,19 +66,6 @@ object AdapterChooserUi {
         val group = manager.getAction(groupId) as? DefaultActionGroup ?: return false
         val action = manager.getAction(actionId) ?: return false
         return group.childActionsOrStubs.any { it === action || manager.getId(it) == actionId }
-    }
-
-    /** Performs the action as its shortcut does, from the editor's own component. */
-    @JvmStatic
-    fun invoke(
-        editor: Editor,
-        actionId: String,
-    ) {
-        check(SwingUtilities.isEventDispatchThread())
-        val action = requireNotNull(ActionManager.getInstance().getAction(actionId)) { "Missing action $actionId" }
-        val context = DataManager.getInstance().getDataContext(editor.contentComponent)
-        val event = AnActionEvent.createEvent(action, context, null, ActionPlaces.KEYBOARD_SHORTCUT, ActionUiKind.NONE, null)
-        ActionUtil.performAction(action, event)
     }
 
     /** Chooses [label] in the showing chooser through its own Enter binding; false while no chooser lists it. */

@@ -363,6 +363,22 @@ internal fun ParityScenarios.hiddenTestCases() {
                 data.string("listed") in listed && broken.string("item") !in listed && blocked.string("item") !in listed,
             ) { "Tests: $listed" }
         }
+        // and the gutters, which one listing of the tests draws for every open file at once: once the module that
+        // compiles shows its test's icon, the two with errors show none, from that same listing
+        val console = TestConsole(this)
+        val control = data.getAsJsonObject("control")
+        val controlDocument = open(control.string("file"))
+        var gutters = emptyList<List<String>>()
+        awaitUi("the test icon ${control.string("icon")} beside the modules with errors", HANG_LIMIT) {
+            gutters =
+                with(driver) {
+                    withContext(OnDispatcher.EDT) {
+                        listOf(controlDocument, brokenDocument, blockedDocument).map { console.tests.icons(it.editor.editor) }
+                    }
+                }
+            control.string("icon") in gutters[0]
+        }
+        check(gutters[1].isEmpty() && gutters[2].isEmpty()) { "Test icons of the modules with errors: ${gutters.drop(1)}" }
 
         replace(brokenDocument, source(broken.string("file")).replace(broken.string("replaceFrom"), broken.string("replaceWith")))
         val dependencyDocument = open(dependency.string("file"))
@@ -373,7 +389,6 @@ internal fun ParityScenarios.hiddenTestCases() {
         clean(brokenDocument)
         clean(blockedDocument)
         // once fixed, each module's tests show in its gutter
-        val console = TestConsole(this)
         listOf(brokenDocument to broken, blockedDocument to blocked).forEach { (document, item) ->
             awaitUi("the test icon ${item.string("icon")}", HANG_LIMIT) {
                 with(driver) { withContext(OnDispatcher.EDT) { console.tests.icons(document.editor.editor) } }.contains(item.string("icon"))

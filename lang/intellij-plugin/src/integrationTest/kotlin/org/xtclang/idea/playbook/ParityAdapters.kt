@@ -18,16 +18,21 @@ internal fun ParityScenarios.adapterChooserCases() {
         check(chooser.inGroup(data.string("menuGroup"), data.string("actionId"))) { "The adapter action is not in the Tools menu" }
         val page = with(driver) { utility(LanguageServicePage::class) }
         val gotIt = with(driver) { utility(GotItProbe::class) }
+        val keys = with(driver) { utility(TourProbe::class) }
+        val (first, second) = keyStrokes(data.string("shortcut"))
         val original = with(driver) { withContext(OnDispatcher.EDT) { page.content(singleProject()) } }
         var previous = protocol.server().getCurrentProcessId()
         try {
             listOf(data.string("treeSitterLabel") to "TreeSitter", data.string("compilerLabel") to "XDK").forEach { (label, expected) ->
                 // the first start with Tree-sitter shows, once, in the Ecstasy editor, what the adapter leaves out
                 if (expected == "TreeSitter") gotIt.enable(data.string("treeSitterTooltip"))
+                // the shortcut's keys, pressed in the Ecstasy editor, which the keymap gives the chooser
                 with(driver) {
                     focusEditor(document.editor)
-                    withContext(OnDispatcher.EDT) { chooser.invoke(document.editor.editor, data.string("actionId")) }
-                    awaitUi("adapter chooser offers $label", HANG_LIMIT) { withContext(OnDispatcher.EDT) { chooser.pick(label) } }
+                    keys.chord(first, second)
+                    awaitUi("adapter chooser offers $label after ${data.string("shortcut")}", HANG_LIMIT) {
+                        withContext(OnDispatcher.EDT) { chooser.pick(label) }
+                    }
                 }
                 previous = protocol.awaitRestart("adapter restart into $label", previous)
                 val status = protocol.status()
@@ -44,6 +49,17 @@ internal fun ParityScenarios.adapterChooserCases() {
             with(driver) { withContext(OnDispatcher.EDT) { page.restore(singleProject(), original) } }
         }
     }
+}
+
+/** The key strokes of a two-key shortcut as the catalog writes it, `ctrl+alt+x a`, as Swing names them: `ctrl alt X`, `A`. */
+private fun keyStrokes(shortcut: String): Pair<String, String> {
+    val strokes =
+        shortcut.split(' ').map { stroke ->
+            val parts = stroke.split('+')
+            (parts.dropLast(1) + parts.last().uppercase()).joinToString(" ")
+        }
+    check(strokes.size == 2) { "Not a two-key shortcut: $shortcut" }
+    return strokes[0] to strokes[1]
 }
 
 /** The plugin's Got It tooltips, which the playbook IDE starts with off, through the IDE-side probe. */
@@ -70,11 +86,6 @@ interface AdapterChooserProbe {
         groupId: String,
         actionId: String,
     ): Boolean
-
-    fun invoke(
-        editor: Editor,
-        actionId: String,
-    )
 
     fun pick(label: String): Boolean
 }

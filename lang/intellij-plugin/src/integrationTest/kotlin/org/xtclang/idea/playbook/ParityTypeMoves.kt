@@ -1,6 +1,7 @@
 package org.xtclang.idea.playbook
 
 import com.google.gson.JsonElement
+import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.intellij.driver.client.Remote
 import com.intellij.driver.client.service
@@ -33,12 +34,15 @@ internal fun ParityScenarios.typeMoveCases() {
         "X217",
         "X218",
         "X219",
+        "X302",
     ).forEach { id ->
         case(id) { data ->
             val files = data["files"].rows()
             files.forEach { write(it.string("file"), it.string("source")) }
             data["directories"]?.asJsonArray?.forEach { Files.createDirectories(directory.resolve(it.asString)) }
-            configure(data["modules"])
+            // a case with no graph of its own moves in the graph that the server discovers in its folder
+            val discovered = !data.has("modules")
+            if (discovered) discover() else configure(data["modules"])
             val document = open(data.string("root"))
             clean(document)
             if (data.has("consumer")) {
@@ -101,11 +105,17 @@ internal fun ParityScenarios.typeMoveCases() {
                 }
                 withContext(OnDispatcher.EDT) { cast(dialog.button("Refactor").component, NativeButton::class).doClick() }
 
+                // a file that the move doesn't edit has no expected text of its own: it keeps its source
+                fun expected(
+                    file: JsonObject,
+                    moved: Boolean,
+                ) = file[if (moved) "expected" else "source"]?.asString ?: file.string("source")
+
                 fun verify(moved: Boolean) {
                     awaitApplied("source Move ${if (moved) "applied" else "undone"}", refusals::first) {
                         files.all { file ->
                             val path = directory.resolve(file.string(if (moved) "destination" else "file"))
-                            val expected = file.string(if (moved) "expected" else "source")
+                            val expected = expected(file, moved)
                             Files.exists(path) &&
                                 (
                                     if (path.toString().endsWith(".x")) {
@@ -130,7 +140,7 @@ internal fun ParityScenarios.typeMoveCases() {
                     files.forEach { file ->
                         val path = directory.resolve(file.string(if (moved) "destination" else "file"))
                         if (path.toString() !in openPaths) {
-                            check(Files.readString(path) == file.string(if (moved) "expected" else "source")) {
+                            check(Files.readString(path) == expected(file, moved)) {
                                 "Closed source/resource $path differs on disk after Move/Undo/Redo"
                             }
                         }
@@ -165,6 +175,7 @@ internal fun ParityScenarios.typeMoveCases() {
                         clean(open(data.string("consumer")))
                     } else {
                         clean(document)
+                        if (discovered) clean(open(data.string("consumer")))
                     }
                 }
                 verify(true)
