@@ -58,8 +58,9 @@ interface Algorithm {
      * * `KeyGeneration` algorithms create `Secret` keys that could be used for symmetrical
      *    encryption and decryption.
      *
+     * * `KeyDerivation` algorithms derive key material from a password and a salt.
      */
-    enum Category {Signing, Encryption, KeyGeneration}
+    enum Category {Signing, Encryption, KeyGeneration, KeyDerivation}
 
     /**
      * The category of the cryptographic algorithm.
@@ -99,8 +100,9 @@ interface Algorithm {
      *
      * @return True if the key is valid and an engine was successfully allocated
      * @return (conditional) the configured crypto engine, which is an `Encryptor`, a `Decryptor`,
-     *         a `Verifier`, a `Signer`, or a `KeyGenerator` as indicated by a combination of the
-     *         [category] and [keyRequired] of the `Algorithm`, and the contents of the passed key
+     *         a `Verifier`, a `Signer`, a `KeyGenerator`, or a `PasswordKeyDeriver` as indicated by
+     *         a combination of the [category] and [keyRequired] of the `Algorithm`, and the
+     *         contents of the passed key
      */
-    Encryptor|Decryptor|Verifier|Signer|KeyGenerator allocate(CryptoKey? key);
+    Encryptor|Decryptor|Verifier|Signer|KeyGenerator|PasswordKeyDeriver allocate(CryptoKey? key);
 }

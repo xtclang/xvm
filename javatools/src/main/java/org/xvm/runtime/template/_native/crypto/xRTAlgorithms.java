@@ -178,6 +178,14 @@ public class xRTAlgorithms
                 break;
             }
 
+            case 6: { // KeyDerivation
+                SecretKeyFactory factory = SecretKeyFactory.getInstance(sName);
+
+                nBlockSize = 0;
+                hImpl      = new KeyDeriverHandle(factory);
+                break;
+            }
+
             default:
                 throw new IllegalArgumentException();
             }
@@ -379,6 +387,23 @@ public class xRTAlgorithms
 
             f_generator = generator;
         }
+    }
+
+    /**
+     * Native handle holding a SecretKeyFactory for password-based key derivation.
+     */
+    public static class KeyDeriverHandle
+            extends ObjectHandle {
+        protected KeyDeriverHandle(SecretKeyFactory factory) {
+            super(xObject.INSTANCE.getCanonicalClass());
+
+            f_factory = factory;
+        }
+
+        /**
+         * The wrapped {@link SecretKeyFactory}.
+         */
+        public final SecretKeyFactory f_factory;
     }
 
     /**
