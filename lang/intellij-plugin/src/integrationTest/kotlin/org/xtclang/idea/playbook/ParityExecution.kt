@@ -194,16 +194,16 @@ internal fun ParityScenarios.executionCases() {
             val ended = debugger.awaitState(project, module, "debug session ends with the program", HANG_LIMIT) { it.has("exitCode") }
             check(ended.int("exitCode") == data.int("exitCode")) { "Debug session: $ended" }
 
-            // Evaluate Expression while the program runs asks as a line typed in the Debug console does, which the
-            // server takes as the program's input: it is refused, and the program goes on waiting for its line
+            // Evaluate Expression while the program runs would ask as a line typed in the Debug console does, which the
+            // server takes as the program's input: it is not offered until the program is paused, and the program goes
+            // on waiting for its line
             val asking = data.string("inputModule")
             openModule(data.string("inputFile"), asking, data.string("inputSource"))
             debugger.debug(project, asking, uri(data.string("inputFile")), 0)
             debugger.awaitState(project, asking, "the program asks for its line", HANG_LIMIT) {
                 data.string("prompt") in it["console"]?.asString.orEmpty()
             }
-            val evaluated = JsonParser.parseString(debugger.evaluateRunning(project, asking, data.string("input"))).asJsonObject
-            check("notStopped" in evaluated["error"]?.asString.orEmpty()) { "Evaluate Expression while the program runs: $evaluated" }
+            check(!debugger.evaluatesWhileRunning(project, asking)) { "Evaluate Expression is offered while the program runs" }
             val waiting = JsonParser.parseString(debugger.state(project, asking)).asJsonObject
             check(!waiting.has("exitCode") && data.string("greeting") !in waiting["console"]?.asString.orEmpty()) {
                 "The program read the expression as its line: $waiting"
@@ -2463,11 +2463,10 @@ internal interface DebugSessionProbe {
         origin: String,
     ): String
 
-    fun evaluateRunning(
+    fun evaluatesWhileRunning(
         project: Project,
         module: String,
-        expression: String,
-    ): String
+    ): Boolean
 
     fun hintTexts(): String
 

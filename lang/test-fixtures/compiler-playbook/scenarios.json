@@ -8775,7 +8775,7 @@
     "X285": {
       "title": "a debug launch builds and runs the module in a debug session in the language server, to its exit code; in VS Code a line typed in the Debug Console is the program's input",
       "manual": [
-        "VS Code sends a line typed into the Debug Console as an evaluate request in the repl context; the case sends that request itself, so typing into the Debug Console is checked manually. IntelliJ's case does not send console input to a debug session; while the program waits for its line, it checks that Evaluate Expression, which asks as a typed line does, is refused rather than read as that line."
+        "VS Code sends a line typed into the Debug Console as an evaluate request in the repl context; the case sends that request itself, so typing into the Debug Console is checked manually. IntelliJ's case does not send console input to a debug session; while the program waits for its line, it checks that Evaluate Expression, which would ask as a typed line does, is not offered until the program is paused."
       ],
       "values": {
         "file": "DebugRun.x",

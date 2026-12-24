@@ -665,19 +665,17 @@ object DebugSessionUi {
         )
 
     /**
-     * Evaluates [expression] as the Evaluate Expression dialog does while the module's program runs, without a paused
-     * frame: with the evaluator that the debug process gives then, as IntelliJ's action takes it. Answers as [evaluate].
+     * Whether the debug process gives an evaluator while the module's program runs, without a paused frame, as IntelliJ's
+     * Evaluate Expression action takes it.
      */
     @JvmStatic
-    fun evaluateRunning(
+    fun evaluatesWhileRunning(
         project: Project,
         module: String,
-        expression: String,
-    ): String {
+    ): Boolean {
         val session = checkNotNull(session(module)) { "No debug session of $module" }
         check(!session.isSuspended) { "The program of $module is paused" }
-        val evaluator = checkNotNull(session.debugProcess.evaluator) { "No Evaluate Expression while the program of $module runs" }
-        return evaluate(evaluator, expression, XEvaluationOrigin.DIALOG)
+        return session.debugProcess.evaluator != null
     }
 
     private fun evaluate(
