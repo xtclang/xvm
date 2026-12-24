@@ -819,7 +819,8 @@ public abstract class Builder {
                         ? containerType.ensureTypeInfo() : bctx.getTypeInfo(containerType);
             }
 
-            MethodInfo method = containerInfo.getMethodById(methodId);
+            // A partial application can carry a signature specialized for the receiver.
+            MethodInfo method = containerInfo.getMethodById(methodId, true);
             assert method != null;
 
             call    = resolvePrivateDetachedCall(method, containerType);
@@ -912,7 +913,8 @@ public abstract class Builder {
             code.ldc(optMD);
             if (isBound) {
                 code.aload(receiverSlot)
-                    .invokevirtual(CD_MethodHandle, "bindTo", md(CD_MethodHandle, CD_JavaObject));
+                    .invokestatic(CD_nMethod, "$bindOptimized",
+                            md(CD_MethodHandle, CD_MethodHandle, CD_JavaObject));
             }
         }
 
@@ -2813,6 +2815,9 @@ public abstract class Builder {
     public static final String N_Dec128       = "org.xtclang.ecstasy.numbers.Dec128";
     public static final String N_Function     = "org.xtclang.ecstasy.reflect.Function";
     public static final String N_Method       = "org.xtclang.ecstasy.reflect.Method";
+    public static final String N_Signature    = "org.xtclang.ecstasy.reflect.Signature";
+    public static final String N_Parameter    = "org.xtclang.ecstasy.reflect.Parameter";
+    public static final String N_Return       = "org.xtclang.ecstasy.reflect.Return";
     public static final String N_Enumeration  = "org.xtclang.ecstasy.reflect.Enumeration";
     public static final String N_Exception    = "org.xtclang.ecstasy.Exception";
     public static final String N_Hashable     = "org.xtclang.ecstasy.collections.Hashable";

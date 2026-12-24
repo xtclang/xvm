@@ -2825,8 +2825,13 @@ public class ClassStructure
                 return false;
             }
 
-            // the method handles carry the optimized signatures for Method and Function
-            if (id.equals(pool.clzMethod()) || id.equals(pool.clzFunction())) {
+            // the method handles carry the optimized signatures for Method, Function and Signature
+            if (id.equals(pool.clzMethod()) || id.equals(pool.clzFunction()) || id.equals(pool.clzSignature())) {
+                return false;
+            }
+
+            // the reflection types, Parameter and Return have hand coded implementations
+            if (id.equals(pool.clzParameter()) || id.equals(pool.clzReturn())) {
                 return false;
             }
         }

@@ -1,9 +1,37 @@
 package org.xtclang.ecstasy;
 
 import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+
+import org.xtclang.ecstasy.numbers.BFloat16;
+import org.xtclang.ecstasy.numbers.Bit;
+import org.xtclang.ecstasy.numbers.Dec128;
+import org.xtclang.ecstasy.numbers.Dec32;
+import org.xtclang.ecstasy.numbers.Dec64;
+import org.xtclang.ecstasy.numbers.Float16;
+import org.xtclang.ecstasy.numbers.Float32;
+import org.xtclang.ecstasy.numbers.Float64;
+import org.xtclang.ecstasy.numbers.Float8e4;
+import org.xtclang.ecstasy.numbers.Float8e5;
+import org.xtclang.ecstasy.numbers.Int128;
+import org.xtclang.ecstasy.numbers.Int16;
+import org.xtclang.ecstasy.numbers.Int32;
+import org.xtclang.ecstasy.numbers.Int64;
+import org.xtclang.ecstasy.numbers.Int8;
+import org.xtclang.ecstasy.numbers.Nibble;
+import org.xtclang.ecstasy.numbers.UInt128;
+import org.xtclang.ecstasy.numbers.UInt16;
+import org.xtclang.ecstasy.numbers.UInt32;
+import org.xtclang.ecstasy.numbers.UInt64;
+import org.xtclang.ecstasy.numbers.UInt8;
 
 import org.xtclang.ecstasy.reflect.Method;
 import org.xtclang.ecstasy.reflect.nSignature;
+
+import org.xtclang.ecstasy.temporal.Date;
+import org.xtclang.ecstasy.temporal.Duration;
+
+import org.xtclang.ecstasy.text.Char;
 
 import org.xvm.asm.Constants.Access;
 import org.xvm.asm.MethodStructure;
@@ -11,6 +39,7 @@ import org.xvm.asm.MethodStructure;
 import org.xvm.asm.constants.MethodBody;
 import org.xvm.asm.constants.MethodConstant;
 import org.xvm.asm.constants.TypeConstant;
+import org.xvm.asm.constants.TypeParameterConstant;
 
 import org.xvm.javajit.Ctx;
 
@@ -67,11 +96,84 @@ public class nMethod
             }
 
             MethodConstant boundId = method == null ? methodId : method.getIdentityConstant();
-            MethodHandle   std     = stdMethod.bindTo(target);
-            MethodHandle   opt     = optMethod == null ? null : optMethod.bindTo(target);
+            if (!boundId.equals(methodId) && functionType.containsFormalType(true)) {
+                // only remap formals declared by the overridden method
+                MethodStructure override = method;
+                functionType = functionType.resolveGenerics(ctx.pool(), formal -> {
+                    if (formal instanceof TypeParameterConstant param &&
+                            param.getMethod().equals(methodId)) {
+                        int index = param.getRegister();
+                        if (index < override.getTypeParamCount()) {
+                            return override.getParam(index).asTypeParameterType(boundId);
+                        }
+                    }
+                    return null;
+                });
+            }
+
+            MethodHandle std = stdMethod.bindTo(target);
+            MethodHandle opt = $bindOptimized(optMethod, target);
             return new nFunction(ctx, functionType, boundId, std, opt, receiver.$isImmut());
         } catch (ClassCastException e) {
             throw Exception.$typeMismatch(ctx, e.getMessage());
         }
+    }
+
+    /**
+     * Bind an optimized method handle to its receiver.
+     *
+     * @param handle  the optimized handle, or null if unavailable
+     * @param target  the boxed Ecstasy receiver
+     *
+     * @return the bound handle, or null if no optimized handle was supplied
+     */
+    public static MethodHandle $bindOptimized(MethodHandle handle, java.lang.Object target) {
+        if (handle == null) {
+            return null;
+        }
+        if (!handle.type().parameterType(0).isPrimitive()) {
+            return handle.bindTo(target);
+        }
+
+        // Keep receiver fields, unsigned conversions and slot order in sync with Builder.unbox().
+        switch (target) {
+            case Int128 n:
+                return MethodHandles.insertArguments(handle, 0, n.$lowValue, n.$highValue);
+            case UInt128 n:
+                return MethodHandles.insertArguments(handle, 0, n.$lowValue, n.$highValue);
+            case Dec128 n:
+                return MethodHandles.insertArguments(handle, 0, n.$lowBits, n.$highBits);
+            case Duration d:
+                return MethodHandles.insertArguments(handle, 0, d.picoseconds$0, d.picoseconds$1);
+            default:
+                break;
+        }
+
+        // Convert once at binding time. The bound handle keeps its primitive calling convention.
+        java.lang.Object value = switch (target) {
+            case Boolean b  -> b.$value;
+            case Char    ch -> ch.codepoint;
+            case BFloat16 n -> n.$value;
+            case Bit      n -> n.$value;
+            case Date     d -> d.epochDay;
+            case Dec32    n -> n.$bits;
+            case Dec64    n -> n.$bits;
+            case Float16  n -> n.$value;
+            case Float32  n -> n.$value;
+            case Float64  n -> n.$value;
+            case Float8e4 n -> n.$value & 0xFF;
+            case Float8e5 n -> n.$value & 0xFF;
+            case Int16    n -> n.$value;
+            case Int32    n -> n.$value;
+            case Int64    n -> n.$value;
+            case Int8     n -> n.$value;
+            case Nibble   n -> n.$value;
+            case UInt16   n -> n.$value;
+            case UInt32   n -> n.$value;
+            case UInt64   n -> n.$value;
+            case UInt8    n -> n.$value;
+            default -> throw new ClassCastException("Invalid primitive receiver " + target.getClass());
+        };
+        return MethodHandles.insertArguments(handle, 0, value);
     }
 }

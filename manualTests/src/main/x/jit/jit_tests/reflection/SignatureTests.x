@@ -6,6 +6,15 @@ class SignatureTests {
         shouldIdentifyFunction();
         shouldReflectParametersAndReturns();
         shouldResolveGenericTypes();
+        shouldResolveOverriddenFormals(new Derived());
+        shouldResolveOverriddenMultipleFormals(new Derived());
+        shouldResolveOverriddenDependentReturn(new Derived());
+        shouldResolveFormalTypes();
+        shouldResolveMultipleFormals();
+        shouldResolveReceiverType();
+        shouldResolveNestedTypes();
+        shouldForwardFormalType("hello");
+        shouldForwardFormalType(42.toInt64());
         shouldReflectEmptySignature();
         shouldMapPartialBindings();
         shouldRetainDefaultAfterBinding();
@@ -105,8 +114,56 @@ class SignatureTests {
         // assert weights.size == 2 && weights[0] == 2 && weights[1] == 3;
     }
 
+    static class Base {
+        <T> T echo(T value) = value;
+        <A, B> B second(A a, B b) = b;
+        <C extends List> C.Element first(C values) = values[0];
+    }
+
+    static class Derived extends Base {
+        @Override
+        <T> T echo(T input) = input;
+
+        @Override
+        <A, B> B second(A a, B b) = b;
+
+        @Override
+        <C extends List> C.Element first(C values) = values[0];
+    }
+
+    void shouldResolveOverriddenFormals(Base target) {
+        function String(String) fn = target.echo;
+        val param = fn.params[0];
+        assert String name := param.hasName();
+        assert name == "input";
+        assert param.ParamType == String;
+        assert fn.returns[0].ReturnType == String;
+        assert fn("hello") == "hello";
+
+        val bound = fn.bind(param.as(Parameter<String>), "world");
+        assert bound.is(function String());
+        assert bound() == "world";
+    }
+
+    void shouldResolveOverriddenMultipleFormals(Base target) {
+        function Int(String, Int) fn = target.second;
+        assert fn.params[0].ParamType == String;
+        assert fn.params[1].ParamType == Int;
+        assert fn.returns[0].ReturnType == Int;
+        assert fn("hello", 42) == 42;
+    }
+
+    void shouldResolveOverriddenDependentReturn(Base target) {
+        String[] values = ["hello"];
+        function String() bound = target.&first(values);
+        assert bound.returns[0].ReturnType == String;
+        assert bound() == "hello";
+    }
+
     static class Box<Element> {
         Element echo(Element input) = input;
+
+        function Element(Element) getIdentity() = identity;
     }
 
     void shouldResolveGenericTypes() {
@@ -122,6 +179,55 @@ class SignatureTests {
         function Int(Int) numeric = numbers.echo;
         assert numeric.params[0].ParamType == Int;
         assert numeric.returns[0].ReturnType == Int;
+    }
+
+    static <Element> Element identity(Element value) = value;
+
+    void shouldResolveFormalTypes() {
+        function String(String) text = identity;
+        assert text.params.size == 1;
+        assert !text.params[0].formal;
+        assert String name := text.params[0].hasName();
+        assert name == "value";
+        assert text.params[0].ParamType == String;
+        assert text.returns[0].ReturnType == String;
+        assert text("hello") == "hello";
+
+        function Int(Int) number = identity;
+        assert number.params[0].ParamType == Int;
+        assert number.returns[0].ReturnType == Int;
+        assert number(42) == 42;
+    }
+
+    void shouldResolveReceiverType() {
+        val fn = new Box<String>().getIdentity();
+        assert fn.params[0].ParamType == String;
+        assert fn.returns[0].ReturnType == String;
+    }
+
+    static <First, Second> (Second, First) reverse(First a, Second b) = (b, a);
+
+    void shouldResolveMultipleFormals() {
+        function (Int, String) (String, Int) fn = reverse;
+        assert fn.params.size == 2;
+        assert fn.params[0].ParamType == String;
+        assert fn.params[1].ParamType == Int;
+        assert fn.returns[0].ReturnType == Int;
+        assert fn.returns[1].ReturnType == String;
+    }
+
+    static <Element> Element[] copyOf(Element[] values) = values;
+
+    void shouldResolveNestedTypes() {
+        function String[](String[]) fn = copyOf;
+        assert fn.params[0].ParamType == String[];
+        assert fn.returns[0].ReturnType == String[];
+    }
+
+    static <Value> void shouldForwardFormalType(Value sample) {
+        function Value(Value) fn = identity;
+        assert fn.params[0].ParamType == Value;
+        assert fn.returns[0].ReturnType == Value;
     }
 
     static void empty() {}

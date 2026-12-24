@@ -6,6 +6,7 @@ import java.util.List;
 import org.xtclang.ecstasy.collections.ArrayᐸObjectᐳ;
 
 import org.xtclang.ecstasy.nConst;
+import org.xtclang.ecstasy.nType;
 
 import org.xtclang.ecstasy.text.String;
 
@@ -172,6 +173,28 @@ public class nSignature
     }
 
     // ----- JIT helper methods --------------------------------------------------------------------
+
+    /**
+     * Compute the function type after binding one parameter.
+     *
+     * @param ctx      the current execution context
+     * @param current  the function type after earlier bindings in this operation
+     * @param ordinal  the parameter ordinal in the source function
+     * @param index    the parameter position in the current function type
+     * @param actual   the bound type for a formal parameter, or null for a value parameter
+     */
+    public TypeConstant $bindParamType(Ctx ctx, TypeConstant current, int ordinal, int index,
+                                       nType actual) {
+        if (actual != null) {
+            MethodStructure method = $declaration();
+            int original = $paramIndex(ordinal);
+            if (method != null && method.isTypeParameter(original)) {
+                current = current.resolveGenerics(ctx.pool(), method.getParam(original)
+                        .asGenericTypeResolver(methodId, actual.$dataType));
+            }
+        }
+        return ctx.pool().bindFunctionParam(current, index);
+    }
 
     /**
      * @return the {@link MethodStructure} for this signature or {@code null} if this signature

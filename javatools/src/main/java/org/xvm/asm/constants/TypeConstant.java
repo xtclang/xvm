@@ -7636,6 +7636,18 @@ public abstract class TypeConstant
             return Builder.N_Method;
         }
 
+        if (id.equals(pool.clzSignature())) {
+            return Builder.N_Signature;
+        }
+
+        if (id.equals(pool.clzParameter())) {
+            return Builder.N_Parameter;
+        }
+
+        if (id.equals(pool.clzReturn())) {
+            return Builder.N_Return;
+        }
+
         StringBuilder sb = new StringBuilder(id.getClassJitName(ts));
 
         // keep legacy names for normalized types that do not participate in L2 specialization

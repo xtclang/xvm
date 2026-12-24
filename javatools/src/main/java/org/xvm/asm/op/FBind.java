@@ -17,6 +17,7 @@ import org.xvm.asm.MethodStructure;
 import org.xvm.asm.OpCallable;
 import org.xvm.asm.Register;
 
+import org.xvm.asm.constants.MethodConstant;
 import org.xvm.asm.constants.TypeConstant;
 
 import org.xvm.javajit.BuildContext;
@@ -37,6 +38,7 @@ import org.xvm.runtime.template._native.reflect.xRTFunction;
 import org.xvm.runtime.template._native.reflect.xRTFunction.FunctionHandle;
 
 import static java.lang.constant.ConstantDescs.CD_MethodHandle;
+import static java.lang.constant.ConstantDescs.CD_MethodType;
 import static java.lang.constant.ConstantDescs.CD_boolean;
 import static java.lang.constant.ConstantDescs.CD_int;
 import static java.lang.constant.ConstantDescs.CD_void;
@@ -46,6 +48,7 @@ import static org.xvm.javajit.Builder.CD_JavaObject;
 import static org.xvm.javajit.Builder.CD_TypeConstant;
 import static org.xvm.javajit.Builder.CD_nFunction;
 import static org.xvm.javajit.Builder.CD_nObject;
+import static org.xvm.javajit.Builder.CD_nType;
 import static org.xvm.javajit.Builder.md;
 import static org.xvm.javajit.Builder.mdx;
 import static org.xvm.javajit.JitMethodDesc.JMD_STATIC;
@@ -240,7 +243,41 @@ public class FBind
             typeFn = bctx.pool().bindFunctionParam(typeFn, m_anParamIx[i] - i);
         }
 
-        bctx.typeMatrix.assign(getAddress(), m_nRetValue, typeFn);
+        bctx.typeMatrix.assign(getAddress(), m_nRetValue, resolveBoundTypes(bctx, typeFn));
+    }
+
+    /**
+     * Resolve statically known bindings. For a function in a register, the declaration
+     * and its mapping of remaining parameters are available only at runtime.
+     */
+    private TypeConstant resolveBoundTypes(BuildContext bctx, TypeConstant typeFn) {
+        if (m_nFunctionId > CONSTANT_OFFSET || !typeFn.containsFormalType(true) ||
+                !(bctx.getConstant(m_nFunctionId) instanceof MethodConstant id) ||
+                !(id.getComponent() instanceof MethodStructure method)) {
+            return typeFn;
+        }
+
+        MethodStructure caller = bctx.methodStruct;
+        for (int i = 0; i < m_anParamIx.length; i++) {
+            int index = m_anParamIx[i];
+            if (!method.isTypeParameter(index)) {
+                break;
+            }
+
+            int arg = m_anParamValue[i];
+            TypeConstant actual;
+            if (arg <= CONSTANT_OFFSET) {
+                // The compiler encodes a type argument T as the constant Type<T>.
+                actual = bctx.getTypeConstant(arg).getParamType(0);
+            } else if (caller.isTypeParameter(arg)) {
+                actual = caller.getParam(arg).asTypeParameterType(caller.getIdentityConstant());
+            } else {
+                actual = bctx.getArgumentType(arg).getParamType(0);
+            }
+            typeFn = typeFn.resolveGenerics(bctx.pool(),
+                    method.getParam(index).asGenericTypeResolver(id, actual));
+        }
+        return typeFn;
     }
 
     @Override
@@ -256,20 +293,35 @@ public class FBind
                 pool.extractFunctionParams(typeFn), pool.extractFunctionReturns(typeFn),
                 Integer.MAX_VALUE);
 
-        boolean fOptBefore = jmdBefore.isOptimized;
-
-         // initialize slots for the resulting handles
+        // A specialized signature can refer to a generic handle with boxed parameter slots.
         regFn.load(code);
-        code.getfield(CD_nFunction, "stdMethod", CD_MethodHandle);
+        int slotFn = bctx.storeTempValue(code, CD_nFunction);
+        code.aload(slotFn).getfield(CD_nFunction, "stdMethod", CD_MethodHandle);
         int slotStd = bctx.storeTempValue(code, CD_MethodHandle);
 
-        regFn.load(code);
-        code.getfield(CD_nFunction, "optMethod", CD_MethodHandle);
+        code.aconst_null();
         int slotOpt = bctx.storeTempValue(code, CD_MethodHandle);
+        if (jmdBefore.isOptimized) {
+            Label skipOpt = code.newLabel();
+            code.aload(slotFn)
+                .ldc(jmdBefore.optimizedMD)
+                .invokevirtual(CD_nFunction, "$hasOptMethod", md(CD_boolean, CD_MethodType))
+                .ifeq(skipOpt)
+                .aload(slotFn)
+                .getfield(CD_nFunction, "optMethod", CD_MethodHandle)
+                .astore(slotOpt)
+                .labelBinding(skipOpt);
+        }
 
-        regFn.load(code);
-        code.getfield(CD_nFunction, "immutable", CD_boolean);
+        code.aload(slotFn).getfield(CD_nFunction, "immutable", CD_boolean);
         int slotImm = bctx.storeTempValue(code, CD_boolean);
+
+        // A previous binding can have resolved formals that are still present in the register type.
+        int slotType = -1;
+        if (typeFn.containsFormalType(true)) {
+            code.aload(slotFn).getfield(CD_nFunction, "type", CD_TypeConstant);
+            slotType = bctx.storeTempValue(code, CD_TypeConstant);
+        }
 
         int[] anArg = m_anParamValue;
         int   cArgs = anArg.length;
@@ -289,36 +341,21 @@ public class FBind
 
             boolean fOptAfter = jmdAfter.isOptimized;
 
-            /* The code we need to generate looks like the following:
-                 MethodHandle stdMethod = method.stdMethod;
-                 MethodHandle optMethod = method.optMethod;
-                 boolean      imm       = method.imm;
-                 for (arg : args) {
-                     if (!fOptBefore) {
-                        stdMethod = MethodHandles.insertArguments(stdMethod, i, arg);
-                        optMethod = null;
-                        imm      &= arg.$isImmut();
-                     } else if (!OptAfter) {
-                        stdMethod = MethodHandles.insertArguments(optMethod, i, arg);
-                        optMethod = null;
-                     } else {
-                        if (arg is unboxed) {
-                            stdMethod = MethodHandles.insertArguments(stdMethod, i, box(arg));
-                            optMethod = MethodHandles.insertArguments(optMethod, i, arg);
-                        } else if (arg is not primitive) {
-                            stdMethod = MethodHandles.insertArguments(stdMethod, i, arg);
-                            optMethod = MethodHandles.insertArguments(optMethod, i, arg);
-                            imm      &= arg.$isImmut();
-                        } else { // primitive, but not unboxed - conditional boxing failed
-                            stdMethod = MethodHandles.insertArguments(stdMethod, i, arg);
-                            optMethod = null;
-                        }
-                     }
-                 }
-                 retValue = new FunctionN(ctx, std, opt, imm);
-            */
-
             RegisterInfo regArg = bctx.ensureRegister(code, anArg[i]);
+
+            if (slotType >= 0) {
+                code.aload(slotFn);
+                bctx.loadCtx(code);
+                code.aload(slotType).loadConstant(m_anParamIx[i]).loadConstant(nArgPos);
+                if (regArg.cd().equals(CD_nType)) {
+                    regArg = regArg.load(code);
+                } else {
+                    code.aconst_null();
+                }
+                code.invokevirtual(CD_nFunction, "$bindParamType",
+                        mdx(CD_TypeConstant, CD_TypeConstant, CD_int, CD_int, CD_nType))
+                    .astore(slotType);
+            }
 
             // the standard position only needs to be offset by the implicits (ctx)
             int          cImplicits = jmdBefore.getImplicitParamCount();
@@ -326,7 +363,7 @@ public class FBind
             int          nStdPos    = cImplicits + pdArg.index;
 
             TypeConstant argType = regArg.type();
-            if (!fOptBefore) {
+            if (!jmdBefore.isOptimized) {
                 assert !fOptAfter;
                 bindArgument(code, slotStd, nStdPos, regArg, JitFlavor.Specific);
                 code.aconst_null()
@@ -352,7 +389,11 @@ public class FBind
                 int       nOptPos   = cImplicits + nOptIndex;
 
                 bindArgument(code, slotStd, nStdPos, regArg, JitFlavor.Specific);
+                // The optimized handle may be absent or incompatible with the resolved signature.
+                Label skipOpt = code.newLabel();
+                code.aload(slotOpt).ifnull(skipOpt);
                 bindArgument(code, slotOpt, nOptPos, regArg, flavor);
+                code.labelBinding(skipOpt);
 
                 if (!argType.isJitPrimitive()) {
                     // it can become mutable
@@ -360,16 +401,23 @@ public class FBind
                 }
             }
 
-            fOptBefore = fOptAfter;
+            jmdBefore = jmdAfter;
         }
 
+        // The handles retain their original calling convention even when a formal resolves
+        // to a primitive. Only the resulting function signature uses the resolved types.
         ClassDesc cdFn = bctx.builder.getCCDesc(typeFn);
         code.new_(cdFn)
             .dup();
         bctx.loadCtx(code);
-        bctx.loadTypeConstant(code, typeFn);
-        regFn.load(code);
-        code.loadConstant(cArgs)
+        typeFn = resolveBoundTypes(bctx, typeFn);
+        if (slotType >= 0) {
+            code.aload(slotType);
+        } else {
+            bctx.loadTypeConstant(code, typeFn);
+        }
+        code.aload(slotFn)
+            .loadConstant(cArgs)
             .newarray(TypeKind.INT);
         for (int i = 0; i < cArgs; i++) {
             code.dup().loadConstant(i).loadConstant(m_anParamIx[i]).iastore();

@@ -1,10 +1,16 @@
 package org.xtclang.ecstasy;
 
 import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 
 import org.xtclang.ecstasy.reflect.Function;
+import org.xtclang.ecstasy.reflect.Parameter;
+import org.xtclang.ecstasy.reflect.UnboundFormalParameter;
+import org.xtclang.ecstasy.reflect.nParameter;
 import org.xtclang.ecstasy.reflect.nSignature;
+
+import org.xvm.asm.ConstantPool;
 
 import org.xvm.asm.constants.MethodConstant;
 import org.xvm.asm.constants.TypeConstant;
@@ -83,6 +89,44 @@ public class nFunction extends nSignature implements Function {
      */
     public boolean $hasOptMethod(MethodType type) {
         return optMethod != null && optMethod.type().equals(type);
+    }
+
+    @Override
+    public nFunction bind(Ctx ctx, nType paramType, Parameter param, Object value) {
+        ConstantPool   pool    = ctx.pool();
+        TypeConstant[] params  = pool.extractFunctionParams(type);
+        long           ordinal = param.ordinal$get$p(ctx);
+        if (ordinal < 0 || ordinal >= params.length || !(param instanceof nParameter parameter)) {
+            throw Exception.$illegalArg(ctx, "Parameter does not belong to this function");
+        }
+
+        // Separate references to the same function can produce distinct parameter wrappers.
+        nParameter expected = (nParameter) params$get(ctx).getElement$p(ctx, ordinal);
+        if (parameter != expected && (parameter.param == null || parameter.param != expected.param
+                || !parameter.$xvmType.equals(expected.$xvmType))) {
+            throw Exception.$illegalArg(ctx, "Parameter does not belong to this function");
+        }
+
+        int index = (int) ordinal;
+        if (params[index].containsFormalType(true)) {
+            throw new UnboundFormalParameter(ctx).$init(ctx, "Unresolved " + params[index].getValueString());
+        }
+
+        nObject argument = (nObject) value;
+        if (!argument.$xvmType(ctx).isA(params[index])) {
+            throw Exception.$typeMismatch(ctx, "Expected " + params[index].getValueString());
+        }
+
+        if (parameter.formal$get$p(ctx) && !(value instanceof nType)) {
+            throw Exception.$typeMismatch(ctx, "Expected a type argument");
+        }
+
+        // The standard handle takes the context before the boxed Ecstasy arguments.
+        MethodHandle bound = MethodHandles.insertArguments(stdMethod, index + 1, value);
+        TypeConstant boundType = $bindParamType(ctx, type, index, index,
+                value instanceof nType actual ? actual : null);
+        return new nFunction(ctx, boundType, this, new int[] {index}, bound, null,
+                immutable && argument.$isImmut());
     }
 
     @Override
