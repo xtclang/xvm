@@ -46,6 +46,7 @@ Most other task combinations work fine - the restriction only applies to `clean`
 9. Every time in our Java sources that you see a switch case that contains code, it should end with either a `break`, `return`, `throw`, `continue`, `yield`, or a comment that says `// fall through`. Everything else should be treated as an error.
 10. Line width is 100 characters, although code is permitted to exceed this guideline when the readability is improved by doing so. Line continuations are indented 8 spaces from the start of the **initial** line from which the continuation is continuing.
 11. Javadoc comments must place the opening `/**` and the closing `*/` on their own separate lines.
+12. Ask for approval before changing existing code comments. When you notice that a comment is outdated, inaccurate, or could be improved, describe the problem and provide a suggestion for the content of the improved comment.
 
 ### Task Execution Patterns:
 

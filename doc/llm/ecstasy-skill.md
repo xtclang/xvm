@@ -77,10 +77,12 @@ a normal `String` expression (template literals like `$"..."` work).
   `private const Bucket(Int index, Value value);` — one-line, no body needed.
 - A nested *non-static* `const` (or `class`) can reference the enclosing class's type
   parameters; a `static` nested type cannot.
-- Try to avoid double-negative: use "if (a==b) {f2()} else {f1();}" instead of "if (a!=b) {f1()} else {f2();}"
+- Try to avoid double-negative: use "if (a==b) {f2();} else {f1();}" instead of
+  "if (a!=b) {f1();} else {f2();}"
 - Use `if (Int offset := text.indexOf("needle"))` for substring checks; do not assume a
   Java-like `String.contains()`.
-- Interfaces and classes can be placed inside of the method if that method is the only user of the interface/class.
+- Interfaces and classes can be placed inside of the method if that method is the only user of the
+  interface/class.
 
 ## Aggregator API (`ecstasy.collections.Aggregator`)
 
@@ -123,7 +125,10 @@ cannot be chained the same way.
 - Doc-comment paragraphs should be reflowed to fill the available width — do not wrap
   conservatively at ~80 cols. Aim each line near 100 to minimize line count.
 
-## X-Doc
+## X-Doc and comments
 - In x-doc, there should be one blank line before and after (1) the group of `@param` lines, (2) the
   group of `@return` lines, and (3) the group of `@throws` lines, but the last line of the x-doc
   must never be a blank line.
+- Ask for approval before changing existing code comments. When you notice that a comment is
+  outdated, inaccurate, or could be improved, describe the problem and provide a suggestion for the
+  content of the improved comment.

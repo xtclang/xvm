@@ -97,10 +97,12 @@ Non-`clean` combinations are fine: `./gradlew build installDist`, `./gradlew tes
   - Never capture script objects (`project`, `logger`, …) inside task actions.
   - Use injected services (`@Inject` `ExecOperations`, `FileSystemOperations`, `Logger`) instead of `project.exec`/`project.javaexec`.
   - Prefer Provider APIs, declared inputs/outputs, Worker API, or convention plugins; avoid eager configuration-time work.
+
 ## Java/Kotlin style
 
 - Always end files with a newline.
-- Don't use star imports unless there is more than 20 from the same package.
+- Don't use star imports except when adding an import for a package that had no more than 20 imports
+  causes that package to now have greater than 20 imports.
 - Keep imports in alphabetical order within their group; a new import goes in its sorted position, not appended to the end of the block.
 - Don't use fully-qualified Java type names in source when an import works (`ObjectFactory`, not `org.gradle.api.model.ObjectFactory`).
 - For new code, write modern Java — records, streams, generics, fluent/functional style — not Java-1.0-style raw objects/arrays.
@@ -114,15 +116,19 @@ Non-`clean` combinations are fine: `./gradlew build installDist`, `./gradlew tes
 - Match inline comment capitalization and punctuation to the surrounding method/class. In Java code
   that uses lowercase comment openings without trailing periods, follow that convention; keep normal
   sentence formatting for Javadoc.
-- Keep Javadoc concise and focused on the API contract, including its purpose, semantics, guarantees,
-  constraints and limitations. Avoid implementation details unless they are essential to understanding
-  how to use the API.
+- Javadoc should be concise and focused on the API contract, including: purpose, semantics,
+  guarantees, constraints and limitations. Avoid implementation details unless they are essential to
+  understanding how to use the API.
 - Use implementation comments to explain non-obvious reasoning, design decisions and invariants that
   must be preserved. Avoid narrating what the code does.
-- Write comments about the code as it exists today. Descriptions of previous implementations, bugs
-  that have been fixed and the changes made to fix them belong in commit messages or PR descriptions and not in the code.
-- Avoid speculative discussions of future implementations and incidental details that are likely to
-  become stale.
+- Write comments about the code as it exists today. Do not include descriptions of previous
+  implementations; bugs that have been fixed and the changes made to fix them belong in commit
+  messages or pull request descriptions, and not in the code.
+- Do not write comments for speculative discussions of future implementations or any incidental
+  details that are likely to become stale.
+- Ask for approval before changing existing code comments. When you notice that a comment is
+  outdated, inaccurate, or could be improved, describe the problem and provide a suggestion for the
+  content of the improved comment.
 
 
 ## General
