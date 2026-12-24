@@ -336,8 +336,6 @@ public class FBind
                     pool.extractFunctionReturns(typeFn),
                     Integer.MAX_VALUE);
 
-            boolean fOptAfter = jmdAfter.isOptimized;
-
             RegisterInfo regArg = bctx.ensureRegister(code, m_anParamValue[i]);
 
             if (slotType >= 0) {
@@ -360,33 +358,16 @@ public class FBind
             int          cImplicits = jmdBefore.getImplicitParamCount();
             JitParamDesc pdArg      = jmdBefore.standardParams[nArgPos];
             int          nStdPos    = cImplicits + pdArg.index;
+            bindArgument(code, slotStd, nStdPos, regArg, pdArg);
 
-            TypeConstant argType = regArg.type();
-            if (!jmdBefore.isOptimized) {
-                assert !fOptAfter;
-                bindArgument(code, slotStd, nStdPos, regArg, pdArg);
-                code.aconst_null()
-                    .astore(slotOpt);
+            if (jmdAfter.isOptimized) {
+                assert jmdBefore.isOptimized;
 
-                // all JIT primitives are immutable, so we can only become mutable after binding to
-                // a non-primitive mutable value
-                if (!argType.isJitPrimitive()) {
-                    computeImmutable(bctx, code, slotImm, regArg);
-                }
-            } else if (!fOptAfter) {
-                assert pdArg.type.isJitPrimitive(); // transition from opt -> !opt
-
-                bindArgument(code, slotStd, nStdPos, regArg, pdArg);
-                code.aconst_null()
-                    .astore(slotOpt);
-            } else {
                 // even though the "jmdBefore.isOptimized" may be true, the actual parameter we are
                 // binding here may not be optimized (e.g. Int64 -> Number), in which case we will
                 // need to box any primitive values when binding
                 int nOptIndex = jmdBefore.getOptimizedParamIndex(nArgPos);
                 int nOptPos   = cImplicits + nOptIndex;
-
-                bindArgument(code, slotStd, nStdPos, regArg, pdArg);
 
                 // the optimized handle may be absent or incompatible with the resolved signature
                 Label skipOpt = code.newLabel();
@@ -394,11 +375,18 @@ public class FBind
                     .ifnull(skipOpt);
                 bindArgument(code, slotOpt, nOptPos, regArg, jmdBefore.optimizedParams[nOptIndex]);
                 code.labelBinding(skipOpt);
+            } else if (jmdBefore.isOptimized) {
+                assert pdArg.type.isJitPrimitive(); // transition from opt -> !opt
+                code.aconst_null()
+                    .astore(slotOpt);
+            }
 
-                if (!argType.isJitPrimitive()) {
-                    // it can become mutable
-                    computeImmutable(bctx, code, slotImm, regArg);
-                }
+            // all JIT primitives are immutable, so we can only become mutable after binding to
+            // a non-primitive mutable value
+            TypeConstant argType = regArg.type();
+            if (!argType.isJitPrimitive() && !argType.isOnlyNullable()) {
+                // it can become mutable
+                computeImmutable(bctx, code, slotImm, regArg);
             }
 
             jmdBefore = jmdAfter;
