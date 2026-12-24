@@ -1,5 +1,6 @@
 package org.xtclang.idea.playbook.probe
 
+import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.ui.popup.ListPopupStep
 import com.intellij.openapi.ui.popup.util.PopupUtil
 import com.intellij.ui.SimpleColoredComponent
@@ -25,6 +26,16 @@ object PopupChoices {
     fun listRows(): List<String>? {
         check(SwingUtilities.isEventDispatchThread())
         return listPopup()?.let(::texts)
+    }
+
+    /**
+     * Whether something modal runs, such as the progress under which Show Context Actions waits for the intentions'
+     * answers before it shows its menu.
+     */
+    @JvmStatic
+    fun modal(): Boolean {
+        check(SwingUtilities.isEventDispatchThread())
+        return ModalityState.current() != ModalityState.nonModal()
     }
 
     /** Chooses the first row of the showing list popup that contains [text], as Enter does; false if none shows it. */

@@ -95,8 +95,7 @@ class TourTest {
                         "failed" to tour?.failures.orEmpty(),
                         "skippedCount" to (tour?.skipped?.size ?: 0),
                         "skipped" to tour?.skipped.orEmpty(),
-                        "ideFailures" to ide.unexpectedIdeFailures,
-                        "knownIdeFailures" to ide.knownIdeFailures,
+                        "ideFailures" to ide.ideFailures.toList(),
                         // what failed the run, when that was not a step or a check, as in failure.txt
                         "failure" to escaped?.toString(),
                     ),

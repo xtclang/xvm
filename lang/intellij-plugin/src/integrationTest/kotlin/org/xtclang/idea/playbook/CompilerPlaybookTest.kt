@@ -181,7 +181,7 @@ class CompilerPlaybookTest {
                     cases.run(this, phase)
                 }
             }
-            check(ide.unexpectedIdeFailures.isEmpty()) { ide.unexpectedIdeFailures.joinToString("\n\n") }
+            check(ide.ideFailures.isEmpty()) { ide.ideFailures.joinToString("\n\n") }
         } catch (escaped: Throwable) {
             failure = escaped
             throw escaped
@@ -214,8 +214,7 @@ class CompilerPlaybookTest {
                     "counts" to cases.results.groupingBy { it.status }.eachCount(),
                     "scope" to
                         "Native IntelliJ actions with Ultimate disabled. Partial and unimplemented cases are explicit; manual visual checks remain separate.",
-                    "ideFailures" to ide.unexpectedIdeFailures,
-                    "knownIdeFailures" to ide.knownIdeFailures,
+                    "ideFailures" to ide.ideFailures,
                     // what failed the run, when that was not a case
                     "failure" to failure?.toString(),
                 )

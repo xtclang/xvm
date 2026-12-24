@@ -843,8 +843,12 @@ class XdkPullDiagnosticsTest {
                     hold.set(true)
                     val pull = session.server.workspaceService.diagnostic(WorkspaceDiagnosticParams(emptyList()))
                     assertThat(held.awaited()).isTrue()
-                    // as the caret moves: answered with none, and the compile it starts waits behind the pull's
-                    assertThat(session.codeActions(CodeActionTriggerKind.Automatic).awaited()).isEmpty()
+                    // as the caret moves: answered ContentModified, and the compile it starts waits behind the pull's
+                    assertThatThrownBy { session.codeActions(CodeActionTriggerKind.Automatic).awaited() }
+                        .rootCause()
+                        .isInstanceOfSatisfying(ResponseErrorException::class.java) {
+                            assertThat(it.responseError.code).isEqualTo(ResponseErrorCode.ContentModified.value)
+                        }
                     assertThat(trace.count("project-DIAGNOSTICS", "preempted")).isZero()
                     // asked for: the pull's compile stops for it, and runs again after it
                     val invoked = session.codeActions(CodeActionTriggerKind.Invoked)

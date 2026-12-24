@@ -224,11 +224,13 @@ fun Driver.choosePopup(
     fun rows() = withContext(OnDispatcher.EDT) { choices.listRows() }
 
     // Whether the menu is not to show: the server has answered the code actions asked for it, none is left to
-    // answer, the IDE has nothing in progress, and a round of its EDT, which shows the menu once it has the
-    // answers, has not shown it. A cold request can fill LSP4IJ's cache without showing the menu.
+    // answer, the IDE has nothing in progress, nothing modal runs, as Show Context Actions' progress does while it
+    // waits for the answers, and a round of its EDT, which shows the menu once it has the answers, has not shown it.
+    // A cold request can fill LSP4IJ's cache without showing the menu.
     fun answeredWithoutMenu(): Boolean {
         val trace = Quiescence.trace ?: return false
         if (trace.answered(CODE_ACTION) <= asked || trace.answering(CODE_ACTION)) return false
+        if (withContext(OnDispatcher.EDT) { choices.modal() }) return false
         withContext(OnDispatcher.EDT) {}
         return rows() == null && Quiescence.activity().text.isEmpty()
     }
@@ -254,14 +256,6 @@ fun Driver.choosePopup(
                 println(
                     "[playbook] ${LocalTime.now().truncatedTo(ChronoUnit.SECONDS)} the intention menu did not open: $why; opening it again",
                 )
-                // TODO LSP4IJ: UP111 — LSP4IJ keeps the last code action answer, the empty one too that the server gives
-                //  an automatic request before its first code-action compile (#1117), until the caret moves or the source
-                //  changes: a reopen at the same offset shows that answer again. Asking beside it first, once the server
-                //  has answered that, makes the reopen a request of its own.
-                if (Quiescence.trace != null) {
-                    inspection.reopenBeside()
-                    withinOrFail(HANG_LIMIT, "the intention menu beside the offset is answered") { rows() != null || answeredWithoutMenu() }
-                }
                 inspection.reopenUnapplied()
             }
             return@awaitUi false
@@ -378,6 +372,8 @@ internal fun Driver.answerUndoQuestion(title: String) {
 @Remote("org.xtclang.idea.playbook.probe.PopupChoices", plugin = "org.xtclang.playbook.probe")
 internal interface NativePopupChoices {
     fun listRows(): List<String>?
+
+    fun modal(): Boolean
 
     fun chooseListRow(text: String): Boolean
 

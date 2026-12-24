@@ -3627,10 +3627,14 @@ class XdkAdapter
         /**
          * As [getCodeActionsAsync]; [compiled] gets the module compiles that the request ran, which the server logs. A
          * request that the editor sent as the caret moved ([CodeActionTrigger.AUTOMATIC]) and that names no diagnostics
-         * waits for no compile while no revision has one to prove against: it has no actions, and the graph's compile
-         * starts in the background ([prepareCodeActions]) for the requests after it. A quick fix, which names its
-         * diagnostics, still waits, as does a request of a client that names no [trigger]. A request that the user asked for
-         * ([CodeActionTrigger.INVOKED]) is the editor's work: the background queries yield to it, as to a rename.
+         * waits for no compile while no revision has one to prove against: it is answered ContentModified, and the
+         * graph's compile starts in the background ([prepareCodeActions]) for the requests after it. LSP4IJ sends such
+         * a request again at its next check of the intentions (since 0.31.1, redhat-developer/lsp4ij#2826), which the
+         * compile's diagnostics make, and VS Code's client takes it as no actions, which it asks for again as the
+         * diagnostics change. An empty answer, which LSP4IJ kept until the caret moved, would hide the actions at the
+         * caret until then. A quick fix, which names its diagnostics, still waits, as does a request of a client that
+         * names no [trigger]. A request that the user asked for ([CodeActionTrigger.INVOKED]) is the editor's work: the
+         * background queries yield to it, as to a rename.
          */
         fun getCodeActionsAsync(
             uri: String,
@@ -3645,7 +3649,15 @@ class XdkAdapter
             } else if (trigger == CodeActionTrigger.AUTOMATIC && diagnostics.isEmpty() && hasProject(uri) && actionCache.base() == null) {
                 prepareCodeActions()
                 compiled(CodeActionCompiles(0, 0, cachedBase = false, building = true))
-                CompletableFuture.completedFuture(emptyList())
+                CompletableFuture.failedFuture(
+                    ResponseErrorException(
+                        ResponseError(
+                            ResponseErrorCode.ContentModified,
+                            "The compile that code actions prove against is being made",
+                            null,
+                        ),
+                    ),
+                )
             } else if (hasProject(uri)) {
                 // a request that shares another's answer compiles nothing of its own, which its report says
                 val kind =
