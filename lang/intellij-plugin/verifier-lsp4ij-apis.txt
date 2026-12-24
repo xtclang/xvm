@@ -7,4 +7,4 @@
 # None: the JetBrains Marketplace counts LSP4IJ's internal API like the platform's and approves
 # the plugin only without it. Since LSP4IJ 0.30.3 the plugin reaches its connections, their opened
 # documents and a file's language servers through public API (UP101).
-lsp4ij=0.31.0
+lsp4ij=0.31.1

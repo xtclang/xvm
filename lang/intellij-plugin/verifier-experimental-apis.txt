@@ -5,17 +5,7 @@
 # so that the next review can tell whether the reason still holds. Remove an entry when its last use goes, when the API
 # becomes stable, or when a catalog bump brings an IDE or an LSP4IJ that no longer marks it experimental.
 
-# LSP4IJ's client features API, which LSP4IJ 0.31.1 makes stable (redhat-developer/lsp4ij#2754, redhat-developer/lsp4ij#2755)
-com.redhat.devtools.lsp4ij.client.features.AbstractLSPDocumentFeature = whether a file's rename and code action features are enabled; client features API, stable in LSP4IJ 0.31.1
-com.redhat.devtools.lsp4ij.client.features.AbstractLSPFeature = a feature's project and client features, for formatting; client features API, stable in LSP4IJ 0.31.1
-com.redhat.devtools.lsp4ij.client.features.LSPClientFeatures = the plugin's client features: the server's launcher and lifetime, and its features; client features API, stable in LSP4IJ 0.31.1
-com.redhat.devtools.lsp4ij.client.features.LSPCodeActionFeature = Optimize Imports runs the server's code action where it is enabled; client features API, stable in LSP4IJ 0.31.1
-com.redhat.devtools.lsp4ij.client.features.LSPDiagnosticFeature = a file's diagnostics from the server, which replace the build's errors of the file in Project Errors; client features API, stable in LSP4IJ 0.31.1
-com.redhat.devtools.lsp4ij.client.features.LSPFormattingFeature = Reformat Code through the server, with the editor's formatting options; client features API, stable in LSP4IJ 0.31.1
-com.redhat.devtools.lsp4ij.client.features.LSPInlayHintFeature = inlay hints that follow the plugin's setting; client features API, stable in LSP4IJ 0.31.1
-com.redhat.devtools.lsp4ij.client.features.LSPRenameFeature = LSP4IJ's rename off, for XtcRenameHandler's; client features API, stable in LSP4IJ 0.31.1
-
-# LSP4IJ's API that stays experimental after 0.31.1
+# LSP4IJ's experimental API
 com.redhat.devtools.lsp4ij.LanguageServerManager.getLanguageServers = a file's started servers with a feature, for formatting, Optimize Imports and rename; stable after LSP4IJ 0.31.1 (redhat-developer/lsp4ij#2753)
 com.redhat.devtools.lsp4ij.dap.descriptors.DebugAdapterDescriptorFactory = the debugger, through LSP4IJ's DAP support; experimental until its DAP run configuration redesign settles (redhat-developer/lsp4ij#2750)
 
