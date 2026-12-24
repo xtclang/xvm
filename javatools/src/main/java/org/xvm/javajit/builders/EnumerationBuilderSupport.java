@@ -55,7 +55,7 @@ public interface EnumerationBuilderSupport {
     String PROP_NAMES = "names";
 
     /**
-     * The name of the Ecstasy Enum value byNames property.
+     * The name of the Ecstasy Enumeration.byName property.
      */
     String PROP_BY_NAME = "byName";
 

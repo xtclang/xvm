@@ -13,7 +13,7 @@ import org.xvm.javajit.TypeSystem.Artifact;
  * The augmenting builder for native Enum base types.
  *
  * <p>It overrides the {@link AugmentingBuilder} to do the following:
- *   - supply the xEnum class as a super class
+ *   - use nEnum as the superclass
  *   - implement the "enumeration" property
  */
 public class AugmentingEnumBuilder

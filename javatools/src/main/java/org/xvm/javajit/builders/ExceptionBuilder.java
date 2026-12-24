@@ -23,7 +23,7 @@ import static java.lang.constant.ConstantDescs.INIT_NAME;
  * overrides the {@code $createJavaException(Throwable cause)} method at
  * "org.xtclang.ecstasy.Exception" class.
  * <br>
- * In addition, this builder generates the "e$XYZ" class of
+ * In addition, this builder generates the "xXYZ" class of
  * {@link ClassfileShape#Exception Exception shape} via {@link #assembleJavaException} method.
  */
 public class ExceptionBuilder extends CommonBuilder {
@@ -41,8 +41,8 @@ public class ExceptionBuilder extends CommonBuilder {
     /**
      * Add "$createJavaException" method to the exception class that looks like following:
      * <pre>
-     *  {@code public xException $createJavaException(Throwable cause) {
-     *      return new e$XYZ(cause, this);
+     *  {@code public nException $createJavaException(Throwable cause) {
+     *      return new xXYZ(cause, this);
      *  }}
      * </pre>
      */
@@ -65,12 +65,14 @@ public class ExceptionBuilder extends CommonBuilder {
     }
 
     /**
-     * The class for e$XYZ (this class name) should look like this:
+     * For a direct subclass XYZ of Ecstasy Exception, generate a Java exception wrapper.
+     * Further subclasses extend their superclass's wrapper.
      * <pre><code>
-     * public class e$XYZ extends xException {
-     *     public e$XYZ(Throwable cause, XYZ exception) {
+     * public class xXYZ extends nException {
+     *     public xXYZ(Throwable cause, XYZ exception) {
      *         super(cause, exception);
      *     }
+     * }
      *</code></pre>
      */
     public void assembleJavaException(String className, ClassBuilder classBuilder) {
