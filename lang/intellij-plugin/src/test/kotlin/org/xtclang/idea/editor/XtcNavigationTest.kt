@@ -6,7 +6,6 @@ import com.intellij.psi.PsiManager
 import com.intellij.testFramework.runInEdtAndGet
 import com.intellij.testFramework.runInEdtAndWait
 import org.assertj.core.api.Assertions.assertThat
-import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
 import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
@@ -19,12 +18,12 @@ import org.xvm.testing.awaitUntil
 import java.nio.file.Path
 
 /**
- * IntelliJ's Go to Type Declaration and Go to Implementation keys, which find nothing in an Ecstasy file's flat PSI, ask
- * the language server in an Ecstasy editor, and leave other files to IntelliJ's actions. A word that the language
- * server has no definition of is no link, and Go to Declaration on it goes nowhere, which LSP4IJ's target element
- * evaluator, registered for Ecstasy, would change (UP107).
+ * IntelliJ's Go to Type Declaration and Go to Implementation in an Ecstasy editor ask the language server, through
+ * LSP4IJ's target element evaluator, which the plugin registers for Ecstasy because the file's flat PSI has nothing to
+ * give them. A word that the language server has no definition of is still no link, and Go to Declaration on it goes
+ * nowhere.
  */
-class XtcLspNavigationTest {
+class XtcNavigationTest {
     @JvmField
     @RegisterExtension
     val editor = LightEditor(StubLanguageServer(navigation = true))
@@ -34,21 +33,18 @@ class XtcLspNavigationTest {
 
     @ParameterizedTest(name = "{0}")
     @CsvSource(
-        "GotoTypeDeclaration, xtc.gotoTypeDeclaration, textDocument/typeDefinition",
-        "GotoImplementation, xtc.gotoImplementation, textDocument/implementation",
+        "GotoTypeDeclaration, textDocument/typeDefinition",
+        "GotoImplementation, textDocument/implementation",
     )
     fun `IntelliJ's key in an Ecstasy editor goes where the language server answers`(
         intellij: String,
-        ecstasy: String,
         request: String,
     ) {
         val file = editor.file(directory, "Keys.x", "module Keys {\n    Int count = 1;\n}\n")
         editor.openConnected(file)
         val text = editor.fixture.editor
         runInEdtAndWait { text.caretModel.moveToOffset(text.document.getLineStartOffset(1) + 8) }
-        // TODO LSP4IJ: UP107 — the key runs the plugin's action, not IntelliJ's, which reaches the language server
-        // only through LSP4IJ's target element evaluator, and that makes every word of an Ecstasy file a link
-        assertThat(runInEdtAndGet { pressKey(editor.fixture.project, intellij) }).contains(ecstasy).doesNotContain(intellij)
+        assertThat(runInEdtAndGet { pressKey(editor.fixture.project, intellij) }).contains(intellij)
         awaitUntil(request) { request in editor.server.requests }
         // the stub's answer is the start of the file
         awaitUntil("the caret at the answer") { runInEdtAndGet { text.caretModel.offset } == 0 }
@@ -84,13 +80,6 @@ class XtcLspNavigationTest {
             assertThat(GotoDeclarationOrUsageHandler2.testGTDUOutcome(text, psi, at))
                 .describedAs("Go to Declaration on $word")
                 .isNull()
-        }
-    }
-
-    @Test
-    fun `IntelliJ's key outside an Ecstasy editor runs IntelliJ's action`() {
-        editor.open("Notes.txt", "some <caret>notes") {
-            assertThat(pressKey(project, "GotoTypeDeclaration")).containsExactly("GotoTypeDeclaration")
         }
     }
 }
