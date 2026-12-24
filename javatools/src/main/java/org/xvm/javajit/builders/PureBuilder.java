@@ -133,10 +133,10 @@ public class PureBuilder extends CommonBuilder {
             if (entry.getKey().isTopLevel() && !prop.isConstant() && !prop.isFormalType()
                     && shouldGenerate(prop.getIdentity())) {
                 addAbstractMethod(classBuilder, prop.ensureGetterJitMethodName(typeSystem),
-                        prop.getGetterJitDesc(this, thisType));
+                        prop.getGetterJitDesc(typeSystem, thisType));
                 if (prop.isVar()) {
                     addAbstractMethod(classBuilder, prop.ensureSetterJitMethodName(typeSystem),
-                            prop.getSetterJitDesc(this, thisType));
+                            prop.getSetterJitDesc(typeSystem, thisType));
                 }
             }
         }

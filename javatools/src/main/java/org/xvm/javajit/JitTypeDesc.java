@@ -12,6 +12,7 @@ import java.util.stream.Stream;
 import org.xvm.asm.ConstantPool;
 
 import org.xvm.asm.constants.ClassConstant;
+import org.xvm.asm.constants.JitInfo;
 import org.xvm.asm.constants.TypeConstant;
 
 import static java.lang.constant.ConstantDescs.CD_boolean;
@@ -62,12 +63,12 @@ public class JitTypeDesc {
      * @return the primitive ClassDesc if the specified type is optimizable to a primitive Java
      *         class; and a corresponding non-primitive ClassDesc otherwise.
      */
-    public static ClassDesc getJitClass(Builder builder, TypeConstant type) {
+    public static ClassDesc getJitClass(TypeSystem ts, TypeConstant type) {
         ClassDesc cd = getJavaPrimitive(type);
         return cd != null
             ? cd
             : type.isSingleUnderlyingClass(true)
-                ? builder.getCCDesc(type)
+                ? type.getJitCCDesc(ts)
                 : CD_Object;
     }
 
@@ -113,10 +114,13 @@ public class JitTypeDesc {
      * @return the widening ClassDesc if the specified type needs to be widened; null otherwise
      */
     public static ClassDesc getWidenedClass(TypeSystem ts, TypeConstant type) {
+        JitInfo info = type.ensureJitInfo(ts);
+        return isWidened(type, info) ? info.jccDesc() : null;
+    }
+
+    static boolean isWidened(TypeConstant type, JitInfo info) {
         // annotated types are always widened (rule V.4 at "jit-class-names.txt" spec)
-        return type.isSingleUnderlyingClass(true) && !type.getJitType(ts).isAnnotated()
-                ? null
-                : type.getJitCCDesc(ts);
+        return !type.isSingleUnderlyingClass(true) || info.jitType().isAnnotated();
     }
 
     /**

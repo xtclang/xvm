@@ -16,7 +16,6 @@ import org.xvm.asm.constants.PropertyInfo;
 import org.xvm.asm.constants.TypeConstant;
 
 import org.xvm.javajit.BuildContext;
-import org.xvm.javajit.Builder;
 import org.xvm.javajit.JitCallDesc;
 import org.xvm.javajit.JitCtorDesc;
 import org.xvm.javajit.JitMethodDesc;
@@ -64,7 +63,7 @@ public class RefBuilder extends CommonBuilder {
         TypeConstant owner = body.getIdentity().getClassIdentity().getType();
         return body.getImplementation() == Implementation.Native && owner.isA(pool().typeRef())
                 ? JitCallDesc.special(CD_nRef, body.getIdentity().ensureJitMethodName(typeSystem),
-                        body.getJitDesc(this, owner), false)
+                        body.getJitDesc(typeSystem, owner), false)
                 : super.resolveSuperCall(bctx);
     }
 
@@ -107,7 +106,7 @@ public class RefBuilder extends CommonBuilder {
         // annotated Ref/Var classes have no Ecstasy constructors; generate factories that allocate
         // unassigned native storage before invoking the selected annotation constructors
         List<AnnotationVariant> variants =
-                annotated.collectVariants(getInstantiatorDesc(this, thisType));
+                annotated.collectVariants(getInstantiatorDesc(typeSystem, thisType));
         for (AnnotationVariant variant : variants) {
             JitMethodDesc jmd = variant.desc();
             String name = NEW + variant.suffix();
@@ -139,7 +138,7 @@ public class RefBuilder extends CommonBuilder {
      */
     public static void createRef(BuildContext bctx, CodeBuilder code, TypeConstant refType) {
         JitCallDesc call = AnnotationHelper.getInstantiatorCall(bctx, refType, NEW,
-                            getInstantiatorDesc(bctx.builder, refType));
+                            getInstantiatorDesc(bctx.typeSystem, refType));
         bctx.loadCtx(code);
         bctx.loadTypeConstant(code, refType);
         AnnotationHelper.loadAnnotationConstructorArgs(bctx, code, refType);
@@ -149,9 +148,9 @@ public class RefBuilder extends CommonBuilder {
     /**
      * @return the reference instantiator descriptor before annotation parameters are appended
      */
-    public static JitCtorDesc getInstantiatorDesc(Builder builder, TypeConstant refType) {
+    public static JitCtorDesc getInstantiatorDesc(TypeSystem ts, TypeConstant refType) {
         JitParamDesc retPd =
-                new JitParamDesc(refType, Specific, builder.getICDesc(refType), 0, -1, false);
+                new JitParamDesc(refType, Specific, refType.getJitICDesc(ts), 0, -1, false);
         return new JitCtorDesc(refType, null, false, true, false,
                 new JitParamDesc[] {retPd}, JitParamDesc.NONE, null, null);
     }

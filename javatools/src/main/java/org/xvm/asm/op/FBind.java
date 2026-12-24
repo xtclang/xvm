@@ -290,7 +290,7 @@ public class FBind
 
         assert typeFn.isFunction() && regFn.cd().equals(CD_nFunction);
 
-        JitMethodDesc jmdBefore = JitMethodDesc.of(bctx.builder, typeFn, JMD_STATIC,
+        JitMethodDesc jmdBefore = JitMethodDesc.of(ts, typeFn, JMD_STATIC,
                 pool.extractFunctionParams(typeFn), pool.extractFunctionReturns(typeFn),
                 Integer.MAX_VALUE);
 
@@ -331,7 +331,7 @@ public class FBind
 
             typeFn = pool.bindFunctionParam(typeFn, nArgPos);
 
-            JitMethodDesc jmdAfter = JitMethodDesc.of(bctx.builder,
+            JitMethodDesc jmdAfter = JitMethodDesc.of(ts,
                     null, JMD_STATIC, pool.extractFunctionParams(typeFn),
                     pool.extractFunctionReturns(typeFn),
                     Integer.MAX_VALUE);
@@ -394,7 +394,7 @@ public class FBind
 
         // the handles retain their original calling convention even when a formal resolves
         // to a primitive; only the resulting function signature uses the resolved types
-        ClassDesc cdFn = bctx.builder.getCCDesc(typeFn);
+        ClassDesc cdFn = typeFn.getJitCCDesc(ts);
         code.new_(cdFn)
             .dup();
         bctx.loadCtx(code);

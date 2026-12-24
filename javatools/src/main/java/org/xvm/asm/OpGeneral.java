@@ -270,7 +270,7 @@ public abstract class OpGeneral
     protected JitMethodDesc buildBinaryOp(BuildContext bctx, CodeBuilder code,
                                           TypeConstant typeTarget, RegisterInfo regTarget,
                                           MethodInfo method) {
-        JitMethodDesc  jmd      = method.getJitDesc(bctx.builder, typeTarget);
+        JitMethodDesc  jmd      = method.getJitDesc(bctx.typeSystem, typeTarget);
         String         sJitName = method.ensureJitMethodName(bctx.typeSystem);
         MethodTypeDesc md;
 
@@ -299,7 +299,7 @@ public abstract class OpGeneral
 
     protected JitMethodDesc buildUnaryOp(BuildContext bctx, CodeBuilder code, TypeConstant typeTarget,
                                          RegisterInfo regTarget, MethodInfo method) {
-        JitMethodDesc  jmd      = method.getJitDesc(bctx.builder, typeTarget);
+        JitMethodDesc  jmd      = method.getJitDesc(bctx.typeSystem, typeTarget);
         String         sJitName = method.ensureJitMethodName(bctx.typeSystem);
         MethodTypeDesc md;
 

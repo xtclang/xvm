@@ -33,8 +33,8 @@ public class EnumValueBuilder
         assert enumStruct.getFormat() == Component.Format.ENUM;
         ClassStructure[] enumValues = EnumerationBuilderSupport.getEnumValues(enumStruct);
         ordinal = EnumValueBuilderSupport.calculateOrdinal(classStruct, enumValues);
-        nextCD  = EnumValueBuilderSupport.calculateNextCD(this, enumValues, ordinal);
-        prevCD  = EnumValueBuilderSupport.calculatePrevCD(this, enumValues, ordinal);
+        nextCD  = EnumValueBuilderSupport.calculateNextCD(typeSystem, enumValues, ordinal);
+        prevCD  = EnumValueBuilderSupport.calculatePrevCD(typeSystem, enumValues, ordinal);
     }
 
     /**
