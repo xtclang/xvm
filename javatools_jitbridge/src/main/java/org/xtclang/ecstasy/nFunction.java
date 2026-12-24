@@ -135,7 +135,7 @@ public class nFunction extends nSignature implements Function {
         MethodHandle bound     = MethodHandles.insertArguments(stdMethod, index + 1, value);
         TypeConstant boundType = $bindParamType(ctx, type, index, index,
                 value instanceof nType actual ? actual : null);
-        MethodHandle opt = bindOptimized(ctx, index, value, boundType);
+        MethodHandle opt       = bindOptimized(ctx, index, value, boundType);
         return new nFunction(ctx, boundType, this, new int[] {index}, bound, opt,
                 immutable && argument.$isImmut());
     }
