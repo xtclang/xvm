@@ -15,6 +15,28 @@ class FunctionTests {
         shouldInvokeLambda();
         shouldBindSuccessively();
         shouldBindIntParameter();
+        shouldBindAfterMultiSlotParameter();
+        shouldBindDecimalParameter();
+        shouldBindBoxedPrimitive();
+        shouldBindLastPrimitive();
+        shouldBindNullablePrimitive();
+        shouldBindNullableBoolean();
+        shouldBindNullableFloat();
+        shouldBindNullableMultiSlotPrimitive();
+        shouldBindErasedParameter();
+        shouldBindErasedReference();
+        shouldBindErasedMultiSlotValue();
+        shouldBindErasedNullableValue();
+        shouldBindErasedAfterMultiSlotValue();
+        shouldBindWithRemainingErasure();
+        shouldBindErasedReturn();
+        shouldBindFormalThenValue();
+        shouldBindFormalThenReference();
+        shouldBindFormalThenMultiSlotValue();
+        shouldBindNullableFormalThenValue();
+        shouldBindFormalWithNullableConstraint();
+        shouldBindErasedValuesInEitherOrder();
+        shouldBindBetweenErasedValues();
         shouldBindFormalType();
         shouldFullyBindGenericFunction();
         shouldPartiallyBindGenericFunction();
@@ -208,6 +230,297 @@ class FunctionTests {
         assert bound.params[0].is(Parameter<Int>);
         assert bound.returns[0].is(Return<Int>);
         assert bound(3) == 5;
+    }
+
+    static Int128 increase(Int128 value, Int amount) = value + amount.toInt128();
+
+    void shouldBindAfterMultiSlotParameter() {
+        function Int128(Int128, Int) fn = increase;
+        Int128 value = 0x1_0000_0000_0000_0003;
+        Int amount = 5;
+        val partial = fn.bind(fn.params[1].as(Parameter<Int>), amount);
+        assert partial.is(function Int128(Int128));
+        assert partial(value) == 0x1_0000_0000_0000_0008;
+
+        val complete = partial.bind(partial.params[0].as(Parameter<Int128>), value);
+        assert complete.is(function Int128());
+        assert complete() == 0x1_0000_0000_0000_0008;
+        assert complete.invoke(())[0] == 0x1_0000_0000_0000_0008;
+    }
+
+    static Dec64 magnitude(Dec64 value) = value.abs();
+
+    void shouldBindDecimalParameter() {
+        Dec64 value = -7.5;
+        val bound = bindFirst(magnitude, value);
+        assert bound.is(function Dec64());
+        assert bound() == 7.5;
+    }
+
+    static Int addBoxed(Object value, Int amount) = value.as(Int) + amount;
+
+    void shouldBindBoxedPrimitive() {
+        Int value = 42;
+        val partial = bindFirst(addBoxed, value);
+        assert partial.is(function Int(Int));
+        assert partial(3) == 45;
+    }
+
+    static String ifPositive(Int count, String text) = count > 0 ? text : "";
+
+    void shouldBindLastPrimitive() {
+        Int count = 1;
+        val partial = bindFirst(ifPositive, count);
+        assert partial.is(function String(String));
+        assert partial("hello") == "hello";
+    }
+
+    static Int addNullable(Int? value, Int amount) = (value ?: 10) + amount;
+
+    void shouldBindNullablePrimitive() {
+        val partial = bindFirst(addNullable, Null);
+        assert partial.is(function Int(Int));
+        assert partial(5) == 15;
+
+        Int value = 0;
+        val zero = bindFirst(addNullable, value);
+        assert zero.is(function Int(Int));
+        assert zero(5) == 5;
+    }
+
+    static Boolean defaultTrue(Boolean? value) = value ?: True;
+
+    void shouldBindNullableBoolean() {
+        val absent = bindFirst(defaultTrue, Null);
+        assert absent.is(function Boolean());
+        assert absent();
+        val present = bindFirst(defaultTrue, False);
+        assert present.is(function Boolean());
+        assert !present();
+    }
+
+    static Float64 defaultFloat(Float64? value) = value ?: 1.5;
+
+    void shouldBindNullableFloat() {
+        val absent = bindFirst(defaultFloat, Null);
+        assert absent.is(function Float64());
+        assert absent() == 1.5;
+        Float64 value = -2.5;
+        val present = bindFirst(defaultFloat, value);
+        assert present.is(function Float64());
+        assert present() == value;
+    }
+
+    static Int128 choose(Int128 fallback, Int128? value) = value ?: fallback;
+
+    void shouldBindNullableMultiSlotPrimitive() {
+        function Int128(Int128, Int128?) fn = choose;
+        val param = fn.params[1].as(Parameter<Int128?>);
+        Int128 fallback = 0x2_0000_0000_0000_0001;
+        val absent = fn.bind(param, Null);
+        assert absent.is(function Int128(Int128));
+        assert absent(fallback) == fallback;
+
+        Int128 value = 0x1_0000_0000_0000_0003;
+        val present = fn.bind(param, value);
+        assert present.is(function Int128(Int128));
+        assert present(fallback) == value;
+    }
+
+    void shouldBindErasedParameter() {
+        function Int(Int, Int) fn = example;
+        Int value = 42;
+        val partial = bindFirst(fn, value);
+        assert partial.is(function Int(Int));
+        assert partial(5) == 5;
+        val complete = bindFirst(partial, value);
+        assert complete.is(function Int());
+        assert complete() == 42;
+    }
+
+    void shouldBindErasedReference() {
+        function Int(String, Int) fn = example;
+        val partial = bindFirst(fn, "hello");
+        assert partial.is(function Int(Int));
+        assert partial(6) == 6;
+    }
+
+    void shouldBindErasedMultiSlotValue() {
+        function Int(Int128, Int) fn = example;
+        Int128 value = 0x1_0000_0000_0000_0003;
+        val partial = bindFirst(fn, value);
+        assert partial.is(function Int(Int));
+        assert partial(7) == 7;
+    }
+
+    void shouldBindErasedNullableValue() {
+        function Int(Int?, Int) fn = example;
+        val absent = bindFirst(fn, Null);
+        assert absent.is(function Int(Int));
+        assert absent(8) == 8;
+        Int value = 42;
+        val present = bindFirst(fn, value);
+        assert present.is(function Int(Int));
+        assert present(9) == 9;
+    }
+
+    static <T> Int128 keepFirst(Int128 first, T second) = first;
+
+    void shouldBindErasedAfterMultiSlotValue() {
+        function Int128(Int128, Int) fn = keepFirst;
+        Int value = 42;
+        val partial = fn.bind(fn.params[1].as(Parameter<Int>), value);
+        assert partial.is(function Int128(Int128));
+        Int128 first = 0x1_0000_0000_0000_0003;
+        assert partial(first) == first;
+    }
+
+    static <T> Int keepCount(T first, T second, Int count) = count;
+
+    void shouldBindWithRemainingErasure() {
+        function Int(Int, Int) fn = example;
+        Int value = 42;
+        val last = fn.bind(fn.params[1].as(Parameter<Int>), value);
+        assert last.is(function Int(Int));
+        assert last(3) == 42;
+        Int[] initialized = new Array<Int>(3, last);
+        assert initialized[0] == 42 && initialized[2] == 42;
+
+        function Int(Int, Int, Int) both = keepCount;
+        val partial = bindFirst(both, value);
+        assert partial.is(function Int(Int, Int));
+        assert partial(4, 5) == 5;
+    }
+
+    static <T> (Int, T) countAndValue(T value, Int count) = (count, value);
+
+    void shouldBindErasedReturn() {
+        function Int(Int, Int) fn = first;
+        Int value = 42;
+        val partial = bindFirst(fn, value);
+        assert partial.is(function Int(Int));
+        assert partial(5) == 42;
+
+        function (Int, Int) (Int, Int) pair = countAndValue;
+        val bound = bindFirst(pair, value);
+        assert bound.is(function (Int, Int) (Int));
+        (Int count, Int result) = bound(5);
+        assert count == 5 && result == value;
+
+        val formal = countAndValue.params[0];
+        assert formal.is(Parameter<Type>);
+        val specialized = countAndValue.bind(formal, String.as(Type));
+        val named = bindFirst(specialized, "hello");
+        assert named.is(function (Int, String) (Int));
+        (Int number, String text) = named(6);
+        assert number == 6 && text == "hello";
+    }
+
+    void shouldBindFormalThenValue() {
+        val formal = example.params[0];
+        assert formal.is(Parameter<Type>);
+        val specialized = example.bind(formal, Int.as(Type));
+        assert specialized.is(function Int(Int, Int));
+        assert specialized(3, 7) == 7;
+        Int value = 42;
+        val partial = bindFirst(specialized, value);
+        assert partial.is(function Int(Int));
+        assert partial(5) == 5;
+    }
+
+    void shouldBindFormalThenReference() {
+        val formal = example.params[0];
+        assert formal.is(Parameter<Type>);
+        val specialized = example.bind(formal, String.as(Type));
+        assert specialized.is(function Int(String, Int));
+        assert specialized("hello", 4) == 4;
+        val partial = bindFirst(specialized, "world");
+        assert partial.is(function Int(Int));
+        assert partial(5) == 5;
+    }
+
+    void shouldBindFormalThenMultiSlotValue() {
+        val formal = example.params[0];
+        assert formal.is(Parameter<Type>);
+        val specialized = example.bind(formal, Int128.as(Type));
+        assert specialized.is(function Int(Int128, Int));
+        Int128 value = 0x1_0000_0000_0000_0003;
+        assert specialized(value, 6) == 6;
+        val partial = bindFirst(specialized, value);
+        assert partial.is(function Int(Int));
+        assert partial(7) == 7;
+    }
+
+    static <T> Int nullableCount(T? value, Int count) = value == Null ? 0 : count;
+
+    void shouldBindNullableFormalThenValue() {
+        val formal = nullableCount.params[0];
+        assert formal.is(Parameter<Type>);
+        val specialized = nullableCount.bind(formal, Int.as(Type));
+        assert specialized.is(function Int(Int?, Int));
+        assert specialized(Null, 3) == 0;
+
+        val absent = bindFirst(specialized, Null);
+        assert absent.is(function Int(Int));
+        assert absent(4) == 0;
+
+        Int value = 42;
+        val present = bindFirst(specialized, value);
+        assert present.is(function Int(Int));
+        assert present(5) == 5;
+    }
+
+    static <T extends Number?> Int constrainedCount(T value, Int count) = count;
+
+    void shouldBindFormalWithNullableConstraint() {
+        val formal = constrainedCount.params[0];
+        assert formal.is(Parameter<Type>);
+        val specialized = constrainedCount.bind(formal, Int.as(Type));
+        assert specialized.is(function Int(Int, Int));
+        assert specialized(3, 2) == 2;
+
+        Int value = 42;
+        val partial = bindFirst(specialized, value);
+        assert partial.is(function Int(Int));
+        assert partial(5) == 5;
+    }
+
+    void shouldBindErasedValuesInEitherOrder() {
+        function Int(Int128, Int128, Int) fn = keepCount;
+        Int128 a = 0x1_0000_0000_0000_0003;
+        Int128 b = 0x2_0000_0000_0000_0004;
+        val left = bindFirst(fn, a);
+        assert left.is(function Int(Int128, Int));
+        assert left(b, 3) == 3;
+        val right = fn.bind(fn.params[1].as(Parameter<Int128>), b);
+        assert right.is(function Int(Int128, Int));
+        assert right(a, 4) == 4;
+        val forward = bindFirst(left, b);
+        val reverseOrder = bindFirst(right, a);
+        assert forward.is(function Int(Int));
+        assert reverseOrder.is(function Int(Int));
+        assert forward(5) == 5;
+        assert reverseOrder(6) == 6;
+    }
+
+    static <T> Int combineErased(T a, Int amount, T b, Int? extra, Int count) =
+            amount + (extra ?: 10) + count;
+
+    void shouldBindBetweenErasedValues() {
+        function Int(Int128, Int, Int128, Int?, Int) fn = combineErased;
+        Int128 value = 0x1_0000_0000_0000_0003;
+        val left = bindFirst(fn, value);
+        assert left.is(function Int(Int, Int128, Int?, Int));
+        Int amount = 2;
+        val middle = bindFirst(left, amount);
+        assert middle.is(function Int(Int128, Int?, Int));
+        assert middle(value, Null, 3) == 15;
+        val nullable = middle.bind(middle.params[1].as(Parameter<Int?>), Null);
+        assert nullable.is(function Int(Int128, Int));
+        assert nullable(value, 4) == 16;
+        val recovered = bindFirst(nullable, value);
+        assert recovered.is(function Int(Int));
+        assert recovered(5) == 17;
     }
 
     void shouldBindSuccessively() {

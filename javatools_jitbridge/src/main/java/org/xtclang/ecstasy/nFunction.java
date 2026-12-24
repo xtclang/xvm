@@ -16,6 +16,7 @@ import org.xvm.asm.constants.MethodConstant;
 import org.xvm.asm.constants.TypeConstant;
 
 import org.xvm.javajit.Ctx;
+import org.xvm.javajit.JitMethodDesc;
 
 /**
  * Native "Function" support.
@@ -79,7 +80,16 @@ public class nFunction extends nSignature implements Function {
     }
 
     public final MethodHandle stdMethod;
+
+    /**
+     * The optimized method handle for this function.
+     * <p>
+     * This may retain erased parameters to use for subsequent binding. Code must verify the
+     * optimized method is available using the {@link #$hasOptMethod} check against the call
+     * site's method type before invocation and not just perform a null check on this field.
+     */
     public final MethodHandle optMethod;
+
     public final boolean      immutable;
 
     private static final nObject[] EMPTY_ARGS = new nObject[0];
@@ -122,10 +132,11 @@ public class nFunction extends nSignature implements Function {
         }
 
         // The standard handle takes the context before the boxed Ecstasy arguments.
-        MethodHandle bound = MethodHandles.insertArguments(stdMethod, index + 1, value);
+        MethodHandle bound     = MethodHandles.insertArguments(stdMethod, index + 1, value);
         TypeConstant boundType = $bindParamType(ctx, type, index, index,
                 value instanceof nType actual ? actual : null);
-        return new nFunction(ctx, boundType, this, new int[] {index}, bound, null,
+        MethodHandle opt = bindOptimized(ctx, index, value, boundType);
+        return new nFunction(ctx, boundType, this, new int[] {index}, bound, opt,
                 immutable && argument.$isImmut());
     }
 
@@ -148,7 +159,7 @@ public class nFunction extends nSignature implements Function {
             } else {
                 nObject retVal = (nObject) h.invoke();
 
-                returns = new nObject[retCount];
+                returns    = new nObject[retCount];
                 returns[0] = retVal;
 
                 if (retCount > 9) {
@@ -192,5 +203,120 @@ public class nFunction extends nSignature implements Function {
     @Override
     public boolean $isImmut() {
         return immutable;
+    }
+
+    // ----- JIT helper methods --------------------------------------------------------------------
+
+    /**
+     * Retain an optimized handle for invocation or further binding of erased arguments.
+     */
+    private MethodHandle bindOptimized(Ctx ctx, int index, Object value, TypeConstant boundType) {
+        if (optMethod == null) {
+            return null;
+        }
+
+        // Binding cannot fix an erased return. Secondary returns travel through Ctx
+        // and are invisible to MethodType comparisons, even on an otherwise exact match.
+        if (methodId != null) {
+            for (TypeConstant result : methodId.getRawReturns()) {
+                if (result.containsFormalType(true)) {
+                    return null;
+                }
+            }
+        }
+
+        JitMethodDesc after = functionDescriptor(ctx, boundType);
+        if (!after.isOptimized) {
+            return null;
+        }
+
+        JitMethodDesc before = functionDescriptor(ctx, type);
+        if (!matchesOptimized(before, optMethod.type())) {
+            before = erasedDescriptor(ctx, type, -1);
+            if (!matchesOptimized(before, optMethod.type())) {
+                return null;
+            }
+        }
+
+        int      position = before.getImplicitParamCount() + before.getOptimizedParamIndex(index);
+        Class<?> carrier  = optMethod.type().parameterType(position);
+        if (!carrier.isPrimitive() && !carrier.isInstance(value)) {
+            return null;
+        }
+        MethodHandle bound;
+        if (before.getOptimizedParam(index).flavor.isNullablePrimitive()) {
+            int slots = before.getAllOptimizedParamIndexes(index).length;
+            bound = bindNullable(optMethod, position, slots, value);
+        } else {
+            bound = nMethod.$bindOptimized(optMethod, position, value);
+        }
+        if (matchesOptimized(after, bound.type())) {
+            return bound;
+        }
+        return matchesOptimized(erasedDescriptor(ctx, boundType, index), bound.type()) ? bound : null;
+    }
+
+    /**
+     * Reconstruct the implementation signature using the original formal parameters.
+     *
+     * @param ctx       the execution context
+     * @param signature the effective function type
+     * @param removed   the parameter being bound, or -1 for the source signature
+     *
+     * @return the erased descriptor, or null if the layout cannot be established
+     */
+    private JitMethodDesc erasedDescriptor(Ctx ctx, TypeConstant signature, int removed) {
+        if (methodId == null) {
+            return null;
+        }
+
+        ConstantPool   pool     = ctx.pool();
+        TypeConstant[] declared = methodId.getRawParams();
+        TypeConstant[] params   = pool.extractFunctionParams(signature).clone();
+        for (int i = 0; i < params.length; i++) {
+            // Map through this binding before applying the source's earlier bindings.
+            int original = $paramIndex(removed >= 0 && i >= removed ? i + 1 : i);
+            if (original >= declared.length) {
+                return null;
+            }
+            // Removing nullability from a formal with a nullable constraint can yield T - Nullable.
+            TypeConstant param = declared[original];
+            if (param.isFormalType() || param.removeNullable().isFormalType()) {
+                params[i] = param;
+            }
+        }
+        return JitMethodDesc.of(ctx.container.typeSystem, null, JitMethodDesc.JMD_STATIC,
+                params, pool.extractFunctionReturns(signature), params.length);
+    }
+
+    /**
+     * Bind a nullable primitive's value slots and trailing null indicator.
+     */
+    private static MethodHandle bindNullable(MethodHandle handle, int position, int slots, Object value) {
+        if (value != Nullable.Null.$INSTANCE) {
+            // Bind the indicator first so the value stays at its original position.
+            handle = MethodHandles.insertArguments(handle, position + slots - 1, false);
+            return nMethod.$bindOptimized(handle, position, value);
+        }
+
+        var args = new java.lang.Object[slots];
+        for (int i = 0; i < slots - 1; i++) {
+            // insertArguments widens an integer zero to the numeric carrier type.
+            args[i] = handle.type().parameterType(position + i) == boolean.class ? false : 0;
+        }
+        args[slots - 1] = true;
+        return MethodHandles.insertArguments(handle, position, args);
+    }
+
+    private static JitMethodDesc functionDescriptor(Ctx ctx, TypeConstant type) {
+        ConstantPool   pool   = ctx.pool();
+        TypeConstant[] params = pool.extractFunctionParams(type);
+        return JitMethodDesc.of(ctx.container.typeSystem, null, JitMethodDesc.JMD_STATIC,
+                params, pool.extractFunctionReturns(type), params.length);
+    }
+
+    private static boolean matchesOptimized(JitMethodDesc desc, MethodType type) {
+        return desc != null && desc.isOptimized &&
+                desc.optimizedMD.equals(type.describeConstable().orElse(null));
     }
 }

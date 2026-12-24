@@ -186,8 +186,8 @@ public class nSignature
     public TypeConstant $bindParamType(Ctx ctx, TypeConstant current, int ordinal, int index,
                                        nType actual) {
         if (actual != null) {
-            MethodStructure method = $declaration();
-            int original = $paramIndex(ordinal);
+            MethodStructure method   = $declaration();
+            int             original = $paramIndex(ordinal);
             if (method != null && method.isTypeParameter(original)) {
                 current = current.resolveGenerics(ctx.pool(), method.getParam(original)
                         .asGenericTypeResolver(methodId, actual.$dataType));
@@ -213,7 +213,7 @@ public class nSignature
      *
      * @return the parameter index for a given ordinal
      */
-    private int $paramIndex(int ordinal) {
+    protected int $paramIndex(int ordinal) {
         return paramIndexes == null ? ordinal : paramIndexes[ordinal];
     }
 }

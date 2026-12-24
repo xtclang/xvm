@@ -198,23 +198,30 @@ public class nMethod
      * @return the bound handle, or null if no optimized handle was supplied
      */
     public static MethodHandle $bindOptimized(MethodHandle handle, java.lang.Object target) {
+        return $bindOptimized(handle, 0, target);
+    }
+
+    /**
+     * Bind a boxed Ecstasy argument at the first JVM parameter occupied by its value.
+     */
+    static MethodHandle $bindOptimized(MethodHandle handle, int position, java.lang.Object target) {
         if (handle == null) {
             return null;
         }
-        if (!handle.type().parameterType(0).isPrimitive()) {
-            return handle.bindTo(target);
+        if (!handle.type().parameterType(position).isPrimitive()) {
+            return MethodHandles.insertArguments(handle, position, target);
         }
 
-        // Keep receiver fields, unsigned conversions and slot order in sync with Builder.unbox().
+        // Keep wrapper fields, unsigned conversions and slot order in sync with Builder.unbox().
         switch (target) {
             case Int128 n:
-                return MethodHandles.insertArguments(handle, 0, n.$lowValue, n.$highValue);
+                return MethodHandles.insertArguments(handle, position, n.$lowValue, n.$highValue);
             case UInt128 n:
-                return MethodHandles.insertArguments(handle, 0, n.$lowValue, n.$highValue);
+                return MethodHandles.insertArguments(handle, position, n.$lowValue, n.$highValue);
             case Dec128 n:
-                return MethodHandles.insertArguments(handle, 0, n.$lowBits, n.$highBits);
+                return MethodHandles.insertArguments(handle, position, n.$lowBits, n.$highBits);
             case Duration d:
-                return MethodHandles.insertArguments(handle, 0, d.picoseconds$0, d.picoseconds$1);
+                return MethodHandles.insertArguments(handle, position, d.picoseconds$0, d.picoseconds$1);
             default:
                 break;
         }
@@ -242,8 +249,8 @@ public class nMethod
             case UInt32   n -> n.$value;
             case UInt64   n -> n.$value;
             case UInt8    n -> n.$value;
-            default -> throw new ClassCastException("Invalid primitive receiver " + target.getClass());
+            default -> throw new ClassCastException("Invalid primitive argument " + target.getClass());
         };
-        return MethodHandles.insertArguments(handle, 0, value);
+        return MethodHandles.insertArguments(handle, position, value);
     }
 }

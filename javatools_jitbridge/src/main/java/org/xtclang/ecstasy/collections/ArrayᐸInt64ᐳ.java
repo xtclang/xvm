@@ -1,5 +1,7 @@
 package org.xtclang.ecstasy.collections;
 
+import java.lang.invoke.MethodType;
+
 import org.xtclang.ecstasy.Exception;
 import org.xtclang.ecstasy.IteratorᐸInt64ᐳ;
 import org.xtclang.ecstasy.Object;
@@ -28,6 +30,9 @@ import org.xvm.javajit.Ctx;
  */
 public class ArrayᐸInt64ᐳ
         extends nLongBasedArray<ArrayᐸInt64ᐳ> {
+
+    private static final MethodType INITIALIZER_SIGNATURE =
+            MethodType.methodType(long.class, Ctx.class, long.class);
 
     public ArrayᐸInt64ᐳ(Ctx ctx, TypeConstant type) {
         super(ctx, type);
@@ -78,7 +83,7 @@ public class ArrayᐸInt64ᐳ
             }
 
             try {
-                if (fn.optMethod == null) {
+                if (!fn.$hasOptMethod(INITIALIZER_SIGNATURE)) {
                     for (int i = 0; i < size; i++) {
                         array.$storage[i] = ((Int64) fn.stdMethod.invoke(ctx, Int64.$box(i))).$value;
                     }
