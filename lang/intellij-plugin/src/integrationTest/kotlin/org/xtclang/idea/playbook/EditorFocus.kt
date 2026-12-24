@@ -143,18 +143,6 @@ internal class PopupInspection(
 
     /** A cold intention request may populate its cache without opening a menu. */
     fun reopenUnapplied() {
-        reopenAt(caretOffset)
-    }
-
-    /**
-     * Opens the menu one offset beside the captured position, so that the next [reopenUnapplied] is a request of its own:
-     * LSP4IJ keeps the answer of its last request until the caret moves or the source changes.
-     */
-    fun reopenBeside() {
-        reopenAt(if (caretOffset < originalText.length) caretOffset + 1 else caretOffset - 1)
-    }
-
-    private fun reopenAt(offset: Int) {
         check(document.getModificationStamp() == stamp) {
             "Source changed during popup inspection; refusing to replay an action. " +
                 "Before: ${originalText.take(300)}; now: ${editor.text.take(300)}"
@@ -165,8 +153,8 @@ internal class PopupInspection(
         driver.dismissPopups()
         driver.focusEditor(editor)
         // Focusing another component can move the caret without changing the source. Reopen
-        // this unapplied query at the offset asked for, never at an unrelated click location.
-        driver.withContext(OnDispatcher.EDT) { nativeEditor.getCaretModel().moveToOffset(offset) }
+        // this unapplied query at its captured position, never at an unrelated click location.
+        driver.withContext(OnDispatcher.EDT) { nativeEditor.getCaretModel().moveToOffset(caretOffset) }
         reopen()
     }
 }
