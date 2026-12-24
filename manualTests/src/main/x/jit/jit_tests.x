@@ -5,6 +5,8 @@
  */
 module jit_tests.examples.org {
 
+    package net import net.xtclang.org;
+
     @Inject Console console;
 
     Int run() {
@@ -23,6 +25,7 @@ module jit_tests.examples.org {
         passed &= new enums.TestRunner().run();
         passed &= new files.TestRunner().run();
         passed &= new reflection.TestRunner().run();
+        passed &= new libnet.TestRunner().run();
 
         console.print("<<<< Finished JIT tests <<<<");
         if (passed) {

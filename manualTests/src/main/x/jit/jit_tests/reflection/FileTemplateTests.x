@@ -24,10 +24,10 @@ class FileTemplateTests {
     }
 
     void shouldDescribeFileKind(FileTemplate file) {
-        // The JIT loads the test module and ecstasy into an unlinked library.
+        // the JIT links the test module's imports before generating code
         assert file.kind == Library;
         assert file.bundle;
-        assert !file.resolved;
+        assert file.resolved;
     }
 
     void shouldListModuleNames(FileTemplate file) {
