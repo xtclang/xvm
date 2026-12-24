@@ -2051,11 +2051,18 @@ public abstract class Builder {
      * Generate a "checkcast" using the Ctx in the specified slot for a potential TypeMismatch.
      */
     public void generateCheckCast(CodeBuilder code, TypeConstant typeTo, int ctxSlot) {
+        generateCheckCast(code, getCCDesc(typeTo), ctxSlot);
+    }
+
+    /**
+     * Cast to the specified JVM descriptor required by a method signature, translating failure to
+     * TypeMismatch.
+     */
+    protected static void generateCheckCast(CodeBuilder code, ClassDesc cd, int ctxSlot) {
         Label startLabel   = code.newLabel();
         Label endLabel     = code.newLabel();
         Label successLabel = code.newLabel();
 
-        ClassDesc cd = getCCDesc(typeTo);
         code.labelBinding(startLabel)
             .checkcast(cd)
             .goto_(successLabel)
