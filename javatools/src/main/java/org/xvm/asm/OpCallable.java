@@ -907,15 +907,7 @@ public abstract class OpCallable extends Op {
                 Label lblStd = code.newLabel();
                 lblEnd = code.newLabel();
 
-                // function parameter contravariance can place "function Int(Object)" in a
-                // "function Int(Int)" register; the boxed signatures are compatible, but the
-                // optimized MethodHandle signatures are not
-                code.aload(slotFn)
-                    .ldc(jmdCall.optimizedMD)
-                    .invokevirtual(CD_nFunction, "$hasOptMethod", md(CD_boolean, CD_MethodType))
-                    .ifeq(lblStd)
-                    .aload(slotFn)
-                    .getfield(CD_nFunction, "optMethod", CD_MethodHandle);
+                loadOptimizedHandle(bctx, code, slotFn, typeFn, jmdCall, lblStd);
                 bctx.loadCtx(code);
                 bctx.loadCallArguments(code, jmdCall, anArgValue);
                 code.invokevirtual(CD_MethodHandle, "invoke", jmdCall.optimizedMD);
@@ -1000,6 +992,35 @@ public abstract class OpCallable extends Op {
             bctx.assignReturns(code, jmdCall, anRet.length, anRet, fCond);
         }
         return -1;
+    }
+
+    /**
+     * Load the optimized function handle, branching to the standard path if the calling
+     * conventions differ.
+     * <p>
+     * A non-null handle may retain erased parameters for subsequent binding, so its JVM
+     * signature must be checked against the call site before invocation.
+     */
+    protected void loadOptimizedHandle(BuildContext bctx, CodeBuilder code, int slotFn,
+                                       TypeConstant typeFn, JitMethodDesc jmd, Label lblStd) {
+        // function parameter contravariance can place "function Int(Object)" in a
+        // "function Int(Int)" register; the standard signatures are compatible, but the
+        // optimized MethodHandle signatures are not
+        code.aload(slotFn)
+            .ldc(jmd.optimizedMD);
+        if (jmd.optimizedReturns.length > 1) {
+            // check the Ecstasy return type; the JVM signature omits results passed through the
+            // context; e.g. (Int, Int) and (Int, Object) both return a long, but the second result
+            // goes into ctx.i0 and ctx.o0 respectively
+            bctx.builder.loadPoolConstant(code, typeFn.getParamType(1));
+            code.invokevirtual(CD_nFunction, "$hasOptMethod",
+                    md(CD_boolean, CD_MethodType, CD_TypeConstant));
+        } else {
+            code.invokevirtual(CD_nFunction, "$hasOptMethod", md(CD_boolean, CD_MethodType));
+        }
+        code.ifeq(lblStd)
+            .aload(slotFn)
+            .getfield(CD_nFunction, "optMethod", CD_MethodHandle);
     }
 
     /**

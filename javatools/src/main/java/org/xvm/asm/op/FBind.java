@@ -38,7 +38,6 @@ import org.xvm.runtime.template._native.reflect.xRTFunction;
 import org.xvm.runtime.template._native.reflect.xRTFunction.FunctionHandle;
 
 import static java.lang.constant.ConstantDescs.CD_MethodHandle;
-import static java.lang.constant.ConstantDescs.CD_MethodType;
 import static java.lang.constant.ConstantDescs.CD_boolean;
 import static java.lang.constant.ConstantDescs.CD_int;
 import static java.lang.constant.ConstantDescs.CD_void;
@@ -236,11 +235,10 @@ public class FBind
 
         assert typeFn.isFunction();
 
-        for (int i = 0, c = m_anParamIx.length; i < c; i++) {
-            // we assume that the indexes are sorted in the ascending order;
-            // after every step, the resulting function accepts one less parameter, so it needs to
-            // compensate the absolute position
-            typeFn = bctx.pool().bindFunctionParam(typeFn, m_anParamIx[i] - i);
+        // the indexes are sorted in ascending order; remove parameters from the end so
+        // the remaining positions don't shift
+        for (int i = m_anParamIx.length - 1; i >= 0; --i) {
+            typeFn = bctx.pool().bindFunctionParam(typeFn, m_anParamIx[i]);
         }
 
         bctx.typeMatrix.assign(getAddress(), m_nRetValue, resolveBoundTypes(bctx, typeFn));
@@ -303,13 +301,8 @@ public class FBind
         int slotOpt = bctx.storeTempValue(code, CD_MethodHandle);
         if (jmdBefore.isOptimized) {
             Label skipOpt = code.newLabel();
-            code.aload(slotFn)
-                .ldc(jmdBefore.optimizedMD)
-                .invokevirtual(CD_nFunction, "$hasOptMethod", md(CD_boolean, CD_MethodType))
-                .ifeq(skipOpt)
-                .aload(slotFn)
-                .getfield(CD_nFunction, "optMethod", CD_MethodHandle)
-                .astore(slotOpt)
+            loadOptimizedHandle(bctx, code, slotFn, typeFn, jmdBefore, skipOpt);
+            code.astore(slotOpt)
                 .labelBinding(skipOpt);
         }
 
@@ -323,14 +316,10 @@ public class FBind
             slotType = bctx.storeTempValue(code, CD_TypeConstant);
         }
 
-        int[] anArg = m_anParamValue;
-        int   cArgs = anArg.length;
-
-        for (int i = 0; i < cArgs; i++) {
-            // we assume that the indexes are sorted in the ascending order;
-            // after every step, the resulting function accepts one less parameter, so it needs to
-            // compensate the absolute position
-            int nArgPos = m_anParamIx[i] - i;
+        // bind in descending order so each parameter keeps its position in the source function
+        int cArgs = m_anParamValue.length;
+        for (int i = cArgs - 1; i >= 0; --i) {
+            int nArgPos = m_anParamIx[i];
 
             typeFn = pool.bindFunctionParam(typeFn, nArgPos);
 
@@ -341,19 +330,21 @@ public class FBind
 
             boolean fOptAfter = jmdAfter.isOptimized;
 
-            RegisterInfo regArg = bctx.ensureRegister(code, anArg[i]);
+            RegisterInfo regArg = bctx.ensureRegister(code, m_anParamValue[i]);
 
             if (slotType >= 0) {
+                // type = fn.$bindParamType(ctx, type, nArgPos, isTypeArg ? arg : null);
                 code.aload(slotFn);
                 bctx.loadCtx(code);
-                code.aload(slotType).loadConstant(m_anParamIx[i]).loadConstant(nArgPos);
+                code.aload(slotType)
+                    .loadConstant(nArgPos);
                 if (regArg.cd().equals(CD_nType)) {
                     regArg = regArg.load(code);
                 } else {
                     code.aconst_null();
                 }
                 code.invokevirtual(CD_nFunction, "$bindParamType",
-                        mdx(CD_TypeConstant, CD_TypeConstant, CD_int, CD_int, CD_nType))
+                        mdx(CD_TypeConstant, CD_TypeConstant, CD_int, CD_nType))
                     .astore(slotType);
             }
 
@@ -389,9 +380,11 @@ public class FBind
                 int       nOptPos   = cImplicits + nOptIndex;
 
                 bindArgument(code, slotStd, nStdPos, regArg, JitFlavor.Specific);
+
                 // the optimized handle may be absent or incompatible with the resolved signature
                 Label skipOpt = code.newLabel();
-                code.aload(slotOpt).ifnull(skipOpt);
+                code.aload(slotOpt)
+                    .ifnull(skipOpt);
                 bindArgument(code, slotOpt, nOptPos, regArg, flavor);
                 code.labelBinding(skipOpt);
 

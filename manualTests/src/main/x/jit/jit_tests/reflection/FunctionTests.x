@@ -30,6 +30,7 @@ class FunctionTests {
         shouldBindErasedAfterMultiSlotValue();
         shouldBindWithRemainingErasure();
         shouldBindErasedReturn();
+        shouldBindCovariantReturn();
         shouldBindFormalThenValue();
         shouldBindFormalThenReference();
         shouldBindFormalThenMultiSlotValue();
@@ -414,6 +415,21 @@ class FunctionTests {
         assert named.is(function (Int, String) (Int));
         (Int number, String text) = named(6);
         assert number == 6 && text == "hello";
+    }
+
+    void shouldBindCovariantReturn() {
+        function (Int, Int)(Int, Int) pair = (a, b) -> (a, b);
+        Int value = 5;
+        val bound = bindFirst(pair, value);
+        assert bound.is(function (Int, Object)(Int));
+        (Int first, Object second) = bound(42);
+        assert first == value;
+        assert second.is(Int) && second == 42;
+
+        function (Int, Object)() complete = &bound(43);
+        (first, second) = complete();
+        assert first == value;
+        assert second.is(Int) && second == 43;
     }
 
     void shouldBindFormalThenValue() {

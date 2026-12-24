@@ -77,15 +77,12 @@ public class nMethod
 
         this.stdMethod = stdMethod;
         this.optMethod = optMethod;
+
+        super.$makeImmut(ctx);
     }
 
     public final MethodHandle stdMethod;
     public final MethodHandle optMethod;
-
-    @Override
-    public boolean $isImmut() {
-        return true;
-    }
 
     @Override
     public boolean formalParamNames$p(Ctx ctx, long index) {
@@ -117,11 +114,11 @@ public class nMethod
     @Override
     public nFunction bindTarget(Ctx ctx, Object target) {
         try {
-            nObject      receiver     = (nObject) target;
-            TypeConstant targetType   = receiver.$xvmType(ctx);
-            TypeConstant functionType = ctx.pool().bindMethodTarget(type);
-            if (functionType.containsFormalType(true)) {
-                functionType = functionType.resolveGenerics(ctx.pool(), targetType);
+            nObject      receiver   = (nObject) target;
+            TypeConstant targetType = receiver.$xvmType(ctx);
+            TypeConstant boundType  = ctx.pool().bindMethodTarget(type);
+            if (boundType.containsFormalType(true)) {
+                boundType = boundType.resolveGenerics(ctx.pool(), targetType);
             }
 
             // find the "top of the virtual chain" method on the target type
@@ -135,10 +132,10 @@ public class nMethod
             }
 
             MethodConstant boundId = method == null ? methodId : method.getIdentityConstant();
-            if (!boundId.equals(methodId) && functionType.containsFormalType(true)) {
+            if (!boundId.equals(methodId) && boundType.containsFormalType(true)) {
                 // only remap formals declared by the overridden method
                 MethodStructure override = method;
-                functionType = functionType.resolveGenerics(ctx.pool(), formal -> {
+                boundType = boundType.resolveGenerics(ctx.pool(), formal -> {
                     if (formal instanceof TypeParameterConstant param &&
                             param.getMethod().equals(methodId)) {
                         int index = param.getRegister();
@@ -152,7 +149,7 @@ public class nMethod
 
             MethodHandle std = stdMethod.bindTo(target);
             MethodHandle opt = $bindOptimized(optMethod, target);
-            return new nFunction(ctx, functionType, boundId, std, opt, receiver.$isImmut());
+            return new nFunction(ctx, boundType, boundId, std, opt, receiver.$isImmut());
         } catch (ClassCastException e) {
             throw Exception.$typeMismatch(ctx, e.getMessage());
         }

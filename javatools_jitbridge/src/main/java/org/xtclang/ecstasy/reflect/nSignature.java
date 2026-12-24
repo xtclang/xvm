@@ -177,23 +177,21 @@ public class nSignature
     /**
      * Compute the function type after binding one parameter.
      *
-     * @param ctx      the current execution context
-     * @param current  the function type after earlier bindings in this operation
-     * @param ordinal  the parameter ordinal in the source function
-     * @param index    the parameter position in the current function type
-     * @param actual   the bound type for a formal parameter, or null for a value parameter
+     * @param ctx         the current execution context
+     * @param currType    the function type before binding this parameter
+     * @param index       the zero-based index of the parameter to bind
+     * @param actualType  the argument if it is a {@code Type}, or {@code null} otherwise
      */
-    public TypeConstant $bindParamType(Ctx ctx, TypeConstant current, int ordinal, int index,
-                                       nType actual) {
-        if (actual != null) {
+    public TypeConstant $bindParamType(Ctx ctx, TypeConstant currType, int index, nType actualType) {
+        if (actualType != null) {
             MethodStructure method   = $declaration();
-            int             original = $paramIndex(ordinal);
+            int             original = $paramIndex(index);
             if (method != null && method.isTypeParameter(original)) {
-                current = current.resolveGenerics(ctx.pool(), method.getParam(original)
-                        .asGenericTypeResolver(methodId, actual.$dataType));
+                currType = currType.resolveGenerics(ctx.pool(), method.getParam(original)
+                        .asGenericTypeResolver(methodId, actualType.$dataType));
             }
         }
-        return ctx.pool().bindFunctionParam(current, index);
+        return ctx.pool().bindFunctionParam(currType, index);
     }
 
     /**
