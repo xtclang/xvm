@@ -35,7 +35,7 @@ public class xBFloat16
     @Override
     protected byte[] getBits(double d) {
         return xConstrainedInteger.toByteArray(
-            BFloat16Constant.toHalf((float) d) & 0xFFFFL, 2);
+            BFloat16Constant.toBf16((float) d) & 0xFFFFL, 2);
     }
 
     @Override
@@ -48,12 +48,12 @@ public class xBFloat16
         // a handle carries a Java double regardless of its Ecstasy type, and BaseBinaryFP computes
         // in double, so a result would otherwise keep precision and range BFloat16 does not have.
         // Round it back into the format here, at the single point every result passes through.
-        return super.makeHandle(BFloat16Constant.toFloat(BFloat16Constant.toHalf((float) dValue)));
+        return super.makeHandle(BFloat16Constant.toFloat(BFloat16Constant.toBf16((float) dValue)));
     }
 
     @Override
     protected FPParts splitParts(double d) {
-        int n = BFloat16Constant.toHalf((float) d);
+        int n = BFloat16Constant.toBf16((float) d);
         return new FPParts((n & 0x8000) != 0, n & 0x007F, (n & 0x7F80) >>> 7);
     }
 

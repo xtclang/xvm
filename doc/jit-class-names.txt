@@ -4,8 +4,8 @@ I. Ecstasy composition specialization:
    type parameters and is composed with one or more conditional incorporations to be specialized in
    terms of its composition based on a combination of (i) the types specified for those type
    parameters, and (ii) the set of conditional incorporations that occur based on those specified
-   types. For example, the Range class implies two specializations: (0) when Element is NOT
-   Sequential, and (1) when Element IS Sequential. For example, the ListMap class implies four
+   types. Range has two specializations depending on whether Element satisfies the constraint
+   "immutable Sequential" for incorporating Interval. For example, the ListMap class implies four
    specializations: (00) when Key is NOT immutable Hashable and Value is NOT Shareable, (01) when
    Key is NOT immutable Hashable but Key IS immutable Object and Value IS Shareable, (10) when Key
    IS immutable Hashable and Value is NOT Shareable, and (11) when Key IS immutable Hashable and
@@ -15,8 +15,8 @@ I. Ecstasy composition specialization:
    referred to as "layer one specialization". This corresponds to the minimum set of TypeInfo
    objects (obviously a minimum of two, hence the term "specialization") that must be calculated for
    an instantiable class; for example, Range requires only two TypeInfo objects to be calculated
-   ("private Range<Orderable>" and "private Range<Sequential>"), and ListMap requires four TypeInfo
-   objects to be calculated ("private ListMap<Object, Object>", "private ListMap<immutable Hashable,
+   ("private Range<Orderable>" and "private Range<immutable Sequential>"), and ListMap requires
+   four TypeInfo objects ("private ListMap<Object, Object>", "private ListMap<immutable Hashable,
    Object>", "private ListMap<immutable Object, Shareable>", and "private ListMap<immutable
    Hashable, Shareable>"). Each type parameter in these examples is calculated as the intersection
    of the class' parameter constraint type (such as Orderable in the Range example) with each of the
@@ -166,20 +166,27 @@ II. Ecstasy to Java Classfile compiler (JIT) class naming conventions:
       specialization levels containing that specialization; in "long-arms" jargon, the central
       column is referred to as the "spine" or "trunk";
    f) for layer one specialization, the JIT emits Generalized interfaces for each variant; for
-      example, iRange<Orderable> and iRange<Sequential>;
+      example, iRange<Orderable> and iRange<immutable Sequential>;
    g) layer two and three specialization are combined into a single set of emitted classes and
       interfaces; for example, the Central interface iRange, the Specialized interfaces
       iRange<Int32> and iRange<Int64>, the Specialized classes Range<Int32> and Range<Int64>, and
-      the Generalized classes Range<Orderable> and Range<Sequential> (i.e. the JIT Shape is a Java
-      reference);
+      the Generalized classes Range<Orderable> and Range<immutable Sequential> (i.e. the JIT Shape
+      is a Java reference);
    h) the absence of an abstract class representing ranges of all Orderable types and an abstract
-      class representing ranges of all Sequential types is a conscious decision; similarly, the
+      class representing ranges of all immutable Sequential types is a conscious decision. The
       absence of a distinct layer two Specialization based solely on JIT Shapes is also a conscious
       decision; in both cases, we accept additional unnecessary replication of code, and if we later
       realize that we dislike the resulting trade-offs, the design should be easily modifiable.
 
    Note: Specializable Ecstasy types always have a single underlying class (as defined by the
          TypeConstant.isSingleUnderlyingClass() API)
+
+   At the initial specialization level (the shoulder), all Generalized classes use the Central
+   class as their JCC. The JIC still reflects the conditional mixins selected by layer one.
+   For example, a parameter of type Array<Number> uses Array as its JCC and can receive an
+   Array<Int>. Ordinary calls such as "size()" use the Central class. To access a member supplied
+   only by a conditional mixin, the JIT casts the receiver to the interface that declares the
+   member. A JIT-Primitive specialization such as Array<Int> retains its specialized JCC.
 
    Example:
      If a Specializable Ecstasy type D<T1, T2, T3> extends a Specializable Ecstasy type B<T1, T2>,
@@ -198,29 +205,40 @@ II. Ecstasy to Java Classfile compiler (JIT) class naming conventions:
      Int                  | Int64                       | same as JIC          | simple
      Range                | Range<Orderable>            | Range                | Central class
      Range<Element>       | [computed at run-time]      | Range                | Central class
-     Range<Person>        | Range<Orderable>            | same as JIC          | generalized
-     Range<Color>         | Range<Sequential>           | same as JIC          | generalized
+     Range<Person>        | Range<Orderable>            | Range                | generalized
+     Range<Color>         | Range<immutable Sequential> | Range                | generalized
      Range<Int>           | Range<Int>                  | same as JIC          | specialized
      Map<Key, Value>      | N/A                         | Map                  | Central interface
      Map<Int, Char>       | N/A                         | Map<Int,Char>        | specialized
      Map<Int, Int[]>      | N/A                         | Map<Int,Object>      | specialized
      Map<String, Int>     | N/A                         | Map<Object,Int>      | specialized
-     HashMap<Key, Value>  | [computed at run-time]      | HashMap              | Central interface
+     HashMap<Key, Value>  | [computed at run-time]      | iHashMap             | Central interface
      HashMap<Int, Char>   | HashMap<Int,Char>           | same as JIC          | specialized
-     HashMap<Int, Int[]>  | HashMap<Int,Object>         | same as JIC          | specialized
-     HashMap<String, Int> | HashMap<Object,Int>         | same as JIC          | specialized
+     HashMap<Int, Int[]>  | HashMap<Int,V>              | iHashMap<Int,V>      | specialized
+     HashMap<String, Int> | HashMap<K,Int>              | iHashMap<K,Int>      | specialized
      Array<Element>       | [computed at run-time]      | Array                | Central class
-     Array<Person>        | Array<Object>               | same as JIC          | generalized
+     Array<Person>        | Array<Object>               | Array                | generalized
      Array<Int>           | Array<Int>                  | same as JIC          | specialized
 
      In the above examples:
         - Range<Orderable> extends Range, which is an abstract class;
-        - Range<Sequential> extends Range<Orderable>, implements Interval<Sequential>;
+        - Range<immutable Sequential> extends Range<Orderable> and implements
+          Interval<immutable Sequential>;
         - Range<Int> extends Range, implements Interval<Int>;
         - all Map<*,*> are interfaces that extend Map interface;
         - Map<Int,Char> is an interface that extends Map
-        - HashMap is an interface that implements iHasherMap
-        - all HashMap<*,*> are classes that implement HashMap
+        - iHashMap is the Central interface and extends iHasherMap
+        - each HashMap<*,*> class implements its corresponding Pure interface, which extends
+          iHashMap
+
+     In the HashMap rows, K denotes immutable Hashable and V denotes Shareable. HashMap
+     constrains Key to Hashable and inherits HasherMap's conditional incorporation of
+     MapFreezer<Key extends immutable, Value extends Shareable>.
+
+     HashMap<Int,Int[]> and HashMap<Int,Shareable> share the same JIT canonical type and
+     therefore the same JCC. A parameter of type HashMap<Int,Shareable> also accepts a
+     HashMap<Int,Int>. The two implementation classes share the Pure interface
+     iHashMap<Int,Shareable>.
 
 12. Every mixin and annotation produces an interface of the corresponding name.
 
@@ -234,8 +252,8 @@ II. Ecstasy to Java Classfile compiler (JIT) class naming conventions:
 
      Ecstasy type           JIT-Instance Class Name       JIT-Call class names    Notes
      ---------------------|-----------------------------|----------------------|----------
-     C<String, Freezable> | C<Object,Object>            | same as JIC          | generalized
-     C<String, Person>    | C<Object,Hashable>          | same as JIC          | generalized
+     C<String, Freezable> | C<Object,Object>            | C                    | generalized
+     C<String, Person>    | C<Object,Hashable>          | C                    | generalized
      C<Int, Freezable>    | C<Int,Object>               | same as JIC          | specialized
      C<Int, Person>       | C<Int,Hashable>             | same as JIC          | specialized
      C<Int, Int>          | C<Int,Int>                  | same as JIC          | specialized

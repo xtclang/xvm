@@ -7,6 +7,8 @@ import java.lang.constant.ClassDesc;
 
 import java.lang.ref.WeakReference;
 
+import java.util.Set;
+
 /**
  * Cached information about the JIT's JVM representation of an Ecstasy type.
  *
@@ -65,6 +67,11 @@ public class JitInfo {
      * The canonical JIT type.
      */
     private final TypeConstant jitType;
+
+    /**
+     * Specialization of the canonical JIT type.
+     */
+    private volatile Specialization specialization;
 
     /**
      * Is this type newable.
@@ -159,6 +166,18 @@ public class JitInfo {
     }
 
     /**
+     * @return this JIT type's position in its declaration's specialization graph
+     */
+    public Specialization specialization() {
+        Specialization spec = specialization;
+        if (spec == null) {
+            JitSpecializationGraph graph = jitType.getJitSpecializationGraph();
+            specialization = spec = graph.specialization(jitType, typeSystem());
+        }
+        return spec;
+    }
+
+    /**
      * @return true iff the JIT type is newable
      */
     public boolean isNewable() {
@@ -187,15 +206,23 @@ public class JitInfo {
      * @return true iff the JCC is an interface, indicating the use of the "invokeinterface" op
      */
     public boolean isJccInterface() {
-        TypeSystem ts = typeSystem();
-
         if (jitType instanceof PropertyClassTypeConstant property) {
-            return property.getRefType().isJitCCInterface(ts);
+            return property.getRefType().isJitCCInterface(typeSystem());
         }
 
-        return isJitImplInterface()
-                || jitType.isJitDerivedVirtualChild()
-                || jitType.jitUsesCentralInterface(ts);
+        TypeConstant type = jitType.removeAnnotations();
+        if (isJitImplInterface() || type.isJitDerivedVirtualChild()) {
+            return true;
+        }
+        if (!type.isClassType()) {
+            return false;
+        }
+
+        // Array<Int> implements iArray<Number> but cannot extend the Array<Number> class
+        TypeSystem ts = typeSystem();
+        return type.jitUsesCenterColumn(ts)
+                ? type.jitUsesCentralInterface(ts)
+                : specialization().hasMoreSpecializedForm();
     }
 
     /**
@@ -205,6 +232,14 @@ public class JitInfo {
         return (jitType.isInterfaceType() || jitType.getExplicitClassFormat().mixesIn())
                 && !jitType.isTuple() && !jitType.isTypeOfType() && !jitType.isNativeRef()
                 && !jitType.isFunction();
+    }
+
+    /**
+     * @return the Ecstasy type used to resolve member signatures on the Java call class
+     */
+    public TypeConstant jccType() {
+        Specialization spec = specialization();
+        return spec.usesCentralClass() ? spec.root() : jitType;
     }
 
     /**
@@ -252,7 +287,12 @@ public class JitInfo {
     }
 
     /**
-     * @return the Java descriptor for the instantiable class, or {@code null} for runtime selection
+     * For {@link JICForm#Dynamic}, the descriptor represents the canonical type. The actual
+     * class to instantiate is selected at runtime from the resolved type arguments.
+     *
+     * @return the Java instance class descriptor for the canonical JIT type
+     *
+     * @throws IllegalStateException if the type is not newable
      */
     public ClassDesc jicDesc() {
         if (!isNewable()) {
@@ -285,6 +325,140 @@ public class JitInfo {
         return jitType.hasJitRuntimeType()
                 ? hasOuter ? JICForm.GenericChild : JICForm.Generic
                 : hasOuter ? JICForm.Child        : JICForm.Simple;
+    }
+
+    // ----- inner class: Specialization -----------------------------------------------------------
+
+    /**
+     * A JIT representation may be both an L1 composition and an L2 specialization (e.g. Byte[]).
+     */
+    public static class Specialization {
+        /**
+         * Construct the shared empty specialization for types without a specialization graph.
+         */
+        private Specialization() {
+            graph      = JitSpecializationGraph.NONE;
+            jitType    = null;
+            outer      = null;
+            isRoot     = false;
+            isL2       = false;
+            supertypes = Set.of();
+            canNarrow  = false;
+        }
+
+        /**
+         * @param graph    the graph shared by this declaration's specializations
+         * @param jitType  the canonical JIT type
+         * @param outer    the enclosing specialization of a virtual child, if any
+         */
+        Specialization(JitSpecializationGraph graph, TypeConstant jitType, Specialization outer) {
+            assert graph != null && graph != JitSpecializationGraph.NONE && jitType != null;
+
+            this.graph   = graph;
+            this.jitType = jitType;
+            this.outer   = outer;
+
+            // an auto-narrowing return type such as this:class(Array)<Object> uses the same root
+            this.isRoot = jitType.removeAutoNarrowing().equals(graph.root());
+
+            // a formal argument can be constrained to a primitive without being in the list
+            this.isL2 = graph.isL2Specializable() && (outer != null && outer.isL2
+                    || jitType.getParamTypes().stream().anyMatch(TypeConstant::isJitPrimitive));
+        }
+
+        /**
+         * @return the normalized declaration, or null if there are no specializations
+         */
+        private TypeConstant root() {
+            return graph.root();
+        }
+
+        /**
+         * @return true if this declaration or its virtual parent has distinct L1 compositions
+         */
+        boolean isL1Specializable() {
+            return graph.isL1Specializable();
+        }
+
+        /**
+         * @return true if this declaration has a central class in addition to its central interface
+         */
+        public boolean hasCentralClass() {
+            return graph.hasCentralClass();
+        }
+
+        /**
+         * @return true if this node represents the normalized declaration
+         */
+        public boolean isRoot() {
+            return isRoot;
+        }
+
+        /**
+         * @return true if this type or its virtual parent has a primitive L2 specialization
+         */
+        public boolean isPrimitiveL2Specialized() {
+            return isL2;
+        }
+
+        /**
+         * @return true if calls use the shoulder's central class, e.g. {@code Array<Number>}
+         *         calls through {@code Array} while {@code Array<Int>} keeps its specialized class
+         */
+        public boolean usesCentralClass() {
+            return hasCentralClass() && !isL2;
+        }
+
+        /**
+         * @return true if a narrower specialization exists, e.g. {@code HashMap<Int, Int>}
+         *         for {@code HashMap<Int, Shareable>}
+         */
+        public boolean hasMoreSpecializedForm() {
+            Boolean result = canNarrow;
+            if (result == null) {
+                canNarrow = result = graph.computeCanNarrow(this);
+            }
+            return result;
+        }
+
+        /**
+         * @return the immediate supertypes in the specialization graph, including those
+         *         arising from specialization of the virtual parent
+         */
+        public Set<TypeConstant> supertypes() {
+            Set<TypeConstant> types = supertypes;
+            if (types == null) {
+                supertypes = types = graph.computeSupertypes(this);
+            }
+            return types;
+        }
+
+        /**
+         * @return all direct and indirect supertypes in the specialization graph
+         */
+        public Set<TypeConstant> allSupertypes(TypeSystem ts) {
+            return graph.computeAllSupertypes(this, ts);
+        }
+
+        /**
+         * The canonical JIT type represented by this specialization, or {@code null} for
+         * {@link #EMPTY}.
+         */
+        final TypeConstant jitType;
+
+        /**
+         * The virtual parent's specialization, or {@code null} if there is no virtual parent with a
+         * specialization graph.
+         */
+        final Specialization outer;
+
+        private final    JitSpecializationGraph graph;
+        private final    boolean                isRoot;
+        private final    boolean                isL2;
+        private volatile Set<TypeConstant>      supertypes;
+        private volatile Boolean                canNarrow;
+
+        static final Specialization EMPTY = new Specialization();
     }
 
     // ----- JICForm enumeration -------------------------------------------------------------------

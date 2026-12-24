@@ -27,7 +27,6 @@ import java.util.Vector;
 import java.util.concurrent.ConcurrentHashMap;
 
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 import org.xvm.asm.Constant.Format;
 
@@ -38,10 +37,11 @@ import org.xvm.asm.constants.TypeInfo.Progress;
 import org.xvm.compiler.Parser;
 import org.xvm.compiler.Source;
 
+import org.xvm.javajit.JitTypeDesc.JitPrimitives;
+
 import org.xvm.type.Decimal;
 
 import org.xvm.util.Auto;
-import org.xvm.util.Lazy;
 import org.xvm.util.ListMap;
 import org.xvm.util.PackedInteger;
 import org.xvm.util.TransientThreadLocal;
@@ -2126,46 +2126,28 @@ public class ConstantPool
     // ----- JIT support ---------------------------------------------------------------------------
 
     /**
-     * @return the immutable set of all JIT-Primitive types for this ConstantPool
+     * @return the cached JIT primitive mappings for this pool
      */
-    public Set<TypeConstant> getJitPrimitiveTypes() {
-        return f_jitPrimitives.get(this);
+    public JitPrimitives getJitPrimitives() {
+        JitPrimitives primitives = m_jitPrimitives;
+        if (primitives == null) {
+            m_jitPrimitives = primitives = new JitPrimitives(this);
+        }
+        return primitives;
     }
 
     /**
-     * @return the set of JIT primitive types, and their nullable forms, for this pool
+     * @return the immutable set of all JIT-Primitive types for this ConstantPool
      */
-    private Set<TypeConstant> buildJitPrimitiveTypes() {
-        return Stream.of(
-                    typeBit(),
-                    typeNibble(),
-                    typeBoolean(),
-                    typeChar(),
-                    typeInt8(),
-                    typeInt16(),
-                    typeInt32(),
-                    typeInt64(),
-                    typeInt128(),
-                    typeUInt8(),
-                    typeUInt16(),
-                    typeUInt32(),
-                    typeUInt64(),
-                    typeUInt128(),
-                    typeFloat8e4(),
-                    typeFloat8e5(),
-                    typeBFloat16(),
-                    typeFloat16(),
-                    typeFloat32(),
-                    typeFloat64(),
-                    typeDec32(),
-                    typeDec64(),
-                    typeDec128(),
-                    typeDuration())
-                .flatMap(type -> {
-                    assert type.isJitPrimitive();
-                    return Stream.of(type, type.ensureNullable());
-                })
-                .collect(Collectors.toUnmodifiableSet());
+    public Set<TypeConstant> getJitPrimitiveTypes() {
+        return getJitPrimitives().all();
+    }
+
+    /**
+     * @return the non-nullable JIT primitives in the order used to register native specializations
+     */
+    public List<TypeConstant> getNonNullableJitPrimitiveTypes() {
+        return getJitPrimitives().nonNullable();
     }
 
     // ----- caching helpers -----------------------------------------------------------------------
@@ -3661,8 +3643,7 @@ public class ConstantPool
         m_sigClose          = null;
         m_sigValidator      = null;
         m_infoPlaceholder   = null;
-
-        f_jitPrimitives.reset();
+        m_jitPrimitives     = null;
 
         // sort the Constants in their natural order, which depends only on the constants themselves
         Arrays.sort(aconst, 0, cAfter);
@@ -3792,23 +3773,6 @@ public class ConstantPool
      * A cache of TypeInfo for parameterized NakedRef types.
      */
     private final Map<TypeConstant, TypeInfo> f_mapRefTypes = new ConcurrentHashMap<>();
-
-    /**
-     * The JIT primitive types, computed on demand and discarded by {@link #optimize}.
-     *
-     * <p>Bound rather than plain for two reasons: {@link #optimize} must be able to discard the value,
-     * which only the resettable forms allow; and the value derives from this pool, so taking the
-     * owner at access time avoids capturing a partially constructed {@code this} in this field
-     * initializer.
-     *
-     * <p>Note that computing it acquires this pool's monitor, by way of the {@code typeXxx()} calls
-     * registering constants, while holding the holder's own monitor. Nothing acquires those in the
-     * opposite order today, and the work done under the pool monitor in {@link #register} is narrow
-     * bookkeeping that does not reach type queries. A caller that reached
-     * {@link #getJitPrimitiveTypes} while already holding the pool monitor would invert that order.
-     */
-    private final Lazy.Bound<ConstantPool, Set<TypeConstant>> f_jitPrimitives =
-            Lazy.ofBound(ConstantPool::buildJitPrimitiveTypes);
 
     /**
      * Thread local allowing to get the "current" ConstantPool without any context.
@@ -4012,4 +3976,6 @@ public class ConstantPool
     private transient SignatureConstant m_sigClose;
     private transient SignatureConstant m_sigValidator;
     private transient TypeInfo          m_infoPlaceholder;
+    private transient JitPrimitives     m_jitPrimitives;
+
 }

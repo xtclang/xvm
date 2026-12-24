@@ -610,7 +610,7 @@ public class TypeSystem {
     public enum ClassfileShape {
         Class    ("" + CLASS ), // class of class
         Pure     ("" + PURE  ), // interface
-        Funky    ("" + FUNKY ), // static-function interface or virtual-child instantiator interface
+        Funky    ("" + FUNKY ), // static-function or instantiator interface
         Proxy    ("" + PROXY ),
         Duck     ("" + DUCK  ),
         Enum     ("" + ENUM  ),
@@ -755,8 +755,9 @@ public class TypeSystem {
     }
 
     /**
-     * Build a name for an interface that describes static abstract functions or virtual-child
-     * instantiators as instance methods on the class-of-class (an instantiator interface).
+     * Build the name of an interface that exposes static abstract functions or instantiators
+     * as instance methods on the class-of-class. Instantiators support virtual children and
+     * generic classes whose specialization is selected at runtime.
      *
      * @param name  the JIT name of the class or interface
      *

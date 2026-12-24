@@ -841,10 +841,6 @@ public class ParameterizedTypeConstant
         }
 
         TypeConstant typeOrig = m_constType;
-        // TODO: REMOVE - compensation for Array handling in TypeConstant#buildJitClassName
-        if (typeOrig.isArray() && !getParamType(0).isJitPrimitive()) {
-            return new JitInfo(loader, pool.ensureArrayType(pool.typeObject()), true);
-        }
 
         boolean fFunction;
         if ((fFunction = typeOrig.isFunction()) || typeOrig.isMethod()) {
@@ -875,7 +871,6 @@ public class ParameterizedTypeConstant
             return new JitInfo(loader, typeJit, false, false);
         }
 
-        // TODO GG a formal parameterization keeps its unspecialized callable class
         ClassStructure clz     = getSingleUnderlyingClass(true).getClassStructure();
         boolean        fFormal = containsFormalType(true);
 
@@ -922,10 +917,10 @@ public class ParameterizedTypeConstant
     }
 
     /**
-     * Apply primitive arguments to an L1 composition, including their effect on dependent bounds.
+     * Apply primitive arguments to an L1 composition, resolving any dependent type constraints.
      */
     static TypeConstant[] specializeParameters(ConstantPool pool, ClassStructure clz,
-            TypeConstant[] aconstL1, TypeConstant[] aconstOriginal) {
+                                               TypeConstant[] aconstL1, TypeConstant[] aconstOriginal) {
         TypeConstant[] aconstCanonical = aconstL1;
         var            listTypeParams  = clz.getTypeParamsAsList();
 
@@ -939,11 +934,12 @@ public class ParameterizedTypeConstant
                 if (typeConstraint.isFormalTypeSequence()) {
                     aconstCanonical = cow(aconstL1, aconstCanonical, i, pool.typeObject());
                 } else if (aconstCanonical != aconstL1 && typeConstraint.containsFormalType(true)) {
-                    // an earlier primitive argument can narrow a dependent bound such as Result
-                    TypeConstant typeBound = typeConstraint.resolveGenerics(pool,
+                    // a type parameter may be constrained by an earlier parameter whose type has
+                    // changed during specialization
+                    TypeConstant typeResolved = typeConstraint.resolveGenerics(pool,
                             clz.new SimpleTypeResolver(pool, Arrays.asList(aconstCanonical)));
                     aconstCanonical = cow(aconstL1, aconstCanonical, i,
-                            aconstL1[i].combine(pool, typeBound));
+                            aconstL1[i].combine(pool, typeResolved));
                 }
             }
         }

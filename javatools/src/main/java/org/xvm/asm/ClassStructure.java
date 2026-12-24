@@ -598,8 +598,10 @@ public class ClassStructure
         markModified();
 
         // invalidate cached types
-        m_typeNormalized = null;
-        m_typeFormal     = null;
+        m_typeNormalized      = null;
+        m_typeFormal          = null;
+        m_FJitL2Specializable = null;
+        m_jitGraph            = null;
         return prop;
     }
 
@@ -636,6 +638,9 @@ public class ClassStructure
         PropertyStructure prop = (PropertyStructure) getChild(sName);
         prop.setType(typeConstraintType);
 
+        m_typeNormalized      = null;
+        m_FJitL2Specializable = null;
+        m_jitGraph            = null;
         markModified();
     }
 
@@ -2807,6 +2812,16 @@ public class ClassStructure
             return true;
         }
 
+        if (m_FJitL2Specializable != null) {
+            return m_FJitL2Specializable;
+        }
+        return m_FJitL2Specializable = computeJitL2Specializable();
+    }
+
+    /**
+     * @return true if this class's own type parameters allow layer-two specialization
+     */
+    private boolean computeJitL2Specializable() {
         if (!isParameterized()) {
             return false;
         }
@@ -2817,11 +2832,6 @@ public class ClassStructure
             // Type, Class and Enumeration use their native classes for both calls and storage
             if (id.equals(pool.clzType()) || id.equals(pool.clzClass())
                     || id.equals(pool.clzEnumeration())) {
-                return false;
-            }
-
-            // TODO remove this exclusion when native Array supports long-arm specialization
-            if (id.equals(pool.clzArray())) {
                 return false;
             }
 
@@ -2844,6 +2854,17 @@ public class ClassStructure
             }
         }
         return false;
+    }
+
+    /**
+     * @return the specialization graph shared by this class's JIT types, e.g. {@code Bag<Int>}
+     *         and {@code Bag<Object>}
+     */
+    public synchronized JitSpecializationGraph ensureJitSpecializationGraph() {
+        if (m_jitGraph == null) {
+            m_jitGraph = JitSpecializationGraph.build(getNormalizedType());
+        }
+        return m_jitGraph;
     }
 
     /**
@@ -3398,8 +3419,10 @@ public class ClassStructure
         m_constPath = pool.register(m_constPath);
 
         // invalidate cached types
-        m_typeNormalized = null;
-        m_typeFormal     = null;
+        m_typeNormalized      = null;
+        m_typeFormal          = null;
+        m_FJitL2Specializable = null;
+        m_jitGraph            = null;
     }
 
     @Override
@@ -3865,6 +3888,16 @@ public class ClassStructure
      * Cached canonical type.
      */
     private transient TypeConstant m_typeNormalized;
+
+    /**
+     * Cached L2 eligibility of this class's own type parameters.
+     */
+    private transient Boolean m_FJitL2Specializable;
+
+    /**
+     * Specialization graph for the normalized declaration.
+     */
+    private transient JitSpecializationGraph m_jitGraph;
 
     /**
      * Cached information about this class concurrency.

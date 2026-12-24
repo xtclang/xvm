@@ -10,7 +10,7 @@ import org.xvm.javajit.TypeSystem.Artifact;
 import static java.lang.constant.ConstantDescs.INIT_NAME;
 
 /**
- * The builder for Module types.
+ * The builder for Package types.
  */
 public class PackageBuilder
         extends CommonBuilder {

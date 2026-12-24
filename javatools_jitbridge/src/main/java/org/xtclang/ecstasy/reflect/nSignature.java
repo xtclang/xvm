@@ -3,7 +3,7 @@ package org.xtclang.ecstasy.reflect;
 import java.util.ArrayList;
 import java.util.List;
 
-import org.xtclang.ecstasy.collections.ArrayᐸObjectᐳ;
+import org.xtclang.ecstasy.collections.Array;
 
 import org.xtclang.ecstasy.nObject;
 import org.xtclang.ecstasy.nType;
@@ -84,12 +84,12 @@ public class nSignature
     /**
      * The lazily created array of parameter types, ordered by ordinal.
      */
-    private ArrayᐸObjectᐳ $params;
+    private Array $params;
 
     /**
      * The lazily created array of return types, ordered by ordinal.
      */
-    private ArrayᐸObjectᐳ $returns;
+    private Array $returns;
 
     @Override
     public TypeConstant $xvmType(Ctx ctx) {
@@ -108,8 +108,8 @@ public class nSignature
      * The native getter method for the property:
      * {@code @RO Parameter[] params}.
      */
-    public ArrayᐸObjectᐳ params$get(Ctx ctx) {
-        ArrayᐸObjectᐳ params = $params;
+    public Array params$get(Ctx ctx) {
+        Array params = $params;
         if (params == null) {
             TypeConstant[]  types  = ctx.pool().extractFunctionParams(type);
             MethodStructure method = $declaration();
@@ -119,7 +119,7 @@ public class nSignature
                 var param = method == null ? null : method.getParam($paramIndex(i));
                 list.add(new nParameter(ctx, i, param, types[i]));
             }
-            params = $params = ArrayᐸObjectᐳ.$makeArray(ctx, nParameter.$baseType, list);
+            params = $params = Array.$makeArray(ctx, nParameter.$baseType, list);
         }
         return params;
     }
@@ -128,8 +128,8 @@ public class nSignature
      * The native getter method for the property:
      * {@code @RO Return[] returns}.
      */
-    public ArrayᐸObjectᐳ returns$get(Ctx ctx) {
-        ArrayᐸObjectᐳ returns = $returns;
+    public Array returns$get(Ctx ctx) {
+        Array returns = $returns;
         if (returns == null) {
             TypeConstant[]  types  = ctx.pool().extractFunctionReturns(type);
             MethodStructure method = $declaration();
@@ -139,7 +139,7 @@ public class nSignature
             for (int i = 0; i < types.length; i++) {
                 list.add(new nReturn(ctx, i, declared ? method.getReturn(i) : null, types[i]));
             }
-            returns = $returns = ArrayᐸObjectᐳ.$makeArray(ctx, nReturn.$baseType, list);
+            returns = $returns = Array.$makeArray(ctx, nReturn.$baseType, list);
         }
         return returns;
     }

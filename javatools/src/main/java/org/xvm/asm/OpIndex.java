@@ -25,7 +25,7 @@ import org.xvm.javajit.JitParamDesc.JitParams;
 import org.xvm.javajit.JitTypeDesc;
 import org.xvm.javajit.NumberSupport;
 import org.xvm.javajit.RegisterInfo;
-
+import org.xvm.javajit.TypeSystem;
 import org.xvm.javajit.registers.MultiSlot;
 import org.xvm.javajit.registers.SingleSlot;
 
@@ -39,6 +39,7 @@ import org.xvm.runtime.Utils;
 import static java.lang.constant.ConstantDescs.CD_long;
 import static java.lang.constant.ConstantDescs.CD_void;
 
+import static org.xvm.javajit.Builder.CD_Array;
 import static org.xvm.javajit.Builder.CD_Ctx;
 import static org.xvm.javajit.Builder.CD_Object;
 import static org.xvm.javajit.Builder.MD_xvmVoid;
@@ -239,6 +240,7 @@ public abstract class OpIndex
 
     @Override
     public int build(BuildContext bctx, CodeBuilder code) {
+        TypeSystem   ts         = bctx.typeSystem;
         ConstantPool pool       = bctx.pool();
         RegisterInfo reg        = bctx.loadArgument(code, m_nTarget);
         TypeConstant typeTarget = reg.type();
@@ -248,13 +250,16 @@ public abstract class OpIndex
         boolean      fPrimitive = typeEl.isJitPrimitive();
 
         if (typeTarget.isArray()) {
-            ClassDesc cdArray = bctx.builder.getCCDesc(typeTarget);
+            // even an iArray<Number> reference uses the native indexed methods on Array
+            if (typeTarget.isJitCCInterface(ts)) {
+                code.checkcast(CD_Array);
+            }
 
             if (isMutating()) {
                 // duplicate the array on the stack and ensure that it is mutable
                 code.dup();
                 bctx.loadCtx(code);
-                code.invokevirtual(cdArray, "$ensureWriteable", MD_xvmVoid);
+                code.invokevirtual(CD_Array, "$ensureWriteable", MD_xvmVoid);
             }
 
             if (fPrimitive && !fNullable) {
@@ -264,7 +269,7 @@ public abstract class OpIndex
                 bctx.loadArgument(code, m_nIndex);
                 switch (getOpCode()) {
                     case OP_I_GET -> {
-                        code.invokevirtual(cdArray, "getElement$p", mdx(CD_Object, CD_long));
+                        code.invokevirtual(CD_Array, "getElement$p", mdx(CD_Object, CD_long));
                         if (!typeEl.equals(pool.typeObject())) {
                             code.checkcast(bctx.builder.getCCDesc(typeEl));
                         }
@@ -283,7 +288,8 @@ public abstract class OpIndex
                         if (value.flavor().isOptimized) {
                             Builder.box(code, value);
                         }
-                        code.invokevirtual(cdArray, "setElement$p", mdx(CD_void, CD_long, CD_Object));
+                        code.invokevirtual(CD_Array, "setElement$p",
+                                mdx(CD_void, CD_long, CD_Object));
                     }
 
                     default -> throw new UnsupportedOperationException(toName(getOpCode()));
@@ -329,8 +335,8 @@ public abstract class OpIndex
                 method = infoTarget.findOpMethod(sName, sOp, typeIndex);
             }
 
-            JitMethodDesc jmd      = method.getJitDesc(bctx.builder, typeTarget);
-            String        sJitName = method.ensureJitMethodName(bctx.typeSystem);
+            JitMethodDesc jmd      = method.getJitDesc(ts, typeTarget);
+            String        sJitName = method.ensureJitMethodName(ts);
 
             assert jmd.isOptimized;
             sJitName += Builder.OPT;
@@ -341,7 +347,7 @@ public abstract class OpIndex
             } else {
                 bctx.loadCallArguments(code, jmd, new int[] {m_nIndex});
             }
-            if (typeTarget.isJitCCInterface(bctx.typeSystem)) {
+            if (typeTarget.isJitCCInterface(ts)) {
                 code.invokeinterface(reg.cd(), sJitName, jmd.optimizedMD);
             } else {
                 code.invokevirtual(reg.cd(), sJitName, jmd.optimizedMD);
@@ -383,7 +389,7 @@ public abstract class OpIndex
                 if (typeTarget.isParameterizedDeep()) {
                     bctx.builder.generateCheckCast(code, typeEl, bctx.ctxSlot(code));
                 }
-                JitParams     params = JitParamDesc.computeJitParams(bctx.builder, typeEl);
+                JitParams     params = JitParamDesc.computeJitParams(ts, typeEl);
                 JitMethodDesc jmd    = new JitMethodDesc(typeTarget, params.apdStdParam(),
                         JitParamDesc.NONE, params.apdOptParam(),
                         params.isOptimized() ? JitParamDesc.NONE : null, false);
@@ -446,7 +452,7 @@ public abstract class OpIndex
             // a return is required, so load regElement to the stack
             //regElement.load(code);
         } else {
-            Builder.pop(code, bctx.builder, regElement.type());
+            Builder.pop(code, bctx.typeSystem, regElement.type());
         }
     }
 
@@ -522,7 +528,7 @@ public abstract class OpIndex
         } else {
             if (typeEl.isXvmPrimitive()) {
                 // must be XVM primitive
-                ClassDesc cd    = JitTypeDesc.getJitClass(bctx.builder, typeEl);
+                ClassDesc cd    = JitTypeDesc.getJitClass(bctx.typeSystem, typeEl);
                 int[]     slots = new int[cds.length];
 
                 slots[0] = bctx.storeTempValue(code, cds[0]);

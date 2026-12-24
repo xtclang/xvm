@@ -8,7 +8,7 @@ import org.xtclang.ecstasy.nType;
 import org.xtclang.ecstasy.Nullable;
 import org.xtclang.ecstasy.Object;
 
-import org.xtclang.ecstasy.collections.ArrayᐸObjectᐳ;
+import org.xtclang.ecstasy.collections.Array;
 
 import org.xvm.asm.ClassStructure;
 import org.xvm.asm.PropertyStructure;
@@ -28,12 +28,12 @@ public class nPropertyClassTemplate
         super(ctx, structure);
     }
 
-    private static final ArrayᐸObjectᐳ NO_PARAMS;
+    private static final Array NO_PARAMS;
 
     static {
         ModuleLoader loader = (ModuleLoader) nPropertyClassTemplate.class.getClassLoader();
         Ctx          ctx    = loader.getCtx();
-        NO_PARAMS = ArrayᐸObjectᐳ.$makeArray(ctx, TypeParameter.$xvmType);
+        NO_PARAMS = Array.$makeArray(ctx, TypeParameter.$xvmType);
     }
 
     /**
@@ -56,7 +56,7 @@ public class nPropertyClassTemplate
      * The native getter method for the property:
      * {@code @RO Contribution[] contribs}.
      */
-    public ArrayᐸObjectᐳ contribs$get(Ctx ctx) {
+    public Array contribs$get(Ctx ctx) {
         PropertyStructure  clz    = (PropertyStructure) $component;
         List<Contribution> values = new ArrayList<>();
         Action             action;
@@ -85,14 +85,14 @@ public class nPropertyClassTemplate
             values.add(Contribution.$new(ctx, action, template, delegatee, constraints));
         }
 
-        return ArrayᐸObjectᐳ.$makeArray(ctx, Contribution.$xvmType, values);
+        return Array.$makeArray(ctx, Contribution.$xvmType, values);
     }
 
     /**
      * The native getter method for the property:
      * {@code @RO TypeParameter[] typeParams}.
      */
-    public ArrayᐸObjectᐳ typeParams$get(Ctx ctx) {
+    public Array typeParams$get(Ctx ctx) {
         return NO_PARAMS;
     }
 
@@ -100,7 +100,7 @@ public class nPropertyClassTemplate
      * The native getter method for the property:
      * {@code @RO ClassTemplate![] classes}.
      */
-    public ArrayᐸObjectᐳ classes$get(Ctx ctx) {
+    public Array classes$get(Ctx ctx) {
         PropertyStructure   clz    = (PropertyStructure) $component;
         List<ClassTemplate> values = new ArrayList<>();
 
@@ -113,14 +113,14 @@ public class nPropertyClassTemplate
             }
         }
 
-        return ArrayᐸObjectᐳ.$makeArray(ctx, nClassTemplate.$xvmType, values);
+        return Array.$makeArray(ctx, nClassTemplate.$xvmType, values);
     }
 
     /**
      * The native getter method for the property:
      * {@code @RO MultiMethodTemplate[] multimethods}.
      */
-    public ArrayᐸObjectᐳ multimethods$get(Ctx ctx) {
+    public Array multimethods$get(Ctx ctx) {
         throw Exception.$unsupported(ctx, "Not Implemented");
     }
 
@@ -128,7 +128,7 @@ public class nPropertyClassTemplate
      * The native getter method for the property:
      * {@code @RO PropertyTemplate[] properties}.
      */
-    public ArrayᐸObjectᐳ properties$get(Ctx ctx) {
+    public Array properties$get(Ctx ctx) {
         PropertyStructure      clz    = (PropertyStructure) $component;
         List<PropertyTemplate> values = new ArrayList<>();
 
@@ -138,7 +138,7 @@ public class nPropertyClassTemplate
             }
         }
 
-        return ArrayᐸObjectᐳ.$makeArray(ctx, nPropertyTemplate.$xvmType, values);
+        return Array.$makeArray(ctx, nPropertyTemplate.$xvmType, values);
     }
 
     @Override
@@ -181,7 +181,7 @@ public class nPropertyClassTemplate
     }
 
     @Override
-    public Class ensureClass(Ctx ctx, ArrayᐸObjectᐳ actualTypes) {
+    public Class ensureClass(Ctx ctx, Array actualTypes) {
         // TODO the interpreter throws Unsupported in RTPropertyClassTemplate.x
         throw Exception.$unsupported(ctx, "");
     }

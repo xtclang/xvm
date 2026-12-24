@@ -104,8 +104,9 @@ public class NumberBuilder extends AugmentingBuilder {
 
                 if (generator == null) {
                     TypeConstant  baseType = prop.getIdentity().getClassIdentity().getType();
-                    JitMethodDesc jmd      = actualProp.getGetterJitDesc(this, thisType);
-                    if (!jmd.standardMD.equals(prop.getGetterJitDesc(this, baseType).standardMD)) {
+                    JitMethodDesc jmd      = actualProp.getGetterJitDesc(typeSystem, thisType);
+                    JitMethodDesc baseJmd  = prop.getGetterJitDesc(typeSystem, baseType);
+                    if (!jmd.standardMD.equals(baseJmd.standardMD)) {
                         // naturally compiled covariant getters still need the base signature;
                         // e.g. Dec32.emax returns Int, while FPNumber.emax returns IntNumber
                         generatePrimitiveGetterWrapper(classBuilder, prop,
@@ -255,7 +256,7 @@ public class NumberBuilder extends AugmentingBuilder {
 
         if (jmd.isPrimitivized()) {
             TypeConstant  typeDeclared = method.getJitIdentity().getClassIdentity().getType();
-            JitMethodDesc jmdDeclared  = method.getJitDesc(this, typeDeclared);
+            JitMethodDesc jmdDeclared  = method.getJitDesc(typeSystem, typeDeclared);
             if (jmdDeclared.isOptimized && !jmdDeclared.isOptimizedStatic &&
                     !isNativeMethod(jitName + OPT, jmdDeclared.optimizedMD)) {
                 assembleOptimizedCap(classBuilder, jitName + OPT, jitName + OPT, jmdDeclared, jmd,
@@ -444,7 +445,7 @@ public class NumberBuilder extends AugmentingBuilder {
     protected void assemblePrimitivePropertyAccessor(ClassBuilder classBuilder, PropertyInfo prop,
             PropertyInfo declaredProp, BiConsumer<CodeBuilder, JitMethodDesc> generator) {
 
-        JitMethodDesc jmd   = prop.getGetterJitDesc(this, thisType);
+        JitMethodDesc jmd   = prop.getGetterJitDesc(typeSystem, thisType);
         String        name  = prop.ensureGetterJitMethodName(typeSystem);
         int           flags = ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC;
 
@@ -472,7 +473,7 @@ public class NumberBuilder extends AugmentingBuilder {
     protected void generatePrimitiveGetterWrapper(ClassBuilder classBuilder,
             PropertyInfo declaredProp, String methodName, JitMethodDesc jmd) {
         TypeConstant   parentType = declaredProp.getIdentity().getParentConstant().getType();
-        JitMethodDesc  jmdWrapper = declaredProp.getGetterJitDesc(this, parentType);
+        JitMethodDesc  jmdWrapper = declaredProp.getGetterJitDesc(typeSystem, parentType);
         String         jitName    = jmdWrapper.isOptimized ? methodName + OPT : methodName;
         MethodTypeDesc md         = jmdWrapper.isOptimized
                                         ? jmdWrapper.optimizedMD
@@ -511,7 +512,7 @@ public class NumberBuilder extends AugmentingBuilder {
     /**
      * Assemble an optimized static implementation of "bits$get$p()".
      *
-     * <p>{@code return ArrayBit.fromLongs(bitLength, rawBits);}
+     * <p>{@code return ArrayᐸBitᐳ.$fromLongs(ctx, bitLength, rawBits);}
      */
     protected void generateBitsGet(CodeBuilder code, JitMethodDesc jmd) {
         long bitLength = getBitLength();
@@ -635,9 +636,9 @@ public class NumberBuilder extends AugmentingBuilder {
         TypeConstant typePositive = pool.ensureVirtualChildTypeConstant(typeSignum, "Positive");
         TypeConstant typeNegative = pool.ensureVirtualChildTypeConstant(typeSignum, "Negative");
         TypeConstant typeZero     = pool.ensureVirtualChildTypeConstant(typeSignum, "Zero");
-        ClassDesc    cdPositive   = JitTypeDesc.getJitClass(this, typePositive);
-        ClassDesc    cdNegative   = JitTypeDesc.getJitClass(this, typeNegative);
-        ClassDesc    cdZero       = JitTypeDesc.getJitClass(this, typeZero);
+        ClassDesc    cdPositive   = JitTypeDesc.getJitClass(typeSystem, typePositive);
+        ClassDesc    cdNegative   = JitTypeDesc.getJitClass(typeSystem, typeNegative);
+        ClassDesc    cdZero       = JitTypeDesc.getJitClass(typeSystem, typeZero);
 
         boolean signed        = !thisType.isA(pool().typeUIntNumber());
         Label   labelZero     = code.newLabel();
@@ -995,7 +996,7 @@ public class NumberBuilder extends AugmentingBuilder {
             // the sign bit
             // we call a helper method on FPNumber to obtain the signum for this value
             // the helper signature params are the same as the method we are generating code for
-            ClassDesc      cd       = JitTypeDesc.getJitClass(this, pool.typeFPNumber());
+            ClassDesc      cd       = JitTypeDesc.getJitClass(typeSystem, pool.typeFPNumber());
             MethodTypeDesc mdSignum = md(CD_int, jmd.optimizedMD.parameterArray());
             ClassDesc[]    params   = mdSignum.parameterArray();
             for (int i = 0; i < params.length; i++) {
@@ -1080,7 +1081,8 @@ public class NumberBuilder extends AugmentingBuilder {
      * Assemble optimized static implementations of "toBitArray$p()", "toNibbleArray$p()", and
      * "toByteArray$p()".
      *
-     * <p>{@code return Array.fromLongs(mutability, bitLength, rawBits);}
+     * <p>Call the specialized array's {@code $fromLongs} factory with the size in bits for
+     * bit and nibble arrays, or in bytes for byte arrays.
      */
     protected void generateToArray(CodeBuilder code, JitMethodDesc jmd, String jitName) {
         long      bitLength = getBitLength();

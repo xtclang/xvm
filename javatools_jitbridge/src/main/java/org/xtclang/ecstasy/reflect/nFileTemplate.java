@@ -15,7 +15,7 @@ import org.xtclang.ecstasy.Exception;
 import org.xtclang.ecstasy.Nullable;
 import org.xtclang.ecstasy.Object;
 
-import org.xtclang.ecstasy.collections.ArrayᐸObjectᐳ;
+import org.xtclang.ecstasy.collections.Array;
 import org.xtclang.ecstasy.collections.ArrayᐸUInt8ᐳ;
 
 import org.xtclang.ecstasy.temporal.Time;
@@ -81,7 +81,7 @@ public class nFileTemplate
      * The native getter method for the property:
      * {@code @RO String[] moduleNames}.
      */
-    public ArrayᐸObjectᐳ moduleNames$get(Ctx ctx) {
+    public Array moduleNames$get(Ctx ctx) {
         List<String> names = ((FileStructure) $component).buildFileInfo()
                 .modules()
                 .keySet()
@@ -89,7 +89,7 @@ public class nFileTemplate
                 .map(name -> String.of(ctx, name))
                 .toList();
 
-        return ArrayᐸObjectᐳ.$makeStringArray(ctx, names);
+        return Array.$makeStringArray(ctx, names);
     }
 
     /**

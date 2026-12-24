@@ -1608,16 +1608,16 @@ public class MethodInfo
      * @return the JitMethodDesc for this method within the builder's type
      */
     public JitMethodDesc getJitDesc(Builder builder) {
-        return getJitDesc(builder, builder.getThisType());
+        return getJitDesc(builder.typeSystem, builder.getThisType());
     }
 
     /**
      * @return the JitMethodDesc for this method within the specified container type
      */
-    public JitMethodDesc getJitDesc(Builder builder, TypeConstant typeContainer) {
-        ConstantPool pool = builder.pool();
+    public JitMethodDesc getJitDesc(TypeSystem ts, TypeConstant typeContainer) {
+        ConstantPool pool = ts.pool();
         if (typeContainer.isA(pool.typeRef()) &&
-                builder.typeSystem.findReservedJitName(getJitIdentity()) != null) {
+                ts.findReservedJitName(getJitIdentity()) != null) {
             // all Ref and Var specializations share the native interfaces' erased signatures
             TypeConstant typeBase = typeContainer.isA(pool.typeVar())
                     ? pool.typeVar()
@@ -1627,13 +1627,13 @@ public class MethodInfo
                     getJitIdentity().getName(), getSignature().getParamCount(), MethodKind.Method).
                     iterator().next());
 
-            return methodNative.computeJitDesc(builder, typeBase);
+            return methodNative.computeJitDesc(ts, typeBase);
         }
 
-        return computeJitDesc(builder, typeContainer);
+        return computeJitDesc(ts, typeContainer);
     }
 
-    private JitMethodDesc computeJitDesc(Builder builder, TypeConstant typeContainer) {
+    private JitMethodDesc computeJitDesc(TypeSystem ts, TypeConstant typeContainer) {
         MethodBody head = getHead();
         return switch (head.getImplementation()) {
             case Capped -> {
@@ -1653,7 +1653,7 @@ public class MethodInfo
                 MethodBody target = aBody[iBody];
                 if (target.getImplementation() != Implementation.Delegating ||
                         target.getMethodStructure() != null) {
-                    yield target.getJitDesc(builder, typeContainer);
+                    yield target.getJitDesc(ts, typeContainer);
                 }
 
                 TypeInfo        infoType = typeContainer.ensureTypeInfo();
@@ -1664,7 +1664,7 @@ public class MethodInfo
                 // the capped method, while the narrowing method supplies its classification and
                 // default-parameter count
                 SignatureConstant sig = getSignature();
-                yield JitMethodDesc.of(builder, typeContainer, JitMethodDesc.flagsFor(method),
+                yield JitMethodDesc.of(ts, typeContainer, JitMethodDesc.flagsFor(method),
                         sig.getRawParams(), sig.getRawReturns(),
                         method.getTypeParamCount() + getRequiredParamCount(infoType));
             }
@@ -1673,13 +1673,13 @@ public class MethodInfo
                 // there could be multiple delegates; take the first "real" one
                 for (MethodBody body : getChain()) {
                     if (body.getImplementation() != Implementation.Delegating) {
-                        yield body.getJitDesc(builder, typeContainer);
+                        yield body.getJitDesc(ts, typeContainer);
                     }
                 }
                 throw new IllegalStateException();
             }
 
-            default -> head.getJitDesc(builder, typeContainer);
+            default -> head.getJitDesc(ts, typeContainer);
         };
     }
 

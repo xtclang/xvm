@@ -4,7 +4,7 @@ import org.xtclang.ecstasy.nEnum;
 import org.xtclang.ecstasy.Nullable;
 import org.xtclang.ecstasy.Object;
 
-import org.xtclang.ecstasy.collections.ArrayᐸObjectᐳ;
+import org.xtclang.ecstasy.collections.Array;
 
 import org.xtclang.ecstasy.text.Char;
 import org.xtclang.ecstasy.text.String;
@@ -34,7 +34,7 @@ public interface ComponentTemplate extends Object {
      */
     @JitName
     @JitGenerated
-    ArrayᐸObjectᐳ children(Ctx ctx);
+    Array children(Ctx ctx);
 
     /**
      * The getter method for the property:

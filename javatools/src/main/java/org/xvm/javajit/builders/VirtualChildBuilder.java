@@ -17,6 +17,7 @@ import org.xvm.asm.Constants.Access;
 
 import org.xvm.asm.constants.ChildInfo;
 import org.xvm.asm.constants.IdentityConstant;
+import org.xvm.asm.constants.JitInfo;
 import org.xvm.asm.constants.MethodBody;
 import org.xvm.asm.constants.MethodConstant;
 import org.xvm.asm.constants.MethodInfo;
@@ -27,7 +28,6 @@ import org.xvm.asm.constants.TypeInfo;
 import org.xvm.asm.constants.TypeInfo.MethodKind;
 
 import org.xvm.javajit.BuildContext;
-import org.xvm.javajit.Builder;
 import org.xvm.javajit.JitCallDesc;
 import org.xvm.javajit.JitCallDesc.Kind;
 import org.xvm.javajit.JitDetachedBodyDesc;
@@ -73,11 +73,11 @@ public class VirtualChildBuilder extends CommonBuilder {
         if (isShoulderClass()) {
             return super.getSuperCD();
         }
-        return javaSuperType == null
-                ? thisType.isConst() ? CD_nConst : CD_nObject
-                : javaSuperType.isVirtualChildClass()
-                        ? javaSuperType.getJitICDesc(typeSystem)
-                        : getCCDesc(javaSuperType);
+        if (javaSuperType == null) {
+            return thisType.isConst() ? CD_nConst : CD_nObject;
+        }
+        JitInfo info = javaSuperType.ensureJitInfo(typeSystem);
+        return javaSuperType.isVirtualChildClass() ? info.jicDesc() : info.jccDesc();
     }
 
     @Override
@@ -126,7 +126,7 @@ public class VirtualChildBuilder extends CommonBuilder {
     @Override
     protected void invokePropertyInitializer(CodeBuilder code, MethodInfo initializer,
                                              JitMethodDesc jmd) {
-        JitCallDesc call = resolveChildMethodCall(this, initializer.getHead(), thisType);
+        JitCallDesc call = resolveChildMethodCall(typeSystem, initializer.getHead(), thisType);
         code.aload(0).dup().checkcast(call.receiverCD()).aload(code.parameterSlot(0));
         call.invoke(code, false);
     }
@@ -136,18 +136,18 @@ public class VirtualChildBuilder extends CommonBuilder {
      * A hard-left body uses a concrete receiver; a derived-child body uses an interface receiver
      * that can also be implemented by differently named children.
      */
-    public static JitCallDesc resolveChildMethodCall(Builder builder, MethodBody body,
+    public static JitCallDesc resolveChildMethodCall(TypeSystem ts, MethodBody body,
                                                      TypeConstant receiverType) {
-        TypeSystem   ts    = builder.typeSystem;
-        TypeConstant owner = body.resolveDeclaringType(builder.pool(), receiverType);
+        TypeConstant owner = body.resolveDeclaringType(ts.pool(), receiverType);
 
         // a composed chain can carry a resolved signature (echo(Object)) while the original
         // declaration still uses a formal (echo(Element)); retain the declaration's JIT name
         MethodInfo method = owner.ensureAccess(Access.PRIVATE).ensureTypeInfo()
                 .getMethodById(body.getMethodStructure().getIdentityConstant());
         assert method != null;
-        return new JitCallDesc(builder.getImplDesc(owner), DetachedBody + method.ensureJitMethodName(ts),
-                body.getJitDesc(builder, owner), Kind.Static, false, receiverDesc(ts, owner));
+        JitInfo info = owner.ensureJitInfo(ts);
+        return new JitCallDesc(info.jImplDesc(), DetachedBody + method.ensureJitMethodName(ts),
+                body.getJitDesc(ts, owner), Kind.Static, false, receiverDesc(owner, info));
     }
 
     @Override
@@ -157,7 +157,7 @@ public class VirtualChildBuilder extends CommonBuilder {
         }
         // child constructor bodies use the callable interface; annotation constructors use JIC
         return bctx.isConstructor && !hasConstructionSiteAnnotations()
-                ? thisType.getJitCCDesc(typeSystem)
+                ? getCCDesc(thisType)
                 : super.getThisCD(bctx);
     }
 
@@ -230,7 +230,7 @@ public class VirtualChildBuilder extends CommonBuilder {
                 continue;
             }
 
-            JitMethodDesc  getter  = prop.getGetterJitDesc(builder, builder.thisType);
+            JitMethodDesc  getter  = prop.getGetterJitDesc(builder.typeSystem, builder.thisType);
             JitParamDesc[] returns = getter.isOptimized
                     ? getter.getAllOptimizedReturns(0)
                     : getter.standardReturns;
@@ -278,8 +278,8 @@ public class VirtualChildBuilder extends CommonBuilder {
             String name = addJitSuffix(DetachedBody + MethodInfo.getJitIdentity(bctx.callChain, 0)
                                                                 .ensureJitMethodName(typeSystem), depth);
             bctx.buildSuper(name, depth);
-            return new JitCallDesc(art.CD(), name, body.getJitDesc(this, thisType), Kind.Static,
-                    false, detached.receiverCD);
+            return new JitCallDesc(art.CD(), name, body.getJitDesc(typeSystem, thisType),
+                    Kind.Static, false, detached.receiverCD);
         }
 
         if (!targetType.isVirtualChildClass()) {
@@ -319,13 +319,14 @@ public class VirtualChildBuilder extends CommonBuilder {
                     : prop.ensureSetterJitMethodName(typeSystem);
 
             JitMethodDesc jmd = isGetter
-                    ? prop.getGetterJitDesc(this, ownerType)
-                    : prop.getSetterJitDesc(this, ownerType);
+                    ? prop.getGetterJitDesc(typeSystem, ownerType)
+                    : prop.getSetterJitDesc(typeSystem, ownerType);
 
-            return new JitCallDesc(getImplDesc(ownerType), DetachedBody + name, jmd,
-                    Kind.Static, false, receiverDesc(typeSystem, ownerType));
+            JitInfo info = ownerType.ensureJitInfo(typeSystem);
+            return new JitCallDesc(info.jImplDesc(), DetachedBody + name, jmd,
+                    Kind.Static, false, receiverDesc(ownerType, info));
         }
-        return resolveChildMethodCall(this, body, ownerType);
+        return resolveChildMethodCall(typeSystem, body, ownerType);
     }
 
     @Override
@@ -375,8 +376,8 @@ public class VirtualChildBuilder extends CommonBuilder {
                 : prop.ensureSetterJitMethodName(typeSystem);
 
         JitMethodDesc jmd = isGetter
-                ? prop.getGetterJitDesc(this, thisType)
-                : prop.getSetterJitDesc(this, thisType);
+                ? prop.getGetterJitDesc(typeSystem, thisType)
+                : prop.getSetterJitDesc(typeSystem, thisType);
 
         if (body.isAbstract()) {
             addAbstractMethod(classBuilder, name, jmd);
@@ -538,13 +539,13 @@ public class VirtualChildBuilder extends CommonBuilder {
             // like a hard-left super call; D.C0 then calls its fixed B.C0 predecessor.
             MethodInfo   orig     = constructor.getChildConstructorOrigin();
             TypeConstant origType = resolveType(orig.getIdentity().getClassIdentity());
-            return new JitCallDesc(thisType.getJitICDesc(typeSystem),
+            return new JitCallDesc(getICDesc(thisType),
                     SuperRouter + ownerId.getName() + "$" + orig.ensureJitMethodName(typeSystem),
-                    orig.getJitDesc(this, origType), Kind.Virtual, false, null);
+                    orig.getJitDesc(typeSystem, origType), Kind.Virtual, false, null);
         }
         return JitCallDesc.static_(getImplDesc(declaredType),
                 constructor.ensureJitMethodName(typeSystem),
-                constructor.getJitDesc(this, declaredType),
+                constructor.getJitDesc(typeSystem, declaredType),
                 false);
     }
 
@@ -566,8 +567,8 @@ public class VirtualChildBuilder extends CommonBuilder {
                 MethodInfo    orig      = ctor.getChildConstructorOrigin();
                 String        origName  = orig.ensureJitMethodName(typeSystem);
                 TypeConstant  origType  = resolveType(orig.getIdentity().getClassIdentity());
-                JitMethodDesc origJmd   = orig.getJitDesc(this, origType);
-                JitMethodDesc targetJmd = ctor.getJitDesc(this, targetType);
+                JitMethodDesc origJmd   = orig.getJitDesc(typeSystem, origType);
+                JitMethodDesc targetJmd = ctor.getJitDesc(typeSystem, targetType);
                 String        name      = SuperRouter + child.getName() + "$" + origName;
                 JitCallDesc   target    = JitCallDesc.static_(getImplDesc(targetType),
                         ctor.ensureJitMethodName(typeSystem), targetJmd, false);
@@ -601,7 +602,7 @@ public class VirtualChildBuilder extends CommonBuilder {
 
                 TypeConstant  targetType = resolveType(owner);
                 TypeConstant  baseType   = findHardLeft(targetType);
-                JitMethodDesc baseJmd    = body.getJitDesc(this, baseType);
+                JitMethodDesc baseJmd    = body.getJitDesc(typeSystem, baseType);
                 JitCallDesc   target     = resolveChildCall(body, targetType);
                 ClassDesc     baseCD     = getPureImplDesc(baseType);
                 String        methodName = target.name().substring(DetachedBody.length());
@@ -747,7 +748,7 @@ public class VirtualChildBuilder extends CommonBuilder {
             return;
         }
 
-        JitCallDesc         call     = resolveChildMethodCall(this, body, thisType);
+        JitCallDesc         call     = resolveChildMethodCall(typeSystem, body, thisType);
         JitDetachedBodyDesc bodyJmd  = call.jmd().asDetached(call.receiverCD());
         String              bodyName = call.name();
         BuildContext        bctx     = new BuildContext(this, typeInfo, method, bodyJmd, depth);
@@ -829,11 +830,11 @@ public class VirtualChildBuilder extends CommonBuilder {
      *
      * <p/> Hard-left bodies need a concrete receiver to call their super-routers.
      */
-    private static ClassDesc receiverDesc(TypeSystem ts, TypeConstant owner) {
+    private static ClassDesc receiverDesc(TypeConstant owner, JitInfo info) {
         // a hard-left C1 extends C0 and invokes its super-router on the concrete C1 receiver
-        return owner.isJitBaseVirtualChild() && owner.isJitCCInterface(ts)
-                ? owner.getJitImplDesc(ts)
-                : owner.getJitCCDesc(ts);
+        return owner.isJitBaseVirtualChild() && info.isJccInterface()
+                ? info.jImplDesc()
+                : info.jccDesc();
     }
 
     /**

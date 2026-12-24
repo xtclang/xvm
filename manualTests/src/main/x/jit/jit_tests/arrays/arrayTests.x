@@ -13,6 +13,8 @@ package arrayTests {
         testNamedArrayVar();
         testPrimitiveArrayVar();
         testNullablePrimitiveArrayVar();
+        testNumberArrayWidening();
+        testOrderableArrayWidening();
         testArrayEquals();
         testDistinctPrimitive();
         testDistinct();
@@ -106,6 +108,26 @@ package arrayTests {
         Array<Int?> makeNullablePrimitiveArray(Int? first, Int? second) {
             return [first, second];
         }
+    }
+
+    /**
+     * An Int[] must be usable as a Number[] despite its specialized primitive storage.
+     */
+    void testNumberArrayWidening() {
+        Int[] ints = [1, 2];
+        assert count(ints) == 2;
+
+        Int count(Number[] numbers) = numbers.size;
+    }
+
+    /**
+     * Widen between two Array specializations without changing the element storage.
+     */
+    void testOrderableArrayWidening() {
+        String[] strings = ["a", "b"];
+        assert count(strings) == 2;
+
+        Int count(Orderable[] values) = values.size;
     }
 
     void testArrayEquals() {

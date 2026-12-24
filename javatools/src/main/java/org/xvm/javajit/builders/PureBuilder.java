@@ -76,11 +76,7 @@ public class PureBuilder extends CommonBuilder {
     protected void assembleInterfaces(ClassBuilder classBuilder) {
         List<ClassDesc> interfaces = new ArrayList<>();
 
-        if (art.shape() == ClassfileShape.Pure && isSpecializedInterface()) {
-            // both iHBag<Object> and iHBag<Int> extend iHBag
-            interfaces.add(getCentralInterfaceDesc(thisType));
-        }
-
+        addSpecializationInterfaces(interfaces);
         addContributionInterfaces(typeInfo, interfaces, true);
 
         if (interfaces.isEmpty()) {
@@ -132,12 +128,15 @@ public class PureBuilder extends CommonBuilder {
             // - nested properties, which belong to their enclosing member
             // - constant properties, which are static
             // - formal type properties, which represent type parameters
-            if (entry.getKey().isTopLevel() && !prop.isConstant() && !prop.isFormalType()) {
+            // - inherited accessors, since redeclaring e.g. List.indexed on iArray would
+            //   hide the inherited default getter
+            if (entry.getKey().isTopLevel() && !prop.isConstant() && !prop.isFormalType()
+                    && shouldGenerate(prop.getIdentity())) {
                 addAbstractMethod(classBuilder, prop.ensureGetterJitMethodName(typeSystem),
-                        prop.getGetterJitDesc(this, thisType));
+                        prop.getGetterJitDesc(typeSystem, thisType));
                 if (prop.isVar()) {
                     addAbstractMethod(classBuilder, prop.ensureSetterJitMethodName(typeSystem),
-                            prop.getSetterJitDesc(this, thisType));
+                            prop.getSetterJitDesc(typeSystem, thisType));
                 }
             }
         }

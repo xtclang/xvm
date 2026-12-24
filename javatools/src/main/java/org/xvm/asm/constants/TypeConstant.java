@@ -67,7 +67,6 @@ import org.xvm.javajit.ModuleLoader;
 import org.xvm.javajit.RegisterInfo;
 import org.xvm.javajit.TypeSystem;
 
-import org.xvm.javajit.builders.ArrayBuilder;
 import org.xvm.runtime.ClassTemplate;
 import org.xvm.runtime.Container;
 import org.xvm.runtime.Frame;
@@ -7364,9 +7363,9 @@ public abstract class TypeConstant
      */
     public JitInfo ensureJitInfo(TypeSystem ts) {
         // first, check the cache
-        JitInfo jitInfo = m_jitInfo;
-        if (jitInfo != null && jitInfo.isValidIn(ts)) {
-            return jitInfo;
+        JitInfo cached = m_jitInfo;
+        if (cached != null && cached.isValidIn(ts)) {
+            return cached;
         }
 
         // while this type must be "in" the passed TypeSystem, it's possible that a TypeSystem
@@ -7376,6 +7375,7 @@ public abstract class TypeConstant
 
         // obtain the same TypeConstant from the "most specific ModuleLoader's ConstantPool"
         TypeConstant that = loader.module.getConstantPool().register(this);
+        JitInfo      jitInfo;
         if (this == that) {
             // this is the right place to create and cache the JitInfo for this type
             jitInfo = buildJitInfo(loader);
@@ -7385,7 +7385,13 @@ public abstract class TypeConstant
             jitInfo = that.ensureJitInfo(ts);
         }
 
-        m_jitInfo = jitInfo;
+        // if another thread published a valid result first, share that same instance
+        while (!s_jitInfo.compareAndSet(this, cached, jitInfo)) {
+            cached = m_jitInfo;
+            if (cached != null && cached.isValidIn(ts)) {
+                return cached;
+            }
+        }
         return jitInfo;
     }
 
@@ -7460,11 +7466,16 @@ public abstract class TypeConstant
      * @see "doc/jit-class-names.txt"
      */
     public TypeConstant getJitType(TypeSystem ts) {
-        if (isArray() && !isParamsSpecified() && !isRelationalType()) {
-            // TODO: REMOVE - compensation for unfinished Array handling
-            return ts.pool().typeArray();
-        }
         return ensureJitInfo(ts).jitType();
+    }
+
+    /**
+     * @return the type used to resolve member signatures on the JCC. For example, a call
+     *         through central Array uses the signatures of {@code Array<Object>} even for
+     *         an {@code Array<Number>} receiver.
+     */
+    public TypeConstant getJitCCType(TypeSystem ts) {
+        return ensureJitInfo(ts).jccType();
     }
 
     /**
@@ -7537,11 +7548,10 @@ public abstract class TypeConstant
             type = type.getSingleUnderlyingClass(true).getType(); // naked central type
         }
 
-        // jitUsesCentralInterface() covers both arm-level classes and Ecstasy interfaces;
-        // we produce pure interface only for arm-level classes so that interfaces retain
-        // access to their default methods
+        // calls on a class can use its Pure interface, e.g. iArray<Number> accepts Array<Int>
+        // when the Impl shape is already an interface, keep it to retain its default methods
         String name = type.buildJitName(ts);
-        return isJitDerivedVirtualChild() || type.isClassType() && type.jitUsesCentralInterface(ts)
+        return jitInfo.isJccInterface() && !jitInfo.isJitImplInterface()
                 ? TypeSystem.pureInterface(name)
                 : name;
     }
@@ -7558,6 +7568,15 @@ public abstract class TypeConstant
      */
     protected String computeJImplName(JitInfo jitInfo) {
         return buildJitName(jitInfo.typeSystem());
+    }
+
+    /**
+     * @return the instantiator interface for this declaration. For example, the factories
+     *         for central class Bag and central interface iHBag are sBag and sHBag.
+     */
+    public ClassDesc getJitInstantiatorDesc(TypeSystem ts) {
+        String name = getSingleUnderlyingClass(true).getType().buildJitName(ts);
+        return ClassDesc.of(TypeSystem.funkyInterface(name));
     }
 
     private String buildJitName(TypeSystem ts) {
@@ -7593,19 +7612,6 @@ public abstract class TypeConstant
         if (id instanceof ModuleConstant) {
             // the module class uses a synthetic name, not a user-supplied identifier
             return loader.prefix + Builder.MODULE;
-        }
-
-        if (id.equals(pool.clzArray())) {
-            // see ParameterizedTypeConstant#buildJitClassName
-            TypeConstant typeEl = getParamType(0);
-            if (typeEl.isFormalType() || typeEl.equals(pool.typeObject())) {
-                return Builder.N_ArrayObj;
-            } else if (typeEl.isJitPrimitive()) {
-                return ArrayBuilder.getArrayName(typeEl);
-            } else {
-                // REVIEW CP: this is wrong
-                return Builder.N_ArrayObj;
-            }
         }
 
         if (id.equals(pool.clzClass())) {
@@ -7653,8 +7659,9 @@ public abstract class TypeConstant
         // keep legacy names for normalized types that do not participate in L2 specialization
         boolean fParamSuffix = getParamsCount() > 0;
         if (fParamSuffix && id.getComponent() instanceof ClassStructure clz
-                && !clz.isJitL2Specializable() && equals(clz.getNormalizedType())) {
-            fParamSuffix = false;
+                && equals(clz.getNormalizedType())) {
+            // method mixins such as @Op can require a suffix even though they have no graph
+            fParamSuffix = clz.isJitL2Specializable();
         }
         if (fParamSuffix || isVirtualChild() ||
                 sb.indexOf(HASH_MARKER) >= 0) {
@@ -7697,6 +7704,40 @@ public abstract class TypeConstant
     }
 
     /**
+     * @return the specialization graph for this JIT type, or {@link JitSpecializationGraph#NONE}
+     *         if neither L1 nor L2 applies
+     */
+    public JitSpecializationGraph getJitSpecializationGraph() {
+        if (!isParameterizedDeep() || !isSingleUnderlyingClass(true)
+                || isTuple() || isFunction() || isMethod()) {
+            return JitSpecializationGraph.NONE;
+        }
+
+        ClassStructure clz = getSingleUnderlyingClass(true).getClassStructure();
+        if (isAnnotated()) {
+            // an annotation on @A Bag<Int> can contribute conditional mixins that don't apply to Bag
+            TypeConstant type = clz.getNormalizedType().adoptAnnotations(getConstantPool(), this);
+            return JitSpecializationGraph.build(type);
+        }
+        return clz.ensureJitSpecializationGraph();
+    }
+
+    /**
+     * A type is layer one specializable if varying its type parameters or those of a virtual
+     * parent can change which conditional mixins are incorporated. For example, both
+     * {@code Range<Orderable>} and {@code Range<Sequential>} are specializable, even though
+     * only the latter incorporates the conditional mixin.
+     *
+     * @return {@code true} iff this type is "layer one specializable"
+     *
+     * @see "doc/jit-class-names.txt"
+     */
+    public boolean isJitL1Specializable(TypeSystem ts) {
+        return isSingleUnderlyingClass(true) &&
+                normalizeParameters().ensureJitInfo(ts).specialization().isL1Specializable();
+    }
+
+    /**
      * An Ecstasy type is called "layer two specializable" iff:
      * <ul>
      *   <li>it is parameterized (has generic types); and</li>
@@ -7704,7 +7745,7 @@ public abstract class TypeConstant
      *       JIT-Primitive type.</li>
      * </ul>
      *
-     * @return {@code true} iff this type is Specializable
+     * @return {@code true} iff this type is "layer two specializable"
      *
      * @see "doc/jit-class-names.txt"
      */
@@ -7714,28 +7755,13 @@ public abstract class TypeConstant
     }
 
     /**
-     * @return {@code true} iff this type is L2 specializable and at least one type parameter of
-     *         this type or its virtual parent is a JIT primitive; for example, {@code Bag<Int>} and
-     *         {@code Bag<Int?>} qualify, while {@code Bag<Object>}} and {@code HBag<Hashable>}
-     *         do not
+     * @return {@code true} iff this type has a center column and a canonical type argument of
+     *         this type or its virtual parent is a JIT primitive. For example, {@code Bag<Int>}
+     *         qualifies, while {@code Bag<Int?>} canonicalizes to {@code Bag<Object>} and does
+     *         not qualify.
      */
     public boolean isJitPrimitiveL2Specialized(TypeSystem ts) {
-        if (!jitHasCenterColumn(ts)) {
-            return false;
-        }
-
-        // a child uses its parent's formal parameters even if it declares none of its own
-        if (isVirtualChild() && getParentType().isJitPrimitiveL2Specialized(ts)) {
-            return true;
-        }
-
-        TypeConstant jitType = getJitType(ts);
-        for (TypeConstant param : jitType.getParamTypesArray()) {
-            if (param.isJitPrimitive()) {
-                return true;
-            }
-        }
-        return false;
+        return ensureJitInfo(ts).specialization().isPrimitiveL2Specialized();
     }
 
     /**
@@ -7769,13 +7795,11 @@ public abstract class TypeConstant
     }
 
     /**
-     * @return {@code true} iff this type uses JIT specialization that results in the central
-     *         interface be created.
+     * @return {@code true} iff the declaration has a center column, whether or not this
+     *         particular type {@link #jitUsesCenterColumn uses it} for calls
      */
     public boolean jitHasCenterColumn(TypeSystem ts) {
-        // this type has the central column iff the (naked) declaration type does
-        return isSingleUnderlyingClass(true) &&
-                getSingleUnderlyingClass(true).getType().jitUsesCenterColumn(ts);
+        return isJitL2Specializable();
     }
 
     /**
@@ -7794,41 +7818,28 @@ public abstract class TypeConstant
             return false;
         }
 
-        if (this.getParamsCount() < typeNormalized.getParamsCount()) {
+        // omitted arguments are a property of the original type, not the shared JitInfo
+        if (getParamsCount() < typeNormalized.getParamsCount()) {
             // as an optimization, we could check the missing params to see if each missing param
             // has the possibility of any L2 specialization, and if not we can ignore them
             return true;
         }
 
-        // at this point, we know that this type is fully parameterized, will be L2 specialized by
-        // the JIT, and the JIT will create a center column, so we need to identify if the type
-        // parameters specified for this type are such that it creates confusion between the
-        // normalized type of the class and the L2 specialization that implements the normalized
-        // type of the class
-        return getJitType(ts).removeAnnotations().removeAutoNarrowing().isNormalized();
+        JitInfo.Specialization spec = ensureJitInfo(ts).specialization();
+        return spec.isRoot() || spec.usesCentralClass();
     }
 
     /**
-     * @return {@code true} iff this type will be stored in (fields and registers of) and invoked on
-     *         (ClassDesc of) a Java interface representation of the Ecstasy type
+     * @return {@code true} iff calls on this type use the central Java interface
      *
      * @see "doc/jit-class-names.txt II.10(d)"
      */
     public boolean jitUsesCentralInterface(TypeSystem ts) {
-        if (!jitUsesCenterColumn(ts)) {
-            return false;
-        }
-
-        if (isInterfaceType()) {
-            return true;
-        }
-
         // Bag has a central class and a central interface, but calls are made against the class and
         // not the interface; on the other hand, HBag produces a central interface but no central
         // class, so calls are necessarily made against the interface
-        ClassStructure clz      = getSingleUnderlyingClass(false).getClassStructure();
-        ClassStructure clzSuper = clz.getSuper();
-        return clzSuper != null && clzSuper.getFormalType().jitHasCenterColumn(ts);
+        return jitUsesCenterColumn(ts) &&
+                !normalizeParameters().ensureJitInfo(ts).specialization().hasCentralClass();
     }
 
     /**
@@ -7842,13 +7853,6 @@ public abstract class TypeConstant
 
         if (typeThatJit.equals(getConstantPool().typeObject()) || typeThisJit.equals(typeThatJit)) {
             return true;
-        }
-
-        // TODO remove when Array has a central column
-        // the native Java class for Array<Int> does not extend Array<Object>
-        if (typeThisJit.isParamsSpecified() && typeThisJit.isArray() &&
-                typeThisJit.getParamType(0).isJitPrimitive()) {
-            return false;
         }
 
         // D_iC1 is an interface even though its instances extend the hard-left B_C0;
@@ -7905,9 +7909,8 @@ public abstract class TypeConstant
      *
      * @return the JitTypeDesc for this type
      */
-    public JitTypeDesc getJitDesc(Builder builder) {
-        TypeSystem ts = builder.typeSystem;
-        ClassDesc  cd;
+    public JitTypeDesc getJitDesc(TypeSystem ts) {
+        ClassDesc cd;
         if ((cd = JitTypeDesc.getJavaPrimitive(this)) != null) {
             return new JitTypeDesc(getJitType(ts), Primitive, cd);
         }
@@ -7928,8 +7931,8 @@ public abstract class TypeConstant
 
         assert isSingleUnderlyingClass(true);
 
-        // TODO review / change - currently hacked to allow some array support
-        return new JitTypeDesc(getJitType(ts), Specific, builder.getCCDesc(this));
+        JitInfo info = ensureJitInfo(ts);
+        return new JitTypeDesc(info.jitType(), Specific, info.jccDesc());
     }
 
     /**
@@ -7984,6 +7987,7 @@ public abstract class TypeConstant
             lblTrue = code.newLabel();
         }
 
+        TypeSystem ts = bctx.typeSystem;
         if (isJavaPrimitive()) {
             ClassDesc cdCommon = JitTypeDesc.requireJavaPrimitive(this);
             String    desc     = cdCommon.descriptorString();
@@ -8098,17 +8102,16 @@ public abstract class TypeConstant
 
             reg1.load(code);
             argLoader.load();
+            code.invokestatic(getJitCCDesc(ts), methodName, methodDesc);
 
             switch (nOp) {
             case Op.OP_CMP:
-                code.invokestatic(bctx.builder.getCCDesc(this), methodName, methodDesc);
                 generateOrdered(bctx, code);
                 return;
 
             case Op.OP_IS_EQ,  Op.OP_JMP_EQ,
                  Op.OP_IS_NEQ, Op.OP_JMP_NEQ:
                 // boolean equals(Ctx, primitives1..., primitives2...)
-                code.invokestatic(bctx.builder.getCCDesc(this), methodName, methodDesc);
                 switch (nOp) {
                 case Op.OP_IS_EQ,  Op.OP_JMP_EQ  -> code.ifne(lblTrue);
                 case Op.OP_IS_NEQ, Op.OP_JMP_NEQ -> code.ifeq(lblTrue);
@@ -8121,7 +8124,6 @@ public abstract class TypeConstant
                  Op.OP_IS_LT,  Op.OP_JMP_LT,
                  Op.OP_IS_LTE, Op.OP_JMP_LTE:
                 // int compare(Ctx, primitives1..., primitives2...)
-                code.invokestatic(bctx.builder.getCCDesc(this), methodName, methodDesc);
                 code.iconst_0();
 
                 switch (nOp) {
@@ -8135,9 +8137,8 @@ public abstract class TypeConstant
             }
         } else {
             // type is a non-primitive
-            TypeSystem        ts   = bctx.typeSystem;
-            ConstantPool      pool = ts.pool();
-            SignatureConstant sig  = switch (nOp) {
+            ConstantPool pool = ts.pool();
+            SignatureConstant sig = switch (nOp) {
                 case Op.OP_IS_EQ,  Op.OP_JMP_EQ,
                      Op.OP_IS_NEQ, Op.OP_JMP_NEQ  -> pool.sigEquals();
                 case Op.OP_IS_GT,  Op.OP_JMP_GT,
@@ -8168,10 +8169,9 @@ public abstract class TypeConstant
 
                 assert typeFunky.isJitImplInterface(ts);
 
-                cd         = ClassDesc.of(TypeSystem.funkyInterface(
-                                bctx.builder.getCCName(typeFunky)));
+                cd         = ClassDesc.of(TypeSystem.funkyInterface(typeFunky.getJitCCName(ts)));
                 sJitName   = idFunky.ensureJitMethodName(ts);
-                jmd        = bodyFunky.getJitDesc(bctx.builder, typeFunky);
+                jmd        = bodyFunky.getJitDesc(ts, typeFunky);
                 fInterface = true;
             } else {
                 MethodInfo   method     = bctx.getTypeInfo(this).getMethodBySignature(sig);
@@ -8179,7 +8179,7 @@ public abstract class TypeConstant
 
                 cd         = typeTarget.getJitImplDesc(ts);
                 sJitName   = method.ensureJitMethodName(ts);
-                jmd        = method.getJitDesc(bctx.builder, this);
+                jmd        = method.getJitDesc(ts, this);
                 fInterface = typeTarget.isJitImplInterface(ts);
             }
 
@@ -8519,6 +8519,7 @@ public abstract class TypeConstant
         // clear any cached constants
         m_cInvalidations  = 0;
         m_typeinfo        = null;
+        m_jitInfo         = null;
         m_mapRelations    = null;
         m_handle          = null;
         m_typeNormalized  = null;
@@ -8881,7 +8882,9 @@ public abstract class TypeConstant
     /**
      * Cached JIT information.
      */
-    private transient JitInfo m_jitInfo;
+    private transient volatile JitInfo m_jitInfo;
+    private static final AtomicReferenceFieldUpdater<TypeConstant, JitInfo> s_jitInfo =
+            AtomicReferenceFieldUpdater.newUpdater(TypeConstant.class, JitInfo.class, "m_jitInfo");
 
     /**
      * Cached normalized representation.

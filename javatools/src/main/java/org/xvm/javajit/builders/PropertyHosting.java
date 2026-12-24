@@ -18,6 +18,7 @@ import org.xvm.asm.Constants.Access;
 import org.xvm.asm.MethodStructure;
 
 import org.xvm.asm.constants.IdentityConstant;
+import org.xvm.asm.constants.JitInfo;
 import org.xvm.asm.constants.MethodBindingConstant;
 import org.xvm.asm.constants.MethodBody;
 import org.xvm.asm.constants.MethodBody.Implementation;
@@ -105,8 +106,8 @@ public class PropertyHosting {
             }
 
             MethodInfo  method = findAnnotationConstructor(annotation, types, refType);
-            String      name   = jitName + '$' + annotationConstructorName(builder, i, method);
-            JitCtorDesc desc   = ((JitCtorDesc) method.getJitDesc(builder, refType))
+            String      name   = jitName + '$' + annotationConstructorName(ts, i, method);
+            JitCtorDesc desc   = ((JitCtorDesc) method.getJitDesc(ts, refType))
                     .withTarget(builder.thisType, builder.art.CD());
             initializers.add(new Initializer(method, desc, name, args));
         }
@@ -122,7 +123,7 @@ public class PropertyHosting {
             for (MethodBody body : validator.ensureOptimizedMethodChain(refInfo)) {
                 MethodInfo  method = new MethodInfo(body, 0);
                 String      name   = jitName + "$validate$" + index++;
-                JitCtorDesc desc   = ((JitCtorDesc) body.getJitDesc(builder, refType)).
+                JitCtorDesc desc   = ((JitCtorDesc) body.getJitDesc(ts, refType)).
                                         withTarget(builder.thisType, builder.art.CD());
 
                 initializers.add(new Initializer(method, desc, name, Constant.NO_CONSTS));
@@ -263,15 +264,15 @@ public class PropertyHosting {
 
         if (op.equals("get") && method.getSignature().getParamCount() == 0) {
             name = property.ensureGetterJitMethodName(ts);
-            desc = property.getGetterJitDesc(builder, builder.thisType);
+            desc = property.getGetterJitDesc(ts, builder.thisType);
         } else if (op.equals("set") && method.getSignature().getParamCount() == 1) {
             name = property.ensureSetterJitMethodName(ts);
-            desc = property.getSetterJitDesc(builder, builder.thisType);
+            desc = property.getSetterJitDesc(ts, builder.thisType);
         } else {
             name = methodName(methodId);
 
             TypeConstant targetType = methodId.getClassIdentity().getFormalType().getJitType(ts);
-            desc = method.getJitDesc(builder, targetType);
+            desc = method.getJitDesc(ts, targetType);
         }
         return new JitCallDesc(builder.art.CD(), name, desc, JitCallDesc.Kind.Virtual, false, null);
     }
@@ -304,16 +305,17 @@ public class PropertyHosting {
                                   PropertyInfo field) {
         if (field == _assigned_) {
             if (property.isJitPotentiallyUnassigned()) {
-                TypeConstant targetType = property.getFieldOwnerType(builder, target.type());
-                String       name       = property.ensureJitName(ts) + Builder.AssignedGet;
-                ClassDesc    targetCD   = builder.getCCDesc(targetType);
+                JitInfo   targetInfo = property.getFieldOwnerType(pool, target.type())
+                        .ensureJitInfo(ts);
+                String    name       = property.ensureJitName(ts) + Builder.AssignedGet;
+                ClassDesc targetCD   = targetInfo.jccDesc();
 
                 if (!target.cd().equals(targetCD)) {
                     code.checkcast(targetCD);
                 }
 
                 bctx.loadCtx(code);
-                if (targetType.isJitCCInterface(ts)) {
+                if (targetInfo.isJccInterface()) {
                     code.invokeinterface(targetCD, name, MD_xvmBoolean);
                 } else {
                     code.invokevirtual(targetCD, name, MD_xvmBoolean);

@@ -3,7 +3,7 @@ package org.xtclang.ecstasy.reflect;
 import java.util.ArrayList;
 import java.util.List;
 
-import org.xtclang.ecstasy.collections.ArrayᐸObjectᐳ;
+import org.xtclang.ecstasy.collections.Array;
 import org.xvm.asm.ConstantPool;
 import org.xvm.asm.MethodStructure;
 import org.xvm.asm.constants.ClassConstant;
@@ -54,13 +54,13 @@ public class nMethodTemplate
      * The native getter method for the property:
      * {@code Annotation[] annotations}.
      */
-    public ArrayᐸObjectᐳ annotations$get(Ctx ctx) {
+    public Array annotations$get(Ctx ctx) {
         MethodStructure  struct = (MethodStructure) $component;
         List<Annotation> list   = new ArrayList<>();
         for (org.xvm.asm.Annotation annotation : struct.getAnnotations()) {
             list.add(Annotation.$convert(ctx, annotation));
         }
-        return ArrayᐸObjectᐳ.$makeArray(ctx, Annotation.$xvmType, list);
+        return Array.$makeArray(ctx, Annotation.$xvmType, list);
     }
 
     /**
@@ -75,26 +75,26 @@ public class nMethodTemplate
      * The native getter method for the property:
      * {@code ParameterTemplate[] parameters}.
      */
-    public ArrayᐸObjectᐳ parameters$get(Ctx ctx) {
+    public Array parameters$get(Ctx ctx) {
         MethodStructure         struct = (MethodStructure) $component;
         List<ParameterTemplate> list   = new ArrayList<>();
         for (org.xvm.asm.Parameter param : struct.getParamArray()) {
             list.add(new nParameterTemplate(ctx, param));
         }
-        return ArrayᐸObjectᐳ.$makeArray(ctx, nParameterTemplate.$xvmType, list);
+        return Array.$makeArray(ctx, nParameterTemplate.$xvmType, list);
     }
 
     /**
      * The native getter method for the property:
      * {@code ParameterTemplate[] returns}.
      */
-    public ArrayᐸObjectᐳ returns$get(Ctx ctx) {
+    public Array returns$get(Ctx ctx) {
         MethodStructure         struct = (MethodStructure) $component;
         List<ParameterTemplate> list   = new ArrayList<>();
         for (org.xvm.asm.Parameter param : struct.getReturnArray()) {
             list.add(new nParameterTemplate(ctx, param));
         }
-        return ArrayᐸObjectᐳ.$makeArray(ctx, nParameterTemplate.$xvmType, list);
+        return Array.$makeArray(ctx, nParameterTemplate.$xvmType, list);
     }
 
     // ----- JIT helper methods --------------------------------------------------------------------

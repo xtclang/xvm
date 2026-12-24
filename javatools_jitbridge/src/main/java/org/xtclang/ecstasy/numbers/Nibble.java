@@ -3,15 +3,11 @@ package org.xtclang.ecstasy.numbers;
 import org.xtclang.ecstasy.AppenderᐸCharᐳ;
 import org.xtclang.ecstasy.Exception;
 
-import org.xtclang.ecstasy.collections.Array;
-import org.xtclang.ecstasy.collections.ArrayᐸNibbleᐳ;
-
 import org.xtclang.ecstasy.text.String;
 
 import org.xvm.javajit.Ctx;
 
 import org.xvm.javajit.annotations.JitGenerated;
-import org.xvm.javajit.annotations.JitName;
 
 /**
  * Native Nibble wrapper.
@@ -112,18 +108,6 @@ public class Nibble extends UIntNumber {
         java.lang.String msg = "Illegal character \"" + ch + "; the character value must be in " +
                                "the range \"0..9\", \"A..F\", or \"a..f\"";
         throw Exception.$illegalArg(ctx, msg);
-    }
-
-    /**
-     * Native implementation of: "private static Nibble[] values = [0, ..., 15]"
-     *
-     * <p>The naturally compiled initializer currently erases the array literal's element type to
-     * Object, resulting in an invalid attempt to pass an optimized Nibble value to Array.add(Object).
-     */
-    @JitName("values")
-    public static ArrayᐸNibbleᐳ values$init(Ctx ctx) {
-        return ArrayᐸNibbleᐳ.$fromLongs(ctx, Array.Mutability.Constant.$INSTANCE, 64,
-                0x0123_4567_89AB_CDEFL);
     }
 
     // ----- debugging support ---------------------------------------------------------------------

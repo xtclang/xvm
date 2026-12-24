@@ -97,7 +97,7 @@ public class AugmentingBuilder extends CommonBuilder {
         // AugmentingBuilder uses the native class attributes except of the "ABSTRACT" flag
         // that is driven by the type
         int flags = model.flags().flagsMask();
-        if ((flags & ClassFile.ACC_ABSTRACT) != 0 && !typeInfo.isAbstract()) {
+        if ((flags & ClassFile.ACC_ABSTRACT) != 0 && !typeInfo.isAbstract() && !isCentralClass()) {
             flags &= ~ClassFile.ACC_ABSTRACT;
         }
         classBuilder.withFlags(flags);
@@ -153,7 +153,7 @@ public class AugmentingBuilder extends CommonBuilder {
     @Override
     protected void assembleField(ClassBuilder classBuilder, PropertyInfo prop) {
         String      jitName = prop.ensureJitName(typeSystem);
-        JitTypeDesc jtd     = prop.getType().getJitDesc(this);
+        JitTypeDesc jtd     = prop.getType().getJitDesc(typeSystem);
 
         boolean isNativeField = switch (jtd.flavor) {
             case XvmPrimitive, NullableXvmPrimitive -> {
@@ -164,12 +164,12 @@ public class AugmentingBuilder extends CommonBuilder {
                 boolean any = false;
                 boolean all = true;
                 for (int i = 0; i < cds.length; i++) {
-                    boolean present = findField(jitName + "$" + i) != null;
+                    boolean present = findDeclaredField(jitName + "$" + i) != null;
                     any |= present;
                     all &= present;
                 }
                 if (jtd.flavor == JitFlavor.NullableXvmPrimitive) {
-                    boolean present = findField(jitName + EXT) != null;
+                    boolean present = findDeclaredField(jitName + EXT) != null;
                     any |= present;
                     all &= present;
                 }
@@ -180,7 +180,7 @@ public class AugmentingBuilder extends CommonBuilder {
                 }
                 yield all;
             }
-            default -> findField(jitName) != null;
+            default -> findDeclaredField(jitName) != null;
         };
 
         if (!isNativeField) {
@@ -210,7 +210,7 @@ public class AugmentingBuilder extends CommonBuilder {
     @Override
     protected void assembleInflatedAccessors(ClassBuilder classBuilder, PropertyInfo prop) {
         String        jitName = prop.ensureGetterJitMethodName(typeSystem);
-        JitMethodDesc jmd     = prop.getGetterJitDesc(this, thisType);
+        JitMethodDesc jmd     = prop.getGetterJitDesc(typeSystem, thisType);
 
         if (jmd.isOptimized && isNativeMethod(jitName + OPT, jmd.optimizedMD)) {
             // the native optimized getter still needs its boxed entry point
@@ -225,7 +225,7 @@ public class AugmentingBuilder extends CommonBuilder {
     @Override
     protected void generateTrivialGetter(ClassBuilder classBuilder, PropertyInfo prop) {
         String        jitName = prop.ensureGetterJitMethodName(typeSystem);
-        JitMethodDesc jmd     = prop.getGetterJitDesc(this, thisType);
+        JitMethodDesc jmd     = prop.getGetterJitDesc(typeSystem, thisType);
 
         if (jmd.isOptimized && isNativeMethod(jitName + OPT, jmd.optimizedMD)) {
             // the native optimized getter still needs its boxed entry point
@@ -240,7 +240,7 @@ public class AugmentingBuilder extends CommonBuilder {
     @Override
     protected void generateTrivialSetter(ClassBuilder classBuilder, PropertyInfo prop) {
         String        jitName = prop.ensureSetterJitMethodName(typeSystem);
-        JitMethodDesc jmd     = prop.getSetterJitDesc(this, thisType);
+        JitMethodDesc jmd     = prop.getSetterJitDesc(typeSystem, thisType);
 
         if (jmd.isOptimized && isNativeMethod(jitName + OPT, jmd.optimizedMD)) {
             // the native optimized setter still needs its boxed entry point
@@ -294,7 +294,7 @@ public class AugmentingBuilder extends CommonBuilder {
                 // e.g. route virtual "Boolean.estimateStringLength$p(Ctx)" (defined on Enum)
                 //          to static "Boolean.estimateStringLength$p(boolean thi$, Ctx)"
                 TypeConstant  typeDeclared = method.getJitIdentity().getClassIdentity().getType();
-                JitMethodDesc jmdDeclared  = method.getJitDesc(this, typeDeclared);
+                JitMethodDesc jmdDeclared  = method.getJitDesc(typeSystem, typeDeclared);
                 if (jmdDeclared.isOptimized && !jmdDeclared.isOptimizedStatic &&
                         !isNativeMethod(jitName + OPT, jmdDeclared.optimizedMD)) {
                     assembleOptimizedCap(classBuilder, jitName + OPT, jitName + OPT, jmdDeclared, jmd,
@@ -314,6 +314,17 @@ public class AugmentingBuilder extends CommonBuilder {
         }
 
         super.assembleMethod(classBuilder, method, jitName, jmd, hosting);
+    }
+
+    /**
+     * Load the arguments for a native method or constructor from the wrapper's parameters.
+     *
+     * @param first  index of the first parameter to forward
+     */
+    protected static void loadNativeArguments(CodeBuilder code, MethodTypeDesc md, int first) {
+        for (int i = first; i < md.parameterCount(); i++) {
+            load(code, md.parameterType(i), code.parameterSlot(i));
+        }
     }
 
     @Override
@@ -381,7 +392,7 @@ public class AugmentingBuilder extends CommonBuilder {
     /**
      * Find a FieldModel for the specified property.
      */
-    protected FieldModel findField(String jitName) {
+    protected FieldModel findDeclaredField(String jitName) {
         for (FieldModel fm : model.fields()) {
             if (fm.fieldName().equalsString(jitName)) {
                 return fm;
@@ -427,7 +438,7 @@ public class AugmentingBuilder extends CommonBuilder {
     /**
      * Find a method declared by the specified class model.
      *
-     * @param checkSuper  true to allow inheritance chain traversal
+     * @param checkSuper  true when inspecting a superclass
      */
     private MethodModel findMethod(ClassModel declaringModel, String jitName,
                                    MethodTypeDesc md, boolean checkSuper) {
@@ -445,6 +456,11 @@ public class AugmentingBuilder extends CommonBuilder {
     }
 
     @Override
+    protected boolean isDeclaredNativeMethod(String jitName, MethodTypeDesc md) {
+        return isNativeElement(findDeclaredMethod(jitName, md));
+    }
+
+    @Override
     protected boolean isNativeMethod(String jitName, MethodTypeDesc md) {
         return nativeElements.computeIfAbsent(new NativeKey(jitName, md, false), k -> {
                     MethodModel mm = findMethod(jitName, md);
@@ -453,9 +469,9 @@ public class AugmentingBuilder extends CommonBuilder {
     }
 
     @Override
-    protected boolean isNativeField(String jitName) {
+    protected boolean isDeclaredNativeField(String jitName) {
         return nativeElements.computeIfAbsent(new NativeKey(jitName, null, true), k -> {
-                    FieldModel fm = findField(jitName);
+                    FieldModel fm = findDeclaredField(jitName);
                     return isNativeElement(fm);
                 });
     }

@@ -46,6 +46,7 @@ import org.xvm.asm.constants.DynamicFormalConstant;
 import org.xvm.asm.constants.FormalConstant;
 import org.xvm.asm.constants.FormalTypeChildConstant;
 import org.xvm.asm.constants.IdentityConstant;
+import org.xvm.asm.constants.JitInfo;
 import org.xvm.asm.constants.MethodBody;
 import org.xvm.asm.constants.MethodConstant;
 import org.xvm.asm.constants.MethodInfo;
@@ -228,7 +229,7 @@ public class BuildContext {
      */
     private BuildContext(BuildContext bctx, String jitName, int callDepth) {
         MethodBody    body = bctx.callChain[callDepth];
-        JitMethodDesc jmd  = body.getJitDesc(bctx.builder, bctx.getMethodTargetType());
+        JitMethodDesc jmd  = body.getJitDesc(bctx.typeSystem, bctx.getMethodTargetType());
 
         this.builder         = bctx.builder;
         this.typeSystem      = bctx.builder.typeSystem;
@@ -366,7 +367,7 @@ public class BuildContext {
      * @return the {@link ClassDesc} for this context's {@link #typeInfo}
      */
     public ClassDesc cd() {
-        return JitTypeDesc.getJitClass(builder, thisType);
+        return JitTypeDesc.getJitClass(typeSystem, thisType);
     }
 
     /**
@@ -853,9 +854,13 @@ public class BuildContext {
                 flavor = flavor == Specific ? Widened : WidenedWithDefault;
             }
 
+            // HasherMap.hashCode declares "value" as CompileType, but the Java parameter can
+            // be iHasherMap<Int, Shareable>. Keep CompileType in the type matrix so adjustRegister
+            // can cast from the slot's actual type when the body needs the central HasherMap
+            TypeConstant regType = flavor.isOptimized || type.isTypeParameter()
+                    ? paramDesc.type : type;
             switch (flavor) {
             case Primitive, Specific, Widened: {
-                TypeConstant regType = flavor == Primitive ? paramDesc.type : type;
                 registerInfos.put(varIndex,
                         new SingleSlot(varIndex, slot, flavor, regType, paramDesc.cd, name));
                 break;
@@ -889,7 +894,6 @@ public class BuildContext {
 
                 flavor = flavor.baseFlavor;
 
-                TypeConstant regType = flavor == Primitive ? paramDesc.type : type;
                 registerInfos.put(varIndex,
                         new SingleSlot(varIndex, slot, flavor, regType, paramDesc.cd, name));
                 break;
@@ -1014,7 +1018,7 @@ public class BuildContext {
         if (finalizer != null) {
             // capture this constructor's finalizer for invocation after construction succeeds
             MethodBody    body = new MethodBody(finalizer);
-            JitMethodDesc desc = body.getJitDesc(builder, getMethodTargetType());
+            JitMethodDesc desc = body.getJitDesc(typeSystem, getMethodTargetType());
 
             if (thisType.isJitDerivedVirtualChild()) {
                 // a derived child's receiver may not extend the Java class holding the body
@@ -1512,7 +1516,7 @@ public class BuildContext {
             // keep the register's canonical representation; the narrowed view is only used by the
             // current op to select and invoke the appropriate boxed implementation
             ClassDesc narrowedCD = builder.getCCDesc(mtxType);
-            JitFlavor flavor     = regType.getJitDesc(builder).flavor;
+            JitFlavor flavor     = regType.getJitDesc(typeSystem).flavor;
 
             return new Narrowed(reg.regId(), reg.slots(), mtxType, flavor, narrowedCD,
                     reg.slotCds(), reg.name(), scope.depth, reg);
@@ -1558,7 +1562,7 @@ public class BuildContext {
      * ClassDesc for the specified type.
      */
     public RegisterInfo ensureRegister(CodeBuilder code, int regId, TypeConstant type) {
-        return ensureRegister(code, regId, type, JitTypeDesc.getJitClass(builder, type), "");
+        return ensureRegister(code, regId, type, JitTypeDesc.getJitClass(typeSystem, type), "");
     }
 
     /**
@@ -1570,7 +1574,7 @@ public class BuildContext {
             ? new SingleSlot(regId, -2, Specific, type, cd, name)
             : registerInfos.computeIfAbsent(regId, ix -> {
 
-                JitTypeDesc jitDesc = type.getJitDesc(builder);
+                JitTypeDesc jitDesc = type.getJitDesc(typeSystem);
                 Boolean     isVar   = refs.get(regId);
                 if (isVar == null) {
                     JitFlavor flavor   = jitDesc.flavor;
@@ -1642,7 +1646,7 @@ public class BuildContext {
             if (!type.equals(reg.type())) {
                 // a property type can be narrowed through one of its generic types; reference
                 // narrowing only requires a cast while XVM primitives require a temp
-                JitTypeDesc jtd = type.getJitDesc(builder);
+                JitTypeDesc jtd = type.getJitDesc(typeSystem);
                 if (reg.isSingle() && !reg.cd().isPrimitive() && !jtd.cd.isPrimitive()) {
                     if (!reg.cd().equals(jtd.cd)) {
                         generateCheckCast(code, type);
@@ -1972,7 +1976,7 @@ public class BuildContext {
      */
     public void storeValue(CodeBuilder code, int regId, TypeConstant type) {
         if (isProperty(regId)) {
-            JitTypeDesc jitDesc = type.getJitDesc(builder);
+            JitTypeDesc jitDesc = type.getJitDesc(typeSystem);
 
             // the register represents a property that the value(s) on the stack must be stored into
             buildSetPropertyFromStack(code, regId, type, jitDesc.flavor);
@@ -2021,7 +2025,7 @@ public class BuildContext {
 
         boolean      debugInfo = builder.isDebugInfo();
         Label        varStart  = code.newLabel();
-        JitTypeDesc  jtd       = type.getJitDesc(builder);
+        JitTypeDesc  jtd       = type.getJitDesc(typeSystem);
         RegisterInfo reg;
 
         if (isRef(regId)) {
@@ -2177,6 +2181,7 @@ public class BuildContext {
             // additional transformations are required for these scenarios:
             //  - Specific  -> Primitive          (Int n := o.is(Int);)
             //  - Specific  -> NullablePrimitive  (Int? n = 5; or Int? n = Null;)
+            //  - Widened   -> NullablePrimitive  (Int?|String v narrowed to Int?; Int? n = v;)
             //  - Primitive -> Widened            (n = 5; where Int|String n;)
             //  - Primitive -> NullablePrimitive  (n = 5; where Int? n;)
             //  - NullablePrimitive -> Primitive  (Int? n = 5; assert call(n);)
@@ -2225,6 +2230,11 @@ public class BuildContext {
 
             case "Widened->Specific":
                 // we must have added "checkcast" above already
+                break;
+
+            case "Widened->NullablePrimitive",
+                 "Widened->NullableXvmPrimitive":
+                Builder.unboxNullable(code, typeTo, builder.getCCDesc(typeTo.removeNullable()));
                 break;
 
             case "NullablePrimitive->Specific",
@@ -2331,7 +2341,7 @@ public class BuildContext {
         }
 
         int          slot = scope.allocateLocal(regId, TypeKind.REFERENCE);
-        JitTypeDesc  jtd  = referentType.getJitDesc(builder);
+        JitTypeDesc  jtd  = referentType.getJitDesc(typeSystem);
         RegisterInfo ref  = new Ref(this, regId, slot, name, isVar, referentType, jtd.flavor);
 
         registerInfos.put(regId, ref);
@@ -2530,7 +2540,7 @@ public class BuildContext {
             narrowedSlotCds = origReg.slotCds();
             narrowedReg     = ref.narrow(narrowingType, scopeDepth);
         } else {
-            JitTypeDesc narrowedDesc   = narrowingType.getJitDesc(builder);
+            JitTypeDesc narrowedDesc   = narrowingType.getJitDesc(typeSystem);
             JitFlavor   narrowedFlavor = narrowedDesc.flavor;
                         narrowedCD     = narrowedDesc.cd;
             if (narrowingType.isJavaPrimitive()) {
@@ -2796,7 +2806,7 @@ public class BuildContext {
     private JitMethodDesc loadProperty(CodeBuilder code, RegisterInfo targetReg,
                                        PropertyConstant propId, PropertyInfo propInfo) {
         TypeConstant  targetType = targetReg.type();
-        JitMethodDesc jmdGet     = propInfo.getGetterJitDesc(builder, targetType);
+        JitMethodDesc jmdGet     = propInfo.getGetterJitDesc(typeSystem, targetType);
 
         if (targetType.getAccess() == Access.STRUCT && !propInfo.isFormalType()) {
             buildGetPropertyField(code, targetReg, propInfo, jmdGet,
@@ -2846,7 +2856,9 @@ public class BuildContext {
         }
 
         RegisterInfo  targetReg = ensureRegister(code, targetId);
-        JitMethodDesc getterJmd = propInfo.getGetterJitDesc(builder, targetType);
+        TypeConstant  callType  = propInfo.getCallableOwnerType(typeSystem, targetType);
+        PropertyInfo  callProp  = propId.getPropertyInfo(callType);
+        JitMethodDesc getterJmd = callProp.getGetterJitDesc(typeSystem, callType);
         boolean       isHosted  = builder.isHostedProperty(propInfo);
         TypeConstant  refType   = isHosted
                 ? pool.ensurePropertyClassTypeConstant(targetType, propInfo.getIdentity())
@@ -2866,7 +2878,7 @@ public class BuildContext {
                 propInfo.ensureGetterJitMethodName(typeSystem), getterJmd);
 
         if (isVar) {
-            JitMethodDesc setterJmd = propInfo.getSetterJitDesc(builder, targetType);
+            JitMethodDesc setterJmd = callProp.getSetterJitDesc(typeSystem, callType);
             loadPropertyAccessor(code, targetReg, propInfo,
                     propInfo.ensureSetterJitMethodName(typeSystem), setterJmd);
         } else {
@@ -2889,13 +2901,13 @@ public class BuildContext {
      */
     private void loadPropertyAccessor(CodeBuilder code, RegisterInfo targetReg,
                                       PropertyInfo propInfo, String methodName, JitMethodDesc jmd) {
-        TypeConstant ownerType   = propInfo.getCallableOwnerType(builder, targetReg.type());
-        boolean      isInterface = !propInfo.isNative() && ownerType.isJitCCInterface(typeSystem);
+        JitInfo owner       = jmd.typeTarget.ensureJitInfo(typeSystem);
+        boolean isInterface = !propInfo.isNative() && owner.isJccInterface();
 
         assert !jmd.isStandardStatic;
 
         code.ldc(MethodHandleDesc.ofMethod(isInterface ? Kind.INTERFACE_VIRTUAL : Kind.VIRTUAL,
-                builder.getCCDesc(ownerType), methodName, jmd.standardMD));
+                owner.jccDesc(), methodName, jmd.standardMD));
 
         RegisterInfo loadedTarget = targetReg.load(code);
         if (loadedTarget.flavor().isOptimized) {
@@ -2915,11 +2927,11 @@ public class BuildContext {
             return;
         }
 
-        TypeConstant ownerType = prop.getFieldOwnerType(builder, targetReg.type());
-        Kind         kind      = ownerType.isJitCCInterface(typeSystem) ? Kind.INTERFACE_VIRTUAL : Kind.VIRTUAL;
+        JitInfo owner = prop.getFieldOwnerType(pool(), targetReg.type()).ensureJitInfo(typeSystem);
+        Kind    kind  = owner.isJccInterface() ? Kind.INTERFACE_VIRTUAL : Kind.VIRTUAL;
 
         // -> prop$assigned$get()
-        code.ldc(MethodHandleDesc.ofMethod(kind, builder.getCCDesc(ownerType),
+        code.ldc(MethodHandleDesc.ofMethod(kind, owner.jccDesc(),
                 prop.ensureJitName(typeSystem) + Builder.AssignedGet, MD_xvmBoolean));
         targetReg.load(code);
         code.invokevirtual(CD_MethodHandle, "bindTo", md(CD_MethodHandle, CD_JavaObject));
@@ -2949,7 +2961,7 @@ public class BuildContext {
                 ? JitTypeDesc.getFieldClass(propInfo.getType(), first.cd) : first.cd;
 
         TypeConstant ownerType = storageOwner == null
-                ? propInfo.getFieldOwnerType(builder, targetReg.type())
+                ? propInfo.getFieldOwnerType(pool(), targetReg.type())
                 : null;
 
         for (int i = 0; i < returns.length; i++) {
@@ -3045,7 +3057,15 @@ public class BuildContext {
         PropertyInfo propInfo = prop.getPropertyInfo(targetType);
         assert !propInfo.isConstant();
 
-        JitMethodDesc jmd        = propInfo.getSetterJitDesc(builder, targetType);
+        // A setter on central Test takes Object even when Test<Number> stores a Number.
+        boolean      useField = targetType.getAccess() == Access.STRUCT;
+        TypeConstant callType = targetType;
+        if (!useField) {
+            callType = propInfo.getCallableOwnerType(typeSystem, targetType);
+            propInfo = prop.getPropertyInfo(callType);
+        }
+
+        JitMethodDesc jmd        = propInfo.getSetterJitDesc(typeSystem, callType);
         String        setterName = propInfo.ensureSetterJitMethodName(typeSystem);
 
         MethodTypeDesc md;
@@ -3061,13 +3081,12 @@ public class BuildContext {
             throw new UnsupportedOperationException("Multislot P_Set");
         }
 
-        boolean      useField = targetType.getAccess() == Access.STRUCT;
-        TypeConstant callType = targetType;
-        ClassDesc    targetCD = targetReg.cd();
-
+        ClassDesc targetCD    = targetReg.cd();
+        boolean   isInterface = false;
         if (!useField && !jmd.isOptimizedStatic) {
-            callType = propInfo.getCallableOwnerType(builder, targetType);
-            targetCD = builder.getCCDesc(callType);
+            JitInfo info = callType.ensureJitInfo(typeSystem);
+            targetCD    = info.jccDesc();
+            isInterface = info.isJccInterface();
             if (!targetCD.equals(targetReg.cd())) {
                 code.checkcast(targetCD);
             }
@@ -3083,9 +3102,8 @@ public class BuildContext {
             buildSetPropertyField(code, targetReg, propInfo, jmd, propInfo.ensureJitName(typeSystem), null);
         } else if (jmd.isOptimizedStatic) {
             code.invokestatic(builder.getCCDesc(jmd.typeTarget), setterName, md);
-        } else if (callType.isJitCCInterface(typeSystem)) {
-            code.invokeinterface(callType.isJitDerivedVirtualChild()
-                    ? callType.getJitCCDesc(typeSystem) : targetCD, setterName, md);
+        } else if (isInterface) {
+            code.invokeinterface(targetCD, setterName, md);
         } else {
             code.invokevirtual(targetCD, setterName, md);
         }
@@ -3175,7 +3193,7 @@ public class BuildContext {
                 Builder.box(code, srcType);
                 code.goto_(endIf)
                     .labelBinding(ifNull);
-                Builder.pop(code, builder, srcType);
+                Builder.pop(code, typeSystem, srcType);
                 Builder.loadNull(code);
                 code.labelBinding(endIf);
             }
@@ -3234,7 +3252,7 @@ public class BuildContext {
         }
 
         TypeConstant typeOwner = storageOwner == null
-                ? propInfo.getFieldOwnerType(builder, targetReg.type())
+                ? propInfo.getFieldOwnerType(pool(), targetReg.type())
                 : null;
 
         for (int i = 0; i < params.length; i++) {
@@ -3283,7 +3301,7 @@ public class BuildContext {
      */
     private RegisterInfo storeTempRegister(CodeBuilder code, int regId,
                                            TypeConstant type, JitFlavor flavor) {
-        JitTypeDesc jtd = type.getJitDesc(builder);
+        JitTypeDesc jtd = type.getJitDesc(typeSystem);
         RegisterInfo reg = switch (flavor) {
             case Specific, Widened, Primitive, AlwaysNull ->
                 new SingleSlot(type, flavor, jtd.cd, "");
@@ -3304,7 +3322,7 @@ public class BuildContext {
      * Create an empty temporary register for the specified type.
      */
     private RegisterInfo createTempRegister(TypeConstant type) {
-        JitTypeDesc  jitDesc = type.getJitDesc(builder);
+        JitTypeDesc  jitDesc = type.getJitDesc(typeSystem);
         JitFlavor    flavor  = jitDesc.flavor;
         ClassDesc    cd      = jitDesc.cd;
         RegisterInfo reg;
@@ -3381,7 +3399,7 @@ public class BuildContext {
      */
     public RegisterInfo loadHostedField(CodeBuilder code, RegisterInfo target,
                                         PropertyInfo prop, String fieldName) {
-        JitMethodDesc jmd    = prop.getGetterJitDesc(builder, thisType);
+        JitMethodDesc jmd    = prop.getGetterJitDesc(typeSystem, thisType);
         RegisterInfo  result = createTempRegister(prop.getType());
 
         buildGetPropertyField(code, target, prop, jmd, fieldName, builder.art.CD());
@@ -3396,7 +3414,7 @@ public class BuildContext {
                                  Loader targetLoader, Loader valueLoader) {
         assert !prop.isConstant();
 
-        JitMethodDesc jmd       = prop.getSetterJitDesc(builder, thisType);
+        JitMethodDesc jmd       = prop.getSetterJitDesc(typeSystem, thisType);
         RegisterInfo  targetReg = targetLoader.load();
 
         if (!targetReg.isSingle()) {
@@ -3579,7 +3597,7 @@ public class BuildContext {
             return;
         }
 
-        JitTypeDesc tdDest     = destType.getJitDesc(builder);
+        JitTypeDesc tdDest     = destType.getJitDesc(typeSystem);
         JitFlavor   destFlavor = tdDest.flavor;
         JitFlavor   retFlavor  = pdRet.flavor;
         String      transform  = retFlavor.name() + "->" + destFlavor.name();
@@ -3736,8 +3754,8 @@ public class BuildContext {
      */
     public RegisterInfo pushTempRegister(TypeConstant type, ClassDesc cd) {
         int          tempSlot = scope.allocateJavaSlot(cd);
-        RegisterInfo tempReg  = new SingleSlot(Op.A_THIS, tempSlot, type.getJitDesc(builder).flavor,
-                                    type, cd, "");
+        RegisterInfo tempReg  = new SingleSlot(Op.A_THIS, tempSlot,
+                                    type.getJitDesc(typeSystem).flavor, type, cd, "");
         tempRegStack.push(tempReg);
         return tempReg;
     }
@@ -3753,7 +3771,7 @@ public class BuildContext {
             tempSlots[i] = scope.allocateJavaSlot(cds[i]);
         }
         ClassDesc    cd      = builder.getCCDesc(type);
-        JitFlavor    flavor  = type.getJitDesc(builder).flavor;
+        JitFlavor    flavor  = type.getJitDesc(typeSystem).flavor;
         RegisterInfo tempReg = new MultiSlot(Op.A_STACK, tempSlots, NO_EXT, flavor, type, cd, cds, "");
         tempRegStack.push(tempReg);
         return tempReg;
@@ -3819,7 +3837,7 @@ public class BuildContext {
      * function that originates from a mixin, annotation or a lambda.
      */
     public void buildMethod(String jitName, MethodBody body) {
-        JitMethodDesc jmd = body.getJitDesc(builder, getMethodTargetType());
+        JitMethodDesc jmd = body.getJitDesc(typeSystem, getMethodTargetType());
 
         if (methodDesc instanceof JitDetachedBodyDesc detached &&
                 !body.getMethodStructure().isStatic()) {

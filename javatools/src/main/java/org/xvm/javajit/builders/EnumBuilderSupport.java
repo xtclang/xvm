@@ -25,7 +25,7 @@ import static java.lang.constant.ConstantDescs.CD_long;
 
 import static org.xvm.javajit.Builder.CD_nType;
 import static org.xvm.javajit.Builder.OPT;
-import static org.xvm.javajit.Builder.CD_ArrayObj;
+import static org.xvm.javajit.Builder.CD_Array;
 import static org.xvm.javajit.Builder.CD_Ctx;
 import static org.xvm.javajit.Builder.CD_Enumeration;
 import static org.xvm.javajit.Builder.CD_Object;
@@ -74,13 +74,13 @@ public interface EnumBuilderSupport {
         TypeConstant  enumType = builder.thisType;
         PropertyInfo  prop     = builder.typeInfo.findProperty("enumeration");
         String        name     = prop.ensureGetterJitMethodName(builder.typeSystem);
-        JitMethodDesc jmd      = prop.getGetterJitDesc(builder, enumType);
+        JitMethodDesc jmd      = prop.getGetterJitDesc(builder.typeSystem, enumType);
 
         if (builder.isNativeMethod(name, jmd.standardMD)) {
             return;
         }
 
-        String    enumName = TypeSystem.enumerationClass(builder.getCCName(enumType));
+        String    enumName = TypeSystem.enumerationClass(enumType.getJitCCName(builder.typeSystem));
         ClassDesc enumCD   = ClassDesc.of(enumName);
 
         classBuilder.withMethodBody(name, jmd.standardMD, ClassFile.ACC_PUBLIC, code ->
@@ -95,7 +95,7 @@ public interface EnumBuilderSupport {
     default void assembleOrdinalProp(CommonBuilder builder, ClassBuilder classBuilder) {
         PropertyInfo  prop = builder.typeInfo.findProperty("ordinal");
         String        name = prop.ensureGetterJitMethodName(builder.typeSystem);
-        JitMethodDesc jmd  = prop.getGetterJitDesc(builder, builder.pool().typeEnum());
+        JitMethodDesc jmd  = prop.getGetterJitDesc(builder.typeSystem, builder.pool().typeEnum());
 
         if (!builder.isNativeMethod(name, jmd.standardMD)) {
             builder.assembleMethodWrapper(classBuilder, name, jmd);
@@ -115,7 +115,7 @@ public interface EnumBuilderSupport {
     default void assembleNameProp(CommonBuilder builder, ClassBuilder classBuilder) {
         PropertyInfo  prop = builder.typeInfo.findProperty("name");
         String        name = prop.ensureGetterJitMethodName(builder.typeSystem);
-        JitMethodDesc jmd  = prop.getGetterJitDesc(builder, builder.pool().typeEnum());
+        JitMethodDesc jmd  = prop.getGetterJitDesc(builder.typeSystem, builder.pool().typeEnum());
 
         if (builder.isNativeMethod(name, jmd.standardMD)) {
             return;
@@ -236,7 +236,7 @@ public interface EnumBuilderSupport {
                 continue;
             }
             String        name    = method.getSignature().getName();
-            JitMethodDesc jmd     = method.getJitDesc(builder, builder.thisType);
+            JitMethodDesc jmd     = method.getJitDesc(builder);
             String        jitName = method.ensureJitMethodName(builder.typeSystem);
             switch (name) {
                 case "next":
@@ -434,12 +434,16 @@ public interface EnumBuilderSupport {
 
     /**
      * Generate the code for an optimized skip() method for a non-primitive enum with a signature:
-     * <p>public static Enum skip$p(Ctx ctx, long steps)
+     * <p>public Enum skip$p(Ctx ctx, long steps)
      */
     default void assembleEnumSkip(CommonBuilder builder, ClassBuilder classBuilder,
                                   JitMethodDesc jmd, String jitName) {
+        TypeSystem     ts         = builder.typeSystem;
+        TypeConstant   typeEnum   = ts.pool().typeEnumeration();
+        PropertyInfo   values     = typeEnum.ensureTypeInfo()
+                .findProperty(EnumerationBuilderSupport.PROP_VALUES);
         MethodTypeDesc mdEnum     = mdx(CD_Enumeration);
-        MethodTypeDesc mdValues   = mdx(CD_ArrayObj);
+        MethodTypeDesc mdValues   = values.getGetterJitDesc(ts, typeEnum).standardMD;
         MethodTypeDesc mdOrdinal  = MD_xvmLong;
         MethodTypeDesc mdHelper   = md(CD_long, CD_long, CD_Ctx, CD_long, CD_int);
         MethodTypeDesc mdGetElem  = mdx(CD_Object, CD_long);
@@ -457,6 +461,7 @@ public interface EnumBuilderSupport {
                 .invokevirtual(thisCD, "enumeration$get", mdEnum) // get enumeration
                 .aload(ctxSlot)   // load the Ctx
                 .invokevirtual(CD_Enumeration, "values$get", mdValues) // get values array
+                .checkcast(CD_Array) // getElement$p is declared on the central Array class
                 .aload(ctxSlot)   // load the Ctx
                 .aload(thisSLot)  // load this
                 .aload(ctxSlot)   // load ctx
@@ -466,7 +471,7 @@ public interface EnumBuilderSupport {
                 .loadConstant(valueCount)  // load the number of enum values
                 .invokestatic(CD_nEnum, "$skip", mdHelper)  // call the helper (may throw OOB)
                 // the stack contains: enum values array, ctx, index (index will be valid)
-                .invokevirtual(CD_ArrayObj, "getElement$p", mdGetElem) // get the enum value
+                .invokevirtual(CD_Array, "getElement$p", mdGetElem) // get the enum value
                 .checkcast(thisCD)   // cast to this Enum type
                 .areturn();          // return the result
         });

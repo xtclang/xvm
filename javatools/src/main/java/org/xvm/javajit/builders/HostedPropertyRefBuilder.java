@@ -15,6 +15,7 @@ import java.util.Set;
 import org.xvm.asm.Annotation;
 import org.xvm.asm.Constants.Access;
 
+import org.xvm.asm.constants.JitInfo;
 import org.xvm.asm.constants.MethodBody;
 import org.xvm.asm.constants.MethodBody.Implementation;
 import org.xvm.asm.constants.MethodConstant;
@@ -105,7 +106,7 @@ public class HostedPropertyRefBuilder extends Builder {
                     continue;
                 }
 
-                JitMethodDesc desc = body.getJitDesc(this, property.getBaseRefType());
+                JitMethodDesc desc = body.getJitDesc(typeSystem, property.getBaseRefType());
                 String        name = methodId.ensureJitMethodName(typeSystem);
 
                 assembleAccessor(classBuilder, property, opName, name, desc, false, emitted);
@@ -114,7 +115,7 @@ public class HostedPropertyRefBuilder extends Builder {
                 }
 
                 TypeConstant  targetType = methodId.getClassIdentity().getFormalType().getJitType(typeSystem);
-                JitMethodDesc jmd        = body.getJitDesc(this, targetType);
+                JitMethodDesc jmd        = body.getJitDesc(typeSystem, targetType);
 
                 assembleAccessor(classBuilder, property, opName, name, jmd, false, emitted);
                 if (jmd.isOptimized) {
@@ -137,7 +138,7 @@ public class HostedPropertyRefBuilder extends Builder {
 
             String        methodName = method.ensureJitMethodName(typeSystem);
             TypeConstant  targetType = methodId.getClassIdentity().getFormalType().getJitType(typeSystem);
-            JitMethodDesc jmd        = method.getJitDesc(this, targetType);
+            JitMethodDesc jmd        = method.getJitDesc(typeSystem, targetType);
             String        targetName = prefix + '$' + methodName;
 
             assembleMember(classBuilder, owner, targetName, methodName, jmd, false, emitted);
@@ -154,14 +155,15 @@ public class HostedPropertyRefBuilder extends Builder {
             return;
         }
 
-        ClassDesc ownerCD = getCCDesc(owner);
+        JitInfo   ownerInfo = owner.ensureJitInfo(typeSystem);
+        ClassDesc ownerCD   = ownerInfo.jccDesc();
         classBuilder.withMethodBody(name, md, ClassFile.ACC_PUBLIC, code -> {
             code.aload(0).getfield(CD_nRefProp, Outer, CD_nObject).checkcast(ownerCD);
             for (int i = 0; i < md.parameterCount(); i++) {
                 load(code, md.parameterType(i), code.parameterSlot(i));
             }
             String target = targetName + (optimized ? OPT : "");
-            if (owner.isJitCCInterface(typeSystem)) {
+            if (ownerInfo.isJccInterface()) {
                 code.invokeinterface(ownerCD, target, md);
             } else {
                 code.invokevirtual(ownerCD, target, md);
