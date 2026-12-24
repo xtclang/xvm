@@ -7704,21 +7704,22 @@ public abstract class TypeConstant
     }
 
     /**
-     * Find the normalized type whose {@link JitInfo} owns the specialization graph. For example,
-     * {@code Bag<Int>} and {@code Bag<Object>} share the root {@code Bag<Object>}.
-     *
-     * @return the normalized declaration with the type's modifiers, or null if the type
-     *         is excluded from consideration for both L1 and L2 specialization
+     * @return the specialization graph for this JIT type, or {@link JitSpecializationGraph#NONE}
+     *         if neither L1 nor L2 applies
      */
-    public TypeConstant getJitSpecializationRoot() {
+    public JitSpecializationGraph getJitSpecializationGraph() {
         if (!isParameterizedDeep() || !isSingleUnderlyingClass(true)
                 || isTuple() || isFunction() || isMethod()) {
-            return null;
+            return JitSpecializationGraph.NONE;
         }
-        if (isModifyingType() && !(this instanceof ParameterizedTypeConstant)) {
-            return replaceUnderlying(getConstantPool(), TypeConstant::getJitSpecializationRoot);
+
+        ClassStructure clz = getSingleUnderlyingClass(true).getClassStructure();
+        if (isAnnotated()) {
+            // an annotation on @A Bag<Int> can contribute conditional mixins that don't apply to Bag
+            TypeConstant type = clz.getNormalizedType().adoptAnnotations(getConstantPool(), this);
+            return JitSpecializationGraph.build(type);
         }
-        return getSingleUnderlyingClass(true).getClassStructure().getNormalizedType();
+        return clz.ensureJitSpecializationGraph();
     }
 
     /**

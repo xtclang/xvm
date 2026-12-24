@@ -2751,7 +2751,8 @@ public class CommonBuilder
         // a wider Pure interface can also require a different signature, even without a
         // central class; for example, a getter with a narrower return type needs a router
         // because the JVM includes the return type in the method descriptor
-        for (TypeConstant source : thisType.ensureJitInfo(typeSystem).specialization().allSupertypes()) {
+        JitInfo.Specialization spec = thisType.ensureJitInfo(typeSystem).specialization();
+        for (TypeConstant source : spec.allSupertypes(typeSystem)) {
             assembleSpecializationRouters(classBuilder, source, routers);
         }
     }

@@ -166,44 +166,15 @@ public class JitInfo {
     }
 
     /**
-     * @return the specialization graph owned by the normalized declaration's JitInfo
-     */
-    private JitSpecializationGraph specializationGraph() {
-        return specialization().graph;
-    }
-
-    /**
      * @return this JIT type's position in its declaration's specialization graph
      */
     public Specialization specialization() {
         Specialization spec = specialization;
-        if (spec != null) {
-            return spec;
+        if (spec == null) {
+            JitSpecializationGraph graph = jitType.getJitSpecializationGraph();
+            specialization = spec = graph.specialization(jitType, typeSystem());
         }
-
-        TypeConstant root = jitType.getJitSpecializationRoot();
-        if (root == null) {
-            return specialization = Specialization.EMPTY;
-        }
-
-        TypeSystem ts    = typeSystem();
-        JitInfo    owner = root.ensureJitInfo(ts);
-
-        // Bag<Int> and Bag<Object> must synchronize on the same JitInfo to create their graph
-        JitSpecializationGraph graph;
-        synchronized (owner) {
-            if (owner.specialization == null) {
-                TypeConstant           type   = owner.jitType;
-                JitSpecializationGraph parent = type.isVirtualChild()
-                        ? type.getParentType().ensureJitInfo(ts).specializationGraph()
-                        : JitSpecializationGraph.NONE;
-                graph = JitSpecializationGraph.build(type, parent);
-                owner.specialization = graph.specialization(type);
-            } else {
-                graph = owner.specialization.graph;
-            }
-        }
-        return specialization = graph.specialization(jitType);
+        return spec;
     }
 
     /**
@@ -465,8 +436,8 @@ public class JitInfo {
         /**
          * @return all direct and indirect supertypes in the specialization graph
          */
-        public Set<TypeConstant> allSupertypes() {
-            return graph.computeAllSupertypes(this);
+        public Set<TypeConstant> allSupertypes(TypeSystem ts) {
+            return graph.computeAllSupertypes(this, ts);
         }
 
         /**

@@ -601,6 +601,7 @@ public class ClassStructure
         m_typeNormalized      = null;
         m_typeFormal          = null;
         m_FJitL2Specializable = null;
+        m_jitGraph            = null;
         return prop;
     }
 
@@ -639,6 +640,7 @@ public class ClassStructure
 
         m_typeNormalized      = null;
         m_FJitL2Specializable = null;
+        m_jitGraph            = null;
         markModified();
     }
 
@@ -2855,6 +2857,17 @@ public class ClassStructure
     }
 
     /**
+     * @return the specialization graph shared by this class's JIT types, e.g. {@code Bag<Int>}
+     *         and {@code Bag<Object>}
+     */
+    public synchronized JitSpecializationGraph ensureJitSpecializationGraph() {
+        if (m_jitGraph == null) {
+            m_jitGraph = JitSpecializationGraph.build(getNormalizedType());
+        }
+        return m_jitGraph;
+    }
+
+    /**
      * @return true iff the JIT embeds this class's instance method implementations in each
      *         incorporating class
      */
@@ -3409,6 +3422,7 @@ public class ClassStructure
         m_typeNormalized      = null;
         m_typeFormal          = null;
         m_FJitL2Specializable = null;
+        m_jitGraph            = null;
     }
 
     @Override
@@ -3879,6 +3893,11 @@ public class ClassStructure
      * Cached L2 eligibility of this class's own type parameters.
      */
     private transient Boolean m_FJitL2Specializable;
+
+    /**
+     * Specialization graph for the normalized declaration.
+     */
+    private transient JitSpecializationGraph m_jitGraph;
 
     /**
      * Cached information about this class concurrency.
