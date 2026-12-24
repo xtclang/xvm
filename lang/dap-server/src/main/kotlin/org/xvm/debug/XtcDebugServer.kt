@@ -1033,6 +1033,7 @@ class XtcDebugServer(
      * frame with `canRestart` can: one that the program's own code called, of a fiber that waits at a line.
      */
     override fun restartFrame(args: RestartFrameArguments): CompletableFuture<Void> {
+        logger.info("restartFrame: frameId={}", args.frameId)
         if (!debuggedRunning()) return failed(NOT_RESTARTABLE)
         return beforeStops {
             runs
