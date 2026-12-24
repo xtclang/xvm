@@ -306,36 +306,6 @@ public class AugmentingBuilder extends CommonBuilder {
             return;
         }
 
-        if (mm == null && !method.isCtorOrValidator()) {
-            String         name         = jmd.isOptimized ? jitName + OPT : jitName;
-            MethodTypeDesc nativeMD     = jmd.nativeArrayMD(jmd.isOptimized);
-            MethodModel    nativeMethod = findDeclaredMethod(name, nativeMD);
-            if (isNativeElement(nativeMethod)) {
-                // bridge the generated array signature to the one declared in Java source
-                MethodTypeDesc md = jmd.isOptimized ? jmd.optimizedMD : jmd.standardMD;
-                int flags = nativeMethod.flags().flagsMask();
-                classBuilder.withMethodBody(name, md, flags, code -> {
-                    if (!method.isFunction()) {
-                        code.aload(0);
-                    }
-                    loadNativeArguments(code, md, 0);
-                    if (method.isFunction()) {
-                        code.invokestatic(art.CD(), name, nativeMD);
-                    } else {
-                        code.invokevirtual(art.CD(), name, nativeMD);
-                    }
-                    if (!md.returnType().equals(nativeMD.returnType())) {
-                        code.checkcast(md.returnType());
-                    }
-                    addReturn(code, md.returnType());
-                });
-                if (jmd.isOptimized && !isNativeMethod(jitName, jmd.standardMD)) {
-                    assembleMethodWrapper(classBuilder, jitName, jmd);
-                }
-                return;
-            }
-        }
-
         if (method.getHead().isNative()) {
             // throw new IllegalStateException(...);
             System.err.println("*** Native implementation is missing " + art.className() + "#" + jitName +

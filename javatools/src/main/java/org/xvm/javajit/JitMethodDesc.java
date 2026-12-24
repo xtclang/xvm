@@ -79,23 +79,6 @@ public class JitMethodDesc {
     public static final int JMD_FINALIZER   = 0x04; // adds CtorCtx to a constructor signature
 
     /**
-     * Java source uses the central Array for generated reference-array specializations.
-     * For example, OSStorage.names returns String[] and OSFile.openImpl takes WriteOption[].
-     */
-    public MethodTypeDesc nativeArrayMD(boolean optimized) {
-        MethodTypeDesc md = optimized ? optimizedMD : standardMD;
-        for (int i = 0; i < standardParams.length; i++) {
-            if (standardParams[i].type.isArray()) {
-                int index = getImplicitParamCount() + (optimized ? getOptimizedParamIndex(i) : i);
-                md = md.changeParameterType(index, Builder.CD_Array);
-            }
-        }
-        return standardReturns.length > 0 && standardReturns[0].type.isArray()
-                ? md.changeReturnType(Builder.CD_Array)
-                : md;
-    }
-
-    /**
      * @return true if this an XvmPrimitive type method.
      */
     public boolean isPrimitivized() {
