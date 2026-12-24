@@ -1,7 +1,6 @@
 package org.xvm.lsp.adapter
 
 import org.assertj.core.api.Assertions.assertThat
-import org.junit.jupiter.api.Disabled
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
@@ -762,28 +761,6 @@ class NavigationTest : TreeSitterTestBase() {
             assertThat(def!!.uri).isEqualTo(uri)
             // Should point to class Person at line 1
             assertThat(def.startLine).isEqualTo(1)
-        }
-
-        // TODO: Cross-file rename needs to update all references across the workspace,
-        //   including import statements. The compiler's semantic model is required to
-        //   identify all affected files safely.
-        @Test
-        @Disabled("Cross-file rename not yet implemented -- requires compiler semantic model")
-        @DisplayName("should rename across files")
-        fun shouldRenameAcrossFiles() {
-            // TODO: Compile two files referencing the same class. Rename in one file
-            //   should produce edits for both files and their import statements.
-        }
-
-        // TODO: Scope-aware references should distinguish shadowed locals from outer
-        //  declarations with the same name. Tree-sitter's text-based matching cannot
-        //  do this; the compiler's scope analysis is needed.
-        @Test
-        @Disabled("Scope-aware references not yet implemented -- requires compiler scope analysis")
-        @DisplayName("should distinguish shadowed locals in references")
-        fun shouldDistinguishShadowedLocals() {
-            // TODO: Compile source where a local variable shadows a class field.
-            //  findReferences on the local should not include the field, and vice versa.
         }
     }
 
