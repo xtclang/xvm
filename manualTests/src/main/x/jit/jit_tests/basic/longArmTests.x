@@ -6,7 +6,7 @@ package longArmTests {
         testSimple();
         testNullableElement();
         // testPartialSpecialization();
-        // testDependentBoundWidening();
+        // testDependentWidening();
         testConditionalMixin();
         testClasses();
     }
@@ -59,7 +59,7 @@ package longArmTests {
         class Pair<L, R>(L left, R right) {}
     }
 
-    void testDependentBoundWidening() {
+    void testDependentWidening() {
         // TODO the JIT omits iNarrow<Object, Int> from Narrow<Int, Int>, causing
         //      IncompatibleClassChangeError when read() accesses the value
         Narrow<Int, Int> narrow = new Narrow(42);

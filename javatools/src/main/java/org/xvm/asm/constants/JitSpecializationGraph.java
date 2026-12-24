@@ -175,7 +175,8 @@ class JitSpecializationGraph {
     }
 
     /**
-     * @return the closest wider specializations of this type and its virtual parent
+     * @return the immediate supertypes of the specified node, including those arising
+     *         from specialization of the virtual parent
      */
     Set<TypeConstant> computeSupertypes(Specialization spec) {
         TypeConstant            type        = spec.jitType;
@@ -213,6 +214,23 @@ class JitSpecializationGraph {
             result.add(variant(type, null, candidate));
         }
         return Collections.unmodifiableSet(result);
+    }
+
+    /**
+     * @return all direct and indirect supertypes of the specified node
+     */
+    Set<TypeConstant> computeAllSupertypes(Specialization spec) {
+        Set<TypeConstant> result = new LinkedHashSet<>();
+        collectSupertypes(spec, result);
+        return Collections.unmodifiableSet(result);
+    }
+
+    private void collectSupertypes(Specialization spec, Set<TypeConstant> result) {
+        for (TypeConstant supertype : spec.supertypes()) {
+            if (result.add(supertype)) {
+                collectSupertypes(specialization(supertype), result);
+            }
+        }
     }
 
     /**

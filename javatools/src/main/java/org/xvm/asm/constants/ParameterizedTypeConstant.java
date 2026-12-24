@@ -936,10 +936,10 @@ public class ParameterizedTypeConstant
                 } else if (aconstCanonical != aconstL1 && typeConstraint.containsFormalType(true)) {
                     // a type parameter may be constrained by an earlier parameter whose type has
                     // changed during specialization
-                    TypeConstant typeBound = typeConstraint.resolveGenerics(pool,
+                    TypeConstant typeResolved = typeConstraint.resolveGenerics(pool,
                             clz.new SimpleTypeResolver(pool, Arrays.asList(aconstCanonical)));
                     aconstCanonical = cow(aconstL1, aconstCanonical, i,
-                            aconstL1[i].combine(pool, typeBound));
+                            aconstL1[i].combine(pool, typeResolved));
                 }
             }
         }
