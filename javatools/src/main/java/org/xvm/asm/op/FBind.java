@@ -22,11 +22,14 @@ import org.xvm.asm.constants.TypeConstant;
 
 import org.xvm.javajit.BuildContext;
 import org.xvm.javajit.Builder;
-import org.xvm.javajit.JitFlavor;
 import org.xvm.javajit.JitMethodDesc;
 import org.xvm.javajit.JitParamDesc;
+import org.xvm.javajit.JitTypeDesc;
 import org.xvm.javajit.RegisterInfo;
 import org.xvm.javajit.TypeSystem;
+
+import org.xvm.javajit.registers.ExtendedSlot;
+import org.xvm.javajit.registers.MultiSlot;
 
 import org.xvm.runtime.CallChain;
 import org.xvm.runtime.Frame;
@@ -361,7 +364,7 @@ public class FBind
             TypeConstant argType = regArg.type();
             if (!jmdBefore.isOptimized) {
                 assert !fOptAfter;
-                bindArgument(code, slotStd, nStdPos, regArg, JitFlavor.Specific);
+                bindArgument(code, slotStd, nStdPos, regArg, pdArg);
                 code.aconst_null()
                     .astore(slotOpt);
 
@@ -371,26 +374,25 @@ public class FBind
                     computeImmutable(bctx, code, slotImm, regArg);
                 }
             } else if (!fOptAfter) {
-                assert argType.isJitPrimitive(); // transition from opt -> !opt
+                assert pdArg.type.isJitPrimitive(); // transition from opt -> !opt
 
-                bindArgument(code, slotStd, nStdPos, regArg, JitFlavor.Specific);
+                bindArgument(code, slotStd, nStdPos, regArg, pdArg);
                 code.aconst_null()
                     .astore(slotOpt);
             } else {
                 // even though the "jmdBefore.isOptimized" may be true, the actual parameter we are
                 // binding here may not be optimized (e.g. Int64 -> Number), in which case we will
                 // need to box any primitive values when binding
-                int       nOptIndex = jmdBefore.getOptimizedParamIndex(nArgPos);
-                JitFlavor flavor    = jmdBefore.optimizedParams[nOptIndex].flavor;
-                int       nOptPos   = cImplicits + nOptIndex;
+                int nOptIndex = jmdBefore.getOptimizedParamIndex(nArgPos);
+                int nOptPos   = cImplicits + nOptIndex;
 
-                bindArgument(code, slotStd, nStdPos, regArg, JitFlavor.Specific);
+                bindArgument(code, slotStd, nStdPos, regArg, pdArg);
 
                 // the optimized handle may be absent or incompatible with the resolved signature
                 Label skipOpt = code.newLabel();
                 code.aload(slotOpt)
                     .ifnull(skipOpt);
-                bindArgument(code, slotOpt, nOptPos, regArg, flavor);
+                bindArgument(code, slotOpt, nOptPos, regArg, jmdBefore.optimizedParams[nOptIndex]);
                 code.labelBinding(skipOpt);
 
                 if (!argType.isJitPrimitive()) {
@@ -437,54 +439,51 @@ public class FBind
      * @param slotMethod  the slot for the MethodHandle
      * @param nPos        the position of the first argument to bind
      * @param regArg      the register representing the value to bind
-     * @param flavor      the flavor of the destination argument
+     * @param pdDest      the destination parameter desc
      */
     private static void bindArgument(CodeBuilder code, int slotMethod, int nPos,
-                                     RegisterInfo regArg, JitFlavor flavor) {
+                                     RegisterInfo regArg, JitParamDesc pdDest) {
         code.aload(slotMethod)
             .ldc(nPos);
 
-        if (regArg.type().isJitPrimitive()) {
-            if (flavor.isOptimized) {
-                int[] slots = regArg.slots();
-                int   cVals = slots.length;
-                int   cBind = slots.length;
+        if (pdDest.flavor.isOptimized) {
+            // Null has no primitive value slots of its own; use the parameter's layout
+            int[]       slots     = regArg.slots();
+            boolean     fNull     = regArg.type().isOnlyNullable();
+            boolean     fNullable = pdDest.flavor.isNullablePrimitive();
+            ClassDesc[] cds       = fNull ? JitTypeDesc.getXvmPrimitiveClasses(pdDest.type)
+                                          : regArg.slotCds();
 
-                if (regArg.flavor() != flavor) {
-                    // this can only mean that the destination flavor is "Nullable" while the source
-                    // register is not
-                    assert !regArg.type().isNullable() && flavor.isNullablePrimitive();
-                    cBind++;
-                }
+            code.loadConstant(cds.length + (fNullable ? 1 : 0))
+                .anewarray(CD_JavaObject);
 
-                code.loadConstant(cBind)
-                    .anewarray(CD_JavaObject);
-
-                // duplicate the array reference for each additional element
-                for (int i = 0; i < cBind; i++) {
-                    code.dup();
-                }
-
-                ClassDesc[] cds = regArg.slotCds();
-                for (int i = 0; i < cVals; i++) {
-                    code.loadConstant(i);
+            // duplicate the array reference for each additional element
+            for (int i = 0; i < cds.length; i++) {
+                code.dup().loadConstant(i);
+                if (fNull) {
+                    Builder.defaultLoad(code, cds[i]);
+                } else {
                     Builder.load(code, cds[i], slots[i]);
-                    Builder.boxJava(code, cds[i]);
-                    code.aastore();
                 }
+                Builder.boxJava(code, cds[i]);
+                code.aastore();
+            }
 
-                if (cVals < cBind) {
-                    code.loadConstant(cVals);
-                    code.iconst_0(); // false indicates "not Null"
-                    Builder.boxJava(code, CD_boolean);
-                    code.aastore();
+            if (fNullable) {
+                code.dup()
+                    .loadConstant(cds.length);
+                if (fNull) {
+                    code.iconst_1();
+                } else if (regArg.flavor().isNullablePrimitive()) {
+                    code.iload(regArg instanceof ExtendedSlot ext
+                            ? ext.extSlot()
+                            : ((MultiSlot) regArg).extSlot());
+                } else {
+                    // this can only mean that the destination flavor is "Nullable" while the source
+                    // register is not; false indicates "not Null"
+                    code.iconst_0();
                 }
-            } else {
-                code.iconst_1()
-                    .anewarray(CD_JavaObject)
-                    .dup()
-                    .iconst_0();
-                Builder.box(code, regArg.load(code));
+                Builder.boxJava(code, CD_boolean);
                 code.aastore();
             }
         } else {
@@ -492,7 +491,11 @@ public class FBind
                 .anewarray(CD_JavaObject)
                 .dup()
                 .iconst_0();
-            regArg.load(code);
+            if (regArg.type().isJitPrimitive()) {
+                Builder.box(code, regArg.load(code));
+            } else {
+                regArg.load(code);
+            }
             code.aastore();
         }
 

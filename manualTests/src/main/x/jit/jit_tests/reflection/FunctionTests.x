@@ -276,9 +276,12 @@ class FunctionTests {
         assert partial("hello") == "hello";
     }
 
-    static Int addNullable(Int? value, Int amount) = (value ?: 10) + amount;
-
     void shouldBindNullablePrimitive() {
+        static Int addNullable(Int? value, Int amount) = (value ?: 10) + amount;
+
+        function Int(Int) direct = addNullable(Null, _);
+        assert direct(5) == 15;
+
         val partial = bindFirst(addNullable, Null);
         assert partial.is(function Int(Int));
         assert partial(5) == 15;
