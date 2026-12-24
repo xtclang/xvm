@@ -8814,10 +8814,8 @@
         "treeSitterTooltip": "xtc.treeSitterAdapter"
       },
       "intellij": {
-        "coverage": "partial",
-        "limitations": [
-          "The shortcut is checked as an active keymap binding and the action is invoked from the editor; no key event is sent."
-        ]
+        "coverage": "full",
+        "limitations": []
       }
     },
     "X287": {
