@@ -11051,6 +11051,10 @@
           }
         ],
         "listed": "Fine/works",
+        "control": {
+          "file": "Fine.x",
+          "icon": "Test works@2"
+        },
         "broken": {
           "file": "Untestable.x",
           "item": "Untestable/adds",
@@ -11072,10 +11076,8 @@
         }
       },
       "intellij": {
-        "coverage": "partial",
-        "limitations": [
-          "That a module with errors has no test icons is checked in the server's xtc/tests answer, which the icons are drawn from, as an icon's absence on screen proves nothing; the icons that its tests get once the error is fixed are checked in the gutter."
-        ]
+        "coverage": "full",
+        "limitations": []
       }
     },
     "X356": {
