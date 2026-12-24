@@ -11,7 +11,7 @@ import org.xvm.javajit.TypeSystem.Artifact;
  * The builder for Enum base types.
  *
  * <p>It overrides the CommonBuilder to do the following:
- *   - supply the xEnum class as a super class
+ *   - use nEnum as the superclass
  *   - implement the "enumeration" property
  */
 public class EnumBuilder

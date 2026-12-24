@@ -17,7 +17,7 @@ import org.xvm.javajit.TypeSystem.Artifact;
  * The augmenting builder for native Enum value types.
  *
  * <p>It overrides the {@link AugmentingBuilder} to do the following:
- *   - create a synthetic "$name" field to hold the enum value name
+ *   - create a synthetic "$names" field to hold the enum value name
  *   - supply the "ordinal" and "name" properties
  */
 public class AugmentingEnumValueBuilder

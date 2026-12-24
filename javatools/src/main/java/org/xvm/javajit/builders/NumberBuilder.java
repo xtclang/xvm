@@ -511,7 +511,7 @@ public class NumberBuilder extends AugmentingBuilder {
     /**
      * Assemble an optimized static implementation of "bits$get$p()".
      *
-     * <p>{@code return ArrayBit.fromLongs(bitLength, rawBits);}
+     * <p>{@code return ArrayᐸBitᐳ.$fromLongs(ctx, bitLength, rawBits);}
      */
     protected void generateBitsGet(CodeBuilder code, JitMethodDesc jmd) {
         long bitLength = getBitLength();
@@ -1080,7 +1080,8 @@ public class NumberBuilder extends AugmentingBuilder {
      * Assemble optimized static implementations of "toBitArray$p()", "toNibbleArray$p()", and
      * "toByteArray$p()".
      *
-     * <p>{@code return Array.fromLongs(mutability, bitLength, rawBits);}
+     * <p>Call the specialized array's {@code $fromLongs} factory with the size in bits for
+     * bit and nibble arrays, or in bytes for byte arrays.
      */
     protected void generateToArray(CodeBuilder code, JitMethodDesc jmd, String jitName) {
         long      bitLength = getBitLength();

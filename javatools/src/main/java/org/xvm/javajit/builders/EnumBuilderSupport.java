@@ -434,7 +434,7 @@ public interface EnumBuilderSupport {
 
     /**
      * Generate the code for an optimized skip() method for a non-primitive enum with a signature:
-     * <p>public static Enum skip$p(Ctx ctx, long steps)
+     * <p>public Enum skip$p(Ctx ctx, long steps)
      */
     default void assembleEnumSkip(CommonBuilder builder, ClassBuilder classBuilder,
                                   JitMethodDesc jmd, String jitName) {
