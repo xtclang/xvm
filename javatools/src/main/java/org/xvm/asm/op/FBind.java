@@ -299,7 +299,12 @@ public class FBind
 
         code.aconst_null();
         int slotOpt = bctx.storeTempValue(code, CD_MethodHandle);
-        if (jmdBefore.isOptimized) {
+
+        // retain the optimized handle only if binding cannot change the return slots;
+        // e.g. binding T to Int changes (Int, T) to (Int, Int), but the original
+        // handle still returns the second value in ctx.o0, not ctx.i0
+        if (jmdBefore.isOptimized && (jmdBefore.optimizedReturns.length <= 1 ||
+                !typeFn.getParamType(1).containsFormalType(true))) {
             Label skipOpt = code.newLabel();
             loadOptimizedHandle(bctx, code, slotFn, typeFn, jmdBefore, skipOpt);
             code.astore(slotOpt)

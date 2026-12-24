@@ -393,19 +393,23 @@ class FunctionTests {
         assert partial(4, 5) == 5;
     }
 
-    static <T> (Int, T) countAndValue(T value, Int count) = (count, value);
-
     void shouldBindErasedReturn() {
+        static <T> (Int, T) countAndValue(T value, Int count) = (count, value);
+
         function Int(Int, Int) fn = first;
         Int value = 42;
         val partial = bindFirst(fn, value);
         assert partial.is(function Int(Int));
         assert partial(5) == 42;
 
+        function (Int, Int) (Int) direct = countAndValue(value, _);
+        (Int count, Int result) = direct(5);
+        assert count == 5 && result == value;
+
         function (Int, Int) (Int, Int) pair = countAndValue;
         val bound = bindFirst(pair, value);
         assert bound.is(function (Int, Int) (Int));
-        (Int count, Int result) = bound(5);
+        (count, result) = bound(5);
         assert count == 5 && result == value;
 
         val formal = countAndValue.params[0];
