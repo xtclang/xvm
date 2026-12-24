@@ -254,6 +254,14 @@ fun Driver.choosePopup(
                 println(
                     "[playbook] ${LocalTime.now().truncatedTo(ChronoUnit.SECONDS)} the intention menu did not open: $why; opening it again",
                 )
+                // TODO LSP4IJ: UP111 — LSP4IJ keeps the last code action answer, the empty one too that the server gives
+                //  an automatic request before its first code-action compile (#1117), until the caret moves or the source
+                //  changes: a reopen at the same offset shows that answer again. Asking beside it first, once the server
+                //  has answered that, makes the reopen a request of its own.
+                if (Quiescence.trace != null) {
+                    inspection.reopenBeside()
+                    withinOrFail(HANG_LIMIT, "the intention menu beside the offset is answered") { rows() != null || answeredWithoutMenu() }
+                }
                 inspection.reopenUnapplied()
             }
             return@awaitUi false
