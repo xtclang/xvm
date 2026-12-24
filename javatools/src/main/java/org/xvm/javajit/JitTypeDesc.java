@@ -186,7 +186,7 @@ public class JitTypeDesc {
                 case "Int64", "UInt64"                                         -> CD_long;
                 case "BFloat16", "Float16", "Float32"                          -> CD_float;
                 case "Float64"                                                 -> CD_double;
-                case "Boolean", "Bit"                                          -> CD_boolean;
+                case "Boolean", "True", "False", "Bit"                         -> CD_boolean;
                 default -> throw new IllegalStateException("No field carrier for: " + name);
             };
         }

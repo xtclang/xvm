@@ -182,9 +182,10 @@ public class VirtualChildBuilder extends CommonBuilder {
         // B_C1.foo() on D_C1 could skip D.C0.foo(), which is in the Ecstasy composition chain
         // but not in D_C1's Java superclass chain
         for (MethodInfo method : typeInfo.getMethods().values()) {
-            if (!(method.getIdentity().getNamespace() instanceof PropertyConstant) &&
-                    method.isVirtual() && !method.isCapped() && !shouldGenerate(method.getIdentity()) &&
-                    method.getHead().getIdentity().getClassIdentity().getComponent()
+            MethodConstant methodId = method.getIdentity();
+            if (!(methodId.getNamespace() instanceof PropertyConstant) &&
+                    method.isVirtual() && !method.isCapped() && !shouldGenerate(methodId) &&
+                    methodId.getClassIdentity().getComponent()
                             instanceof ClassStructure clz && clz.isVirtualChildClass()) {
                 assembleMethod(classBuilder, method);
             }
@@ -257,9 +258,10 @@ public class VirtualChildBuilder extends CommonBuilder {
      */
     @Override
     public JitCallDesc resolveSuperCall(BuildContext bctx) {
-        int          depth      = bctx.callDepth + 1;
-        MethodBody   body       = bctx.callChain[depth];
-        TypeConstant targetType = resolveType(body.getIdentity().getClassIdentity());
+        int              depth      = bctx.callDepth + 1;
+        MethodBody       body       = bctx.callChain[depth];
+        IdentityConstant targetId   = body.getIdentity().getClassIdentity();
+        TypeConstant     targetType = resolveType(targetId);
 
         if (!(bctx.methodDesc instanceof JitDetachedBodyDesc detached)) {
             // an annotation's non-detached method can super-call a child's detached body;
@@ -271,7 +273,7 @@ public class VirtualChildBuilder extends CommonBuilder {
                     : super.resolveSuperCall(bctx);
         }
 
-        if (isEmbedded(targetType.getExplicitClassFormat()) || targetType.isInterfaceType()) {
+        if (targetId.getClassStructure().isJitEmbedded() || targetType.isInterfaceType()) {
             // a synthetic super body must retain the detached receiver, which can be an interface
             String name = addJitSuffix(DetachedBody + MethodInfo.getJitIdentity(bctx.callChain, 0)
                                                                 .ensureJitMethodName(typeSystem), depth);
@@ -522,7 +524,7 @@ public class VirtualChildBuilder extends CommonBuilder {
     @Override
     public JitCallDesc resolveConstructorCall(MethodInfo constructor, TypeConstant targetType,
                                               ClassDesc targetCD, String name) {
-        IdentityConstant ownerId      = constructor.getHead().getIdentity().getClassIdentity();
+        IdentityConstant ownerId      = constructor.getIdentity().getClassIdentity();
         TypeConstant     declaredType = resolveType(ownerId);
 
         if (!declaredType.isVirtualChildClass()) {
@@ -535,7 +537,7 @@ public class VirtualChildBuilder extends CommonBuilder {
             // B.C1's constructor enters the C0 constructor selected by the actual parent, just
             // like a hard-left super call; D.C0 then calls its fixed B.C0 predecessor.
             MethodInfo   orig     = constructor.getChildConstructorOrigin();
-            TypeConstant origType = resolveType(orig.getHead().getIdentity().getClassIdentity());
+            TypeConstant origType = resolveType(orig.getIdentity().getClassIdentity());
             return new JitCallDesc(thisType.getJitICDesc(typeSystem),
                     SuperRouter + ownerId.getName() + "$" + orig.ensureJitMethodName(typeSystem),
                     orig.getJitDesc(this, origType), Kind.Virtual, false, null);
@@ -563,7 +565,7 @@ public class VirtualChildBuilder extends CommonBuilder {
                 MethodInfo    ctor      = targetInfo.getMethodById(ctorId);
                 MethodInfo    orig      = ctor.getChildConstructorOrigin();
                 String        origName  = orig.ensureJitMethodName(typeSystem);
-                TypeConstant  origType  = resolveType(orig.getHead().getIdentity().getClassIdentity());
+                TypeConstant  origType  = resolveType(orig.getIdentity().getClassIdentity());
                 JitMethodDesc origJmd   = orig.getJitDesc(this, origType);
                 JitMethodDesc targetJmd = ctor.getJitDesc(this, targetType);
                 String        name      = SuperRouter + child.getName() + "$" + origName;
@@ -656,7 +658,7 @@ public class VirtualChildBuilder extends CommonBuilder {
             return;
         }
 
-        IdentityConstant owner = method.getHead().getIdentity().getClassIdentity();
+        IdentityConstant owner = method.getIdentity().getClassIdentity();
         if (method.getHead().getMethodStructure().isPropertyInitializer() && !owner.equals(thisId)) {
             // the declaring child's Impl class supplies this property initializer
             return;

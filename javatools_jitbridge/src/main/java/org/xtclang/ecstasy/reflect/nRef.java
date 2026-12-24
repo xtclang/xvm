@@ -86,6 +86,13 @@ public class nRef
     }
 
     /**
+     * Native implementation of: {@code Class<Referent> class.get()}.
+     */
+    public Class class$get(Ctx ctx) {
+        return Class.$xvmClass(ctx, ((nObject) get(ctx)).$xvmType(ctx));
+    }
+
+    /**
      * The native implementation of {@code <Masked> Masked maskAs(Type<Masked> maskType);}.
      */
     public Object maskAs(Ctx ctx, nType type, nType maskType) {

@@ -507,13 +507,11 @@ public class ConstantPool
      */
     public IntConstant ensureIntConstant(PackedInteger pint, Format format) {
         switch (format) {
-        case Int8:
         case Int16:
         case Int32:
         case Int64:
         case Int128:
         case IntN:
-        case UInt8:
         case UInt16:
         case UInt32:
         case UInt64:
@@ -2222,6 +2220,9 @@ public class ConstantPool
     public ClassConstant     clzTransient()      {ClassConstant     c = m_clzTransient;      if (c == null) {m_clzTransient      = c = (ClassConstant) getImplicitlyImportedIdentity("Transient"       );} return c;}
     public ClassConstant     clzUnassigned()     {ClassConstant     c = m_clzUnassigned;     if (c == null) {m_clzUnassigned     = c = (ClassConstant) getImplicitlyImportedIdentity("Unassigned"      );} return c;}
     public ClassConstant     clzVolatile()       {ClassConstant     c = m_clzVolatile;       if (c == null) {m_clzVolatile       = c = (ClassConstant) getImplicitlyImportedIdentity("Volatile"        );} return c;}
+    public ClassConstant     clzSignature()      {ClassConstant     c = m_clzSignature;      if (c == null) {m_clzSignature      = c = (ClassConstant)    ensureEcstasyClassConstant("reflect.Signature");} return c;}
+    public ClassConstant     clzParameter()      {ClassConstant     c = m_clzParameter;      if (c == null) {m_clzParameter      = c = (ClassConstant) getImplicitlyImportedIdentity("Parameter"       );} return c;}
+    public ClassConstant     clzReturn()         {ClassConstant     c = m_clzReturn;         if (c == null) {m_clzReturn         = c = (ClassConstant)    ensureEcstasyClassConstant("reflect.Return"  );} return c;}
 
     public TypeConstant      typeComparable()    {TypeConstant      c = m_typeComparable;    if (c == null) {m_typeComparable    = c = ensureTerminalTypeConstant(clzComparable()                      );} return c;}
     public TypeConstant      typeObject()        {TypeConstant      c = m_typeObject;        if (c == null) {m_typeObject        = c = ensureTerminalTypeConstant(clzObject()                          );} return c;}
@@ -2364,7 +2365,6 @@ public class ConstantPool
 
     // ---- internal class helpers -----------------------------------------------------------------
 
-    protected ClassConstant  clzParameter()     {return (ClassConstant) getImplicitlyImportedIdentity("Parameter"                );}
     protected ClassConstant  clzBoolean()       {return (ClassConstant) getImplicitlyImportedIdentity("Boolean"                  );}
     protected ClassConstant  clzFalse()         {return (ClassConstant) getImplicitlyImportedIdentity("False"                    );}
     protected ClassConstant  clzTrue()          {return (ClassConstant) getImplicitlyImportedIdentity("True"                     );}
@@ -3846,6 +3846,9 @@ public class ConstantPool
     private transient ClassConstant     m_clzProperty;
     private transient ClassConstant     m_clzMethod;
     private transient ClassConstant     m_clzFunction;
+    private transient ClassConstant     m_clzSignature;
+    private transient ClassConstant     m_clzParameter;
+    private transient ClassConstant     m_clzReturn;
     private transient ClassConstant     m_clzNullable;
     private transient ClassConstant     m_clzCollection;
     private transient ClassConstant     m_clzSet;

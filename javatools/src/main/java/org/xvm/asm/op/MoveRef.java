@@ -102,7 +102,7 @@ public class MoveRef
 
     @Override
     public void computeTypes(BuildContext bctx) {
-        TypeConstant typeReferent = bctx.getArgumentType(m_nFromValue).removeAccess();
+        TypeConstant typeReferent = bctx.getReferentType(m_nFromValue, m_nToValue);
         bctx.typeMatrix.assign(getAddress(), m_nToValue, bctx.pool().ensureRefType(typeReferent));
     }
 
@@ -112,7 +112,8 @@ public class MoveRef
         if (m_nFromValue >= 0) {
             Ref regFrom = (Ref) bctx.ensureRegister(code, m_nFromValue);
 
-            regTo = bctx.realizeRef(code, m_nToValue, regFrom.referentType(), false);
+            TypeConstant typeReferent = bctx.getReferentType(m_nFromValue, m_nToValue);
+            regTo = bctx.realizeRef(code, m_nToValue, typeReferent, false);
             code.aload(regFrom.slot());
         } else {
             // create a ref for a predefined register

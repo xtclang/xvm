@@ -547,7 +547,7 @@ public abstract class TypeConstant
      * @return true iff the type represents an Enum (e.g. Nullable, Boolean, ...)
      */
     public boolean isEnum() {
-        return isExplicitClassIdentity(false) && getExplicitClassFormat() == Component.Format.ENUM;
+        return isExplicitClassIdentity(true) && getExplicitClassFormat() == Component.Format.ENUM;
     }
 
     /**
@@ -7290,16 +7290,16 @@ public abstract class TypeConstant
             return pool.ensureBitConstant(0);
 
         case "numbers.Nibble":
-            return pool.ensureIntConstant(PackedInteger.valueOf(0), Format.Nibble);
+            return pool.ensureByteConstant(Format.Nibble, 0);
 
         case "text.Char":
             return pool.ensureCharConstant(0);
 
         case "numbers.Int8":
-            return pool.ensureIntConstant(PackedInteger.valueOf(Byte.MIN_VALUE), Format.Int8);
+            return pool.ensureByteConstant(Format.Int8, Byte.MIN_VALUE);
 
         case "numbers.UInt8":
-            return pool.ensureIntConstant(PackedInteger.valueOf(0), Format.UInt8);
+            return pool.ensureByteConstant(Format.UInt8, 0);
 
         case "numbers.Int16":
             return pool.ensureIntConstant(PackedInteger.valueOf(Short.MIN_VALUE), Format.Int16);
@@ -7632,6 +7632,22 @@ public abstract class TypeConstant
             return Builder.N_nFunction;
         }
 
+        if (id.equals(pool.clzMethod())) {
+            return Builder.N_Method;
+        }
+
+        if (id.equals(pool.clzSignature())) {
+            return Builder.N_Signature;
+        }
+
+        if (id.equals(pool.clzParameter())) {
+            return Builder.N_Parameter;
+        }
+
+        if (id.equals(pool.clzReturn())) {
+            return Builder.N_Return;
+        }
+
         StringBuilder sb = new StringBuilder(id.getClassJitName(ts));
 
         // keep legacy names for normalized types that do not participate in L2 specialization
@@ -7850,7 +7866,7 @@ public abstract class TypeConstant
         // Ecstasy: A --into--> C, so A.isA(C), but
         // Java:    JCC(A) is not a subtype of JCC(C); A -> C requires a checkcast
         boolean fIntoCast = typeThisJit.isExplicitClassIdentity(true) &&
-                Builder.isEmbedded(typeThisJit.getExplicitClassFormat()) &&
+                typeThisJit.getExplicitClassFormat().mixesIn() &&
                 typeThisJit.getExplicitClassInto(true).isA(typeThatJit);
 
         return !fIntoCast && typeThisJit.isA(typeThatJit);
@@ -7891,7 +7907,7 @@ public abstract class TypeConstant
      */
     public JitTypeDesc getJitDesc(Builder builder) {
         TypeSystem ts = builder.typeSystem;
-        ClassDesc cd;
+        ClassDesc  cd;
         if ((cd = JitTypeDesc.getJavaPrimitive(this)) != null) {
             return new JitTypeDesc(getJitType(ts), Primitive, cd);
         }
@@ -7914,7 +7930,6 @@ public abstract class TypeConstant
 
         // TODO review / change - currently hacked to allow some array support
         return new JitTypeDesc(getJitType(ts), Specific, builder.getCCDesc(this));
-//        return new JitTypeDesc(getJitType(ts), Specific, getJitCCDesc(ts));
     }
 
     /**

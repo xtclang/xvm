@@ -125,13 +125,12 @@ public class HostedPropertyRefBuilder extends Builder {
 
         String prefix = property.ensureJitName(typeSystem);
         for (MethodInfo method : methods) {
+            MethodConstant methodId = method.getIdentity();
             if (method.isNative() || method.isFunction() || method.isCtorOrValidator() ||
-                    method.getAccess() == Access.PRIVATE ||
-                    !isEmbedded(method.getHead().getIdentity().getNamespace().getComponent().getFormat())) {
+                    method.getAccess() == Access.PRIVATE || !methodId.isJitEmbedded()) {
                 continue;
             }
 
-            MethodConstant methodId = method.getIdentity();
             if (methodId.getName().equals("get") || methodId.getName().equals("set")) {
                 continue;
             }

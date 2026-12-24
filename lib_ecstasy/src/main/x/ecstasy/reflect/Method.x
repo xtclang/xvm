@@ -62,7 +62,7 @@ interface Method<Target, ParamTypes extends Tuple<ParamTypes>, ReturnTypes exten
         }
 
         returnLoop: for (Int index : 0 ..< ReturnTypes.size) {
-            Type returnType = ParamTypes[index];
+            Type returnType = ReturnTypes[index];
 
             if (String[] names := formalReturnNames(returnLoop.count)) {
                 // may produce, but doesn't consume
@@ -86,7 +86,7 @@ interface Method<Target, ParamTypes extends Tuple<ParamTypes>, ReturnTypes exten
      */
     Boolean producesFormalType(String typeName) {
         returnLoop: for (Int index : 0 ..< ReturnTypes.size) {
-            Type returnType = ParamTypes[index];
+            Type returnType = ReturnTypes[index];
 
             if (String[] names := formalReturnNames(returnLoop.count)) {
                 if (names.contains(typeName)) {

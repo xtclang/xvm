@@ -168,7 +168,7 @@ public abstract class Builder {
 
         // super() always targets this, so check the caller's format
         Format format = owner.getComponent().getFormat();
-        if (isEmbedded(format) || format == Format.INTERFACE && !getThisType().isInterfaceType()) {
+        if (format.mixesIn() || format == Format.INTERFACE && !getThisType().isInterfaceType()) {
             // a class routes interface super calls through its superclass or a synthetic body
             TypeConstant superType = getSuperType();
             if (superType != null) {
@@ -277,7 +277,7 @@ public abstract class Builder {
                 : id.getNamespace();
 
         IdentityConstant thisId = (IdentityConstant) getThisType().getDefiningConstant();
-        return containerId.equals(thisId) || isEmbedded(containerId.getComponent().getFormat());
+        return containerId.equals(thisId) || containerId.getComponent().getFormat().mixesIn();
     }
 
     /**
@@ -764,6 +764,15 @@ public abstract class Builder {
     }
 
     /**
+     * Load a raw {@link MethodConstant} from the module's constant pool.
+     */
+    public void loadMethodIdentity(CodeBuilder code, MethodBody body) {
+        MethodStructure method = body.getMethodStructure();
+        loadPoolConstant(code, method == null ? body.getIdentity() : method.getIdentityConstant());
+        code.checkcast(CD_MethodConstant);
+    }
+
+    /**
      * Load a function or method constant, optionally binding its receiver.
      *
      * @param bctx            the method context, or null if deferred bodies are already assembled
@@ -810,7 +819,8 @@ public abstract class Builder {
                         ? containerType.ensureTypeInfo() : bctx.getTypeInfo(containerType);
             }
 
-            MethodInfo method = containerInfo.getMethodById(methodId);
+            // a partial application can carry a signature specialized for the receiver
+            MethodInfo method = containerInfo.getMethodById(methodId, true);
             assert method != null;
 
             call    = resolvePrivateDetachedCall(method, containerType);
@@ -876,11 +886,12 @@ public abstract class Builder {
             receiverSlot = code.allocateLocal(TypeKind.REFERENCE);
             code.checkcast(CD_nObject).astore(receiverSlot);
             sigType = pool().bindMethodTarget(body.asJitFunctionType(pool(), typeSystem, containerType));
+            sigType = sigType.resolveGenerics(pool(), receiver.type());
         }
 
         // 3) instantiate a function object or an unbound nMethod object
-        //      new nFunction(ctx, type, stdHandle, optHandle, immutable);
-        //      new nMethod(ctx, type, stdHandle, optHandle);
+        //      new nFunction(ctx, type, methodId, stdHandle, optHandle, immutable);
+        //      new nMethod(ctx, type, methodId, stdHandle, optHandle);
         ClassDesc cd = isFunction || isBound ? CD_nFunction : CD_nMethod;
         assert cd.equals(CD_nFunction) ? sigType.isFunction() : sigType.isMethod();
 
@@ -888,6 +899,7 @@ public abstract class Builder {
             .dup()
             .aload(ctxSlot);
         loadTypeConstant(bctx, code, sigType);
+        loadMethodIdentity(code, body);
         code.ldc(stdMD);
 
         if (isBound) {
@@ -901,7 +913,8 @@ public abstract class Builder {
             code.ldc(optMD);
             if (isBound) {
                 code.aload(receiverSlot)
-                    .invokevirtual(CD_MethodHandle, "bindTo", md(CD_MethodHandle, CD_JavaObject));
+                    .invokestatic(CD_nMethod, "$bindOptimized",
+                            md(CD_MethodHandle, CD_MethodHandle, CD_JavaObject));
             }
         }
 
@@ -911,10 +924,10 @@ public abstract class Builder {
             } else {
                 code.iconst_1(); // immutable = true
             }
-            code.invokespecial(cd, INIT_NAME, mdx(CD_void, CD_TypeConstant,
+            code.invokespecial(cd, INIT_NAME, mdx(CD_void, CD_TypeConstant, CD_MethodConstant,
                     CD_MethodHandle, CD_MethodHandle, CD_boolean));
         } else {
-            code.invokespecial(cd, INIT_NAME, mdx(CD_void, CD_TypeConstant,
+            code.invokespecial(cd, INIT_NAME, mdx(CD_void, CD_TypeConstant, CD_MethodConstant,
                     CD_MethodHandle, CD_MethodHandle));
         }
         return new SingleSlot(sigType, Specific, cd, "");
@@ -978,7 +991,7 @@ public abstract class Builder {
      *
      * @return true iff the static field holds a computation handle instead of the property value
      */
-    protected boolean isContainerScoped(PropertyInfo prop) {
+    public static boolean isContainerScoped(PropertyInfo prop) {
         return prop.isConstant() &&
                 (prop.isJitInflated() || prop.isInjected() ||
                  prop.getInitializer() != null && !prop.getType().isConst());
@@ -1002,7 +1015,7 @@ public abstract class Builder {
      *
      * @return true iff {@code $INSTANCE} holds a computation handle instead of the singleton value
      */
-    protected boolean isContainerScoped(TypeConstant type) {
+    public static boolean isContainerScoped(TypeConstant type) {
         TypeInfo info = type.ensureTypeInfo();
         if (info.isSingleton()) {
             if (type.isService()) {
@@ -1627,17 +1640,20 @@ public abstract class Builder {
     }
 
     /**
-     * Invoke the specified method with the opcode required by the property's JVM owner
-     * representation.
+     * Invoke the specified method through its callable representation.
      */
-   public CodeBuilder invoke(CodeBuilder code, TypeConstant targetType, ClassDesc cd,
-                               String methodName, MethodTypeDesc md) {
-        if (targetType.isJitCCInterface(typeSystem)) {
-            code.invokeinterface(cd, methodName, md);
-        } else {
-            code.invokevirtual(cd, methodName, md);
-        }
-       return code;
+    public CodeBuilder invoke(CodeBuilder code, TypeConstant targetType, ClassDesc cd,
+                              String methodName, MethodTypeDesc md) {
+        return invoke(code, targetType.isJitCCInterface(typeSystem), cd, methodName, md);
+    }
+
+    /**
+     * Invoke the specified method using the opcode required by its Java owner.
+     */
+    protected static CodeBuilder invoke(CodeBuilder code, boolean isInterface, ClassDesc cd,
+                                        String methodName, MethodTypeDesc md) {
+        return isInterface ? code.invokeinterface(cd, methodName, md)
+                           : code.invokevirtual(cd, methodName, md);
     }
 
     /**
@@ -1821,8 +1837,8 @@ public abstract class Builder {
         switch (name) {
             case "Bit"     -> code.getfield(CD_Bit,     "$value",    CD_int);
             case "Boolean" -> code.getfield(CD_Boolean, "$value",    CD_boolean);
-            case "True"    -> code.iconst_1();
-            case "False"   -> code.iconst_0();
+            case "True"    -> code.pop().iconst_1();
+            case "False"   -> code.pop().iconst_0();
             case "Char"    -> code.getfield(CD_Char,    "codepoint", CD_int);
             case "Dec32"   -> code.getfield(CD_Dec32,   "$bits",     CD_int);
             case "Dec64"   -> code.getfield(CD_Dec64,   "$bits",     CD_long);
@@ -1923,6 +1939,8 @@ public abstract class Builder {
         switch (name) {
             case "Bit"      -> code.invokestatic(CD_Bit,      "$box", MD_Bit_box);
             case "Boolean"  -> code.invokestatic(CD_Boolean,  "$box", MD_Boolean_box);
+            case "True"     -> code.pop().getstatic(CD_True,  Instance, CD_True);
+            case "False"    -> code.pop().getstatic(CD_False, Instance, CD_False);
             case "Char"     -> code.invokestatic(CD_Char,     "$box", MD_Char_box);
             case "Dec32"    -> code.invokestatic(CD_Dec32,    "$box", MD_Dec32_box);
             case "Dec64"    -> code.invokestatic(CD_Dec64,    "$box", MD_Dec64_box);
@@ -2707,14 +2725,6 @@ public abstract class Builder {
         return code;
     }
 
-    /**
-     * @return true iff code from the component of the specified format is embedded in an
-     *         incorporating class
-     */
-    public static boolean isEmbedded(Format format) {
-        return format == Format.MIXIN || format == Format.ANNOTATION;
-    }
-
     // ----- TEMPORARY: debugging support ----------------------------------------------------------
 
     /**
@@ -2796,12 +2806,18 @@ public abstract class Builder {
     public static final String N_ArrayObj     = "org.xtclang.ecstasy.collections.ArrayᐸObjectᐳ";
     public static final String N_Bit          = "org.xtclang.ecstasy.numbers.Bit";
     public static final String N_Boolean      = "org.xtclang.ecstasy.Boolean";
+    public static final String N_True         = "org.xtclang.ecstasy.Boolean$True";
+    public static final String N_False        = "org.xtclang.ecstasy.Boolean$False";
     public static final String N_Char         = "org.xtclang.ecstasy.text.Char";
     public static final String N_Class        = "org.xtclang.ecstasy.reflect.Class";
     public static final String N_Dec32        = "org.xtclang.ecstasy.numbers.Dec32";
     public static final String N_Dec64        = "org.xtclang.ecstasy.numbers.Dec64";
     public static final String N_Dec128       = "org.xtclang.ecstasy.numbers.Dec128";
     public static final String N_Function     = "org.xtclang.ecstasy.reflect.Function";
+    public static final String N_Method       = "org.xtclang.ecstasy.reflect.Method";
+    public static final String N_Signature    = "org.xtclang.ecstasy.reflect.Signature";
+    public static final String N_Parameter    = "org.xtclang.ecstasy.reflect.Parameter";
+    public static final String N_Return       = "org.xtclang.ecstasy.reflect.Return";
     public static final String N_Enumeration  = "org.xtclang.ecstasy.reflect.Enumeration";
     public static final String N_Exception    = "org.xtclang.ecstasy.Exception";
     public static final String N_Hashable     = "org.xtclang.ecstasy.collections.Hashable";
@@ -2950,6 +2966,8 @@ public abstract class Builder {
 
     public static final ClassDesc CD_Bit                 = ClassDesc.of(N_Bit);
     public static final ClassDesc CD_Boolean             = ClassDesc.of(N_Boolean);
+    public static final ClassDesc CD_True                = ClassDesc.of(N_True);
+    public static final ClassDesc CD_False               = ClassDesc.of(N_False);
     public static final ClassDesc CD_Char                = ClassDesc.of(N_Char);
     public static final ClassDesc CD_Dec32               = ClassDesc.of(N_Dec32);
     public static final ClassDesc CD_Dec64               = ClassDesc.of(N_Dec64);
@@ -2986,6 +3004,7 @@ public abstract class Builder {
     public static final ClassDesc CD_CtorCtx             = ClassDesc.of(Ctx.CtorCtx.class.getName());
     public static final ClassDesc CD_FormalConstant      = ClassDesc.of(FormalConstant.class.getName());
     public static final ClassDesc CD_GenericTypeResolver = ClassDesc.of(GenericTypeResolver.class.getName());
+    public static final ClassDesc CD_MethodConstant      = ClassDesc.of(MethodConstant.class.getName());
     public static final ClassDesc CD_IdentityConstant    = ClassDesc.of(IdentityConstant.class.getName());
     public static final ClassDesc CD_TypeConstant        = ClassDesc.of(TypeConstant.class.getName());
 
