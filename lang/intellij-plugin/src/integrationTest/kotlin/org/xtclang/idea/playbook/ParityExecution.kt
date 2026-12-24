@@ -220,11 +220,16 @@ internal fun ParityScenarios.executionInputCases() {
         openModule(data)
         embedded { execution, project ->
             val module = data.string("module")
+            val console = with(driver) { utility(TourProbe::class) }
             execution.run(project, module, uri(data.string("file")), "")
             awaitUi("program prompts for input", HANG_LIMIT) { data.string("prompt") in execution.output(module) }
-            execution.input(module, data.string("input") + "\n")
+            // typed into the Run console, as the keyboard types there: the line goes to the program at its Enter.
+            // The console is the selected run's, which this one becomes as the Run window shows its tab
+            awaitUi("the Run window shows the run of $module") { execution.show(project, module) }
+            console.typeInConsole(data.string("input") + "\n", false)
             awaitUi("program reads the typed line", HANG_LIMIT) { data.string("greeting") in execution.output(module) }
-            execution.endInput(module)
+            // and the Run console's Send EOF ends the input
+            console.windowAction("Run", "SendEOF")
             awaitUi("program ends after the end of input", HANG_LIMIT) { execution.exitCode(module) != Int.MIN_VALUE }
             val output = execution.output(module)
             check(execution.exitCode(module) == data.int("exitCode")) { "Exit code ${execution.exitCode(module)}: $output" }
@@ -2610,16 +2615,14 @@ interface EmbeddedExecutionProbe {
         module: String,
     )
 
+    fun show(
+        project: Project,
+        module: String,
+    ): Boolean
+
     fun output(module: String): String
 
     fun exitCode(module: String): Int
-
-    fun input(
-        module: String,
-        text: String,
-    )
-
-    fun endInput(module: String)
 
     fun stop(module: String)
 
