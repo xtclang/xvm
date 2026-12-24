@@ -3,6 +3,7 @@
  */
 class MethodTests {
     void run() {
+        shouldReflectMethodProperties();
         shouldBindIndependentTargets();
         shouldPartiallyBindGenericMethod();
         shouldPartiallyBindOverloadedMethod();
@@ -25,6 +26,20 @@ class MethodTests {
         shouldDispatchInterfaceMethod();
         shouldCollectMultipleReturns();
         shouldPropagateException();
+    }
+
+    protected void guarded() {}
+
+    private void hidden() {}
+
+    void shouldReflectMethodProperties() {
+        Method<Counter, <Int>, <Int>> add = Counter.add;
+        Method<MethodTests, <>, <>> guardedMethod = MethodTests.guarded;
+        Method<MethodTests, <>, <>> hiddenMethod = MethodTests.hidden;
+        assert add.present;
+        assert add.access == Public;
+        assert guardedMethod.access == Protected;
+        assert hiddenMethod.access == Private;
     }
 
     static class Box<T> {

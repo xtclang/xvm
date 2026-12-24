@@ -7,6 +7,7 @@ import ecstasy.reflect.UnboundFormalParameter;
  */
 class FunctionTests {
     void run() {
+        shouldBePresent();
         shouldInvokeWithoutArguments();
         shouldInvokeWithArguments();
         shouldInvokeBoundMethod();
@@ -36,6 +37,13 @@ class FunctionTests {
     }
 
     static Int add(Int x, Int y) = x + y;
+
+    void shouldBePresent() {
+        function Int(Int, Int) fn = add;
+        function Int(Int) partial = fn(1, _);
+        assert fn.present;
+        assert partial.present;
+    }
 
     static String greeting() = "hello";
 
