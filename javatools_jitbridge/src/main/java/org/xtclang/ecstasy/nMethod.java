@@ -83,6 +83,11 @@ public class nMethod
     public final MethodHandle optMethod;
 
     @Override
+    public boolean $isImmut() {
+        return true;
+    }
+
+    @Override
     public boolean formalParamNames$p(Ctx ctx, long index) {
         return formalNames(ctx, methodId.getSignature().getRawParams(), index);
     }

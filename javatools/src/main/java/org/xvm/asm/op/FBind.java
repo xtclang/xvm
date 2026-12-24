@@ -313,7 +313,7 @@ public class FBind
                 .labelBinding(skipOpt);
         }
 
-        code.aload(slotFn).getfield(CD_nFunction, "immutable", CD_boolean);
+        code.aload(slotFn).invokevirtual(CD_nObject, "$isImmut", md(CD_boolean));
         int slotImm = bctx.storeTempValue(code, CD_boolean);
 
         // a previous binding can have resolved formals that are still present in the register type
@@ -509,7 +509,7 @@ public class FBind
      */
     private static void computeImmutable(BuildContext bctx, CodeBuilder code, int slotImm,
                                          RegisterInfo regArg) {
-        // this.immutable &= ((nObject) value).$isImmut();
+        // immutable &= ((nObject) value).$isImmut();
         Label labelEnd = code.newLabel();
         code.iload(slotImm)
             .ifeq(labelEnd);

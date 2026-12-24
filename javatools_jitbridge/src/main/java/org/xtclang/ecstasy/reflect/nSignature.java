@@ -5,7 +5,7 @@ import java.util.List;
 
 import org.xtclang.ecstasy.collections.ArrayᐸObjectᐳ;
 
-import org.xtclang.ecstasy.nConst;
+import org.xtclang.ecstasy.nObject;
 import org.xtclang.ecstasy.nType;
 
 import org.xtclang.ecstasy.text.String;
@@ -21,7 +21,7 @@ import org.xvm.javajit.Ctx;
  * The native implementation of the interface {@code ecstasy.reflect.Signature}.
  */
 public class nSignature
-        extends nConst
+        extends nObject
         implements Signature {
 
     /**

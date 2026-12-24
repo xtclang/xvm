@@ -54,7 +54,9 @@ public class nFunction extends nSignature implements Function {
 
         this.stdMethod = stdMethod;
         this.optMethod = optMethod;
-        this.immutable = immutable;
+        if (immutable) {
+            super.$makeImmut(ctx);
+        }
     }
 
     /**
@@ -76,7 +78,9 @@ public class nFunction extends nSignature implements Function {
 
         this.stdMethod = stdMethod;
         this.optMethod = optMethod;
-        this.immutable = immutable;
+        if (immutable) {
+            super.$makeImmut(ctx);
+        }
     }
 
     public final MethodHandle stdMethod;
@@ -89,8 +93,6 @@ public class nFunction extends nSignature implements Function {
      * site's method type before invocation and not just perform a null check on this field.
      */
     public final MethodHandle optMethod;
-
-    public final boolean      immutable;
 
     private static final nObject[] EMPTY_ARGS = new nObject[0];
 
@@ -137,7 +139,7 @@ public class nFunction extends nSignature implements Function {
                 value instanceof nType actual ? actual : null);
         MethodHandle opt       = bindOptimized(ctx, index, value, boundType);
         return new nFunction(ctx, boundType, this, new int[] {index}, bound, opt,
-                immutable && argument.$isImmut());
+                $isImmut() && argument.$isImmut());
     }
 
     @Override
@@ -201,8 +203,11 @@ public class nFunction extends nSignature implements Function {
     }
 
     @Override
-    public boolean $isImmut() {
-        return immutable;
+    public void $makeImmut(Ctx ctx) {
+        // a bound MethodHandle doesn't expose its captures for freezing
+        if (!$isImmut()) {
+            throw Exception.$unsupported(ctx, "Cannot freeze a function with mutable captures");
+        }
     }
 
     // ----- JIT helper methods --------------------------------------------------------------------
