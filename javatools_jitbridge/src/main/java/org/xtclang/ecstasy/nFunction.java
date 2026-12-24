@@ -110,7 +110,7 @@ public class nFunction extends nSignature implements Function {
             throw Exception.$illegalArg(ctx, "Parameter does not belong to this function");
         }
 
-        // Separate references to the same function can produce distinct parameter wrappers.
+        // separate references to the same function can produce distinct parameter wrappers
         nParameter expected = (nParameter) params$get(ctx).getElement$p(ctx, ordinal);
         if (parameter != expected && (parameter.param == null || parameter.param != expected.param
                 || !parameter.$xvmType.equals(expected.$xvmType))) {
@@ -131,7 +131,7 @@ public class nFunction extends nSignature implements Function {
             throw Exception.$typeMismatch(ctx, "Expected a type argument");
         }
 
-        // The standard handle takes the context before the boxed Ecstasy arguments.
+        // the standard handle takes the context before the boxed Ecstasy arguments
         MethodHandle bound     = MethodHandles.insertArguments(stdMethod, index + 1, value);
         TypeConstant boundType = $bindParamType(ctx, type, index, index,
                 value instanceof nType actual ? actual : null);
@@ -215,8 +215,8 @@ public class nFunction extends nSignature implements Function {
             return null;
         }
 
-        // Binding cannot fix an erased return. Secondary returns travel through Ctx
-        // and are invisible to MethodType comparisons, even on an otherwise exact match.
+        // binding cannot fix an erased return; secondary returns travel through Ctx
+        // and are invisible to MethodType comparisons, even on an otherwise exact match
         if (methodId != null) {
             for (TypeConstant result : methodId.getRawReturns()) {
                 if (result.containsFormalType(true)) {
@@ -274,12 +274,12 @@ public class nFunction extends nSignature implements Function {
         TypeConstant[] declared = methodId.getRawParams();
         TypeConstant[] params   = pool.extractFunctionParams(signature).clone();
         for (int i = 0; i < params.length; i++) {
-            // Map through this binding before applying the source's earlier bindings.
+            // map through this binding before applying the source's earlier bindings
             int original = $paramIndex(removed >= 0 && i >= removed ? i + 1 : i);
             if (original >= declared.length) {
                 return null;
             }
-            // Removing nullability from a formal with a nullable constraint can yield T - Nullable.
+            // removing nullability from a formal with a nullable constraint can yield T - Nullable
             TypeConstant param = declared[original];
             if (param.isFormalType() || param.removeNullable().isFormalType()) {
                 params[i] = param;
@@ -294,14 +294,14 @@ public class nFunction extends nSignature implements Function {
      */
     private static MethodHandle bindNullable(MethodHandle handle, int position, int slots, Object value) {
         if (value != Nullable.Null.$INSTANCE) {
-            // Bind the indicator first so the value stays at its original position.
+            // bind the indicator first so the value stays at its original position
             handle = MethodHandles.insertArguments(handle, position + slots - 1, false);
             return nMethod.$bindOptimized(handle, position, value);
         }
 
         var args = new java.lang.Object[slots];
         for (int i = 0; i < slots - 1; i++) {
-            // insertArguments widens an integer zero to the numeric carrier type.
+            // insertArguments widens an integer zero to the numeric carrier type
             args[i] = handle.type().parameterType(position + i) == boolean.class ? false : 0;
         }
         args[slots - 1] = true;

@@ -169,8 +169,8 @@ public class nMethod
      * @throws nException if the index is out of bounds (Ecstasy {@code OutOfBounds})
      */
     private static boolean formalNames(Ctx ctx, TypeConstant[] types, long index) {
-        // TODO Method.x methods formalParamNames and formalReturnNames doc does not state what
-        //  happens if the index parameter is out of bounds.
+        // TODO: Method.x doesn't specify how formalParamNames() and formalReturnNames()
+        //       should handle an index outside the signature
         if (index < 0 || index >= types.length) {
             throw Exception.$oob(ctx, index, 0, types.length - 1);
         }
@@ -212,7 +212,7 @@ public class nMethod
             return MethodHandles.insertArguments(handle, position, target);
         }
 
-        // Keep wrapper fields, unsigned conversions and slot order in sync with Builder.unbox().
+        // keep wrapper fields, unsigned conversions and slot order in sync with Builder.unbox()
         switch (target) {
             case Int128 n:
                 return MethodHandles.insertArguments(handle, position, n.$lowValue, n.$highValue);
@@ -226,7 +226,7 @@ public class nMethod
                 break;
         }
 
-        // Convert once at binding time. The bound handle keeps its primitive calling convention.
+        // convert once at binding time; the bound handle keeps its primitive calling convention
         java.lang.Object value = switch (target) {
             case Boolean b  -> b.$value;
             case Char    ch -> ch.codepoint;

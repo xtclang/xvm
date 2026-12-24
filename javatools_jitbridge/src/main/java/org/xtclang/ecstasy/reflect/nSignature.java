@@ -51,7 +51,7 @@ public class nSignature
         this.type     = type;
         this.methodId = source.methodId;
 
-        // Each binding refers to the current signature, so compose it with earlier bindings.
+        // each binding refers to the current signature, so compose it with earlier bindings
         int count = ctx.pool().extractFunctionParams(type).length;
         paramIndexes = new int[count];
         int next = 0;

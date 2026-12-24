@@ -267,7 +267,7 @@ public class FBind
             int arg = m_anParamValue[i];
             TypeConstant actual;
             if (arg <= CONSTANT_OFFSET) {
-                // The compiler encodes a type argument T as the constant Type<T>.
+                // the compiler encodes a type argument T as the constant Type<T>
                 actual = bctx.getTypeConstant(arg).getParamType(0);
             } else if (caller.isTypeParameter(arg)) {
                 actual = caller.getParam(arg).asTypeParameterType(caller.getIdentityConstant());
@@ -293,7 +293,7 @@ public class FBind
                 pool.extractFunctionParams(typeFn), pool.extractFunctionReturns(typeFn),
                 Integer.MAX_VALUE);
 
-        // A specialized signature can refer to a generic handle with boxed parameter slots.
+        // a specialized signature can refer to a generic handle with boxed parameter slots
         regFn.load(code);
         int slotFn = bctx.storeTempValue(code, CD_nFunction);
         code.aload(slotFn).getfield(CD_nFunction, "stdMethod", CD_MethodHandle);
@@ -316,7 +316,7 @@ public class FBind
         code.aload(slotFn).getfield(CD_nFunction, "immutable", CD_boolean);
         int slotImm = bctx.storeTempValue(code, CD_boolean);
 
-        // A previous binding can have resolved formals that are still present in the register type.
+        // a previous binding can have resolved formals that are still present in the register type
         int slotType = -1;
         if (typeFn.containsFormalType(true)) {
             code.aload(slotFn).getfield(CD_nFunction, "type", CD_TypeConstant);
@@ -389,7 +389,7 @@ public class FBind
                 int       nOptPos   = cImplicits + nOptIndex;
 
                 bindArgument(code, slotStd, nStdPos, regArg, JitFlavor.Specific);
-                // The optimized handle may be absent or incompatible with the resolved signature.
+                // the optimized handle may be absent or incompatible with the resolved signature
                 Label skipOpt = code.newLabel();
                 code.aload(slotOpt).ifnull(skipOpt);
                 bindArgument(code, slotOpt, nOptPos, regArg, flavor);
@@ -404,8 +404,8 @@ public class FBind
             jmdBefore = jmdAfter;
         }
 
-        // The handles retain their original calling convention even when a formal resolves
-        // to a primitive. Only the resulting function signature uses the resolved types.
+        // the handles retain their original calling convention even when a formal resolves
+        // to a primitive; only the resulting function signature uses the resolved types
         ClassDesc cdFn = bctx.builder.getCCDesc(typeFn);
         code.new_(cdFn)
             .dup();

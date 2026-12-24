@@ -819,7 +819,7 @@ public abstract class Builder {
                         ? containerType.ensureTypeInfo() : bctx.getTypeInfo(containerType);
             }
 
-            // A partial application can carry a signature specialized for the receiver.
+            // a partial application can carry a signature specialized for the receiver
             MethodInfo method = containerInfo.getMethodById(methodId, true);
             assert method != null;
 

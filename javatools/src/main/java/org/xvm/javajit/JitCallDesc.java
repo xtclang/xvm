@@ -61,7 +61,7 @@ public record JitCallDesc(ClassDesc owner, String name, JitMethodDesc jmd,
      * Obtain a MethodHandle descriptor for this call target.
      */
     public DirectMethodHandleDesc toMethodHandle(boolean optimized) {
-        // A primitivized method takes its receiver as an explicit primitive argument.
+        // a primitivized method takes its receiver as an explicit primitive argument
         DirectMethodHandleDesc.Kind handleKind = optimized && jmd.isPrimitivized()
                 ? isInterface ? DirectMethodHandleDesc.Kind.INTERFACE_STATIC
                               : DirectMethodHandleDesc.Kind.STATIC
