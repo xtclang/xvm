@@ -14,7 +14,6 @@ import org.xvm.asm.ErrorListener;
 import org.xvm.asm.MethodStructure.Code;
 
 import org.xvm.asm.constants.ArrayConstant;
-import org.xvm.asm.constants.IntConstant;
 import org.xvm.asm.constants.MatchAnyConstant;
 import org.xvm.asm.constants.RangeConstant;
 import org.xvm.asm.constants.TypeConstant;
@@ -1075,8 +1074,7 @@ public class CaseManager<CookieType> {
     }
 
     private static int getOrdinal(Constant constVal, Constant constBase) {
-        IntConstant constSub = (IntConstant) constVal.apply(Token.Id.SUB, constBase);
-        return constSub.getIntValue().getInt();
+        return constVal.getIntValue().sub(constBase.getIntValue()).getInt();
     }
 
     /**

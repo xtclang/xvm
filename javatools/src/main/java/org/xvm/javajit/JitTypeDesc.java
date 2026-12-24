@@ -63,27 +63,31 @@ public class JitTypeDesc {
      *         class; null otherwise
      */
     public static ClassDesc getJavaPrimitive(TypeConstant type) {
-        if (type.isJavaPrimitive()) {
-            String name = type.getSingleUnderlyingClass(false).getName();
-            return switch (name) {
-                case "Bit", "Nibble", "Char", "Byte",
-                     "Int8", "Int16", "Int32", "UInt8", "UInt16", "UInt32",
-                     "Float8e4", "Float8e5"
-                    -> CD_int;
-                case "Int64", "UInt64"
-                    -> CD_long;
-                case "BFloat16", "Float16", "Float32"
-                    -> CD_float;
-                case "Float64"
-                    -> CD_double;
-                case "Boolean", "True", "False"
-                    -> CD_boolean;
-                // isJavaPrimitive() and this switch must list the same names
-                default
-                    -> throw new IllegalStateException("No Java primitive carrier for: " + name);
-            };
+        return getJavaPrimitive(type, false);
+    }
+
+    /**
+     * Fields can use a narrower representation than registers for some integral types.
+     * FP8 uses the same raw byte in both places.
+     */
+    private static ClassDesc getJavaPrimitive(TypeConstant type, boolean isField) {
+        if (!type.isJavaPrimitive()) {
+            return null;
         }
-        return null;
+        String name = type.getSingleUnderlyingClass(false).getName();
+        return switch (name) {
+            case "Bit"                             -> isField ? CD_boolean : CD_int;
+            case "Byte", "Nibble", "Int8", "UInt8" -> isField ? CD_byte    : CD_int;
+            case "Int16", "UInt16"                 -> isField ? CD_short   : CD_int;
+            case "Char", "Int32", "UInt32"         -> CD_int;
+            case "Int64", "UInt64"                 -> CD_long;
+            case "Float8e4", "Float8e5"            -> CD_byte;
+            case "BFloat16", "Float16", "Float32"  -> CD_float;
+            case "Float64"                         -> CD_double;
+            case "Boolean", "True", "False"        -> CD_boolean;
+            // isJavaPrimitive() and this switch must list the same names
+            default -> throw new IllegalStateException("No Java primitive carrier for: " + name);
+        };
     }
 
     /**
@@ -175,22 +179,7 @@ public class JitTypeDesc {
      *         single Java primitive ClassDesc; null otherwise
      */
     public static ClassDesc getPrimitiveFieldClass(TypeConstant type) {
-        TypeConstant sansNullable = type.removeNullable();
-        if (sansNullable.isJavaPrimitive()) {
-            String name = sansNullable.getSingleUnderlyingClass(false).getName();
-            // NOTE: isJavaPrimitive() and this switch must list the same names
-            return switch (name) {
-                case "Byte", "Nibble", "Int8", "UInt8", "Float8e4", "Float8e5" -> CD_byte;
-                case "Int16", "UInt16"                                         -> CD_short;
-                case "Char", "Int32", "UInt32"                                 -> CD_int;
-                case "Int64", "UInt64"                                         -> CD_long;
-                case "BFloat16", "Float16", "Float32"                          -> CD_float;
-                case "Float64"                                                 -> CD_double;
-                case "Boolean", "Bit"                                          -> CD_boolean;
-                default -> throw new IllegalStateException("No field carrier for: " + name);
-            };
-        }
-        return null;
+        return getJavaPrimitive(type.removeNullable(), true);
     }
 
     /**
@@ -217,12 +206,10 @@ public class JitTypeDesc {
      *
      * <p>A Java primitive is the only flavor whose field carrier can differ from the carrier the
      * same value has in a register (on the Java stack, in a local slot or in a method signature).
-     * The JVM has no sub-int computational type, so a register holds {@code Bit}, {@code Nibble},
-     * {@code Byte}, {@code Int8}, {@code UInt8}, {@code Int16}, {@code UInt16}, {@code Float8e4}
-     * and {@code Float8e5} as an {@code int}, while the field declares the narrow carrier
-     * ({@code boolean}, {@code byte} or {@code short}) that {@link #getPrimitiveFieldClass}
-     * returns, to reduce the memory footprint. Every other flavor uses the very same ClassDesc in
-     * both places.
+     * A register holds {@code Bit}, {@code Nibble}, {@code Byte}, {@code Int8}, {@code UInt8},
+     * {@code Int16} and {@code UInt16} as an {@code int}, while their fields use the narrower
+     * carrier returned by {@link #getPrimitiveFieldClass}. Both FP8 formats use {@code byte}
+     * throughout, including registers, signatures and fields.
      *
      * <p>Note: {@link #getPrimitiveFieldClass} strips the Nullable part and returns the carrier
      * of the "base" field.

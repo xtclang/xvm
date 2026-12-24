@@ -1135,7 +1135,7 @@ public abstract class OpCallable extends Op {
         TypeConstant typeTarget;
         ClassDesc    cdTarget;
         String       sJitCtor;
-        if (Builder.isEmbedded(infoTarget.getFormat())) {
+        if (idCtor.isJitEmbedded()) {
             // omit the no-op call and its synthetic body, matching the check in
             // AnnotationHelper.assembleAnnotationConstructors()
             if (infoCtor.getHead().getMethodStructure().isNoOp()) {

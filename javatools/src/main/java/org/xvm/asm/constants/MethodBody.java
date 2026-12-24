@@ -742,7 +742,7 @@ public class MethodBody {
         if (m_target != null) {
             sb.append(", target=");
             if (isInto()) {
-                sb.append(getIntoMethodInfo().getHead().getIdentity());
+                sb.append(getIntoMethodInfo().getIdentity());
                 if (getIntoMethodInfo().isCapped()) {
                     sb.append(" (Capped -> ")
                       .append(getIntoMethodInfo().getHead().getNarrowingNestedIdentity())

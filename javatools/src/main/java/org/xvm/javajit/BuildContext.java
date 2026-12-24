@@ -16,6 +16,7 @@ import java.lang.invoke.LambdaMetafactory;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
@@ -330,6 +331,8 @@ public class BuildContext {
      */
     private int currOpAddr;
 
+    private BitSet branchTargets;
+
     /**
      * The registers whose Java slots require verifier-visible default values because they are not
      * assigned on every incoming control-flow path.
@@ -621,7 +624,11 @@ public class BuildContext {
     public void process(CodeBuilder code, Op[] ops) {
         for (int iPC = 0, c = ops.length; iPC < c; iPC++) {
             try {
-                Op  op     = ops[currOpAddr = iPC];
+                Op op = ops[currOpAddr = iPC];
+                // specialized switches can leave whole cases unreachable
+                if (!typeMatrix.isReached(iPC) && !op.isEnter() && !op.isExit()) {
+                    continue;
+                }
                 int skipTo = op.build(this, code);
                 if (skipTo != -1) {
                     iPC = skipTo - 1;
@@ -1164,6 +1171,26 @@ public class BuildContext {
     }
 
     /**
+     * Check for incoming branches during preprocessing, before Java labels have been bound.
+     */
+    public boolean isBranchTarget(int address) {
+        if (branchTargets == null) {
+            Op[] ops = methodStruct.getOps();
+            branchTargets = new BitSet(ops.length);
+            List<Integer> offsets = new ArrayList<>();
+            for (int i = 0; i < ops.length; i++) {
+                if (ops[i].branches(ops, offsets)) {
+                    for (int offset : offsets) {
+                        branchTargets.set(i + offset);
+                    }
+                    offsets.clear();
+                }
+            }
+        }
+        return branchTargets.get(address);
+    }
+
+    /**
      * Ensure there is a Java label associated with the specified Op address.
      */
     public java.lang.classfile.Label ensureLabel(CodeBuilder code, int opAddress) {
@@ -1296,6 +1323,23 @@ public class BuildContext {
     }
 
     /**
+     * Use the local's declared type for a reference unless the compiler explicitly inferred
+     * a reference to the narrowed value (e.g. {@code val ref = &item}).
+     */
+    public TypeConstant getReferentType(int fromId, int toId) {
+        TypeConstant type = getArgumentType(fromId);
+        while (fromId >= 0 && type instanceof CastTypeConstant cast) {
+            TypeConstant dest = typeMatrix.getType(toId, currOpAddr);
+            if (dest != null && dest.isA(pool().typeRef()) &&
+                    dest.getParamType(0).equals(cast.getUnderlyingType2())) {
+                return dest.getParamType(0);
+            }
+            type = cast.getBaseType();
+        }
+        return type.removeAccess();
+    }
+
+    /**
      * Obtain the type of the specified return value.
      *
      * <p>Note: during the {@link Op#computeTypes} cycle, the ops most commonly use the {@link
@@ -1342,14 +1386,20 @@ public class BuildContext {
             } else if (constant instanceof PropertyConstant propId) {
                 int addr = isReturn ? currOpAddr + 1 : currOpAddr;
 
-                PropertyInfo prop = propertyHosting == null ? null : propertyHosting.getField(propId);
+                TypeConstant target = thisType;
+                PropertyInfo prop   = propertyHosting == null ? null : propertyHosting.getField(propId);
                 if (prop == null) {
                     prop = typeInfo.findProperty(propId);
                 }
+                if (prop == null) {
+                    // the property may only be visible on a narrowed "this"
+                    target = getArgumentType(Op.A_THIS);
+                    prop   = propId.getPropertyInfo(target);
+                }
                 assert prop != null;
 
-                type = prop.inferImmutable(thisType).resolveAutoNarrowing(pool, false, thisType, null);
-                type = typeMatrix.augmentPropertyType(type, addr);
+                type = prop.inferImmutable(target).resolveAutoNarrowing(pool, false, target, null);
+                type = typeMatrix.augmentPropertyType(propId, type, addr);
             } else if (constant instanceof MethodConstant methodId && methodId.isLambda()) {
                 MethodStructure lambda = (MethodStructure) methodId.getComponent();
                 type = new MethodBody(lambda).asJitFunctionType(pool, typeSystem, thisType);

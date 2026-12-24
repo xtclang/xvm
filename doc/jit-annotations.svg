@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="2024" height="1010" viewBox="0 0 2024 1010" role="img" aria-labelledby="title description">
+  <title id="title">Annotations: generated Java types</title>
+  <desc id="description">In annoTests.testIntoClass(), p1 is a Named. The Java classes for p2 (@Aged Named), p3 (@Aged @Skilled Named) and p4 (@Skilled @Aged Named) all extend Named directly. All three implement Aged. The two annotation orders produce distinct Java classes that both implement Skilled as well.</desc>
+  <rect width="2024" height="1010" fill="#fff"/>
+  <g id="page">
+    <text x="52" y="69" fill="#152c46" font-family="Helvetica, Arial, sans-serif" font-size="48" font-weight="700" text-anchor="start" letter-spacing="-1.2">Annotations: generated Java types</text>
+    <g id="key-extends">
+      <title>Java extends</title>
+      <path d="M1446 52 H1505" stroke="#334e67" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M1521 52 L1505 60 L1505 44 Z" stroke="#334e67" stroke-width="2.8" fill="#fff" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <text x="1541" y="60" fill="#334e67" font-family="Menlo, Consolas, monospace" font-size="23" font-weight="600" text-anchor="start">extends</text>
+    <g id="key-implements">
+      <title>Java implements</title>
+      <path d="M1688 52 L1692 52 Q1696.25 60.2 1700.5 52 Q1704.75 43.8 1709 52 Q1713.25 60.2 1717.5 52 Q1721.75 43.8 1726 52 Q1730.25 60.2 1734.5 52 Q1738.75 43.8 1743 52 L1747 52" stroke="#be550c" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M1763 52 L1747 60 L1747 44 Z" stroke="#be550c" stroke-width="2.8" fill="#fff" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <text x="1783" y="60" fill="#be550c" font-family="Menlo, Consolas, monospace" font-size="23" font-weight="600" text-anchor="start">implements</text>
+    <path d="M52 105 H1972" stroke="#b8c9d6" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="1664" y="133" width="308" height="592" rx="20" fill="#eff4fa"/>
+    <path d="M506 135 V930 M52 958 H1972" stroke="#cfdae4" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+    <g font-family="Helvetica, Arial, sans-serif" font-size="28" font-weight="700" fill="#152c46">
+      <text x="52" y="170">Ecstasy</text>
+      <g text-anchor="middle">
+        <text x="900" y="170">Two annotations</text>
+        <text x="1450" y="170">One annotation</text>
+        <text x="1818" y="170">Unannotated</text>
+      </g>
+    </g>
+    <text x="52" y="991" fill="#537086" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="700" letter-spacing="1.6">XVM   /   JIT</text>
+    <text x="1972" y="991" fill="#537086" font-family="Menlo, Consolas, monospace" font-size="16" text-anchor="end">doc/jit-class-names.txt § V.1–4  ·  annoTests.testIntoClass()</text>
+  </g>
+  <g id="ecstasy">
+    <g font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#537086" letter-spacing="1.6">
+      <text x="52" y="228">DECLARATIONS (ABRIDGED)</text>
+      <text x="52" y="519">CONSTRUCTION SITES</text>
+    </g>
+    <path d="M52 472 H468" stroke="#cfdae4" stroke-width="1.6" stroke-linecap="round"/>
+    <g font-family="Menlo, Consolas, monospace" font-size="21" fill="#152c46" letter-spacing="-0.45">
+      <text x="52" y="273">const Named(String name);</text>
+      <text x="52" y="331">annotation Aged(Int age)</text>
+      <text x="101" y="362">into Named {}</text>
+      <text x="52" y="414">annotation Skilled(String skill)</text>
+      <text x="101" y="445">into Named {}</text>
+    </g>
+    <g font-family="Menlo, Consolas, monospace" font-size="20" fill="#334e67" letter-spacing="-0.45">
+      <text x="52" y="566">Int age = 26;</text>
+      <text x="52" y="618">val p1 = new <tspan fill="#1d3d62" font-weight="700">Named("Jane");</tspan></text>
+      <text x="52" y="673">val p2 = new <tspan fill="#00695e" font-weight="700">@Aged(age + 1)</tspan></text>
+      <text x="203" y="703" fill="#1d3d62" font-weight="700">Named("Joe");</text>
+      <text x="52" y="755">val p3 = new <tspan fill="#00695e" font-weight="700">@Aged(age)</tspan></text>
+      <text x="203" y="785" fill="#a64908" font-weight="700">@Skilled("Java")</text>
+      <text x="203" y="815" fill="#1d3d62" font-weight="700">Named("Jon");</text>
+      <text x="52" y="865">val p4 = new <tspan fill="#a64908" font-weight="700">@Skilled("Ecstasy")</tspan></text>
+      <text x="203" y="895" fill="#00695e" font-weight="700">@Aged(21)</text>
+      <text x="203" y="925" fill="#1d3d62" font-weight="700">Named("Joanne");</text>
+    </g>
+  </g>
+  <g id="extends" stroke="#334e67" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <title>All three annotated classes extend Named directly</title>
+    <g stroke-width="3">
+      <path d="M710 573 V668 Q710 686 728 686 H1840 Q1858 686 1858 668 V591"/>
+      <path d="M1090 573 V611 Q1090 629 1108 629 H1760 Q1778 629 1778 611 V591"/>
+      <path d="M1578 526 H1674"/>
+    </g>
+    <g fill="#fff" stroke-width="2.8">
+      <path d="M1858 575 l8 16 h-16 Z"/>
+      <path d="M1778 575 l8 16 h-16 Z"/>
+      <path d="M1690 526 l-16 8 v-16 Z"/>
+    </g>
+  </g>
+  <g id="implements" stroke="#be550c" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <title>p3 and p4 implement Skilled and Aged. p2 implements only Aged of these two interfaces.</title>
+    <g stroke-width="3.5">
+      <path d="M710 479 V401 q8 -5 0 -10 t0 -10 t0 -10 t0 -10 t0 -10 t0 -10"/>
+      <path d="M1010 479 V440 Q1010 422 992 422 H888 Q870 422 870 404 V401 q8 -5 0 -10 t0 -10 t0 -10 t0 -10 t0 -10 t0 -10"/>
+      <path d="M995 443 H1025" stroke="#fff" stroke-width="15"/>
+      <path d="M806 479 V461 Q806 443 824 443 H1082 Q1100 443 1100 425 V297 Q1100 279 1118 279 H1130 q5 8 10 0 t10 0 t10 0 t10 0 t10 0 t10 0"/>
+      <path d="M1156 479 V440 Q1156 422 1174 422 H1252 Q1270 422 1270 404 V401 q8 -5 0 -10 t0 -10 t0 -10 t0 -10 t0 -10 t0 -10"/>
+      <path d="M1450 479 V401 q8 -5 0 -10 t0 -10 t0 -10 t0 -10 t0 -10 t0 -10"/>
+    </g>
+    <g fill="#fff" stroke-width="2.8">
+      <path d="M710 325 l8 16 h-16 Z"/>
+      <path d="M870 325 l8 16 h-16 Z"/>
+      <path d="M1206 279 l-16 8 v-16 Z"/>
+      <path d="M1270 325 l8 16 h-16 Z"/>
+      <path d="M1450 325 l8 16 h-16 Z"/>
+    </g>
+  </g>
+  <g id="interfaces" text-anchor="middle">
+    <rect x="648" y="235" width="284" height="88" rx="14" fill="#f2fbf8" stroke="#1a8679" stroke-width="2.5"/>
+    <rect x="1208" y="235" width="304" height="88" rx="14" fill="#f2fbf8" stroke="#1a8679" stroke-width="2.5"/>
+    <g fill="#00695e" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="700" letter-spacing="0.4">
+      <text x="790" y="266">Annotation Interface</text>
+      <text x="1360" y="266">Annotation Interface</text>
+    </g>
+    <g fill="#07584f" font-family="Menlo, Consolas, monospace" font-size="25" font-weight="700">
+      <text x="790" y="300">Skilled</text>
+      <text x="1360" y="300">Aged</text>
+    </g>
+  </g>
+  <g id="classes" text-anchor="middle">
+    <g fill="#1d3d62" stroke="#1d3d62" stroke-width="2.5">
+      <rect x="542" y="479" width="336" height="94" rx="5"/>
+      <rect x="922" y="479" width="336" height="94" rx="5"/>
+      <rect x="1322" y="479" width="256" height="94" rx="5"/>
+      <rect x="1692" y="479" width="252" height="94" rx="5"/>
+    </g>
+    <g fill="#bdd7ee" font-family="Helvetica, Arial, sans-serif" font-size="17" font-weight="700" letter-spacing="0.4">
+      <text x="710" y="512">p4 · Annotated Class</text>
+      <text x="1090" y="512">p3 · Annotated Class</text>
+      <text x="1450" y="512">p2 · Annotated Class</text>
+      <text x="1818" y="512">p1 · Base Class</text>
+    </g>
+    <g fill="#fff" font-family="Menlo, Consolas, monospace" font-size="24" font-weight="700" letter-spacing="-0.65">
+      <text x="710" y="548">@Skilled @Aged Named</text>
+      <text x="1090" y="548">@Aged @Skilled Named</text>
+      <text x="1450" y="548">@Aged Named</text>
+      <text x="1818" y="548">Named</text>
+    </g>
+  </g>
+  <g id="widening" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" fill="#334e67" font-size="23">
+    <text x="1256" y="796" font-size="29" font-weight="700" fill="#152c46">How can @Skilled @Aged Named be used as @Aged Named?</text>
+    <text x="1256" y="849">The Java classes for p4 and p2 both extend Named and implement Aged. Neither extends the other.</text>
+    <text x="1256" y="889">The JIT uses Named for an @Aged Named reference and casts it to Aged to access age.</text>
+  </g>
+</svg>

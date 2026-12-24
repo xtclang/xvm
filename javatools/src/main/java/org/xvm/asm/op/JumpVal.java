@@ -23,6 +23,7 @@ import org.xvm.asm.Op;
 import org.xvm.asm.constants.ArrayConstant;
 import org.xvm.asm.constants.ByteConstant;
 import org.xvm.asm.constants.EnumValueConstant;
+import org.xvm.asm.constants.PropertyConstant;
 import org.xvm.asm.constants.RangeConstant;
 import org.xvm.asm.constants.TypeConstant;
 
@@ -378,10 +379,71 @@ public class JumpVal
     // ----- JIT support ---------------------------------------------------------------------------
 
     @Override
+    public void computeTypes(BuildContext bctx) {
+        if (!bctx.isGenericProperty(m_nArgCond)) {
+            super.computeTypes(bctx);
+            return;
+        }
+
+        // A switch on a formal type compares Type<T> values. Narrow the formal to T
+        // on each matching edge and let the type matrix merge shared destinations.
+        int addr = getAddress();
+        int target = specializedTarget(bctx);
+        if (target >= 0) {
+            bctx.typeMatrix.follow(addr, target, -1);
+            return;
+        }
+        for (int i = 0; i < m_aofCase.length; i++) {
+            int dest   = addr + m_aofCase[i];
+            int caseId = m_anConstCase[i];
+            if (bctx.getConstant(caseId) instanceof TypeConstant type && type.isTypeOfType()) {
+                TypeConstant narrowed = bctx.getTypeConstant(caseId).getParamType(0);
+                bctx.typeMatrix.assign(addr, dest, m_nArgCond, narrowed);
+            } else {
+                bctx.typeMatrix.follow(addr, dest, -1);
+            }
+        }
+        bctx.typeMatrix.follow(addr, addr + m_ofDefault, -1);
+    }
+
+    /**
+     * A primitive specialization fixes the formal type, so only one edge is reachable.
+     */
+    private int specializedTarget(BuildContext bctx) {
+        if (bctx.isGenericProperty(m_nArgCond)) {
+            PropertyConstant formal = bctx.getConstant(m_nArgCond, PropertyConstant.class);
+            TypeConstant     actual = bctx.resolveFormalType(formal);
+            if (actual != null && actual.isJavaPrimitive()) {
+                for (int i = 0; i < m_aofCase.length; i++) {
+                    int id = m_anConstCase[i];
+                    if (!(bctx.getConstant(id) instanceof TypeConstant type) || !type.isTypeOfType()) {
+                        return -1;
+                    }
+                    TypeConstant match = bctx.getTypeConstant(id).getParamType(0);
+                    if (match.containsFormalType(true)) {
+                        return -1;
+                    }
+                    if (actual.equals(match)) {
+                        return getAddress() + m_aofCase[i];
+                    }
+                }
+                return getAddress() + m_ofDefault;
+            }
+        }
+        return -1;
+    }
+
+    @Override
     public int build(BuildContext bctx, CodeBuilder code) {
         int[] aofCase = m_aofCase;
         int   cRows   = aofCase.length;
         assert cRows > 0;
+
+        int target = specializedTarget(bctx);
+        if (target >= 0) {
+            code.goto_(bctx.ensureLabel(code, target));
+            return -1;
+        }
 
         if (cRows == 1) {
             // only a single case, so just build an if ladder

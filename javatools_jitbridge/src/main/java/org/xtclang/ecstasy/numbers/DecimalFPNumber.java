@@ -2,6 +2,7 @@ package org.xtclang.ecstasy.numbers;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.math.RoundingMode;
 
 import org.xtclang.ecstasy.AppenderᐸCharᐳ;
 
@@ -17,16 +18,21 @@ public abstract class DecimalFPNumber
         implements FPConvertible {
 
     /**
-     * The least significant 46 bits.
-     */
-    protected static final long $LS46BITS = 0x3FFFFFFFFFFFL;
-
-    /**
      * The cached value of this decimal as a {@link BigDecimal}.
      */
     protected BigDecimal $dec;
 
     // ----- JIT methods ---------------------------------------------------------------------------
+
+    /**
+     * Decimal TiesToAway rounds to nearest, away from zero only on a tie. The default
+     * depends on whether the caller is rounding the decimal or converting to an integer.
+     */
+    protected static RoundingMode $mode(Rounding direction, RoundingMode defaultMode) {
+        return direction == null ? defaultMode
+                : direction instanceof Rounding.TiesToAway ? RoundingMode.HALF_UP
+                : direction.$roundingMode();
+    }
 
     @Override
     public String toString(Ctx ctx) {
@@ -61,7 +67,7 @@ public abstract class DecimalFPNumber
      * Obtain a byte of the IEEE-754-2008 formatted decimal.
      *
      * @param i  the index of the byte, where 0 is the most significant byte, and
-     *           <code>({@link #$getBitLength()}-1)</code> is the least significant byte
+     *           {@link #$getByteLength()} minus one is the least significant byte
      *
      * @return the byte at the specified index
      */
@@ -71,7 +77,7 @@ public abstract class DecimalFPNumber
      * Obtain a byte of the IEEE-754-2008 formatted decimal stored in a Java {@code int}.
      *
      * @param i     the index of the byte, where 0 is the most significant byte, and
-     *              <code>({@link #$getBitLength()}-1)</code> is the least significant byte
+     *              3 is the least significant byte
      * @param bits  a Java {@code int} containing the IEEE-754-2008 formatted decimal
      *
      * @return the byte at the specified index
@@ -87,7 +93,7 @@ public abstract class DecimalFPNumber
      * Obtain a byte of the IEEE-754-2008 formatted decimal stored in a Java {@code long}.
      *
      * @param i     the index of the byte, where 0 is the most significant byte, and
-     *              <code>({@link #$getBitLength()}-1)</code> is the least significant byte
+     *              7 is the least significant byte
      * @param bits  a Java {@code long} containing the IEEE-754-2008 formatted decimal
      *
      * @return the byte at the specified index
@@ -100,10 +106,10 @@ public abstract class DecimalFPNumber
     }
 
     /**
-     * Obtain a byte of the IEEE-754-2008 formatted decimal stored in a Java {@code long}.
+     * Obtain a byte of the IEEE-754-2008 formatted decimal stored in two Java {@code long}s.
      *
      * @param i         the index of the byte, where 0 is the most significant byte, and
-     *                  <code>({@link #$getBitLength()}-1)</code> is the least significant byte
+     *                  15 is the least significant byte
      * @param lowBits   a Java {@code long} containing the low 64-bits of an IEEE-754-2008 formatted
      *                  decimal
      * @param highBits  a Java {@code long} containing the high 64-bits of an IEEE-754-2008 formatted
@@ -115,76 +121,13 @@ public abstract class DecimalFPNumber
         if ((i & ~0xF) != 0) {
             throw new IllegalArgumentException("index out of range: " + i);
         }
-        long lBits = i < 8 ? highBits : lowBits;
-        return ((int) (lBits >>> ((i & 7) * 8))) & 0xFF;
+        return $getByte(i & 7, i < 8 ? highBits : lowBits);
     }
 
     /**
      * @return an int whose 7 LSBs are (left to right): S, G0, G1, G2, G3, G4, G5
      */
-    protected int $leftmost7Bits() {
-        return $getByte(0) >>> 1;
-    }
-
-    /**
-     * Obtain an int whose 7 LSBs are (left to right): S, G0, G1, G2, G3, G4, G5
-     *
-     * @param bits  a Java {@code int} containing the IEEE-754-2008 formatted decimal
-     *
-     * @return an int whose 7 LSBs are (left to right): S, G0, G1, G2, G3, G4, G5
-     */
-    protected static int $leftmost7Bits(int bits) {
-        return $getByte(0, bits) >>> 1;
-    }
-
-    /**
-     * Obtain an int whose 7 LSBs are (left to right): S, G0, G1, G2, G3, G4, G5
-     *
-     * @param bits  a Java {@code long} containing the IEEE-754-2008 formatted decimal
-     *
-     * @return an int whose 7 LSBs are (left to right): S, G0, G1, G2, G3, G4, G5
-     */
-    protected static int $leftmost7Bits(long bits) {
-        return $getByte(0, bits) >>> 1;
-    }
-
-    /**
-     * Obtain an int whose 7 LSBs are (left to right): S, G0, G1, G2, G3, G4, G5
-     *
-     * @param lowBits   a Java {@code long} containing the low 64-bits of an IEEE-754-2008 formatted
-     *                  decimal
-     * @param highBits  a Java {@code long} containing the high 64-bits of an IEEE-754-2008 formatted
-     *                  decimal
-     *
-     * @return an int whose 7 LSBs are (left to right): S, G0, G1, G2, G3, G4, G5
-     */
-    protected static int $leftmost7Bits(long lowBits, long highBits) {
-        return (int) (highBits >>> 57);
-    }
-
-    /**
-     * @return the sign of the decimal represented by the bits, -1 for negative or +1 for positive
-     */
-    public static int $signum(int bits) {
-        int leftBits = $leftmost7Bits(bits);
-        return $isSigned(leftBits) ? -1 : 1;
-    }
-
-    /**
-     * @return the sign of the decimal represented by the bits, -1 for negative or +1 for positive
-     */
-    public static int $signum(long bits) {
-        int leftBits = $leftmost7Bits(bits);
-        return $isSigned(leftBits) ? -1 : 1;
-    }
-
-    /**
-     * @return the sign of the decimal represented by the bits, -1 for negative or +1 for positive
-     */
-    public static int $signum(long lowBits, long highBits) {
-        int leftBits = $leftmost7Bits(lowBits, highBits);
-        return $isSigned(leftBits) ? -1 : 1;
-    }
+    protected abstract int $leftmost7Bits();
 
     /**
      * @return true iff the decimal is zero, including both positive and negative zero
@@ -192,65 +135,12 @@ public abstract class DecimalFPNumber
     public abstract boolean $isZero();
 
     /**
-     * Determine whether the 32-bit IEEE-754-2008 formatted decimal is zero, including both
-     *         positive and negative zero
-     *
-     * @param bits  a Java {@code int} containing the 32-bits of an IEEE-754-2008 formatted decimal
-     *
-     * @return true iff the 32-bit IEEE-754-2008 formatted decimal is zero
-     */
-    public static boolean $isZero(int bits) {
-        // G0 and G1 must not both be 1, and G2-G4 must be 0, and T (rightmost 20 bits) must be 0
-        return ($leftmost7Bits(bits) & 0b0110000) != 0b0110000
-                    && (bits & 0b00011100000011111111111111111111) == 0;
-    }
-
-    /**
-     * Determine whether the 64-bit IEEE-754-2008 formatted decimal is zero, including both
-     * positive and negative zero
-     *
-     * @param bits  a Java {@code long} containing the 64-bits of an IEEE-754-2008 formatted decimal
-     *
-     * @return true iff the 64-bit IEEE-754-2008 formatted decimal is zero
-     */
-    public static boolean $isZero(long bits) {
-        // G0 and G1 must not both be 1, and G2-G4 must be 0, and T (rightmost 50 bits) must be 0
-        return ($leftmost7Bits(bits) & 0b0110000) != 0b0110000 && (bits & 0x1C03FFFFFFFFFFFFL) == 0;
-    }
-
-    /**
-     * Determine whether the 128-bit IEEE-754-2008 formatted decimal is zero, including both
-     * positive and negative zero
-     *
-     * @param lowBits   a Java {@code long} containing the low 64-bits of an IEEE-754-2008 formatted
-     *                  decimal
-     * @param highBits  a Java {@code long} containing the high 64-bits of an IEEE-754-2008 formatted
-     *                  decimal
-     *
-     * @return true iff the 128-bit IEEE-754-2008 formatted decimal is zero
-     */
-    public static boolean $isZero(long lowBits, long highBits) {
-        // G0 and G1 must not both be 1, and G2-G4 must be 0, and T (rightmost 110 bits) must be 0
-        return ($leftmost7Bits(lowBits, highBits) & 0b0110000) != 0b0110000
-                    && (highBits & $LS46BITS) == 0 && lowBits == 0;
-    }
-
-    /**
      * @return true iff the sign bit is set
      */
     public boolean $isSigned() {
         // sign bit S must be 1
         // ignore G0..G5
-        return $isSigned($leftmost7Bits());
-    }
-
-    /**
-     * @return true iff the sign bit is set
-     */
-    public static boolean $isSigned(int leftSevenBits) {
-        // sign bit S must be 1
-        // ignore G0..G5
-        return (leftSevenBits & 0b1000000) == 0b1000000;
+        return ($leftmost7Bits() & 0b1000000) != 0;
     }
 
     /**
@@ -260,21 +150,7 @@ public abstract class DecimalFPNumber
         // ignore sign bit S
         // G0..G3 must all be 1 for Infinity or NaN
         // ignore G4..G5
-        return $isFinite($leftmost7Bits());
-    }
-
-    /**
-     * Determine whether a decimal value is neither an infinity nor a NaN
-     *
-     * @param leftSevenBits  the leftmost 7 bits of the decimal value
-     *
-     * @return true iff the value is neither an infinity nor a NaN
-     */
-    public static boolean $isFinite(int leftSevenBits) {
-        // ignore sign bit S
-        // G0..G3 must all be 1 for Infinity or NaN
-        // ignore G4..G5
-        return (leftSevenBits & 0b0111100) != 0b0111100;
+        return ($leftmost7Bits() & 0b0111100) != 0b0111100;
     }
 
     /**
@@ -285,43 +161,17 @@ public abstract class DecimalFPNumber
         // G0..G3 must all be 1 for Infinity
         // G4 must be 0 for Infinity
         // ignore G5
-        return $isInfinite($leftmost7Bits());
-    }
-
-    /**
-     * Determine whether a decimal value is an infinity value, regardless of sign
-     *
-     * @param leftSevenBits  the leftmost 7 bits of the decimal value
-     *
-     * @return true iff the value is an infinity value, regardless of sign
-     */
-    public static boolean $isInfinite(int leftSevenBits) {
-        // ignore sign bit S
-        // G0..G3 must all be 1 for Infinity
-        // G4 must be 0 for Infinity
-        // ignore G5
-        return (leftSevenBits & 0b0111110) == 0b0111100;
+        return ($leftmost7Bits() & 0b0111110) == 0b0111100;
     }
 
     /**
      * @return true iff the value is a NaN value, regardless of sign
      */
     public boolean $isNaN() {
-        return $isNaN($leftmost7Bits());
-    }
-
-    /**
-     * Determine whether a decimal value is a NaN value, regardless of sign.
-     *
-     * @param leftSevenBits  the leftmost 7 bits of the decimal value
-     *
-     * @return true iff the value is a NaN value, regardless of sign
-     */
-    public static boolean $isNaN(int leftSevenBits) {
         // ignore sign bit S
         // G0..G4 must all be 1 for NaN
         // ignore G5
-        return (leftSevenBits & 0b0111110) == 0b0111110;
+        return ($leftmost7Bits() & 0b0111110) == 0b0111110;
     }
 
     /**
@@ -445,12 +295,7 @@ public abstract class DecimalFPNumber
     /**
      * @return a hash code consistent with {@link #$compareForObjectOrder}
      */
-    public int $numericHashCode() {
-        BigDecimal dec = $toBigDecimal();
-        return dec == null
-                ? $isNaN() ? -2 : $isSigned() ? -1 : 1
-                : dec.stripTrailingZeros().hashCode();
-    }
+    public abstract int $numericHashCode();
 
     /**
      * Obtain the decimal value as a Java BigDecimal, iff the decimal is finite.
@@ -643,17 +488,5 @@ public abstract class DecimalFPNumber
     // ----- Object methods ------------------------------------------------------------------------
 
     @Override
-    public java.lang.String toString() {
-        if ($isFinite()) {
-            return $isZero() && $isSigned()
-                    ? "-0"
-                    : $toBigDecimal().toString();
-        }
-
-        if ($isInfinite()) {
-            return ($isSigned() ? '-' : "") + "Infinity";
-        }
-
-        return $isSignalingNaN() ? "sNaN" : "NaN";
-    }
+    public abstract java.lang.String toString();
 }

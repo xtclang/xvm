@@ -442,6 +442,20 @@ public class TypeMatrix {
     }
 
     /**
+     * A specialization may have replaced the property's formal type with its constraint.
+     */
+    public TypeConstant augmentPropertyType(PropertyConstant property, TypeConstant type, int addr) {
+        TypeConstant declared = property.getType();
+        if (declared.isFormalType() && declared.getDefiningConstant() instanceof PropertyConstant formal) {
+            Integer id = generics.get(formal);
+            if (id != null && getType(id, addr) instanceof CastTypeConstant cast) {
+                return cast.getUnderlyingType2();
+            }
+        }
+        return augmentPropertyType(type, addr);
+    }
+
+    /**
      * Augment a property type with any generic type narrowing known at the specified address.
      */
     public TypeConstant augmentPropertyType(TypeConstant type, int addr) {

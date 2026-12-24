@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="2024" height="1010" viewBox="0 0 2024 1010" role="img" aria-labelledby="title description">
+  <title id="title">Annotations: constructing @Skilled @Aged Named</title>
+  <desc id="description">For val p4 = new @Skilled("Ecstasy") @Aged(21) Named("Joanne"), the optimized static instantiator takes the context and exact type, then name, skill and age. The constructor bodies run on one receiver in the order Skilled, Aged, Named. Validators and then finalizers follow that same order before the instantiator returns the receiver.</desc>
+  <rect width="2024" height="1010" fill="#fff"/>
+  <g font-family="Helvetica, Arial, sans-serif" fill="#152c46">
+    <text x="52" y="69" font-size="48" font-weight="700" letter-spacing="-1.2">Annotations: constructing @Skilled @Aged Named</text>
+    <text x="1972" y="61" font-size="23" text-anchor="end" fill="#334e67"><tspan font-family="Menlo, Consolas, monospace" font-weight="700">C</tspan> is the generated Java class for <tspan font-family="Menlo, Consolas, monospace" font-weight="700">@Skilled @Aged Named</tspan></text>
+    <path d="M52 105 H1972" stroke="#b8c9d6" stroke-width="2" stroke-linecap="round"/>
+    <path d="M564 135 V366 M52 958 H1972" stroke="#cfdae4" stroke-width="1.6" stroke-linecap="round"/>
+    <text x="52" y="170" font-size="28" font-weight="700">Ecstasy declarations (abridged)</text>
+    <text x="52" y="991" fill="#537086" font-size="16" font-weight="700" letter-spacing="1.6">XVM   /   JIT</text>
+    <text x="1972" y="991" fill="#537086" font-family="Menlo, Consolas, monospace" font-size="16" text-anchor="end">doc/jit-class-names.txt § V.5–6  ·  annoTests.testIntoClass()</text>
+  </g>
+  <g id="ecstasy" font-family="Menlo, Consolas, monospace" font-size="21" fill="#334e67" letter-spacing="-0.45">
+    <title>The test declares two annotations, both targeting Named</title>
+    <g fill="#152c46" font-size="18.5">
+      <text x="52" y="231">const Named(String name);</text>
+      <text x="52" y="293">annotation Aged(Int age) into Named {}</text>
+      <text x="52" y="355">annotation Skilled(String skill) into Named {}</text>
+    </g>
+    <path d="M52 397 H1972" stroke="#cfdae4" stroke-width="1.6" stroke-linecap="round"/>
+    <text x="52" y="457" fill="#152c46" font-family="Helvetica, Arial, sans-serif" font-size="28" font-weight="700">Construction site</text>
+    <g font-size="30">
+      <text x="52" y="575">val p4 = new</text>
+      <g font-weight="700">
+        <text x="282" y="575" fill="#a64908">@Skilled("Ecstasy")</text>
+        <text x="282" y="714" fill="#00695e">@Aged(21)</text>
+        <text x="282" y="853" fill="#1d3d62">Named("Joanne");</text>
+      </g>
+    </g>
+  </g>
+  <g id="instantiator" font-family="Helvetica, Arial, sans-serif" fill="#152c46">
+    <title>The instantiator receives the base arguments first and the annotation arguments in source order</title>
+    <text x="604" y="170" font-size="28" font-weight="700">Optimized static instantiator on C</text>
+    <text x="1972" y="168" font-size="20" text-anchor="end" fill="#334e67"><tspan font-family="Menlo, Consolas, monospace" font-weight="700">@i$j</tspan> selects constructor j of annotation i, counting from zero</text>
+    <rect x="604" y="201" width="1368" height="90" rx="12" fill="#eff4fa"/>
+    <text x="1288" y="254" font-family="Menlo, Consolas, monospace" text-anchor="middle" font-size="23" font-weight="700" letter-spacing="-0.45">public static C $new<tspan fill="#a64908">@0$0</tspan><tspan fill="#00695e">@1$0</tspan>$p(Ctx ctx, TypeConstant type, <tspan fill="#1d3d62">String name</tspan>, <tspan fill="#a64908">String skill</tspan>, <tspan fill="#00695e">long age</tspan>)</text>
+  </g>
+  <g id="receiver" font-family="Helvetica, Arial, sans-serif" fill="#334e67" font-size="22">
+    <title>The Java initializer runs once, before the Ecstasy constructor bodies</title>
+    <text x="604" y="354" fill="#152c46" font-weight="700" font-size="24">One receiver</text>
+    <g font-family="Menlo, Consolas, monospace" font-size="23" font-weight="700">
+      <text x="822" y="354">C r = new C(ctx);</text>
+      <text x="1120" y="354">r.$type = type;</text>
+      <text x="1390" y="354">CtorCtx cctx = ctx.ctorCtx();</text>
+    </g>
+  </g>
+  <g id="calls" font-family="Helvetica, Arial, sans-serif">
+    <text x="940" y="457" font-size="28" font-weight="700" fill="#152c46">Constructor calls</text>
+    <text x="1972" y="457" text-anchor="end" font-size="21" fill="#334e67">Annotations first, with r passed to each static method</text>
+  </g>
+  <g id="argument-flow" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <title>Forward skill and age first, then name</title>
+    <g stroke-width="3.6">
+      <path d="M662 565 H920" stroke="#be550c"/>
+      <path d="M662 704 H920" stroke="#1a8679"/>
+      <path d="M662 843 H920" stroke="#1d3d62"/>
+    </g>
+    <path d="M936 565 l-16 8 v-16 Z" fill="#be550c"/>
+    <path d="M936 704 l-16 8 v-16 Z" fill="#1a8679"/>
+    <path d="M936 843 l-16 8 v-16 Z" fill="#1d3d62"/>
+  </g>
+  <g id="ctor-Skilled">
+    <title>Skilled: pass skill = "Ecstasy" to the first constructor body</title>
+    <rect x="940" y="520" width="1032" height="90" rx="5" fill="#1d3d62"/>
+    <circle cx="1002" cy="565" r="22" fill="#e1eaf6"/>
+    <text x="1002" y="573" font-family="Helvetica, Arial, sans-serif" font-size="23" font-weight="700" fill="#1d3d62" text-anchor="middle">1</text>
+    <g font-family="Menlo, Consolas, monospace" font-weight="700" font-size="29" text-anchor="middle">
+      <text x="1125" y="575" fill="#bdd7ee">Skilled</text>
+      <text x="1250" text-anchor="start" y="575" fill="#fff">C.@0$0(ctx, cctx.addChain(), r, skill)</text>
+    </g>
+  </g>
+  <g id="ctor-Aged">
+    <title>Aged: pass age = 21 to the second constructor body</title>
+    <rect x="940" y="659" width="1032" height="90" rx="5" fill="#1d3d62"/>
+    <circle cx="1002" cy="704" r="22" fill="#e1eaf6"/>
+    <text x="1002" y="712" font-family="Helvetica, Arial, sans-serif" font-size="23" font-weight="700" fill="#1d3d62" text-anchor="middle">2</text>
+    <g font-family="Menlo, Consolas, monospace" font-weight="700" font-size="29" text-anchor="middle">
+      <text x="1125" y="714" fill="#bdd7ee">Aged</text>
+      <text x="1250" text-anchor="start" y="714" fill="#fff">C.@1$0$p(ctx, cctx.addChain(), r, age)</text>
+    </g>
+  </g>
+  <g id="ctor-Named">
+    <title>Named: pass name = "Joanne" to the third constructor body</title>
+    <rect x="940" y="798" width="1032" height="90" rx="5" fill="#1d3d62"/>
+    <circle cx="1002" cy="843" r="22" fill="#e1eaf6"/>
+    <text x="1002" y="851" font-family="Helvetica, Arial, sans-serif" font-size="23" font-weight="700" fill="#1d3d62" text-anchor="middle">3</text>
+    <g font-family="Menlo, Consolas, monospace" font-weight="700" font-size="29" text-anchor="middle">
+      <text x="1125" y="853" fill="#bdd7ee">Named</text>
+      <text x="1250" text-anchor="start" y="853" fill="#fff">Named.construct(ctx, cctx, r, name)</text>
+    </g>
+  </g>
+  <g id="call-order" fill="#334e67">
+    <title>After validation, cctx.run() runs the finalizers and the instantiator returns r</title>
+    <path d="M1002 611 V638 M1002 750 V777 M1002 889 V908" stroke="#334e67" stroke-width="3.6" stroke-linecap="round"/>
+    <path d="M1002 654 l8 -16 h-16 Z M1002 793 l8 -16 h-16 Z M1002 924 l8 -16 h-16 Z"/>
+    <text x="1060" y="931" font-family="Helvetica, Arial, sans-serif" font-size="22">Validators, then finalizers, each in the same order</text>
+    <path d="M1568 923 H1756" stroke="#334e67" stroke-width="3.6" stroke-linecap="round"/>
+    <path d="M1772 923 l-16 8 v-16 Z"/>
+    <text x="1800" y="931" font-size="23" font-weight="700" font-family="Menlo, Consolas, monospace">return r;</text>
+  </g>
+</svg>

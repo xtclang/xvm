@@ -36,10 +36,10 @@ class Dec64ConvertTests {
         testDec64ToInt8Rounding(-11.1, -11, TiesToEven);
         testDec64ToInt8Rounding(-11.5, -12, TiesToEven);
         testDec64ToInt8Rounding(-11.9, -12, TiesToEven);
-        testDec64ToInt8Rounding(10.1, 11, TiesToAway); // rounds up
-        testDec64ToInt8Rounding(10.5, 11, TiesToAway);
+        testDec64ToInt8Rounding(10.1, 10, TiesToAway);
+        testDec64ToInt8Rounding(10.5, 11, TiesToAway); // rounds up
         testDec64ToInt8Rounding(10.9, 11, TiesToAway);
-        testDec64ToInt8Rounding(-10.1, -11, TiesToAway);
+        testDec64ToInt8Rounding(-10.1, -10, TiesToAway);
         testDec64ToInt8Rounding(-10.5, -11, TiesToAway);
         testDec64ToInt8Rounding(-10.9, -11, TiesToAway);
         testDec64ToInt8Rounding(10.4, 11, TowardPositive); // rounds towards +ve infinity
@@ -87,10 +87,10 @@ class Dec64ConvertTests {
         testDec64ToInt16Rounding(-11.1, -11, TiesToEven);
         testDec64ToInt16Rounding(-11.5, -12, TiesToEven);
         testDec64ToInt16Rounding(-11.9, -12, TiesToEven);
-        testDec64ToInt16Rounding(10.1, 11, TiesToAway); // rounds up
-        testDec64ToInt16Rounding(10.5, 11, TiesToAway);
+        testDec64ToInt16Rounding(10.1, 10, TiesToAway);
+        testDec64ToInt16Rounding(10.5, 11, TiesToAway); // rounds up
         testDec64ToInt16Rounding(10.9, 11, TiesToAway);
-        testDec64ToInt16Rounding(-10.1, -11, TiesToAway);
+        testDec64ToInt16Rounding(-10.1, -10, TiesToAway);
         testDec64ToInt16Rounding(-10.5, -11, TiesToAway);
         testDec64ToInt16Rounding(-10.9, -11, TiesToAway);
         testDec64ToInt16Rounding(10.4, 11, TowardPositive); // rounds towards +ve infinity
@@ -137,10 +137,10 @@ class Dec64ConvertTests {
         testDec64ToInt32Rounding(-11.1, -11, TiesToEven);
         testDec64ToInt32Rounding(-11.5, -12, TiesToEven);
         testDec64ToInt32Rounding(-11.9, -12, TiesToEven);
-        testDec64ToInt32Rounding(10.1, 11, TiesToAway); // rounds up
-        testDec64ToInt32Rounding(10.5, 11, TiesToAway);
+        testDec64ToInt32Rounding(10.1, 10, TiesToAway);
+        testDec64ToInt32Rounding(10.5, 11, TiesToAway); // rounds up
         testDec64ToInt32Rounding(10.9, 11, TiesToAway);
-        testDec64ToInt32Rounding(-10.1, -11, TiesToAway);
+        testDec64ToInt32Rounding(-10.1, -10, TiesToAway);
         testDec64ToInt32Rounding(-10.5, -11, TiesToAway);
         testDec64ToInt32Rounding(-10.9, -11, TiesToAway);
         testDec64ToInt32Rounding(10.4, 11, TowardPositive); // rounds towards +ve infinity

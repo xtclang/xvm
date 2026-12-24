@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="2024" height="1010" viewBox="0 0 2024 1010" role="img" aria-labelledby="title description">
+  <title id="title">Virtual children: detached bodies and super()</title>
+  <desc id="description">A call through D_iC0 on a D_C1 object enters D_C1.foo. The s$ prefix marks a static detached body that takes the receiver r as its first argument. The four bodies execute in order D.C1, B.C1, D.C0, B.C0. The hard-left B.C1 body invokes super$C0$foo virtually. Java selects the D_C1 override, which passes the same object as D_iC0 to D_C0.s$foo.</desc>
+  <rect x="0" y="0" width="2024" height="1010" rx="0" fill="#fff" stroke="none" stroke-width="2.5"/>
+  <text x="52" y="69" fill="#152c46" font-family="Helvetica, Arial, sans-serif" font-size="48" font-weight="700" text-anchor="start" letter-spacing="-1.2">Virtual children: detached bodies and super()</text>
+  <g id="legend">
+    <title>Calls between generated Java methods</title>
+    <rect x="1070" y="32" width="54" height="40" rx="5" fill="#1d3d62"/>
+    <text x="1097" y="60" fill="#fff" font-family="Menlo, Consolas, monospace" font-size="23" font-weight="700" text-anchor="middle">s$</text>
+    <text x="1138" y="60" fill="#1d3d62" font-family="Helvetica, Arial, sans-serif" font-size="23" font-weight="700" text-anchor="start">Static detached body</text>
+    <path d="M1410 52 H1470" stroke="#334e67" stroke-width="3.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M1486 52 l-16 8 l0 -16 Z" stroke="#334e67" stroke-width="1" fill="#334e67" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="1502" y="60" fill="#334e67" font-family="Helvetica, Arial, sans-serif" font-size="23" font-weight="700" text-anchor="start">Static call</text>
+    <path d="M1646 52 H1706" stroke="#be550c" stroke-width="3.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M1722 52 l-16 8 l0 -16 Z" stroke="#be550c" stroke-width="1" fill="#be550c" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="1738" y="60" fill="#be550c" font-family="Helvetica, Arial, sans-serif" font-size="23" font-weight="700" text-anchor="start">Virtual dispatch</text>
+  </g>
+  <path d="M52 105 H1972" stroke="#b8c9d6" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M482 135 V927" stroke="#cfdae4" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="52" y="170" fill="#152c46" font-family="Helvetica, Arial, sans-serif" font-size="28" font-weight="700" text-anchor="start">Ecstasy</text>
+  <g id="ecstasy">
+    <title>Each override calls super() on the same receiver</title>
+    <text x="52" y="236" fill="#334e67" font-family="Menlo, Consolas, monospace" font-size="21" font-weight="400" text-anchor="start" letter-spacing="-0.45">D</text>
+    <text x="114" y="236" fill="#334e67" font-family="Menlo, Consolas, monospace" font-size="21" font-weight="400" text-anchor="start" letter-spacing="-0.45">parent</text>
+    <text x="200" y="236" fill="#334e67" font-family="Menlo, Consolas, monospace" font-size="21" font-weight="400" text-anchor="start" letter-spacing="-0.45">= new D();</text>
+    <text x="52" y="272" fill="#334e67" font-family="Menlo, Consolas, monospace" font-size="21" font-weight="400" text-anchor="start" letter-spacing="-0.45">D.C1</text>
+    <text x="114" y="272" fill="#334e67" font-family="Menlo, Consolas, monospace" font-size="21" font-weight="400" text-anchor="start" letter-spacing="-0.45">child</text>
+    <text x="200" y="272" fill="#334e67" font-family="Menlo, Consolas, monospace" font-size="21" font-weight="400" text-anchor="start" letter-spacing="-0.45">= parent.new C1();</text>
+    <text x="52" y="308" fill="#334e67" font-family="Menlo, Consolas, monospace" font-size="21" font-weight="400" text-anchor="start" letter-spacing="-0.45">D.C0</text>
+    <text x="114" y="308" fill="#334e67" font-family="Menlo, Consolas, monospace" font-size="21" font-weight="400" text-anchor="start" letter-spacing="-0.45">view</text>
+    <text x="200" y="308" fill="#334e67" font-family="Menlo, Consolas, monospace" font-size="21" font-weight="400" text-anchor="start" letter-spacing="-0.45">= child;</text>
+    <text x="52" y="344" fill="#152c46" font-family="Menlo, Consolas, monospace" font-size="22" font-weight="700" text-anchor="start" letter-spacing="-0.45">view.foo();</text>
+    <path d="M52 388 H444" stroke="#cfdae4" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="52" y="437" fill="#537086" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="700" text-anchor="start" letter-spacing="1.6">EACH OVERRIDE</text>
+    <text x="52" y="486" fill="#334e67" font-family="Menlo, Consolas, monospace" font-size="21" font-weight="400" text-anchor="start" letter-spacing="-0.45">@Override</text>
+    <text x="52" y="522" fill="#334e67" font-family="Menlo, Consolas, monospace" font-size="21" font-weight="400" text-anchor="start" letter-spacing="-0.45">void foo() {</text>
+    <text x="100" y="558" fill="#152c46" font-family="Menlo, Consolas, monospace" font-size="22" font-weight="700" text-anchor="start" letter-spacing="-0.45">super();</text>
+    <text x="52" y="594" fill="#334e67" font-family="Menlo, Consolas, monospace" font-size="21" font-weight="400" text-anchor="start" letter-spacing="-0.45">}</text>
+    <path d="M52 635 H444" stroke="#cfdae4" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="52" y="684" fill="#537086" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="700" text-anchor="start" letter-spacing="1.6">DETACHED BODY ORDER</text>
+    <circle cx="74" cy="737" r="21" fill="#1d3d62"/>
+    <text x="74" y="745" fill="#fff" font-family="Helvetica, Arial, sans-serif" font-size="23" font-weight="700" text-anchor="middle">1</text>
+    <text x="115" y="745" fill="#152c46" font-family="Menlo, Consolas, monospace" font-size="24" font-weight="700" text-anchor="start" letter-spacing="-0.45">D.C1.foo()</text>
+    <circle cx="74" cy="792" r="21" fill="#1d3d62"/>
+    <text x="74" y="800" fill="#fff" font-family="Helvetica, Arial, sans-serif" font-size="23" font-weight="700" text-anchor="middle">2</text>
+    <text x="115" y="800" fill="#152c46" font-family="Menlo, Consolas, monospace" font-size="24" font-weight="700" text-anchor="start" letter-spacing="-0.45">B.C1.foo()</text>
+    <circle cx="74" cy="847" r="21" fill="#1d3d62"/>
+    <text x="74" y="855" fill="#fff" font-family="Helvetica, Arial, sans-serif" font-size="23" font-weight="700" text-anchor="middle">3</text>
+    <text x="115" y="855" fill="#152c46" font-family="Menlo, Consolas, monospace" font-size="24" font-weight="700" text-anchor="start" letter-spacing="-0.45">D.C0.foo()</text>
+    <circle cx="74" cy="902" r="21" fill="#1d3d62"/>
+    <text x="74" y="910" fill="#fff" font-family="Helvetica, Arial, sans-serif" font-size="23" font-weight="700" text-anchor="middle">4</text>
+    <text x="115" y="910" fill="#152c46" font-family="Menlo, Consolas, monospace" font-size="24" font-weight="700" text-anchor="start" letter-spacing="-0.45">B.C0.foo()</text>
+  </g>
+  <g id="columns">
+    <title>Java callable types (JCC)</title>
+    <rect x="520" y="133" width="686" height="594" rx="20" fill="#eff4fa" stroke="none" stroke-width="2.5"/>
+    <text x="863" y="170" fill="#152c46" font-family="Helvetica, Arial, sans-serif" font-size="28" font-weight="700" text-anchor="middle">Base children (hard-left)</text>
+    <text x="863" y="204" fill="#334e67" font-family="Helvetica, Arial, sans-serif" font-size="21" font-weight="400" text-anchor="middle">Calls use the implementation class</text>
+    <text x="1633" y="170" fill="#152c46" font-family="Helvetica, Arial, sans-serif" font-size="28" font-weight="700" text-anchor="middle">Derived children</text>
+    <text x="1633" y="204" fill="#334e67" font-family="Helvetica, Arial, sans-serif" font-size="21" font-weight="400" text-anchor="middle">Calls use the interface</text>
+  </g>
+  <g id="ordinary-call">
+    <title>The interface call on r selects D_C1.foo</title>
+    <rect x="578" y="764" width="570" height="104" rx="14" fill="#f2fbf8" stroke="#1a8679" stroke-width="2.5"/>
+    <text x="863" y="801" fill="#00695e" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="700" text-anchor="middle" letter-spacing="0.3">Start: interface call on r (a D_C1 object)</text>
+    <text x="863" y="840" fill="#07584f" font-family="Menlo, Consolas, monospace" font-size="24" font-weight="700" text-anchor="middle" letter-spacing="-0.45">D_iC0 view = r; view.foo(ctx);</text>
+    <path d="M1148 816 H1329" stroke="#be550c" stroke-width="3.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M1345 816 l-16 8 l0 -16 Z" stroke="#be550c" stroke-width="1" fill="#be550c" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="1248" y="798" fill="#be550c" font-family="Menlo, Consolas, monospace" font-size="20" font-weight="600" text-anchor="middle" letter-spacing="-0.45">invokeinterface</text>
+    <text x="1248" y="852" fill="#334e67" font-family="Menlo, Consolas, monospace" font-size="20" font-weight="500" text-anchor="middle" letter-spacing="-0.45">D_iC0.foo</text>
+  </g>
+  <g id="route-816">
+    <title>Ordinary entrance on D_C1</title>
+    <rect x="1348" y="764" width="570" height="104" rx="5" fill="#fff6ed" stroke="#be550c" stroke-width="2.5"/>
+    <text x="1633" y="801" fill="#994409" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="700" text-anchor="middle" letter-spacing="0.3">Ordinary entrance   ·   Routing only</text>
+    <text x="1633" y="840" fill="#803904" font-family="Menlo, Consolas, monospace" font-size="24" font-weight="700" text-anchor="middle" letter-spacing="-0.45">D_C1.foo(Ctx ctx)</text>
+  </g>
+  <g id="entry">
+    <title>Pass this as the first argument to the detached body</title>
+    <path d="M1633 764 V708" stroke="#334e67" stroke-width="3.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M1633 692 l8 16 l-16 0 Z" stroke="#334e67" stroke-width="1" fill="#334e67" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="1662" y="734" fill="#334e67" font-family="Menlo, Consolas, monospace" font-size="20" font-weight="400" text-anchor="start" letter-spacing="-0.45">pass r as D_iC1</text>
+  </g>
+  <g id="body-D_C1">
+    <title>Step 1: D.C1.foo() runs with r as D_iC1</title>
+    <rect x="1348" y="585" width="570" height="104" rx="5" fill="#1d3d62" stroke="#1d3d62" stroke-width="2.5"/>
+    <circle cx="1389" cy="637" r="21" fill="#e1eaf6"/>
+    <text x="1389" y="645" fill="#1d3d62" font-family="Helvetica, Arial, sans-serif" font-size="23" font-weight="700" text-anchor="middle">1</text>
+    <text x="1658" y="622" fill="#bdd7ee" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="700" text-anchor="middle" letter-spacing="0.3">Derived child   ·   D.C1.foo()</text>
+    <text x="1658" y="661" fill="#fff" font-family="Menlo, Consolas, monospace" font-size="24" font-weight="700" text-anchor="middle" letter-spacing="-0.45">D_C1.s$foo(D_iC1 r, Ctx ctx)</text>
+  </g>
+  <g id="fixed-B_C1">
+    <title>Fixed super call to B_C1.s$foo</title>
+    <path d="M1348 637 H1167" stroke="#334e67" stroke-width="3.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M1151 637 l16 -8 l0 16 Z" stroke="#334e67" stroke-width="1" fill="#334e67" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="1248" y="619" fill="#152c46" font-family="Menlo, Consolas, monospace" font-size="22" font-weight="700" text-anchor="middle" letter-spacing="-0.45">super()</text>
+    <text x="1248" y="673" fill="#334e67" font-family="Menlo, Consolas, monospace" font-size="19" font-weight="400" text-anchor="middle" letter-spacing="-0.45">cast r to B_C1</text>
+  </g>
+  <g id="body-B_C1">
+    <title>Step 2: B.C1.foo() runs with r as B_C1</title>
+    <rect x="578" y="585" width="570" height="104" rx="5" fill="#1d3d62" stroke="#1d3d62" stroke-width="2.5"/>
+    <circle cx="619" cy="637" r="21" fill="#e1eaf6"/>
+    <text x="619" y="645" fill="#1d3d62" font-family="Helvetica, Arial, sans-serif" font-size="23" font-weight="700" text-anchor="middle">2</text>
+    <text x="888" y="622" fill="#bdd7ee" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="700" text-anchor="middle" letter-spacing="0.3">Hard-left child   ·   B.C1.foo()</text>
+    <text x="888" y="661" fill="#fff" font-family="Menlo, Consolas, monospace" font-size="24" font-weight="700" text-anchor="middle" letter-spacing="-0.45">B_C1.s$foo(B_C1 r, Ctx ctx)</text>
+  </g>
+  <g id="dispatch">
+    <title>Invoke B_C1.super$C0$foo on r, dispatching to the D_C1 override</title>
+    <path d="M655 585 V523 Q655 500 678 500 H1329" stroke="#be550c" stroke-width="3.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M1345 500 l-16 8 l0 -16 Z" stroke="#be550c" stroke-width="1" fill="#be550c" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="684" y="448" fill="#be550c" font-family="Menlo, Consolas, monospace" font-size="22" font-weight="700" text-anchor="start" letter-spacing="-0.45">super() → r.super$C0$foo(r, ctx)</text>
+    <text x="684" y="483" fill="#be550c" font-family="Menlo, Consolas, monospace" font-size="20" font-weight="600" text-anchor="start" letter-spacing="-0.45">invokevirtual B_C1.super$C0$foo(B_iC0, Ctx)</text>
+    <text x="684" y="537" fill="#334e67" font-family="Helvetica, Arial, sans-serif" font-size="21" font-weight="500" text-anchor="start">Java selects the override on D_C1.</text>
+  </g>
+  <g id="route-500">
+    <title>Super-router on D_C1</title>
+    <rect x="1348" y="448" width="570" height="104" rx="5" fill="#fff6ed" stroke="#be550c" stroke-width="2.5"/>
+    <text x="1633" y="485" fill="#994409" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="700" text-anchor="middle" letter-spacing="0.3">Super-router   ·   Routing only</text>
+    <text x="1633" y="524" fill="#803904" font-family="Menlo, Consolas, monospace" font-size="24" font-weight="700" text-anchor="middle" letter-spacing="-0.45">D_C1.super$C0$foo(B_iC0 r, Ctx ctx)</text>
+  </g>
+  <g id="continuation">
+    <title>D_C1 passes r to the detached body owned by D_C0</title>
+    <path d="M1633 448 V433" stroke="#334e67" stroke-width="3.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M1633 417 l8 16 l-16 0 Z" stroke="#334e67" stroke-width="1" fill="#334e67" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="1662" y="438" fill="#334e67" font-family="Menlo, Consolas, monospace" font-size="20" font-weight="400" text-anchor="start" letter-spacing="-0.45">cast r to D_iC0</text>
+  </g>
+  <g id="body-D_C0">
+    <title>Step 3: D.C0.foo() runs with r as D_iC0</title>
+    <rect x="1348" y="310" width="570" height="104" rx="5" fill="#1d3d62" stroke="#1d3d62" stroke-width="2.5"/>
+    <circle cx="1389" cy="362" r="21" fill="#e1eaf6"/>
+    <text x="1389" y="370" fill="#1d3d62" font-family="Helvetica, Arial, sans-serif" font-size="23" font-weight="700" text-anchor="middle">3</text>
+    <text x="1658" y="347" fill="#bdd7ee" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="700" text-anchor="middle" letter-spacing="0.3">Derived child   ·   D.C0.foo()</text>
+    <text x="1658" y="386" fill="#fff" font-family="Menlo, Consolas, monospace" font-size="24" font-weight="700" text-anchor="middle" letter-spacing="-0.45">D_C0.s$foo(D_iC0 r, Ctx ctx)</text>
+  </g>
+  <g id="fixed-B_C0">
+    <title>Fixed super call to B_C0.s$foo</title>
+    <path d="M1348 362 H1167" stroke="#334e67" stroke-width="3.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M1151 362 l16 -8 l0 16 Z" stroke="#334e67" stroke-width="1" fill="#334e67" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="1248" y="344" fill="#152c46" font-family="Menlo, Consolas, monospace" font-size="22" font-weight="700" text-anchor="middle" letter-spacing="-0.45">super()</text>
+    <text x="1248" y="398" fill="#334e67" font-family="Menlo, Consolas, monospace" font-size="19" font-weight="400" text-anchor="middle" letter-spacing="-0.45">cast r to B_C0</text>
+  </g>
+  <g id="body-B_C0">
+    <title>Step 4: B.C0.foo() runs with r as B_C0</title>
+    <rect x="578" y="310" width="570" height="104" rx="5" fill="#1d3d62" stroke="#1d3d62" stroke-width="2.5"/>
+    <circle cx="619" cy="362" r="21" fill="#e1eaf6"/>
+    <text x="619" y="370" fill="#1d3d62" font-family="Helvetica, Arial, sans-serif" font-size="23" font-weight="700" text-anchor="middle">4</text>
+    <text x="888" y="347" fill="#bdd7ee" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="700" text-anchor="middle" letter-spacing="0.3">Hard-left child   ·   B.C0.foo()</text>
+    <text x="888" y="386" fill="#fff" font-family="Menlo, Consolas, monospace" font-size="24" font-weight="700" text-anchor="middle" letter-spacing="-0.45">B_C0.s$foo(B_C0 r, Ctx ctx)</text>
+  </g>
+  <text x="1248" y="929" fill="#334e67" font-family="Helvetica, Arial, sans-serif" font-size="22" font-weight="500" text-anchor="middle">The receiver r is the same D_C1 object throughout. The super-router passes it as D_iC0, never as D_C0.</text>
+  <path d="M52 958 H1972" stroke="#cfdae4" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="52" y="991" fill="#537086" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="700" text-anchor="start" letter-spacing="1.6">XVM   /   JIT</text>
+  <text x="1972" y="991" fill="#537086" font-family="Menlo, Consolas, monospace" font-size="16" font-weight="400" text-anchor="end">doc/jit-class-names.txt   § III.3–6   ·   Virtual calls and detached bodies</text>
+</svg>

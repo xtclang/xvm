@@ -25,6 +25,10 @@ public class nRefProp extends nRef {
 
     @Override
     public TypeConstant $xvmType(Ctx ctx) {
+        // The property class uses private access even when this view hides the setter.
+        if (!$isVar && $type.isA(ctx.pool().typeVar())) {
+            return ctx.pool().ensureRefType($referentType);
+        }
         return $type;
     }
 }

@@ -5,6 +5,7 @@ import java.math.MathContext;
 import java.math.RoundingMode;
 
 import org.xtclang.ecstasy.nEnum;
+import org.xtclang.ecstasy.nException;
 import org.xtclang.ecstasy.OutOfBounds;
 
 import org.xtclang.ecstasy.text.String;
@@ -25,19 +26,18 @@ public abstract class FPNumber extends Number {
     /**
      * @return true iff the sign bit is set
      */
-    public boolean $isSigned() {
-        throw new UnsupportedOperationException();
-    }
+    @Override
+    public abstract boolean $isSigned();
 
     /**
-     * Convert this decimal to a Java {@link BigInteger}.
+     * Convert this value to a Java {@link BigInteger}.
      *
      * <p>If the {@code direction} parameter is {@code null}, a default direction value of
-     * {@link Rounding.TowardZero} will be used. This is
+     * {@link Rounding.TowardZero} will be used.
      *
      * @param direction  an optional {@link Rounding} direction to use
      *
-     * @return this decimal converted to a Java {@link BigInteger}
+     * @return this value converted to a Java {@link BigInteger}
      */
     public BigInteger $toBigInteger(Rounding direction) {
         if (direction == null) {
@@ -46,52 +46,42 @@ public abstract class FPNumber extends Number {
         return $toBigDecimal().setScale(0, direction.$roundingMode()).toBigInteger();
     }
 
-    /**
-     * Return the signum of the given IEEE 754-2008 floating point number held in an float value.
-     * In IEEE 754-2008, zero, infinity, and NaN can all be signed, so the signum will never be
-     * zero, it can only be -1 for negative or +1 for positive values.
-     */
-    public static int $signum(float value, Ctx ctx) {
-        return $signum(Float.floatToRawIntBits(value), ctx);
-    }
-
-    /**
-     * Return the signum of the given IEEE 754-2008 floating point number held in an float value.
-     * In IEEE 754-2008, zero, infinity, and NaN can all be signed, so the signum will never be
-     * zero, it can only be -1 for negative or +1 for positive values.
-     */
-    public static int $signum(double value, Ctx ctx) {
-        return $signum(Double.doubleToRawLongBits(value), ctx);
-    }
-
-    /**
-     * Return the signum of the given IEEE 754-2008 floating point number held in an integer value.
-     * In IEEE 754-2008, zero, infinity, and NaN can all be signed, so the signum will never be
-     * zero, it can only be -1 for negative or +1 for positive values.
-     */
-    public static int $signum(int value, Ctx ctx) {
-        return value < 0 ? -1 : 1;
-    }
-
-    /**
-     * Return the signum of the given IEEE 754-2008 floating point number held in an long value.
-     * In IEEE 754-2008, zero, infinity, and NaN can all be signed, so the signum will never be
-     * zero, it can only be -1 for negative or +1 for positive values.
-     */
-    public static int $signum(long value, Ctx ctx) {
-        return value < 0 ? -1 : 1;
-    }
-
-    /**
-     * Return the signum of the given IEEE 754-2008 floating point number held in an long value.
-     * In IEEE 754-2008, zero, infinity, and NaN can all be signed, so the signum will never be
-     * zero, it can only be -1 for negative or +1 for positive values.
-     */
-    public static int $signum(long lowBits, long highBits, Ctx ctx) {
-        return highBits < 0 ? -1 : 1;
-    }
-
     // ----- conversion ----------------------------------------------------------------------------
+
+    /**
+     * Convert a boxed value using the same bounds rules as the primitive operations. An unsigned
+     * target rejects a negative sign before rounding, even for an unchecked conversion.
+     * A width of zero denotes IntN or UIntN.
+     */
+    private BigInteger $integer(Ctx ctx, int width, boolean signed, boolean checked,
+                                Rounding direction) {
+        if ($isNaN()) {
+            throw $invalidInteger(ctx, "NaN", signed, width);
+        }
+        if ($isInfinite()) {
+            throw $invalidInteger(ctx, $isSigned() ? "-Infinity" : "Infinity", signed, width);
+        }
+        if (!signed && $isSigned()) {
+            throw $invalidInteger(ctx, $toBigDecimal().toEngineeringString(), false, width);
+        }
+
+        BigInteger value = $toBigInteger(direction);
+        if (checked && value.bitLength() > (signed ? width - 1 : width)) {
+            throw $invalidInteger(ctx, $toBigDecimal().toEngineeringString(), signed, width);
+        }
+        return value;
+    }
+
+    /**
+     * Report a failed integer conversion without requiring a BigDecimal for a nonfinite value.
+     */
+    protected static nException $invalidInteger(Ctx ctx, java.lang.String value,
+                                                boolean signed, int width) {
+        java.lang.String type = width == 4 ? "Nibble"
+                : (signed ? "Int" : "UInt") + (width == 0 ? "N" : width);
+        return new OutOfBounds(ctx).$init(ctx, "FPNumber value " + value
+                + " is not a valid " + type + " value");
+    }
 
     /**
      * Implementation of the FPNumber method
@@ -110,13 +100,7 @@ public abstract class FPNumber extends Number {
      */
     @JitName("toInt8")
     public int toInt8$FP$p(Ctx ctx, boolean checkBounds, boolean dfltCheckBounds, Rounding direction) {
-        BigInteger bi   = $toBigInteger(direction);
-        int        bits = bi.bitLength();
-        if (!dfltCheckBounds && checkBounds && (bits >= Byte.SIZE)) {
-            OutOfBounds oob = new OutOfBounds(ctx);
-            throw oob.$init(ctx, "FPNumber value " + $toBigDecimal().toEngineeringString()
-                    + " is not a valid Int8 value");
-        }
+        BigInteger bi = $integer(ctx, 8, true, checkBounds && !dfltCheckBounds, direction);
         return bi.byteValue();
     }
 
@@ -137,13 +121,7 @@ public abstract class FPNumber extends Number {
      */
     @JitName("toInt16")
     public int toInt16$FP$p(Ctx ctx, boolean checkBounds, boolean dfltCheckBounds, Rounding direction) {
-        BigInteger bi   = $toBigInteger(direction);
-        int        bits = bi.bitLength();
-        if (!dfltCheckBounds && checkBounds && (bits >= Short.SIZE)) {
-            OutOfBounds oob = new OutOfBounds(ctx);
-            throw oob.$init(ctx, "FPNumber value " + $toBigDecimal().toEngineeringString()
-                    + " is not a valid Int16 value");
-        }
+        BigInteger bi = $integer(ctx, 16, true, checkBounds && !dfltCheckBounds, direction);
         return bi.shortValue();
     }
 
@@ -164,13 +142,7 @@ public abstract class FPNumber extends Number {
      */
     @JitName("toInt32")
     public int toInt32$FP$p(Ctx ctx, boolean checkBounds, boolean dfltCheckBounds, Rounding direction) {
-        BigInteger bi   = $toBigInteger(direction);
-        int        bits = bi.bitLength();
-        if (!dfltCheckBounds && checkBounds && (bits >= Integer.SIZE)) {
-            OutOfBounds oob = new OutOfBounds(ctx);
-            throw oob.$init(ctx, "FPNumber value " + $toBigDecimal().toEngineeringString()
-                    + " is not a valid Int32 value");
-        }
+        BigInteger bi = $integer(ctx, 32, true, checkBounds && !dfltCheckBounds, direction);
         return bi.intValue();
     }
 
@@ -192,13 +164,7 @@ public abstract class FPNumber extends Number {
     @JitName("toInt64")
     public long toInt64$FP$p(Ctx ctx, boolean checkBounds, boolean dfltCheckBounds,
                              Rounding direction) {
-        BigInteger bi   = $toBigInteger(direction);
-        int        bits = bi.bitLength();
-        if (!dfltCheckBounds && checkBounds && (bits >= Long.SIZE)) {
-            OutOfBounds oob = new OutOfBounds(ctx);
-            throw oob.$init(ctx, "FPNumber value " + $toBigDecimal().toEngineeringString()
-                    + " is not a valid Int64 value");
-        }
+        BigInteger bi = $integer(ctx, 64, true, checkBounds && !dfltCheckBounds, direction);
         return bi.longValue();
     }
 
@@ -224,14 +190,7 @@ public abstract class FPNumber extends Number {
     @JitName("toInt128")
     public long toInt128$FP$p(Ctx ctx, boolean checkBounds, boolean dfltCheckBounds,
                               Rounding direction) {
-
-        BigInteger bi   = $toBigInteger(direction);
-        int        bits = bi.bitLength();
-        if (!dfltCheckBounds && checkBounds && (bits >= 128)) {
-            OutOfBounds oob = new OutOfBounds(ctx);
-            throw oob.$init(ctx, "FPNumber value " + $toBigDecimal().toEngineeringString()
-                    + " is not a valid Int128 value");
-        }
+        BigInteger bi = $integer(ctx, 128, true, checkBounds && !dfltCheckBounds, direction);
         return Int128.$fromBigInteger(ctx, bi);
     }
 
@@ -253,18 +212,7 @@ public abstract class FPNumber extends Number {
     @JitName("toNibble")
     public int toNibble$FP$p(Ctx ctx, boolean checkBounds, boolean dfltCheckBounds,
                             Rounding direction) {
-        if ($isSigned()) {
-            OutOfBounds oob = new OutOfBounds(ctx);
-            throw oob.$init(ctx, "FPNumber value " + $toBigDecimal().toEngineeringString()
-                    + " is not a valid Nibble value");
-        }
-        BigInteger bi   = $toBigInteger(direction);
-        int        bits = bi.bitLength();
-        if (!dfltCheckBounds && checkBounds && (bits > 4)) {
-            OutOfBounds oob = new OutOfBounds(ctx);
-            throw oob.$init(ctx, "FPNumber value " + $toBigDecimal().toEngineeringString()
-                    + " is not a valid Nibble value");
-        }
+        BigInteger bi = $integer(ctx, 4, false, checkBounds && !dfltCheckBounds, direction);
         return bi.intValue() & 0x0F;
     }
 
@@ -286,18 +234,7 @@ public abstract class FPNumber extends Number {
     @JitName("toUInt8")
     public int toUInt8$FP$p(Ctx ctx, boolean checkBounds, boolean dfltCheckBounds,
                             Rounding direction) {
-        if ($isSigned()) {
-            OutOfBounds oob = new OutOfBounds(ctx);
-            throw oob.$init(ctx, "FPNumber value " + $toBigDecimal().toEngineeringString()
-                    + " is not a valid UInt8 value");
-        }
-        BigInteger bi   = $toBigInteger(direction);
-        int        bits = bi.bitLength();
-        if (!dfltCheckBounds && checkBounds && (bits > Byte.SIZE)) {
-            OutOfBounds oob = new OutOfBounds(ctx);
-            throw oob.$init(ctx, "FPNumber value " + $toBigDecimal().toEngineeringString()
-                    + " is not a valid UInt8 value");
-        }
+        BigInteger bi = $integer(ctx, 8, false, checkBounds && !dfltCheckBounds, direction);
         return bi.intValue() & 0xFF;
     }
 
@@ -319,18 +256,7 @@ public abstract class FPNumber extends Number {
     @JitName("toUInt16")
     public int toUInt16$FP$p(Ctx ctx, boolean checkBounds, boolean dfltCheckBounds,
                              Rounding direction) {
-        if ($isSigned()) {
-            OutOfBounds oob = new OutOfBounds(ctx);
-            throw oob.$init(ctx, "FPNumber value " + $toBigDecimal().toEngineeringString()
-                    + " is not a valid UInt8 value");
-        }
-        BigInteger bi   = $toBigInteger(direction);
-        int        bits = bi.bitLength();
-        if (!dfltCheckBounds && checkBounds && (bits > Short.SIZE)) {
-            OutOfBounds oob = new OutOfBounds(ctx);
-            throw oob.$init(ctx, "FPNumber value " + $toBigDecimal().toEngineeringString()
-                    + " is not a valid UInt16 value");
-        }
+        BigInteger bi = $integer(ctx, 16, false, checkBounds && !dfltCheckBounds, direction);
         return bi.shortValue() & 0xFFFF;
     }
 
@@ -352,18 +278,7 @@ public abstract class FPNumber extends Number {
     @JitName("toUInt32")
     public int toUInt32$FP$p(Ctx ctx, boolean checkBounds, boolean dfltCheckBounds,
                              Rounding direction) {
-        if ($isSigned()) {
-            OutOfBounds oob = new OutOfBounds(ctx);
-            throw oob.$init(ctx, "FPNumber value " + $toBigDecimal().toEngineeringString()
-                    + " is not a valid UInt32 value");
-        }
-        BigInteger bi   = $toBigInteger(direction);
-        int        bits = bi.bitLength();
-        if (!dfltCheckBounds && checkBounds && (bits > Integer.SIZE)) {
-            OutOfBounds oob = new OutOfBounds(ctx);
-            throw oob.$init(ctx, "FPNumber value " + $toBigDecimal().toEngineeringString()
-                    + " is not a valid UInt32 value");
-        }
+        BigInteger bi = $integer(ctx, 32, false, checkBounds && !dfltCheckBounds, direction);
         return bi.intValue();
     }
 
@@ -385,18 +300,7 @@ public abstract class FPNumber extends Number {
     @JitName("toUInt64")
     public long toUInt64$FP$p(Ctx ctx, boolean checkBounds, boolean dfltCheckBounds,
                               Rounding direction) {
-        if ($isSigned()) {
-            OutOfBounds oob = new OutOfBounds(ctx);
-            throw oob.$init(ctx, "FPNumber value " + $toBigDecimal().toEngineeringString()
-                    + " is not a valid UInt64 value");
-        }
-        BigInteger bi   = $toBigInteger(direction);
-        int        bits = bi.bitLength();
-        if (!dfltCheckBounds && checkBounds && (bits > Long.SIZE)) {
-            OutOfBounds oob = new OutOfBounds(ctx);
-            throw oob.$init(ctx, "FPNumber value " + $toBigDecimal().toEngineeringString()
-                    + " is not a valid UInt64 value");
-        }
+        BigInteger bi = $integer(ctx, 64, false, checkBounds && !dfltCheckBounds, direction);
         return bi.longValue();
     }
 
@@ -422,36 +326,19 @@ public abstract class FPNumber extends Number {
     @JitName("toUInt128")
     public long toUInt128$FP$p(Ctx ctx, boolean checkBounds, boolean dfltCheckBounds,
                                Rounding direction) {
-        if ($isSigned()) {
-            OutOfBounds oob = new OutOfBounds(ctx);
-            throw oob.$init(ctx, "FPNumber value " + $toBigDecimal().toEngineeringString()
-                    + " is not a valid UInt128 value");
-        }
-
-        BigInteger bi   = $toBigInteger(direction);
-        int        bits = bi.bitLength();
-        if (!dfltCheckBounds && checkBounds && (bits > 128)) {
-            OutOfBounds oob = new OutOfBounds(ctx);
-            throw oob.$init(ctx, "FPNumber value " + $toBigDecimal().toEngineeringString()
-                    + " is not a valid UInt128 value");
-        }
+        BigInteger bi = $integer(ctx, 128, false, checkBounds && !dfltCheckBounds, direction);
         return UInt128.$fromBigInteger(ctx, bi);
     }
 
     @JitName("toIntN")
     public IntN toIntN$FP(Ctx ctx, Rounding direction) {
-        BigInteger bi = $toBigInteger(direction);
+        BigInteger bi = $integer(ctx, 0, true, false, direction);
         return IntN.$box(bi);
     }
 
     @JitName("toUIntN")
     public UIntN toUIntN$FP(Ctx ctx, Rounding direction) {
-        if ($isSigned()) {
-            OutOfBounds oob = new OutOfBounds(ctx);
-            throw oob.$init(ctx, "FPNumber value " + $toBigDecimal().toEngineeringString()
-                    + " is not a valid UIntN value");
-        }
-        BigInteger bi = $toBigInteger(direction);
+        BigInteger bi = $integer(ctx, 0, false, false, direction);
         return UIntN.$box(bi);
     }
 

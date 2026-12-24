@@ -52,6 +52,21 @@ public class Float16 extends BinaryFPNumber {
     }
 
     @Override
+    public boolean $isInfinite() {
+        return Float.isInfinite($value);
+    }
+
+    @Override
+    public boolean $isNaN() {
+        return Float.isNaN($value);
+    }
+
+    @Override
+    public boolean $isSigned() {
+        return Float.floatToRawIntBits($value) < 0;
+    }
+
+    @Override
     public BigDecimal $toBigDecimal() {
         return new BigDecimal($value);
     }

@@ -99,11 +99,11 @@ public interface Random extends Object {
 
     @JitName
     @JitGenerated
-    int float8e4$p(Ctx ctx);
+    byte float8e4$p(Ctx ctx);
 
     @JitName
     @JitGenerated
-    int float8e5$p(Ctx ctx);
+    byte float8e5$p(Ctx ctx);
 
     @JitName
     @JitGenerated

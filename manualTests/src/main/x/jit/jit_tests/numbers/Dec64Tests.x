@@ -4,7 +4,7 @@ class Dec64Tests {
         // Comparison tests
         testDec64CompareEq();
         testDec64CompareGe();
-        testDec64CompareGt();
+        testDec64CompareGt(1234, 1234.0);
         testDec64CompareLe();
         testDec64CompareLt();
 
@@ -38,8 +38,12 @@ class Dec64Tests {
 
         // Number tests
         testDec64toArray();
-        testDec64Arithmetic();
-        testDec64Rounding();
+        testDec64Arithmetic(4.2, 1, 3);
+        new DivRemTarget().test(13, 5);
+        testDec64Rounding(2.1, 2.5);
+        testDec64Functions(1, 2);
+        testDec64Split(-98.76543210987653);
+        testDec64SpecialValues(1, 0);
 
         // Stringable
         testAppendTo();
@@ -60,9 +64,13 @@ class Dec64Tests {
         assert n >= 1234;
     }
 
-    void testDec64CompareGt() {
-        Dec64 n = 1234;
+    void testDec64CompareGt(Dec64 n, Dec64 equal) {
         assert n > 1233;
+        Boolean greater = n > equal;
+        assert !greater && n >= equal;
+        if (n > equal) {
+            assert as "Equal decimals must not compare greater";
+        }
     }
 
     void testDec64CompareLe() {
@@ -317,17 +325,53 @@ class Dec64Tests {
         assert new Dec64(value.toByteArray()) == value;
     }
 
-    void testDec64Arithmetic() {
-        Dec64 value = 4.2;
-
+    void testDec64Arithmetic(Dec64 value, Dec64 one, Dec64 three) {
         assert value + 1 == 5.2;
         assert value + 1 - 1 == value;
         assert value * 10 == 42.0;
         assert value * 10 == 42;
         assert value * 10 / 10 == value;
+        assert one / three == 0.3333333333333333;
+        assert one / three * three == 0.9999999999999999;
+        assert (-one) % three == 2;
+        assert one % (-three) == -2;
+        assert (-one).remainder(three) == -one;
+        (Dec64 quotient, Dec64 remainder) = (-one) /% three;
+        assert quotient == 0;
+        assert remainder == -one;
+
+        (quotient, _) = value /% three;
+        assert quotient == one;
+        (_, remainder) = value /% three;
+        assert remainder == 1.2;
     }
 
-    void testDec64Rounding() {
+    class DivRemTarget {
+        Dec64 seen = 0;
+
+        Dec64 quotient {
+            @Override
+            void set(Dec64 value) {
+                // A second /% reuses the return slots that held the outer remainder.
+                (Dec64 q, Dec64 r) = value /% 2;
+                seen = q * 2 + r;
+            }
+        }
+
+        void test(Dec64 dividend, Dec64 divisor) {
+            Dec64 remainder;
+            (quotient, remainder) = dividend /% divisor;
+            assert seen == 2;
+            assert remainder == 3;
+        }
+    }
+
+    void testDec64Rounding(Dec64 belowHalf, Dec64 tie) {
+        assert belowHalf.round() == 2;
+        assert tie.round() == 3;
+        assert (-tie).round(TiesToAway) == -3;
+        assert tie.round(TiesToEven) == 2;
+
         Dec64 positive = 3.8;
         assert positive.round() == 4;
         assert positive.floor() == 3;
@@ -339,6 +383,42 @@ class Dec64Tests {
         assert negative.floor() == -4;
         assert negative.ceil() == -3;
         assert negative.round(TowardZero) == -3;
+    }
+
+    void testDec64Functions(Dec64 one, Dec64 two) {
+        assert two.sqrt() == 1.414213562373095;
+        assert two.cbrt() == 1.259921049894873;
+        assert two.pow(two) == 4;
+        assert two.log2() == one;
+        assert one.log().exp() == one;
+        assert one.deg2rad() == 0.01745329251994330;
+        assert one.atan2(one) == 0.7853981633974483;
+        assert two.scaleByPow(-2) == 0.02;
+        assert one.nextUp() == 1.000000000000001;
+        assert one.nextDown() == 0.9999999999999999;
+    }
+
+    void testDec64Split(Dec64 value) {
+        (Boolean negative, Int coefficient, Int exponent) = value.split();
+        assert negative;
+        assert coefficient == 9_876_543_210_987_653;
+        assert exponent == -14;
+        assert value.significand.toInt() == coefficient;
+        assert value.exponent.toInt() == exponent;
+    }
+
+    void testDec64SpecialValues(Dec64 one, Dec64 zero) {
+        Dec64 negativeZero = -zero;
+        assert negativeZero == zero;
+        assert negativeZero.negative;
+        assert negativeZero.toDec32().negative;
+        assert negativeZero.toDec128().negative;
+        assert negativeZero.toFloat32().negative;
+        assert negativeZero.toFloat64().negative;
+        assert one / zero == Dec64.PositiveInfinity;
+        assert one / negativeZero == Dec64.NegativeInfinity;
+        assert (zero / zero).NaN;
+        assert (zero * Dec64.PositiveInfinity).NaN;
     }
 
     // ----- Stringable tests ----------------------------------------------------------------------

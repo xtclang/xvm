@@ -22,6 +22,7 @@ module jit_tests.examples.org {
         passed &= new temporal.TestRunner().run();
         passed &= new enums.TestRunner().run();
         passed &= new files.TestRunner().run();
+        passed &= new reflection.TestRunner().run();
 
         console.print("<<<< Finished JIT tests <<<<");
         if (passed) {

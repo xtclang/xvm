@@ -547,7 +547,7 @@ public abstract class TypeConstant
      * @return true iff the type represents an Enum (e.g. Nullable, Boolean, ...)
      */
     public boolean isEnum() {
-        return isExplicitClassIdentity(false) && getExplicitClassFormat() == Component.Format.ENUM;
+        return isExplicitClassIdentity(true) && getExplicitClassFormat() == Component.Format.ENUM;
     }
 
     /**
@@ -7290,16 +7290,16 @@ public abstract class TypeConstant
             return pool.ensureBitConstant(0);
 
         case "numbers.Nibble":
-            return pool.ensureIntConstant(PackedInteger.valueOf(0), Format.Nibble);
+            return pool.ensureByteConstant(Format.Nibble, 0);
 
         case "text.Char":
             return pool.ensureCharConstant(0);
 
         case "numbers.Int8":
-            return pool.ensureIntConstant(PackedInteger.valueOf(Byte.MIN_VALUE), Format.Int8);
+            return pool.ensureByteConstant(Format.Int8, Byte.MIN_VALUE);
 
         case "numbers.UInt8":
-            return pool.ensureIntConstant(PackedInteger.valueOf(0), Format.UInt8);
+            return pool.ensureByteConstant(Format.UInt8, 0);
 
         case "numbers.Int16":
             return pool.ensureIntConstant(PackedInteger.valueOf(Short.MIN_VALUE), Format.Int16);
@@ -7632,6 +7632,10 @@ public abstract class TypeConstant
             return Builder.N_nFunction;
         }
 
+        if (id.equals(pool.clzMethod())) {
+            return Builder.N_Method;
+        }
+
         StringBuilder sb = new StringBuilder(id.getClassJitName(ts));
 
         // keep legacy names for normalized types that do not participate in L2 specialization
@@ -7850,7 +7854,7 @@ public abstract class TypeConstant
         // Ecstasy: A --into--> C, so A.isA(C), but
         // Java:    JCC(A) is not a subtype of JCC(C); A -> C requires a checkcast
         boolean fIntoCast = typeThisJit.isExplicitClassIdentity(true) &&
-                Builder.isEmbedded(typeThisJit.getExplicitClassFormat()) &&
+                typeThisJit.getExplicitClassFormat().mixesIn() &&
                 typeThisJit.getExplicitClassInto(true).isA(typeThatJit);
 
         return !fIntoCast && typeThisJit.isA(typeThatJit);
@@ -7891,7 +7895,7 @@ public abstract class TypeConstant
      */
     public JitTypeDesc getJitDesc(Builder builder) {
         TypeSystem ts = builder.typeSystem;
-        ClassDesc cd;
+        ClassDesc  cd;
         if ((cd = JitTypeDesc.getJavaPrimitive(this)) != null) {
             return new JitTypeDesc(getJitType(ts), Primitive, cd);
         }
@@ -7914,7 +7918,6 @@ public abstract class TypeConstant
 
         // TODO review / change - currently hacked to allow some array support
         return new JitTypeDesc(getJitType(ts), Specific, builder.getCCDesc(this));
-//        return new JitTypeDesc(getJitType(ts), Specific, getJitCCDesc(ts));
     }
 
     /**
@@ -7985,72 +7988,46 @@ public abstract class TypeConstant
             }
             convertIfUnsignedPrimitive(code);
 
-            ClassDesc cdFP8 = switch (getSingleUnderlyingClass(false).getName()) {
-                case "Float8e4" -> Builder.CD_Float8e4;
-                case "Float8e5" -> Builder.CD_Float8e5;
-                default         -> null;
-            };
-
-            if (cdFP8 != null) {
-                // an FP8 value is carried as its 8-bit encoding, which is sign-magnitude and
-                // therefore cannot be compared as an int: -4.0 encodes as 0xC8 and 4.0 as 0x48
-                code.invokestatic(cdFP8, "$compare", md(CD_int, CD_int, CD_int));
+            switch (desc) {
+            case "I", "S", "Z":
                 switch (nOp) {
                 case Op.OP_CMP -> {
+                    code.isub();
                     generateOrdered(bctx, code);
                     return;
                 }
-                case Op.OP_IS_EQ,  Op.OP_JMP_EQ  -> code.ifeq(lblTrue);
-                case Op.OP_IS_NEQ, Op.OP_JMP_NEQ -> code.ifne(lblTrue);
-                case Op.OP_IS_GT,  Op.OP_JMP_GT  -> code.ifgt(lblTrue);
-                case Op.OP_IS_GTE, Op.OP_JMP_GTE -> code.ifge(lblTrue);
-                case Op.OP_IS_LT,  Op.OP_JMP_LT  -> code.iflt(lblTrue);
-                case Op.OP_IS_LTE, Op.OP_JMP_LTE -> code.ifle(lblTrue);
+                case Op.OP_IS_EQ,  Op.OP_JMP_EQ  -> code.if_icmpeq(lblTrue);
+                case Op.OP_IS_NEQ, Op.OP_JMP_NEQ -> code.if_icmpne(lblTrue);
+                case Op.OP_IS_GT,  Op.OP_JMP_GT  -> code.if_icmpgt(lblTrue);
+                case Op.OP_IS_GTE, Op.OP_JMP_GTE -> code.if_icmpge(lblTrue);
+                case Op.OP_IS_LT,  Op.OP_JMP_LT  -> code.if_icmplt(lblTrue);
+                case Op.OP_IS_LTE, Op.OP_JMP_LTE -> code.if_icmple(lblTrue);
                 default                          -> throw new IllegalStateException();
                 }
-            } else {
+                break;
+
+            case "B", "J", "F", "D":
                 switch (desc) {
-                case "I", "S", "B", "Z":
-                    switch (nOp) {
-                    case Op.OP_CMP -> {
-                        code.isub();
-                        generateOrdered(bctx, code);
-                        return;
-                    }
-                    case Op.OP_IS_EQ,  Op.OP_JMP_EQ  -> code.if_icmpeq(lblTrue);
-                    case Op.OP_IS_NEQ, Op.OP_JMP_NEQ -> code.if_icmpne(lblTrue);
-                    case Op.OP_IS_GT,  Op.OP_JMP_GT  -> code.if_icmpgt(lblTrue);
-                    case Op.OP_IS_GTE, Op.OP_JMP_GTE -> code.if_icmpge(lblTrue);
-                    case Op.OP_IS_LT,  Op.OP_JMP_LT  -> code.if_icmplt(lblTrue);
-                    case Op.OP_IS_LTE, Op.OP_JMP_LTE -> code.if_icmple(lblTrue);
-                    default                          -> throw new IllegalStateException();
-                    }
-                    break;
-
-                case "J", "F", "D":
-                    switch (desc) {
-                    case "J" -> code.lcmp();
-                    case "F" -> code.fcmpl(); // REVIEW CP: fcmpl vs fcmpg?
-                    case "D" -> code.dcmpl(); // REVIEW CP: ditto
-                    }
-                    switch (nOp) {
-                    case Op.OP_CMP -> {
-                        generateOrdered(bctx, code);
-                        return;
-                    }
-                    case Op.OP_IS_EQ,  Op.OP_JMP_EQ  -> code.ifeq(lblTrue);
-                    case Op.OP_IS_NEQ, Op.OP_JMP_NEQ -> code.ifne(lblTrue);
-                    case Op.OP_IS_GT,  Op.OP_JMP_GT  -> code.ifgt(lblTrue);
-                    case Op.OP_IS_GTE, Op.OP_JMP_GTE -> code.ifge(lblTrue);
-                    case Op.OP_IS_LT,  Op.OP_JMP_LT  -> code.iflt(lblTrue);
-                    case Op.OP_IS_LTE, Op.OP_JMP_LTE -> code.ifle(lblTrue);
-                    default                          -> throw new IllegalStateException();
-                    }
-                    break;
-
-                default:
-                    throw new IllegalStateException();
+                case "B" -> {
+                    // an FP8 value is carried as its 8-bit encoding, which is sign-magnitude and
+                    // therefore cannot be compared as an int: -4.0 encodes as 0xC8 and 4.0 as 0x48
+                    TypeConstant type = getSingleUnderlyingClass(false).getType();
+                    code.invokestatic(bctx.builder.getCCDesc(type),
+                            XVM_PRIMITIVE_COMPARE, Builder.MD_FP8Compare);
                 }
+                case "J" -> code.lcmp();
+                case "F" -> code.fcmpl(); // REVIEW CP: fcmpl vs fcmpg?
+                case "D" -> code.dcmpl(); // REVIEW CP: ditto
+                }
+                if (nOp == Op.OP_CMP) {
+                    generateOrdered(bctx, code);
+                    return;
+                }
+                branchOnComparison(code, nOp, lblTrue);
+                break;
+
+            default:
+                throw new IllegalStateException();
             }
         } else if (isXvmPrimitive()) {
             // type is a custom XVM primitive
@@ -8060,62 +8037,29 @@ public abstract class TypeConstant
             System.arraycopy(cds, 0, cdParams, 0, cds.length);
             System.arraycopy(cds, 0, cdParams, cds.length, cds.length);
 
-            String         methodName;
-            MethodTypeDesc methodDesc;
-            switch (nOp) {
-            case Op.OP_IS_EQ,  Op.OP_JMP_EQ,
-                 Op.OP_IS_NEQ, Op.OP_JMP_NEQ -> {
-                // by convention, all XVM primitives have this method
-                methodName = XVM_PRIMITIVE_EQUALS;
-                methodDesc = md(CD_boolean, cdParams);
-            }
-            case Op.OP_IS_GT,  Op.OP_JMP_GT,
-                 Op.OP_IS_GTE, Op.OP_JMP_GTE,
-                 Op.OP_IS_LT,  Op.OP_JMP_LT,
-                 Op.OP_IS_LTE, Op.OP_JMP_LTE,
-                 Op.OP_CMP -> {
-                // by convention, all XVM primitives have this method
-                methodName = XVM_PRIMITIVE_COMPARE;
-                methodDesc = md(CD_int, cdParams);
-            }
-            default -> throw new IllegalStateException();
-            }
-
             reg1.load(code);
             argLoader.load();
 
+            ClassDesc cd = bctx.builder.getCCDesc(this);
             switch (nOp) {
-            case Op.OP_CMP:
-                code.invokestatic(bctx.builder.getCCDesc(this), methodName, methodDesc);
-                generateOrdered(bctx, code);
-                return;
-
             case Op.OP_IS_EQ,  Op.OP_JMP_EQ,
                  Op.OP_IS_NEQ, Op.OP_JMP_NEQ:
-                // boolean equals(Ctx, primitives1..., primitives2...)
-                code.invokestatic(bctx.builder.getCCDesc(this), methodName, methodDesc);
-                switch (nOp) {
-                case Op.OP_IS_EQ,  Op.OP_JMP_EQ  -> code.ifne(lblTrue);
-                case Op.OP_IS_NEQ, Op.OP_JMP_NEQ -> code.ifeq(lblTrue);
-                default                          -> throw new IllegalStateException();
+                // XVM primitives implement equality separately from ordering.
+                code.invokestatic(cd, XVM_PRIMITIVE_EQUALS, md(CD_boolean, cdParams));
+                if (nOp == Op.OP_IS_EQ || nOp == Op.OP_JMP_EQ) {
+                    code.ifne(lblTrue);
+                } else {
+                    code.ifeq(lblTrue);
                 }
                 break;
 
-            case Op.OP_IS_GT,  Op.OP_JMP_GT,
-                 Op.OP_IS_GTE, Op.OP_JMP_GTE,
-                 Op.OP_IS_LT,  Op.OP_JMP_LT,
-                 Op.OP_IS_LTE, Op.OP_JMP_LTE:
-                // int compare(Ctx, primitives1..., primitives2...)
-                code.invokestatic(bctx.builder.getCCDesc(this), methodName, methodDesc);
-                code.iconst_0();
-
-                switch (nOp) {
-                case Op.OP_IS_GT,  Op.OP_JMP_GT  -> code.if_icmpge(lblTrue); // > 0
-                case Op.OP_IS_GTE, Op.OP_JMP_GTE -> code.if_icmpge(lblTrue); // >= 0
-                case Op.OP_IS_LT,  Op.OP_JMP_LT  -> code.if_icmplt(lblTrue); // < 0
-                case Op.OP_IS_LTE, Op.OP_JMP_LTE -> code.if_icmple(lblTrue); // <= 0
-                default                          -> throw new IllegalStateException();
+            default:
+                code.invokestatic(cd, XVM_PRIMITIVE_COMPARE, md(CD_int, cdParams));
+                if (nOp == Op.OP_CMP) {
+                    generateOrdered(bctx, code);
+                    return;
                 }
+                branchOnComparison(code, nOp, lblTrue);
                 break;
             }
         } else {
@@ -8277,6 +8221,21 @@ public abstract class TypeConstant
                 .labelBinding(lblTrue)
                 .iconst_1()
                 .labelBinding(lblEnd);
+        }
+    }
+
+    /**
+     * Branch on the signed comparison result left by a JVM comparison or a primitive $compare.
+     */
+    private static void branchOnComparison(CodeBuilder code, int nOp, Label lblTrue) {
+        switch (nOp) {
+        case Op.OP_IS_EQ,  Op.OP_JMP_EQ  -> code.ifeq(lblTrue);
+        case Op.OP_IS_NEQ, Op.OP_JMP_NEQ -> code.ifne(lblTrue);
+        case Op.OP_IS_GT,  Op.OP_JMP_GT  -> code.ifgt(lblTrue);
+        case Op.OP_IS_GTE, Op.OP_JMP_GTE -> code.ifge(lblTrue);
+        case Op.OP_IS_LT,  Op.OP_JMP_LT  -> code.iflt(lblTrue);
+        case Op.OP_IS_LTE, Op.OP_JMP_LTE -> code.ifle(lblTrue);
+        default                          -> throw new IllegalStateException();
         }
     }
 

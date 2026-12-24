@@ -2814,13 +2814,19 @@ public class ClassStructure
         ConstantPool     pool = getConstantPool();
         IdentityConstant id   = getIdentityConstant();
         if (id.getModuleConstant().isEcstasyModule()) {
-            // Class and Enumeration use their native classes for both calls and storage
-            if (id.equals(pool.clzClass()) || id.equals(pool.clzEnumeration())) {
+            // Type, Class and Enumeration use their native classes for both calls and storage
+            if (id.equals(pool.clzType()) || id.equals(pool.clzClass())
+                    || id.equals(pool.clzEnumeration())) {
                 return false;
             }
 
             // TODO remove this exclusion when native Array supports long-arm specialization
             if (id.equals(pool.clzArray())) {
+                return false;
+            }
+
+            // the method handles carry the optimized signatures for Method and Function
+            if (id.equals(pool.clzMethod()) || id.equals(pool.clzFunction())) {
                 return false;
             }
         }
@@ -2833,6 +2839,14 @@ public class ClassStructure
             }
         }
         return false;
+    }
+
+    /**
+     * @return true iff the JIT embeds this class's instance method implementations in each
+     *         incorporating class
+     */
+    public boolean isJitEmbedded() {
+        return getFormat().mixesIn();
     }
 
     // ----- interpreter support -------------------------------------------------------------------

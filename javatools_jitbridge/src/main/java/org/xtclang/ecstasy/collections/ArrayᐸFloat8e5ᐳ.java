@@ -93,20 +93,24 @@ public class ArrayᐸFloat8e5ᐳ
         return Float8e5.$box(getElement$pi(ctx, index.$value));
     }
 
-    public int getElement$p(Ctx ctx, long index) {
+    public byte getElement$p(Ctx ctx, long index) {
         return getElement$pi(ctx, index);
     }
 
-    public int getElement$pi(Ctx ctx, long index) {
-        return (int) $getElement$pi(ctx, index);
+    public byte getElement$pi(Ctx ctx, long index) {
+        return (byte) $getElement$pi(ctx, index);
     }
 
     public void setElement(Ctx ctx, Int64 index, Object value) {
         setElement$pi(ctx, index.$value, ((Float8e5) value).$value);
     }
 
-    public void setElement$p(Ctx ctx, long index, int value) {
+    public void setElement$p(Ctx ctx, long index, byte value) {
         setElement$pi(ctx, index, value);
+    }
+
+    public void setElement$pi(Ctx ctx, long index, byte value) {
+        super.setElement$pi(ctx, index, (long) value);
     }
 
     public IteratorᐸFloat8e5ᐳ iterator(Ctx ctx) {
@@ -118,11 +122,11 @@ public class ArrayᐸFloat8e5ᐳ
         return add$p(ctx, ((Float8e5) element).$value);
     }
 
-    public ArrayᐸFloat8e5ᐳ add$p(Ctx ctx, int value) {
+    public ArrayᐸFloat8e5ᐳ add$p(Ctx ctx, byte value) {
         return super.add$p(ctx, value);
     }
 
-    public ArrayᐸFloat8e5ᐳ insert$p(Ctx ctx, long index, int value) {
+    public ArrayᐸFloat8e5ᐳ insert$p(Ctx ctx, long index, byte value) {
         if (index < 0 || index > size$get$p(ctx)) {
             throw $oob(ctx, index);
         }
@@ -156,7 +160,7 @@ public class ArrayᐸFloat8e5ᐳ
 
     @Override
     protected long $getElement(Ctx ctx, long index) {
-        return $get8bitUnsignedElement(index);
+        return $get8bitSignedElement(index);
     }
 
     @Override

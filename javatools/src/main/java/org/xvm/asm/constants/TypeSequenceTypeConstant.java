@@ -14,6 +14,8 @@ import org.xvm.asm.ErrorListener;
 import org.xvm.asm.GenericTypeResolver;
 import org.xvm.asm.Register;
 
+import org.xvm.javajit.ModuleLoader;
+
 /**
  * Type constant that represents а constraint for a formal type parameter that materializes into
  * a sequence (tuple) of types.
@@ -239,6 +241,11 @@ public class TypeSequenceTypeConstant
 
         TypeConstant typeArray = pool.ensureArrayType(pool.typeType());
         return typeArray.ensureTypeInfoInternal(errs);
+    }
+
+    @Override
+    protected JitInfo buildJitInfo(ModuleLoader loader) {
+        return getConstantPool().typeTuple().buildJitInfo(loader);
     }
 
     @Override

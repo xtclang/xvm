@@ -14,7 +14,6 @@ import java.lang.classfile.Superclass;
 
 import java.lang.constant.ClassDesc;
 import java.lang.constant.ConstantDescs;
-import java.lang.constant.MethodTypeDesc;
 
 import java.net.MalformedURLException;
 import java.net.URISyntaxException;
@@ -27,26 +26,19 @@ import java.nio.file.Paths;
 
 import java.util.ArrayList;
 import java.util.Map;
-import java.util.Objects;
 
 import java.util.concurrent.ConcurrentHashMap;
-
-import java.util.stream.Collectors;
 
 import org.xvm.asm.ClassStructure;
 import org.xvm.asm.ConstantPool;
 import org.xvm.asm.FileStructure;
-import org.xvm.asm.MethodStructure;
 import org.xvm.asm.ModuleRepository;
 import org.xvm.asm.ModuleStructure;
 
 import org.xvm.asm.constants.IdentityConstant;
 import org.xvm.asm.constants.MethodConstant;
-import org.xvm.asm.constants.MethodInfo;
 import org.xvm.asm.constants.ModuleConstant;
-import org.xvm.asm.constants.SignatureConstant;
 import org.xvm.asm.constants.TypeConstant;
-import org.xvm.asm.constants.TypeInfo;
 
 import org.xvm.javajit.builders.ArrayBuilder;
 import org.xvm.javajit.builders.AugmentingBuilder;
@@ -209,47 +201,6 @@ public class NativeTypeSystem
                 }
             }
         }
-
-        // TODO remove this assertion error checking after Arrays are fixed and we know this code
-        //  returns the same as the original NativeNames code
-        String test = NativeNames.findReservedJitName(methodId);
-        if (!Objects.equals(test, jitName)) {
-            TypeInfo        typeInfo  = type.ensureTypeInfo();
-            MethodInfo      method    = typeInfo.getMethodById(methodId);
-            MethodStructure structure = method != null
-                                                ? method.getTopmostMethodStructure(typeInfo)
-                                                : (MethodStructure) methodId.getComponent();
-            String message;
-            if (structure != null) {
-                int               flags      = JitMethodDesc.flagsFor(structure);
-                SignatureConstant signature  = methodId.getSignature();
-                TypeConstant[]    params     = signature.getRawParams();
-                TypeConstant[]    returns    = signature.getRawReturns();
-                int               paramCount = structure.getRequiredParamCount();
-                JitMethodDesc     jmd        = JitMethodDesc.of(this, type, flags,
-                                                        params, returns, paramCount);
-
-                if (jmd.isOptimized) {
-                    message = className
-                            + " test: " + test + ", " + "jitName: " + jitName
-                            + " standard: "
-                            + debugMethodDesc(test, jmd.standardMD)
-                            + " optimized: "
-                            + debugMethodDesc(test + Builder.OPT, jmd.optimizedMD);
-                } else {
-                    message = className
-                            + " test: " + test + ", " + "jitName: " + jitName
-                            + " standard: "
-                            + debugMethodDesc(test, jmd.standardMD);
-                }
-            } else {
-                message = className
-                        + " test: " + test + ", " + "jitName: " + jitName
-                        + " " + className + " " + methodId;
-            }
-            throw new AssertionError("NativeNames mismatch for: " + message);
-        }
-
         return jitName;
     }
 
@@ -258,27 +209,30 @@ public class NativeTypeSystem
         return info == null ? null : info.findReservedJitName(this, type, methodId);
     }
 
-    private String debugMethodDesc(String name, MethodTypeDesc md) {
-        return md.returnType().displayName() +
-                " " +
-                name +
-                "(" +
-                md.parameterList().stream()
-                        .map(cd -> cd.displayName() + " _")
-                        .collect(Collectors.joining(", ")) +
-                ")";
-    }
-
     @Override
     public byte[] genClass(ModuleLoader moduleLoader, String name) {
         String          className = moduleLoader.prefix + name;
         NativeModelInfo info      = getNativeModelInfo(className);
         if (info != null) {
             String simpleName = name.substring(name.lastIndexOf('.') + 1);
-            simpleName = simpleName.substring(simpleName.lastIndexOf('$') + 1);
-            if (simpleName.codePointAt(0) == NO_MOD || className.equals(Builder.N_Function)) {
-                // by convention the classes that start with the NO_MOD character are
-                // "no-modification" classes that we use "as is" (they must not be augmented)
+            // by convention the classes that start with the NO_MOD character are
+            // "no-modification" classes that we use "as is" (they must not be augmented)
+            // if the simple class name is nFunction then we will not augment it
+            boolean isNoMod = simpleName.codePointAt(0) == NO_MOD;
+
+            if (!isNoMod) {
+                int idxDollar = simpleName.lastIndexOf('$');
+                if (idxDollar > 0) {
+                    // we are loading an inner class
+                    simpleName = simpleName.substring(idxDollar + 1);
+                    int firstChar = simpleName.codePointAt(0);
+                    // if the inner class name starts with the NO_MOD character, or its name
+                    // starts with a digit (meaning it is anonymous) then we will not augment it
+                    isNoMod = firstChar == NO_MOD || (firstChar >= '0' && firstChar <= '9');
+                }
+            }
+
+            if (isNoMod) {
                 return ClassFile.of().transformClass(info.model, ClassTransform.ACCEPT_ALL);
             }
             return augmentNativeClass(info.model, className, computeType(moduleLoader.module, name));
