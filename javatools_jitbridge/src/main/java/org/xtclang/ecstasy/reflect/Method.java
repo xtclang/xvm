@@ -19,4 +19,16 @@ public interface Method extends Signature {
      */
     @JitName
     nFunction bindTarget(Ctx ctx, Object target);
+
+    /**
+     * The native implementation of {@code conditional String[] formalParamNames(Int i)}.
+     */
+    @JitName
+    boolean formalParamNames$p(Ctx ctx, long index);
+
+    /**
+     * The native implementation of {@code conditional String[] formalReturnNames(Int i)}.
+     */
+    @JitName
+    boolean formalReturnNames$p(Ctx ctx, long index);
 }

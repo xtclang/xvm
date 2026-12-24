@@ -4,6 +4,11 @@
 class MethodTests {
     void run() {
         shouldReflectMethodProperties();
+        shouldRetainFormalNamesAfterSpecialization();
+        shouldIdentifyMultipleFormalNames();
+        shouldExcludeNestedFormalNames();
+        shouldIdentifyGenericMethodFormals();
+        shouldRejectInvalidFormalIndexes();
         shouldBindIndependentTargets();
         shouldPartiallyBindGenericMethod();
         shouldPartiallyBindOverloadedMethod();
@@ -45,9 +50,73 @@ class MethodTests {
     static class Box<T> {
         T echo(T value, Int count) = value;
 
+        T[] echoArray(T[] values) = values;
+
         String select(T value, Int index) = "index";
 
         String select(T value, String name) = "name";
+    }
+
+    void shouldRetainFormalNamesAfterSpecialization() {
+        Method method = Box<String>.echo;
+        Box<String> box = new Box<String>();
+        function String(String, Int) bound = box.echo;
+        assert bound.params[0].ParamType == String;
+        assert bound.returns[0].ReturnType == String;
+        assert String[] params := method.formalParamNames(0);
+        assert params.size == 1 && params[0] == "T";
+        assert !method.formalParamNames(1);
+        assert String[] results := method.formalReturnNames(0);
+        assert results.size == 1 && results[0] == "T";
+
+        Method<Counter, <Int>, <Int>> add = Counter.add;
+        assert !add.formalParamNames(0);
+        assert !add.formalReturnNames(0);
+    }
+
+    void shouldExcludeNestedFormalNames() {
+        Method method = Box<String>.echoArray;
+        assert !method.formalParamNames(0);
+        assert !method.formalReturnNames(0);
+    }
+
+    static class Pair<A, B> {
+        A | B echo(A | B value) = value;
+    }
+
+    void shouldIdentifyMultipleFormalNames() {
+        Method method = Pair<String, Int>.echo;
+        assert String[] params := method.formalParamNames(0);
+        assert params.size == 2 && params[0] == "A" && params[1] == "B";
+        assert String[] results := method.formalReturnNames(0);
+        assert results.size == 2 && results[0] == params[0] && results[1] == params[1];
+    }
+
+    static class Generic {
+        <T> T echo(T value) = value;
+    }
+
+    void shouldIdentifyGenericMethodFormals() {
+        Method method = Generic.echo;
+        assert method.params.size == 2;
+        assert method.params[0].formal;
+        assert !method.formalParamNames(0);
+        assert String[] params := method.formalParamNames(1);
+        assert params.size == 1 && params[0] == "T";
+        assert String[] results := method.formalReturnNames(0);
+        assert results.size == 1 && results[0] == "T";
+    }
+
+    void shouldRejectInvalidFormalIndexes() {
+        Method<Counter, <Int>, <Int>> add = Counter.add;
+        try {
+            assert !add.formalParamNames(-1);
+            assert False;
+        } catch (OutOfBounds _) {}
+        try {
+            assert !add.formalReturnNames(1);
+            assert False;
+        } catch (OutOfBounds _) {}
     }
 
     void shouldPartiallyBindGenericMethod() {

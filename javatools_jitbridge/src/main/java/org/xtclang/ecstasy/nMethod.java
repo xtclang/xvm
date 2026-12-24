@@ -3,6 +3,12 @@ package org.xtclang.ecstasy;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+
+import org.xtclang.ecstasy.collections.ArrayᐸObjectᐳ;
+
 import org.xtclang.ecstasy.numbers.BFloat16;
 import org.xtclang.ecstasy.numbers.Bit;
 import org.xtclang.ecstasy.numbers.Dec128;
@@ -33,9 +39,11 @@ import org.xtclang.ecstasy.temporal.Date;
 import org.xtclang.ecstasy.temporal.Duration;
 
 import org.xtclang.ecstasy.text.Char;
+import org.xtclang.ecstasy.text.String;
 
 import org.xvm.asm.MethodStructure;
 
+import org.xvm.asm.constants.FormalConstant;
 import org.xvm.asm.constants.MethodBody;
 import org.xvm.asm.constants.MethodConstant;
 import org.xvm.asm.constants.TypeConstant;
@@ -73,6 +81,16 @@ public class nMethod
 
     public final MethodHandle stdMethod;
     public final MethodHandle optMethod;
+
+    @Override
+    public boolean formalParamNames$p(Ctx ctx, long index) {
+        return formalNames(ctx, methodId.getSignature().getRawParams(), index);
+    }
+
+    @Override
+    public boolean formalReturnNames$p(Ctx ctx, long index) {
+        return formalNames(ctx, methodId.getSignature().getRawReturns(), index);
+    }
 
     /**
      * The native getter for property {@code @RO Access access}.
@@ -133,6 +151,42 @@ public class nMethod
         } catch (ClassCastException e) {
             throw Exception.$typeMismatch(ctx, e.getMessage());
         }
+    }
+
+    // ----- JIT helper methods --------------------------------------------------------------------
+
+    /**
+     * Find the formal type names in a declared parameter or return type before specialization.
+     * Includes formals in relational types, but excludes those nested in type arguments.
+     *
+     * @param ctx    the execution context that receives the names as an Ecstasy {@code String[]}
+     *               in {@code ctx.o0} on success
+     * @param types  the declared parameter or return types
+     * @param index  the zero-based index into {@code types}
+     *
+     * @return {@code true} if any formal type names were found
+     *
+     * @throws nException if the index is out of bounds (Ecstasy {@code OutOfBounds})
+     */
+    private static boolean formalNames(Ctx ctx, TypeConstant[] types, long index) {
+        // TODO Method.x methods formalParamNames and formalReturnNames doc does not state what
+        //  happens if the index parameter is out of bounds.
+        if (index < 0 || index >= types.length) {
+            throw Exception.$oob(ctx, index, 0, types.length - 1);
+        }
+
+        Set<TypeConstant> formals = new LinkedHashSet<>();
+        types[(int) index].collectFormalTypes(false, formals);
+        if (formals.isEmpty()) {
+            return false;
+        }
+
+        List<String> names = formals.stream()
+                .map(type -> (FormalConstant) type.getDefiningConstant())
+                .map(formal -> String.of(ctx, formal.getName()))
+                .toList();
+        ctx.o0 = ArrayᐸObjectᐳ.$makeStringArray(ctx, names);
+        return true;
     }
 
     /**
