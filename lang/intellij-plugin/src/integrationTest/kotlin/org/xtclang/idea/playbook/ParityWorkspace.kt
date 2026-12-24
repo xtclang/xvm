@@ -196,10 +196,12 @@ class ParityWorkspace(
 
     /**
      * The text of IntelliJ's document of the file at [path], or null while it has none: while it moves a file, it can find
-     * one already on disk whose document it cannot give yet.
+     * one already on disk whose document it cannot give yet. The files are ones the IDE moved itself, so they are looked
+     * up as it knows them, without a refresh: one while it moves them ran alongside its own changes of their records, and
+     * left a deleted record in its folder's children that no later lookup got past (#1135).
      */
     fun documentText(path: Path): String? =
-        refresh(path)?.let { source ->
+        with(driver) { utility(ParityFiles::class).getInstance().findFileByPath(path.toString()) }?.let { source ->
             with(driver) {
                 withContext(OnDispatcher.EDT, semantics = LockSemantics.READ_ACTION) {
                     service<ParityDocuments>().getDocument(source)?.getText()
@@ -648,6 +650,8 @@ interface DiskChangesProbe {
 @Remote("com.intellij.openapi.vfs.LocalFileSystem")
 interface ParityFiles {
     fun getInstance(): ParityFiles
+
+    fun findFileByPath(path: String): VirtualFile?
 
     fun refreshAndFindFileByPath(path: String): VirtualFile?
 }
