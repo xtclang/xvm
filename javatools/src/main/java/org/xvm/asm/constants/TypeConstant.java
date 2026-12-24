@@ -7908,9 +7908,8 @@ public abstract class TypeConstant
      *
      * @return the JitTypeDesc for this type
      */
-    public JitTypeDesc getJitDesc(Builder builder) {
-        TypeSystem ts = builder.typeSystem;
-        ClassDesc  cd;
+    public JitTypeDesc getJitDesc(TypeSystem ts) {
+        ClassDesc cd;
         if ((cd = JitTypeDesc.getJavaPrimitive(this)) != null) {
             return new JitTypeDesc(getJitType(ts), Primitive, cd);
         }
@@ -7931,7 +7930,8 @@ public abstract class TypeConstant
 
         assert isSingleUnderlyingClass(true);
 
-        return new JitTypeDesc(getJitType(ts), Specific, getJitCCDesc(ts));
+        JitInfo info = ensureJitInfo(ts);
+        return new JitTypeDesc(info.jitType(), Specific, info.jccDesc());
     }
 
     /**
@@ -7986,6 +7986,7 @@ public abstract class TypeConstant
             lblTrue = code.newLabel();
         }
 
+        TypeSystem ts = bctx.typeSystem;
         if (isJavaPrimitive()) {
             ClassDesc cdCommon = JitTypeDesc.requireJavaPrimitive(this);
             String    desc     = cdCommon.descriptorString();
@@ -8100,17 +8101,16 @@ public abstract class TypeConstant
 
             reg1.load(code);
             argLoader.load();
+            code.invokestatic(getJitCCDesc(ts), methodName, methodDesc);
 
             switch (nOp) {
             case Op.OP_CMP:
-                code.invokestatic(bctx.builder.getCCDesc(this), methodName, methodDesc);
                 generateOrdered(bctx, code);
                 return;
 
             case Op.OP_IS_EQ,  Op.OP_JMP_EQ,
                  Op.OP_IS_NEQ, Op.OP_JMP_NEQ:
                 // boolean equals(Ctx, primitives1..., primitives2...)
-                code.invokestatic(bctx.builder.getCCDesc(this), methodName, methodDesc);
                 switch (nOp) {
                 case Op.OP_IS_EQ,  Op.OP_JMP_EQ  -> code.ifne(lblTrue);
                 case Op.OP_IS_NEQ, Op.OP_JMP_NEQ -> code.ifeq(lblTrue);
@@ -8123,7 +8123,6 @@ public abstract class TypeConstant
                  Op.OP_IS_LT,  Op.OP_JMP_LT,
                  Op.OP_IS_LTE, Op.OP_JMP_LTE:
                 // int compare(Ctx, primitives1..., primitives2...)
-                code.invokestatic(bctx.builder.getCCDesc(this), methodName, methodDesc);
                 code.iconst_0();
 
                 switch (nOp) {
@@ -8137,9 +8136,8 @@ public abstract class TypeConstant
             }
         } else {
             // type is a non-primitive
-            TypeSystem        ts   = bctx.typeSystem;
-            ConstantPool      pool = ts.pool();
-            SignatureConstant sig  = switch (nOp) {
+            ConstantPool pool = ts.pool();
+            SignatureConstant sig = switch (nOp) {
                 case Op.OP_IS_EQ,  Op.OP_JMP_EQ,
                      Op.OP_IS_NEQ, Op.OP_JMP_NEQ  -> pool.sigEquals();
                 case Op.OP_IS_GT,  Op.OP_JMP_GT,
@@ -8170,10 +8168,9 @@ public abstract class TypeConstant
 
                 assert typeFunky.isJitImplInterface(ts);
 
-                cd         = ClassDesc.of(TypeSystem.funkyInterface(
-                                bctx.builder.getCCName(typeFunky)));
+                cd         = ClassDesc.of(TypeSystem.funkyInterface(typeFunky.getJitCCName(ts)));
                 sJitName   = idFunky.ensureJitMethodName(ts);
-                jmd        = bodyFunky.getJitDesc(bctx.builder, typeFunky);
+                jmd        = bodyFunky.getJitDesc(ts, typeFunky);
                 fInterface = true;
             } else {
                 MethodInfo   method     = bctx.getTypeInfo(this).getMethodBySignature(sig);
@@ -8181,7 +8178,7 @@ public abstract class TypeConstant
 
                 cd         = typeTarget.getJitImplDesc(ts);
                 sJitName   = method.ensureJitMethodName(ts);
-                jmd        = method.getJitDesc(bctx.builder, this);
+                jmd        = method.getJitDesc(ts, this);
                 fInterface = typeTarget.isJitImplInterface(ts);
             }
 

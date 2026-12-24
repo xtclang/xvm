@@ -10,7 +10,6 @@ import org.xvm.asm.MethodStructure;
 
 import org.xvm.asm.constants.TypeConstant.Origin;
 
-import org.xvm.javajit.Builder;
 import org.xvm.javajit.JitMethodDesc;
 import org.xvm.javajit.TypeSystem;
 
@@ -825,13 +824,12 @@ public class MethodBody {
     /**
      * @return the JitMethodDesc for the method associated with this body
      */
-    public synchronized JitMethodDesc getJitDesc(Builder builder, TypeConstant typeTarget) {
+    public synchronized JitMethodDesc getJitDesc(TypeSystem ts, TypeConstant typeTarget) {
         if (typeTarget == null) {
             typeTarget = getIdentity().getNamespace().getType();
         }
 
         MethodStructure  method   = getClassifyingMethodStructure();
-        TypeSystem       ts       = builder.typeSystem;
         TypeConstant     typeJit  = typeTarget.getJitType(ts);
         TypeConstant     typeBase = typeJit.removeAnnotations();
         IdentityConstant ownerId  = method.getIdentityConstant().getClassIdentity();
@@ -846,10 +844,10 @@ public class MethodBody {
             }
         }
 
-        SignatureConstant sig = method.resolveJitSignature(builder.pool(), ts, typeJit);
+        SignatureConstant sig = method.resolveJitSignature(ts.pool(), ts, typeJit);
 
         // TODO consider caching this
-        return JitMethodDesc.of(builder, typeTarget, JitMethodDesc.flagsFor(method),
+        return JitMethodDesc.of(ts, typeTarget, JitMethodDesc.flagsFor(method),
                 sig.getRawParams(), sig.getRawReturns(),
                 method.getTypeParamCount() + method.getRequiredParamCount());
     }

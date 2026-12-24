@@ -253,8 +253,9 @@ public abstract class OpVar
         RegisterInfo  reg      = bctx.introduceRegister(code, m_nVar, type, sName);
         TypeConstant  callable = type.getJitType(bctx.typeSystem);
         TypeConstant  typeArg  = callable.isParamsSpecified() ? callable.getParamType(0) : pool.typeObject();
-        JitMethodDesc jmdAdd   = JitMethodDesc.of(bctx.builder, callable, JitMethodDesc.JMD_VIRTUAL,
-                                    new TypeConstant[] {typeArg}, new TypeConstant[] {callable}, 1);
+        JitMethodDesc jmdAdd   = JitMethodDesc.of(bctx.typeSystem, callable,
+                                    JitMethodDesc.JMD_VIRTUAL, new TypeConstant[] {typeArg},
+                                    new TypeConstant[] {callable}, 1);
         boolean       fOpt     = jmdAdd.isOptimized;
 
         // $new$p(ctx, type.removeImmutable(), capacity = anArgValue.length, _dfltCapacity = false)

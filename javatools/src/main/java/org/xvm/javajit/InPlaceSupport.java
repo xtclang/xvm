@@ -110,7 +110,7 @@ public interface InPlaceSupport
         TypeConstant  targetType = reg.type();
         MethodInfo    method     = bctx.getTypeInfo(targetType).findOpMethod(name, op, null);
         String        jitName    = method.ensureJitMethodName(bctx.typeSystem);
-        JitMethodDesc jmd        = method.getJitDesc(bctx.builder, targetType);
+        JitMethodDesc jmd        = method.getJitDesc(bctx.typeSystem, targetType);
 
         assert !jmd.isOptimized;
 

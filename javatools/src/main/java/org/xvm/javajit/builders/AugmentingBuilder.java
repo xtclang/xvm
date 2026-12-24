@@ -153,7 +153,7 @@ public class AugmentingBuilder extends CommonBuilder {
     @Override
     protected void assembleField(ClassBuilder classBuilder, PropertyInfo prop) {
         String      jitName = prop.ensureJitName(typeSystem);
-        JitTypeDesc jtd     = prop.getType().getJitDesc(this);
+        JitTypeDesc jtd     = prop.getType().getJitDesc(typeSystem);
 
         boolean isNativeField = switch (jtd.flavor) {
             case XvmPrimitive, NullableXvmPrimitive -> {
@@ -210,7 +210,7 @@ public class AugmentingBuilder extends CommonBuilder {
     @Override
     protected void assembleInflatedAccessors(ClassBuilder classBuilder, PropertyInfo prop) {
         String        jitName = prop.ensureGetterJitMethodName(typeSystem);
-        JitMethodDesc jmd     = prop.getGetterJitDesc(this, thisType);
+        JitMethodDesc jmd     = prop.getGetterJitDesc(typeSystem, thisType);
 
         if (jmd.isOptimized && isNativeMethod(jitName + OPT, jmd.optimizedMD)) {
             // the native optimized getter still needs its boxed entry point
@@ -225,7 +225,7 @@ public class AugmentingBuilder extends CommonBuilder {
     @Override
     protected void generateTrivialGetter(ClassBuilder classBuilder, PropertyInfo prop) {
         String        jitName = prop.ensureGetterJitMethodName(typeSystem);
-        JitMethodDesc jmd     = prop.getGetterJitDesc(this, thisType);
+        JitMethodDesc jmd     = prop.getGetterJitDesc(typeSystem, thisType);
 
         if (jmd.isOptimized && isNativeMethod(jitName + OPT, jmd.optimizedMD)) {
             // the native optimized getter still needs its boxed entry point
@@ -240,7 +240,7 @@ public class AugmentingBuilder extends CommonBuilder {
     @Override
     protected void generateTrivialSetter(ClassBuilder classBuilder, PropertyInfo prop) {
         String        jitName = prop.ensureSetterJitMethodName(typeSystem);
-        JitMethodDesc jmd     = prop.getSetterJitDesc(this, thisType);
+        JitMethodDesc jmd     = prop.getSetterJitDesc(typeSystem, thisType);
 
         if (jmd.isOptimized && isNativeMethod(jitName + OPT, jmd.optimizedMD)) {
             // the native optimized setter still needs its boxed entry point
@@ -294,7 +294,7 @@ public class AugmentingBuilder extends CommonBuilder {
                 // e.g. route virtual "Boolean.estimateStringLength$p(Ctx)" (defined on Enum)
                 //          to static "Boolean.estimateStringLength$p(boolean thi$, Ctx)"
                 TypeConstant  typeDeclared = method.getJitIdentity().getClassIdentity().getType();
-                JitMethodDesc jmdDeclared  = method.getJitDesc(this, typeDeclared);
+                JitMethodDesc jmdDeclared  = method.getJitDesc(typeSystem, typeDeclared);
                 if (jmdDeclared.isOptimized && !jmdDeclared.isOptimizedStatic &&
                         !isNativeMethod(jitName + OPT, jmdDeclared.optimizedMD)) {
                     assembleOptimizedCap(classBuilder, jitName + OPT, jitName + OPT, jmdDeclared, jmd,

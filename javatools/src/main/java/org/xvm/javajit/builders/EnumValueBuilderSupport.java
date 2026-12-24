@@ -69,9 +69,9 @@ public interface EnumValueBuilderSupport {
      * @return the {@link ClassDesc} of the previous enum value, or {@code null} if this is the
      *         first value for the parent enum.
      */
-    static ClassDesc calculatePrevCD(CommonBuilder builder, ClassStructure[] enumValues, int ordinal) {
+    static ClassDesc calculatePrevCD(TypeSystem ts, ClassStructure[] enumValues, int ordinal) {
         if (ordinal > 0) {
-            return cdForClass(enumValues[ordinal - 1], builder.typeSystem);
+            return cdForClass(enumValues[ordinal - 1], ts);
         }
         return null;
     }
@@ -80,9 +80,9 @@ public interface EnumValueBuilderSupport {
      * @return the {@link ClassDesc} of the next enum value, or {@code null} if this is the last
      *         value for the parent enum.
      */
-    static ClassDesc calculateNextCD(CommonBuilder builder, ClassStructure[] enumValues, int ordinal) {
+    static ClassDesc calculateNextCD(TypeSystem ts, ClassStructure[] enumValues, int ordinal) {
         if (ordinal < enumValues.length - 1) {
-            return cdForClass(enumValues[ordinal + 1], builder.typeSystem);
+            return cdForClass(enumValues[ordinal + 1], ts);
         }
         return null;
     }
@@ -92,8 +92,7 @@ public interface EnumValueBuilderSupport {
      */
     default ClassDesc getEnumValueSuperCD(CommonBuilder builder) {
         TypeConstant parent = ((ClassStructure) builder.classStruct.getParent()).getFormalType();
-        String       name   = parent.getJitCCName(builder.typeSystem);
-        return ClassDesc.of(name);
+        return builder.getCCDesc(parent);
     }
 
     /**
@@ -135,8 +134,9 @@ public interface EnumValueBuilderSupport {
      */
     private void assembleOrdinalProp(CommonBuilder builder, ClassBuilder classBuilder) {
         PropertyInfo  prop       = builder.typeInfo.findProperty("ordinal");
-        String        getterName = prop.ensureGetterJitMethodName(builder.typeSystem) + OPT;
-        JitMethodDesc jmDesc     = prop.getGetterJitDesc(builder, builder.pool().typeEnum());
+        TypeSystem    ts         = builder.typeSystem;
+        String        getterName = prop.ensureGetterJitMethodName(ts) + OPT;
+        JitMethodDesc jmDesc     = prop.getGetterJitDesc(ts, ts.pool().typeEnum());
         int           flags      = ClassFile.ACC_PUBLIC;
 
         if (!builder.isNativeMethod(getterName, jmDesc.optimizedMD)) {
@@ -151,8 +151,9 @@ public interface EnumValueBuilderSupport {
      */
     private void assembleNameProp(CommonBuilder builder, ClassBuilder classBuilder) {
         PropertyInfo  prop       = builder.typeInfo.findProperty("name");
-        String        getterName = prop.ensureGetterJitMethodName(builder.typeSystem);
-        JitMethodDesc jmDesc     = prop.getGetterJitDesc(builder, builder.pool().typeEnum());
+        TypeSystem    ts         = builder.typeSystem;
+        String        getterName = prop.ensureGetterJitMethodName(ts);
+        JitMethodDesc jmDesc     = prop.getGetterJitDesc(ts, ts.pool().typeEnum());
         int           flags      = ClassFile.ACC_PUBLIC;
 
         if (!builder.isNativeMethod(getterName, jmDesc.optimizedMD)) {

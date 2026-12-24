@@ -15,6 +15,7 @@ import org.xvm.asm.Component.Format;
 
 import org.xvm.asm.constants.CastTypeConstant;
 import org.xvm.asm.constants.IdentityConstant;
+import org.xvm.asm.constants.JitInfo;
 import org.xvm.asm.constants.MethodBody;
 import org.xvm.asm.constants.MethodBody.Implementation;
 import org.xvm.asm.constants.MethodConstant;
@@ -31,7 +32,7 @@ import org.xvm.javajit.JitCallDesc;
 import org.xvm.javajit.JitMethodDesc;
 import org.xvm.javajit.RegisterInfo;
 import org.xvm.javajit.TypeMatrix;
-
+import org.xvm.javajit.TypeSystem;
 import org.xvm.javajit.builders.PropertyHosting;
 
 import org.xvm.runtime.CallChain;
@@ -463,8 +464,10 @@ public abstract class OpInvocable extends Op {
     private void buildSingleInvoke(BuildContext bctx, CodeBuilder code, ClassDesc cdTarget,
                                    TypeConstant typeTarget, TypeInfo infoTarget, boolean fUnboxed,
                                    MethodInfo infoMethod, int[] anArgValue) {
+        TypeSystem      ts         = bctx.typeSystem;
         MethodBody      bodyHead   = infoMethod.getHead();
         TypeConstant    typeInvoke = typeTarget;
+        JitInfo         jitInvoke  = typeInvoke.ensureJitInfo(ts);
         ClassDesc       cdInvoke   = cdTarget;
         MethodConstant  methodId   = bctx.getConstant(m_nMethodId, MethodConstant.class);
         PropertyHosting hosting    = bctx.getPropertyHosting(typeTarget);
@@ -475,12 +478,12 @@ public abstract class OpInvocable extends Op {
             call = hosting.resolveCall(infoMethod);
         } else {
             // Test<String>.size() is supplied by MixS and is absent from central Test.
-            TypeConstant typeJit = typeTarget.getJitType(bctx.typeSystem);
-            if (typeJit.isAnnotated() ||
-                    bodyHead.isMixin() && !typeJit.equals(typeTarget.getJitCCType(bctx.typeSystem))) {
+            TypeConstant typeJit = jitInvoke.jitType();
+            if (typeJit.isAnnotated() || bodyHead.isMixin() && !typeJit.equals(jitInvoke.jccType())) {
                 // annotated targets are widened; dispatch through the declaring callable contract
                 typeInvoke = bodyHead.resolveDeclaringType(bctx.pool(), typeTarget);
-                cdInvoke   = bctx.builder.getCCDesc(typeInvoke);
+                jitInvoke  = typeInvoke.ensureJitInfo(ts);
+                cdInvoke   = jitInvoke.jccDesc();
                 if (!cdInvoke.equals(cdTarget)) {
                     code.checkcast(cdInvoke);
                 }
@@ -491,8 +494,9 @@ public abstract class OpInvocable extends Op {
                 TypeConstant typeOwner = methodId.getNamespace().getType();
                 if (!typeOwner.equals(typeTarget)) {
                     typeInvoke = typeOwner;
-                    cdInvoke   = bctx.builder.getCCDesc(typeOwner);
-                    if (!typeTarget.isJitAssignableTo(bctx.typeSystem, typeOwner)) {
+                    jitInvoke  = typeInvoke.ensureJitInfo(ts);
+                    cdInvoke   = jitInvoke.jccDesc();
+                    if (!typeTarget.isJitAssignableTo(ts, typeOwner)) {
                         // the target type could be a mixin, which is a Java interface, so invoking a
                         // method from its "into" class requires a cast to that class
                         code.checkcast(cdInvoke);
@@ -508,13 +512,13 @@ public abstract class OpInvocable extends Op {
         }
 
         JitMethodDesc jmd = call == null
-                ? infoMethod.getJitDesc(bctx.builder, typeInvoke.getJitCCType(bctx.typeSystem))
+                ? infoMethod.getJitDesc(ts, jitInvoke.jccType())
                 : call.jmd();
 
         if (isTupleReturn()) {
             if (jmd.isPrimitivized() && fUnboxed) {
                 Builder.box(code, typeInvoke);
-                cdInvoke = bctx.builder.getCCDesc(typeInvoke);
+                cdInvoke = jitInvoke.jccDesc();
                 fUnboxed = false;
             }
             jmd = jmd.asStandardOnly();
@@ -530,7 +534,7 @@ public abstract class OpInvocable extends Op {
             Builder.unbox(code, typeInvoke);
         }
 
-        String   methodName = infoMethod.ensureJitMethodName(bctx.typeSystem);
+        String   methodName = infoMethod.ensureJitMethodName(ts);
         TypeInfo infoOwner  = infoMethod.getTypeInfo();
         if (!isPropCall) {
             IdentityConstant idNamespace = bodyHead.getIdentity().getNamespace();
@@ -558,11 +562,10 @@ public abstract class OpInvocable extends Op {
         if (call != null) {
             call.invoke(code, fOptimized);
         } else if (fPrimitive) {
-            cdInvoke = typeInvoke.getJitCCDesc(bctx.typeSystem);
-            code.invokestatic(cdInvoke, methodName, md);
-        } else if (typeInvoke.isJitCCInterface(bctx.typeSystem)) {
+            code.invokestatic(jitInvoke.jccDesc(), methodName, md);
+        } else if (jitInvoke.isJccInterface()) {
             // the receiver register for "this" can still name the implementation class
-            code.invokeinterface(typeInvoke.getJitCCDesc(bctx.typeSystem), methodName, md);
+            code.invokeinterface(jitInvoke.jccDesc(), methodName, md);
         } else {
             code.invokevirtual(cdInvoke, methodName, md);
         }

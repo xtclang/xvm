@@ -26,7 +26,6 @@ import org.xvm.asm.constants.MethodBody.Implementation;
 import org.xvm.asm.constants.PropertyBody.Effect;
 import org.xvm.asm.constants.TypeConstant.ContribSource;
 
-import org.xvm.javajit.Builder;
 import org.xvm.javajit.JitMethodDesc;
 import org.xvm.javajit.TypeSystem;
 
@@ -1451,7 +1450,7 @@ public class PropertyInfo
      * @return the type of the field owner for this property to be used by the JIT compiler to
      *         generate the direct field access
      */
-    public TypeConstant getFieldOwnerType(Builder builder, TypeConstant typeOwner) {
+    public TypeConstant getFieldOwnerType(ConstantPool pool, TypeConstant typeOwner) {
         // we need to widen the identity of the owner, but not to lose the type information;
         // note that we do not create classes for annotations and mixins
         IdentityConstant idOwner = getJitOwnerIdentity();
@@ -1462,7 +1461,7 @@ public class PropertyInfo
             default -> typeOwner.isSingleUnderlyingClass(true) &&
                         typeOwner.getSingleUnderlyingClass(true).equals(idOwner)
                 ? typeOwner
-                : idOwner.resolveType(builder.pool(), typeOwner);
+                : idOwner.resolveType(pool, typeOwner);
         };
     }
 
@@ -1471,8 +1470,8 @@ public class PropertyInfo
      *         using the target's generic bindings; this can differ from the implementation class
      *         containing the backing field
      */
-    public TypeConstant getCallableOwnerType(Builder builder, TypeConstant targetType) {
-        ConstantPool     pool    = builder.pool();
+    public TypeConstant getCallableOwnerType(TypeSystem ts, TypeConstant targetType) {
+        ConstantPool     pool    = ts.pool();
         IdentityConstant idOwner = getJitOwnerIdentity();
 
         if (targetType.isNativeRef() &&
@@ -1486,7 +1485,7 @@ public class PropertyInfo
                     -> targetType;
             default -> idOwner.resolveType(pool, targetType);
         };
-        return owner.getJitCCType(builder.typeSystem);
+        return owner.getJitCCType(ts);
     }
 
     /**
@@ -1529,8 +1528,8 @@ public class PropertyInfo
     /**
      * @return the JitMethodDesc for the property getter on the specified target type
      */
-    public JitMethodDesc getGetterJitDesc(Builder builder, TypeConstant typeTarget) {
-        return JitMethodDesc.of(builder, typeTarget,
+    public JitMethodDesc getGetterJitDesc(TypeSystem ts, TypeConstant typeTarget) {
+        return JitMethodDesc.of(ts, typeTarget,
                 this.isConstant() ? JMD_STATIC : JMD_VIRTUAL,
                 TypeConstant.NO_TYPES, new TypeConstant[] {getType()}, 0);
     }
@@ -1538,8 +1537,8 @@ public class PropertyInfo
     /**
      * @return the JitMethodDesc for the property setter on the specified target type
      */
-    public JitMethodDesc getSetterJitDesc(Builder builder, TypeConstant typeTarget) {
-        return JitMethodDesc.of(builder, typeTarget,
+    public JitMethodDesc getSetterJitDesc(TypeSystem ts, TypeConstant typeTarget) {
+        return JitMethodDesc.of(ts, typeTarget,
                 this.isConstant() ? JMD_STATIC : JMD_VIRTUAL,
                 new TypeConstant[] {getType()}, TypeConstant.NO_TYPES, 1);
     }

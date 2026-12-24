@@ -164,7 +164,7 @@ public abstract class OpOptimized
                                                        RegisterInfo regTarget, MethodInfo method,
                                                        int... anArgValues) {
         TypeConstant  typeTarget = regTarget.type();
-        JitMethodDesc jmd        = method.getJitDesc(bctx.builder, typeTarget);
+        JitMethodDesc jmd        = method.getJitDesc(bctx.typeSystem, typeTarget);
         assert typeTarget.isXvmPrimitive() && jmd.isOptimizedStatic;
 
         String sJitName = method.ensureJitMethodName(bctx.typeSystem) + Builder.OPT;

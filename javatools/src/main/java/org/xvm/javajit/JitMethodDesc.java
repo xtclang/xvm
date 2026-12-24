@@ -12,6 +12,7 @@ import java.util.stream.IntStream;
 import org.xvm.asm.Component.Format;
 import org.xvm.asm.ConstantPool;
 import org.xvm.asm.MethodStructure;
+import org.xvm.asm.constants.JitInfo;
 import org.xvm.asm.constants.TypeConstant;
 
 import static java.lang.constant.ConstantDescs.CD_boolean;
@@ -290,27 +291,6 @@ public class JitMethodDesc {
 
     /**
      *
-     * @param builder        the Builder that is creating a call to the specified target
-     * @param targetType     the target type on which the method if located (may be null in the case
-     *                       of a function that exists only at runtime)
-     * @param flags          JMD_VIRTUAL or a mask of JMD_STATIC, JMD_CONSTRUCTOR, and JMD_FINALIZER
-     *
-     * @return the JitMethodDesc for the method associated with this signature for the specified
-     *         container
-     */
-    public static JitMethodDesc of(
-            Builder        builder,
-            TypeConstant   targetType,
-            int            flags,
-            TypeConstant[] paramTypes,
-            TypeConstant[] returnTypes,
-            int            reqParamCount) {
-        return JitMethodDesc.of(builder.typeSystem, targetType, flags, paramTypes,
-                returnTypes, reqParamCount);
-    }
-
-    /**
-     *
      * @param typeSystem  the TypeSystem that is creating a call to the specified target
      * @param targetType  the target type on which the method if located (may be null in the case
      *                    of a function that exists only at runtime)
@@ -527,6 +507,7 @@ public class JitMethodDesc {
                 : null;
 
         if (isConstructor) {
+            JitInfo   target = targetType.ensureJitInfo(typeSystem);
             ClassDesc targetCd;
             // a derived virtual child uses its JCC as the constructor receiver type
             // e.g. D.C0's constructor accepts D.C1 because D.C1 implements D.iC0
@@ -534,11 +515,9 @@ public class JitMethodDesc {
                 // the constructor's implicit receiver is typed as the implementation it
                 // initializes; for example, Bag<String> uses the generalized Bag<Object>, but the
                 // "central" Bag class for ordinary calls
-                targetCd = targetType.getJitImplDesc(typeSystem);
+                targetCd = target.jImplDesc();
             } else {
-                targetCd = targetType.isAnnotated()
-                        ? targetType.getJitICDesc(typeSystem)
-                        : targetType.getJitCCDesc(typeSystem);
+                targetCd = targetType.isAnnotated() ? target.jicDesc() : target.jccDesc();
             }
 
             return new JitCtorDesc(targetType, targetCd,

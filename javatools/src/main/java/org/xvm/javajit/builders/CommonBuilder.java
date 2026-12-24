@@ -37,6 +37,7 @@ import org.xvm.asm.Op;
 
 import org.xvm.asm.constants.FormalConstant;
 import org.xvm.asm.constants.IdentityConstant;
+import org.xvm.asm.constants.JitInfo;
 import org.xvm.asm.constants.LiteralConstant;
 import org.xvm.asm.constants.MethodBindingConstant;
 import org.xvm.asm.constants.MethodBody;
@@ -249,8 +250,8 @@ public class CommonBuilder
         boolean       getter = body.getIdentity().getName().equals("get");
         String        name   = (getter ? prop.ensureGetterJitMethodName(typeSystem)
                                        : prop.ensureSetterJitMethodName(typeSystem)) + "$field";
-        JitMethodDesc jmd    =  getter ? prop.getGetterJitDesc(this, thisType)
-                                       : prop.getSetterJitDesc(this, thisType);
+        JitMethodDesc jmd    =  getter ? prop.getGetterJitDesc(typeSystem, thisType)
+                                       : prop.getSetterJitDesc(typeSystem, thisType);
         fieldSupers.putIfAbsent(name, body);
 
         return JitCallDesc.special(art.CD(), name, jmd, false);
@@ -290,7 +291,7 @@ public class CommonBuilder
             } else if (method.getAbstractFunction() instanceof MethodBody funkyBody) {
                 IdentityConstant ifaceId = funkyBody.getIdentity().getNamespace();
                 interfaces.add(ClassDesc.of(
-                    TypeSystem.funkyInterface(getCCName(ifaceId.getType()))));
+                    TypeSystem.funkyInterface(ifaceId.getType().getJitCCName(typeSystem))));
                 funkyImpls.add(method);
             }
         }
@@ -338,10 +339,10 @@ public class CommonBuilder
             TypeConstant   ifaceType = funkyId.getNamespace().getType();
 
             String        funkyName = funkyId.ensureJitMethodName(typeSystem);
-            JitMethodDesc funkyJmd  = funkyBody.getJitDesc(this, ifaceType);
+            JitMethodDesc funkyJmd  = funkyBody.getJitDesc(typeSystem, ifaceType);
 
             String        targetName = method.ensureJitMethodName(typeSystem);
-            JitMethodDesc targetJmd  = method.getJitDesc(this, targetType);
+            JitMethodDesc targetJmd  = method.getJitDesc(typeSystem, targetType);
             ClassDesc     implCD     = targetType.isVirtualChildClass()
                     ? getImplDesc(method.getHead().resolveDeclaringType(pool(), targetType))
                     : targetCD;
@@ -372,11 +373,11 @@ public class CommonBuilder
 
             String        ctorName = ctorId.ensureJitMethodName(typeSystem).replace("construct", NEW);
             JitMethodDesc ctorJmd  = Builder.convertConstructToNew(ifaceType.ensureTypeInfo(), cdIface,
-                    (JitCtorDesc) ctorBody.getJitDesc(this, ifaceType));
+                    (JitCtorDesc) ctorBody.getJitDesc(typeSystem, ifaceType));
 
             String        targetName = method.ensureJitMethodName(typeSystem).replace("construct", NEW);
             JitMethodDesc targetJmd  = Builder.convertConstructToNew(typeInfo, targetCD,
-                    (JitCtorDesc) method.getJitDesc(this, targetType));
+                    (JitCtorDesc) method.getJitDesc(typeSystem, targetType));
 
             assembleVirtualConstructorRouting(
                     classBuilder, ctorName, ctorJmd.standardMD, ctorJmd.standardParams,
@@ -396,7 +397,7 @@ public class CommonBuilder
             MethodInfo    origin       = classStruct.isVirtualChild() ? ctor.getChildConstructorOrigin() : ctor;
             JitCtorDesc   instorRouter = getInstantiatorDesc(origin);
             JitMethodDesc targetJmd    = convertConstructToNew(typeInfo, targetCD,
-                    (JitCtorDesc) ctor.getJitDesc(this, targetType));
+                    (JitCtorDesc) ctor.getJitDesc(typeSystem, targetType));
 
             String name       = origin.ensureJitMethodName(typeSystem).replace("construct", NEW);
             String targetName = ctor.ensureJitMethodName(typeSystem).replace("construct", NEW);
@@ -608,7 +609,7 @@ public class CommonBuilder
         for (MethodInfo method : typeInfo.getMethods().values()) {
             if (method.getAbstractFunction() instanceof MethodBody funkyBody) {
                 String        jitName = funkyBody.getIdentity().ensureJitMethodName(typeSystem);
-                JitMethodDesc jmd     = funkyBody.getJitDesc(this, null);
+                JitMethodDesc jmd     = funkyBody.getJitDesc(typeSystem, null);
 
                 classBuilder.withMethod(jitName, jmd.standardMD, flags, _ -> {});
                 if (jmd.isOptimized) {
@@ -992,13 +993,14 @@ public class CommonBuilder
                 }
 
                 case Implements, Delegates: {
-                    ClassDesc cdCall = getCCDesc(contribType);
+                    JitInfo   info   = contribType.ensureJitInfo(typeSystem);
+                    ClassDesc cdCall = info.jccDesc();
                     if (isInterface && isSpecializedInterface() &&
                             contribType.jitUsesCenterColumn(typeSystem)) {
                         // iBag<Object> extends Bagged<Object>. A default method such as
                         // Collection<Object>.toArray also needs Iterable as a direct parent
                         // for invokespecial
-                        ClassDesc cdImpl = getImplDesc(contribType);
+                        ClassDesc cdImpl = info.jImplDesc();
                         interfaces.add(cdImpl);
                         if (art.shape() == ClassfileShape.Impl && !cdCall.equals(cdImpl)) {
                             interfaces.add(cdCall);
@@ -1175,7 +1177,7 @@ public class CommonBuilder
             classBuilder.withField(jitName + Assigned, CD_boolean, flags);
         }
 
-        JitTypeDesc jtd = prop.getType().getJitDesc(this);
+        JitTypeDesc jtd = prop.getType().getJitDesc(typeSystem);
         switch (jtd.flavor) {
         case Specific, Widened:
             classBuilder.withField(jitName, jtd.cd, flags);
@@ -1226,7 +1228,7 @@ public class CommonBuilder
             } else {
                 ClassDesc fieldCD = isInflated
                         ? CD_nRef
-                        : prop.getType().getJitDesc(this).cd;
+                        : prop.getType().getJitDesc(typeSystem).cd;
                 code.aload(0)
                     .getfield(art.CD(), fieldName, fieldCD);
 
@@ -1259,12 +1261,12 @@ public class CommonBuilder
         String         jitName   = fieldName + "$get";
         int            flags     = ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC;
         TypeConstant   type      = prop.getType();
-        JitMethodDesc  jmd       = prop.getGetterJitDesc(this, type);
+        JitMethodDesc  jmd       = prop.getGetterJitDesc(typeSystem, type);
         MethodTypeDesc md        = jmd.standardMD;
 
         classBuilder.withMethodBody(jitName, md, flags, code -> {
             ClassDesc   thisCD = art.CD();
-            JitTypeDesc jtd    = prop.getType().getJitDesc(this);
+            JitTypeDesc jtd    = prop.getType().getJitDesc(typeSystem);
             switch (jtd.flavor) {
                 case Primitive:
                     code.getstatic(thisCD, fieldName, JitTypeDesc.requirePrimitiveFieldClass(prop.getType()));
@@ -1322,7 +1324,7 @@ public class CommonBuilder
 
                     assembleMethod(classBuilder, new MethodInfo(body, 0),
                             methodId.ensureJitMethodName(typeSystem).replace("->", LAMBDA),
-                            body.getJitDesc(this, thisType));
+                            body.getJitDesc(typeSystem, thisType));
                 }
             }
         }
@@ -1460,7 +1462,7 @@ public class CommonBuilder
                         initName = jitName + "$ref";
                     } else {
                         MethodBody body = new MethodBody((MethodStructure) initId.getComponent());
-                        initMD   = body.getJitDesc(this, thisType).standardMD;
+                        initMD   = body.getJitDesc(typeSystem, thisType).standardMD;
                         initName = initId.ensureJitMethodName(ts);
                     }
 
@@ -1511,9 +1513,9 @@ public class CommonBuilder
                 } else {
                     MethodConstant init = prop.getInitializer();
                     MethodBody     body = new MethodBody((MethodStructure) init.getComponent());
-                    JitMethodDesc  jmd  = body.getJitDesc(this, thisType);
+                    JitMethodDesc  jmd  = body.getJitDesc(typeSystem, thisType);
                     TypeConstant   type = prop.getType();
-                    JitTypeDesc    jtd  = type.getJitDesc(this);
+                    JitTypeDesc    jtd  = type.getJitDesc(typeSystem);
 
                     // TODO: use optimized method if possible
                     code.aload(ctxSlot)
@@ -1716,7 +1718,7 @@ public class CommonBuilder
 
             TypeConstant   type        = prop.getType();
             TypeConstant   baseType    = type.removeNullable();
-            ClassDesc      cdProp      = type.getJitCCDesc(typeSystem);
+            ClassDesc      cdProp      = getCCDesc(type);
             String         jitName     = fieldName.apply(prop);
             MethodConstant initializer = prop.getInitializer();
             Label          doneLbl     = null;
@@ -1740,7 +1742,7 @@ public class CommonBuilder
 
                 invokePropertyInitializer(code, methodInfo, jmd);
 
-                JitFlavor flavor = type.getJitDesc(this).flavor;
+                JitFlavor flavor = type.getJitDesc(typeSystem).flavor;
                 if (flavor == NullablePrimitive || flavor == NullableXvmPrimitive) {
                     Label nonNull = code.newLabel();
                     doneLbl = code.newLabel();
@@ -1896,8 +1898,8 @@ public class CommonBuilder
             constructors.add(AnnotationHelper.findAnnotationConstructor(annotation, types, refType));
         }
 
-        JitCallDesc call = AnnotationHelper.getInstantiatorCall(this, refType, NEW,
-                RefBuilder.getInstantiatorDesc(this, refType), constructors);
+        JitCallDesc call = AnnotationHelper.getInstantiatorCall(typeSystem, refType, NEW,
+                RefBuilder.getInstantiatorDesc(typeSystem, refType), constructors);
 
         code.aload(0)
             .aload(ctxSlot);
@@ -2000,10 +2002,10 @@ public class CommonBuilder
     protected void assembleProperty(ClassBuilder classBuilder, PropertyInfo prop) {
         if (isCentralShapeDependentField(prop)) {
             addAbstractMethod(classBuilder, prop.ensureGetterJitMethodName(typeSystem),
-                    prop.getGetterJitDesc(this, thisType));
+                    prop.getGetterJitDesc(typeSystem, thisType));
             if (prop.isVar()) {
                 addAbstractMethod(classBuilder, prop.ensureSetterJitMethodName(typeSystem),
-                        prop.getSetterJitDesc(this, thisType));
+                        prop.getSetterJitDesc(typeSystem, thisType));
             }
             return;
         }
@@ -2115,7 +2117,7 @@ public class CommonBuilder
 
         String        fieldName  = prop.ensureJitName(typeSystem);
         String        getterName = prop.ensureGetterJitMethodName(typeSystem);
-        JitMethodDesc getterDesc = prop.getGetterJitDesc(this, thisType);
+        JitMethodDesc getterDesc = prop.getGetterJitDesc(typeSystem, thisType);
 
         classBuilder.withMethodBody(getterName + (getterDesc.isOptimized ? OPT : ""),
                 getterDesc.isOptimized ? getterDesc.optimizedMD : getterDesc.standardMD,
@@ -2153,7 +2155,7 @@ public class CommonBuilder
         }
 
         String        setterName = prop.ensureSetterJitMethodName(typeSystem);
-        JitMethodDesc setterDesc = prop.getSetterJitDesc(this, thisType);
+        JitMethodDesc setterDesc = prop.getSetterJitDesc(typeSystem, thisType);
 
         classBuilder.withMethodBody(setterName + (setterDesc.isOptimized ? OPT : ""),
                 setterDesc.isOptimized ? setterDesc.optimizedMD : setterDesc.standardMD,
@@ -2196,18 +2198,18 @@ public class CommonBuilder
 
     private void assemblePropertyGetter(ClassBuilder classBuilder, PropertyInfo prop) {
         String        jitName = prop.ensureGetterJitMethodName(typeSystem);
-        JitMethodDesc jmDesc  = prop.getGetterJitDesc(this, thisType);
+        JitMethodDesc jmDesc  = prop.getGetterJitDesc(typeSystem, thisType);
         assemblePropertyAccessor(classBuilder, prop, jitName, jmDesc, true);
     }
 
     private void assemblePropertySetter(ClassBuilder classBuilder, PropertyInfo prop) {
         String        jitName = prop.ensureSetterJitMethodName(typeSystem);
-        JitMethodDesc jmDesc  = prop.getSetterJitDesc(this, thisType);
+        JitMethodDesc jmDesc  = prop.getSetterJitDesc(typeSystem, thisType);
         assemblePropertyAccessor(classBuilder, prop, jitName, jmDesc, false);
     }
 
     private void assembleOuterGetter(ClassBuilder classBuilder, PropertyInfo prop) {
-        JitMethodDesc jmd = prop.getGetterJitDesc(this, thisType);
+        JitMethodDesc jmd = prop.getGetterJitDesc(typeSystem, thisType);
         assert !jmd.isOptimized && !jmd.isStandardStatic;
 
         MethodTypeDesc md = jmd.standardMD;
@@ -2228,7 +2230,7 @@ public class CommonBuilder
         String        jitFieldName = prop.ensureJitName(typeSystem);
         ClassDesc     CD_this      = art.CD();
         int           flags        = ClassFile.ACC_PUBLIC;
-        JitMethodDesc jmd          = prop.getGetterJitDesc(this, thisType);
+        JitMethodDesc jmd          = prop.getGetterJitDesc(typeSystem, thisType);
         if (jmd.isOptimizedStatic) {
             flags |= ClassFile.ACC_STATIC;
         }
@@ -2332,7 +2334,7 @@ public class CommonBuilder
     private void generateTrivialSetter(ClassBuilder classBuilder, PropertyInfo prop, String setterName) {
         String         jitFieldName = prop.ensureJitName(typeSystem);
         ClassDesc      CD_this      = art.CD();
-        JitMethodDesc  jmd          = prop.getSetterJitDesc(this, thisType);
+        JitMethodDesc  jmd          = prop.getSetterJitDesc(typeSystem, thisType);
         boolean        isOpt        = jmd.isOptimized;
         MethodTypeDesc md           = isOpt ? jmd.optimizedMD : jmd.standardMD;
         String         jitName      = isOpt ? setterName + OPT : setterName;
@@ -2490,7 +2492,7 @@ public class CommonBuilder
         ClassDesc CD_this = art.CD();
         int       flags   = ClassFile.ACC_PUBLIC;
 
-        JitMethodDesc  jmd     = prop.getGetterJitDesc(this, thisType);
+        JitMethodDesc  jmd     = prop.getGetterJitDesc(typeSystem, thisType);
         boolean        isOpt   = jmd.isOptimized;
         MethodTypeDesc md      = isOpt ? jmd.optimizedMD : jmd.standardMD;
         String         jitName = isOpt ? jitGetterName + OPT : jitGetterName;
@@ -2767,9 +2769,11 @@ public class CommonBuilder
 
             MethodInfo target = typeInfo.getMethodById(id);
             if (target != null && !target.isCapped()) {
-                assembleSpecializationRouter(classBuilder, routers, method.ensureJitMethodName(typeSystem),
-                        target.ensureJitMethodName(typeSystem), method.getJitDesc(this, sourceType),
-                        target.getJitDesc(this, thisType), method.isConditionalReturn(sourceInfo));
+                assembleSpecializationRouter(classBuilder, routers,
+                        method.ensureJitMethodName(typeSystem), target.ensureJitMethodName(typeSystem),
+                        method.getJitDesc(typeSystem, sourceType),
+                        target.getJitDesc(typeSystem, thisType),
+                        method.isConditionalReturn(sourceInfo));
             }
         }
 
@@ -2785,19 +2789,19 @@ public class CommonBuilder
                 TypeConstant targetType = thisType;
                 if (target.hasField() && !shouldGenerate(target.getFieldIdentity())) {
                     // HBag<Hashable> inherits Bag<Object>'s getter, which returns Object.
-                    targetType = target.getCallableOwnerType(this, thisType);
+                    targetType = target.getCallableOwnerType(typeSystem, thisType);
                     target     = target.getFieldIdentity().getPropertyInfo(targetType);
                 }
 
                 String getter = property.ensureGetterJitMethodName(typeSystem);
                 assembleSpecializationRouter(classBuilder, routers, getter, getter,
-                        property.getGetterJitDesc(this, sourceType),
-                        target.getGetterJitDesc(this, targetType), false);
+                        property.getGetterJitDesc(typeSystem, sourceType),
+                        target.getGetterJitDesc(typeSystem, targetType), false);
                 if (property.isVar() && target.isVar()) {
                     String setter = property.ensureSetterJitMethodName(typeSystem);
                     assembleSpecializationRouter(classBuilder, routers, setter, setter,
-                            property.getSetterJitDesc(this, sourceType),
-                            target.getSetterJitDesc(this, targetType), false);
+                            property.getSetterJitDesc(typeSystem, sourceType),
+                            target.getSetterJitDesc(typeSystem, targetType), false);
                 }
             }
         }
@@ -3545,7 +3549,7 @@ public class CommonBuilder
                 // load both property values as unboxed primitives onto the stack
                 code.aload(value1Slot);
                 PropertyInfo  info = loadProperty(code, type, propId, true);
-                JitMethodDesc jmd  = info.getGetterJitDesc(this, type);
+                JitMethodDesc jmd  = info.getGetterJitDesc(typeSystem, type);
                 loadOptimizedReturnsToStack(code, jmd);
                 code.aload(value2Slot);
                 loadProperty(code, type, propId, true);
@@ -3566,7 +3570,7 @@ public class CommonBuilder
                 assert eqTarget != null;
 
                 TypeConstant  targetType = eqTarget.getNamespace().getType();
-                JitMethodDesc eqJmd      = eqMethod.getJitDesc(this, propType);
+                JitMethodDesc eqJmd      = eqMethod.getJitDesc(typeSystem, propType);
                 ClassDesc     cdProp     = getCCDesc(propType);
                 ClassDesc     cdTarget   = getImplDesc(targetType);
 
@@ -3762,7 +3766,7 @@ public class CommonBuilder
 
                 code.aload(value1Slot);
                 PropertyInfo  info = loadProperty(code, type, propId, true);
-                JitMethodDesc jmd  = info.getGetterJitDesc(this, type);
+                JitMethodDesc jmd  = info.getGetterJitDesc(typeSystem, type);
                 loadOptimizedReturnsToStack(code, jmd);
                 code.aload(value2Slot);
                 loadProperty(code, type, propId, true);
@@ -3793,7 +3797,7 @@ public class CommonBuilder
             } else {
                 // Object type: call static compare(Ctx, nType, T, T) -> Ordered
                 MethodInfo    cmpMethod = requireMethod(propType.ensureTypeInfo(), cmpSig);
-                JitMethodDesc cmpJmd    = cmpMethod.getJitDesc(this, propType);
+                JitMethodDesc cmpJmd    = cmpMethod.getJitDesc(typeSystem, propType);
 
                 // load the context to the stack (compare param 0)
                 loadCtx(code);
@@ -3867,7 +3871,7 @@ public class CommonBuilder
             String         hashOptName = hashName + OPT;
             MethodTypeDesc mdWrapper   = mdx(CD_Int64, CD_nType, cdThis);
             MethodTypeDesc mdOptimized = thisType.isJitPrimitive()
-                    ? hashMethod.getJitDesc(this, thisType).optimizedMD
+                    ? hashMethod.getJitDesc(this).optimizedMD
                     : mdx(CD_long, CD_nType, cdThis);
 
             if (!isNativeMethod(hashName, mdWrapper)) {
@@ -4038,7 +4042,7 @@ public class CommonBuilder
                 loadProperty(code, type, propId, false);
 
                 MethodInfo    hashMethod = requireMethod(propType.ensureTypeInfo(), hashSig);
-                JitMethodDesc hashJmd    = hashMethod.getJitDesc(this, propType);
+                JitMethodDesc hashJmd    = hashMethod.getJitDesc(typeSystem, propType);
 
                 IdentityConstant idTarget = hashMethod.getIdentity().getClassIdentity();
                 ClassDesc        cdTarget = getCCDesc(idTarget.getType());
@@ -4343,7 +4347,7 @@ public class CommonBuilder
         code.aload(0);
         if (propType.isJitPrimitive()) {
             PropertyInfo  info = loadProperty(code, thisType, propId, true);
-            JitMethodDesc jmd  = info.getGetterJitDesc(this, thisType);
+            JitMethodDesc jmd  = info.getGetterJitDesc(typeSystem, thisType);
             loadOptimizedReturnsToStack(code, jmd);
         } else {
             loadProperty(code, thisType, propId, false);
@@ -4362,7 +4366,7 @@ public class CommonBuilder
                                            String standardName, MethodTypeDesc mdStandard) {
         if (propType.isJitPrimitive()) {
             MethodInfo    method = requireMethod(propType.ensureTypeInfo(), signature);
-            JitMethodDesc jmd    = method.getJitDesc(this, propType);
+            JitMethodDesc jmd    = method.getJitDesc(typeSystem, propType);
             assert jmd.isOptimizedStatic;
             code.invokestatic(cdProp, signature.getName() + OPT, jmd.optimizedMD);
         } else {
@@ -4542,8 +4546,8 @@ public class CommonBuilder
             ClassBuilder classBuilder,
             MethodInfo   srcMethod,
             MethodInfo   dstMethod) {
-        JitMethodDesc jmdSrc = srcMethod.getJitDesc(this, thisType);
-        JitMethodDesc jmdDst = dstMethod.getJitDesc(this, thisType);
+        JitMethodDesc jmdSrc = srcMethod.getJitDesc(this);
+        JitMethodDesc jmdDst = dstMethod.getJitDesc(this);
 
         String srcName = srcMethod.ensureJitMethodName(typeSystem);
         String dstName = dstMethod.ensureJitMethodName(typeSystem);
@@ -4892,11 +4896,13 @@ public class CommonBuilder
             }
 
             // abstract and default interface methods require invokeinterface
-            TypeConstant dstType = dstMethod.getJitIdentity().getNamespace().getType();
-            if (dstType.isJitCCInterface(typeSystem)) {
-                code.invokeinterface(getCCDesc(dstType), dstName, md);
+            JitInfo   dstInfo = dstMethod.getJitIdentity().getNamespace().getType()
+                    .ensureJitInfo(typeSystem);
+            ClassDesc dstCD   = dstInfo.jccDesc();
+            if (dstInfo.isJccInterface()) {
+                code.invokeinterface(dstCD, dstName, md);
             } else {
-                code.invokevirtual(getCCDesc(dstType), dstName, md);
+                code.invokevirtual(dstCD, dstName, md);
             }
 
             if (returns.length == 0) {
@@ -5130,7 +5136,7 @@ public class CommonBuilder
             // CtorCtx cctx = ctx.ctorCtx();
 
             TypeConstant ownerType  = hasConstructionSiteAnnotations() ? annotated.getBaseType() : thisType;
-            JitCtorDesc  ctorDesc   = (JitCtorDesc) constructor.getJitDesc(this, ownerType);
+            JitCtorDesc  ctorDesc   = (JitCtorDesc) constructor.getJitDesc(typeSystem, ownerType);
             boolean      hasCtorCtx = ctorDesc.hasCtorCtx() ||
                                         annotationConstructors != null &&
                                         annotationConstructors.stream().
@@ -5204,15 +5210,16 @@ public class CommonBuilder
                                     : containerId.resolveType(pool(), thisType);
 
                     assert !typeTarget.isXvmPrimitive();
-                    ClassDesc cdReceiver = typeTarget.isAnnotated()
-                            ? getICDesc(typeTarget)
+                    JitInfo   target        = typeTarget.ensureJitInfo(typeSystem);
+                    ClassDesc cdReceiver    = typeTarget.isAnnotated()
+                            ? target.jicDesc()
                             : thisType.isVirtualChildClass() || typeTarget != thisType
-                                    ? getCCDesc(typeTarget)
+                                    ? target.jccDesc()
                                     : CD_this;
-                    ClassDesc cdTarget = typeTarget.isVirtualChildClass()
-                            ? getImplDesc(typeTarget)
+                    ClassDesc cdTarget      = typeTarget.isVirtualChildClass()
+                            ? target.jImplDesc()
                             : cdReceiver;
-                    String validatorName = depth > 0 && isEmbedded
+                    String    validatorName = depth > 0 && isEmbedded
                             ? addJitSuffix(validator.ensureJitMethodName(typeSystem), depth)
                             : validatorId.ensureJitMethodName(typeSystem);
 
@@ -5268,9 +5275,9 @@ public class CommonBuilder
                 // an abstract override can narrow a getter's return type; assembleStandardCap()
                 // below generates a router with the inherited signature; e.g. on IntNumber:
                 // Number magnitude$get(Ctx) -> UIntNumber magnitude$get(Ctx)
-                TypeConstant  owner   = prop.getCallableOwnerType(this, thisType);
+                TypeConstant  owner   = prop.getCallableOwnerType(typeSystem, thisType);
                 PropertyInfo  base    = prop.getIdentity().getPropertyInfo(owner);
-                JitMethodDesc jmdBase = base.getGetterJitDesc(this, owner);
+                JitMethodDesc jmdBase = base.getGetterJitDesc(typeSystem, owner);
                 if (!jmdBase.standardMD.equals(jmd.standardMD)) {
                     // for hosted properties we already generated its wrapper above
                     if (jmd.isOptimized && hosting == null) {
