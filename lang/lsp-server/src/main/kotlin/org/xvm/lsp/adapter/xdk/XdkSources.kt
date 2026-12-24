@@ -9,12 +9,18 @@ import org.xvm.tool.ModuleInfo
 import org.xvm.tool.ResourceDir
 import org.xvm.util.Handy
 import java.io.File
+import java.io.FileNotFoundException
 import java.io.IOException
+import java.io.UncheckedIOException
 import java.net.URI
+import java.nio.file.FileVisitResult
 import java.nio.file.Files
+import java.nio.file.NoSuchFileException
+import java.nio.file.Path
+import java.nio.file.SimpleFileVisitor
+import java.nio.file.attribute.BasicFileAttributes
 import java.util.Collections
 import java.util.concurrent.CancellationException
-import java.util.stream.Stream
 import java.util.Map.copyOf as immutableMap
 
 /** One module's immutable text and membership, with editor overlays taking precedence over disk. */
@@ -179,6 +185,23 @@ internal class XdkSources
              */
             fun read(file: File): String = String(Handy.readFileChars(file))
 
+            /**
+             * The text of [file], or null for a member file of [root] that went after [sourceFiles] listed it as a
+             * regular file, such as one that a move took away: like an entry that goes during the walk, it is no
+             * source. The watcher's change of it comes after the capture, even when the file is back by then.
+             */
+            private fun readUnlessGone(
+                file: File,
+                root: File,
+            ): String? =
+                try {
+                    read(file)
+                } catch (failure: IOException) {
+                    val gone = failure is FileNotFoundException || failure is NoSuchFileException
+                    if (file == root || !gone) throw failure
+                    null
+                }
+
             /** Canonical paths join editor URIs, compiler source names and filesystem notifications. */
             fun file(name: String): File? =
                 runCatching {
@@ -225,16 +248,50 @@ internal class XdkSources
                 val directory = File(root.parentFile, root.nameWithoutExtension).toPath()
                 val files = linkedSetOf(root)
                 val directories = linkedSetOf<File>()
-                (if (Files.isDirectory(directory)) Files.walk(directory) else Stream.empty()).use { paths ->
-                    paths.forEach {
-                        if (cancelled()) throw CancellationException()
-                        val file = it.toFile().canonicalFile
-                        when {
-                            !file.toPath().startsWith(directory) -> Unit
-                            Files.isDirectory(it) -> directories += file
-                            Files.isRegularFile(it) && file.extension == "x" -> files += file
-                        }
-                    }
+                if (Files.isDirectory(directory)) {
+                    Files.walkFileTree(
+                        directory,
+                        object : SimpleFileVisitor<Path>() {
+                            override fun preVisitDirectory(
+                                dir: Path,
+                                attrs: BasicFileAttributes,
+                            ): FileVisitResult = visit(dir)
+
+                            override fun visitFile(
+                                file: Path,
+                                attrs: BasicFileAttributes,
+                            ): FileVisitResult = visit(file)
+
+                            override fun visitFileFailed(
+                                file: Path,
+                                exc: IOException,
+                            ): FileVisitResult = gone(exc)
+
+                            override fun postVisitDirectory(
+                                dir: Path,
+                                exc: IOException?,
+                            ): FileVisitResult = exc?.let(::gone) ?: FileVisitResult.CONTINUE
+
+                            private fun visit(path: Path): FileVisitResult {
+                                if (cancelled()) throw CancellationException()
+                                val file = path.toFile().canonicalFile
+                                when {
+                                    !file.toPath().startsWith(directory) -> Unit
+                                    Files.isDirectory(path) -> directories += file
+                                    Files.isRegularFile(path) && file.extension == "x" -> files += file
+                                }
+                                return FileVisitResult.CONTINUE
+                            }
+
+                            // an entry that went after its folder was listed, such as the backup file of an editor's
+                            // save, is no source; the watcher's change of it comes after the walk
+                            private fun gone(failure: IOException): FileVisitResult =
+                                when (failure) {
+                                    is NoSuchFileException -> FileVisitResult.CONTINUE
+                                    else -> throw UncheckedIOException(failure)
+                                }
+                        },
+                    )
                 }
                 files += buffers.filter { it.toPath().startsWith(directory) }
                 return files to directories
@@ -253,10 +310,11 @@ internal class XdkSources
                         .toMap()
                 val (files, directories) = sourceFiles(root, buffers.keys, cancelled)
                 val text =
-                    files.associateWith { file ->
-                        if (cancelled()) throw CancellationException()
-                        buffers[file]?.text ?: read(file)
-                    }
+                    files
+                        .mapNotNull { file ->
+                            if (cancelled()) throw CancellationException()
+                            (buffers[file]?.text ?: readUnlessGone(file, root))?.let { file to it }
+                        }.toMap()
                 return XdkSources(
                     root,
                     text,

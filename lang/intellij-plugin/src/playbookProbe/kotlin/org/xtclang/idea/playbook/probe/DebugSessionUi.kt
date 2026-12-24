@@ -957,7 +957,10 @@ object DebugSessionUi {
 
     /**
      * Selects the frame of the module's paused session whose name contains [name], as the Frames view does, and resets it
-     * with Reset Frame, which LSP4IJ's drop-frame handler takes.
+     * with Reset Frame, which LSP4IJ's drop-frame handler takes. Reset Frame drops the session's current frame as it
+     * runs, and the debugger can select another frame after this one was selected, as it did once in X329 (#1143): the
+     * action runs only in an EDT call that sees this frame still current, which selects it again a few times, and fails
+     * with the frame that is current otherwise.
      */
     @JvmStatic
     fun resetFrame(
@@ -970,15 +973,29 @@ object DebugSessionUi {
         val stack = call(proxy, "getCurrentExecutionStack") as XExecutionStack
         val frames = stackFrames(stack)
         val frame = frames.first { SimpleColoredText().also(it::customizePresentation).toString().contains(name) }
-        select(proxy, stack, frame, frame === frames.first())
-        check(resetFrameOffered(project)) { "Reset Frame is not offered on $name" }
-        boundedEdt(ModalityState.defaultModalityState()) {
-            ActionManager.getInstance().getAction(RESET_FRAME).actionPerformed(resetFrameEvent(project))
+        var current: XStackFrame? = null
+        repeat(RESET_ATTEMPTS) {
+            select(proxy, stack, frame, frame === frames.first())
+            check(resetFrameOffered(project)) { "Reset Frame is not offered on $name" }
+            var reset = false
+            boundedEdt(ModalityState.defaultModalityState()) {
+                current = call(proxy, "getCurrentStackFrame") as XStackFrame?
+                if (current === frame) {
+                    ActionManager.getInstance().getAction(RESET_FRAME).actionPerformed(resetFrameEvent(project))
+                    reset = true
+                }
+            }
+            if (reset) return
         }
+        val selected = current?.let { SimpleColoredText().also(it::customizePresentation).toString() }
+        error("Reset Frame did not run on $name: the debugger selected ${selected ?: "no frame"} instead, $RESET_ATTEMPTS times")
     }
 
     /** IntelliJ's Reset Frame, in the Frames view's context menu and in Run | Debugging Actions. */
     private const val RESET_FRAME = "Debugger.PopFrame"
+
+    /** How many times [resetFrame] selects its frame before it gives up on the debugger keeping it current. */
+    private const val RESET_ATTEMPTS = 3
 
     /**
      * The project's current debug session as the debugger's actions and the Frames view see it, a frontend proxy since

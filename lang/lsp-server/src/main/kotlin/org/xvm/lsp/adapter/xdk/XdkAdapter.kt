@@ -1722,9 +1722,17 @@ class XdkAdapter
             return answer
         }
 
-        /** The future for a request made after [close]. */
+        /**
+         * The future for a request made after [close], such as one that a shutdown found waiting and that asks
+         * again, as [testsAsync] does when [close] cancels the compile it waits for. It is answered RequestCancelled,
+         * as are the requests that [close] cancels, rather than as an internal error.
+         */
         private fun <T> closedAdapter(): CompletableFuture<T> =
-            CompletableFuture.failedFuture(IllegalStateException("XDK adapter is closed"))
+            CompletableFuture.failedFuture(
+                ResponseErrorException(
+                    ResponseError(ResponseErrorCode.RequestCancelled, "The server is shutting down", null),
+                ),
+            )
 
         /**
          * The compilation request that a document query reads, or null when discovery failed or the
