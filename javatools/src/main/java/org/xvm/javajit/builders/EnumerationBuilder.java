@@ -27,8 +27,8 @@ import static java.lang.constant.ConstantDescs.INIT_NAME;
  *
  * <p>It overrides the CommonBuilder to do the following:
  *   - augment the Java constructor
- *   - add synthetic "$Instance", "$names" and "$values" properties
- *   - implement "count", "names", "values" and "byValues" properties
+ *   - add synthetic "$INSTANCE", "$names" and "$values" fields
+ *   - implement "count", "names" and "values" and provide a stub for "byName"
  */
 public class EnumerationBuilder
         extends CommonBuilder
@@ -88,7 +88,6 @@ public class EnumerationBuilder
         // public static final $INSTANCE;
         classBuilder.withField(Instance, cd, flags);
 
-        // $names must have the same String[] specialization as the names getter
         PropertyInfo  nameProp = typeInfo.findProperty(PROP_NAMES);
         JitMethodDesc nameJMD  = nameProp.getGetterJitDesc(this, thisType);
         classBuilder.withField(FIELD_NAMES, nameJMD.standardMD.returnType(), flags);
@@ -98,7 +97,6 @@ public class EnumerationBuilder
             constants.computeIfAbsent(enumType, _ -> constants.size());
         }
 
-        // public static final ArrayᐸEnumTypeᐳ $values;
         PropertyInfo  valuesProp = typeInfo.findProperty(PROP_VALUES);
         JitMethodDesc valuesJMD  = valuesProp.getGetterJitDesc(this, thisType);
         classBuilder.withField(FIELD_VALUES, valuesJMD.standardMD.returnType(), flags);

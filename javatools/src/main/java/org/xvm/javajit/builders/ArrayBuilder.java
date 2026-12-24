@@ -127,9 +127,7 @@ public class ArrayBuilder extends AugmentingBuilder {
                 MethodTypeDesc target = nativeMD;
                 classBuilder.withMethodBody(jitName, md, flags, code -> {
                     code.aload(0);
-                    for (int i = 0; i < md.parameterCount(); i++) {
-                        load(code, md.parameterType(i), code.parameterSlot(i));
-                    }
+                    loadNativeArguments(code, md, 0);
                     code.invokespecial(getSuperCD(), jitName, target)
                         .checkcast(art.CD()).areturn();
                 });
@@ -252,7 +250,7 @@ public class ArrayBuilder extends AugmentingBuilder {
                         .invokespecial(art.CD(), INIT_NAME, MD_xvmInitType)
                         .dup().aload(0);
                 }
-                loadNativeArguments(code, jmd, baseMD, isObjectBased ? 2 : 0);
+                loadNativeArguments(code, md, isObjectBased ? 2 : 0);
                 if (isObjectBased) {
                     code.invokevirtual(CD_ObjectBasedArray, "$init", nativeMD);
                 } else {

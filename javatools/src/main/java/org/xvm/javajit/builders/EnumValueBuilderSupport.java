@@ -119,7 +119,7 @@ public interface EnumValueBuilderSupport {
      * <p>The generated "name" and "ordinal" getters implement the boxed {@code Enum} signatures.
      */
     default void assembleEnumValueProperties(CommonBuilder builder, ClassBuilder classBuilder) {
-        // public static final String $name;
+        // public static final String $names;
         String fieldName = EnumerationBuilderSupport.FIELD_NAMES;
         if (!builder.isDeclaredNativeField(fieldName)) {
             classBuilder.withField(fieldName, CD_String,

@@ -114,8 +114,8 @@ public class CommonBuilder
         this.typeInfo    = thisType.ensureTypeInfo();
         this.classStruct = typeInfo.getClassStructure();
 
-        // if the class is parameterizable, the type must be either formal or specialized
-        // (some formal parameters resolved to XVM primitive types)
+        // a parameterized declaration requires explicit arguments, whether formal or canonical
+        // e.g. Bag<Element>, Bag<Object> or Bag<Int>
         assert !type.isSingleUnderlyingClass(true) ||
                 classStruct.isParameterized() == type.isParamsSpecified();
 
@@ -645,7 +645,7 @@ public class CommonBuilder
     /**
      * Determine whether this builder emits a class at the shoulder of the long-arm hierarchy,
      * where layer-two specialization begins. For example, the central class {@code Bag} and
-     * its variants {@code Bag<Object>} and {@code Bag<Int>} are shoulder classes.
+     * its variants {@code Bag<Object>} and {@code Bag<Int>} are all at the shoulder level.
      * {@code HBag<Int>} continues the specialization along the arm.
      */
     public boolean isShoulderLevel() {
@@ -2691,7 +2691,7 @@ public class CommonBuilder
     }
 
     /**
-     * Assemble the "public TypeConstant $xvmType()" method.
+     * Assemble the {@code public TypeConstant $xvmType(Ctx ctx)} method.
      *
      * <p>TODO: consider using a couple of bits of $meta value to indicate the ACCESS trait
      *       of the type (or at least a bit for STRUCT); it would be used by this method
@@ -2729,8 +2729,8 @@ public class CommonBuilder
     }
 
     /**
-     * Assemble routers from central call signatures to the methods and property accessors
-     * of this specialization.
+     * Assemble routers for method and property accessor signatures inherited from the central
+     * class and from supertypes in the specialization graph.
      *
      * <p>For example, a {@code Bag<Int>} instance can be called through a {@code Bag<Object>}
      * reference, whose Java call class is {@code Bag}. The router forwards {@code Bag.set(Object)}
@@ -4942,14 +4942,10 @@ public class CommonBuilder
      * For a generic instance child, the enclosing object is passed after the type:
      *      C o = C.$new$17($ctx, $type, outer, x, y, z);
      *
-     * For singletons, referencing the instance of the singleton for the first time causes it to be
-     * created using the well-known "Java singleton pattern" that leverages the Java ClassLoader
-     * and memory model guarantees to ensure that only one instance is created, and that accessing
-     * that instance (and making sure it exists) is "free" for all users of the singleton -- other
-     * than very first time it is referenced. Since the ClassLoader (invoking the static
-     * initializer) instantiates the singleton, there is no "$new()" static method; instead,
-     * singletons have a non-static "$init()" method that is signature-wise identical to the
-     * "$new()" method and performs everything in the following list of steps starting with step 4.
+     * For a shared singleton, the static initializer creates the instance and stores it in
+     * $INSTANCE. For a container-scoped singleton, it stores a construction handle in $INSTANCE
+     * so each container can create its own instance. Both paths call the instance method $init
+     * on the newly allocated singleton.
      *
      *      public static C $new$17(Ctx $ctx, X x, Y y, Z z)
      * or, for a generic class:
@@ -4959,26 +4955,27 @@ public class CommonBuilder
      * or, for a generic instance child:
      *      public static C $new$17(Ctx $ctx, TC $type, nObject outer, X x, Y y, Z z)
      *
-     *    // note: singletons use this signature instead:
+     *    // singletons use $init, passing the runtime type if required
      *    public C $init$17(Ctx ctx)
+     *    public C $init$17(Ctx ctx, TC $type)
      *
      *    // step 1: ONLY FOR "anonymous inner classes": a "wrapper constructor" (in lieu
      *    //   of steps 3 and 5) (TODO GG)
      *
      *    // step 2: get permission to use the memory
-     *    // note: singletons move this step to the Java static initializer
+     *    // the singleton initializer accounts for the allocation before calling $init
      *    ctx.alloc(32); // the RAM size is calculated by the TypeInfo or compiler
      *
      *    // step 3 (initializer) gets handled in the Java constructor for the class
      *    // - the constructor needs the context for any allocations
      *    // - this inits any fields that are not supposed to be null (reference
      *    //   types) or not supposed to be 0 etc. (primitive types)
-     *    // note: singletons move this step to the Java static initializer
+     *    // the singleton initializer creates the instance before calling $init
      *    C thi$ = new C(ctx);        // ordinary class
      *    C thi$ = new C(ctx, outer); // instance child
      *
-     *    // step 3a (optional) if the type is specified, assign the "$sc0" field
-     *    thi$.$sc0 = $type;
+     *    // step 3a (optional) store the actual Ecstasy type on the instance
+     *    thi$.$type = $type;
      *
      *    // step 4: a constructor context is required if a “finally” chain will exist
      *    CtorCtx cctx = ctx.ctorCtx();
@@ -5053,13 +5050,8 @@ public class CommonBuilder
         boolean   hasOuter    = classStruct.isInstanceChild();
         ClassDesc CD_this     = art.CD();
 
-        // Note: the "$init" is a virtual method for singletons and "$new" is static otherwise;
-        //       see assembleCLInit()
+        // an interface declares a virtual constructor as an abstract instance method
         int flags = ClassFile.ACC_PUBLIC;
-
-        // Note: the "$init" is a virtual method for singletons, "$new" is virtual for virtual
-        // constructors and static otherwise
-
         if (isInterface() && constructor.isVirtualConstructor()) {
             flags |= ClassFile.ACC_ABSTRACT;
 
@@ -5070,6 +5062,7 @@ public class CommonBuilder
             return;
         }
 
+        // singletons use an instance $init method, other classes use a static $new method
         if (!isSingleton) {
             flags |= ClassFile.ACC_STATIC;
         }
@@ -5106,8 +5099,7 @@ public class CommonBuilder
                 outerSlot = code.parameterSlot(extraSlots++);
             }
 
-            // for singleton classes the steps 0-2 are performed by the static initializer;
-            // see assembleCLInit()
+            // the singleton initializer has already allocated the receiver for $init
             int thisSlot;
             if (isSingleton) {
                 thisSlot = 0;
