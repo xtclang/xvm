@@ -852,8 +852,11 @@ public abstract class Builder {
         }
 
         JitMethodDesc jmd = call == null ? body.getJitDesc(this, containerType) : call.jmd();
+        // Type values are native nType objects, but the deferred bodies declared by Type.x live on
+        // the generated "reflect.Type" Java interface
         boolean isInterface = isDeferred || isFunction
                 ? containerType.isJitImplInterface(typeSystem)
+                        || isDeferred && containerType.isTypeOfType()
                 : containerType.isJitCCInterface(typeSystem);
 
         if (isDeferred && !isFunction && bctx != null &&

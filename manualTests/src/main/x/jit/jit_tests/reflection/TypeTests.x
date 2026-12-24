@@ -50,6 +50,8 @@ class TypeTests {
         shouldRecognizeInstances();
         shouldCastInstance();
         shouldRejectInvalidCast();
+        shouldOrderInts();
+        shouldOrderStrings();
         shouldNotOrderObject();
         shouldIdentifyHashableTypes();
         shouldHaveEmptyIterator();
@@ -383,6 +385,22 @@ class TypeTests {
             assert False;
         } catch (ecstasy.reflect.InvalidType e) {
         }
+    }
+
+    void shouldOrderInts() {
+        Type<Int> type = Int;
+        assert Type<Int>.Orderer compare := type.ordered();
+        assert compare(1, 2) == Lesser;
+        assert compare(2, 2) == Equal;
+        assert compare(3, 2) == Greater;
+    }
+
+    void shouldOrderStrings() {
+        Type<String> type = String;
+        assert Type<String>.Orderer compare := type.ordered();
+        assert compare("a", "b") == Lesser;
+        assert compare("b", "b") == Equal;
+        assert compare("c", "b") == Greater;
     }
 
     void shouldNotOrderObject() {
