@@ -29,8 +29,7 @@
             <pattern>%d{HH:mm:ss} %-5level %logger{0} - %msg%n</pattern>
         </encoder>
     </appender>
-    <!-- The startup banner, which names server.log, and the line that names it again once the client has initialized
-         the server, on stderr at any threshold -->
+    <!-- The startup banner, which names server.log, on stderr at any threshold -->
     <appender name="STDERR_STARTUP" class="ch.qos.logback.core.ConsoleAppender">
         <target>System.err</target>
         <encoder>
