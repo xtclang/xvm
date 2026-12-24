@@ -2177,6 +2177,7 @@ public class BuildContext {
             // additional transformations are required for these scenarios:
             //  - Specific  -> Primitive          (Int n := o.is(Int);)
             //  - Specific  -> NullablePrimitive  (Int? n = 5; or Int? n = Null;)
+            //  - Widened   -> NullablePrimitive  (Int?|String v narrowed to Int?; Int? n = v;)
             //  - Primitive -> Widened            (n = 5; where Int|String n;)
             //  - Primitive -> NullablePrimitive  (n = 5; where Int? n;)
             //  - NullablePrimitive -> Primitive  (Int? n = 5; assert call(n);)
@@ -2225,6 +2226,11 @@ public class BuildContext {
 
             case "Widened->Specific":
                 // we must have added "checkcast" above already
+                break;
+
+            case "Widened->NullablePrimitive",
+                 "Widened->NullableXvmPrimitive":
+                Builder.unboxNullable(code, typeTo, builder.getCCDesc(typeTo.removeNullable()));
                 break;
 
             case "NullablePrimitive->Specific",
