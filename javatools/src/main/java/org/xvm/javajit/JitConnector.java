@@ -45,8 +45,11 @@ public class JitConnector
             throw new IllegalStateException("Unable to load module \"" + appName + "\"");
         }
 
-        ts = xvm.createLinker().addModule(module).link();
-        // TODO add error reporting
+        Linker linker = xvm.createLinker().addModule(module);
+        ts = linker.link();
+        if (ts == null) {
+            throw new IllegalStateException(linker.errorList().getErrors().getFirst().getMessageText());
+        }
     }
 
     @Override

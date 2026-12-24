@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 import org.xvm.asm.ErrorList;
@@ -11,6 +12,8 @@ import org.xvm.asm.ErrorListener.ErrorInfo;
 import org.xvm.asm.FileStructure;
 import org.xvm.asm.ModuleRepository;
 import org.xvm.asm.ModuleStructure;
+
+import org.xvm.asm.constants.ModuleConstant;
 
 import org.xvm.util.Severity;
 
@@ -365,25 +368,41 @@ public class Linker {
             return null;
         }
 
-        ModuleLoader[]    shared = sharedLoaders.toArray(new ModuleLoader[0]);
-        ModuleStructure[] owned  = modules.toArray(new ModuleStructure[0]);
-
         // TODO check for an existing type system with the same exact contents
-        // TODO perform linking
         // TODO register new type system
 
-        // replace the "ecstasy" module in the main FileStructure with the shared one
-        FileStructure mainFile = owned[0].getFileStructure();
-        ModuleStructure ecstasy = shared[0].module;
-        mainFile.removeChild(mainFile.getChild(ecstasy.getIdentityConstant()));
-        mainFile.addChild(ecstasy);
-        mainFile.getConstantPool().setNakedRefType(ecstasy.getConstantPool().getNakedRefType());
+        // replace the fingerprints for shared modules (including ecstasy) before linking
+        FileStructure mainFile = modules.getFirst().getFileStructure();
+        for (ModuleLoader loader : sharedLoaders) {
+            ModuleStructure shared = loader.module;
+            ModuleStructure stub   = mainFile.getModule(shared.getIdentityConstant());
+            if (stub != null && stub != shared) {
+                mainFile.removeChild(stub);
+                mainFile.addChild(shared);
+            }
+        }
+        mainFile.getConstantPool().setNakedRefType(xvm.ecstasyPool.getNakedRefType());
 
-        if (isBad()) {
+        // resolve imported classes and methods before the JIT inspects their constants
+        ModuleConstant missing = mainFile.linkModules(repo, true);
+        if (missing != null) {
+            log(Severity.ERROR, LNK_MODULE_LOAD, missing.getName());
             return null;
         }
 
-        return xvm.ensureTypeSystem(shared, owned);
+        // each linked dependency needs a loader unless it already has a shared one
+        Map<ModuleConstant, ModuleStructure> owned = new LinkedHashMap<>();
+        for (ModuleStructure module : modules) {
+            owned.put(module.getIdentityConstant(), module);
+        }
+        for (ModuleConstant id : mainFile.moduleIds()) {
+            owned.put(id, mainFile.getModule(id));
+        }
+        for (ModuleLoader loader : sharedLoaders) {
+            owned.remove(loader.module.getIdentityConstant());
+        }
+        return xvm.ensureTypeSystem(sharedLoaders.toArray(ModuleLoader[]::new),
+                owned.values().toArray(ModuleStructure[]::new));
     }
 
     // ----- error codes ---------------------------------------------------------------------------
@@ -391,19 +410,19 @@ public class Linker {
     /**
      * Unable to load module "{0}" because no Repository has been specified.
      */
-    public static final String LNK_NOREPO       = "LNK_NOREPO";
+    public static final String LNK_NOREPO       = "LNK-1";
     /**
      * Unable to load module "{0}".
      */
-    public static final String LNK_MODULE_LOAD  = "LNK_MODULE_LOAD";
+    public static final String LNK_MODULE_LOAD  = "LNK-2";
     /**
      * The define decision for the name "{0}" has already been specified.
      */
-    public static final String LNK_REDEF        = "LNK_REDEF";
+    public static final String LNK_REDEF        = "LNK-3";
     /**
      * Unable to specify the main module as "{0}"; the main module "{1}" was previously specified.
      */
-    public static final String LNK_MAIN_EXISTS  = "LNK_MAIN_EXISTS";
+    public static final String LNK_MAIN_EXISTS  = "LNK-4";
 
     // ----- internal ------------------------------------------------------------------------------
 
