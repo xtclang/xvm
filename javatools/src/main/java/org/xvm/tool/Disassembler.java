@@ -101,6 +101,10 @@ public class Disassembler extends Launcher<DisassemblerOptions> {
 
         Component component = null;
 
+        log(INFO, "Creating and pre-populating library and build repositories");
+        final var repo = configureLibraryRepo(opts.getModulePath());
+        checkErrors();
+
         if (sModule.endsWith(".xtc")) {
             // it's a file
             log(INFO, "Loading module file: {}", sModule);
@@ -110,11 +114,7 @@ public class Disassembler extends Launcher<DisassemblerOptions> {
                 log(ERROR, "I/O exception ({}) reading module file: {}", e, fileModule);
             }
         } else {
-            // it's a module; set up the repository
-            log(INFO, "Creating and pre-populating library and build repositories");
-            final var repo = configureLibraryRepo(opts.getModulePath());
-            checkErrors();
-
+            // it's a module in the repository
             log(INFO, "Loading module: {}", sModule);
             component = repo.loadModule(sModule);
         }
@@ -133,6 +133,14 @@ public class Disassembler extends Launcher<DisassemblerOptions> {
             } else if (optFindFile.isPresent()) {
                 findFile(component, optFindFile.get());
             } else {
+                // printing an op resolves the types that it names, so the module is linked to the modules it imports
+                final var struct    = component instanceof FileStructure file ? file : component.getFileStructure();
+                final var idMissing = struct.linkModules(repo, false);
+                if (idMissing != null) {
+                    log(ERROR, "Unable to link module {} due to missing module: {}",
+                            qualifiedModuleName(component), idMissing.getName());
+                    return 1;
+                }
                 component.visitChildren(this::dump, false, true);
             }
             component.getConstantPool();
