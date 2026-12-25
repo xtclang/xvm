@@ -18,9 +18,6 @@ internal data class Hunk(
             added.forEach { append('+').append(it.cut(limit)).append('\n') }
         }
 
-    /** The lines of the new text that it adds, 1-based, as "3" or "3-5"; one that only removes lines, the line after them. */
-    val lines: String get() = if (added.size > 1) "${after + 1}-${after + added.size}" else "${after + 1}"
-
     private companion object {
         /** A hunk header's range: its first line, 1-based, and its count unless that is 1; an empty one names the line before it. */
         fun range(

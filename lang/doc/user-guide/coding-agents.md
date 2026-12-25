@@ -4,8 +4,9 @@ A coding agent such as Claude Code, Codex, GitHub Copilot, Cursor or JetBrains A
 the Ecstasy language server through the [Model Context Protocol](https://modelcontextprotocol.io)
 (MCP). With it, the agent sees the compiler's errors and finds and reads declarations, the XDK's
 among them. It can list a declaration's uses before changing it, and build, test and run your
-modules. The agent edits the files with its own tools, and the server reads them from disk before
-each call.
+modules. It can rename a declaration, apply a quick fix or refactoring, and format files, which the
+server writes. Other edits the agent makes with its own tools, and the server reads the files from
+disk before each call.
 
 ## What the agent gets
 
@@ -17,16 +18,26 @@ each call.
 | `xtc_describe` | one declaration, by the name that `xtc_search` gives |
 | `xtc_references` | a declaration's uses in the workspace |
 | `xtc_outline` | what a file, a folder or a module declares |
+| `xtc_rename` | renames a declaration and its uses, as the editors' Rename does, and writes the files |
+| `xtc_fix` | the quick fixes and refactorings at a place or a selection; applies the one named, and writes the files |
+| `xtc_format` | formats files with their `.editorconfig` settings, and writes those that change |
 | `xtc_docs` | notes on writing Ecstasy, the language's docs, and what a diagnostic code means |
 | `xtc_build` | each module's build, into each folder's `build/xtc/embedded/lib` |
 | `xtc_test` | a module's xunit tests: the counts, and each failure with its message and place |
 | `xtc_run` | a module's run, with input; one that still runs goes on under a run ID |
 
-The first seven only read, and their annotations say so. `xtc_build` writes the build output, and
-`xtc_test` and `xtc_run` run your code. The server tells the agent which tool to call when:
-`xtc_status` first, `xtc_docs`'s notes before it writes Ecstasy, `xtc_references` before it changes
-a declaration, and `xtc_diagnostics` after each edit. Places are `path:line:column`, counted from 1,
-with paths relative to a workspace folder. A long answer is cut, and says how to narrow it.
+`xtc_status` to `xtc_outline`, and `xtc_docs`, only read, and their annotations say so.
+`xtc_rename`, `xtc_fix` and `xtc_format` write your files, `xtc_build` writes the build output, and
+`xtc_test` and `xtc_run` run your code, so your agent may ask you before it calls them.
+
+The three edit tools write only inside the workspace's folders, and answer with a diff of what they
+wrote. Before a rename, the compiler checks it over every module of the workspace that can use the
+declaration, and the server refuses a rename that would change what another name means.
+
+The server tells the agent which tool to call when: `xtc_status` first, `xtc_docs`'s notes before
+it writes Ecstasy, `xtc_references` before it changes a declaration, and `xtc_diagnostics` after
+each edit. Places are `path:line:column`, counted from 1, with paths relative to a workspace folder.
+A long answer is cut, and says how to narrow it.
 
 ## Requirements
 

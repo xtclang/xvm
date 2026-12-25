@@ -8,6 +8,9 @@ import org.eclipse.lsp4j.CodeActionKindCapabilities
 import org.eclipse.lsp4j.CodeActionLiteralSupportCapabilities
 import org.eclipse.lsp4j.DiagnosticCapabilities
 import org.eclipse.lsp4j.DidChangeWatchedFilesParams
+import org.eclipse.lsp4j.DidCloseTextDocumentParams
+import org.eclipse.lsp4j.DidOpenTextDocumentParams
+import org.eclipse.lsp4j.DocumentDiagnosticParams
 import org.eclipse.lsp4j.DocumentSymbolCapabilities
 import org.eclipse.lsp4j.FileEvent
 import org.eclipse.lsp4j.InitializeParams
@@ -21,6 +24,8 @@ import org.eclipse.lsp4j.ShowMessageRequestParams
 import org.eclipse.lsp4j.SymbolKind
 import org.eclipse.lsp4j.SymbolKindCapabilities
 import org.eclipse.lsp4j.TextDocumentClientCapabilities
+import org.eclipse.lsp4j.TextDocumentIdentifier
+import org.eclipse.lsp4j.TextDocumentItem
 import org.eclipse.lsp4j.WorkspaceClientCapabilities
 import org.eclipse.lsp4j.WorkspaceDiagnosticParams
 import org.eclipse.lsp4j.WorkspaceDiagnosticReport
@@ -219,6 +224,21 @@ internal class McpWorkspace(
     }
 
     private companion object {
+        /** The language of Ecstasy's documents, as the editors open them. */
+        const val LANGUAGE = "xtc"
+
+        /** The kinds of code actions that xtc_fix lists: all of LSP's. */
+        val CODE_ACTION_KINDS =
+            listOf(
+                CodeActionKind.QuickFix,
+                CodeActionKind.Refactor,
+                CodeActionKind.RefactorExtract,
+                CodeActionKind.RefactorInline,
+                CodeActionKind.RefactorRewrite,
+                CodeActionKind.Source,
+                CodeActionKind.SourceOrganizeImports,
+            )
+
         /** How long [close] waits for a start that still runs. */
         val START_LIMIT = 30.seconds
 
@@ -249,9 +269,7 @@ internal class McpWorkspace(
                                 codeAction =
                                     CodeActionCapabilities().apply {
                                         codeActionLiteralSupport =
-                                            CodeActionLiteralSupportCapabilities(
-                                                CodeActionKindCapabilities(XtcLanguageServer.CODE_ACTION_KINDS),
-                                            )
+                                            CodeActionLiteralSupportCapabilities(CodeActionKindCapabilities(CODE_ACTION_KINDS))
                                         isPreferredSupport = true
                                     }
                                 diagnostic = DiagnosticCapabilities().apply { relatedDocumentSupport = true }

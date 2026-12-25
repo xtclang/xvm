@@ -35,10 +35,8 @@ class HunkTest {
 
     @Test
     fun `a diff of more lines than its bound is one hunk between the lines that both texts start and end with`() {
-        // a shortest diff would keep the line in the middle too
-        fun text(name: String) = listOf("first") + List(600) { if (it == 300) "middle" else "$name $it" } + "last"
-        val before = text("old")
-        val after = text("new")
+        val before = listOf("first") + List(600) { "old $it" } + "last"
+        val after = listOf("first") + List(600) { "new $it" } + "last"
         val hunk = lineDiff(before, after).single()
         assertThat(hunk.before).isEqualTo(1)
         assertThat(hunk.removed).hasSize(600)

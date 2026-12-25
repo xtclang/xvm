@@ -1,61 +1,48 @@
 package org.xvm.lsp.mcp
 
-import org.eclipse.lsp4j.DidCloseTextDocumentParams
-import org.eclipse.lsp4j.DidOpenTextDocumentParams
-import org.eclipse.lsp4j.DocumentDiagnosticParams
 import org.eclipse.lsp4j.RenameParams
 import org.eclipse.lsp4j.TextDocumentIdentifier
-import org.eclipse.lsp4j.TextDocumentItem
-import org.xvm.lsp.adapter.xdk.XdkRename
-import org.xvm.lsp.adapter.xdk.XdkSources
-import org.xvm.lsp.server.XtcLanguageServer
 
 /**
  * `xtc_rename`: renames the declaration that a handle names ([declarations]), and every use of it, as the language
  * server's Rename does, which the compiler proves keeps what every name means in the modules that can use it; a file or
- * folder named after what it renames moves too. It writes the files ([FileEdits]), and answers with a diff of what it
- * wrote, and the notes of what the rename leaves as it is: modules outside the workspace that may use the name, and
- * comments and strings that spell it.
+ * folder named after what it renames moves too. It writes the files ([FileEdits], where writing them rather than
+ * answering with the edits is a design choice), and answers with a diff of what it wrote, and the notes of what the
+ * rename leaves as it is: modules outside the workspace that may use the name, and comments and strings that spell it.
  */
 internal fun renameTool(
     workspace: McpWorkspace,
     roots: Roots,
 ): McpTool =
-    workspaceTool(XTC_RENAME, "Ecstasy rename", DESCRIPTION, RenameArguments, ToolHints.EDITS) { call ->
-        val symbol = call[symbol]
-        val at = call[at]
-        val newName = call[newName]
-        val detail = call[detail]
-        if (!XdkRename.identifier(newName)) throw ToolError("`$newName` can't be a declaration's name.")
-        // the declaration is looked up under the lock, as another tool's edit may move it while this call waits
+    workspaceTool(XTC_RENAME, "Ecstasy rename", DESCRIPTION, SCHEMA, ToolHints.EDITS) { call ->
+        val arguments = call.arguments
+        val symbol = arguments.text("symbol")
+        val at = arguments.string("at")
+        val newName = arguments.text("newName")
+        val detail = arguments.detail()
+        val server = workspace.ready(call)
+        val declaration = chosen(symbol, at, server.declarations(symbol), roots)
+        val uri = declaration.location.uri
+        val named = "`${declaration.qualifiedName}` (${roots.shown(declaration.location)})"
+        val file =
+            Roots.file(uri)?.canonicalFile?.takeIf(roots::holds)
+                ?: throw ToolError("$named is not in the workspace folders; $XTC_RENAME renames only the workspace's declarations.")
         workspace.editing {
-            val server = workspace.ready(call)
-            val known = workspace.known()
-            val declaration = chosen(symbol, at, server.declarations(symbol, roots).items, roots)
-            val uri = declaration.location.uri
-            val named = "`${declaration.qualifiedName}` (${roots.shown(declaration.location)})"
-            val file =
-                XdkSources.file(uri)?.takeIf(roots::holds)
-                    ?: throw ToolError("$named is not in the workspace folders; $XTC_RENAME renames only the workspace's declarations.")
             val text = roots.read(file)
-            val position = declaration.location.range.start
-            call.progress(1.0, message = "The compiler proves the rename")
+            val position = namePosition(text.lines(), declaration.location.range.start, declaration.name)
+            call.progress(0.0, message = "The compiler proves the rename")
             val proved =
-                server.withOpen(uri, text) {
-                    provedRename(RenameParams(TextDocumentIdentifier(uri), position, newName)).answer()
-                } ?: throw ToolError(
-                    "The language server refuses to rename $named to `$newName`, as it can't prove that every name keeps its " +
-                        "meaning: the new name, or its file, may be taken, a library may declare the member too, or the file " +
-                        "is in none of the modules that $XTC_STATUS lists.",
-                )
+                workspace.withOpen(server, uri, text) {
+                    server.provedRename(RenameParams(TextDocumentIdentifier(uri), position, newName)).answer()
+                } ?: throw ToolError("The language server refuses to rename $named to `$newName`: it would change what another name means.")
             val proposal = proved.proposal
-            // the workspace discovers its modules, so no rename should change the ones that settings name
+            // the MCP server's workspace discovers its modules, which no setting of an editor names, as a rename may change
             if (proposal.graph != null) {
                 throw ToolError("Renaming $named changes the source modules that the editor's settings name, which $XTC_RENAME can't.")
             }
             val edits = FileEdits.of(proposal.edit, roots, "Call $XTC_RENAME again.", proposal.textHashes)
             if (edits.isEmpty) return@editing ToolResult.text("Renaming $named to `$newName` changes nothing.")
-            workspace.write(edits, roots, known)
+            workspace.write(edits, roots)
             val notes =
                 listOfNotNull(
                     proposal.scope?.let { scope ->
@@ -72,45 +59,45 @@ internal fun renameTool(
         }
     }
 
-/**
- * [action]'s answer, asked of the server with the document at [uri] open in it with [text], its file's, once the server
- * has compiled its module, as an editor has open the document in which its user renames: a rename's proof starts from the
- * compile of the document's module, which a document that is not open does not have. The document is closed again after
- * [action], and the server reads its file from the disk again.
- */
-private fun <T> XtcLanguageServer.withOpen(
-    uri: String,
-    text: String,
-    action: XtcLanguageServer.() -> T,
-): T {
-    val document = TextDocumentIdentifier(uri)
-    textDocumentService.didOpen(DidOpenTextDocumentParams(TextDocumentItem(uri, LANGUAGE, 1, text)))
-    try {
-        // the document's diagnostics come once its module has compiled
-        textDocumentService.diagnostic(DocumentDiagnosticParams(document)).answer()
-        return action()
-    } finally {
-        textDocumentService.didClose(DidCloseTextDocumentParams(document))
-    }
-}
-
-/** The language of Ecstasy's documents, as the editors open them. */
-private const val LANGUAGE = "xtc"
-
 /** How many of the modules that the compiler proved a rename over its answer names. */
 private const val MODULES_NAMED = 10
 
 private const val DESCRIPTION =
     "Renames an Ecstasy declaration and every use of it in the workspace's modules, and writes the files that it " +
-        "changes; a file or folder named after a renamed module, package or type moves too. The compiler proves first that " +
+        "changes; a file or folder named after a renamed type or package moves too. The compiler proves first that " +
         "the rename keeps what every name means, in every module of the workspace that can use the declaration, and " +
-        "refuses one that it can't prove, naming the modules that do not compile or what may be in the way. `symbol` is a qualified " +
+        "refuses one that it can't prove, as while a module does not compile, saying why. `symbol` is a qualified " +
         "name as $XTC_SEARCH lists it, or an end of it; `at`, a path:line, picks one of overloads that share it. " +
         "Answers with a diff of what it wrote, and notes of what the rename leaves as it is: modules outside the " +
         "workspace that may use the name, and comments and strings that spell it. Call $XTC_REFERENCES first to see " +
-        "the uses. `detail` concise gives the numbers of each file's changed lines instead of the diff."
+        "the uses. `detail` concise gives each file's changed lines instead of the diff."
 
-private object RenameArguments : SymbolArguments() {
-    val newName by text("The declaration's new name: a name alone, not qualified.")
-    val detail by choice<Detail>(DIFF_DETAIL).default(Detail.FULL)
-}
+private val SCHEMA =
+    """
+    {
+      "type": "object",
+      "properties": {
+        "symbol": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A qualified name as $XTC_SEARCH lists it, such as Shapes:Circle.radius, or an end of it."
+        },
+        "at": {
+          "type": "string",
+          "description": "The path:line of the declaration, as $XTC_SEARCH lists it, when several share the name."
+        },
+        "newName": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The declaration's new name: a name alone, not qualified."
+        },
+        "detail": {
+          "type": "string",
+          "enum": ["concise", "full"],
+          "description": "full, the default, gives the diff of each file; concise each file's changed lines."
+        }
+      },
+      "required": ["symbol", "newName"],
+      "additionalProperties": false
+    }
+    """.trimIndent()

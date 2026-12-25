@@ -107,6 +107,22 @@ an item, add the commit that closes it.
   doesn't expand; but 2.1.358 starts the server in the folder where `claude` runs (an entry without
   a folder served it), which its docs don't say, and the guide relies on. A server that read `CLAUDE_PROJECT_DIR` itself would know the host, which the plan
   leaves to packaging; MCP's roots would do it host-neutrally, but 2026-07-28 deprecates them.
+- [ ] A2.2: the edit tools have no preview. A call writes, then answers with the diff; a dry run that
+  answers the diff without writing would let an agent show it first, and `xtc_format` has no check
+  mode like the formatter command's `--check`
+- [ ] A2.2: `xtc_fix` applies one action at a time, by its exact title; no "fix all" of a kind in a
+  file, and it lists actions without the diagnostics that each resolves
+- [ ] A2.2: an edit that creates or deletes a file, or has a snippet, is refused; none of the
+  server's does that today
+- [ ] A2.2: no tool moves files (`xtc/renameFiles`); a rename moves only what is named after what it
+  renames
+- [ ] A2.2: the server is told of each file written, which a look at the disk could miss within one
+  timestamp tick; no test shows that the explicit event is needed, as the inode change time catches
+  every write on the filesystems we test on
+- [ ] A2.2: a write that fails part way leaves what it wrote, and says what it did; there is no
+  undo. Each file is written at once, by the formatter command's `rewrite`
+- [ ] A2.2: the rename's note of outside uses reads as the editors' does, "Ecstasy: modules outside
+  the workspace …", with the MCP server's own advice at its end (`xtcAddConsumers`)
 - [ ] A1.8: the Inspector calls only tools that answer without the language server (the list,
   `xtc_docs`, a refused `xtc_search`); a build, a test run and a program over stdio are A1.7's jar
   session, whose client is ours. Each call starts its own server (nine in all).
