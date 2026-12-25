@@ -28,6 +28,7 @@ internal fun workspaceTools(
         outlineTool(workspace, roots),
         docsTool(),
         buildTool(workspace, roots),
+        testTool(workspace, roots),
     )
 }
 

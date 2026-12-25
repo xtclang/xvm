@@ -68,3 +68,14 @@ an item, add the commit that closes it.
   refused with the server's reason, as in the editors; no tool runs its Gradle build.
 - [ ] A1.5: a cancelled `xtc_build` cancels its `xtc/build` request, which stops the build as an
   editor's cancel does; no test holds a build long enough to cancel it.
+- [ ] A1.5: `xtc_test` runs the modules one after another, all within one `wait`, which covers their
+  builds too. Its progress counts steps, a module's build and each finished test, with no total,
+  though the tests tree could give one.
+- [ ] A1.5: `xtc_test` shows a failure's stack down to xunit's own frames, at most 12 lines, and only
+  counts the run's output unless `output` asks for it; the output keeps its first 2,000 characters
+  and its last 4,000.
+- [ ] A1.5: a cancelled `xtc_test` stops its run, which was checked over stdio by hand; no test
+  cancels a call. `WorkspaceToolsTest` checks the stop at `wait`'s end, with a test that never ends.
+- [ ] A1.5: `xtc_test` finds a module's tests, and checks `tests`' selectors, in the tests tree of
+  the module's latest analysis, which a module that doesn't compile still has; its run then says
+  the build's errors. A selector that the tree lacks is refused, with the tree's selectors.
