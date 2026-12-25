@@ -2,42 +2,27 @@ package org.xvm.lsp.mcp
 
 import org.xvm.lsp.adapter.xdk.XdkCompiledCode
 import org.xvm.lsp.adapter.xdk.XdkCompiledMethod
-import org.xvm.lsp.adapter.xdk.XdkSources
+import org.xvm.lsp.model.Diagnostic
 
 /**
  * `xtc_disassemble`: the compiled code of a module's methods, as the `xtc disass` command prints it, which the language
  * server makes from memory ([org.xvm.lsp.server.XtcLanguageServer.compiledCode]): a workspace module's from the compile
- * of its sources as they are now, a library's or binary dependency's from its module. It writes no file, and needs no
- * build on disk.
+ * of its sources as they are now, a library's or binary dependency's from its module. It reads and writes no file.
  */
-internal fun disassembleTool(
-    workspace: McpWorkspace,
-    roots: Roots,
-): McpTool =
-    workspaceTool(XTC_DISASSEMBLE, "Ecstasy disassembly", DESCRIPTION, DisassembleArguments) { call ->
-        val name = call[module]
-        val method = call[method]
+internal fun disassembleTool(workspace: McpWorkspace): McpTool =
+    workspaceTool(XTC_DISASSEMBLE, "Ecstasy disassembly", DESCRIPTION, SCHEMA) { call ->
+        val arguments = call.arguments
+        val name = arguments.text("module")
+        val method = arguments.string("method")
         val server = workspace.ready(call)
         val code =
-            server.compiledCode(name, method).answer() ?: run {
-                // two files that declare the name keep its module out of the graph
-                val uncompiled = server.uncompiled()
-                val twins =
-                    uncompiled.duplicates
-                        .flatten()
-                        .filter { declares(it, name) }
-                        .toSet()
-                throw ToolError(
-                    (
-                        "No module of the workspace or its libraries is named `$name`; $XTC_STATUS lists the workspace's.\n" +
-                            roots.whyNotCompiled(uncompiled) { it in twins }
-                    ).trimEnd(),
-                )
-            }
+            (server.compiledCode(name, method) ?: throw ToolError("The language server's adapter does not compile."))
+                .answer()
+                ?: throw ToolError("No module of the workspace or its libraries is named `$name`; $XTC_STATUS lists the workspace's.")
         ToolResult.text(
             when (code) {
                 is XdkCompiledCode.Unavailable -> throw ToolError(code.reason)
-                is XdkCompiledCode.NotCompiled -> throw ToolError(notCompiled("The module `$name`", code.diagnostics, "code"))
+                is XdkCompiledCode.NotCompiled -> throw ToolError(notCompiled(name, code.diagnostics))
                 is XdkCompiledCode.Methods -> methods(name, method, code)
             },
         )
@@ -52,12 +37,18 @@ private fun methods(
     if (code.methods.isEmpty()) {
         throw ToolError(if (method == null) "`$name` has no methods." else "`$name` has no method named `$method`.")
     }
-    val header = "${counted(code.methods.size, "method")} of `$name`, ${originText(code.origin)}:\n"
+    val origin =
+        when (code.origin) {
+            XdkCompiledCode.Origin.SOURCES -> "compiled from its sources as they are now"
+            XdkCompiledCode.Origin.BUNDLED -> "the XDK library that the language server bundles"
+            XdkCompiledCode.Origin.DEPENDENCY -> "a binary module that the workspace depends on"
+        }
+    val header = "${counted(code.methods.size, "method")} of `$name`, $origin:\n"
     val blocks =
         code.methods
             .asSequence()
             .map(::block)
-            .fitting(TEXT_LIMIT - header.length - NOTICE_ROOM, first = true, length = String::length)
+            .fitting(TEXT_LIMIT - header.length - NOTICE_ROOM, first = true)
     val left =
         code.methods
             .drop(blocks.size)
@@ -67,34 +58,55 @@ private fun methods(
         if (left.isEmpty()) {
             ""
         } else {
-            val shown = "\nShown: ${blocks.size} of ${code.methods.size}. Ask for one with `method`; not shown: "
-            shown + left.joinToString().cut(NOTICE_ROOM - shown.length - 1) + "\n"
+            "\nShown: ${blocks.size} of ${code.methods.size}. Ask for one with `method`; not shown: " +
+                left.joinToString().cut(NOTICE_ROOM - 60) + "\n"
         }
     return header + blocks.joinToString("") + notice
 }
-
-/** Whether the file at [uri] declares the module [name]; a file that is gone declares none. */
-private fun declares(
-    uri: String,
-    name: String,
-): Boolean = XdkSources.file(uri)?.let { runCatching { XdkSources.declaredModule(XdkSources.read(it), it.path) }.getOrNull() } == name
 
 /** [method]'s code under its identity, or a line that says it has none. */
 private fun block(method: XdkCompiledMethod): String =
     method.code?.let { "\n${method.identity}\n$it\n" } ?: "\n${method.identity}: no code, as an abstract or native method has none\n"
 
+/** Why [name] has no code now: its first errors, for which xtc_diagnostics has the rest. */
+private fun notCompiled(
+    name: String,
+    diagnostics: List<Diagnostic>,
+): String {
+    val errors = diagnostics.filter { it.severity == Diagnostic.Severity.ERROR }
+    val shown = errors.take(ERROR_LINES).joinToString("") { "\n  ${it.message.lines().first()}" }
+    return "`$name` does not compile now, so it has no code: ${counted(errors.size, "error")}$shown\n$XTC_DIAGNOSTICS lists them all."
+}
+
 /** The room kept for the notice of a cut answer. */
 private const val NOTICE_ROOM = 400
+
+private const val ERROR_LINES = 5
 
 private const val DESCRIPTION =
     "Shows the compiled code of an Ecstasy module's methods, op by op, as the `xtc disass` command prints it. A " +
         "workspace module's comes from the compile of its sources as they are now, saved or not, with no build first; " +
         "a library's, such as ecstasy.xtclang.org, or a binary dependency's from its module. `module` is a module's " +
         "name, as $XTC_STATUS lists the workspace's; `method` narrows it to the methods of that name, which a large " +
-        "module needs. Use it to see what the compiler made of the code, such as how a construct compiles. A workspace " +
-        "module that does not compile, or imports one that does not, gives its build's first errors instead."
+        "module needs. For what the compiler made of the code, such as how a construct compiles."
 
-private object DisassembleArguments : ToolArguments() {
-    val module by text("A module's name: the workspace's, as $XTC_STATUS lists them, or a library's, as ecstasy.xtclang.org.")
-    val method by text("The name of the methods to show; without it, all of the module's.").optional()
-}
+private val SCHEMA =
+    """
+    {
+      "type": "object",
+      "properties": {
+        "module": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A module's name: the workspace's, as $XTC_STATUS lists them, or a library's, as ecstasy.xtclang.org."
+        },
+        "method": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The name of the methods to show; all of the module's by default."
+        }
+      },
+      "required": ["module"],
+      "additionalProperties": false
+    }
+    """.trimIndent()

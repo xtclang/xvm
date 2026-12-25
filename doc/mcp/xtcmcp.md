@@ -750,7 +750,13 @@ points to 6.3.
     depth, a recursive call followed once), `xtc_implementations`, `xtc_inferred_types` (type inlay
     hints), the `explore` group, over the server's own requests; 2026-12-25
   - [ ] `xtc_members` (gap A-6); describe by type name is A1.4's
-  - [ ] `xtc_check_snippet`, `xtc_new_project`, `xtc_disassemble`, the `project` group
+  - [x] `xtc_check_snippet`, `xtc_new_project`, `xtc_disassemble`, the `project` group; 2026-12-25.
+    The snippet check compiles on the compiler's worker against the workspace's libraries
+    (`XtcLanguageServer.checkSource`); the disassembly comes from the server's memory
+    (`XtcLanguageServer.compiledCode`): a workspace module's from the compile of its sources as they
+    are now, a library's or binary dependency's from its module, linked first, with no build and no
+    file. A new project is `XtcProjectCreator`'s, as the IntelliJ wizard makes one, which the server
+    is told of as an editor's file events tell it. Master fixes found on the way: `xtc disass` (#1164)
   - New: N6
 - [ ] **A2.4 `structuredContent` with `outputSchema`** on data tools, text mirror kept — S, needs: A1.6
 - [ ] **A2.5 Resources, templates and completion** — M, needs: A1.4. XDK sources, docs, diagnostic

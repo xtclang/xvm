@@ -1,6 +1,5 @@
 package org.xvm.lsp.mcp
 
-import org.xvm.lsp.adapter.xdk.XdkSources
 import org.xvm.lsp.model.Diagnostic
 
 /**
@@ -9,16 +8,15 @@ import org.xvm.lsp.model.Diagnostic
  * tool puts in a module of its own. Each problem is placed in the source as given.
  */
 internal fun checkSnippetTool(workspace: McpWorkspace): McpTool =
-    workspaceTool(XTC_CHECK_SNIPPET, "Ecstasy snippet check", DESCRIPTION, SnippetArguments) { call ->
-        val source = call[source]
+    workspaceTool(XTC_CHECK_SNIPPET, "Ecstasy snippet check", DESCRIPTION, SCHEMA) { call ->
+        val source = call.arguments.text("source")
         // a snippet that is no module goes into one, a line above it
-        val whole = XdkSources.declaredModule(source, NAME) != null
+        val whole = MODULE.containsMatchIn(source)
         val text = if (whole) source else "module $WRAPPER {\n$source\n}\n"
         val shift = if (whole) 0 else 1
         val server = workspace.ready(call)
         val problems =
-            server
-                .checkSource(text, NAME)
+            (server.checkSource(text, NAME) ?: throw ToolError("The language server's adapter does not compile."))
                 .answer()
                 .filter { it.severity == Diagnostic.Severity.ERROR || it.severity == Diagnostic.Severity.WARNING }
                 .sortedWith(compareBy({ it.location.startLine }, { it.location.startColumn }))
@@ -40,30 +38,25 @@ internal fun checkSnippetTool(workspace: McpWorkspace): McpTool =
         )
     }
 
-/**
- * The problem's place in the snippet as given, its severity, code and message, and its source line; `-` for a place
- * outside the snippet's lines, as one of the module that it goes into, or for none, as a crash of the compiler's has,
- * which the compiler puts at the start of the text without a span.
- */
+/** The problem's place in the snippet as given, its severity, code and message, and its source line. */
 private fun Diagnostic.shown(
     lines: List<String>,
     shift: Int,
 ): String {
-    val placed = location.endLine > 0 || location.endColumn > 0
-    val line = if (placed) location.startLine - shift else -1
-    val place = if (line in lines.indices) "${line + 1}:${location.startColumn + 1}" else "-"
-    // the compiler's message starts with its code, which the line has already
-    val message = message.lines().first().removePrefix("$code: ")
+    val line = (location.startLine - shift).coerceIn(0, maxOf(0, lines.size - 1))
     val code = code?.let { "  $it" }.orEmpty()
     val source =
         lines
             .getOrNull(line)
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
-            ?.let { "\n      ${it.cut(SOURCE_LINE_LIMIT)}" }
+            ?.let { "\n      ${it.cut(LINE_LIMIT)}" }
             .orEmpty()
-    return "  $place  ${severity.name.lowercase()}$code  $message$source\n"
+    return "  ${line + 1}:${location.startColumn + 1}  ${severity.name.lowercase()}$code  ${message.lines().first()}$source\n"
 }
+
+/** A module declaration, which makes a snippet a whole module's source. */
+private val MODULE = Regex("^\\s*module\\s", RegexOption.MULTILINE)
 
 /** The name of the module that a snippet that is no module goes into. */
 private const val WRAPPER = "Snippet"
@@ -71,13 +64,27 @@ private const val WRAPPER = "Snippet"
 /** The snippet's name, as its compile calls it. */
 private const val NAME = "snippet.x"
 
+private const val LINE_LIMIT = 160
+
 private const val DESCRIPTION =
     "Compiles a piece of Ecstasy that no file holds and lists its errors and warnings: a whole module (`module Name " +
         "{ ... }`), or what goes inside one, such as a class or a method, which it compiles inside a module of its own. " +
         "It compiles against the libraries that the workspace compiles against, the XDK's among them, and changes no " +
         "file or diagnostic of the workspace. Use it to try how a construct is written; each problem has its " +
-        "line:column (1-based) in the source as given, or `-` outside its lines or for no place."
+        "line:column (1-based) in the source as given."
 
-private object SnippetArguments : ToolArguments() {
-    val source by text("Ecstasy source: a whole module, or the declarations that go inside one.")
-}
+private val SCHEMA =
+    """
+    {
+      "type": "object",
+      "properties": {
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Ecstasy source: a whole module, or the declarations that go inside one."
+        }
+      },
+      "required": ["source"],
+      "additionalProperties": false
+    }
+    """.trimIndent()

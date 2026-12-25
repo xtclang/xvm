@@ -125,9 +125,9 @@ private const val MESSAGE_LIMIT = 300
 
 private const val DESCRIPTION =
     "Builds the workspace's Ecstasy modules, as an editor's Build does: compiles them with the XDK that the language " +
-        "server bundles, into each workspace folder's build/xtc/embedded/lib, and says each module's outcome, with its " +
-        ".xtc file, and the build's errors and warnings. `module` builds a module, as $XTC_STATUS lists it, and those it " +
-        "depends on; `folder` a workspace folder's modules; neither, every module. A module whose sources and " +
+        "server bundles, into the server's build folder of each workspace folder, and says each module's outcome, with " +
+        "the .xtc file that it wrote, and the build's errors and warnings. `module` builds a module, as $XTC_STATUS " +
+        "lists it, and those it depends on; `folder` a workspace folder's modules; neither, every module. A module whose sources and " +
         "dependencies an earlier compile had is reused, unless `rebuild`. It builds the files as they " +
         "are on disk. A folder whose Gradle build has another XDK, or whose modules replace the XDK's own, is refused, " +
         "with the reason: build it with Gradle."

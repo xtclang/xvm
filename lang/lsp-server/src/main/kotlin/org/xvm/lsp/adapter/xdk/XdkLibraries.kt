@@ -134,6 +134,12 @@ internal object XdkLibraries {
 
     internal fun module(name: String) = bundle.repository.loadModule(name)
 
+    /** A tree of the bundled module [name] of its own, read from its file, which no compile shares; null for none. */
+    internal fun read(name: String): FileStructure? =
+        bundle.revisions[name]
+            ?.let { revision -> files.entries.first { it.value == revision }.key }
+            ?.let { file -> resource(file).use(::FileStructure) }
+
     /**
      * The bundled module [name], linked to the modules that it imports, as a compile links those that it uses: until one
      * does, the types in it name classes of the others that can't be found. Linking what is linked changes nothing. Asked

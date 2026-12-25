@@ -141,6 +141,18 @@ an item, add the commit that closes it.
   them all
 - [ ] A2.3: the Inspector's check turns every group on, which `check.mjs` names; a new group must be
   added there
+- [ ] A2.3: a disassembly prints an op's constant arguments as pool indexes (`#-18`) or `<label>`, not
+  by name, as `xtc disass` does: an agent sees the ops' shape, not which method a call calls. Naming
+  them is javatools' `Op.toString` work
+- [ ] A2.3: `xtc_new_project` runs `XtcProjectCreator` in the MCP process, as the IntelliJ wizard runs
+  it in the IDE's, and then tells the server of the files; no server request makes projects
+- [ ] A2.3: the disassembly of a module that the server compiles with another XDK is refused, as its
+  build is (the Gradle build mode); the code would be the bundled compiler's, not that build's
+- [ ] Master: the embedded build's folder exists only as a hand-off between processes. Runs load the
+  modules from it in the run worker (`modulePath`), and tests start `xtc test` on it and on a copy of
+  the bundled XDK in a temporary folder. Sending the worker the module bytes that the server holds,
+  and running tests in the worker over the channel, would leave writing `.xtc` files to an explicit
+  export (#1165 names today's folders in one place)
 - [ ] A1.8: the Inspector calls only tools that answer without the language server (the list,
   `xtc_docs`, a refused `xtc_search`); a build, a test run and a program over stdio are A1.7's jar
   session, whose client is ours. Each call starts its own server (nine in all).

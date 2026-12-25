@@ -35,9 +35,14 @@ internal fun workspaceTools(
         add(fixTool(workspace, roots))
         add(formatTool(workspace, roots))
         add(docsTool())
+        if (ToolGroup.PROJECT in groups) add(checkSnippetTool(workspace))
         add(buildTool(workspace, roots))
         add(testTool(workspace, roots))
         add(runTool(workspace, roots))
+        if (ToolGroup.PROJECT in groups) {
+            add(newProjectTool(workspace, roots))
+            add(disassembleTool(workspace))
+        }
     }
 }
 

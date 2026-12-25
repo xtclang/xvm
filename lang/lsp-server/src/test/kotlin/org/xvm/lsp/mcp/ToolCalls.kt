@@ -6,7 +6,6 @@ import org.xvm.lsp.adapter.CompilerTestSupport
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.testing.awaited
 import java.nio.file.Path
-import java.util.concurrent.CompletableFuture
 
 // Calls of the workspace's tools, as a model makes them, for the tests of the tools.
 

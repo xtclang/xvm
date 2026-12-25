@@ -8,7 +8,7 @@ import org.xvm.lsp.model.Diagnostic
 internal sealed interface XdkCompiledCode {
     /** The compiled code of the module's methods that were asked for, in the order its file holds them. */
     data class Methods(
-        val origin: XdkModuleOrigin,
+        val origin: Origin,
         val methods: List<XdkCompiledMethod>,
     ) : XdkCompiledCode
 
@@ -18,19 +18,31 @@ internal sealed interface XdkCompiledCode {
     ) : XdkCompiledCode
 
     /**
-     * A module whose code the server does not show, and why: one that imports, or whose imports import, a module that
-     * neither the workspace nor the XDK has at the version asked for.
+     * A module whose code the server does not show, and why: a workspace module built with another XDK, which the server
+     * does not compile for a build, or a module that imports one that is missing.
      */
     data class Unavailable(
         val reason: String,
     ) : XdkCompiledCode
+
+    /** Where the code comes from. */
+    enum class Origin {
+        /** The compile of the workspace module's sources as they are now, saved or not. */
+        SOURCES,
+
+        /** The XDK library that the server bundles. */
+        BUNDLED,
+
+        /** A binary module that the workspace's modules depend on. */
+        DEPENDENCY,
+    }
 
     companion object {
         /** The code of [file]'s methods named [method], or of all of them. */
         fun of(
             file: FileStructure,
             method: String?,
-            origin: XdkModuleOrigin,
+            origin: Origin,
         ): Methods =
             Methods(
                 origin,
