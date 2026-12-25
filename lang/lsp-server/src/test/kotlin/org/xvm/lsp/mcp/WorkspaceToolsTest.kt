@@ -80,25 +80,7 @@ class WorkspaceToolsTest {
             assertThat(tools.text("xtc_describe", """{"symbol": "Map.getOrDefault"}"""))
                 .containsPattern("\necstasy:maps\\.Map\\.getOrDefault  method  \\S*ecstasy/maps/Map\\.x:\\d+\n")
                 .contains("getOrDefault(")
-            // an edit on disk, which no watcher reports, shows in the next description
-            write("lib/Good.x", "module Good {\n    /** The new answer. */\n    Int answer() = 43;\n}\n")
-            assertThat(tools.text("xtc_describe", """{"symbol": "Good:answer"}""")).contains("The new answer.", "Int answer() = 43;")
-            assertThat(tools.error("xtc_describe", """{"symbol": "Good:answe"}""")).isEqualTo(
-                "No declaration is named `Good:answe`; near matches: `Good:answer`. " +
-                    "xtc_search finds declarations by name, and lists each by the name that `symbol` takes.",
-            )
-        }
-    }
-
-    @Test
-    fun `xtc_references lists a declaration's uses by file, and xtc_outline a file's or a module's declarations`() {
-        CompilerTestSupport.configure()
-        // TODO the language server finds no references while any module of the workspace fails to compile, so this
-        //  workspace has none that does (doc/mcp/remaining.md)
-        write("lib/Good.x", "module Good {\n    /** The answer. */\n    Int answer() = 42;\n\n    Int twice() = answer() * 2;\n}\n")
-        McpWorkspace(listOf(directory.toFile().canonicalFile)) { XdkAdapter() }.use { workspace ->
-            val tools = tools(workspace)
-            workspace.firstDiagnostics.awaited("the workspace's first diagnostics")
+            // Broken can't use Good's declarations, so its errors leave their references (#1158)
             assertThat(tools.text("xtc_references", """{"symbol": "answer"}""")).isEqualTo(
                 "1 reference to `Good:answer` (lib/Good.x:3) in 1 file.\n\nlib/Good.x\n  5:19  Int twice() = answer() * 2;\n",
             )
@@ -118,7 +100,15 @@ class WorkspaceToolsTest {
             ).isEqualTo("Give `path` or `module`, one of the two.")
             assertThat(
                 tools.error("xtc_outline", """{"module": "Bad"}"""),
-            ).isEqualTo("No module of the workspace is named `Bad`; its modules: Good.")
+            ).isEqualTo("No module of the workspace is named `Bad`; its modules: Broken, Good.")
+
+            // an edit on disk, which no watcher reports, shows in the next description
+            write("lib/Good.x", "module Good {\n    /** The new answer. */\n    Int answer() = 43;\n}\n")
+            assertThat(tools.text("xtc_describe", """{"symbol": "Good:answer"}""")).contains("The new answer.", "Int answer() = 43;")
+            assertThat(tools.error("xtc_describe", """{"symbol": "Good:answe"}""")).isEqualTo(
+                "No declaration is named `Good:answe`; near matches: `Good:answer`. " +
+                    "xtc_search finds declarations by name, and lists each by the name that `symbol` takes.",
+            )
         }
     }
 
