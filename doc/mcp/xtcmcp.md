@@ -689,9 +689,10 @@ points to 6.3.
       about for 10 minutes is stopped
   - [x] Summaries: per-module outcomes, failed tests with message and location, output head and tail
   - Touches: #756, #1005, PR #910 (its closure builds help unchanged). New: N5
-- [ ] **A1.6 Output shaping and instructions** — S, needs: A1.4, A1.5
-  - [ ] Limits, cut notices, `detail`, 1-based text positions beside #1005's JSON shape, relative paths
-  - [ ] Descriptions under 4,096 characters; deterministic order; the server's workflow instructions
+- [x] **A1.6 Output shaping and instructions** — S, needs: A1.4, A1.5
+  - [x] Limits, cut notices, `detail`, 1-based text positions beside #1005's JSON shape, relative paths;
+    `detail` on `xtc_diagnostics`, `xtc_describe` and `xtc_references`, and the JSON waits for A2.4
+  - [x] Descriptions under 4,096 characters; deterministic order; the server's workflow instructions
 - [ ] **A1.7 Tests** — S/M, needs: A1.4, A1.5
   - [ ] Protocol unit tests (both eras, every error code); tool tests on fixtures in process
   - [ ] `mcpStdioTest` over the packaged jar beside `compilerStdioTest`, both eras; every stdout line
@@ -898,7 +899,8 @@ Still open:
 8. **Start-up time** to a first answer and a first diagnostics result, against the hosts' limits (A1.2):
    answered in A1.2, 0.23 s and 21 s on `manualTests`.
 9. **The XDK distribution:** does it ship the language server jar? If so, an `xtc mcp` launcher is possible.
-10. **Position bases:** 1-based text beside #1005's zero-based JSON; confirm in A1.4.
+10. **Position bases:** 1-based text beside #1005's zero-based JSON; confirm in A1.4. Answered in A1.6:
+    every tool's text is 1-based, as `line:column` or `path:line`; the JSON comes with A2.4.
 11. **Inferred, not run:** doc comments are absent from `.xtc`; a JSON-only xenia POST endpoint works
     today; the fat jar carries Jetty through the shaded javatools jar; lib_crypto gives Ecstasy code an
     HMAC.

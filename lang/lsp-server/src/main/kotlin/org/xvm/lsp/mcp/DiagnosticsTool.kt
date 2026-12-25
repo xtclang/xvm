@@ -20,15 +20,16 @@ internal fun diagnosticsTool(
         val least = SEVERITIES.getValue(arguments.choice("severity", "warning", SEVERITIES.keys))
         val limit = arguments.integer("limit", DEFAULT_LIMIT, 1..MAX_LIMIT)
         val paths = arguments.strings("paths").map(roots::resolve)
+        val detail = arguments.detail()
         val server = workspace.ready(call)
         call.progress(1.0, message = "Compiling the workspace")
-        val report = server.workspaceDiagnostics(WorkspaceDiagnosticParams(emptyList())).get()
+        val report = server.workspaceDiagnostics(WorkspaceDiagnosticParams(emptyList())).answer()
         val problems =
             report.items
                 .mapNotNull { it.left }
                 .flatMap { document -> document.items.map { Problem(document.uri, Roots.file(document.uri), it) } }
                 .filter { problem -> paths.isEmpty() || paths.any { problem.file?.toPath()?.startsWith(it.toPath()) == true } }
-        ToolResult.text(listing(problems, least, limit, roots, paths.isNotEmpty()))
+        ToolResult.text(listing(problems, least, limit, detail, roots, paths.isNotEmpty()))
     }
 
 /** A diagnostic of the document at [uri], whose [file] it is when it is one. */
@@ -45,6 +46,7 @@ private fun listing(
     problems: List<Problem>,
     least: DiagnosticSeverity,
     limit: Int,
+    detail: Detail,
     roots: Roots,
     narrowed: Boolean,
 ): String {
@@ -68,7 +70,7 @@ private fun listing(
     val blocks =
         files.entries
             .asSequence()
-            .map { (uri, group) -> block(roots.shown(uri), group) }
+            .map { (uri, group) -> block(roots.shown(uri), group, detail) }
             .fitting(TEXT_LIMIT - header.length)
     val shown = files.values.take(blocks.size).sumOf { it.size }
     val notice =
@@ -77,27 +79,38 @@ private fun listing(
 
             else ->
                 "Listed: $shown of ${listed.size}, most severe first. Narrow with `paths` or `severity`" +
-                    if (shown == limit) ", or raise `limit`.\n" else ".\n"
+                    when {
+                        shown == limit -> ", or raise `limit`.\n"
+                        detail == Detail.FULL -> ", or give `detail` concise, which leaves out the source lines.\n"
+                        else -> ".\n"
+                    }
         }
     return header + notice + blocks.joinToString("")
 }
 
-/** A file's [problems] under its [path], in the order of their lines, with the source lines of one read of the file. */
+/**
+ * A file's [problems] under its [path], in the order of their places, each with its source line, from one read of the
+ * file, at full [detail].
+ */
 private fun block(
     path: String,
     problems: List<Problem>,
+    detail: Detail,
 ): String {
     val lines =
         try {
             problems
                 .first()
                 .file
+                ?.takeIf { detail == Detail.FULL }
                 ?.readLines()
                 .orEmpty()
         } catch (_: IOException) {
             emptyList()
         }
-    return problems.sortedBy { it.diagnostic.range.start.line }.joinToString("", prefix = "\n$path\n") { entry(it, lines) }
+    return problems
+        .sortedWith(compareBy({ it.diagnostic.range.start.line }, { it.diagnostic.range.start.character }))
+        .joinToString("", prefix = "\n$path\n") { entry(it, lines) }
 }
 
 /** A diagnostic's lines: `line:column severity code: message`, 1-based, then its source line from [lines]. */
@@ -197,7 +210,8 @@ private const val DESCRIPTION =
         "file: each with its line:column (1-based), severity, code and message, and the source line. Errors come " +
         "first. Call it after every edit. By default it lists errors and warnings; `severity` lists down to " +
         "information or hints, or only errors. `paths` narrows it to files or folders, absolute or relative to a " +
-        "workspace folder. `limit` bounds how many it lists (100 by default); a cut list says what it left out."
+        "workspace folder. `limit` bounds how many it lists (100 by default); a cut list says what it left out. " +
+        "`detail` concise leaves out the source lines."
 
 private val SCHEMA =
     """
@@ -219,6 +233,11 @@ private val SCHEMA =
           "minimum": 1,
           "maximum": 1000,
           "description": "How many problems to list at most; 100 by default."
+        },
+        "detail": {
+          "type": "string",
+          "enum": ["concise", "full"],
+          "description": "full, the default, gives each problem's source line; concise only its line:column, code and message."
         }
       },
       "additionalProperties": false

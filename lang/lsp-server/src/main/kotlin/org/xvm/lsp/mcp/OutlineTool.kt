@@ -31,7 +31,7 @@ internal fun outlineTool(
         val server = workspace.ready(call)
         val (subject, files) = named(server)
         // a workspace pull leaves each module's analysis current with the disk, which the outline is read from
-        server.workspaceDiagnostics(WorkspaceDiagnosticParams(emptyList())).get()
+        server.workspaceDiagnostics(WorkspaceDiagnosticParams(emptyList())).answer()
         ToolResult.text(outline(server, subject, files, depth, roots))
     }
 
@@ -100,7 +100,7 @@ private fun block(
     val symbols =
         server.textDocumentService
             .documentSymbol(DocumentSymbolParams(TextDocumentIdentifier(file.toURI().toString())))
-            .get()
+            .answer()
             .mapNotNull { if (it.isRight) it.right else null }
     return buildString {
         append('\n').append(roots.shown(file)).append('\n')

@@ -4,6 +4,7 @@ import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import org.eclipse.lsp4j.jsonrpc.ResponseErrorException
+import org.slf4j.LoggerFactory
 import org.xvm.lsp.protocol.SourceModuleConfiguration
 import org.xvm.lsp.server.XtcLanguageServer
 import java.util.concurrent.CompletableFuture
@@ -40,7 +41,9 @@ internal const val INSTRUCTIONS =
         "Before changing a declaration, list its uses with $XTC_REFERENCES. See what a file or module declares with " +
         "$XTC_OUTLINE. " +
         "Edit files with your own tools; after each edit, call $XTC_DIAGNOSTICS, which compiles the files as they are on disk. " +
-        "Build the modules with $XTC_BUILD, run their tests with $XTC_TEST, and run a module with $XTC_RUN."
+        "Build the modules with $XTC_BUILD, run their tests with $XTC_TEST, and run a module with $XTC_RUN. " +
+        "Places are path:line:column, 1-based, with paths relative to a workspace folder. A long answer is cut, and " +
+        "says so and how to narrow it: `limit`, `paths`, or `detail` concise."
 
 /**
  * A failure that the model can correct, such as an argument out of range, or one that it should know of, such as a
@@ -51,7 +54,11 @@ internal class ToolError(
     override val message: String,
 ) : Exception(message, null, false, false)
 
-/** A read-only tool of the workspace, whose [call] may throw [ToolError] for a failure the model can correct. */
+/**
+ * A tool of the workspace, read-only unless its [hints] say otherwise, whose [call] may throw [ToolError] for a failure
+ * the model can correct. Any other failure, but an interrupt, is an error result too, which says what failed, with
+ * its stack in the server's log: the model reads a result, as it may not read a protocol error.
+ */
 internal fun workspaceTool(
     name: String,
     title: String,
@@ -67,9 +74,32 @@ internal fun workspaceTool(
             call(toolCall)
         } catch (failure: ToolError) {
             ToolResult.error(failure.message)
+        } catch (interrupted: InterruptedException) {
+            throw interrupted
+        } catch (failure: Exception) {
+            logger.warn("the tool {} failed", name, failure)
+            val cause = failure.unwrapped()
+            ToolResult.error(
+                "$name failed: ${cause.message ?: cause.javaClass.simpleName}. The server's log has its stack; " +
+                    "$XTC_STATUS says whether the language server still runs.",
+            )
         }
     }
 }
+
+/** How much a data tool says of each thing it lists: [CONCISE], its place and gist; [FULL], its source lines too. */
+internal enum class Detail { CONCISE, FULL }
+
+/** The argument `detail`, [Detail.FULL] when it is absent. */
+internal fun JsonObject.detail(): Detail = Detail.valueOf(choice("detail", "full", listOf("concise", "full")).uppercase())
+
+/** The failure that this one, a future's, wraps, or this one. */
+private tailrec fun Throwable.unwrapped(): Throwable {
+    val inner = cause
+    return if ((this is ExecutionException || this is CompletionException) && inner != null) inner.unwrapped() else this
+}
+
+private val logger = LoggerFactory.getLogger("org.xvm.lsp.mcp.WorkspaceTools")
 
 /**
  * The language server, once it has started and been told what changed on disk ([McpWorkspace.current]), which a
@@ -107,7 +137,7 @@ internal fun <T> CompletableFuture<T>.answer(): T =
 
 /** The workspace's source module named [name], as xtc_status lists it; a tool error names its modules. */
 internal fun XtcLanguageServer.sourceModule(name: String): SourceModuleConfiguration {
-    val modules = compilerSourceModules().get()
+    val modules = compilerSourceModules().answer()
     return modules.firstOrNull { it.name == name }
         ?: throw ToolError(
             "No module of the workspace is named `$name`" +

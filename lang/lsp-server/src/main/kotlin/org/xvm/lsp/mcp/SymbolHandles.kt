@@ -13,13 +13,13 @@ import java.io.IOException
  * declarations closest to it, which the model may have meant.
  */
 internal fun XtcLanguageServer.declarations(symbol: String): List<QualifiedSymbol> {
-    val named = symbols(SymbolsParams(symbol, exact = true)).get()
+    val named = symbols(SymbolsParams(symbol, exact = true)).answer()
     if (named.isNotEmpty()) return named
     // the handle's last part finds near matches when its qualifier names nothing
     val near =
         symbols(SymbolsParams(symbol))
-            .get()
-            .ifEmpty { symbols(SymbolsParams(symbol.split('.', ':').last())).get() }
+            .answer()
+            .ifEmpty { symbols(SymbolsParams(symbol.split('.', ':').last())).answer() }
             .map { it.qualifiedName }
             .distinct()
             .take(NEAR_MATCHES)

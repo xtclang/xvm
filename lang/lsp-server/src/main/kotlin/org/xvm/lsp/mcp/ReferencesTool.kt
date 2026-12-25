@@ -20,6 +20,7 @@ internal fun referencesTool(
         val symbol = arguments.text("symbol")
         val at = arguments.string("at")
         val limit = arguments.integer("limit", DEFAULT_LIMIT, 1..MAX_LIMIT)
+        val detail = arguments.detail()
         val server = workspace.ready(call)
         val declaration = chosen(symbol, at, server.declarations(symbol), roots)
         val lines = sourceLines(declaration.location.uri)
@@ -27,9 +28,9 @@ internal fun referencesTool(
         val uses =
             server.textDocumentService
                 .references(ReferenceParams(TextDocumentIdentifier(declaration.location.uri), position, ReferenceContext(false)))
-                .get()
+                .answer()
                 .orEmpty()
-        ToolResult.text(listing(declaration, uses, limit, roots))
+        ToolResult.text(listing(declaration, uses, limit, detail, roots))
     }
 
 /** The one of [declarations], all named [symbol], that [at] picks, or the only one; a tool error lists their places. */
@@ -52,6 +53,7 @@ private fun listing(
     declaration: QualifiedSymbol,
     uses: List<Location>,
     limit: Int,
+    detail: Detail,
     roots: Roots,
 ): String {
     val name = "`${declaration.qualifiedName}` (${roots.shown(declaration.location)})"
@@ -65,16 +67,28 @@ private fun listing(
     val blocks =
         files.entries
             .asSequence()
-            .map { (uri, group) -> block(uri, group, roots) }
+            .map { (uri, group) -> if (detail == Detail.FULL) block(uri, group, roots) else places(uri, group, roots) }
             .fitting(TEXT_LIMIT - header.length)
     val shown = files.values.take(blocks.size).sumOf { it.size }
     val notice =
         when {
             shown == uses.size -> ""
-            else -> "Listed: $shown of ${uses.size}, by file." + if (shown == limit) " Raise `limit` for more.\n" else "\n"
+            shown == limit -> "Listed: $shown of ${uses.size}, by file. Raise `limit` for more.\n"
+            detail == Detail.FULL -> "Listed: $shown of ${uses.size}, by file. `detail` concise lists more, without their source lines.\n"
+            else -> "Listed: $shown of ${uses.size}, by file.\n"
         }
     return header + notice + blocks.joinToString("")
 }
+
+/** The [uses] in the file at [uri] on one line: its path, then each one's line:column. */
+private fun places(
+    uri: String,
+    uses: List<Location>,
+    roots: Roots,
+): String =
+    uses.joinToString(", ", prefix = "  ${roots.shown(uri)}  ", postfix = "\n") {
+        "${it.range.start.line + 1}:${it.range.start.character + 1}"
+    }
 
 /** The [uses] in the file at [uri], under its path, each with its line:column and its source line. */
 private fun block(
@@ -104,7 +118,8 @@ private const val DESCRIPTION =
         "line:column (1-based) and its source line. Call it before changing a declaration. `symbol` is a qualified " +
         "name as $XTC_SEARCH lists it, `ecstasy:maps.Map.getOrDefault`, or any end of it after a dot or the colon. " +
         "Overloads share a name: `at`, a path:line as $XTC_SEARCH lists it, picks one. `limit` bounds how many it " +
-        "lists (100 by default); a cut list says what it left out."
+        "lists (100 by default); a cut list says what it left out. `detail` concise gives a file's uses on one line, " +
+        "without their source lines."
 
 private val SCHEMA =
     """
@@ -125,6 +140,11 @@ private val SCHEMA =
           "minimum": 1,
           "maximum": 1000,
           "description": "How many uses to list at most; 100 by default."
+        },
+        "detail": {
+          "type": "string",
+          "enum": ["concise", "full"],
+          "description": "full, the default, gives each use's source line; concise each file's uses on one line, as line:column."
         }
       },
       "required": ["symbol"],

@@ -24,7 +24,7 @@ internal fun searchTool(
         val found =
             server
                 .symbols(SymbolsParams(query))
-                .get()
+                .answer()
                 .filter { scope == "all" || it.library == (scope == "libraries") }
                 .filter { kind == null || it.kind in KINDS.getValue(kind) }
         ToolResult.text(listing(query, found, limit, roots))

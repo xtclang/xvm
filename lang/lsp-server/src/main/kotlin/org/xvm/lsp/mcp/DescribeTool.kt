@@ -17,6 +17,7 @@ internal fun describeTool(
 ): McpTool =
     workspaceTool(XTC_DESCRIBE, "Ecstasy declaration", DESCRIPTION, SCHEMA) { call ->
         val symbol = call.arguments.text("symbol")
+        val detail = call.arguments.detail()
         val server = workspace.ready(call)
         val declarations = server.declarations(symbol)
         val header = if (declarations.size > 1) "${declarations.size} declarations are named `$symbol`, as overloads are.\n" else ""
@@ -24,7 +25,7 @@ internal fun describeTool(
             declarations
                 .take(DECLARATION_LIMIT)
                 .asSequence()
-                .map { description(server, it, roots) }
+                .map { description(server, it, detail, roots) }
                 .fitting(TEXT_LIMIT - header.length, first = true)
         val rest = declarations.drop(described.size)
         ToolResult.text(
@@ -39,10 +40,11 @@ internal fun describeTool(
         )
     }
 
-/** [declaration] as the tool describes it: a line that names it, its hover, then its source. */
+/** [declaration] as the tool describes it: a line that names it, its hover, then, at full [detail], its source. */
 private fun description(
     server: XtcLanguageServer,
     declaration: QualifiedSymbol,
+    detail: Detail,
     roots: Roots,
 ): String {
     val lines = sourceLines(declaration.location.uri)
@@ -50,14 +52,14 @@ private fun description(
     val hover =
         server.textDocumentService
             .hover(HoverParams(TextDocumentIdentifier(declaration.location.uri), namePosition(lines, start, declaration.name)))
-            .get()
+            .answer()
             ?.text()
             ?.takeIf { it.isNotEmpty() }
     return buildString {
         append('\n').append(declaration.qualifiedName).append("  ").append(kindName(declaration.kind))
         append("  ").append(roots.shown(declaration.location)).append('\n')
         append(hover ?: "The language server gives no signature or documentation for it.").append('\n')
-        val excerpt = excerpt(lines, start.line)
+        val excerpt = if (detail == Detail.FULL) excerpt(lines, start.line) else emptyList()
         if (excerpt.isNotEmpty()) {
             append("\nSource:\n")
             val width = (excerpt.last().first + 1).toString().length
@@ -118,7 +120,8 @@ private const val DESCRIPTION =
         "workspace or of its libraries (the XDK's among them). It gives the declaration's kind and path:line (1-based), " +
         "its signature and documentation, and its source, up to 20 lines. `symbol` is a qualified name as $XTC_SEARCH " +
         "lists it, `ecstasy:maps.Map.getOrDefault`, or any end of it after a dot or the colon, `Map.getOrDefault`. " +
-        "Overloads share a name, and each is described. A name that matches nothing is an error that lists near matches."
+        "Overloads share a name, and each is described. A name that matches nothing is an error that lists near matches. " +
+        "`detail` concise leaves out the source."
 
 private val SCHEMA =
     """
@@ -129,6 +132,11 @@ private val SCHEMA =
           "type": "string",
           "minLength": 1,
           "description": "A qualified name as $XTC_SEARCH lists it, such as ecstasy:maps.Map.getOrDefault, or an end of it, such as Map.getOrDefault."
+        },
+        "detail": {
+          "type": "string",
+          "enum": ["concise", "full"],
+          "description": "full, the default, gives the declaration's source too; concise its kind, place, signature and documentation."
         }
       },
       "required": ["symbol"],

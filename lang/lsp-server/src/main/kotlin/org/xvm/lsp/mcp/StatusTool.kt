@@ -21,15 +21,15 @@ internal fun statusTool(
                 when (start.state()) {
                     Future.State.SUCCESS -> {
                         val server = workspace.ready(call)
-                        val about = server.languageServiceStatus().get()
+                        val about = server.languageServiceStatus().answer()
                         appendLine(
                             "Ecstasy language server ${about["version"]}, XDK commit ${about["xdkCommit"]}, with the ${about["adapter"]} adapter.",
                         )
                         appendLine(folders(roots))
                         appendLine("State: ready.")
-                        val jobs = server.busy().get()["compilerJobs"] as? Int ?: 0
+                        val jobs = server.busy().answer()["compilerJobs"] as? Int ?: 0
                         appendLine(if (jobs == 0) "Compiler: idle." else "Compiler: ${counted(jobs, "job")} queued or running.")
-                        val modules = server.compilerSourceModules().get().sortedBy { it.name }
+                        val modules = server.compilerSourceModules().answer().sortedBy { it.name }
                         appendLine(if (modules.isEmpty()) "Modules: none found." else "Modules (${modules.size}):")
                         modules.take(MODULE_LIMIT).forEach { appendLine("  ${it.name}  ${roots.shown(it.uri)}") }
                         if (modules.size > MODULE_LIMIT) appendLine("  and ${modules.size - MODULE_LIMIT} more")

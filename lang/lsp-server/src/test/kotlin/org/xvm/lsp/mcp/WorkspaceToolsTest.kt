@@ -11,6 +11,7 @@ import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.testing.awaited
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.concurrent.ExecutionException
 
 /**
  * The workspace's tools, as a model calls them: `xtc_status` says what the server is and has found, without waiting for
@@ -51,6 +52,8 @@ class WorkspaceToolsTest {
                         .asBoolean
                 }
             assertThat(readOnly.filterValues { !it }.keys).containsExactly(XTC_BUILD, XTC_TEST, XTC_RUN)
+            // Claude Code cuts a description at 4,096 characters
+            assertThat(tools.filterValues { it.description.length >= 4096 }.keys).isEmpty()
             workspace.firstDiagnostics.awaited("the workspace's first diagnostics")
 
             val status = tools.text(XTC_STATUS)
@@ -61,6 +64,9 @@ class WorkspaceToolsTest {
             assertThat(all).contains("\nBroken.x\n  3:", "    Int n = \"text\";\n", "  4:", "    String s = 3;\n")
             // a compiler message starts with its code, which the line gives once
             assertThat(all).containsPattern("\\d+:\\d+ error [A-Z]+-\\d+: ").doesNotContainPattern("([A-Z]+-\\d+): \\1:")
+            assertThat(tools.text(XTC_DIAGNOSTICS, """{"detail": "concise"}"""))
+                .contains("\nBroken.x\n  3:", "  4:")
+                .doesNotContain("Int n = \"text\";", "String s = 3;")
             assertThat(tools.text(XTC_DIAGNOSTICS, """{"paths": ["lib"]}""")).startsWith("No errors or warnings in the given paths.")
             assertThat(tools.text(XTC_DIAGNOSTICS, """{"severity": "error", "limit": 1}"""))
                 .contains("Listed: 1 of 2, most severe first. Narrow with `paths` or `severity`, or raise `limit`.")
@@ -96,6 +102,12 @@ class WorkspaceToolsTest {
                 .startsWith("\nGood:answer  method  lib/Good.x:3\n")
                 .contains("The answer.", "\nSource:\n  3      Int answer() = 42;\n")
                 .doesNotContain("goes on")
+            assertThat(tools.text(XTC_DESCRIBE, """{"symbol": "Good:answer", "detail": "concise"}"""))
+                .startsWith("\nGood:answer  method  lib/Good.x:3\n")
+                .contains("The answer.")
+                .doesNotContain("Source:")
+            assertThat(tools.error(XTC_DESCRIBE, """{"symbol": "Good:answer", "detail": "short"}"""))
+                .isEqualTo("`detail` is one of `concise`, `full`, not \"short\"")
             assertThat(tools.text(XTC_DESCRIBE, """{"symbol": "Map.getOrDefault"}"""))
                 .containsPattern("\necstasy:maps\\.Map\\.getOrDefault  method  \\S*ecstasy/maps/Map\\.x:\\d+\n")
                 .contains("getOrDefault(")
@@ -103,6 +115,8 @@ class WorkspaceToolsTest {
             assertThat(tools.text(XTC_REFERENCES, """{"symbol": "answer"}""")).isEqualTo(
                 "1 reference to `Good:answer` (lib/Good.x:3) in 1 file.\n\nlib/Good.x\n  5:19  Int twice() = answer() * 2;\n",
             )
+            assertThat(tools.text(XTC_REFERENCES, """{"symbol": "answer", "detail": "concise"}"""))
+                .isEqualTo("1 reference to `Good:answer` (lib/Good.x:3) in 1 file.\n  lib/Good.x  5:19\n")
             assertThat(tools.text(XTC_REFERENCES, """{"symbol": "Good:twice", "at": "lib/Good.x:5"}"""))
                 .isEqualTo("No references to `Good:twice` (lib/Good.x:5).")
             assertThat(tools.error(XTC_REFERENCES, """{"symbol": "answer", "at": "lib/Good.x:4"}"""))
@@ -278,6 +292,17 @@ class WorkspaceToolsTest {
             ).isEqualTo("`module` goes with a new run, not with `runId`.")
             assertThat(tools.error(XTC_RUN, """{"module": "Nope"}""")).startsWith("No module of the workspace is named `Nope`")
         }
+    }
+
+    @Test
+    fun `a tool's unexpected failure is an error result that says what failed`() {
+        val tool =
+            workspaceTool("x_fails", "Fails", "Fails.", """{"type": "object", "additionalProperties": false}""") {
+                throw ExecutionException(IllegalStateException("the index is gone"))
+            }
+        assertThat(mapOf(tool.name to tool).error("x_fails")).isEqualTo(
+            "x_fails failed: the index is gone. The server's log has its stack; $XTC_STATUS says whether the language server still runs.",
+        )
     }
 
     @Test

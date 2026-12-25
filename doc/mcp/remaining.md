@@ -84,6 +84,13 @@ an item, add the commit that closes it.
 - [ ] A1.5: a run's output keeps its first 2,000 characters and its last 4,000; a call reads on from
   where the last one stopped, and says how much it leaves out. The MCP Tasks extension (A3.2) would
   carry a run that outlives its call in place of `runId`.
+- [ ] A1.6: `detail` is on `xtc_diagnostics`, `xtc_describe` and `xtc_references`, whose source
+  lines make most of their size. `xtc_search` is one line a symbol, and `xtc_outline` has `depth`;
+  `xtc_test` has `output`.
+- [ ] A1.6: a tool's unexpected failure is an error result that names the failure's message, not
+  its type or stack, which the server logs; a message-less failure shows its class's simple name.
+- [ ] A1.6: the instructions are 968 characters. No host that we know of documents a limit
+  for them; check once the plugin of A1.9 is tried in Claude Code.
 - [ ] A1.5: `xtc_test` finds a module's tests, and checks `tests`' selectors, in the tests tree of
   the module's latest analysis, which a module that doesn't compile still has; its run then says
   the build's errors. A selector that the tree lacks is refused, with the tree's selectors.
