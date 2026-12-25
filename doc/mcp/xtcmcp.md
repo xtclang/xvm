@@ -712,6 +712,12 @@ points to 6.3.
     Copilot's `.mcp.json`, JetBrains AI Assistant and Cursor
   - [ ] A user-guide page for agents (`lang/doc/user-guide/`), written once the tools are stable and
     tried in a host
+  - [ ] The rest of the server README: `mcp/` in "Architecture", `--mcp` in "Command line", and
+    `mcpInspectorTest` and `mcp-inspector/` in "Building and testing", whose CI line names the MCP
+    checks too. A README of its own anywhere (`mcp-inspector/`, `doc/mcp/`) shrinks the text that
+    described that part before to a line and a link
+  - [ ] This plan's status line, which still says that nothing was changed, and links from its head
+    to `remaining.md` and `spec/`
   - Touches: #1013, #1011
 
 #### A2. Direction A, solid
