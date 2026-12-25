@@ -437,6 +437,23 @@ jobs:
                   cache-read-only: true
                   enable-debug: false
 
+            # the VS Code build that the extension's tests run, the version its package.json declares: kept between runs on
+            # a GitHub-hosted runner, as each run downloaded it from Microsoft and one timed out there (#1157); our own
+            # runner keeps it in its home
+            - name: Read the VS Code version that the extension's tests run
+              id: vscode-version
+              if: runner.environment == 'github-hosted'
+              shell: bash
+              run: echo "version=$(jq -r '.engines.vscode | ltrimstr("^")' lang/vscode-extension/package.json)" >> "$GITHUB_OUTPUT"
+
+            - name: Restore the VS Code build that the extension's tests run
+              id: vscode-build
+              if: runner.environment == 'github-hosted'
+              uses: actions/cache/restore@v6
+              with:
+                  path: ~/.cache/xtclang/vscode-test
+                  key: vscode-test-${{ runner.os }}-${{ runner.arch }}-${{ steps.vscode-version.outputs.version }}
+
             - name: Test and package the VS Code extension
               shell: bash
               env:
@@ -457,6 +474,13 @@ jobs:
                       -PsourceDateEpoch="$(git log -1 --format=%ct HEAD)" \
                       :lang:vscode-extension:testVscodeExtension :lang:vscode-extension:packageExtension \
                       :lang:vscode-extension:packagePreReleaseExtension
+
+            - name: Save the VS Code build that the extension's tests run
+              if: github.ref == 'refs/heads/master' && steps.vscode-build.outcome == 'success' && steps.vscode-build.outputs.cache-hit != 'true'
+              uses: actions/cache/save@v6
+              with:
+                  path: ~/.cache/xtclang/vscode-test
+                  key: ${{ steps.vscode-build.outputs.cache-primary-key }}
 
             # the artifacts that publish-snapshot.yml's VS Code jobs read
             - name: Upload the VS Code extension
