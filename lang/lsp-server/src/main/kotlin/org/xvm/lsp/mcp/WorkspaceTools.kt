@@ -16,76 +16,41 @@ import java.util.concurrent.ExecutionException
 internal fun workspaceTools(
     workspace: McpWorkspace,
     info: Implementation,
-    groups: Set<ToolGroup>,
+    groups: Set<ToolGroup> = emptySet(),
 ): List<McpTool> {
     val roots = Roots(workspace.folders)
-    return buildList {
-        add(statusTool(workspace, roots, info, groups))
-        add(diagnosticsTool(workspace, roots))
-        add(searchTool(workspace, roots))
-        add(describeTool(workspace, roots))
-        add(referencesTool(workspace, roots))
-        add(outlineTool(workspace, roots))
-        if (ToolGroup.EXPLORE in groups) {
-            add(hierarchyTool(workspace, roots))
-            add(implementationsTool(workspace, roots))
-            add(membersTool(workspace, roots))
-            add(inferredTypesTool(workspace, roots))
-        }
-        add(renameTool(workspace, roots))
-        add(fixTool(workspace, roots))
-        add(formatTool(workspace, roots))
-        add(docsTool())
-        if (ToolGroup.PROJECT in groups) add(checkSnippetTool(workspace))
-        add(buildTool(workspace, roots))
-        add(testTool(workspace, roots))
-        add(runTool(workspace, roots))
-        if (ToolGroup.DEBUG in groups) {
-            add(debugTool(workspace, roots))
-            add(evaluateTool(workspace, roots))
-        }
-        if (ToolGroup.PROJECT in groups) {
-            add(newProjectTool(workspace, roots))
-            add(disassembleTool(workspace, roots))
-        }
-    }
+    return listOf(
+        statusTool(workspace, roots, info),
+        diagnosticsTool(workspace, roots),
+        searchTool(workspace, roots),
+        describeTool(workspace, roots),
+        referencesTool(workspace, roots),
+        outlineTool(workspace, roots),
+        docsTool(),
+    )
 }
 
 /**
- * The tools that the user can turn on and off, by group: those that most tasks need are always on. Each tool is a
- * definition that a host may put in the model's context whether the model calls it or not.
+ * The tools that the user turns on, by group, as most tasks do without them. Each tool is a definition that a host may put
+ * in the model's context whether the model calls it or not.
  */
 internal enum class ToolGroup(
     /** What the group's tools answer, as `xtc_status` and the command line's help name it. */
     val gist: String,
-    /** Whether the group is on until the user says which are, with `--tools`. */
-    val byDefault: Boolean,
 ) {
-    EXPLORE("type and call hierarchies, implementations, a type's members, and the types that the compiler infers", true),
-    PROJECT("snippet checks, new projects, and the compiled code of modules", true),
-    DEBUG("the debugger: breakpoints, stepping, and the variables of a program or a test that stops", false),
+    DEBUG("the debugger: breakpoints, stepping, and the variables of a program or a test that stops"),
     ;
 
     /** The group's name in `--tools`. */
     val flag: String = name.lowercase()
 
     companion object {
-        /** The groups that are on until the user says which are. */
-        val DEFAULT: Set<ToolGroup> = entries.filter { it.byDefault }.toSet()
-
-        /** `--tools`'s value that turns every group off. */
-        private const val NONE = "none"
-
-        /** The groups that [names], `--tools`'s comma-separated value or [NONE], names; null when a name is no group's. */
+        /** The groups that [names], `--tools`'s comma-separated value, names; null when a name is no group's. */
         fun named(names: String): Set<ToolGroup>? =
-            if (names == NONE) {
-                emptySet()
-            } else {
-                names
-                    .split(',')
-                    .map { name -> entries.firstOrNull { it.flag == name.trim() } ?: return null }
-                    .toSet()
-            }
+            names
+                .split(',')
+                .map { name -> entries.firstOrNull { it.flag == name.trim() } ?: return null }
+                .toSet()
     }
 }
 
@@ -93,31 +58,15 @@ internal enum class ToolGroup(
 internal fun instructions(groups: Set<ToolGroup>): String =
     "Tools for Ecstasy (.x) code, from the Ecstasy language server over the workspace's folders. " +
         "Call $XTC_STATUS first, for the workspace's modules and the server's state. " +
-        "Ecstasy is not Java: before writing it, read $XTC_DOCS's notes (topic `notes`), and look up how a construct is " +
-        "written with $XTC_DOCS's `query`, and what a diagnostic's code means with its `code`. " +
         "Find declarations, the workspace's and the XDK's, with $XTC_SEARCH, and read one with $XTC_DESCRIBE. " +
         "Before changing a declaration, list its uses with $XTC_REFERENCES. See what a file or module declares with " +
-        "$XTC_OUTLINE. " +
-        (if (ToolGroup.EXPLORE in groups) EXPLORING else "") +
-        "Rename a declaration with $XTC_RENAME, list and apply quick fixes and refactorings with $XTC_FIX, and " +
+        "$XTC_OUTLINE. Rename a declaration with $XTC_RENAME, list and apply quick fixes and refactorings with $XTC_FIX, and " +
         "format files with $XTC_FORMAT: they write the files and answer with a diff. Make other edits with your own " +
-        "tools; after each edit, call $XTC_DIAGNOSTICS, which compiles the files as they are on disk. " +
-        (if (ToolGroup.PROJECT in groups) SNIPPETS else "") +
-        "Build the modules with $XTC_BUILD, run their tests with $XTC_TEST, and run a module with $XTC_RUN. " +
-        (if (ToolGroup.PROJECT in groups) PROJECTS else "") +
+        "tools; after each edit, call $XTC_DIAGNOSTICS, which compiles the files as they are on disk. Build the modules " +
+        "with $XTC_BUILD, run their tests with $XTC_TEST, and run a module with $XTC_RUN. " +
         (if (ToolGroup.DEBUG in groups) DEBUGGING else "") +
         "Places are path:line:column, 1-based, with paths relative to a workspace folder. A long answer is cut, and says so; that " +
-        "of a tool that only reads says how to narrow it, such as by `limit`, `paths`, `depth` or `detail` concise."
-
-private const val EXPLORING =
-    "Follow a type's supertypes or subtypes, or a method's callers or callees, with $XTC_HIERARCHY, find what implements a " +
-        "declaration with $XTC_IMPLEMENTATIONS, list a type's members, the inherited ones too, with $XTC_MEMBERS, and the " +
-        "types that the compiler infers in a file with $XTC_INFERRED_TYPES. "
-
-private const val SNIPPETS = "Try how a construct is written with $XTC_CHECK_SNIPPET, which compiles a snippet apart. "
-
-private const val PROJECTS =
-    "Start a project with $XTC_NEW_PROJECT, and read a module's compiled code with $XTC_DISASSEMBLE, which needs no build first. "
+        "of a tool that only reads says how to narrow it: `limit`, `paths`, or `detail` concise."
 
 private const val DEBUGGING =
     "Find out why a program or a test goes wrong with $XTC_DEBUG, which stops it at breakpoints and exceptions and steps " +
@@ -284,13 +233,6 @@ internal fun Roots.notCompiled(
 
 /** The most files that an answer names as in no module. */
 private const val UNOWNED_LIMIT = 10
-
-/** The problem of the graph, with which none of the workspace's modules is compiled, if it has one, and [notCompiled]. */
-internal fun Roots.whyNotCompiled(
-    uncompiled: XdkAdapter.Uncompiled,
-    asked: (uri: String) -> Boolean,
-): String =
-    uncompiled.problem?.let { "None of the modules is compiled until this is put right: $it\n" }.orEmpty() + notCompiled(uncompiled, asked)
 
 /** The workspace's source module named [name], as xtc_status lists it; a tool error names its modules. */
 internal fun XtcLanguageServer.sourceModule(name: String): SourceModuleConfiguration {

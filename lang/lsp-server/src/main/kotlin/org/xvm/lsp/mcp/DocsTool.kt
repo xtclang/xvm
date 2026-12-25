@@ -1,45 +1,39 @@
 package org.xvm.lsp.mcp
 
 import org.xvm.asm.ErrorListener
-import org.xvm.lsp.model.Diagnostic
 import java.util.Locale
 
 /**
  * `xtc_docs`: the Ecstasy documents that the server's jar carries ([TOPICS]), cut into sections, and the compiler's
  * diagnostic codes. With no arguments it lists the topics; with `topic` it gives a document whole, or its contents when
  * it is longer than [SECTIONS_ROOM]; with `query` the sections whose heading or text mention it, best first, as many in
- * full as fit; and with `code` the compiler's message for a diagnostic code, or what one of the language server's own
- * codes ([SERVER_CODES]) means. It needs no language server, so it answers while one still starts.
+ * full as fit; and with `code` the compiler's message for a diagnostic code. It needs no language server, so it answers
+ * while one still starts.
  */
 internal fun docsTool(): McpTool {
     val documents by lazy { TOPICS.map(Topic::load) }
-    return workspaceTool(XTC_DOCS, "Ecstasy docs", DESCRIPTION, DocsArguments) { call ->
-        val topic = call[topic]
-        val query = call[query]?.trim()
-        val code = call[code]?.trim()
-
-        // the documents load only for a call that reads them
-        fun chosen() = documents.filter { topic == null || it.topic == topic }
+    return workspaceTool("xtc_docs", "Ecstasy docs", DESCRIPTION, SCHEMA) { call ->
+        val arguments = call.arguments
+        val topic = arguments.get("topic")?.let { arguments.choice("topic", "", TOPICS.map(Topic::name)) }
+        val query = arguments.get("query")?.let { arguments.text("query").trim() }
+        val code = arguments.get("code")?.let { arguments.text("code").trim() }
+        val chosen = documents.filter { topic == null || it.topic.name == topic }
         ToolResult.text(
             when {
                 code != null && (topic != null || query != null) ->
                     throw ToolError("Give `code` alone; `topic` and `query` are for the documents.")
 
-                code != null -> codeMessage(code)
+                code != null -> message(code)
 
-                query != null -> search(chosen(), topic?.name, query)
+                query != null -> search(chosen, topic, query)
 
-                topic != null -> contents(chosen().single())
+                topic != null -> contents(chosen.single())
 
                 else -> topics(documents)
             },
         )
     }
 }
-
-/** The text of [file], one of [Topic.files]. */
-private fun document(file: String): String =
-    Topic::class.java.getResource("$RESOURCES/$file")?.readText() ?: error("The server's jar has no $file, which $XTC_DOCS serves")
 
 /** A document that `topic` names: its [files], repository paths, in reading order, under [RESOURCES] in the jar. */
 private class Topic(
@@ -52,8 +46,10 @@ private class Topic(
         Document(
             this,
             files.flatMap { file ->
-                val lines = document(file).lines()
-                if (grammar) rules(file, lines) else sections(file, lines)
+                val text =
+                    Topic::class.java.getResource("$RESOURCES/$file")?.readText()
+                        ?: error("The server's jar has no $file, which xtc_docs serves")
+                if (grammar) rules(file, text.lines()) else sections(file, text.lines())
             },
         )
 
@@ -137,40 +133,24 @@ private class Section(
     private val heading = trail.last().lowercase(Locale.ROOT)
     private val lower = text.lowercase(Locale.ROOT)
 
-    /** How well the section answers [phrase], whose [words] it has: its heading first, then its text; null for not at all. */
-    fun rank(
+    /** How well the section answers [phrase], whose [words] it has: its heading first, then its text; 0 for not at all. */
+    fun score(
         phrase: String,
         words: List<String>,
-    ): Rank? =
+    ): Int =
         when {
-            heading == phrase -> Rank(Match.HEADING)
-            phrase in heading -> Rank(Match.PHRASE_IN_HEADING)
-            words.all { it in heading } -> Rank(Match.WORDS_IN_HEADING)
-            phrase in lower -> Rank(Match.PHRASE_IN_TEXT, occurrences(phrase))
-            words.all { it in lower } -> Rank(Match.WORDS_IN_TEXT, words.sumOf(::occurrences))
-            else -> null
+            heading == phrase -> 1000
+            phrase in heading -> 500
+            words.all { it in heading } -> 300
+            phrase in lower -> 100 + occurrences(phrase).coerceAtMost(50)
+            words.all { it in lower } -> 10 + words.sumOf(::occurrences).coerceAtMost(50)
+            else -> 0
         }
 
     private fun occurrences(word: String): Int = lower.split(word).size - 1
 
     /** Where the section is, as a reader finds it: its topic, its file and line, then its headings. */
     val place: String get() = "${topic.name}  $file:$line  ${trail.joinToString(" > ")}"
-}
-
-/** How a section matches a query, best first. */
-private enum class Match { HEADING, PHRASE_IN_HEADING, WORDS_IN_HEADING, PHRASE_IN_TEXT, WORDS_IN_TEXT }
-
-/**
- * A section's [match] of a query, and within that the occurrences of the query, or of its words, in its text, of which
- * up to [HITS_LIMIT] count.
- */
-private class Rank(
-    val match: Match,
-    occurrences: Int = 0,
-) : Comparable<Rank> {
-    private val hits = occurrences.coerceAtMost(HITS_LIMIT)
-
-    override fun compareTo(other: Rank): Int = compareValuesBy(this, other, { it.match }, { -it.hits })
 }
 
 private fun topics(documents: List<Document>): String =
@@ -217,15 +197,17 @@ private fun search(
     // a word of one or two letters is in nearly every heading, so it counts only in the phrase, or when all are so short
     val words = phrase.split(Regex("\\s+")).let { all -> all.filter { it.length > 2 }.ifEmpty { all } }
     val where = if (topic == null) "the docs" else "`$topic`"
-    // each section ranked once; a sort that keeps the reading order of a tie
+    // each section scored once; a tie keeps the reading order
     val matches =
         documents
             .flatMap(Document::sections)
-            .mapNotNull { section -> section.rank(phrase, words)?.let { it to section } }
-            .sortedBy { it.first }
-            .map { it.second }
-    if (matches.isEmpty()) return "No section of $where mentions `$query`. $XTC_DOCS with no arguments lists the topics."
-    val full = matches.asSequence().map { "\n${it.place}\n\n${it.text}\n" }.fitting(SECTIONS_ROOM, first = true, length = String::length)
+            .groupBy { it.score(phrase, words) }
+            .filterKeys { it > 0 }
+            .toSortedMap(reverseOrder())
+            .values
+            .flatten()
+    if (matches.isEmpty()) return "No section of $where mentions `$query`. xtc_docs with no arguments lists the topics."
+    val full = matches.asSequence().map { "\n${it.place}\n\n${it.text}\n" }.fitting(SECTIONS_ROOM, first = true)
     val rest = matches.drop(full.size)
     val verb = if (matches.size == 1) "mentions" else "mention"
     val given =
@@ -253,52 +235,25 @@ private fun cut(block: String): String {
     return block.substring(0, end) + "\n\n(Cut at ${end * 100 / block.length}% of the section.)\n"
 }
 
-/** The compiler's message for [code], whose `{0}`, `{1}` and on a diagnostic fills in, or what a server code means. */
-internal fun codeMessage(code: String): String {
+/** The compiler's message for [code], whose `{0}`, `{1}` and on a diagnostic fills in. */
+private fun message(code: String): String {
     val key = code.uppercase(Locale.ROOT)
-    SERVER_CODES[key]?.let {
-        return "$key: $it\n\nThe language server's own code, not the compiler's; the diagnostic's message, which " +
-            "$XTC_DIAGNOSTICS or $XTC_BUILD shows, says more.\n"
-    }
     val codes = ErrorListener.RESOURCES.keySet()
     if (key !in codes) {
-        val near = (codes + SERVER_CODES.keys).filter { it.startsWith(key) }.sorted()
+        val near = codes.filter { it.startsWith(key) }.sorted()
         val families = codes.map { it.substringBefore('-') }.toSortedSet().joinToString()
         throw ToolError(
             "No diagnostic code is `$code`" +
                 if (near.isNotEmpty()) {
                     "; those that start so: ${near.take(NEAR_CODES).joinToString()}."
                 } else {
-                    "; a compiler's code is a family and a number, such as COMPILER-01, of $families, and the language " +
-                        "server's own are ${SERVER_CODES.keys.sorted().joinToString()}."
+                    "; a code is a family and a number, such as COMPILER-01, of $families."
                 },
         )
     }
     return "$key: ${ErrorListener.RESOURCES.getString(key)}\n\nThe compiler's message for the code; {0}, {1} and on stand for " +
-        "what each diagnostic names, which $XTC_DIAGNOSTICS shows.\n"
+        "what each diagnostic names, which xtc_diagnostics shows.\n"
 }
-
-/** What each of the codes that the language server gives its own problems ([Diagnostic.Codes]) means. */
-private val SERVER_CODES =
-    mapOf(
-        Diagnostic.Codes.ANALYSIS_FAILED to "The analysis of a module failed unexpectedly; the server's log has the cause.",
-        Diagnostic.Codes.SOURCE_GRAPH to
-            "The workspace's modules do not make a graph that the server can build: they import each other, one module's " +
-            "folder holds another's file, or two files declare the same module, which keeps both out of the graph, though " +
-            "each is analyzed on its own.",
-        Diagnostic.Codes.SOURCE_UNAVAILABLE to "A module's source could not be read.",
-        Diagnostic.Codes.DEPENDENCY_FAILED to
-            "A module that this one imports has no compiled form, as it does not compile or its source cannot be read, so " +
-            "this one is not compiled; the import's own diagnostics say why.",
-        Diagnostic.Codes.PROJECT_MODULE to
-            "A module's file declares another module than the name that the server has for it, from its build or the " +
-            "editor's configuration.",
-        Diagnostic.Codes.REPLACED_LIBRARY to
-            "A workspace module that replaces a library of the XDK has errors, which the server's own compiler may cause.",
-        Diagnostic.Codes.DOCUMENT_OUT_OF_SYNC to "The server could not apply the editor's changes, so its text is not the editor's.",
-        Diagnostic.Codes.BUILD_INPUTS_CHANGED to
-            "A build stopped, as its modules' files changed on disk while it compiled, every time that it tried.",
-    )
 
 /** Where [Topic.files] are in the jar, each under its repository path; lsp-server's build copies them there. */
 private const val RESOURCES = "/org/xvm/lsp/mcp/docs"
@@ -320,8 +275,7 @@ private val TOPICS =
         Topic("cli", "The xtc command line: creating, building, running, testing and bundling modules", listOf("doc/xtc-cli.md")),
         Topic(
             "guide",
-            "The user guide: editing, refactoring, building, testing and debugging in the IntelliJ plugin and the VS Code " +
-                "extension, and coding agents over MCP",
+            "The user guide of the IntelliJ plugin and the VS Code extension: editing, refactoring, building, testing and debugging",
             listOf(
                 "getting-started",
                 "features",
@@ -331,7 +285,6 @@ private val TOPICS =
                 "testing",
                 "debugging",
                 "settings-and-troubleshooting",
-                "coding-agents",
             ).map { "lang/doc/user-guide/$it.md" },
         ),
     )
@@ -341,26 +294,40 @@ private val RULE = Regex("([A-Za-z][A-Za-z0-9_-]*)\\s*(#.*)?")
 
 private const val ALSO_LIMIT = 20
 
-/** The most occurrences of a query that rank a section, so that the longest sections do not come first for their length. */
-private const val HITS_LIMIT = 50
-
 /** The room of the sections given in full: what [TEXT_LIMIT] leaves after the first line and [ALSO_LIMIT] places. */
 private const val SECTIONS_ROOM = TEXT_LIMIT - 4_000
 private const val NEAR_CODES = 20
 
 private const val DESCRIPTION =
-    "The Ecstasy docs and the diagnostic codes: notes on writing Ecstasy, the language's design and grammar, " +
+    "The Ecstasy docs and the compiler's diagnostic codes: notes on writing Ecstasy, the language's design and grammar, " +
         "the xtc command line, and the editors' user guide. With no arguments, lists the topics. `topic` gives one's " +
         "contents, or the whole of a short one. `query` finds the sections whose heading or text mention its words, best " +
         "first, in every topic or in `topic`'s, and gives as many in full as fit; a section's heading as `query` gives " +
-        "that section, and a grammar rule's name that rule. `code`, a diagnostic's code as $XTC_DIAGNOSTICS shows it, " +
-        "such as COMPILER-01, gives the compiler's message for it, or what a code of the language server's own, such as " +
-        "SOURCE-GRAPH, means. For a declaration of the XDK, use $XTC_SEARCH and $XTC_DESCRIBE."
+        "that section, and a grammar rule's name that rule. `code`, a diagnostic's code as xtc_diagnostics shows it, " +
+        "such as COMPILER-01, gives the compiler's message for it. For a declaration of the XDK, use xtc_search and " +
+        "xtc_describe."
 
-private object DocsArguments : ToolArguments() {
-    val topic by choice(TOPICS.associateBy(Topic::name), "A topic, as $XTC_DOCS with no arguments lists them.").optional()
-    val query by text(
-        "Words to find in the sections' headings and text, or a section's heading or a grammar rule's name.",
-    ).optional()
-    val code by text("A diagnostic's code, such as COMPILER-01, alone.").optional()
-}
+private val SCHEMA =
+    """
+    {
+      "type": "object",
+      "properties": {
+        "topic": {
+          "type": "string",
+          "enum": [${TOPICS.joinToString { "\"${it.name}\"" }}],
+          "description": "A topic, as xtc_docs with no arguments lists them."
+        },
+        "query": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Words to find in the sections' headings and text, or a section's heading or a grammar rule's name."
+        },
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A diagnostic's code, such as COMPILER-01, alone."
+        }
+      },
+      "additionalProperties": false
+    }
+    """.trimIndent()
