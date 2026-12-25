@@ -71,6 +71,12 @@ data class SymbolInfo(
     }
 
     /**
+     * Whether [name] names this declaration exactly: its [qualifiedName], or an end of it that starts after a dot or the
+     * module's colon, as `Map.getOrDefault` and `getOrDefault` name `ecstasy:maps.Map.getOrDefault`.
+     */
+    fun isNamed(name: String): Boolean = qualifiedName == name || qualifiedName.endsWith(".$name") || qualifiedName.endsWith(":$name")
+
+    /**
      * This declaration in [module], when it is known, in the declarations named [containers] there, outermost first: its
      * [qualifiedName] and [containerName] are as [qualified] writes them.
      */

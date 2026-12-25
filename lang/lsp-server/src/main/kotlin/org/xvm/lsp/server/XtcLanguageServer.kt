@@ -71,6 +71,7 @@ import org.xvm.lsp.adapter.AdapterCapability
 import org.xvm.lsp.adapter.CodeAction
 import org.xvm.lsp.adapter.EditorConfig
 import org.xvm.lsp.adapter.FormattingConfig
+import org.xvm.lsp.adapter.xdk.SymbolQuery
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.adapter.xdk.XdkBuildModel
 import org.xvm.lsp.adapter.xdk.XdkDependency
@@ -79,8 +80,10 @@ import org.xvm.lsp.adapter.xdk.XdkLibraries
 import org.xvm.lsp.adapter.xdk.XdkRunSettings
 import org.xvm.lsp.adapter.xdk.XdkSourceModule
 import org.xvm.lsp.adapter.xdk.XdkSources
+import org.xvm.lsp.adapter.xdk.matchRank
 import org.xvm.lsp.heap.HeapRoot
 import org.xvm.lsp.model.Diagnostic
+import org.xvm.lsp.model.SymbolInfo
 import org.xvm.lsp.model.toLsp
 import org.xvm.lsp.protocol.BuildParams
 import org.xvm.lsp.protocol.BuildResponse
@@ -94,6 +97,7 @@ import org.xvm.lsp.protocol.GradleProjectsParams
 import org.xvm.lsp.protocol.HeapReportParams
 import org.xvm.lsp.protocol.HeapReportResponse
 import org.xvm.lsp.protocol.ModuleTests
+import org.xvm.lsp.protocol.QualifiedSymbol
 import org.xvm.lsp.protocol.RenameProposal
 import org.xvm.lsp.protocol.ReplacedLibrariesParams
 import org.xvm.lsp.protocol.RunInputParams
@@ -104,6 +108,7 @@ import org.xvm.lsp.protocol.ServerOptions
 import org.xvm.lsp.protocol.ServerProperties
 import org.xvm.lsp.protocol.SourceModuleConfiguration
 import org.xvm.lsp.protocol.StopRunParams
+import org.xvm.lsp.protocol.SymbolsParams
 import org.xvm.lsp.protocol.XtcClientProtocol
 import org.xvm.lsp.protocol.XtcProtocol
 import org.xvm.lsp.protocol.XtcServerProtocol
@@ -1564,6 +1569,33 @@ class XtcLanguageServer internal constructor(
                 ?.effectiveSourceModules()
                 ?.map { it.toProtocol() }
                 .orEmpty()
+        }
+
+    /**
+     * The declarations that [SymbolsParams.query] asks for, as Go to Symbol finds them, the workspace's own first, then the
+     * libraries', each with its qualified name; with [SymbolsParams.exact], only those that it names exactly. Each part
+     * comes closest first: a name that is the one asked for, then one that starts with it, then the rest, each by
+     * qualified name and place, so that the same query gets the same order.
+     */
+    override fun symbols(params: SymbolsParams): CompletableFuture<List<QualifiedSymbol>> =
+        supplyAsync("xtc/symbols", params.query) {
+            val asked = SymbolQuery(params.query).name
+            val closest =
+                compareBy<SymbolInfo>({ matchRank(it.name, asked) }, { it.qualifiedName }, { it.location.uri }, { it.location.startLine })
+            val own = adapter.findWorkspaceSymbols(params.query).sortedWith(closest).map { it to false }
+            val libraries = adapter.findLibrarySymbols(params.query).sortedWith(closest).map { it to true }
+            (own + libraries)
+                .filter { (symbol, _) -> !params.exact || symbol.isNamed(params.query) }
+                .map { (symbol, library) ->
+                    QualifiedSymbol(
+                        symbol.name,
+                        symbol.qualifiedName,
+                        symbol.kind.toLsp(),
+                        symbol.location.toLsp(),
+                        symbol.containerName,
+                        library,
+                    )
+                }
         }
 
     override fun endOfLine(params: TextDocumentIdentifier): CompletableFuture<String?> =

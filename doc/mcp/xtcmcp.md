@@ -303,7 +303,10 @@ output, cuts at 25,000 and saves text over 50,000 characters to a file.
 result names symbols in the form the other tools accept, with `path:line` beside them. Names resolve
 through workspace symbols and `findLibrarySymbols` with an exact-match filter; the `Adapter` has no
 query by name (gap A-6, M), so a type's full member list comes in A2.3. The exact spelling follows what
-workspace symbols already report, decided in A1.4.
+workspace symbols already report, decided in A1.4: the module-colon form that #1155 gives their
+containers, `ecstasy:maps.Map.getOrDefault`, which the language server's `xtc/symbols` returns and,
+with `exact`, finds again, also by any end of it that starts after a dot or the colon
+(`Map.getOrDefault`).
 
 **Default tools** (10). The prefix `xtc_` keeps names clear in hosts that merge several servers'
 tools, as gopls' `go_` does.
@@ -312,7 +315,7 @@ tools, as gopls' `go_` does.
 |---|---|---|---|---|
 | `xtc_status` | — | `xtc/healthCheck`, `xtc/languageServiceStatus`, `xtc/busy`, `serverInfo` with the bundled XDK commit (#1002) | read-only | version, XDK commit, roots, modules found, busy or idle |
 | `xtc_diagnostics` | `paths?`, `severity?` (default errors and warnings), `limit?` | `workspace/diagnostic` once `xtc/busy` is 0 | read-only | by file: `line:col`, code, message, a one-line excerpt; totals; what was cut and how to narrow |
-| `xtc_search` | `query`, `kind?`, `scope?` (project, xdk, all), `limit?` | `workspace/symbol`, `findLibrarySymbols` | read-only | symbol, kind, container, `path:line` |
+| `xtc_search` | `query`, `kind?`, `scope?` (workspace, libraries, all), `limit?` | `xtc/symbols`: `workspace/symbol`'s search, with qualified names | read-only | symbol, kind, `path:line` |
 | `xtc_describe` | `symbol` | hover, definition, document symbols | read-only | signature, doc comment, declared type, a bounded source excerpt |
 | `xtc_references` | `symbol`, `limit?` | references | read-only | grouped by file, one line each |
 | `xtc_outline` | `path` or `module` | document symbols, `xtc/compilerSourceModules`, discovery | read-only | a tree to a given depth |
@@ -662,10 +665,13 @@ points to 6.3.
     `xtc_outline`, `xtc_docs`
     - [x] The tool plumbing (read-only hints, argument checks, paths relative to a workspace
       folder, tool errors), `xtc_status` and `xtc_diagnostics`
-    - [ ] `xtc_search`, `xtc_describe`, `xtc_references` and `xtc_outline`
+    - [x] `xtc_search`, over the language server's new `xtc/symbols`
+    - [ ] `xtc_describe`, `xtc_references` and `xtc_outline`
     - [ ] `xtc_docs`, and instructions that name every read tool
   - [ ] Symbol handles: the spelling, resolution through workspace and library symbols, overloads,
     near matches in errors
+    - [x] The spelling and its resolution: `xtc/symbols` (`SymbolsParams`, `QualifiedSymbol`)
+    - [ ] Overloads and near matches, with `xtc_describe`
   - [ ] `xtc_docs` serves docs and the skill from the jar, and diagnostic codes from `errors.properties`
   - Touches: #1002, #1004, #1011. New: N5, N6 (the first part)
 - [ ] **A1.5 Build, test and run tools** — M, needs: A1.2
@@ -685,6 +691,8 @@ points to 6.3.
 - [ ] **A1.9 Docs** — S, needs: A1.6
   - [ ] An MCP section in the server README's "Clients without an editor"; snippets for Claude Code,
     Copilot's `.mcp.json`, JetBrains AI Assistant and Cursor
+  - [ ] A user-guide page for agents (`lang/doc/user-guide/`), written once the tools are stable and
+    tried in a host
   - Touches: #1013, #1011
 
 #### A2. Direction A, solid

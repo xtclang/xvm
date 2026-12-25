@@ -35,6 +35,7 @@ import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
 import org.xvm.lsp.adapter.CompilerTestSupport
 import org.xvm.lsp.adapter.xdk.XdkAdapter
+import org.xvm.lsp.protocol.SymbolsParams
 import org.xvm.testing.awaited
 import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
@@ -158,6 +159,20 @@ class XdkFeatureResolveProtocolTest {
             ).allMatch { it.location.range != null }
             assertThatThrownBy { documents.resolveCodeLens(lens).awaited() }
                 .hasMessageContaining("not negotiated")
+        }
+    }
+
+    @Test
+    fun `xtc symbols name each declaration, and an exact query finds it by its name and by its ends`() {
+        session(false) { server, uri ->
+            val read = server.symbols(SymbolsParams("read")).awaited().single { !it.library && it.name == "read" }
+            assertThat(read.qualifiedName).isEqualTo("Resolve:read")
+            assertThat(read.containerName).isEqualTo("Resolve")
+            assertThat(read.location.uri).isEqualTo(uri)
+            assertThat(server.symbols(SymbolsParams("Resolve:read", exact = true)).awaited()).containsExactly(read)
+            assertThat(server.symbols(SymbolsParams("rea", exact = true)).awaited()).isEmpty()
+            assertThat(server.symbols(SymbolsParams("Map.getOrDefault", exact = true)).awaited().map { it.qualifiedName to it.library })
+                .containsExactly("ecstasy:maps.Map.getOrDefault" to true)
         }
     }
 

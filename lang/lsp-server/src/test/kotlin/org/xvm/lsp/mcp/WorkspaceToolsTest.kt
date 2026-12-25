@@ -13,8 +13,9 @@ import java.nio.file.Path
 
 /**
  * The workspace's tools, as a model calls them: `xtc_status` says what the server is and has found, without waiting for
- * a start that still runs, and `xtc_diagnostics` lists the problems of the files on disk, most severe first, narrowed
- * by its arguments, with a tool error for an argument that it cannot take or a server that could not start.
+ * a start that still runs, `xtc_diagnostics` lists the problems of the files on disk, most severe first, and
+ * `xtc_search` the declarations of the workspace and the XDK by their qualified names, each narrowed by its arguments,
+ * with a tool error for an argument that it cannot take or a server that could not start.
  */
 class WorkspaceToolsTest {
     @TempDir lateinit var directory: Path
@@ -23,10 +24,10 @@ class WorkspaceToolsTest {
     fun `the tools report a folder's modules and problems, narrowed by their arguments`() {
         CompilerTestSupport.configure()
         write("Broken.x", "module Broken {\n    void run() {\n        Int n = \"text\";\n        String s = 3;\n    }\n}\n")
-        write("lib/Good.x", "module Good {}\n")
+        write("lib/Good.x", "module Good {\n    Int answer() = 42;\n}\n")
         McpWorkspace(listOf(directory.toFile().canonicalFile)) { XdkAdapter() }.use { workspace ->
             val tools = tools(workspace)
-            assertThat(tools.keys).containsExactly("xtc_status", "xtc_diagnostics")
+            assertThat(tools.keys).containsExactly("xtc_status", "xtc_diagnostics", "xtc_search")
             assertThat(tools.values.map { it.json()["annotations"].asJsonObject["readOnlyHint"].asBoolean }).containsOnly(true)
             workspace.firstDiagnostics.awaited("the workspace's first diagnostics")
 
@@ -54,6 +55,20 @@ class WorkspaceToolsTest {
                 tools.error("xtc_diagnostics", """{"paths": ["absent"]}"""),
             ).isEqualTo("`absent` is no file or folder in the workspace")
             assertThat(tools.error("xtc_status", """{"verbose": true}""")).isEqualTo("Unknown arguments `verbose`: it takes none")
+
+            assertThat(tools.text("xtc_search", """{"query": "answer", "scope": "workspace"}"""))
+                .isEqualTo("1 symbol for `answer`.\n  Good:answer  method  lib/Good.x:2\n")
+            assertThat(tools.text("xtc_search", """{"query": "Good", "kind": "module"}""")).contains("\n  Good  module  lib/Good.x:1\n")
+            assertThat(tools.text("xtc_search", """{"query": "Map.getOrDefault", "scope": "libraries"}"""))
+                .containsPattern("\n  ecstasy:maps\\.Map\\.getOrDefault  method  \\S*ecstasy/maps/Map\\.x:\\d+\n")
+            assertThat(
+                tools.text("xtc_search", """{"query": "getOrDefault", "scope": "workspace"}"""),
+            ).startsWith("No symbols for `getOrDefault`.")
+            assertThat(tools.text("xtc_search", """{"query": "get", "scope": "libraries", "limit": 1}"""))
+                .containsPattern("Listed: 1 of \\d+, closest first\\. .*, or raise `limit`\\.")
+            assertThat(tools.error("xtc_search")).isEqualTo("`query` is missing")
+            assertThat(tools.error("xtc_search", """{"query": "x", "kind": "field"}"""))
+                .isEqualTo("`kind` is one of `module`, `package`, `type`, `method`, `property`, not \"field\"")
         }
     }
 

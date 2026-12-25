@@ -13,13 +13,14 @@ internal fun workspaceTools(
     info: Implementation,
 ): List<McpTool> {
     val roots = Roots(workspace.folders)
-    return listOf(statusTool(workspace, roots, info), diagnosticsTool(workspace, roots))
+    return listOf(statusTool(workspace, roots, info), diagnosticsTool(workspace, roots), searchTool(workspace, roots))
 }
 
 /** What the model is told of the tools as a whole, a short workflow. */
 internal const val INSTRUCTIONS =
     "Tools for Ecstasy (.x) code, from the Ecstasy language server over the workspace's folders. " +
         "Call xtc_status first, for the workspace's modules and the server's state. " +
+        "Find declarations, the workspace's and the XDK's, with xtc_search. " +
         "Edit files with your own tools; after each edit, call xtc_diagnostics, which compiles the files as they are on disk."
 
 /**
@@ -93,6 +94,12 @@ internal fun JsonObject.integer(
             ?.toInt()
     if (value == null || value !in range) throw ToolError("`$name` is an integer from ${range.first} to ${range.last}, not $member")
     return value
+}
+
+/** The argument [name], text that is not blank, which a call must give. */
+internal fun JsonObject.text(name: String): String {
+    val member = get(name) ?: throw ToolError("`$name` is missing")
+    return string(name)?.takeIf { it.isNotBlank() } ?: throw ToolError("`$name` is text that is not blank, not $member")
 }
 
 /** The argument [name], one of [choices], or [default] when it is absent. */
