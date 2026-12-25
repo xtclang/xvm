@@ -275,7 +275,8 @@ private val TOPICS =
         Topic("cli", "The xtc command line: creating, building, running, testing and bundling modules", listOf("doc/xtc-cli.md")),
         Topic(
             "guide",
-            "The user guide of the IntelliJ plugin and the VS Code extension: editing, refactoring, building, testing and debugging",
+            "The user guide: editing, refactoring, building, testing and debugging in the IntelliJ plugin and the VS Code " +
+                "extension, and coding agents over MCP",
             listOf(
                 "getting-started",
                 "features",
@@ -285,6 +286,7 @@ private val TOPICS =
                 "testing",
                 "debugging",
                 "settings-and-troubleshooting",
+                "coding-agents",
             ).map { "lang/doc/user-guide/$it.md" },
         ),
     )

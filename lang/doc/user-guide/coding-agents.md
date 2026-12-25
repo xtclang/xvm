@@ -1,81 +1,46 @@
 # Coding agents
 
-Codex, Claude Code and other coding agents can use the Ecstasy language server, the one behind the
-IntelliJ plugin and the VS Code extension. It gives them tools over the
-[Model Context Protocol](https://modelcontextprotocol.io) (MCP): the compiler's errors, the declarations
-of your code and of the XDK, renames that the compiler checks, builds, tests, runs and a debugger. You
-don't need an editor for it, nor an XDK.
+A coding agent such as Claude Code, Codex, GitHub Copilot, Cursor or JetBrains AI Assistant can use
+the Ecstasy language server through the [Model Context Protocol](https://modelcontextprotocol.io)
+(MCP). With it, the agent sees the compiler's errors and finds and reads declarations, the XDK's
+among them. It can list a declaration's uses before changing it, and build, test and run your
+modules. The agent edits the files with its own tools, and the server reads them from disk before
+each call.
 
-## What it adds
+## What the agent gets
 
-An agent can work on Ecstasy without these tools: it searches the text of your files, edits them, and
-runs `xtc` if it is installed. With them, it can ask the compiler instead:
+| Tool | What it answers |
+|---|---|
+| `xtc_status` | the server's version and state, the workspace's folders and its source modules |
+| `xtc_diagnostics` | the problems of the files as they are on disk, by file |
+| `xtc_search` | the declarations of the workspace and its libraries, the XDK's among them, by name |
+| `xtc_describe` | one declaration, by the name that `xtc_search` gives |
+| `xtc_references` | a declaration's uses in the workspace |
+| `xtc_outline` | what a file, a folder or a module declares |
+| `xtc_docs` | notes on writing Ecstasy, the language's docs, and what a diagnostic code means |
+| `xtc_build` | each module's build, into each folder's `build/xtc/embedded/lib` |
+| `xtc_test` | a module's xunit tests: the counts, and each failure with its message and place |
+| `xtc_run` | a module's run, with input; one that still runs goes on under a run ID |
 
-| The agent wants to | On its own | With the tools |
-|---|---|---|
-| know what the XDK has | reads what it finds of the XDK's sources, or tries something and compiles it | looks up the declaration, with its signature, comment and source |
-| find the errors | runs `xtc build`, with the modules in the order in which they depend on each other | asks once, for all modules, and gets each error with its place and source line |
-| rename a declaration | searches for the name, and tells its uses from others of the same name | names the declaration; the compiler finds the uses, and refuses a rename that would change what another name means |
-| run a failing test | runs `xtc test`, and reads its whole output | runs the tests that it names, and gets each failure with its place |
-| see what a program does | adds printing to the code, and removes it again | stops it at a breakpoint or an exception, and reads the variables |
+The first seven only read, and their annotations say so. `xtc_build` writes the build output, and
+`xtc_test` and `xtc_run` run your code. The server tells the agent which tool to call when:
+`xtc_status` first, `xtc_docs`'s notes before it writes Ecstasy, `xtc_references` before it changes
+a declaration, and `xtc_diagnostics` after each edit. Places are `path:line:column`, counted from 1,
+with paths relative to a workspace folder. A long answer is cut, and says how to narrow it.
 
-### What it changes in practice
+## Requirements
 
-We gave two agents five small jobs each, three times with the tools and three times without. All 60 runs did
-their job right. These are the median times, in seconds:
+- **Java 25 or later**, to run the server.
+- **The server's jar.** MCP is not in a release yet: build the jar with
+  `./gradlew :lang:lsp-server:fatJar -PincludeBuildLang=true -PincludeBuildAttachLang=true`, which
+  writes `lang/lsp-server/build/libs/lsp-server-<version>-all.jar`. The
+  [server's README](../../lsp-server/README.md#building-and-testing) says more.
 
-| Job | Claude Code, with | without | Codex, with | without |
-|---|---|---|---|---|
-| Fix two modules that don't compile | 14 | 24 | 46 | 54 |
-| Rename a method, in three small files | 17 | 38 | 26 | 23 |
-| Rename a property, in a card game of 21 files | 56 | 136 | 68 | 74 |
-| Fix the code that a failing test is about | 27 | 30 | 45 | 48 |
-| Write a new function | 21 | 24 | 75 | 72 |
+## Add the server to your agent
 
-Claude Code took about half the time over all five, most of it saved on the renames. Codex took about the same time
-with the tools as without. In both, times of the same job varied, in one case from 68 to 186 seconds, so small
-differences mean nothing.
-
-The trial does not show how it is in a large project, with the debugger, or without an XDK: `xtc` was installed for the
-runs without the tools. It was made on 2026-12-28 with Claude Code (`claude-sonnet-5-6`) and Codex 0.173.0
-(`gpt-6.2-astra`, reasoning effort `xhigh`).
-
-## Set it up
-
-You need two things:
-
-1. **Java 25 or later**, as `java` on your `PATH`. Check with `java -version`.
-2. **The server**, one jar that has the compiler and the XDK's libraries in it. No release has the tools yet,
-   so download the latest build of `master`:
-
-   ```bash
-   mkdir -p ~/.xtc
-   curl -fL -o ~/.xtc/lsp-server.jar \
-     https://github.com/xtclang/xvm/releases/download/lsp-server-snapshots/lsp-server-all.jar
-   ```
-
-   Run the same command again for a newer one. To build the jar yourself, see the
-   [server's README](../../lsp-server/README.md#building-and-testing).
-
-Then add it to your agent, once:
-
-**Codex**, for every project:
-
-```bash
-codex mcp add ecstasy -- java -jar ~/.xtc/lsp-server.jar --mcp
-```
-
-**Claude Code**, for every project. Leave out `--scope user` to add it only to the project in whose folder you are:
-
-```bash
-claude mcp add --scope user ecstasy -- java -jar ~/.xtc/lsp-server.jar --mcp
-```
-
-Both start the server themselves, in the folder where you run them, and stop it when they end. That folder is
-the workspace: the server finds the modules in it, as an editor would, with nothing to configure.
-
-**Another agent** takes the same command as an entry in its settings, most often under `mcpServers`. Name the
-project's folder there, as not every agent starts the server in it:
+The agent starts the server as `java -jar lsp-server-<version>-all.jar --mcp <folder>`, with your
+project as the folder. Most agents take it as this entry under `mcpServers`, with your own paths.
+`command` must run Java 25: `java` on the path, or its full path.
 
 ```json
 {
@@ -83,130 +48,37 @@ project's folder there, as not every agent starts the server in it:
         "ecstasy": {
             "type": "stdio",
             "command": "java",
-            "args": ["-jar", "/path/to/lsp-server.jar", "--mcp", "/path/to/project"]
+            "args": ["-jar", "/path/to/lsp-server-all.jar", "--mcp", "/path/to/project"]
         }
     }
 }
 ```
 
-## Try it
+| Agent | Where the server goes | The project folder |
+|---|---|---|
+| Claude Code | `.mcp.json` in the project, or run `claude mcp add ecstasy -- java -jar /path/to/lsp-server-all.jar --mcp "$PWD"` in the project | in `.mcp.json`, an absolute path, or leave it out: Claude Code starts the server in the folder where you run `claude`; the shell expands `"$PWD"` when you add the server |
+| Codex | `codex mcp add ecstasy -- java -jar /path/to/lsp-server-all.jar --mcp /path/to/project`, which writes it to `~/.codex/config.toml` as `[mcp_servers.ecstasy]` | an absolute path: Codex's servers are for every project |
+| GitHub Copilot in VS Code | `.mcp.json` at the workspace root | an absolute path: that file takes no `${...}` variables |
+| Cursor | `.cursor/mcp.json` in the project | `${workspaceFolder}`, the folder that holds `.cursor/mcp.json` |
+| JetBrains AI Assistant | Settings \| Tools \| AI Assistant \| Model Context Protocol (MCP): Add, STDIO, then the entry without `type` | leave it out, and set Working directory to the project and Server level to the current project |
 
-Start your agent in a folder that has `.x` files, and check that it lists the server: `/mcp` does that in both Codex
-and Claude Code. Then ask in your own words. You don't have to name the tools:
+To check that the agent sees the server, ask it to call `xtc_status`.
 
-- *"What modules are there here, and do they compile?"*
-- *"Which methods does Ecstasy's `List` have for sorting?"*
-- *"What implements `Priced`, and what calls `total`?"*
-- *"Rename `Order.total` to `sum`."*
-- *"The tests of `Shop` fail. Find out why, and fix it."*
-- *"Run `Shop`, and answer its question with `yes`."*
-- *"Debug the test `averages` in `Shop`, and tell me what `total` is where it fails."* (with the debugger
-  [turned on](#choose-the-tools))
+## A program that keeps running
 
-An agent may ask you before it uses a tool. The tools say which of them only read, which write files and which run
-your code, so that you can allow the first and still be asked about the others.
+`xtc_run` waits for a program to end, 30 seconds after its build by default. A program that runs
+longer, such as a server or one that waits for input, goes on under a run ID. The agent can then
+read its new output, send it input, or stop it. A run is forgotten once a call has said that it
+ended. One that no call asks about for 10 minutes is stopped.
 
-## The tools
+## Troubleshooting
 
-| Tool | What it does |
-|---|---|
-| `xtc_status` | says which modules there are, and whether the server is ready |
-| `xtc_diagnostics` | lists the errors and warnings of the files as they are on disk |
-| `xtc_search` | finds declarations by name, yours and the XDK's |
-| `xtc_describe` | shows one declaration: its signature, its comment and its source |
-| `xtc_references` | lists the uses of a declaration |
-| `xtc_outline` | shows what a file, a folder or a module declares |
-| `xtc_hierarchy` | shows a type's supertypes or subtypes, or a method's callers or callees, as a tree (`explore`) |
-| `xtc_implementations` | lists what implements an interface or a method, or extends a class (`explore`) |
-| `xtc_members` | lists a type's members, the inherited ones too, each with the type it comes from (`explore`) |
-| `xtc_inferred_types` | shows the types that the compiler infers for a file's `val` and `var` declarations, and lambdas' return types (`explore`) |
-| `xtc_docs` | gives notes on writing Ecstasy, the language's docs, and what a diagnostic code means |
-| `xtc_check_snippet` | compiles a piece of code that no file holds, and lists its problems (`project`) |
-| `xtc_rename` | renames a declaration and its uses |
-| `xtc_fix` | lists the quick fixes and refactorings at a place, and applies the one named |
-| `xtc_format` | formats files with their `.editorconfig` settings |
-| `xtc_build` | builds the modules, and writes `.xtc` files when asked to |
-| `xtc_test` | runs xunit tests: all of a module's, or those named |
-| `xtc_run` | runs a module, and gives it console input |
-| `xtc_new_project` | makes a new project in a folder of the workspace, as the editors' New Project does (`project`) |
-| `xtc_disassemble` | shows the compiled code of a module's methods, with no build first (`project`) |
-| `xtc_debug` | runs a module or a test under the debugger, stops it at breakpoints and exceptions, and steps through it (`debug`) |
-| `xtc_evaluate` | shows the variables where the program stopped, and evaluates expressions there (`debug`) |
-
-The names in parentheses are groups that you can [turn on and off](#choose-the-tools). `explore` and `project` are on at first,
-and `debug` is off.
-
-`xtc_rename`, `xtc_fix` and `xtc_format` write the files themselves, only inside the workspace, and answer with a
-diff. There is no undo, so commit before a large change, or have your agent do so. Other edits the agent makes with its
-own tools, and the server looks at the disk before each call, so it always answers for the files as they are.
-`xtc_new_project` writes a new folder.
-
-`xtc_test`, `xtc_run` and `xtc_debug` run your code with your rights, as `xtc` in a terminal does. A program that runs longer
-than its call goes on, and the agent can read its output, send it input or stop it later. It is stopped when no call
-asks about it for 10 minutes, and when the server ends.
-
-The [server's README](../../lsp-server/README.md#coding-agents-over-mcp) has the details of each. How many programs run
-at once, how long a call waits, how much an answer holds and every other number is in the configuration reference, under
-[Coding agents: every limit](../configuration.md#coding-agents-every-limit).
-
-### Choose the tools
-
-Each tool's definition takes room in the model's context, whether the agent uses the tool or not. The tools
-that most tasks need are always on, and take about 5,000 tokens. The others come in three groups, which you
-can turn on and off:
-
-| Group | At first | The agent uses it when it | Takes about |
-|---|---|---|---|
-| `explore` | on | works in code that it doesn't know: it finds what implements a type, who calls a method and what a type has, which a text search can't tell | 1,500 tokens |
-| `project` | on | starts a new project, tries out code before it writes a file, or looks at compiled code | 900 tokens |
-| `debug` | off | looks for a bug that the tests' failures and the program's output don't explain | 1,200 tokens |
-
-An agent sees only the tools that are on, so turn `debug` on when you want it to use the debugger. To choose,
-end the command that starts the server with `--tools=` and all the groups that are to be on, as
-`--mcp --tools=explore,project,debug`, or with `--tools=none` for none. For an agent that has the server already, remove it
-first, with `codex mcp remove ecstasy` or `claude mcp remove ecstasy`, then add it again.
-
-## Several agents
-
-Each agent starts a server of its own, so you can run several, in one project or in different ones. When they work on
-different things, give each a [git worktree](https://git-scm.com/docs/git-worktree) of its own. In one folder, an
-agent's half-made change is an error in every other agent's build.
-
-Agents that work on the same files at the same time, such as Codex and Claude Code side by side, can share one server.
-Your code is then compiled once for all of them, and their renames and fixes don't collide. Start the server yourself,
-in one terminal, and add it to the agents in another:
-
-```bash
-export XTC_MCP_TOKEN=$(openssl rand -hex 32)   # the same value in both terminals
-java -jar ~/.xtc/lsp-server.jar --mcp --http=7420 /path/to/project
-
-codex mcp add ecstasy --url http://127.0.0.1:7420/mcp --bearer-token-env-var XTC_MCP_TOKEN
-claude mcp add --transport http ecstasy http://127.0.0.1:7420/mcp --header 'Authorization: Bearer ${XTC_MCP_TOKEN}'
-```
-
-An agent that has the server already needs it removed first, as [above](#choose-the-tools). Start the agents where
-`XTC_MCP_TOKEN` is set, as they read the token from it. Only programs on your machine can reach the server, and only
-with the token: keep it to yourself, as the tools write files and run programs.
-
-Two agents that edit one file with their own tools can still overwrite each other, and at most four programs run at once
-for all of them together. The server's README says
-[what else they share](../../lsp-server/README.md#several-agents-on-one-server).
-
-## When something doesn't work
-
-- **The agent doesn't list the server, or says that it didn't start.** Run its command in a terminal:
-  `java -jar ~/.xtc/lsp-server.jar --mcp`. It prints its version, its folder and its log file, then waits;
-  Ctrl+D ends it. `UnsupportedClassVersionError` means that `java` is older than 25.
-- **The agent lists the tools but doesn't use them.** Say so in your question, as in *"use the Ecstasy tools"*, or put
-  a line about them in the project's `AGENTS.md` or `CLAUDE.md`.
-- **`xtc_status` finds no modules.** The agent started in another folder. Start it in the project's, or name the
-  folder after `--mcp`.
-- **A large project runs out of memory.** Give the server more: put `-Xmx2g`, say, before `-jar`.
-- **A shared server answers with 401.** The agent has another token than the server: `XTC_MCP_TOKEN` must have the
-  same value where you start each.
-- **Something else.** `xtc_status` names the server's log, which has a line for each tool call. Attach it to an
-  [issue](https://github.com/xtclang/xvm/issues).
-
----
-
-[← The debugger](debugging.md) · [Contents](README.md) · [Settings, troubleshooting and limitations →](settings-and-troubleshooting.md)
+- **The agent lists no `xtc_` tools, or says that the server didn't start.** Run its command in a
+  terminal. The server prints its version, its folders and its log file on stderr, then waits for
+  an agent on stdin; Ctrl+D ends it with exit code 0. `Not a folder` and exit code 2 mean that the
+  folder is wrong. An error from `java` means that `command` doesn't run Java 25.
+- **`xtc_status` says that the server still starts.** A tool that needs the server waits for it.
+  A first start over a large project takes longer.
+- **A large project runs out of memory.** Give the server more: add `-Xmx2g`, say, before `-jar`
+  in `args`.
+- **The server's log** is the file that `xtc_status` names, under `~/.xtc/logs/lsp/`.
