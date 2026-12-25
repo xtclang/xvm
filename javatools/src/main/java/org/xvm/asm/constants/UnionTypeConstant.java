@@ -467,19 +467,19 @@ public class UnionTypeConstant
     }
 
     @Override
-    public TypeConstant resolveTypeParameter(TypeConstant typeActual, String sFormalName) {
+    public TypeConstant resolveTypeParameter(TypeConstant typeActual, FormalConstant constFormal) {
         typeActual = typeActual.resolveTypedefs();
 
         if (getFormat() == typeActual.getFormat()) {
-            return super.resolveTypeParameter(typeActual, sFormalName);
+            return super.resolveTypeParameter(typeActual, constFormal);
         }
 
         // check if any of our legs can unambiguously resolve the formal type
         // Note: on the surface this seems to be incorrect - it would be natural to expect *both*
         //       legs to resolve to the same type; however we use this logic for "into" resolution,
         //       where we need to find any possible resolution
-        TypeConstant typeResult1 = getUnderlyingType().resolveTypeParameter(typeActual, sFormalName);
-        TypeConstant typeResult2 = getUnderlyingType2().resolveTypeParameter(typeActual, sFormalName);
+        TypeConstant typeResult1 = getUnderlyingType().resolveTypeParameter(typeActual, constFormal);
+        TypeConstant typeResult2 = getUnderlyingType2().resolveTypeParameter(typeActual, constFormal);
         return typeResult1 == null
                 ? typeResult2
                 : typeResult2 == null || typeResult1.equals(typeResult2)
