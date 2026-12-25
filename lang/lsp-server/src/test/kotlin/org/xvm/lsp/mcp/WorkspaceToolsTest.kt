@@ -14,8 +14,9 @@ import java.nio.file.Path
 /**
  * The workspace's tools, as a model calls them: `xtc_status` says what the server is and has found, without waiting for
  * a start that still runs, `xtc_diagnostics` lists the problems of the files on disk, most severe first, and
- * `xtc_search` the declarations of the workspace and the XDK by their qualified names, each narrowed by its arguments,
- * with a tool error for an argument that it cannot take or a server that could not start.
+ * `xtc_search` the declarations of the workspace and the XDK by their qualified names, which `xtc_describe` takes, each
+ * narrowed by its arguments, with a tool error for an argument that it cannot take, a name that names nothing, or a
+ * server that could not start.
  */
 class WorkspaceToolsTest {
     @TempDir lateinit var directory: Path
@@ -24,10 +25,10 @@ class WorkspaceToolsTest {
     fun `the tools report a folder's modules and problems, narrowed by their arguments`() {
         CompilerTestSupport.configure()
         write("Broken.x", "module Broken {\n    void run() {\n        Int n = \"text\";\n        String s = 3;\n    }\n}\n")
-        write("lib/Good.x", "module Good {\n    Int answer() = 42;\n}\n")
+        write("lib/Good.x", "module Good {\n    /** The answer. */\n    Int answer() = 42;\n}\n")
         McpWorkspace(listOf(directory.toFile().canonicalFile)) { XdkAdapter() }.use { workspace ->
             val tools = tools(workspace)
-            assertThat(tools.keys).containsExactly("xtc_status", "xtc_diagnostics", "xtc_search")
+            assertThat(tools.keys).containsExactly("xtc_status", "xtc_diagnostics", "xtc_search", "xtc_describe")
             assertThat(tools.values.map { it.json()["annotations"].asJsonObject["readOnlyHint"].asBoolean }).containsOnly(true)
             workspace.firstDiagnostics.awaited("the workspace's first diagnostics")
 
@@ -57,7 +58,7 @@ class WorkspaceToolsTest {
             assertThat(tools.error("xtc_status", """{"verbose": true}""")).isEqualTo("Unknown arguments `verbose`: it takes none")
 
             assertThat(tools.text("xtc_search", """{"query": "answer", "scope": "workspace"}"""))
-                .isEqualTo("1 symbol for `answer`.\n  Good:answer  method  lib/Good.x:2\n")
+                .isEqualTo("1 symbol for `answer`.\n  Good:answer  method  lib/Good.x:3\n")
             assertThat(tools.text("xtc_search", """{"query": "Good", "kind": "module"}""")).contains("\n  Good  module  lib/Good.x:1\n")
             assertThat(tools.text("xtc_search", """{"query": "Map.getOrDefault", "scope": "libraries"}"""))
                 .containsPattern("\n  ecstasy:maps\\.Map\\.getOrDefault  method  \\S*ecstasy/maps/Map\\.x:\\d+\n")
@@ -69,6 +70,21 @@ class WorkspaceToolsTest {
             assertThat(tools.error("xtc_search")).isEqualTo("`query` is missing")
             assertThat(tools.error("xtc_search", """{"query": "x", "kind": "field"}"""))
                 .isEqualTo("`kind` is one of `module`, `package`, `type`, `method`, `property`, not \"field\"")
+
+            assertThat(tools.text("xtc_describe", """{"symbol": "Good:answer"}"""))
+                .startsWith("\nGood:answer  method  lib/Good.x:3\n")
+                .contains("The answer.", "\nSource:\n  3      Int answer() = 42;\n")
+                .doesNotContain("goes on")
+            assertThat(tools.text("xtc_describe", """{"symbol": "Map.getOrDefault"}"""))
+                .containsPattern("\necstasy:maps\\.Map\\.getOrDefault  method  \\S*ecstasy/maps/Map\\.x:\\d+\n")
+                .contains("getOrDefault(")
+            // an edit on disk, which no watcher reports, shows in the next description
+            write("lib/Good.x", "module Good {\n    /** The new answer. */\n    Int answer() = 43;\n}\n")
+            assertThat(tools.text("xtc_describe", """{"symbol": "Good:answer"}""")).contains("The new answer.", "Int answer() = 43;")
+            assertThat(tools.error("xtc_describe", """{"symbol": "Good:answe"}""")).isEqualTo(
+                "No declaration is named `Good:answe`; near matches: `Good:answer`. " +
+                    "xtc_search finds declarations by name, and lists each by the name that `symbol` takes.",
+            )
         }
     }
 

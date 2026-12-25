@@ -1,5 +1,6 @@
 package org.xvm.lsp.mcp
 
+import org.eclipse.lsp4j.Location
 import java.io.File
 import java.io.IOException
 import java.net.URI
@@ -14,6 +15,9 @@ internal class Roots(
 ) {
     /** The file of [uri] as the tools show it: relative to the innermost folder that holds it, else absolute, else [uri]. */
     fun shown(uri: String): String = file(uri)?.let(::shown) ?: uri
+
+    /** Where [location] starts, as the tools show it: its file ([shown]), a colon and its 1-based line. */
+    fun shown(location: Location): String = "${shown(location.uri)}:${location.range.start.line + 1}"
 
     /** [file] as the tools show it: relative to the innermost folder that holds it, else absolute. */
     fun shown(file: File): String =

@@ -47,8 +47,7 @@ private fun listing(
     val lines = StringBuilder()
     var shown = 0
     for (symbol in found.take(limit)) {
-        val at = "${roots.shown(symbol.location.uri)}:${symbol.location.range.start.line + 1}"
-        val line = "  ${symbol.qualifiedName}  ${kindName(symbol.kind)}  $at\n"
+        val line = "  ${symbol.qualifiedName}  ${kindName(symbol.kind)}  ${roots.shown(symbol.location)}\n"
         if (text.length + lines.length + line.length > TEXT_LIMIT) break
         lines.append(line)
         shown++
@@ -62,8 +61,8 @@ private fun listing(
     return text.append(lines).toString()
 }
 
-/** The kind of a declaration, as the listing names it. */
-private fun kindName(kind: SymbolKind): String =
+/** The kind of a declaration, as the tools name it. */
+internal fun kindName(kind: SymbolKind): String =
     when (kind) {
         SymbolKind.Constant -> "const"
         SymbolKind.TypeParameter -> "type parameter"
