@@ -168,7 +168,8 @@ internal fun ParityScenarios.indexingCases() {
         val broken = open(SharedScenarios.text(data.string("rootFile"), last.toString()))
         replace(broken, SharedScenarios.text(data.string("brokenSource"), last.toString()))
         errors(broken)
-        check(refs().isEmpty())
+        // the broken root depends on no module, so it can't use Box, and its failure leaves Box's references
+        check(refs().size == data.int("referenceCount"))
         check(search(data.string("addedSymbol")).size == 1)
         replace(broken, SharedScenarios.text(data.string("rootSource"), last.toString()))
         clean(broken)

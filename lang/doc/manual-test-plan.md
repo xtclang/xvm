@@ -1405,7 +1405,7 @@ is `editor.tabSize`.
 
 | Case | Actions | Expected result |
 | --- | --- | --- |
-| X251 | Configure the shared 16 independent roots and Consumer; open Node0 and find references to Box while Consumer stays closed. Repeat workspace-symbol search; add the shared field without saving. Break and repair an independent root, then remove and restore it in the configured graph. | References include the closed consumer. The new field appears immediately. Broken neighbors suppress complete references, while healthy symbols remain available. Repair restores references; graph replacement removes/restores the root's symbols. |
+| X251 | Configure the shared 16 independent roots and Consumer; open Node0 and find references to Box while Consumer stays closed. Repeat workspace-symbol search; add the shared field without saving. Break and repair an independent root, then remove and restore it in the configured graph. | References include the closed consumer. The new field appears immediately. A broken independent root, which can't use Box, leaves the references complete and the healthy symbols available, and so does its repair; graph replacement removes/restores the root's symbols. |
 
 The References panel's layout is checked by hand. The server's tests count compilations to check
 reuse, exact dependency-closure invalidation and resource changes with unchanged timestamps, and
