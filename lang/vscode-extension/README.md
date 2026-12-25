@@ -22,6 +22,7 @@ Ecstasy is a modular, object-oriented language designed for secure, multi-tenant
 - **Debugging** — breakpoints, stepping, variables, watches and Debug Console evaluation in embedded and Gradle runs, and in a program run outside the editor, through a debug session in the language server ([details](#debugging))
 - **Tests** — the Test Explorer lists each module's xunit tests, and runs or debugs them, embedded or with the folder's Gradle `testXtc` ([details](#running-tests))
 - **Tasks** — embedded Build / Rebuild tasks, or Gradle Build / Test / Clean tasks for a workspace that contains a `build.gradle.kts`
+- **Coding agents** — offers the agents that VS Code hosts, such as Copilot's agent mode, the Ecstasy MCP server over the workspace's folders: the compiler's diagnostics, declarations and their uses, renames and fixes, builds, tests and runs ([details](../doc/user-guide/coding-agents.md))
 - **Project scaffolding** — `Ecstasy: Create New Project` command to bootstrap a new Ecstasy application, library, or service
 - **Snippets** for common Ecstasy constructs (`module`, `class`, `service`, `mixin`, `const`, etc.)
 - **Automatic Java discovery** — finds or downloads a suitable Java 25+ JRE; no manual setup needed
@@ -518,6 +519,7 @@ vscode-extension/
 │   ├── embedded-execution.ts       # Embedded build and run through the language server
 │   ├── java.ts                     # Java 25+ discovery and JVM argument construction
 │   ├── lsp-client.ts               # LSP client lifecycle and crash recovery
+│   ├── mcp-server.ts               # The MCP server offered to VS Code's coding agents
 │   ├── status-bar.ts               # Status bar state management
 │   ├── task-provider.ts            # Build / Test / Clean / Run task provider
 │   ├── test-explorer.ts            # The Test Explorer's xunit tests, run and debugged
