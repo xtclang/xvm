@@ -29,6 +29,7 @@ internal fun workspaceTools(
         docsTool(),
         buildTool(workspace, roots),
         testTool(workspace, roots),
+        runTool(workspace, roots),
     )
 }
 
