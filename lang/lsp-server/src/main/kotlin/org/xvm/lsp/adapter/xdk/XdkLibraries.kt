@@ -151,7 +151,7 @@ internal object XdkLibraries {
         configured
     }
 
-    /** The bundled file [name], one of [files], from the server's own resources. */
+    /** The bundled resource [name], such as one of [files], from the server's own resources. */
     internal fun resource(name: String) =
         checkNotNull(XdkLibraries::class.java.getResourceAsStream("/org/xvm/lsp/xdk/$name")) {
             "Bundled XDK resource is missing: $name"

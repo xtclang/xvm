@@ -203,10 +203,15 @@ internal class EmbeddedRuns(
         ready: CompletionStage<out DebugSetup?> = CompletableFuture.completedFuture(null),
     ): CompletableFuture<RunResponse> {
         val module = params.module ?: return CompletableFuture.failedFuture(IllegalArgumentException("A run requires a module"))
+        params.tests?.map(TestSelector::kind)?.firstOrNull { it != XdkTest.MODULE && it !in SELECTIONS }?.let { kind ->
+            return CompletableFuture.failedFuture(IllegalArgumentException("A test's kind is module, package, class or test, not $kind"))
+        }
         val compiler = compiler() ?: return unsupported()
         val runId = params.runId ?: UUID.randomUUID().toString()
-        synchronized(inputLock) { waiting[runId] = WaitingInput() }
-        // the run's worker takes the modules from memory: a run writes no file
+        // a run of tests reads no input, as `xtc test`'s ended at once: a test that reads the console reads its end, which
+        // no client's view of the tests could type
+        synchronized(inputLock) { waiting[runId] = WaitingInput().apply { ended = params.tests != null } }
+        // the run's worker takes the modules from memory: a run's build writes no file
         val building = compiler.buildAsync(module, false, params.moduleName, write = false)
         // a run stopped before its build was asked for cancels it at once, out of the lock, as the build's end goes to
         // the run
@@ -235,7 +240,7 @@ internal class EmbeddedRuns(
                     return@thenCompose CompletableFuture.completedFuture(RunResponse(build = build))
                 }
                 ready.thenApply { setup ->
-                    start(runId, params, result, target.name, setup, if (params.tests == null) events else TestLines(events))
+                    start(runId, params, result, target.name, setup, events)
                     RunResponse(runId, build)
                 }
             }.whenComplete { _, failure -> if (failure != null) synchronized(inputLock) { waiting.remove(runId) } }
@@ -458,9 +463,10 @@ internal class EmbeddedRuns(
         val gradle = runSettings()[module]
         val root = File(params.workingDirectory ?: result.workingDirectory)
         val program = params.tests?.let { tests(module, it, root, gradle, events) } ?: program(params, module, gradle, events)
+        val heard = program.events
         logger.info(
             "{} starting: run={} build={} artifact={} debug={}{}",
-            params.tests?.let { "tests (${it.size} selected)" } ?: "run",
+            program.label,
             runId,
             result.id,
             result.modules.lastOrNull { it.name == module }?.logged ?: module,
@@ -472,19 +478,19 @@ internal class EmbeddedRuns(
         val id =
             worker.start(
                 RunWorkerProcess.Request(
-                    result.artifacts,
-                    program.module,
-                    program.method,
-                    program.args,
-                    root.path,
-                    placed,
-                    runId,
-                    if (placed == null) emptyMap() else sourceDirs(),
-                    program.options.accepted,
-                    program.injections,
+                    modules = result.artifacts,
+                    module = program.module,
+                    method = program.method,
+                    args = program.args,
+                    rootDir = root.path,
+                    debug = placed,
+                    runId = runId,
+                    sourceDirs = if (placed == null) emptyMap() else sourceDirs(),
+                    jvmOptions = program.options.accepted,
+                    injections = program.injections,
                 ),
                 object : ProgramEvents {
-                    override fun output(text: String) = events.output(text)
+                    override fun output(text: String) = heard.output(text)
 
                     override fun breakpoints(
                         path: String,
@@ -493,15 +499,15 @@ internal class EmbeddedRuns(
                         val lines = sources?.lines(path) ?: LineMap.SAME
                         val told = states.map { it.copy(line = lines.now(it.line)) }
                         placed?.breakpoints?.firstOrNull { it.path == path }?.let { place(runId, it, states, told) }
-                        events.breakpoints(path, told)
+                        heard.breakpoints(path, told)
                     }
 
                     override fun functionBreakpoints(states: List<BreakpointState>) =
-                        events.functionBreakpoints(states.map { state -> now(state) { path -> sources?.lines(path) ?: LineMap.SAME } })
+                        heard.functionBreakpoints(states.map { state -> now(state) { path -> sources?.lines(path) ?: LineMap.SAME } })
 
-                    override fun stopped(stop: StopState) = events.stopped(stop)
+                    override fun stopped(stop: StopState) = heard.stopped(stop)
 
-                    override fun logged(text: String) = events.logged(text)
+                    override fun logged(text: String) = heard.logged(text)
 
                     override fun exited(
                         code: Long?,
@@ -514,7 +520,7 @@ internal class EmbeddedRuns(
                         }
                         compiled.remove(runId)
                         placements.remove(runId)
-                        events.exited(code, error)
+                        heard.exited(code, error)
                     }
                 },
             )
@@ -534,8 +540,8 @@ internal class EmbeddedRuns(
 
     /**
      * The program [module], as a run runs it: from the run's own method with its own arguments, where it gives them, else
-     * those of the module's Gradle project's xtcRun, [gradle], whose JVM options the run's worker has, as the output,
-     * [events]', says, which leaves out what is the default anyway.
+     * those of the module's Gradle project's xtcRun, [gradle], whose JVM options the run's worker has, as the run's
+     * output, [events], says, which leaves out what is the default anyway.
      */
     private fun program(
         params: RunParams,
@@ -560,12 +566,14 @@ internal class EmbeddedRuns(
             params.method ?: gradle?.method ?: "run",
             params.args?.takeIf { it.isNotEmpty() } ?: gradle?.args.orEmpty(),
             options,
+            events,
+            "run",
         )
     }
 
     /**
      * The tests of [module] that [tests] select, all of them when it is empty, as xunit's engine runs them, as `xtc test`
-     * does: with the JVM options of the module's Gradle project's xtcTest, [gradle], as the output, [events]', says, and
+     * does: with the JVM options of the module's Gradle project's xtcTest, [gradle], as the run's output, [events], says, and
      * the injections that select the tests and have xunit print each event ([TestEvent]) and keep its own files, the
      * module it generates to run them, in the embedded build's [XdkBuildOutput.xunit] under [root], the run's root
      * directory, which xunit names them relative to.
@@ -585,11 +593,19 @@ internal class EmbeddedRuns(
         val injections =
             buildMap {
                 put(TestRunner.XUNIT_MODULE_ARG, listOf(module))
-                put(XUNIT_REPORT, listOf(TestEvent.REPORT))
+                put(TestEvent.REPORT_INJECTION, listOf(TestEvent.REPORT))
                 put(TestRunner.XUNIT_TEST_OUTPUT_DIR, listOf(XdkBuildOutput(root).xunit.relativeTo(root).path))
-                tests.groupBy(::selection, TestSelector::selector).forEach { (name, selected) -> name?.let { put(it, selected) } }
+                putAll(tests.filter { it.kind in SELECTIONS }.groupBy({ SELECTIONS.getValue(it.kind) }, TestSelector::selector))
             }
-        return WorkerProgram(TestRunner.XUNIT_MODULE, "run", emptyList(), options, injections)
+        return WorkerProgram(
+            TestRunner.XUNIT_MODULE,
+            "run",
+            emptyList(),
+            options,
+            TestLines(events),
+            "tests (${tests.size} selected)",
+            injections,
+        )
     }
 
     /** Forwards console input to the run, or holds it while the run is still building. */
@@ -1008,18 +1024,13 @@ internal class EmbeddedRuns(
         /** The end of a run stopped while it ran its tests. */
         const val STOPPED = "Stopped."
 
-        /** The injection that names xunit's report, which [TestEvent.REPORT] has print each event. */
-        internal const val XUNIT_REPORT = "xvm.xunit.report"
-
-        /** The injection that selects [test], or null for a module, whose selection is all of its tests. */
-        private fun selection(test: TestSelector): String? =
-            when (test.kind) {
-                XdkTest.PACKAGE -> TestRunner.XUNIT_TEST_PACKAGES_ARG
-                XdkTest.CLASS -> TestRunner.XUNIT_TEST_CLASSES_ARG
-                XdkTest.TEST -> TestRunner.XUNIT_TEST_METHODS_ARG
-                XdkTest.MODULE -> null
-                else -> throw IllegalArgumentException("A test's kind is module, package, class or test, not ${test.kind}")
-            }
+        /** The injection that selects a test of each kind but a module, whose selection is all of its tests. */
+        private val SELECTIONS =
+            mapOf(
+                XdkTest.PACKAGE to TestRunner.XUNIT_TEST_PACKAGES_ARG,
+                XdkTest.CLASS to TestRunner.XUNIT_TEST_CLASSES_ARG,
+                XdkTest.TEST to TestRunner.XUNIT_TEST_METHODS_ARG,
+            )
 
         /** The end of a program that [task] ran under the debugger, once the task was stopped. */
         fun stoppedWith(task: DebugTask) = "Stopped, with its ${task.task}."
@@ -1078,12 +1089,15 @@ internal class EmbeddedRuns(
 /**
  * What a run's worker runs: [module], from its [method] with [args], with the JVM [options] of its Gradle project's task,
  * and with its own [injections]; for a run of tests, xunit's engine, which the injections have run the module's tests.
+ * [events] hears the run, as [TestLines] for tests, and [label] names what runs in the log.
  */
 private data class WorkerProgram(
     val module: String,
     val method: String,
     val args: List<String>,
     val options: JvmOptions,
+    val events: ProgramEvents,
+    val label: String,
     val injections: Map<String, List<String>> = emptyMap(),
 )
 
@@ -1092,7 +1106,7 @@ private data class WorkerProgram(
  * [ProgramEvents.tested], apart from the rest of the output, and the text after the last line's end comes ahead of the
  * exit. xunit's engine ends with 0 or 1, so an exit with [RunWorker.STOPPED] is the run's stop, which ends it [EmbeddedRuns.STOPPED].
  */
-private class TestLines(
+internal class TestLines(
     private val events: ProgramEvents,
 ) : ProgramEvents by events {
     /** The output after its last line's end so far, which the run's worker sends in order, on the one thread that reads it. */

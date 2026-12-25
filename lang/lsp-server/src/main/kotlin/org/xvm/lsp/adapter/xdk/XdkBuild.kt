@@ -17,7 +17,7 @@ data class XdkBuiltModule(
     val artifact: String?,
     /** An earlier compile of exactly these sources and dependency revisions supplied the artifact. */
     val reused: Boolean = false,
-    /** SHA-256 identity of the written artifact. */
+    /** SHA-256 identity of the compiled artifact, written or not. */
     val revision: String? = null,
 ) {
     /** The module as the logs give it: its name and the start of its artifact's revision, if it has one. */
@@ -26,10 +26,10 @@ data class XdkBuiltModule(
 
 /**
  * Outcome of compiling source modules. [artifacts] holds the built modules and their binary dependencies, as bytes in
- * memory, which is what a run needs; a build that writes them to disk lists their directories in [modulePath], which a
- * run's build leaves empty. [workingDirectory] is the workspace folder that owns them. [compiled] is the text of each source
- * file of the built modules exactly as compiled, by its canonical file, which a debugger matches to
- * the editor's text once the file is edited. [id] is the build's ID, which is that of the compiler queue job that ran
+ * memory, which is what a run needs; a build that wrote them to disk lists their directories in [modulePath], which
+ * is empty for any other. [workingDirectory] is the workspace folder that owns them. [compiled] is the text of each
+ * source file of the built modules exactly as compiled, by its canonical file, which a debugger matches to the editor's
+ * text once the file is edited. [id] is the build's ID, which is that of the compiler queue job that ran
  * it, as the trace and the logs give it.
  */
 data class XdkBuildResult(
@@ -86,7 +86,7 @@ internal class XdkBuildOutput(
     val manifest = File(root, "manifest.json")
     val xunit = File(root, "xunit")
 
-    /** The module path that runs the build's modules: [lib] and [dependencies]. */
+    /** The directories that the Build command writes the modules to: [lib] and [dependencies]. */
     val modulePath: List<String> get() = listOf(lib.path, dependencies.path)
 
     /** The file of the module named [module] in [lib], or in [dependencies] for a binary one. */
@@ -100,7 +100,7 @@ internal class XdkBuildOutput(
  * Embedded build output: what one closure compile of a captured source snapshot produced, kept in memory for a run
  * ([compiled]), or also written ([write]) into the owning workspace folder's [XdkBuildOutput]: the modules into its
  * `lib`, the binary dependencies they compiled against into its `dependencies`, and a source manifest. A module that
- * did not compile has no artifact there, so an earlier one is never run in its place.
+ * did not compile has no artifact there, so the folder never keeps an earlier one.
  */
 internal object XdkBuild {
     /** What the compile produced, in memory only: a run's build, which writes no file. */
@@ -142,14 +142,14 @@ internal object XdkBuild {
         return compiled(modules, binaries, folder).copy(modules = built, modulePath = output.modulePath)
     }
 
-    /** A cancelled build writes nothing. */
+    /** A cancelled build writes nothing, so it names no directory. */
     fun cancelled(folder: File): XdkBuildResult =
         XdkBuildResult(
             succeeded = false,
             cancelled = true,
             modules = emptyList(),
             diagnostics = emptyList(),
-            modulePath = XdkBuildOutput(folder).modulePath,
+            modulePath = emptyList(),
             workingDirectory = folder.path,
         )
 

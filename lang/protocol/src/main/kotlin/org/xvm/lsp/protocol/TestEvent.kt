@@ -6,7 +6,7 @@ import com.google.gson.JsonParser
 import com.google.gson.JsonSyntaxException
 
 /**
- * One event of a test run, as xunit's `json` report prints it in the test process's output: a line of its own, the
+ * One event of a test run, as xunit's `json` report prints it in the run's output: a line of its own, the
  * [MARKER] and then the event as a JSON object. The language server reads a run's events from its output once, and
  * sends them to the client as they are, apart from the output: `xtc/testEvent` for a run, the DAP event `xtcTest` for
  * a debug session. A client that runs a test process itself, such as a Gradle task, reads the events from its output.
@@ -34,7 +34,7 @@ data class TestEvent(
     val details: String? = null,
     val durationMillis: Long? = null,
 ) {
-    /** The event as a line of a test process's output, as [parse] reads it. */
+    /** The event as a line of a test run's output, as [parse] reads it. */
     fun line(): String = "$MARKER${gson.toJson(this)}\n"
 
     /**
@@ -48,8 +48,11 @@ data class TestEvent(
         /** How the line of each event starts, ahead of its JSON object. */
         const val MARKER: String = "##xunit "
 
-        /** The report that prints the events: `testXtc`'s `--test-report`, the injection `xvm.xunit.report`. */
+        /** The report that prints the events: `testXtc`'s `--test-report`, the injection [REPORT_INJECTION]. */
         const val REPORT: String = "json"
+
+        /** The injection that names xunit's report, which [REPORT] has print each event. */
+        const val REPORT_INJECTION: String = "xvm.xunit.report"
 
         const val RUN: String = "run"
         const val STARTED: String = "started"
@@ -59,7 +62,7 @@ data class TestEvent(
         private val gson = Gson()
 
         /**
-         * The event that [line], a line of a test process's output with or without its line end, is; null for any
+         * The event that [line], a line of a test run's output with or without its line end, is; null for any
          * other output, as a line that starts with the marker but is no event's object is.
          */
         fun parse(line: String): TestEvent? =

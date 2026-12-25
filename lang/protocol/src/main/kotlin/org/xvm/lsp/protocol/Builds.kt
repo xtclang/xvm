@@ -21,11 +21,11 @@ data class BuiltModule(
     val succeeded: Boolean = false,
     /** A dependency failed, so this module was not compiled. */
     val skipped: Boolean = false,
-    /** The written .xtc file, when the module compiled. */
+    /** The written .xtc file, when the module compiled and the build wrote it, which a run's build does not. */
     val artifact: String? = null,
     /** An earlier compile of exactly these sources and dependency revisions supplied the artifact. */
     val reused: Boolean = false,
-    /** SHA-256 identity of the written artifact. */
+    /** SHA-256 identity of the compiled artifact, written or not. */
     val revision: String? = null,
 )
 

@@ -11,12 +11,11 @@ import java.nio.file.StandardOpenOption.WRITE
  * Owns log sessions and directories as a server does, in a process of its own, for [ServerLogsTest] and
  * [ProcessDirectoriesTest]. With `server` it starts [ServerLogs], which holds its own session, prunes the log root and
  * prints the session's directory. Otherwise it takes the directory its first input line names: `process` holds it by
- * the lock [SessionLock.beside] it, as a server
- * holds its library source copies, and then reads every file in it, as a compile reads a module's resources to
- * fingerprint them; `processes` holds each directory that its input lines name, up to an empty line, that way, and
- * prints for each whether it could; `guard` locks the file that its input line names, as a server takes the guard of a
- * kind of directories ([SessionLock.guard]); any other mode holds it as a log session. Each prints whether it could, and
- * holds on until its input ends.
+ * the lock [SessionLock.beside] it, as a server holds its library source copies, and then reads every file in it, as
+ * a compile reads a module's resources to fingerprint them; `processes` holds each directory that its input lines name,
+ * up to an empty line, that way, and prints for each whether it could; `guard` locks the file that its input line
+ * names, as a server takes the guard of a kind of directories ([SessionLock.guard]); any other mode holds it as a log
+ * session. Each prints whether it could, and holds on until its input ends.
  */
 object SessionOwner {
     /** A [SessionOwner] in a process of its own, in [mode], whose JVM has the [options], until its input ends. */

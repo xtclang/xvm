@@ -84,7 +84,7 @@ collector or an `-Xmx` among them overrides the memory policy and the maximum he
 | `xtc.trace.directory` | `XTC_LSP_TRACE_DIR` | The session directory | Where the execution trace is written. |
 | `xtc.trace.level` | `XTC_LSP_TRACE_LEVEL` | `INFO` | The trace's level. `OFF` turns it off; `DEBUG` adds each query's phases and answers. |
 | `xtc.trace.totalSizeMb` | | `xtc.logs.totalSizeMb` | The cap on the trace's rolled files. |
-| `xtc.cache.directory` | `XTC_CACHE_DIR` | `~/.xtc/cache` | The root of javatools' module index cache. An absolute path moves it; `off` turns it off; any other value turns it off with a warning (nothing expands `~`). Read once per JVM. Run workers and test runs get the variable, not the property. |
+| `xtc.cache.directory` | `XTC_CACHE_DIR` | `~/.xtc/cache` | The root of javatools' module index cache. An absolute path moves it; `off` turns it off; any other value turns it off with a warning (nothing expands `~`). Read once per JVM. Run workers get the variable, not the property. |
 | `xtc.lsp.test.holdReferences` | `XTC_LSP_TEST_HOLD_REFERENCES` | unset | Test seam: reference searches in the file of that name wait until canceled. The IntelliJ playbook's X145 sets the property, VS Code's the variable. |
 
 A non-integer `xtc.logs.*` value counts as unset. A value out of range fails the start, with the reason on stderr;
@@ -311,7 +311,7 @@ No setting changes these, except the two time limits above.
 
 | Limit | Value |
 |-------|-------|
-| Programs running at once, each in its own worker | 4 |
+| Runs at once, of programs or tests, each in its own worker | 4 |
 | Worker startup; worker stop | 60 seconds; 10 seconds |
 | An idle worker is kept for | 10 minutes |
 | A worker serves no further run above | 512 MB of heap, or 200 threads, after a run |

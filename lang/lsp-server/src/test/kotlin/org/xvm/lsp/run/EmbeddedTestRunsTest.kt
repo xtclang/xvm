@@ -273,23 +273,66 @@ class EmbeddedTestRunsTest {
 
     @Test
     @Slow
-    fun `a run of one selected test runs it alone, and passes`() {
+    fun `tests selected by name or by their class run alone and pass, and xunit keeps its files in the embedded build`() {
         val mathy = source("Mathy.x", MATHY)
         val client = RunClient()
         XdkAdapter().use { adapter ->
             adapter.initializeWorkspace(listOf(directory.toString()))
             adapter.replaceSourceModules(listOf(XdkSourceModule("Mathy", mathy)))
             EmbeddedRuns(adapter, { client }, RunWorkerProcess(limits = LIVELOCK_LIMITS)).use { runs ->
-                runs
-                    .run(
-                        RunParams(module = "Mathy", runId = "one", tests = listOf(TestSelector("Inner.works", "test"))),
-                    ).awaited()
-                val exit = client.exits.awaited()!!
-                val tests = client.events("one").filter { it.event == TestEvent.STARTED && it.container == false }
+                // the selectors of the tests that a run of [tests] ran, which passed
+                fun ran(
+                    runId: String,
+                    vararg tests: TestSelector,
+                ): List<String?> {
+                    runs.run(RunParams(module = "Mathy", runId = runId, tests = tests.toList())).awaited()
+                    assertThat(client.exits.awaited().exitCode).isZero()
+                    return client.events(runId).filter { it.event == TestEvent.STARTED && it.container == false }.map { it.selector }
+                }
 
-                assertThat(tests.map { it.selector }).containsExactly("Inner.works")
+                assertThat(ran("tests", TestSelector("adds", "test"), TestSelector("Inner.works", "test")))
+                    .containsExactly("adds", "Inner.works")
+                assertThat(ran("class", TestSelector("Inner", "class"))).containsExactly("Inner.works")
                 assertThat(client.output.toString()).contains("inside works")
-                assertThat(exit.exitCode).isZero()
+                assertThat(directory.resolve("build/xtc/embedded/xunit")).isDirectory()
+                assertThat(directory.resolve("xunit")).doesNotExist()
+                assertThat(runs.tracked()).isZero()
+            }
+        }
+    }
+
+    @Test
+    @Slow
+    fun `the worker that serves the next test run runs the module as edited since, not as it ran before`() {
+        val mathy = source("Mathy.x", MATHY)
+        val client = RunClient()
+        // the heap a worker reports is what the JVM left after collections it runs when it chooses to, so no heap use
+        // retires this worker; what the test checks is that one worker serves both runs
+        val workers = RunWorkerProcess(limits = LIVELOCK_LIMITS.copy(heap = Long.MAX_VALUE))
+        XdkAdapter().use { adapter ->
+            adapter.initializeWorkspace(listOf(directory.toString()))
+            adapter.replaceSourceModules(listOf(XdkSourceModule("Mathy", mathy)))
+            EmbeddedRuns(adapter, { client }, workers).use { runs ->
+                // the status of each test and container that a run of all of the module's tests finished, by its ID
+                fun finished(runId: String): Map<String?, String?> {
+                    runs.run(RunParams(module = "Mathy", runId = runId, tests = emptyList())).awaited()
+                    client.exits.awaited()
+                    return client.events(runId).filter { it.event == TestEvent.FINISHED }.associate { it.id to it.status }
+                }
+
+                val before = finished("before")
+                // the worker serves the next run once it has reported what it kept after this one
+                awaitUntil { workers.usage().isNotEmpty() }
+                val worker = workers.workerPids().single()
+                adapter.updateDocument(mathy, EDITED_MATHY)
+                val after = finished("after")
+
+                assertThat(before).containsEntry("Mathy:void adds()", "passed").doesNotContainKey("Mathy:void subtracts()")
+                assertThat(after)
+                    .containsEntry("Mathy:void adds()", "failed")
+                    .containsEntry("Mathy:void subtracts()", "passed")
+                    .doesNotContainKey("Mathy:void fails()")
+                assertThat(workers.workerPids()).containsExactly(worker)
                 assertThat(runs.tracked()).isZero()
             }
         }
@@ -495,6 +538,23 @@ class EmbeddedTestRunsTest {
                         @Inject Console console;
                         console.print("inside works");
                     }
+                }
+            }
+            """.trimIndent() + "\n"
+
+        /** [MATHY] as edited: its test that passed fails now, one test is gone and another is new. */
+        val EDITED_MATHY =
+            """
+            module Mathy {
+                @Test
+                void adds() {
+                    Int n = 1;
+                    assert n + n == 3 as "one and one are not three";
+                }
+
+                @Test
+                void subtracts() {
+                    assert 2 - 1 == 1;
                 }
             }
             """.trimIndent() + "\n"

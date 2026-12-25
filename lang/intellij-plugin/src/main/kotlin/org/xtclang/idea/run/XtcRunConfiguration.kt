@@ -369,7 +369,7 @@ class XtcRunConfiguration(
             debug: String? = null,
         ) = GeneralCommandLine("xtc", "test", "--deduce").apply {
             tests.forEach { test -> selection(test.kind, "-p", "-c", "-t")?.let { addParameters(it, test.selector) } }
-            addParameters("-I", "xvm.xunit.report=${TestEvent.REPORT}")
+            addParameters("-I", "${TestEvent.REPORT_INJECTION}=${TestEvent.REPORT}")
             debug?.let { addParameters("--debug", it) }
             module.takeIf { it.isNotBlank() }?.let(::addParameter)
         }

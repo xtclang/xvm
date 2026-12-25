@@ -7,6 +7,7 @@ import org.xvm.asm.ErrorList
 import org.xvm.asm.ErrorListener
 import org.xvm.asm.FileStructure
 import org.xvm.asm.ModuleRepository
+import org.xvm.asm.ModuleStructure
 import org.xvm.compiler.BuildRepository
 import org.xvm.lsp.adapter.xdk.XdkLibraries
 import org.xvm.lsp.util.snapshot
@@ -52,9 +53,10 @@ import org.xvm.runtime.Runtime as XvmRuntime
  * of a line, never reaches the socket, so it cannot break the protocol's messages. Stdin closing, which is
  * also what happens when the language server exits or dies, stops any run and ends the worker.
  *
- * Commands: `run` (`id`, `modules`, `module`, `method`, `args`, `rootDir`, the `injections` of the run's own, each
- * name's values, and the `setup` of a run under the debugger, javatools' `DebugProtocol.Setup`), `input` (`id`, `text`), `endInput` (`id`), `stop` (`id`), `shutdown`,
- * and the commands to a run's debugger, `DebugProtocol`'s. Events: `output` (`id`, `text`) and `usage` (`id`,
+ * Commands: `run` (`id`, the `modules`, each one's bytes by its name, `module`, `method`, `args`, `rootDir`, the
+ * `injections` of the run's own, each name's values, and the `setup` of a run under the debugger, javatools'
+ * `DebugProtocol.Setup`), `input` (`id`, `text`), `endInput` (`id`), `stop` (`id`), `shutdown`, and the commands to a
+ * run's debugger, `DebugProtocol`'s. Events: `output` (`id`, `text`) and `usage` (`id`,
  * `heapUsed`, `heapMax`, `threads`, `poolThreads`, `consoles`, `runs`, sent after the run's exit), and
  * `DebugProtocol`'s: `ready` (see [RunWorkerIdentity]), `started`, `exit` and `log`, and those of a run's debugger.
  */
@@ -183,27 +185,18 @@ object RunWorker {
                         // the editors always show what is typed: the echo request is not passed on to them yet
                         EmbeddingSupport.ConsoleInput.of(BufferedReader(input)),
                         command.string("rootDir")?.let(::File),
-                        command
-                            .getAsJsonObject("injections")
-                            ?.entrySet()
-                            ?.associate { (name, values) ->
-                                name to values.asJsonArray.map { it.asString }
-                            }.orEmpty(),
+                        injections(command),
                         debugger,
                         errors,
                     )
                 } catch (failure: Exception) {
-                    inputs.remove(id)
-                    debuggers.remove(id)
-                    channel.exit(id, null, failure.toString())
-                    return
+                    return notStarted(id, failure.toString())
+                } catch (failure: AssertionError) {
+                    // with -ea, as a Gradle project's JVM options may give, the structure code's assertions trip too: the
+                    // run ends, and not the worker's command loop
+                    return notStarted(id, failure.toString())
                 }
-            if (control == null) {
-                inputs.remove(id)
-                debuggers.remove(id)
-                channel.exit(id, null, errors.failure() ?: "The module could not be started")
-                return
-            }
+            if (control == null) return notStarted(id, errors.failure() ?: "The module could not be started")
 
             active[id] = control
             this.output = output
@@ -236,16 +229,52 @@ object RunWorker {
                 }
         }
 
+        /** Ends the run [id], which did not start, for [why]. */
+        private fun notStarted(
+            id: Long,
+            why: String,
+        ) {
+            inputs.remove(id)
+            debuggers.remove(id)
+            channel.exit(id, null, why)
+        }
+
         /**
-         * The run's modules, the module and those it depends on, from the compiled bytes of each that the `run` command
-         * carries ([RunWorkerProcess.Request.modules]); the bundled XDK's come from the worker's own class path.
+         * The run's modules, from the compiled bytes of each, by its name, that the `run` command carries
+         * ([RunWorkerProcess.Request.modules]); the bundled XDK's come from the worker's own class path.
          */
         private fun modules(command: JsonObject): ModuleRepository =
             BuildRepository().apply {
-                command["modules"].asJsonArray.forEach {
-                    storeModule(FileStructure(ByteArrayInputStream(Base64.getDecoder().decode(it.asString))).module)
-                }
+                requireNotNull(command.getAsJsonObject("modules")) { "The run command has no modules" }
+                    .entrySet()
+                    .forEach { (name, bytes) -> storeModule(module(name, bytes.asString)) }
             }
+
+        /** The module [name] from its compiled [bytes], in Base64; one that cannot be read says so, by its name. */
+        private fun module(
+            name: String,
+            bytes: String,
+        ): ModuleStructure =
+            try {
+                FileStructure(ByteArrayInputStream(Base64.getDecoder().decode(bytes))).module
+            } catch (failure: Exception) {
+                throw unreadable(name, failure)
+            } catch (failure: AssertionError) {
+                throw unreadable(name, failure)
+            }
+
+        private fun unreadable(
+            name: String,
+            failure: Throwable,
+        ) = IllegalArgumentException("The run's module $name could not be read: $failure", failure)
+
+        /** The run's own injections, each name's values, as the `run` command carries them ([RunWorkerProcess.Request.injections]). */
+        private fun injections(command: JsonObject): Map<String, List<String>> =
+            command
+                .getAsJsonObject("injections")
+                ?.entrySet()
+                ?.associate { (name, values) -> name to values.asJsonArray.map { it.asString } }
+                .orEmpty()
 
         fun input(
             id: Long,

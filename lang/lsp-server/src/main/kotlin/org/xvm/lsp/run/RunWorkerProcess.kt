@@ -66,9 +66,10 @@ internal class RunWorkerProcess(
 ) : RunDebugClient(),
     Closeable {
     /**
-     * What to run: the module, compiled, with the modules it depends on, other than the bundled XDK's, which the worker
-     * has, and its entry point; with a [debug] setup, the run is under the runtime debugger, with the setup's
-     * breakpoints installed before its first line. The modules go to the worker as their bytes: no file holds them.
+     * What to run: the run's compiled [modules], with those they depend on, other than the bundled XDK's, which the
+     * worker has, and the entry point of [module], one of them or a bundled one, such as xunit's engine for a run of
+     * tests; with a [debug] setup, the run is under the runtime debugger, with the setup's breakpoints installed before
+     * its first line. The modules go to the worker as their bytes: no file holds them.
      */
     data class Request(
         val modules: List<XdkDependency>,
@@ -270,7 +271,17 @@ internal class RunWorkerProcess(
                         JsonObject().apply {
                             addProperty("command", "run")
                             addProperty("id", id)
-                            add("modules", JsonArray().apply { request.modules.forEach { add(BASE64.encodeToString(it.bytes())) } })
+                            add(
+                                "modules",
+                                JsonObject().apply {
+                                    request.modules.forEach {
+                                        addProperty(
+                                            it.module,
+                                            BASE64.encodeToString(it.bytes()),
+                                        )
+                                    }
+                                },
+                            )
                             addProperty("module", request.module)
                             addProperty("method", request.method)
                             add("args", JsonArray().apply { request.args.forEach(::add) })

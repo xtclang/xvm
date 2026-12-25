@@ -1767,7 +1767,7 @@ workspace report itself.
 
 ### xunit tests: stopped, added, errors, skips, reruns, sources, modules and the command line (X342–X349)
 
-As X339, the tests run embedded, with xunit in a process the language server starts, whatever the folder's build
+As X339, the tests run embedded, with xunit in the language server's execution worker, whatever the folder's build
 mode, and xunit reports each test as an event of its `json` report. A failed `assert` throws `IllegalState`, so a
 test that throws another exception is an error, not a failure: xunit's events say `aborted`, which VS Code's Test
 Explorer shows as errored and IntelliJ's test console as an error. The server's `xtc/languageServiceStatus` counts

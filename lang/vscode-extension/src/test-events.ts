@@ -1,5 +1,5 @@
 /**
- * The events of a test run, which xunit's `json` report (`xvm.xunit.report=json`) prints in the test process's output,
+ * The events of a test run, which xunit's `json` report (`xvm.xunit.report=json`) prints in the run's output,
  * a line each, the marker and then the event as a JSON object, and which the language server reads from a run's output
  * and sends apart from it: `xtc/testEvent` for a run, the DAP event `xtcTest` for a debug session. xunit's
  * `JsonExecutionListener` defines them; a reader passes over the events and fields it does not know.
