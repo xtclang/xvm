@@ -17,6 +17,7 @@ import org.xvm.lsp.adapter.xdk.XdkSourceModule
 import org.xvm.lsp.adapter.xdk.toDependency
 import org.xvm.lsp.run.LIVELOCK_LIMITS
 import org.xvm.lsp.run.RunWorkerProcess
+import org.xvm.lsp.run.modulesIn
 import org.xvm.testing.awaited
 import java.nio.file.Files
 import java.nio.file.Path
@@ -617,7 +618,7 @@ class XdkMethodExtractionTest {
         val exited = CompletableFuture<String?>()
         RunWorkerProcess(limits = LIVELOCK_LIMITS).use { workers ->
             workers.start(
-                RunWorkerProcess.Request(listOf(lib.path), "Extract", "run", emptyList(), directory.toString()),
+                RunWorkerProcess.Request(modulesIn(lib), "Extract", "run", emptyList(), directory.toString()),
                 object : ProgramEvents {
                     override fun output(text: String) {
                         printed.append(text)

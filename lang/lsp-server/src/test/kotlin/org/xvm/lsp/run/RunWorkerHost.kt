@@ -1,12 +1,13 @@
 package org.xvm.lsp.run
 
 import org.xvm.debug.ProgramEvents
+import java.io.File
 import java.util.concurrent.CountDownLatch
 
 /**
  * A stand-in for the language server process in parent death tests: it starts a real execution worker
  * running a module, prints the worker's process ID once the program prints, and waits to be killed.
- * Arguments: the directory holding the module, the module name, and the run's root directory.
+ * Arguments: the directory holding the compiled module, the module name, and the run's root directory.
  */
 object RunWorkerHost {
     @JvmStatic
@@ -15,7 +16,7 @@ object RunWorkerHost {
         val workers = RunWorkerProcess(limits = LIVELOCK_LIMITS)
         val printed = CountDownLatch(1)
         workers.start(
-            RunWorkerProcess.Request(listOf(modulePath), module, "run", emptyList(), rootDir),
+            RunWorkerProcess.Request(modulesIn(File(modulePath)), module, "run", emptyList(), rootDir),
             object : ProgramEvents {
                 override fun output(text: String) = printed.countDown()
 

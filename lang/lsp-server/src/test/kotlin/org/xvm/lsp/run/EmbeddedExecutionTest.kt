@@ -28,6 +28,7 @@ import org.xvm.lsp.adapter.CompilerTestSupport
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.adapter.xdk.XdkBuild
 import org.xvm.lsp.adapter.xdk.XdkBuildOutput
+import org.xvm.lsp.adapter.xdk.XdkDependency
 import org.xvm.lsp.adapter.xdk.XdkRunSettings
 import org.xvm.lsp.adapter.xdk.XdkSourceModule
 import org.xvm.lsp.protocol.DebugSessionParams
@@ -273,7 +274,7 @@ class EmbeddedExecutionTest {
                 val exited = CompletableFuture<Pair<Long?, String?>>()
                 val id =
                     workers.start(
-                        RunWorkerProcess.Request(listOf(lib.path), module, "run", args, directory.toString()),
+                        RunWorkerProcess.Request(modulesIn(lib), module, "run", args, directory.toString()),
                         object : ProgramEvents {
                             override fun output(text: String) {
                                 output.append(text)
@@ -480,7 +481,7 @@ class EmbeddedExecutionTest {
         val started = CompletableFuture<Unit>()
         val id =
             worker.start(
-                RunWorkerProcess.Request(listOf(lib.path), "Forever", "run", emptyList(), directory.toString()),
+                RunWorkerProcess.Request(modulesIn(lib), "Forever", "run", emptyList(), directory.toString()),
                 object : ProgramEvents {
                     override fun output(text: String) {
                         output.append(text)
@@ -509,7 +510,7 @@ class EmbeddedExecutionTest {
         val started = CompletableFuture<Unit>()
         val id =
             worker.start(
-                RunWorkerProcess.Request(listOf(lib.path), "Spawner", "run", emptyList(), directory.toString()),
+                RunWorkerProcess.Request(modulesIn(lib), "Spawner", "run", emptyList(), directory.toString()),
                 object : ProgramEvents {
                     override fun output(text: String) {
                         output.append(text)
@@ -543,7 +544,7 @@ class EmbeddedExecutionTest {
         val ids =
             (0..1).map { index ->
                 worker.start(
-                    RunWorkerProcess.Request(listOf(lib.path), "Forever", "run", emptyList(), directory.toString()),
+                    RunWorkerProcess.Request(modulesIn(lib), "Forever", "run", emptyList(), directory.toString()),
                     object : ProgramEvents {
                         override fun output(text: String) {
                             outputs[index].append(text)
@@ -573,7 +574,7 @@ class EmbeddedExecutionTest {
         val exited = CompletableFuture<Pair<Long?, String?>>()
         val id =
             worker.start(
-                RunWorkerProcess.Request(listOf(lib.path), "Ask", "run", emptyList(), directory.toString()),
+                RunWorkerProcess.Request(modulesIn(lib), "Ask", "run", emptyList(), directory.toString()),
                 object : ProgramEvents {
                     override fun output(text: String) {
                         output.append(text)
@@ -605,7 +606,7 @@ class EmbeddedExecutionTest {
         val exited = CompletableFuture<Long?>()
         val id =
             worker.start(
-                RunWorkerProcess.Request(listOf(lib.path), "Waiter", "run", emptyList(), directory.toString()),
+                RunWorkerProcess.Request(modulesIn(lib), "Waiter", "run", emptyList(), directory.toString()),
                 object : ProgramEvents {
                     override fun output(text: String) {
                         output.append(text)
@@ -2377,7 +2378,7 @@ class EmbeddedExecutionTest {
             val build = adapter.buildAsync("App", rebuild = false).awaited()
 
             assertThat(build.succeeded).describedAs(build.diagnostics.toString()).isTrue()
-            assertThat(run("App", modulePath = build.modulePath).code).isEqualTo(7)
+            assertThat(run("App", modules = build.artifacts).code).isEqualTo(7)
         }
     }
 
@@ -2691,14 +2692,14 @@ class EmbeddedExecutionTest {
         module: String,
         method: String = "run",
         args: List<String> = emptyList(),
-        modulePath: List<String> = listOf(lib.path),
+        modules: List<XdkDependency> = modulesIn(lib),
         workers: RunWorkerProcess = worker,
         event: () -> Unit = {},
     ): Outcome {
         val output = StringBuffer()
         val exited = CompletableFuture<Pair<Long?, String?>>()
         workers.start(
-            RunWorkerProcess.Request(modulePath, module, method, args, directory.toString()),
+            RunWorkerProcess.Request(modules, module, method, args, directory.toString()),
             object : ProgramEvents {
                 override fun output(text: String) {
                     event()

@@ -622,15 +622,17 @@ class XdkAdapter
         /**
          * Compile [target] (a module name or root URI) and its source dependencies, or when [target] is null the
          * source modules of the workspace folder [folder] and their dependencies, or every source module without
-         * one, into the embedded build directory of the owning workspace folder. Shares the compiler worker with
-         * editor analysis, so it never runs concurrently with another compilation. Refused when a module it builds
-         * is built against a replaced library ([XdkLibraryReplacement]) or with another XDK ([XdkProject.gradleOnly]).
+         * one, into the embedded build directory of the owning workspace folder, or, unless [write], into memory only,
+         * as a run takes the modules ([XdkBuildResult.artifacts]). Shares the compiler worker with editor analysis, so
+         * it never runs concurrently with another compilation. Refused when a module it builds is built against a
+         * replaced library ([XdkLibraryReplacement]) or with another XDK ([XdkProject.gradleOnly]).
          */
         fun buildAsync(
             target: String?,
             rebuild: Boolean,
             fallback: String? = null,
             folder: String? = null,
+            write: Boolean = true,
         ): CompletableFuture<XdkBuildResult> =
             synchronized(lifecycle) {
                 if (closed) return closedAdapter()
@@ -693,6 +695,7 @@ class XdkAdapter
                                         problem,
                                         output,
                                         rebuild,
+                                        write,
                                         result,
                                     ).copy(id = task.id)
                                 logger.info(
@@ -735,6 +738,7 @@ class XdkAdapter
             problem: String?,
             folder: File,
             rebuild: Boolean,
+            write: Boolean,
             result: CompletableFuture<XdkBuildResult>,
         ): XdkBuildResult {
             if (problem != null) {
@@ -756,13 +760,14 @@ class XdkAdapter
                         .values
                         .toList(),
                 )
-            if (order.isEmpty()) return XdkBuild.write(emptyList(), binaries, folder)
+            val finish = if (write) XdkBuild::write else XdkBuild::compiled
+            if (order.isEmpty()) return finish(emptyList(), binaries, folder)
             val cancelled = { closed || result.isCancelled }
             // a compile ends cancelled when its modules' files change on disk while it runs: an editor's compile runs
             // again on the change's file event, but nothing runs a build again, so it compiles again itself, from the
             // files as they are then, as when the editor saves a file just as the build for a run starts
             repeat(MAX_BUILD_ATTEMPTS) { attempt ->
-                val built = compileBuild(scope, order, snapshot, inputs, graph, binaries, folder, rebuild, cancelled)
+                val built = compileBuild(scope, order, snapshot, inputs, graph, binaries, folder, rebuild, finish, cancelled)
                 if (built != null || cancelled()) return built ?: XdkBuild.cancelled(folder)
                 logger.info(
                     "embedded build: scope={} inputs changed while compiling, attempt {} of {}",
@@ -800,6 +805,7 @@ class XdkAdapter
             binaries: XdkDependencies,
             folder: File,
             rebuild: Boolean,
+            finish: (List<XdkBuildModule>, XdkDependencies, File) -> XdkBuildResult,
             cancelled: () -> Boolean,
         ): XdkBuildResult? {
             val compile = Request(scope, scope, snapshot, inputs, graph, null, queueTrace, {}, buildCancelled = cancelled)
@@ -823,7 +829,7 @@ class XdkAdapter
                             dependencies = analysis.inputs.modules.mapValues { (_, artifact) -> artifact.revision },
                         )
                     }
-                XdkBuild.write(modules, binaries, folder)
+                finish(modules, binaries, folder)
             } catch (_: CancellationException) {
                 null
             }
