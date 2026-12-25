@@ -677,15 +677,17 @@ points to 6.3.
       (`declarations`, which every tool that takes `symbol` resolves it through)
   - [x] `xtc_docs` serves docs and the skill from the jar, and diagnostic codes from `errors.properties`
   - Touches: #1002, #1004, #1011. New: N5, N6 (the first part)
-- [ ] **A1.5 Build, test and run tools** — M, needs: A1.2
-  - [ ] `xtc_build` over `xtc/build`; `xtc_test` over `xtc/tests` and xunit's events; `xtc_run` with a
+- [x] **A1.5 Build, test and run tools** — M, needs: A1.2
+  - [x] `xtc_build` over `xtc/build`; `xtc_test` over `xtc/tests` and xunit's events; `xtc_run` with a
     bounded wait, a `runId`, input and stop; progress; cancellation stops the build or run
     - [x] `xtc_build`, with each module's outcome and the build's problems; a cancelled call cancels
       the build
     - [x] `xtc_test`, with the counts, each failure's message, place and the start of its stack, and the
       tests that a stop leaves running; `wait` and a cancelled call stop the run
-    - [ ] `xtc_run`
-  - [ ] Summaries: per-module outcomes, failed tests with message and location, output head and tail
+    - [x] `xtc_run`, with input at its start or later, a program that outlives its call under its
+      `runId`, whose output each call reads on from the last, and a stop; a run that no call asks
+      about for 10 minutes is stopped
+  - [x] Summaries: per-module outcomes, failed tests with message and location, output head and tail
   - Touches: #756, #1005, PR #910 (its closure builds help unchanged). New: N5
 - [ ] **A1.6 Output shaping and instructions** — S, needs: A1.4, A1.5
   - [ ] Limits, cut notices, `detail`, 1-based text positions beside #1005's JSON shape, relative paths

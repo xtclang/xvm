@@ -26,6 +26,7 @@ internal fun workspaceTools(
         docsTool(),
         buildTool(workspace, roots),
         testTool(workspace, roots),
+        runTool(workspace, roots),
     )
 }
 
@@ -39,7 +40,7 @@ internal const val INSTRUCTIONS =
         "Before changing a declaration, list its uses with $XTC_REFERENCES. See what a file or module declares with " +
         "$XTC_OUTLINE. " +
         "Edit files with your own tools; after each edit, call $XTC_DIAGNOSTICS, which compiles the files as they are on disk. " +
-        "Build the modules with $XTC_BUILD, and run their tests with $XTC_TEST."
+        "Build the modules with $XTC_BUILD, run their tests with $XTC_TEST, and run a module with $XTC_RUN."
 
 /**
  * A failure that the model can correct, such as an argument out of range, or one that it should know of, such as a

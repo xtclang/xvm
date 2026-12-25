@@ -67,6 +67,9 @@ internal data class ToolHints(
     companion object {
         /** A tool that only reads the workspace. */
         val READ_ONLY = ToolHints(readOnly = true, destructive = false, idempotent = true, openWorld = false)
+
+        /** A tool that runs the workspace's code, which may do anything. */
+        val RUNS_CODE = ToolHints()
     }
 }
 

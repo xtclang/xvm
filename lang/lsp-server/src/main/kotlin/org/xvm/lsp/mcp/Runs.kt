@@ -11,6 +11,7 @@ import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.TimeUnit.MILLISECONDS
 import java.util.concurrent.TimeoutException
 import kotlin.time.Duration
+import kotlin.time.TimeSource
 
 /**
  * The runs that the tools started, by their IDs: what the language server reports of each to its client, its output,
@@ -19,9 +20,17 @@ import kotlin.time.Duration
 internal class Runs {
     private val runs = ConcurrentHashMap<String, Run>()
 
-    /** A new run, under an ID of its own; [finished] hears each test that finishes, by its `started` and `finished` event. */
-    fun start(finished: (TestEvent, TestEvent) -> Unit = { _, _ -> }): Run =
-        Run(UUID.randomUUID().toString(), finished).also { runs[it.id] = it }
+    /**
+     * A new run of [module], under an ID of its own; [finished] hears each test that finishes, by its `started` and
+     * `finished` event.
+     */
+    fun start(
+        module: String,
+        finished: (TestEvent, TestEvent) -> Unit = { _, _ -> },
+    ): Run = Run(UUID.randomUUID().toString(), module, finished).also { runs[it.id] = it }
+
+    /** The run [id], if a tool started it and hasn't forgotten it. */
+    fun find(id: String): Run? = runs[id]
 
     /** Drops [run], whose reports then go nowhere. */
     fun forget(run: Run) {
@@ -41,14 +50,24 @@ internal class Runs {
     }
 }
 
-/** A run that a tool started: its [output], its test events, and its [exit], which completes once it has ended. */
+/**
+ * A run of [module] that a tool started: its [output], its test events, and its [exit], which completes once it has
+ * ended; and, for a run that outlives its call, how much of its output the calls have read, and when one last asked.
+ */
 internal class Run(
     val id: String,
+    val module: String,
     private val finished: (TestEvent, TestEvent) -> Unit,
 ) {
     val output = Output()
     val exit = CompletableFuture<RunExitedParams>()
     private val events = ConcurrentLinkedQueue<TestEvent>()
+
+    /** Where the output that no call has read starts. */
+    private var read = 0L
+
+    @Volatile
+    private var asked = TimeSource.Monotonic.markNow()
 
     /** The tests and containers that started, by their IDs. */
     private val started = ConcurrentHashMap<String, TestEvent>()
@@ -60,6 +79,18 @@ internal class Run(
         } catch (_: TimeoutException) {
             null
         }
+
+    /** The output that no call has read yet, which this one now has. */
+    @Synchronized
+    fun unread(): String = output.after(read).also { read = it.end }.text
+
+    /** A call asks about the run. */
+    fun ask() {
+        asked = TimeSource.Monotonic.markNow()
+    }
+
+    /** How long since a call last asked about the run. */
+    fun unasked(): Duration = asked.elapsedNow()
 
     /** The test events so far, in the order they came. */
     fun events(): List<TestEvent> = events.toList()
@@ -74,7 +105,8 @@ internal class Run(
 
 /**
  * A run's output, as an answer shows it: its first [HEAD] characters and its last [TAIL], with how many it leaves out
- * between them, so that a long run keeps no more than that.
+ * between them, so that a long run keeps no more than that. Its characters count from the run's first, so that a call
+ * can read on from where an earlier one stopped ([after]).
  */
 internal class Output {
     private val head = StringBuilder()
@@ -93,14 +125,32 @@ internal class Output {
     }
 
     /** The output kept, with a line between its head and its tail that says how much it leaves out; empty for none. */
+    fun shown(): String = after(0).text
+
+    /**
+     * The output kept from the character [offset] on, with a line where it leaves some out, as whole lines; and where
+     * the output ends.
+     */
     @Synchronized
-    fun shown(): String {
-        val left = total - head.length - tail.length
-        return when {
-            left <= 0 -> head.toString() + tail
-            else -> "$head\n… ${counted(left.toInt(), "character")} left out …\n${tail.substring(tail.indexOf('\n') + 1)}"
-        }
+    fun after(offset: Long): Slice {
+        val tailStart = total - tail.length
+        val fromHead = if (offset < head.length) head.substring(offset.toInt()) else ""
+        val from = maxOf(offset, head.length.toLong())
+        val left = tailStart - from
+        val fromTail = tail.substring((maxOf(from, tailStart) - tailStart).toInt())
+        val text =
+            when {
+                left <= 0 -> fromHead + fromTail
+                else -> "$fromHead\n… ${counted(left.toInt(), "character")} left out …\n${fromTail.substringAfter('\n')}"
+            }
+        return Slice(text, total)
     }
+
+    /** Output from some character on, as [text], and the character after its last, [end]. */
+    data class Slice(
+        val text: String,
+        val end: Long,
+    )
 
     private companion object {
         const val HEAD = 2_000

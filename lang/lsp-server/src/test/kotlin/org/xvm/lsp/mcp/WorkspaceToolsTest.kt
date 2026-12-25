@@ -41,6 +41,7 @@ class WorkspaceToolsTest {
                 XTC_DOCS,
                 XTC_BUILD,
                 XTC_TEST,
+                XTC_RUN,
             )
             val readOnly =
                 tools.mapValues {
@@ -49,7 +50,7 @@ class WorkspaceToolsTest {
                         .asJsonObject["readOnlyHint"]
                         .asBoolean
                 }
-            assertThat(readOnly.filterValues { !it }.keys).containsExactly(XTC_BUILD, XTC_TEST)
+            assertThat(readOnly.filterValues { !it }.keys).containsExactly(XTC_BUILD, XTC_TEST, XTC_RUN)
             workspace.firstDiagnostics.awaited("the workspace's first diagnostics")
 
             val status = tools.text(XTC_STATUS)
@@ -235,6 +236,51 @@ class WorkspaceToolsTest {
     }
 
     @Test
+    @Slow
+    fun `xtc_run runs a module with input, keeps one that still runs under its run ID, and stops it`() {
+        CompilerTestSupport.configure()
+        write(
+            "Hello.x",
+            "module Hello {\n    void run() {\n        @Inject Console console;\n        console.print(\"hello\");\n    }\n}\n",
+        )
+        write("Greet.x", GREET)
+        write("Echo.x", ECHO)
+        write("Spin.x", SPIN)
+        write("Broken.x", "module Broken {\n    void run() {\n        Int x = \"nope\";\n    }\n}\n")
+        McpWorkspace(listOf(directory.toFile().canonicalFile)) { XdkAdapter() }.use { workspace ->
+            val tools = tools(workspace)
+            workspace.firstDiagnostics.awaited("the workspace's first diagnostics")
+            assertThat(tools.text(XTC_RUN, """{"module": "Hello"}""")).isEqualTo("`Hello` ended with the exit code 0.\n\nOutput:\nhello\n")
+            assertThat(tools.text(XTC_RUN, """{"module": "Greet", "input": "Ada\n"}""")).endsWith("\nOutput:\nhi Ada\n")
+            assertThat(tools.text(XTC_RUN, """{"module": "Broken"}"""))
+                .startsWith("`Broken` did not run: its build failed.\nThe build failed: 1 of 1 module did not compile.\n")
+                .contains("Broken.x:3:17 error ")
+
+            // a program that waits for input runs on under its run ID, which input and its end then reach
+            val echo = runId(tools.text(XTC_RUN, """{"module": "Echo", "wait": 0}"""))
+            assertThat(tools.text(XTC_RUN, """{"runId": "$echo", "action": "input", "input": "a\n", "end": true}"""))
+                .startsWith("`Echo` ended with the exit code 0.\n")
+                .contains("echo a\n")
+            assertThat(tools.error(XTC_RUN, """{"runId": "$echo"}""")).startsWith("No run has the ID `$echo`: ")
+
+            // a program that never ends runs on until a call stops it
+            val spin = runId(tools.text(XTC_RUN, """{"module": "Spin", "wait": 0}"""))
+            assertThat(tools.text(XTC_RUN, """{"runId": "$spin", "wait": 0}""")).startsWith("`Spin` still runs, as the run `$spin`.\n")
+            assertThat(tools.error(XTC_RUN, """{"runId": "$spin", "input": "x"}""")).isEqualTo("`input` and `end` go with `action` input.")
+            assertThat(
+                tools.text(XTC_RUN, """{"runId": "$spin", "action": "stop"}"""),
+            ).startsWith("`Spin` was stopped, and ended with the exit code 143.\n")
+
+            assertThat(tools.error(XTC_RUN, "{}")).isEqualTo("`module` is missing")
+            assertThat(tools.error(XTC_RUN, """{"action": "stop"}""")).isEqualTo("`action` acts on a run that started: give its `runId`.")
+            assertThat(
+                tools.error(XTC_RUN, """{"runId": "x", "module": "Hello"}"""),
+            ).isEqualTo("`module` goes with a new run, not with `runId`.")
+            assertThat(tools.error(XTC_RUN, """{"module": "Nope"}""")).startsWith("No module of the workspace is named `Nope`")
+        }
+    }
+
+    @Test
     fun `xtc_status says that the server still starts without waiting for it, and the tools say that it could not start`() {
         val held = HeldAdapter()
         McpWorkspace(listOf(directory.toFile()), held::make).use { workspace ->
@@ -285,6 +331,53 @@ class WorkspaceToolsTest {
                 }
             }
             """.trimIndent() + "\n"
+
+        /** A program that greets the name it reads. */
+        val GREET =
+            """
+            module Greet {
+                void run() {
+                    @Inject Console console;
+                    String name = console.readLine();
+                    console.print($"hi {name}");
+                }
+            }
+            """.trimIndent() + "\n"
+
+        /** A program that echoes each line it reads, until an empty one. */
+        val ECHO =
+            """
+            module Echo {
+                void run() {
+                    @Inject Console console;
+                    while (True) {
+                        String line = console.readLine();
+                        if (line == "") {
+                            return;
+                        }
+                        console.print($"echo {line}");
+                    }
+                }
+            }
+            """.trimIndent() + "\n"
+
+        /** A program that never ends. */
+        val SPIN =
+            """
+            module Spin {
+                void run() {
+                    Int n = 0;
+                    while (True) {
+                        n++;
+                    }
+                }
+            }
+            """.trimIndent() + "\n"
+
+        /** The run ID that an answer of xtc_run says, of a program that still runs. */
+        fun runId(answer: String): String =
+            Regex("still runs, as the run `([^`]+)`").find(answer)?.groupValues?.get(1)
+                ?: throw AssertionError("no run ID in: $answer")
 
         /** A module with a test that never ends. */
         val LOOPS =

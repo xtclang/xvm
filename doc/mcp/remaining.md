@@ -76,6 +76,14 @@ an item, add the commit that closes it.
   and its last 4,000.
 - [ ] A1.5: a cancelled `xtc_test` stops its run, which was checked over stdio by hand; no test
   cancels a call. `WorkspaceToolsTest` checks the stop at `wait`'s end, with a test that never ends.
+- [ ] A1.5: `xtc_run` stops a run that no call asks about for 10 minutes, a fixed time that no test
+  waits for: the timer is untested, while the `xtc/stopRun` that it sends is the one that `action`
+  stop sends, which a test checks. It keeps any number of runs at once.
+- [ ] A1.5: `xtc_run`'s `wait` counts from the program's start: the call waits for the build in any
+  case, as there is no run to name before it.
+- [ ] A1.5: a run's output keeps its first 2,000 characters and its last 4,000; a call reads on from
+  where the last one stopped, and says how much it leaves out. The MCP Tasks extension (A3.2) would
+  carry a run that outlives its call in place of `runId`.
 - [ ] A1.5: `xtc_test` finds a module's tests, and checks `tests`' selectors, in the tests tree of
   the module's latest analysis, which a module that doesn't compile still has; its run then says
   the build's errors. A selector that the tree lacks is refused, with the tree's selectors.

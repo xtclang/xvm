@@ -27,7 +27,7 @@ internal fun testTool(
     workspace: McpWorkspace,
     roots: Roots,
 ): McpTool =
-    workspaceTool(XTC_TEST, "Ecstasy tests", DESCRIPTION, SCHEMA, RUNS_CODE) { call ->
+    workspaceTool(XTC_TEST, "Ecstasy tests", DESCRIPTION, SCHEMA, ToolHints.RUNS_CODE) { call ->
         val arguments = call.arguments
         val module = arguments.get("module")?.let { arguments.text("module") }
         val selected = arguments.strings("tests")
@@ -99,7 +99,7 @@ private class Testing(
     ): String {
         val name = tests.module
         if (deadline.hasPassedNow()) return "The tests of `$name` did not run: `wait`, ${wait.inWholeSeconds} s, ran out first.\n"
-        val run = runs.start { test, finished -> step("${test.selector} ${finished.status}") }
+        val run = runs.start(name) { test, finished -> step("${test.selector} ${finished.status}") }
         try {
             step("Building `$name` and running its tests")
             val response = server.run(RunParams(module = name, runId = run.id, moduleName = name, tests = selectors)).answer()
@@ -217,9 +217,6 @@ private fun output(
 }
 
 private fun seconds(duration: Duration): String = "%.1f s".format(duration.inWholeMilliseconds / 1000.0)
-
-/** Running tests runs the workspace's code, which may do anything. */
-private val RUNS_CODE = ToolHints()
 
 private const val PASSED = "passed"
 private const val FAILED = "failed"
