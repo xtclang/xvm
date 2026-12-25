@@ -471,17 +471,64 @@ or module containers; a batch Move supports project Undo and Redo.
 | `runIde` | Launches sandbox IDE | Quick testing during development |
 | `verifyPlugin` | Verification report | Check IDE compatibility |
 
-`verifyPlugin` also runs `verifyPluginInternalApis` and `verifyPluginExperimentalApis`. Binary
-incompatibilities, invalid plugins and missing dependencies fail verification. Internal API usages
-are checked against [`verifier-lsp4ij-apis.txt`](verifier-lsp4ij-apis.txt), which names the
-reviewed LSP4IJ version and accepts none: the JetBrains Marketplace approves the plugin only without
-internal API, LSP4IJ's included. Any internal API usage and an LSP4IJ version change fail the check.
-Experimental API usages are checked against
-[`verifier-experimental-apis.txt`](verifier-experimental-apis.txt), where each accepted API has a
-reason: an experimental API it doesn't accept, and an entry that nothing uses any more, fail the
-check. Complete verifier reports are retained under `build/reports/pluginVerifier` and uploaded
-by CI. Publishing requires all three checks. `verifyPluginEap` verifies against the catalog's
-IntelliJ EAP for a report only; see the [testing reference](testing.md#plugin-verifier).
+### Plugin Verifier
+
+`verifyPlugin` runs the IntelliJ Plugin Verifier on the built plugin zip. It checks binary
+compatibility: APIs that an IDE removed or changed, classes it lacks, and dependencies it can't
+resolve. What it verifies against, and the Verifier itself, come from the version catalog,
+[`gradle/libs.versions.toml`](../../gradle/libs.versions.toml), so a newer IDE, LSP4IJ or Verifier
+is only ever a deliberate catalog bump:
+
+| What | Catalog entry |
+|---|---|
+| The IDEs: the one the plugin compiles against, and the playbook's next one | `lang-intellij-ide`, `lang-intellij-next-ide` |
+| LSP4IJ | `lang-intellij-lsp4ij` |
+| The Plugin Verifier | `lang-intellij-plugin-verifier` |
+| The EAP that `verifyPluginEap` reports on | `lang-intellij-eap-ide` |
+
+The Verifier runs offline. Online, it takes a dependency that the IDE doesn't bundle from the
+Marketplace, as the newest release that the IDE accepts, so a new LSP4IJ release could fail the
+build on the day it came out. Offline, it takes dependencies only from the plugins that
+`preparePluginVerifierHome` lays out in `build/pluginVerifierHome`, the ones the build resolves for
+its sandbox. A run with `-Plsp4ijVersion`, `-Plsp4ijChannel` or `-Plsp4ijPlugin` verifies the
+LSP4IJ that it builds against.
+
+Binary incompatibilities, invalid plugins and missing dependencies fail verification.
+`verifyPluginInternalApis` then checks each IDE's internal API report against
+[`verifier-lsp4ij-apis.txt`](verifier-lsp4ij-apis.txt), which names the reviewed LSP4IJ version
+and accepts none: the JetBrains Marketplace approves the plugin only without internal API, LSP4IJ's
+included. Any internal API usage fails the check, and so does an LSP4IJ, asked for or resolved,
+that isn't the reviewed version.
+
+The plugin uses experimental API ([#1083](https://github.com/xtclang/xvm/issues/1083)), so no
+`failureLevel` can fail on it, and the Verifier's `ignoredProblemsFile` filters only compatibility
+problems, not API usages. `verifyPluginExperimentalApis` checks each IDE's experimental API report
+against [`verifier-experimental-apis.txt`](verifier-experimental-apis.txt) instead: it fails on an
+experimental API that no entry accepts, naming the API and the class that uses it, and on an entry
+that no report uses any more, so the file shrinks with the uses and a removed API can't come back
+unreviewed. An entry is one line, `<API> = <reason>`, where the API is a class, which accepts its
+members, or one of its members, by the exact name that the report gives it, without parameters. The
+reason says why the plugin needs the API and what would let it go, such as a stable replacement or
+the LSP4IJ release that stabilizes it, so that adding an entry is a review of the API, and a later
+LSP4IJ or IDE bump can tell when the entry is no longer needed. Replace a use with stable API where
+one exists rather than add an entry. `build/reports/verifyPluginExperimentalApis/summary.txt`
+counts the uses by IDE and by entry.
+
+`verifyPlugin` always runs both checks, and publishing requires all three. The reports are in
+`build/reports/pluginVerifier/<IDE build>/plugins/org.xtclang.idea/<version>/`, one directory per
+IDE, where `dependencies.txt` shows the LSP4IJ that was verified against. CI runs `verifyPlugin` in
+its main build when a run verifies the plugin, and uploads the reports.
+
+`verifyPluginEap` verifies the plugin against the IntelliJ EAP that the catalog pins,
+`lang-intellij-eap-ide`: a Maven build of the next major from JetBrains' snapshots repository, which
+has the EAP before its installers are out. It is a report only. No finding fails it, nothing in
+`check` or `build` runs it, and the experimental and internal API checks don't read it. It downloads
+and extracts a third IDE of about 1.5 GB, so CI doesn't run it. To look at a newer EAP, bump the
+entry, then run it and read `build/reports/pluginVerifierEap/`:
+
+```bash
+./gradlew :lang:intellij-plugin:verifyPluginEap
+```
 
 ### Running the plugin in a development IDE
 
@@ -495,6 +542,12 @@ or another one:
 # Run with mock adapter (regex-based, no native dependencies)
 ./gradlew :lang:intellij-plugin:runIde -Plsp.adapter=mock
 ```
+
+The shared **Run Plugin in IDE** run configuration ([`.run/`](../../.run/README.md)) launches the
+development IDE; Debug (`Shift+F9`) instead of Run debugs the plugin's code in it. The language server
+runs in a process of its own: a debug port for `xtcLanguageServer` on LSP4IJ's **Language Servers** page
+starts it with JDWP on that port, for a Remote JVM Debug configuration to attach to. Light tests debug
+from the gutter, as any JUnit test does.
 
 ### Sandbox Console Output
 
@@ -586,9 +639,99 @@ After nuking, running `runIde` again downloads (if needed) and rebuilds a fresh 
 
 ### Tests
 
-The plugin's unit and light tests, the compiler playbook, which runs the shared catalog of editor
-scenarios in a real IDE, and the Plugin Verifier are in the [testing reference](testing.md); the
-[manual test plan](../doc/manual-test-plan.md) lists the scenarios.
+The [manual test plan](../doc/manual-test-plan.md) lists the shared catalog's scenarios and says
+how to run both editors' playbooks, in a container or on a desktop, and how to read their reports.
+The [configuration reference](../doc/configuration.md#tests-playbooks-tours-and-the-container)
+lists every playbook, tour and container property and environment variable. What follows is the
+IntelliJ plugin's own.
+
+Headless unit and manifest tests live under `src/test/kotlin`. They cover project configuration
+and import ownership, watchers, source graphs, lifecycle, edit guards, startup, diagnostics and
+packaged resources. The light tests use the plugin in JUnit 5: a test registers `LightEditor`
+(src/test) with `@RegisterExtension`, which opens a light in-memory project with the plugin and its
+dependencies loaded, and each test opens an `.x` file in an editor there. No language server runs;
+they check what IntelliJ itself does in an Ecstasy file.
+
+```bash
+./gradlew :lang:intellij-plugin:test \
+    -PincludeBuildLang=true -PincludeBuildAttachLang=true --no-build-cache
+```
+
+`testCompilerPlaybook` launches the packaged plugin with the catalog's LSP4IJ in a disposable
+profile with Ultimate disabled, from the cached signed IntelliJ distribution and JBR, with isolated
+configuration, plugins and indices. Its probes, in the `src/playbookProbe` source set, are absent
+from the shipped plugin. Startup editing, focus recovery, settings persistence and project lifecycle
+are separate tests in the same task. `testPlaybookHarness` runs the playbook's and the tour's
+harness tests, which need no IDE:
+
+```bash
+./gradlew :lang:intellij-plugin:testPlaybookHarness -PincludeBuildLang=true -PincludeBuildAttachLang=true
+```
+
+#### Driving a newer IntelliJ
+
+IDE Starter and its driver follow the IDE they drive: 262's cannot drive 2026.3. The playbook
+drives the IDE the plugin builds against, 2026.2.3, unless `-PintellijPlaybookIde=2026.3` says
+otherwise; then Starter, its driver, Kodein and the coroutines come from the
+`lang-intellij-next-*` versions in `gradle/libs.versions.toml`, and the plugin itself still
+builds against 2026.2.3. The few classes that touch an API that differs between the two lines
+have one copy per line, under `src/starter262` and `src/starter263`, and the build compiles
+the one that matches. The probes that run inside the IDE are compiled against the plugin's IDE,
+so that either line's driver calls the same probes.
+
+#### A local or unreleased LSP4IJ
+
+Ordinary builds, `runIde`, the playbook, `verifyPlugin` and `installPlugin` use the Marketplace
+version that the catalog pins, `lang-intellij-lsp4ij`. To test an unpushed local repair, first run
+`prepareSandbox` in its checkout, then pass the same explicit override to the XVM task:
+
+```bash
+./gradlew :lang:intellij-plugin:testCompilerPlaybook \
+  --tests '*CompilerPlaybookTest.compilerPlaybook' \
+  -Plsp4ijPlugin="$HOME/src/lsp4ij/build/idea-sandbox/IC-2024.2/plugins/lsp4ij" \
+  -PintellijPlaybookCases=X130,X138,X139,X146,X162,X181,X185,X259 \
+  -Plsp.adapter=compiler -PincludeBuildLang=true -PincludeBuildAttachLang=true --no-build-cache
+```
+
+`lsp4ijPlugin` must be an absolute path to the built plugin directory containing `lib/`. Gradle's
+`localPlugin` dependency handles the compile/test sandbox; Starter copies that same directory
+instead of downloading the Marketplace release. The native report records its path, descriptor
+version and SHA-256 of sorted relative filenames and contents; startup verifies the loaded version.
+The directory contents are declared task inputs, including when the snapshot version stays the
+same. Omit the property to return to the released dependency. Using the built directory avoids
+the Gradle plugin's temporary ZIP metadata extraction invalidating configuration-cache reuse.
+No local path or snapshot is committed as a default, and no plugin is published by this task.
+
+To test LSP4IJ fixes that are merged but not released, take LSP4IJ from a Marketplace channel
+instead. `-Plsp4ijChannel=nightly` takes the newest nightly that the IDE line accepts, which
+LSP4IJ's own build publishes to the Marketplace's nightly channel. `-Plsp4ijVersion=<version>`
+names a version, from that channel or, without one, from the default channel:
+
+```bash
+./gradlew :lang:intellij-plugin:testCompilerPlaybook \
+  --tests '*CompilerPlaybookTest.compilerPlaybook' \
+  -Plsp4ijChannel=nightly \
+  -PintellijPlaybookCases=X304,X306 \
+  -Plsp.adapter=compiler -PincludeBuildLang=true -PincludeBuildAttachLang=true --no-build-cache
+```
+
+The compile classpath, `runIde` and the playbook's IDE all take that version, and the native report
+records it with its channel. Finding the newest nightly asks the Marketplace on each build, so a
+newer one invalidates the configuration cache. Such a version can't be published:
+`verifyPluginInternalApis` accepts only the version that its policy names. `lsp4ijPlugin` takes
+neither property. The release build keeps the Ecstasy compatibility bridges for the catalog's
+LSP4IJ; a run against a locally repaired LSP4IJ does not remove them from the published plugin. See
+the [client limits](../doc/manual-test-plan.md#client-compatibility-limits).
+
+#### References
+
+- [IntelliJ Platform SDK — Testing Overview](https://plugins.jetbrains.com/docs/intellij/testing-plugins.html)
+- [IntelliJ Platform SDK — Tests and Fixtures](https://plugins.jetbrains.com/docs/intellij/tests-and-fixtures.html)
+- [IntelliJ Platform SDK — Light and Heavy Tests](https://plugins.jetbrains.com/docs/intellij/light-and-heavy-tests.html)
+- [IntelliJ Platform Gradle Plugin — Testing Extension](https://plugins.jetbrains.com/docs/intellij/tools-intellij-platform-gradle-plugin-testing-extension.html)
+- [Integration Tests for Plugin Developers (Feb 2025)](https://blog.jetbrains.com/platform/2025/02/integration-tests-for-plugin-developers-intro-dependencies-and-first-integration-test/)
+- [Integration Tests: API Interaction (Mar 2025)](https://blog.jetbrains.com/platform/2025/03/integration-tests-for-plugin-developers-api-interaction/)
+- [IntelliJ Platform SDK — IDE Development Instance](https://plugins.jetbrains.com/docs/intellij/ide-development-instance.html)
 
 ### Release-Grade Build And Publish
 

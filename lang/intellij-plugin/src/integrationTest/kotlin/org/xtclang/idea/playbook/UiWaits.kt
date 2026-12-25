@@ -12,6 +12,8 @@ private val logger = fileLogger()
 /**
  * Observe readiness promptly without shortening the existing failure deadlines. [timeout] ends only a hang: it is
  * [HANG_LIMIT] unless a caller has a reason for another, so that no case's result depends on the machine's speed.
+ * Only observations go in [condition]: an edit or a refactoring runs once, outside the wait, which may call
+ * [condition] many times.
  */
 internal fun awaitUi(
     message: String? = null,
