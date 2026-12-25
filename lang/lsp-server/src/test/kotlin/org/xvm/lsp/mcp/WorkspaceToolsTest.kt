@@ -237,15 +237,9 @@ class WorkspaceToolsTest {
             assertThat(tools.text(XTC_TEST, """{"module": "Mathy", "tests": ["adds", "Inner"], "output": true}"""))
                 .startsWith("Tests of `Mathy`: 2 passed, in ")
                 .contains("\nOutput:\n", "inside works")
-            assertThat(tools.error(XTC_TEST, """{"tests": ["adds"]}""")).isEqualTo("`tests` selects tests of one module: give `module`.")
-            assertThat(tools.error(XTC_TEST, """{"module": "Mathy", "tests": ["nope"]}"""))
-                .isEqualTo("No test of `Mathy` has the selector `nope`; its selectors: adds, fails, Inner, Inner.works.")
-            assertThat(tools.error(XTC_TEST, """{"module": "App"}"""))
-                .isEqualTo("The module `App` has no tests: xunit runs a module's methods annotated @Test.")
             // a test that never ends is stopped once `wait` runs out, whether it started by then or not
             write("Loops.x", LOOPS)
             assertThat(tools.text(XTC_TEST, """{"module": "Loops", "wait": 1}""")).contains("`wait`, 1 s, ran out")
-            assertThat(tools.error(XTC_TEST, """{"module": "Nope"}""")).startsWith("No module of the workspace is named `Nope`")
         }
     }
 
@@ -284,12 +278,31 @@ class WorkspaceToolsTest {
             assertThat(
                 tools.text(XTC_RUN, """{"runId": "$spin", "action": "stop"}"""),
             ).startsWith("`Spin` was stopped, and ended with the exit code 143.\n")
+        }
+    }
+
+    // what a default run checks of xtc_test and xtc_run: the answers that come before a build or a process starts
+    @Test
+    fun `xtc_test and xtc_run refuse the arguments that they cannot take, before anything builds or starts`() {
+        CompilerTestSupport.configure()
+        write("Mathy.x", MATHY)
+        write("App.x", "module App {\n    void run() {}\n}\n")
+        McpWorkspace(listOf(directory.toFile().canonicalFile)) { XdkAdapter() }.use { workspace ->
+            val tools = tools(workspace)
+            workspace.firstDiagnostics.awaited("the workspace's first diagnostics")
+            assertThat(tools.error(XTC_TEST, """{"tests": ["adds"]}""")).isEqualTo("`tests` selects tests of one module: give `module`.")
+            assertThat(tools.error(XTC_TEST, """{"module": "Mathy", "tests": ["nope"]}"""))
+                .isEqualTo("No test of `Mathy` has the selector `nope`; its selectors: adds, fails, Inner, Inner.works.")
+            assertThat(tools.error(XTC_TEST, """{"module": "App"}"""))
+                .isEqualTo("The module `App` has no tests: xunit runs a module's methods annotated @Test.")
+            assertThat(tools.error(XTC_TEST, """{"module": "Nope"}""")).startsWith("No module of the workspace is named `Nope`")
 
             assertThat(tools.error(XTC_RUN, "{}")).isEqualTo("`module` is missing")
             assertThat(tools.error(XTC_RUN, """{"action": "stop"}""")).isEqualTo("`action` acts on a run that started: give its `runId`.")
             assertThat(
-                tools.error(XTC_RUN, """{"runId": "x", "module": "Hello"}"""),
+                tools.error(XTC_RUN, """{"runId": "x", "module": "App"}"""),
             ).isEqualTo("`module` goes with a new run, not with `runId`.")
+            assertThat(tools.error(XTC_RUN, """{"runId": "x"}""")).startsWith("No run has the ID `x`: ")
             assertThat(tools.error(XTC_RUN, """{"module": "Nope"}""")).startsWith("No module of the workspace is named `Nope`")
         }
     }
