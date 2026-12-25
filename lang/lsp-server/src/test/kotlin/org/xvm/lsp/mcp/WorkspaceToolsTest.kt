@@ -204,24 +204,24 @@ class WorkspaceToolsTest {
 
             // a module builds alone, compiled again with rebuild, and else reused from the compile before; the workspace
             // fails with Broken's errors, one line each
-            assertThat(tools.text("xtc_build", """{"module": "Good", "rebuild": true}"""))
+            assertThat(tools.text(XTC_BUILD, """{"module": "Good", "rebuild": true}"""))
                 .isEqualTo("The build succeeded: 1 module.\n  ✓ Good  build/xtc/embedded/lib/Good.xtc\n")
-            assertThat(tools.text("xtc_build", """{"module": "Good"}"""))
+            assertThat(tools.text(XTC_BUILD, """{"module": "Good"}"""))
                 .isEqualTo(
                     "The build succeeded: 1 module.\n  ✓ Good  build/xtc/embedded/lib/Good.xtc, reused: an earlier compile had the same sources\n",
                 )
-            assertThat(tools.text("xtc_build"))
+            assertThat(tools.text(XTC_BUILD))
                 .startsWith("The build failed: 1 of 2 modules did not compile.\n  ✗ Broken\n  ✓ Good  ")
                 .contains("\n2 errors:\n  Broken.x:3:17 error ", "\n  Broken.x:4:20 error ")
-                .endsWith("\nxtc_diagnostics lists the problems with their source lines.\n")
-            assertThat(tools.text("xtc_build", """{"folder": "."}""")).startsWith("The build failed: 1 of 2 modules did not compile.\n")
+                .endsWith("\n$XTC_DIAGNOSTICS lists the problems with their source lines.\n")
+            assertThat(tools.text(XTC_BUILD, """{"folder": "."}""")).startsWith("The build failed: 1 of 2 modules did not compile.\n")
             assertThat(
-                tools.error("xtc_build", """{"module": "Bad"}"""),
+                tools.error(XTC_BUILD, """{"module": "Bad"}"""),
             ).isEqualTo("No module of the workspace is named `Bad`; its modules: Broken, Good.")
-            assertThat(tools.error("xtc_build", """{"folder": "lib"}""")).startsWith("`lib` is no workspace folder; they are ")
-            assertThat(tools.error("xtc_build", """{"module": "Good", "folder": "."}"""))
+            assertThat(tools.error(XTC_BUILD, """{"folder": "lib"}""")).startsWith("`lib` is no workspace folder; they are ")
+            assertThat(tools.error(XTC_BUILD, """{"module": "Good", "folder": "."}"""))
                 .isEqualTo("Give `module` or `folder`, or neither for every module.")
-            assertThat(tools.error("xtc_build", """{"rebuild": "yes"}""")).isEqualTo("`rebuild` is true or false, not \"yes\"")
+            assertThat(tools.error(XTC_BUILD, """{"rebuild": "yes"}""")).isEqualTo("`rebuild` is true or false, not \"yes\"")
         }
     }
 

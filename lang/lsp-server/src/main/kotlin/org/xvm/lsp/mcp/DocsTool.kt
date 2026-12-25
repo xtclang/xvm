@@ -12,7 +12,7 @@ import java.util.Locale
  */
 internal fun docsTool(): McpTool {
     val documents by lazy { TOPICS.map(Topic::load) }
-    return workspaceTool("xtc_docs", "Ecstasy docs", DESCRIPTION, SCHEMA) { call ->
+    return workspaceTool(XTC_DOCS, "Ecstasy docs", DESCRIPTION, SCHEMA) { call ->
         val arguments = call.arguments
         val topic = arguments.get("topic")?.let { arguments.choice("topic", "", TOPICS.map(Topic::name)) }
         val query = arguments.get("query")?.let { arguments.text("query").trim() }
@@ -48,7 +48,7 @@ private class Topic(
             files.flatMap { file ->
                 val text =
                     Topic::class.java.getResource("$RESOURCES/$file")?.readText()
-                        ?: error("The server's jar has no $file, which xtc_docs serves")
+                        ?: error("The server's jar has no $file, which $XTC_DOCS serves")
                 if (grammar) rules(file, text.lines()) else sections(file, text.lines())
             },
         )
@@ -206,7 +206,7 @@ private fun search(
             .toSortedMap(reverseOrder())
             .values
             .flatten()
-    if (matches.isEmpty()) return "No section of $where mentions `$query`. xtc_docs with no arguments lists the topics."
+    if (matches.isEmpty()) return "No section of $where mentions `$query`. $XTC_DOCS with no arguments lists the topics."
     val full = matches.asSequence().map { "\n${it.place}\n\n${it.text}\n" }.fitting(SECTIONS_ROOM, first = true)
     val rest = matches.drop(full.size)
     val verb = if (matches.size == 1) "mentions" else "mention"
@@ -252,7 +252,7 @@ private fun message(code: String): String {
         )
     }
     return "$key: ${ErrorListener.RESOURCES.getString(key)}\n\nThe compiler's message for the code; {0}, {1} and on stand for " +
-        "what each diagnostic names, which xtc_diagnostics shows.\n"
+        "what each diagnostic names, which $XTC_DIAGNOSTICS shows.\n"
 }
 
 /** Where [Topic.files] are in the jar, each under its repository path; lsp-server's build copies them there. */
@@ -303,9 +303,9 @@ private const val DESCRIPTION =
         "the xtc command line, and the editors' user guide. With no arguments, lists the topics. `topic` gives one's " +
         "contents, or the whole of a short one. `query` finds the sections whose heading or text mention its words, best " +
         "first, in every topic or in `topic`'s, and gives as many in full as fit; a section's heading as `query` gives " +
-        "that section, and a grammar rule's name that rule. `code`, a diagnostic's code as xtc_diagnostics shows it, " +
-        "such as COMPILER-01, gives the compiler's message for it. For a declaration of the XDK, use xtc_search and " +
-        "xtc_describe."
+        "that section, and a grammar rule's name that rule. `code`, a diagnostic's code as $XTC_DIAGNOSTICS shows it, " +
+        "such as COMPILER-01, gives the compiler's message for it. For a declaration of the XDK, use $XTC_SEARCH and " +
+        "$XTC_DESCRIBE."
 
 private val SCHEMA =
     """
@@ -315,7 +315,7 @@ private val SCHEMA =
         "topic": {
           "type": "string",
           "enum": [${TOPICS.joinToString { "\"${it.name}\"" }}],
-          "description": "A topic, as xtc_docs with no arguments lists them."
+          "description": "A topic, as $XTC_DOCS with no arguments lists them."
         },
         "query": {
           "type": "string",

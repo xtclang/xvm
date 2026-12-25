@@ -16,7 +16,7 @@ internal fun buildTool(
     workspace: McpWorkspace,
     roots: Roots,
 ): McpTool =
-    workspaceTool("xtc_build", "Ecstasy build", DESCRIPTION, SCHEMA, BUILDS) { call ->
+    workspaceTool(XTC_BUILD, "Ecstasy build", DESCRIPTION, SCHEMA, BUILDS) { call ->
         val arguments = call.arguments
         val module = arguments.get("module")?.let { arguments.text("module") }
         val folder = arguments.get("folder")?.let { arguments.text("folder") }?.let { folder(it, roots) }
@@ -78,7 +78,7 @@ private fun report(
             appendLine().appendLine(counts.joinToString(" and ") + ":")
             problems.take(PROBLEM_LINES).forEach { (uri, diagnostic) -> appendLine(problem(roots.shown(uri), diagnostic)) }
             val more = if (problems.size > PROBLEM_LINES) "${problems.size - PROBLEM_LINES} more; " else ""
-            appendLine("${more}xtc_diagnostics lists the problems with their source lines.")
+            appendLine("${more}$XTC_DIAGNOSTICS lists the problems with their source lines.")
         }
     }
 }
@@ -126,7 +126,7 @@ private const val MESSAGE_LIMIT = 300
 private const val DESCRIPTION =
     "Builds the workspace's Ecstasy modules, as an editor's Build does: compiles them with the XDK that the language " +
         "server bundles, into each workspace folder's build/xtc/embedded/lib, and says each module's outcome, with its " +
-        ".xtc file, and the build's errors and warnings. `module` builds a module, as xtc_status lists it, and those it " +
+        ".xtc file, and the build's errors and warnings. `module` builds a module, as $XTC_STATUS lists it, and those it " +
         "depends on; `folder` a workspace folder's modules; neither, every module. A module whose sources and " +
         "dependencies an earlier compile had is reused, unless `rebuild`. It builds the files as they " +
         "are on disk. A folder whose Gradle build has another XDK, or whose modules replace the XDK's own, is refused, " +
@@ -140,7 +140,7 @@ private val SCHEMA =
         "module": {
           "type": "string",
           "minLength": 1,
-          "description": "A module's name, as xtc_status lists it: it and the modules that it depends on are built."
+          "description": "A module's name, as $XTC_STATUS lists it: it and the modules that it depends on are built."
         },
         "folder": {
           "type": "string",
