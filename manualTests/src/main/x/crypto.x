@@ -74,6 +74,7 @@ module TestCrypto {
         console.print(cert);
 
         assert CryptoPassword pwd := keystore.getPassword(pwdName);
+        testPbkdf2(algorithms, pwd);
         console.print($"{pwd}; type={&pwd.type}");
 
         store.delete();
@@ -154,6 +155,81 @@ module TestCrypto {
         assert Signer signer := algorithms.signerFor("HmacSHA256", key);
         assert signer.sign(longData).bytes == expected;
         assert signer.verify(expected, longData);
+    }
+
+    void testPbkdf2(Algorithms algorithms, CryptoPassword pwd) {
+        assert PasswordKeyDeriver sha256 :=
+                algorithms.passwordKeyDeriverFor("PBKDF2WithHmacSHA256");
+        assert sha256.algorithm.category == Algorithm.Category.KeyDerivation;
+
+        // RFC 7914 section 11, both vectors derive two SHA-256 blocks
+        Byte[] salt = "salt".utf8();
+        assert sha256.derive("passwd", salt, 1, 64) ==
+                #|55ac046e56e3089fec1691c22544b605f94185216dde0465e68b9d57c20dacbc
+                 |49ca9cccf179b645991664b39d77ef317c71b845b1e30bd509112041d3a19783
+                 ;
+        assert sha256.derive("Password", "NaCl".utf8(), 80_000, 64) ==
+                #|4ddcd8f60b98be21830cee5ef22701f9641a4418d04c0414aeff08876b34ab56
+                 |a1d425a1225833549adb841b51c9b3176a272bdebba1d078478f62b397f33c8d
+                 ;
+
+        // Python hashlib.pbkdf2_hmac with a UTF-8 password and a partial final block
+        Byte[] bytes = #AA00FF8001BB;
+        Byte[] key   = #33e9d607440e426981e03e52e5db12931d535c6f905b530feb149b9ea8204a47c3b1c9be5e;
+        assert sha256.derive("päss🔐", bytes[1..4], 2, 37) == key;
+        assert sha256.verify(key, "päss🔐", bytes[1..4], 2);
+
+        Byte[] expected = sha256.derive("super-secret", salt, 2, 32);
+        assert sha256.derive(pwd, salt, 2, 32) == expected;
+        assert sha256.verify(expected, pwd, salt, 2);
+        assert !sha256.verify(expected, "wrong", salt, 2);
+
+        Byte[] changed = expected.toArray(Mutable);
+        changed[changed.size - 1] ^= 1;
+        assert !sha256.verify(changed.freeze(inPlace=True), pwd, salt, 2);
+
+        try {
+            sha256.verify([], pwd, salt, 2);
+            assert False;
+        } catch (IllegalArgument e) {
+            // expected
+        }
+
+        assert sha256.derive("", salt, 1, 16) == #f135c27993baf98773c5cdb40a5706ce;
+
+        val derivation = algorithms.byCategory[Algorithm.Category.KeyDerivation.ordinal];
+        assert Algorithm algorithm := derivation.get("PBKDF2WithHmacSHA512");
+        assert PasswordKeyDeriver sha512 := algorithms.passwordKeyDeriverFor(algorithm);
+        assert sha512.derive("passwd", salt, 1, 32) ==
+                #c74319d99499fc3e9013acff597c23c5baf0a0bec5634c46b8352b793e324723;
+
+        assert !algorithms.passwordKeyDeriverFor("HmacSHA512");
+        assert !algorithms.passwordKeyDeriverFor("Unknown");
+
+        Tuple<Password, Byte[], Int, Int>[] invalid = [
+            (new HiddenPassword(), salt, 1, 32),
+            ("passwd", [],    1, 32),
+            ("passwd", salt, -1, 32),
+            ("passwd", salt,  0, 32),
+            ("passwd", salt, Int32.MaxValue.toInt64(), 32),
+            ("passwd", salt, (1 << 32) + 1, 32),
+            ("passwd", salt, 1, -1),
+            ("passwd", salt, 1,  0),
+            ("passwd", salt, 1, 1 << 28),
+        ];
+        for ((Password password, Byte[] saltBytes, Int iterations, Int length) : invalid) {
+            try {
+                sha256.derive(password, saltBytes, iterations, length);
+            } catch (IllegalArgument e) {
+                continue;
+            }
+            assert False;
+        }
+
+        const HiddenPassword implements CryptoPassword {
+            @Override String name.get() = "hidden";
+            @Override conditional String isVisible() = False;
+        }
     }
 
     static String SMALL_TEXT =

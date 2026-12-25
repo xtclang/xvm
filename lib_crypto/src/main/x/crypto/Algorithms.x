@@ -137,10 +137,26 @@ const Algorithms {
     }
 
     /**
+     * Obtain a [PasswordKeyDeriver] for the specified key derivation algorithm.
+     *
+     * @param specifier  the algorithm name, or the [Algorithm] object itself
+     *
+     * @return True iff the `Algorithms` is configured with the specified algorithm
+     * @return (conditional) the [PasswordKeyDeriver] for the specified algorithm
+     */
+    conditional PasswordKeyDeriver passwordKeyDeriverFor(Specifier specifier) {
+        if (Algorithm algorithm := findAlgorithm(specifier, KeyDerivation, Null, False)) {
+            return True, algorithm.allocate(Null).as(PasswordKeyDeriver);
+        }
+
+        return False;
+    }
+
+    /**
      * Helper function that checks whether or not the actual size matched the supported size(s).
      *
-     * @param  supportedSize  the supported size(s)
-     * @param  actualSize     the actual size
+     * @param supportedSize  the supported size(s)
+     * @param actualSize     the actual size
      *
      * @return true if the actual size matches one of the supported sizes
      */

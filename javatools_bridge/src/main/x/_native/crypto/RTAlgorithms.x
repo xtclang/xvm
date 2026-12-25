@@ -9,7 +9,9 @@ import libcrypto.KeyForm;
 service RTAlgorithms {
     typedef Int|Int[] as KeySize;
 
-    enum AlgorithmMethod {Hasher, SymmetricCipher, AsymmetricCipher, MAC, Signature, KeyGen}
+    enum AlgorithmMethod {
+        Hasher, SymmetricCipher, AsymmetricCipher, MAC, Signature, KeyGen, KeyDerivation
+    }
 
     /**
      * Create the Algorithms object based on the supported algorithm information.
@@ -17,8 +19,8 @@ service RTAlgorithms {
      * @see [Java Security Standard Algorithm Names](https://docs.oracle.com/javase/9/docs/specs/security/standard-names.html)
      */
     Algorithms createAlgorithms() {
-        Algorithm[] algorithms = new Array<Algorithm>
-            (hashers.size + encryptions.size + macs.size + signers.size + keyGenerators.size);
+        Algorithm[] algorithms = new Array<Algorithm>(hashers.size + encryptions.size + macs.size
+                + signers.size + keyGenerators.size + keyDerivers.size);
 
         for ((String name, String hasherName, Int hashSize) : hashers) {
             (_, Object implementation) = getAlgorithmInfo(hasherName, Hasher);
@@ -56,12 +58,19 @@ service RTAlgorithms {
             algorithms.add(&alg.maskAs(Algorithm));
         }
 
+        for (String name : keyDerivers) {
+            (_, Object implementation) = getAlgorithmInfo(name, KeyDerivation);
+
+            Algorithm alg = new RTPasswordKeyDeriver(name, implementation);
+            algorithms.add(&alg.maskAs(Algorithm));
+        }
+
         return new Algorithms(algorithms.toArray(Constant, inPlace=True));
     }
 
     // ----- native methods ------------------------------------------------------------------------
 
-    static (Int blockSize, Int formId, Int keySize, Object implementation)
+    static (Int blockSize, Object implementation)
         getAlgorithmInfo(String name, AlgorithmMethod method) {TODO("Native");}
 
     // ----- constants -----------------------------------------------------------------------------
@@ -148,6 +157,19 @@ service RTAlgorithms {
         "HmacSHA1"  ,
         "HmacSHA256",
         "HmacSHA512",
+    ];
+
+    /**
+     * PBKDF2 algorithms from RFC 8018, Appendix A.2.
+     */
+    static String[] keyDerivers = [
+        "PBKDF2WithHmacSHA1",
+        "PBKDF2WithHmacSHA224",
+        "PBKDF2WithHmacSHA256",
+        "PBKDF2WithHmacSHA384",
+        "PBKDF2WithHmacSHA512",
+        "PBKDF2WithHmacSHA512/224",
+        "PBKDF2WithHmacSHA512/256",
     ];
 
     static Int[] AES_SIZES = [128 >> 3, 192 >> 3, 256 >> 3];
