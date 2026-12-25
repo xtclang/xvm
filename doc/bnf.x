@@ -710,11 +710,12 @@ TypeDefStatement
 #
 #   << >>           bitwise                   7     left to right
 #   >>>
-#   &  &!
+#   &
 #   ^
 #   |
 #
-#   ..              range/interval            8     left to right
+#   ..  >..         range/interval            8     left to right
+#   ..< >..<        (">" and "<" exclude the end that they touch)
 #
 #   <-              assignment                9     right to left
 #
@@ -774,7 +775,10 @@ AssignmentExpression
 
 RangeExpression
     BitwiseExpression
-    RangeExpression ".." BitwiseExpression
+    RangeExpression ".."   BitwiseExpression
+    RangeExpression ">.."  BitwiseExpression
+    RangeExpression "..<"  BitwiseExpression
+    RangeExpression ">..<" BitwiseExpression
 
 BitwiseExpression
     AdditiveExpression
@@ -816,22 +820,25 @@ PostfixExpression
     PrimaryExpression
     PostfixExpression "++"
     PostfixExpression "--"
-    PostfixExpression "(" Arguments-opt ")"
-    PostfixExpression "^(" Arguments-opt ")"
+    PostfixExpression ArgumentList
+    PostfixExpression AsyncArgumentList
     PostfixExpression ArrayDims             # TODO REVIEW - is this correct? (does it imply that the expression is a type expression?)
     PostfixExpression ArrayIndexes
     PostfixExpression NoWhitespace "?"
     PostfixExpression "." "&"-opt DotNameFinish
-    PostfixExpression ".new" NewFinish
-    PostfixExpression ".as" "(" AnyTypeExpression ")"
-    PostfixExpression ".is" "(" AnyTypeExpression ")"
+    PostfixExpression "." "&" "new"
+    PostfixExpression "." "new" NewFinish
+    PostfixExpression "." "as" "(" ExtendedTypeExpression ")"
+    PostfixExpression "." "is" "(" ExtendedTypeExpression ")"
+
+AsyncArgumentList
+    "^(" ")"
+    "^(" Arguments ","-opt ")"
 
 ArrayDims
-    "[" DimIndicatorList-opt "]"
+    "[" DimIndicators-opt "]"
 
-DimIndicatorList
-    DimIndicators ","-opt       // TODO CP optional trailing comma
-
+# TODO CP trailing comma support (the parser takes none here yet)
 DimIndicators
     DimIndicator
     DimIndicators "," DimIndicator
@@ -842,19 +849,19 @@ DimIndicator
 ArrayIndexes
     "[" ExpressionList "]"
 
+# TODO CP trailing comma support (the parser takes one only in tuple and collection literals)
 ExpressionList
-    Expressions ","-opt // TODO CP optional trailing comma
-
-Expressions
     Expression
-    Expressions "," Expression
+    ExpressionList "," Expression
 
 DotNameFinish
     Name TypeParameterTypeList-opt
     "default"
 
+# the arguments are optional only after an array type, as in "new String[]"; the sizes of an array
+# follow its type, as in "new Int[size](i -> 0)", and are not part of the TypeExpression
 NewFinish
-    TypeExpression NewArguments AnonClassBody-opt
+    TypeExpression NewArguments-opt AnonClassBody-opt
     ArgumentList
 
 NewArguments
@@ -870,18 +877,28 @@ NewArguments
 #       TypeParameterList is parsed speculatively if the '<' opening token is encountered after
 #       a name, because it could (might/will occasionally) still be a "less than sign" and not a
 #       parametized type.
+# Note: An expression that starts with "function", "immutable" or an annotation is a type.
 PrimaryExpression
-    "(" Expression ")"
+    "(" ExtendedExpression ")"
     "new" NewFinish
-    "&"-opt "construct"-opt QualifiedName TypeParameterTypeList-opt
+    "&"-opt "construct"-opt QualifiedName NoAutoNarrowModifier-opt TypeParameterTypeList-opt
     StatementExpression
     SwitchExpression
     LambdaExpression
     "_"
     Literal
+    FunctionTypeExpression
+    "immutable" PrefixTypeExpression
+    Annotation PrefixTypeExpression
+
+# in parentheses, the parser also reads the types that only an ExtendedTypeExpression allows, such
+# as "(private Node)"
+ExtendedExpression
+    Expression
+    ExtendedTypeExpression
 
 AnonClassBody
-    "{" TypeCompositionComponents "}"
+    "{" TypeCompositionComponents-opt "}"
 
 # a "block expression" is a lambda with an implicit "()->" preamble and with an implicit "()"
 # trailing invocation, i.e. it is a block of statements that executes, and at the end, it must
@@ -899,14 +916,14 @@ AlwaysAssertInstruction
     "assert:TODO"                               # runtime, NotImplemented
 
 SwitchExpression
-    "switch" "(" SwitchConditionList ")" "{" SwitchExpressionBlocks "}"
+    "switch" "(" SwitchConditionList-opt ")" "{" SwitchExpressionBlocks "}"
 
 SwitchExpressionBlocks
     SwitchExpressionBlock
     SwitchExpressionBlocks SwitchExpressionBlock
 
 SwitchExpressionBlock
-    SwitchLabels ExpressionList ";"
+    SwitchLabels Expression ";"
 
 LambdaExpression
     LambdaInputs "->" LambdaBody
@@ -917,6 +934,7 @@ LambdaInputs
     LambdaParameterList
 
 LambdaInferredList
+    "(" ")"
     "(" LambdaParameterNames ","-opt ")"
 
 LambdaParameterNames
@@ -924,7 +942,7 @@ LambdaParameterNames
     LambdaParameterNames "," LambdaParameterName
 
 LambdaParameterList
-    "(" LambdaParameters ")"
+    "(" LambdaParameters ","-opt ")"
 
 LambdaParameters
     LambdaParameter
@@ -941,6 +959,7 @@ LambdaBody
     Expression
     StatementBlock
 
+# the line form ends the statement: the parser acts as if a ";" followed it
 TodoFinish
     InputCharacter-not-"(" InputCharacters LineTerminator
     NoWhitespace "(" Expression-opt ")"
