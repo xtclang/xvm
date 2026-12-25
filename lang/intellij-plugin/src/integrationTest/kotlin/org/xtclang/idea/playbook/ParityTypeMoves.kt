@@ -35,6 +35,7 @@ internal fun ParityScenarios.typeMoveCases() {
         "X218",
         "X219",
         "X302",
+        "X335",
     ).forEach { id ->
         case(id) { data ->
             val files = data["files"].rows()
@@ -45,6 +46,21 @@ internal fun ParityScenarios.typeMoveCases() {
             if (discovered) discover() else configure(data["modules"])
             val document = open(data.string("root"))
             clean(document)
+            // X335 moves with the moved files open in editors, as VS Code's case moves them with refactoring auto-save off:
+            // the move's edits of a moved file go to its editor's document, at its new place
+            if (data["explorerMove"]?.asBoolean == true) {
+                files.filter { it.string("file") != it.string("destination") }.map { it.string("file") }.forEach { file ->
+                    if (file.endsWith(".x")) {
+                        open(file)
+                    } else {
+                        with(driver) {
+                            withContext(OnDispatcher.EDT) {
+                                utility(ProjectLifecycle::class).show(singleProject(), directory.resolve(file).toString())
+                            }
+                        }
+                    }
+                }
+            }
             if (data.has("consumer")) {
                 with(driver) {
                     withContext(OnDispatcher.EDT) {

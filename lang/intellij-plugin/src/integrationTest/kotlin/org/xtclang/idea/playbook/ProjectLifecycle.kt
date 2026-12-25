@@ -251,6 +251,8 @@ internal fun Driver.reloadUnsaved(directory: Path) {
 internal interface ProjectLifecycle {
     fun open(path: String): OpenProjectFuture
 
+    fun openAt(path: String): Project?
+
     fun close(project: Project): CloseProjectFuture
 
     fun closeAt(path: String): CloseProjectFuture

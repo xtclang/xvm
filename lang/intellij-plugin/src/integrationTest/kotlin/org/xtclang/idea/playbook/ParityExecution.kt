@@ -4,7 +4,9 @@ import com.google.gson.JsonArray
 import com.google.gson.JsonNull
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import com.intellij.driver.client.Driver
 import com.intellij.driver.client.Remote
+import com.intellij.driver.client.service
 import com.intellij.driver.model.OnDispatcher
 import com.intellij.driver.sdk.Editor
 import com.intellij.driver.sdk.Project
@@ -241,13 +243,16 @@ internal fun ParityScenarios.executionInputCases() {
 /** Build modes beside a Gradle build and repeated runs; registered after console input to keep catalog order. */
 internal fun ParityScenarios.buildModeCases() {
     case("X288") { data ->
-        withGradleWrapper(data, "EMBEDDED") { execution, project, calls ->
-            openModule(data)
+        besideGradleProject(data, { execution, folder -> createdBeside(execution, folder, data) }) { execution, project, root ->
             val module = data.string("module")
+            val file = root.resolve(data.string("moduleFile"))
 
-            fun runToEnd(message: String): String = execution.runToExit(project, module, uri(data.string("file")), "", message, 0)
+            fun runToEnd(message: String): String = execution.runToExit(project, module, file.toUri().toString(), "", message, 0)
 
-            // the default is embedded, also beside a Gradle build, and says which of the build's settings apply
+            // the default is embedded, also beside a Gradle build that IntelliJ imported, and says which of the build's
+            // settings apply
+            check(with(driver) { utility(BuildModeProbe::class) }.effective(project) == "EMBEDDED") { "A new project builds embedded" }
+            connect(project, file, data.string("moduleFile"))
             val built = execution.build(project)
             val text = built.string("text")
             checkBuilt(built)
@@ -263,17 +268,20 @@ internal fun ParityScenarios.buildModeCases() {
                     }
                 }
             check(paths == SETTINGS_PAGES) { "Settings pages: $paths" }
-            runToEnd("embedded run finishes").let { check(data.string("output") in it) { it } }
-            check(calls().isEmpty()) { "Embedded mode must not call Gradle: ${calls()}" }
+            runToEnd("embedded run finishes").let { check(data.string("output") in it && data.string("gradleRun") !in it) { it } }
+            // Gradle has compiled nothing
+            data.strings("artifacts").forEach { check(!Files.exists(root.resolve(it))) { "Embedded mode must not call Gradle: $it" } }
 
-            // Gradle: Build Project is left to the IDE's builder, and Run calls the Gradle wrapper
-            mode(execution, project, "GRADLE")
-            gradleBuildAndRun(execution, project, data, calls)
+            // Gradle, chosen as Select Ecstasy Build Mode chooses it: Build Project runs the imported Gradle build, and
+            // Run calls the Gradle wrapper
+            chooseBuildMode(project, file, GRADLE_CHOICE, "GRADLE")
+            gradleBuildAndRun(execution, project, root, data)
 
             // and back: Run is embedded again
-            mode(execution, project, "EMBEDDED")
-            runToEnd("embedded run after switching back finishes").let { check(data.string("output") in it) { it } }
-            check(calls().size == 1) { "No Gradle call after switching back: ${calls()}" }
+            chooseBuildMode(project, file, EMBEDDED_CHOICE, "EMBEDDED")
+            runToEnd("embedded run after switching back finishes").let {
+                check(data.string("output") in it && data.string("gradleRun") !in it) { it }
+            }
         }
     }
 
@@ -297,58 +305,113 @@ internal fun ParityScenarios.buildModeCases() {
 }
 
 /**
- * Writes [data]'s Gradle build at the project root, with a wrapper that records what it is asked to do, and runs [body]
- * in the build mode [initial] with the wrapper's calls so far; then removes the build, with the project's build mode as it
- * was.
+ * Runs [body] in [data]'s project, which [open] makes in a folder of its own beside the playbook's project and opens in a
+ * window of its own, as New Project does, with its Gradle build imported, as Load Gradle Project does; then ends the
+ * case's runs and imports, closes the project and removes the folder. Its build takes the Ecstasy Gradle plugin and XDK
+ * last published to mavenLocal.
  */
-private fun ParityWorkspace.withGradleWrapper(
+private fun ParityWorkspace.besideGradleProject(
     data: JsonObject,
-    initial: String,
-    body: (EmbeddedExecutionProbe, Project, () -> List<String>) -> Unit,
+    open: (EmbeddedExecutionProbe, Path) -> Project,
+    body: (EmbeddedExecutionProbe, Project, Path) -> Unit,
 ) {
-    val rootFiles = listOf("gradleFile", "wrapper", "windowsWrapper", "invocations").map { projectRoot.resolve(data.string(it)) }
-    val invocations = projectRoot.resolve(data.string("invocations"))
-
-    fun calls() = if (Files.exists(invocations)) Files.readAllLines(invocations).filter { it.isNotBlank() } else emptyList()
-    val project = with(driver) { singleProject() }
+    val folder = projectRoot.parent.resolve(id)
+    check(!Files.exists(folder)) { "$id needs no $folder" }
+    val root = folder.resolve(data.string("project"))
     val execution = with(driver) { utility(EmbeddedExecutionProbe::class) }
-    val previous = mode(execution, project, initial)
-    try {
-        writeGradleWrapper(data)
-        body(execution, project, ::calls)
-    } finally {
-        mode(execution, project, previous)
-        rootFiles.forEach(Files::deleteIfExists)
+    var opened: Project? = null
+    val failure =
+        runCatching {
+            val project = open(execution, Files.createDirectories(folder)).also { opened = it }
+            with(driver) { discoverOwnSources(project) }
+            importGradleBuild(project, data.string("project"))
+            body(execution, project, root)
+        }.exceptionOrNull()
+    val cleanup =
+        cleanupSteps(
+            // the wizard's, which a failure may leave open, and which would hold every later step
+            "Closing the case's dialogs" to {
+                with(driver) { utility(TourProbe::class) }.let { tour -> if (tour.dialogShowing()) tour.closeDialogs() }
+            },
+            "Ending the case's runs" to { opened?.let { endWork(execution, listOf(it)) } },
+            // also one whose open outlasted a wait that gave up, which opened stays null for
+            "Closing the case's project" to { with(driver) { closeBeside(root) } },
+            "Removing the case's folder" to {
+                folder.toFile().deleteRecursively()
+                changed(folder)
+            },
+        )
+    if (failure != null) {
+        cleanup?.let(failure::addSuppressed)
+        throw failure
     }
+    cleanup?.let { throw it }
 }
 
-/** Build Project and Run of [data]'s module in Gradle mode: the IDE's builder takes the build, and Run calls the wrapper once. */
+/**
+ * Has the language server of [project], a project beside the playbook's, discover the project's sources, as a project
+ * does where no settings name a graph: with a configuration of its own, which the graph that cases give the playbook's
+ * project through LSP4IJ's settings of all projects ([configure]) does not reach.
+ */
+private fun Driver.discoverOwnSources(project: Project) =
+    withContext(OnDispatcher.EDT) {
+        val settings = new(LspServerSettings::class)
+        settings.setConfigurationContent("""{"xtc":{"compiler":{"sourceModules":null}}}""")
+        service<ProjectLspSettings>(project).updateSettings("xtcLanguageServer", settings)
+    }
+
+/** [data]'s project as the project creator makes it in [folder], with [data]'s source in its module, opened in a window of its own. */
+private fun ParityWorkspace.createdBeside(
+    execution: EmbeddedExecutionProbe,
+    folder: Path,
+    data: JsonObject,
+): Project {
+    val root = createdProject(execution, folder, data)
+    Files.writeString(root.resolve(data.string("moduleFile")), data.string("source"))
+    return with(driver) { openBeside(root) }
+}
+
+/**
+ * Build Project and Run of [data]'s module in [project], at [root], in Gradle mode: Build Project runs the imported Gradle
+ * build's classes and testClasses, which compile the module and its tests, and not the embedded compiler; Run calls the
+ * Gradle wrapper's runXtc, which runs the module with [arguments].
+ */
 private fun ParityWorkspace.gradleBuildAndRun(
     execution: EmbeddedExecutionProbe,
     project: Project,
+    root: Path,
     data: JsonObject,
-    calls: () -> List<String>,
+    arguments: String = "",
 ) {
-    val gradleBuild = execution.build(project).string("text")
-    check(EMBEDDED_BUILD !in gradleBuild) { "The embedded compiler must not take a Gradle-mode build: $gradleBuild" }
-    val gradleRun = execution.runToExit(project, data.string("module"), uri(data.string("file")), "", "Gradle run finishes", 0)
-    check(data.string("gradleRun") in gradleRun) { gradleRun }
-    check(calls().size == 1 && data.string("gradleRun") in calls().single()) { "Run calls the Gradle wrapper once: ${calls()}" }
+    val built = gradleBuild(execution, project)
+    check(!built["aborted"].asBoolean && !built["errors"].asBoolean) { "Build Project failed: $built" }
+    check(EMBEDDED_BUILD !in built.string("text")) { "The embedded compiler must not take a Gradle-mode build: $built" }
+    check(ran(built, GRADLE_COMPILE) && ran(built, GRADLE_COMPILE_TESTS)) { "Gradle compiled the module and its tests: $built" }
+    data.strings("artifacts").forEach { check(Files.exists(root.resolve(it))) { "Build Project's Gradle build writes $it: $built" } }
+    val file = root.resolve(data.string("moduleFile")).toUri().toString()
+    val output = execution.runToExit(project, data.string("module"), file, arguments, "Gradle run finishes", 0)
+    check(data.string("gradleRun") in output && data.string("output") in output) { output }
 }
 
 /** X354, registered after X353 in catalog order: Build and Run in the automatic build mode, beside a Gradle build and without one. */
 internal fun ParityScenarios.automaticBuildModeCases() {
     case("X354") { data ->
-        withGradleWrapper(data, "AUTOMATIC") { execution, project, calls ->
-            openModule(data)
-            // automatic: Gradle while the project has a Gradle build
-            gradleBuildAndRun(execution, project, data, calls)
+        besideGradleProject(data, { execution, folder -> createdBeside(execution, folder, data) }) { execution, project, root ->
+            val modes = with(driver) { utility(BuildModeProbe::class) }
+            val file = root.resolve(data.string("moduleFile"))
+            connect(project, file, data.string("moduleFile"))
+            // automatic, chosen as Select Ecstasy Build Mode chooses it: Gradle while the project has a Gradle build
+            chooseBuildMode(project, file, AUTOMATIC_CHOICE, "GRADLE")
+            gradleBuildAndRun(execution, project, root, data)
 
             // and the embedded compiler once the project has none, with no choice made again
-            Files.delete(projectRoot.resolve(data.string("gradleFile")))
-            val output = execution.runToExit(project, data.string("module"), uri(data.string("file")), "", "embedded run finishes", 0)
-            check(data.string("output") in output) { output }
-            check(calls().size == 1) { "No Gradle call without a Gradle build: ${calls()}" }
+            data.strings("buildFiles").map(root::resolve).forEach {
+                Files.delete(it)
+                changed(it)
+            }
+            check(modes.effective(project) == "EMBEDDED") { "Automatic without a Gradle build is embedded" }
+            val output = execution.runToExit(project, data.string("module"), file.toUri().toString(), "", "embedded run finishes", 0)
+            check(data.string("output") in output && data.string("gradleRun") !in output) { output }
         }
     }
 }
@@ -412,66 +475,35 @@ internal fun ParityScenarios.runEntryCases() {
     }
 
     case("X303") { data ->
-        // the project as New Project makes it, in a window of its own, whose Gradle build IntelliJ imports, as the wizard
-        // has it do
-        val folder = projectRoot.parent.resolve(id)
-        check(!Files.exists(folder)) { "$id needs no $folder" }
-        val execution = with(driver) { utility(EmbeddedExecutionProbe::class) }
-        var opened: Project? = null
-        val failure =
-            runCatching {
-                val root = createdProject(execution, Files.createDirectories(folder), data)
-                val project = with(driver) { openBeside(root) }.also { opened = it }
-                importGradleBuild(project, data.string("project"))
-                mode(execution, project, "GRADLE")
-                val module = data.string("module")
-                val file = root.resolve(data.string("moduleFile"))
+        // the project as New Project makes it, through the wizard's pages, in a window of its own, whose Gradle build
+        // IntelliJ imports, as Load Gradle Project does
+        besideGradleProject(data, { execution, folder -> wizardProject(execution, folder, data) }) { execution, project, root ->
+            mode(execution, project, "GRADLE")
+            val module = data.string("module")
+            val file = root.resolve(data.string("moduleFile"))
+            // Build Project runs the Gradle build's classes and testClasses, and the Ecstasy Application configuration
+            // calls ./gradlew runXtc
+            gradleBuildAndRun(execution, project, root, data, data.string("args"))
 
-                fun gradleRun(
-                    message: String,
-                    expected: Int? = null,
-                ): String = execution.runToExit(project, module, file.toUri().toString(), data.string("args"), message, expected)
-
-                // Build Project runs the Gradle build's classes and testClasses, which compile the module and its tests
-                val built = gradleBuild(execution, project)
-                check(!built["aborted"].asBoolean && !built["errors"].asBoolean) { "Build Project failed: $built" }
-                check(ran(built, GRADLE_COMPILE) && ran(built, GRADLE_COMPILE_TESTS)) { "Gradle compiled the module and its tests: $built" }
-                data
-                    .strings(
-                        "artifacts",
-                    ).forEach { check(Files.exists(root.resolve(it))) { "Build Project's Gradle build writes $it: $built" } }
-                // the Ecstasy Application configuration calls ./gradlew runXtc
-                val output = gradleRun("Gradle run finishes", 0)
-                check(data.string("output") in output) { output }
-
-                // a type error in the saved module fails the build, which says where, and the run reports it instead of
-                // running
-                Files.writeString(file, data.string("broken"))
-                changed(file)
-                val broken = gradleBuild(execution, project)
-                check(broken["errors"].asBoolean) { "The broken module's build fails: $broken" }
-                check(data.string("brokenCode") in broken.string("text") && data.string("brokenLocation") in broken.string("text")) {
-                    "The Build tool window says what fails: $broken"
-                }
-                val failed = gradleRun("Gradle run of the broken module finishes")
-                check(execution.exitCode(module) != 0) { "The broken module must not run: $failed" }
-                check(data.string("brokenCode") in failed && data.string("brokenLocation") in failed) { failed }
-            }.exceptionOrNull()
-        val cleanup =
-            cleanupSteps(
-                "Ending the case's runs" to { opened?.let { endWork(execution, listOf(it)) } },
-                // also one whose open outlasted a wait that gave up, which opened stays null for
-                "Closing the case's project" to { with(driver) { closeBeside(folder.resolve(data.string("project"))) } },
-                "Removing the case's folder" to {
-                    folder.toFile().deleteRecursively()
-                    changed(folder)
-                },
-            )
-        if (failure != null) {
-            cleanup?.let(failure::addSuppressed)
-            throw failure
+            // a type error in the saved module fails the build, which says where, and the run reports it instead of running
+            Files.writeString(file, data.string("broken"))
+            changed(file)
+            val broken = gradleBuild(execution, project)
+            check(broken["errors"].asBoolean) { "The broken module's build fails: $broken" }
+            check(data.string("brokenCode") in broken.string("text") && data.string("brokenLocation") in broken.string("text")) {
+                "The Build tool window says what fails: $broken"
+            }
+            val failed =
+                execution.runToExit(
+                    project,
+                    module,
+                    file.toUri().toString(),
+                    data.string("args"),
+                    "Gradle run of the broken module finishes",
+                )
+            check(execution.exitCode(module) != 0) { "The broken module must not run: $failed" }
+            check(data.string("brokenCode") in failed && data.string("brokenLocation") in failed) { failed }
         }
-        cleanup?.let { throw it }
     }
 
     case("X304") { data ->
@@ -1541,12 +1573,7 @@ private fun ParityWorkspace.importOtherXdk(
         withContext(OnDispatcher.EDT) { utility(ProjectLifecycle::class).show(project, file.toString()) }
         withContext(OnDispatcher.EDT) { utility(CompilerSettingsPage::class).useBuildModel(project) }
     }
-    check(
-        withinOrFail(HANG_LIMIT, "$id: LSP4IJ opens ${other.string("file")}") {
-            // the server's start first, which the wait watches, as server() would wait out the hang's bound for one
-            protocol.serverStatus() == "started" && protocol.server().getOpenedDocuments().any { it.getFile().getPath() == file.toString() }
-        },
-    ) { "LSP4IJ has not opened ${other.string("file")}; ${Quiescence.stuck}" }
+    awaitOpened(protocol, file, other.string("file"))
     importModel(project, other.string("project"))
     check(
         withinOrFail(HANG_LIMIT, "$id: the server says why ${other.string("project")} builds with Gradle") {
@@ -1554,6 +1581,31 @@ private fun ParityWorkspace.importOtherXdk(
         },
     ) { "No reason to build with Gradle: ${gradleFolders(protocol)}; ${Quiescence.stuck}" }
 }
+
+/**
+ * Opens [file] in an editor of [project], a project beside the playbook's, and waits until its language server has
+ * started and has the file, as [what] names it.
+ */
+private fun ParityWorkspace.connect(
+    project: Project,
+    file: Path,
+    what: String,
+) {
+    with(driver) { withContext(OnDispatcher.EDT) { utility(ProjectLifecycle::class).show(project, file.toString()) } }
+    awaitOpened(ClientProtocol(driver) { project }, file, what)
+}
+
+/** Waits until the server of [protocol] has started and LSP4IJ has opened [file] in it, as [what] names it. */
+private fun ParityWorkspace.awaitOpened(
+    protocol: ClientProtocol,
+    file: Path,
+    what: String,
+) = check(
+    withinOrFail(HANG_LIMIT, "$id: LSP4IJ opens $what") {
+        // the server's start first, which the wait watches, as server() would wait out the hang's bound for one
+        protocol.serverStatus() == "started" && protocol.server().getOpenedDocuments().any { it.getFile().getPath() == file.toString() }
+    },
+) { "LSP4IJ has not opened $what; ${Quiescence.stuck}" }
 
 /**
  * The project on the other XDK, [project], in Gradle mode: Build Project runs its Gradle tasks through IntelliJ's
@@ -1804,9 +1856,23 @@ private fun ParityWorkspace.checkGradleReason(
         val choices = page.getAsJsonObject("choices").entrySet().associate { it.key to it.value.asBoolean }
         check(choices.filterValues { !it }.keys == setOf(EMBEDDED_CHOICE)) { "The page's choices: $choices" }
         check(page.getAsJsonArray("comments").any { reason in it.asString }) { "The page's comments: ${page["comments"]}" }
-        // the module's editor in the project's own window
+        val rows = buildModes(project, Path.of(data.getAsJsonObject("other").string("file")))
+        dismissPopups()
+        check(rows.any { it.startsWith(said("popup")) }) { "Select Ecstasy Build Mode: $rows" }
+    }
+}
+
+/**
+ * Shows Select Ecstasy Build Mode from the editor of [file] in the window of [project], a project beside the playbook's,
+ * as Tools | Select Ecstasy Build Mode does there, and answers the popup's rows once it shows them.
+ */
+private fun ParityWorkspace.buildModes(
+    project: Project,
+    file: Path,
+): List<String> =
+    with(driver) {
         val frame = ui.ideFrames().list().single { it.project?.getBasePath() == project.getBasePath() }
-        val editor = frame.codeEditorForFile(Path.of(data.getAsJsonObject("other").string("file")).fileName.toString())
+        val editor = frame.codeEditorForFile(file.fileName.toString())
         val popup = utility(NativePopupChoices::class)
         focusEditor(editor, frame)
         invokeAction(SELECT_BUILD_MODE, now = false, component = editor.component)
@@ -1817,8 +1883,26 @@ private fun ParityWorkspace.checkGradleReason(
                 rows != null
             },
         ) { "No Select Ecstasy Build Mode popup; ${Quiescence.stuck}" }
-        dismissPopups()
-        check(rows.orEmpty().any { it.startsWith(said("popup")) }) { "Select Ecstasy Build Mode: $rows" }
+        rows.orEmpty()
+    }
+
+/**
+ * Chooses the build mode that [choice] names in Select Ecstasy Build Mode, from the editor of [file] in [project]'s window,
+ * as a user chooses it there, and waits until Build and Run use [effective], EMBEDDED or GRADLE.
+ */
+private fun ParityWorkspace.chooseBuildMode(
+    project: Project,
+    file: Path,
+    choice: String,
+    effective: String,
+) {
+    val rows = buildModes(project, file)
+    with(driver) {
+        check(withContext(OnDispatcher.EDT) { utility(NativePopupChoices::class).chooseListRowNamed(choice) }) {
+            "No $choice in Select Ecstasy Build Mode: $rows"
+        }
+        val modes = utility(BuildModeProbe::class)
+        awaitUi("Build and Run use the ${choice.lowercase()} mode", HANG_LIMIT) { modes.effective(project) == effective }
     }
 }
 
@@ -1962,8 +2046,14 @@ private const val IMPORT_TITLE = "Refresh Ecstasy compiler paths"
 /** The Build tool window's title of the embedded compiler's Build Project. */
 private const val EMBEDDED_TITLE = "Build Ecstasy Modules"
 
-/** The Build and Run page's choice that a project on another XDK does not have. */
+/** The Build and Run page's choice that a project on another XDK does not have, and Select Ecstasy Build Mode's row of it. */
 private const val EMBEDDED_CHOICE = "Embedded compiler"
+
+/** Select Ecstasy Build Mode's row of the Gradle mode. */
+private const val GRADLE_CHOICE = "Gradle"
+
+/** Select Ecstasy Build Mode's row of the automatic mode. */
+private const val AUTOMATIC_CHOICE = "Automatic (Gradle when the project has a Gradle build)"
 
 /** Tools › Select Ecstasy Build Mode. */
 private const val SELECT_BUILD_MODE = "xtc.selectBuildMode"
@@ -2067,12 +2157,72 @@ private fun ParityWorkspace.createdProject(
     check(created["success"].asBoolean) { created.string("message") }
     val root = parent.resolve(data.string("project"))
     check(root.resolve("gradlew").toFile().setExecutable(true))
+    requireBuildable(root, data)
+    return root
+}
+
+/** Checks that mavenLocal has the Ecstasy Gradle plugin and XDK of the version that the catalog of [data]'s project at [root] names. */
+private fun ParityWorkspace.requireBuildable(
+    root: Path,
+    data: JsonObject,
+) {
     val catalog = Files.readString(root.resolve(data.string("catalog")))
     val version = Regex(data.string("versionPattern"), RegexOption.MULTILINE).find(catalog)?.groupValues?.get(1)
     checkNotNull(version) { "An XTC version in ${data.string("catalog")}" }
     requireMavenLocal(id, data.strings("mavenLocal"), version)
-    return root
 }
+
+/**
+ * Makes [data]'s project in [folder] through the New Project wizard's pages, as File | New | Project does: its Ecstasy
+ * generator, the project's name, location and type, and Create, with the project opened in a new window when IntelliJ
+ * asks where; answers the project once its window shows, with the files and the run configuration that the wizard made.
+ */
+private fun ParityWorkspace.wizardProject(
+    execution: EmbeddedExecutionProbe,
+    folder: Path,
+    data: JsonObject,
+): Project =
+    with(driver) {
+        val tour = utility(TourProbe::class)
+        val lifecycle = utility(ProjectLifecycle::class)
+        val root = folder.resolve(data.string("project"))
+        tour.action("NewProject")
+        awaitUi("New Project shows the Ecstasy generator", HANG_LIMIT) { tour.dialogShowing() && tour.selectItem("Ecstasy") }
+        // the generator's page, which shows once it is chosen
+        awaitUi("the Ecstasy generator's page shows", HANG_LIMIT) { tour.fieldShows("Project type") }
+        tour.form("Name", data.string("project"))
+        tour.form("Location", folder.toString())
+        val type = data.string("projectType")
+        check(tour.form("Project type", type) == type) { "New Project makes an $type project unless another is chosen" }
+        awaitUi("New Project's Create is enabled", HANG_LIMIT) { tour.buttonEnabled("Create") }
+        tour.click("Create")
+        // where to open it, when IntelliJ asks: in a new window, beside the playbook's project
+        var asked = false
+        val project =
+            awaitUiNotNull("the new project opens", HANG_LIMIT) {
+                if (!asked && tour.buttonEnabled(NEW_WINDOW)) {
+                    asked = true
+                    tour.click(NEW_WINDOW)
+                }
+                lifecycle.openAt(root.toString())
+            }
+        awaitUi(
+            "the window of ${data.string("project")} shows",
+            HANG_LIMIT,
+        ) { withContext(OnDispatcher.EDT) { lifecycle.visible(project) } }
+        awaitUi("the wizard makes ${data.string("catalog")}", HANG_LIMIT) { Files.isRegularFile(root.resolve(data.string("catalog"))) }
+        check(Files.isExecutable(root.resolve("gradlew"))) { "The wizard's gradlew is executable" }
+        requireBuildable(root, data)
+        // the wizard's run configuration of the module, which it selects
+        val selected = JsonParser.parseString(execution.selectedConfiguration(project)).asJsonObject
+        check(selected.string("name") == "Run ${data.string("module")}" && selected.string("module") == data.string("module")) {
+            "The wizard selects a run configuration of ${data.string("module")}: $selected"
+        }
+        project
+    }
+
+/** The button of IntelliJ's question where to open a new project that opens it in a window of its own. */
+private const val NEW_WINDOW = "New Window"
 
 /** Writes the case's Gradle build at the project root, with wrappers, for Unix and Windows, that record what they are asked to do. */
 internal fun ParityWorkspace.writeGradleWrapper(data: JsonObject) {
@@ -2590,6 +2740,9 @@ interface EmbeddedExecutionProbe {
     ): String
 
     fun startBuild(project: Project)
+
+    /** The name and module of [project]'s selected run configuration, as JSON. */
+    fun selectedConfiguration(project: Project): String
 
     fun buildState(): String
 

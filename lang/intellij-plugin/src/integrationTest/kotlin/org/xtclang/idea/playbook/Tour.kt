@@ -883,6 +883,8 @@ internal interface TourProbe {
 
     fun dialogShowing(): Boolean
 
+    fun fieldShows(label: String): Boolean
+
     fun progressShowing(): Boolean
 
     fun dialogTitled(title: String): Boolean

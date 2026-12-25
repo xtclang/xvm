@@ -160,6 +160,16 @@ object EmbeddedExecutionUi {
         startedBuild = watch to watch.start()
     }
 
+    /** The name and module of [project]'s selected run configuration, such as the one that New Project makes, as JSON. */
+    @JvmStatic
+    fun selectedConfiguration(project: Project): String =
+        JsonObject()
+            .apply {
+                val selected = RunManager.getInstance(project).selectedConfiguration
+                addProperty("name", selected?.name)
+                addProperty("module", (selected?.configuration as? XtcRunConfiguration)?.moduleName)
+            }.toString()
+
     /**
      * The state of the Build Project that [startBuild] started: whether it has ended, and once it has, what [build]
      * answers, with the titles of the builds that the Build tool window started, and how many of its tasks ran.

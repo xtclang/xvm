@@ -8841,12 +8841,24 @@
     "X288": {
       "title": "Build and Run follow the build mode beside a Gradle build: embedded by default, Gradle once chosen, embedded again after switching back",
       "manual": [
-        "Choosing the mode in the VS Code quick pick or status bar, or in IntelliJ's Build and run using choices, is checked manually (18a.14); a real Gradle build is not run here (X303 runs one)."
+        "Choosing the mode in the VS Code quick pick or status bar, or in IntelliJ's Build and run using choices, is checked manually (18a.14); VS Code's case calls a stub Gradle wrapper, not a real Gradle build (X303 runs one)."
       ],
       "values": {
         "file": "BuildModes.x",
         "module": "BuildModes",
         "source": "module BuildModes {\n    void run() {\n        @Inject Console console;\n        console.print(\"built and run embedded\");\n    }\n}\n",
+        "project": "BuildModes",
+        "moduleFile": "src/main/x/BuildModes.x",
+        "catalog": "gradle/libs.versions.toml",
+        "versionPattern": "^xtc = \"([^\"]+)\"$",
+        "mavenLocal": [
+          "org/xtclang/xtc-plugin",
+          "org/xtclang/xdk"
+        ],
+        "artifacts": [
+          "build/xtc/main/lib/BuildModes.xtc",
+          "build/xtc/test/lib/BuildModesTest.xtc"
+        ],
         "gradleFile": "settings.gradle.kts",
         "gradleSource": "rootProject.name = \"playbook\"\n",
         "wrapper": "gradlew",
@@ -8862,10 +8874,8 @@
         "statusGradle": "$(tools) Gradle build"
       },
       "intellij": {
-        "coverage": "partial",
-        "limitations": [
-          "The mode is set through the project's build settings, which the Settings page's Build and run using choices store; they are not clicked. In Gradle mode Build Project goes to the IDE's own builder, so the case checks only that the embedded compiler does not take it; Run goes through the Gradle wrapper."
-        ]
+        "coverage": "full",
+        "limitations": []
       }
     },
     "X289": {
@@ -9217,6 +9227,7 @@
         "project": "GradleBuilt",
         "module": "GradleBuilt",
         "moduleFile": "src/main/x/GradleBuilt.x",
+        "projectType": "APPLICATION",
         "rootEntries": [
           ".gitignore",
           ".gradle",
@@ -9250,6 +9261,7 @@
         ],
         "args": "World",
         "output": "Hello, World!",
+        "gradleRun": "runXtc --module=GradleBuilt --args=World",
         "broken": "module GradleBuilt {\n    void run() {\n        Int count = \"none\";\n    }\n}\n",
         "brokenCode": "COMPILER-43",
         "brokenLine": 2,
@@ -9257,10 +9269,8 @@
         "statusGradle": "$(tools) Gradle build"
       },
       "intellij": {
-        "coverage": "partial",
-        "limitations": [
-          "The project is made by the New Project wizard's project creator with the plugin's own version, not through the wizard's pages; as the wizard does, the case opens it in a window of its own and has IntelliJ import its Gradle build, whose classes and testClasses Build Project then runs."
-        ]
+        "coverage": "full",
+        "limitations": []
       }
     },
     "X304": {
@@ -10288,10 +10298,8 @@
         "explorerMove": true
       },
       "intellij": {
-        "coverage": "not-implemented",
-        "limitations": [
-          "VS Code only: files.refactoring.autoSave and VS Code's file-operation participants have no IntelliJ counterpart. IntelliJ's move of a type, edited and moved, is X161."
-        ]
+        "coverage": "full",
+        "limitations": []
       }
     },
     "X336": {
@@ -10995,6 +11003,22 @@
         "file": "AutoModes.x",
         "module": "AutoModes",
         "source": "module AutoModes {\n    void run() {\n        @Inject Console console;\n        console.print(\"run embedded\");\n    }\n}\n",
+        "project": "AutoModes",
+        "moduleFile": "src/main/x/AutoModes.x",
+        "catalog": "gradle/libs.versions.toml",
+        "versionPattern": "^xtc = \"([^\"]+)\"$",
+        "mavenLocal": [
+          "org/xtclang/xtc-plugin",
+          "org/xtclang/xdk"
+        ],
+        "artifacts": [
+          "build/xtc/main/lib/AutoModes.xtc",
+          "build/xtc/test/lib/AutoModesTest.xtc"
+        ],
+        "buildFiles": [
+          "build.gradle.kts",
+          "settings.gradle.kts"
+        ],
         "gradleFile": "settings.gradle.kts",
         "gradleSource": "rootProject.name = \"playbook\"\n",
         "wrapper": "gradlew",
@@ -11008,10 +11032,8 @@
         "statusGradle": "$(tools) Gradle build"
       },
       "intellij": {
-        "coverage": "partial",
-        "limitations": [
-          "The mode is set through the project's build settings, as X288 sets it. Beside a Gradle build Build Project goes to the IDE's own builder, so the case checks only that the embedded compiler does not take it; Run goes through the Gradle wrapper."
-        ]
+        "coverage": "full",
+        "limitations": []
       }
     },
     "X355": {

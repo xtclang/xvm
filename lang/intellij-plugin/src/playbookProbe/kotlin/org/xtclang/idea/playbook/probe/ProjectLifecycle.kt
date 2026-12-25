@@ -43,6 +43,11 @@ object ProjectLifecycle {
                 }
             }.also { opening[Path.of(path)] = it }
 
+    /** The open project at [path], such as one that New Project made, or null while none is open there. */
+    @JvmStatic
+    fun openAt(path: String): Project? =
+        ProjectManager.getInstance().openProjects.firstOrNull { it.basePath?.let(Path::of) == Path.of(path) }
+
     @JvmStatic
     fun close(project: Project): CompletableFuture<Boolean> =
         CompletableFuture.supplyAsync {
