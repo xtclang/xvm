@@ -660,8 +660,8 @@ points to 6.3.
     (`XdkWorkspaceDiscovery.files`). Until `xtc_diagnostics` exists, the tests use the workspace pull
     after `current()`, and a pull without a look misses the created file. One look: 7.5 ms over
     `manualTests` (349 files), 80 ms over the whole repository (3,959 files).
-- [ ] **A1.4 Read tools** — M, needs: A1.2, A1.3
-  - [ ] `xtc_status`, `xtc_diagnostics`, `xtc_search`, `xtc_describe`, `xtc_references`,
+- [x] **A1.4 Read tools** — M, needs: A1.2, A1.3
+  - [x] `xtc_status`, `xtc_diagnostics`, `xtc_search`, `xtc_describe`, `xtc_references`,
     `xtc_outline`, `xtc_docs`
     - [x] The tool plumbing (read-only hints, argument checks, paths relative to a workspace
       folder, tool errors), `xtc_status` and `xtc_diagnostics`
@@ -669,13 +669,13 @@ points to 6.3.
     - [x] `xtc_describe`
     - [x] `xtc_references`
     - [x] `xtc_outline`
-    - [ ] `xtc_docs`, and instructions that name every read tool
+    - [x] `xtc_docs`, and instructions that name every read tool
   - [x] Symbol handles: the spelling, resolution through workspace and library symbols, overloads,
     near matches in errors
     - [x] The spelling and its resolution: `xtc/symbols` (`SymbolsParams`, `QualifiedSymbol`)
     - [x] Overloads, each described, and near matches in the error for a name that names nothing
       (`declarations`, which every tool that takes `symbol` resolves it through)
-  - [ ] `xtc_docs` serves docs and the skill from the jar, and diagnostic codes from `errors.properties`
+  - [x] `xtc_docs` serves docs and the skill from the jar, and diagnostic codes from `errors.properties`
   - Touches: #1002, #1004, #1011. New: N5, N6 (the first part)
 - [ ] **A1.5 Build, test and run tools** — M, needs: A1.2
   - [ ] `xtc_build` over `xtc/build`; `xtc_test` over `xtc/tests` and xunit's events; `xtc_run` with a

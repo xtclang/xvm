@@ -53,3 +53,12 @@ an item, add the commit that closes it.
 - [ ] A1.4: `xtc_references` finds nothing while the declaration's module, or a module that depends
   on it, fails to compile, as their uses are unknown. A module that fails elsewhere leaves them since
   #1159 (#1158). #850, which keeps the last good analysis, would answer then too.
+- [ ] A1.4: `xtc_docs` serves the user guide's pages that `DocsTool.kt`'s topics list, and
+  `doc/x.md`, the language's design as a draft of 2018. A new guide page is served once it is listed
+  there, and #1011's guide, once it is written, as a topic of its own.
+- [ ] A1.4: `xtc_docs` matches a query's words in the text, ignoring case: no stemming, so `tests`
+  doesn't find `test`, and a word of one or two letters counts only in the phrase.
+- [ ] A1.4: a change to the documents that `xtc_docs` serves (`doc/x.md`, `doc/bnf.x`,
+  `doc/xtc-cli.md`, `doc/llm/ecstasy-skill.md`) doesn't run lang's CI jobs, though the server's jar
+  carries them and `WorkspaceToolsTest` reads some of their headings. Add them to lang's inputs in
+  `ci-changes.py` before this branch goes to master.

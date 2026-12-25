@@ -30,7 +30,7 @@ class WorkspaceToolsTest {
             val tools = tools(workspace)
             assertThat(
                 tools.keys,
-            ).containsExactly("xtc_status", "xtc_diagnostics", "xtc_search", "xtc_describe", "xtc_references", "xtc_outline")
+            ).containsExactly("xtc_status", "xtc_diagnostics", "xtc_search", "xtc_describe", "xtc_references", "xtc_outline", "xtc_docs")
             assertThat(tools.values.map { it.json()["annotations"].asJsonObject["readOnlyHint"].asBoolean }).containsOnly(true)
             workspace.firstDiagnostics.awaited("the workspace's first diagnostics")
 
@@ -110,6 +110,60 @@ class WorkspaceToolsTest {
                     "xtc_search finds declarations by name, and lists each by the name that `symbol` takes.",
             )
         }
+    }
+
+    @Test
+    fun `xtc_docs lists its topics, gives a topic or the sections that mention a query, and a diagnostic code's message`() {
+        val tools = mapOf("xtc_docs" to docsTool())
+        assertThat(tools.text("xtc_docs")).contains(
+            "\n  notes  ",
+            "doc/llm/ecstasy-skill.md, ",
+            "\n  language  ",
+            "\n  grammar  ",
+            "doc/bnf.x, ",
+            " rules.\n",
+            "\n  cli  ",
+            "\n  guide  ",
+            "lang/doc/user-guide/, 8 pages, ",
+        )
+        // a short topic comes whole, without the skill's front matter, which is for its host; a long one as its contents
+        assertThat(tools.text("xtc_docs", """{"topic": "notes"}"""))
+            .startsWith("`notes`: ")
+            .contains("\n# Ecstasy / XDK working notes\n", "\n## Assertions\n")
+            .doesNotContain("description:")
+        assertThat(tools.text("xtc_docs", """{"topic": "language"}"""))
+            .startsWith("Contents of `language`, ")
+            .containsPattern(
+                "\ndoc/x\\.md\n  Ecstasy: The Language and the XVM  line 1\n  Introduction  line \\d+\n    On Priorities  line \\d+\n",
+            )
+        assertThat(tools.text("xtc_docs", """{"topic": "grammar"}""")).containsPattern("\n  misc  line \\d+: QualifiedName, Modifiers, ")
+
+        // a rule's name gives the rule first, with the comment above it, and then the rules that use it
+        val rule = tools.text("xtc_docs", """{"topic": "grammar", "query": "ArgumentExpression"}""").lines()
+        assertThat(rule[0]).matches("\\d+ sections of `grammar` mention `ArgumentExpression`, best first\\.")
+        assertThat(rule[2]).matches("grammar  doc/bnf\\.x:\\d+  misc > ArgumentExpression")
+        assertThat(rule[4]).startsWith("# note: the \"_\" argument")
+        assertThat(rule[5]).isEqualTo("ArgumentExpression")
+        // a heading gives its section, before those that only mention its words; a heading in a code block is not one
+        val narrowing = tools.text("xtc_docs", """{"query": "null-checking with type narrowing"}""").lines()
+        assertThat(
+            narrowing[2],
+        ).matches("notes  doc/llm/ecstasy-skill\\.md:\\d+  Ecstasy / XDK working notes > Null-checking with type narrowing")
+        assertThat(tools.text("xtc_docs", """{"topic": "cli", "query": "Create a library project"}"""))
+            .doesNotContain("> Create a library project")
+        assertThat(tools.text("xtc_docs", """{"query": "xyzzy plugh"}"""))
+            .isEqualTo("No section of the docs mentions `xyzzy plugh`. xtc_docs with no arguments lists the topics.")
+
+        assertThat(tools.text("xtc_docs", """{"code": "lexer-03"}""")).startsWith("LEXER-03: Invalid character: \"{0}\".\n")
+        assertThat(
+            tools.error("xtc_docs", """{"code": "LEXER-1"}"""),
+        ).startsWith("No diagnostic code is `LEXER-1`; those that start so: LEXER-10, ")
+        assertThat(tools.error("xtc_docs", """{"code": "NOPE-1"}""")).endsWith(
+            "; a code is a family and a number, such as COMPILER-01, of COMPILER, EMB, LAUNCHER, LEXER, PARSER, VERIFY.",
+        )
+        assertThat(tools.error("xtc_docs", """{"code": "LEXER-03", "query": "x"}"""))
+            .isEqualTo("Give `code` alone; `topic` and `query` are for the documents.")
+        assertThat(tools.error("xtc_docs", """{"topic": "java"}""")).startsWith("`topic` is one of `notes`, `language`, ")
     }
 
     @Test
