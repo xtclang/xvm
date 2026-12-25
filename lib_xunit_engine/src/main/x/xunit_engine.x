@@ -114,42 +114,46 @@ module xunit_engine.xtclang.org {
         @Inject("repository")        ModuleRepository coreRepo;
         @Inject                      Directory        curDir;
         @Inject                      Console          console;
+        @Inject                      Random           random;
 
         Directory outDir   = outDirName.is(String)
                                     ? curDir.dirFor(outDirName)
                                     : curDir.dirFor(DefaultXUnitDir);
 
         // The generated module is built under the output directory rather than in a shared
-        // /tmp/xunit. Every runner used the same /tmp/xunit, and each one generates a module into
-        // it, scans it with a DirRepository, and deletes the module when finished - so one runner
-        // could delete a module while another was mid-scan. The output directory is already
-        // private to this project, this checkout and this user, which the /tmp path was not.
-        Directory buildDir = outDir.dirFor(GeneratedModuleDir);
+        // /tmp/xunit, and in a directory of this run's own: each run generates a module, scans
+        // its directory with a DirRepository, and deletes the module when finished, so two runs
+        // that shared a directory, as every runner shared /tmp/xunit, and as two runs of one
+        // module's tests at once shared the output directory's, could have one delete the module
+        // while the other was mid-scan. The output directory is private to this project, this
+        // checkout and this user, which the /tmp path was not; the run's own directory under it
+        // is deleted once the tests have run, however they end.
+        Directory buildDir = outDir.dirFor(GeneratedModuleDir).dirFor($"run-{random.uint64()}");
 
         outDir.ensure();
         buildDir.ensure();
 
-        Version?         version   = moduleVersion.is(String) ? new Version(moduleVersion) : Null;
-        DirRepository    buildRepo = new DirRepository(buildDir);
-        ModuleRepository repo      = new LinkedRepository([buildRepo, coreRepo].toArray(Constant, inPlace=True));
-        Log              log       = new SimpleLog();
+        try {
+            Version?         version   = moduleVersion.is(String) ? new Version(moduleVersion) : Null;
+            DirRepository    buildRepo = new DirRepository(buildDir);
+            ModuleRepository repo      = new LinkedRepository([buildRepo, coreRepo].toArray(Constant, inPlace=True));
+            Log              log       = new SimpleLog();
 
-        console.print($"XUnit: Creating test module for {moduleName} in {buildDir}");
-        ModuleGenerator gen = new ModuleGenerator(moduleName, version);
-        if (ModuleTemplate template := gen.ensureModule(repo, buildDir, log)) {
-            console.print($"XUnit: Created test module {template.qualifiedName} in {buildDir}");
-            EngineResourceProvider injector = new EngineResourceProvider(curDir, outDir, repo);
-            Tuple t = new Container(template, Lightweight, repo, injector).invoke("run");
-            // The temporary test module can now be deleted
-            if (File moduleFile := buildDir.findFile(template.parent.name)) {
-                moduleFile.delete();
+            console.print($"XUnit: Creating test module for {moduleName} in {buildDir}");
+            ModuleGenerator gen = new ModuleGenerator(moduleName, version);
+            if (ModuleTemplate template := gen.ensureModule(repo, buildDir, log)) {
+                console.print($"XUnit: Created test module {template.qualifiedName} in {buildDir}");
+                EngineResourceProvider injector = new EngineResourceProvider(curDir, outDir, repo);
+                Tuple t = new Container(template, Lightweight, repo, injector).invoke("run");
+                // the run method in the test module returns True if the tests pass, otherwise false.
+                // we then turn this into an exit code, 0 for success, or 1 for failure.
+                return t[0].as(Boolean) ? 0 : 1;
+            } else {
+                log.add($"Error: Failed to create a host for: {moduleName}");
+                throw new Exception(log.toString());
             }
-            // the run method in the test module returns True if the tests pass, otherwise false.
-            // we then turn this into an exit code, 0 for success, or 1 for failure.
-            return t[0].as(Boolean) ? 0 : 1;
-        } else {
-            log.add($"Error: Failed to create a host for: {moduleName}");
-            throw new Exception(log.toString());
+        } finally {
+            buildDir.deleteRecursively();
         }
     }
 
