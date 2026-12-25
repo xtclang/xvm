@@ -289,6 +289,11 @@ tasks.test {
     // XtcProjectCreatorIntegrationTest's projects take the plugin from the Maven local repository that publishLocal
     // filled; CI moves that repository with -Dmaven.repo.local, so the tests get the same
     providers.systemProperty("maven.repo.local").orNull?.let { systemProperty("maven.repo.local", it) }
+    // GrammarDocsTest reads doc/bnf.x and the Javadoc of Parser.java, which a comment-only edit changes without changing
+    // a class file
+    inputs.files(File(compositeRoot, "doc/bnf.x"), "src/main/java/org/xvm/compiler/Parser.java")
+        .withPropertyName("grammarDocs")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 tasks.check {
