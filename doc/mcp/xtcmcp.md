@@ -318,7 +318,7 @@ tools, as gopls' `go_` does.
 | `xtc_search` | `query`, `kind?`, `scope?` (workspace, libraries, all), `limit?` | `xtc/symbols`: `workspace/symbol`'s search, with qualified names | read-only | symbol, kind, `path:line` |
 | `xtc_describe` | `symbol` | `xtc/symbols` with `exact`, hover at the declaration's name, its source on disk | read-only | signature, doc comment, declared type, a bounded source excerpt; each overload |
 | `xtc_references` | `symbol`, `at?` (an overload's `path:line`), `limit?` | `xtc/symbols` with `exact`, references at the declaration's name | read-only | grouped by file, one line each |
-| `xtc_outline` | `path` or `module` | document symbols, `xtc/compilerSourceModules`, discovery | read-only | a tree to a given depth |
+| `xtc_outline` | `path` (a file or folder) or `module`, `depth?` | a workspace pull, then document symbols; `xtc/compilerSourceModules` | read-only | a tree to a given depth |
 | `xtc_build` | `folder?` or `module?` | `xtc/build` (`BuildResponse`) | writes `build/xtc/embedded/`; idempotent | per-module outcome, diagnostics summary; progress while building |
 | `xtc_test` | `module?`, `selectors?` (class, group, package, test) | `xtc/tests`; `xtc/run` with tests; `xtc/testEvent` (xunit's JSON, #756) | runs code | counts; each failure with message and location; progress |
 | `xtc_run` | `module`, `method?`, `args?`, `input?`, `wait?`; or `runId` with `action` (output, input, stop) | `xtc/run`, `xtc/runInput`, `xtc/stopRun`, `xtc/runOutput`, `xtc/runExited` | runs code, open world | exit code and the head and tail of the output; or a `runId` with its lifetime stated, if still running |
@@ -668,7 +668,7 @@ points to 6.3.
     - [x] `xtc_search`, over the language server's new `xtc/symbols`
     - [x] `xtc_describe`
     - [x] `xtc_references`
-    - [ ] `xtc_outline`
+    - [x] `xtc_outline`
     - [ ] `xtc_docs`, and instructions that name every read tool
   - [x] Symbol handles: the spelling, resolution through workspace and library symbols, overloads,
     near matches in errors

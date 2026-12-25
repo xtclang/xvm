@@ -5,6 +5,7 @@ import org.eclipse.lsp4j.ClientInfo
 import org.eclipse.lsp4j.Diagnostic
 import org.eclipse.lsp4j.DiagnosticCapabilities
 import org.eclipse.lsp4j.DidChangeWatchedFilesParams
+import org.eclipse.lsp4j.DocumentSymbolCapabilities
 import org.eclipse.lsp4j.InitializeParams
 import org.eclipse.lsp4j.InitializedParams
 import org.eclipse.lsp4j.MessageActionItem
@@ -12,6 +13,8 @@ import org.eclipse.lsp4j.MessageParams
 import org.eclipse.lsp4j.PublishDiagnosticsCapabilities
 import org.eclipse.lsp4j.PublishDiagnosticsParams
 import org.eclipse.lsp4j.ShowMessageRequestParams
+import org.eclipse.lsp4j.SymbolKind
+import org.eclipse.lsp4j.SymbolKindCapabilities
 import org.eclipse.lsp4j.TextDocumentClientCapabilities
 import org.eclipse.lsp4j.WorkspaceDiagnosticParams
 import org.eclipse.lsp4j.WorkspaceDiagnosticReport
@@ -163,6 +166,12 @@ internal class McpWorkspace(
                         textDocument =
                             TextDocumentClientCapabilities().apply {
                                 diagnostic = DiagnosticCapabilities().apply { relatedDocumentSupport = true }
+                                // xtc_outline shows a tree, and every kind as it is
+                                documentSymbol =
+                                    DocumentSymbolCapabilities().apply {
+                                        hierarchicalDocumentSymbolSupport = true
+                                        symbolKind = SymbolKindCapabilities(SymbolKind.entries)
+                                    }
                                 publishDiagnostics = PublishDiagnosticsCapabilities().apply { relatedInformation = true }
                             }
                     }

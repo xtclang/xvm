@@ -46,9 +46,13 @@ an item, add the commit that closes it.
   declaration's full range, which the language server has, would end it exactly.
 - [ ] A1.4: `xtc_describe` shows no source for an attached source's declaration, whose
   `ecstasy-library:` URI names no file (see the attached sources' URIs above).
+- [ ] A1.4: `xtc_outline` shows no signatures: the compiler-backed adapter gives its document
+  symbols no `detail` (`SymbolInfo.typeSignature`), which only the tree-sitter and mock adapters
+  set. Giving them one would show in the editors' outlines too; until then `xtc_describe` gives a
+  declaration's signature.
 - [ ] A1.4: `xtc_references` finds nothing while any module of the workspace fails to compile, even
   one that the declaration's module doesn't import: the language server answers references only from
   a complete navigation index, which a module without a semantic model leaves incomplete
-  (`XdkWorkspaceNavigation.references`). Editors' Find Usages and reference lenses show the same.
-  `WorkspaceToolsTest`'s references case has a workspace of its own without a broken module until
-  the server answers from the modules that compile.
+  (`XdkWorkspaceNavigation.references`). Editors' Find Usages and reference lenses show the same:
+  #1158, whose fix goes to master as its own PR. `WorkspaceToolsTest`'s references case has a
+  workspace of its own without a broken module until that fix is here.

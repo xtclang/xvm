@@ -19,6 +19,7 @@ internal fun workspaceTools(
         searchTool(workspace, roots),
         describeTool(workspace, roots),
         referencesTool(workspace, roots),
+        outlineTool(workspace, roots),
     )
 }
 
@@ -27,7 +28,8 @@ internal const val INSTRUCTIONS =
     "Tools for Ecstasy (.x) code, from the Ecstasy language server over the workspace's folders. " +
         "Call xtc_status first, for the workspace's modules and the server's state. " +
         "Find declarations, the workspace's and the XDK's, with xtc_search, and read one with xtc_describe. " +
-        "Before changing a declaration, list its uses with xtc_references. " +
+        "Before changing a declaration, list its uses with xtc_references. See what a file or module declares with " +
+        "xtc_outline. " +
         "Edit files with your own tools; after each edit, call xtc_diagnostics, which compiles the files as they are on disk."
 
 /**

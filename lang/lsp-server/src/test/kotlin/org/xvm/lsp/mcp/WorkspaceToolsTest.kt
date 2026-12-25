@@ -28,7 +28,9 @@ class WorkspaceToolsTest {
         write("lib/Good.x", "module Good {\n    /** The answer. */\n    Int answer() = 42;\n\n    Int twice() = answer() * 2;\n}\n")
         McpWorkspace(listOf(directory.toFile().canonicalFile)) { XdkAdapter() }.use { workspace ->
             val tools = tools(workspace)
-            assertThat(tools.keys).containsExactly("xtc_status", "xtc_diagnostics", "xtc_search", "xtc_describe", "xtc_references")
+            assertThat(
+                tools.keys,
+            ).containsExactly("xtc_status", "xtc_diagnostics", "xtc_search", "xtc_describe", "xtc_references", "xtc_outline")
             assertThat(tools.values.map { it.json()["annotations"].asJsonObject["readOnlyHint"].asBoolean }).containsOnly(true)
             workspace.firstDiagnostics.awaited("the workspace's first diagnostics")
 
@@ -89,7 +91,7 @@ class WorkspaceToolsTest {
     }
 
     @Test
-    fun `xtc_references lists a declaration's uses by file, and an overload's place picks it`() {
+    fun `xtc_references lists a declaration's uses by file, and xtc_outline a file's or a module's declarations`() {
         CompilerTestSupport.configure()
         // TODO the language server finds no references while any module of the workspace fails to compile, so this
         //  workspace has none that does (doc/mcp/remaining.md)
@@ -104,6 +106,19 @@ class WorkspaceToolsTest {
                 .isEqualTo("No references to `Good:twice` (lib/Good.x:5).")
             assertThat(tools.error("xtc_references", """{"symbol": "answer", "at": "lib/Good.x:4"}"""))
                 .isEqualTo("No declaration named `answer` is at `lib/Good.x:4`; those named so are at:\n  lib/Good.x:3")
+
+            val tree = "\nlib/Good.x\n  Good  module  line 1\n    answer  method  line 3\n    twice  method  line 5\n"
+            assertThat(tools.text("xtc_outline", """{"path": "lib/Good.x"}""")).isEqualTo("Outline of `lib/Good.x`, to depth 3.\n$tree")
+            assertThat(tools.text("xtc_outline", """{"path": "lib"}""")).isEqualTo("Outline of `lib`, to depth 3.\n$tree")
+            assertThat(tools.text("xtc_outline", """{"module": "Good", "depth": 1}""")).isEqualTo(
+                "Outline of module `Good` (lib/Good.x), to depth 1.\n\nlib/Good.x\n  Good  module  line 1  +2 members\n",
+            )
+            assertThat(
+                tools.error("xtc_outline", """{"path": "lib/Good.x", "module": "Good"}"""),
+            ).isEqualTo("Give `path` or `module`, one of the two.")
+            assertThat(
+                tools.error("xtc_outline", """{"module": "Bad"}"""),
+            ).isEqualTo("No module of the workspace is named `Bad`; its modules: Good.")
         }
     }
 
