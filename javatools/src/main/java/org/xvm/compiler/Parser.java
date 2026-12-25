@@ -263,6 +263,7 @@ public final class Parser {
      * As part of the runtime (NOT compile-time), parse the name of the class that is in the source.
      *
      * <pre>{@code
+     * # not part of doc/bnf.x: the name of a class, as the runtime reads it
      * ClassExpression
      *     AnnotationList-opt ModuleName-opt QualifiedName TypeParameterTypeList-opt ChildClasses-opt Modifiers-opt
      *
@@ -4296,17 +4297,27 @@ public final class Parser {
      * Parse a complex literal.
      *
      * <pre>{@code
+     * # a single expression in parentheses is a tuple only if a comma follows it
      * TupleLiteral
-     *     "(" ExpressionList "," Expression ")"                     # compile/runtime type is Tuple
-     *     TypeExpression NoWhitespace ":" "(" ExpressionList-opt ")"# type must be a Tuple
+     *     "(" ","-opt ")"                                             # the empty Tuple
+     *     "(" Expression "," ")"
+     *     "(" Expression "," ExpressionList ","-opt ")"               # implicit type is Tuple
+     *     "Tuple" TypeParameterTypeList-opt NoWhitespace ":" "(" ExpressionList-opt ")"
      *
+     * # the type of a typed collection literal must be Collection, Set, List, or Array
      * CollectionLiteral
-     *     "[" ExpressionList-opt "]"                                # compile/runtime type is Array
-     *     TypeExpression NoWhitespace ":" "[" ExpressionList-opt "]"# type must be Collection, Set,
-     *                                                               # List, or Array
+     *     "[" CollectionContents-opt "]"                                  # compile/runtime type is Array
+     *     TypeExpression NoWhitespace ":" "[" CollectionContents-opt "]"
+     *
+     * CollectionContents
+     *     ExpressionList ","-opt
+     *
      * MapLiteral
-     *     "[" Entries-opt "]"                                       # compile/runtime type is Map
-     *     TypeExpression NoWhitespace ":" "[" Entries-opt "]"       # type must be Map
+     *     "[" EntryList "]"                                           # compile/runtime type is Map
+     *     TypeExpression NoWhitespace ":" "[" EntryList-opt "]"       # type must be Map
+     *
+     * EntryList
+     *     Entries ","-opt
      *
      * Entries
      *     Entry
@@ -4314,6 +4325,21 @@ public final class Parser {
      *
      * Entry
      *     Expression "=" Expression
+     *
+     * # whitespace may follow the ":" of a typed path, file, directory or file store literal
+     * PathLiteral
+     *     "Path" NoWhitespace ":" Dir NoWhitespace PathName-opt
+     *
+     * FileLiteral
+     *     "File" NoWhitespace ":" File
+     *     ...
+     *
+     * DirectoryLiteral
+     *     "Directory" NoWhitespace ":" Dir
+     *     ...
+     *
+     * FileStoreLiteral
+     *     "FileStore" NoWhitespace ":" Dir NoWhitespace PathName-opt
      * }</pre>
      *
      * @return a literal expression
@@ -4922,8 +4948,8 @@ public final class Parser {
      *
      * <pre>{@code
      * QualifiedName
-     *    Name
-     *    QualifiedName "." Name
+     *     Name
+     *     QualifiedName "." Name
      * }</pre>
      *
      * @return a list of zero or more identifier tokens
@@ -4954,8 +4980,10 @@ public final class Parser {
      *     "protected"
      *     "private"
      *
+     * # the argument list belongs to the annotation only if no whitespace precedes its "("
      * Annotation
-     *     "@" NamedTypeExpression ArgumentList-opt
+     *     "@" QualifiedName
+     *     "@" QualifiedName NoWhitespace ArgumentList
      * }</pre>
      *
      * @return a List&lt;Token | Annotation&gt;
@@ -5048,8 +5076,10 @@ public final class Parser {
      * Parse an annotation.
      *
      * <pre>{@code
+     * # the argument list belongs to the annotation only if no whitespace precedes its "("
      * Annotation
-     *     "@" NamedTypeExpression ArgumentList-opt
+     *     "@" QualifiedName
+     *     "@" QualifiedName NoWhitespace ArgumentList
      * }</pre>
      *
      * @param required  true iff the annotation is required
@@ -5083,8 +5113,9 @@ public final class Parser {
      * If the next token is a &quot;&lt;&quot;, then parse a list of formal type parameters.
      *
      * <pre>{@code
+     * # T0D0 CP trailing comma support (the parser takes none here yet)
      * TypeParameterList
-     *     "<" TypeParameters ">"
+     *     "<" TypeParameters-opt ">"
      *
      * TypeParameters
      *     TypeParameter
@@ -5094,7 +5125,7 @@ public final class Parser {
      *     Name TypeParameterConstraint-opt
      *
      * TypeParameterConstraint
-     *     "extends" Type
+     *     "extends" ExtendedTypeExpression
      * }</pre>
      *
      * @param required  true iff the angle brackets are required
@@ -5140,14 +5171,21 @@ public final class Parser {
      *
      * <pre>{@code
      * TypeParameterTypeList
-     *     "<" TypeParameterTypes ">"
+     *     "<" TypeExpressionList-opt ">"
      *
-     * TypeParameterTypes
-     *     TypeParameterType
-     *     TypeParameterTypes "," TypeParameterType
+     * # T0D0 CP trailing comma support (the parser takes none here yet)
+     * TypeExpressionList
+     *     TypeExpressionListElement
+     *     TypeExpressionList "," TypeExpressionListElement
      *
-     * TypeParameterType
-     *     TypeExpression
+     * # a type sequence type does not nest: its elements are types
+     * TypeExpressionListElement
+     *     "<" ExtendedTypeExpressions-opt ">"                         # indicates a "type sequence type"
+     *     ExtendedTypeExpression
+     *
+     * ExtendedTypeExpressions
+     *     ExtendedTypeExpression
+     *     ExtendedTypeExpressions "," ExtendedTypeExpression
      * }</pre>
      *
      * @param required  true iff the angle brackets are required
@@ -5177,9 +5215,19 @@ public final class Parser {
      * Parse a list of type expressions.
      *
      * <pre>{@code
+     * # T0D0 CP trailing comma support (the parser takes none here yet)
      * TypeExpressionList
-     *     TypeExpression
-     *     TypeExpressionList "," TypeExpression
+     *     TypeExpressionListElement
+     *     TypeExpressionList "," TypeExpressionListElement
+     *
+     * # a type sequence type does not nest: its elements are types
+     * TypeExpressionListElement
+     *     "<" ExtendedTypeExpressions-opt ">"                         # indicates a "type sequence type"
+     *     ExtendedTypeExpression
+     *
+     * ExtendedTypeExpressions
+     *     ExtendedTypeExpression
+     *     ExtendedTypeExpressions "," ExtendedTypeExpression
      * }</pre>
      *
      * @return a list of type expressions
@@ -5281,14 +5329,15 @@ public final class Parser {
      *
      * <pre>{@code
      * ParameterList
-     *     "(" Parameters ")"
+     *     "(" ")"
+     *     "(" Parameters ","-opt ")"
      *
      * Parameters
      *     Parameter
      *     Parameters "," Parameter
      *
      * Parameter
-     *     Type Name DefaultValue-opt
+     *     TypeExpression Name DefaultValue-opt
      *
      * DefaultValue
      *     "=" Expression
@@ -5604,19 +5653,20 @@ public final class Parser {
      *
      * <pre>{@code
      * ArgumentList
-     *     "(" Arguments-opt ")"
+     *     "(" ")"
+     *     "(" Arguments ","-opt ")"
      *
      * Arguments
-     *     Argument ","-opt
-     *     Arguments "," Argument ","-opt
+     *     Argument
+     *     Arguments "," Argument
      *
      * Argument
      *     NamedArgument-opt ArgumentExpression
      *
-     * # note: the "?" argument allows functions to specify arguments that they are NOT binding
+     * # note: the "_" argument allows functions to specify arguments that they are NOT binding
      * ArgumentExpression
-     *     "?"
-     *     "<" TypeExpression ">" "?"
+     *     "_"
+     *     "<" TypeExpression ">" "_"
      *     Expression
      *
      * NamedArgument
@@ -6133,19 +6183,26 @@ public final class Parser {
      * <pre>{@code
      * VersionString
      *     NonGASuffix
-     *     VersionNumbers VersionFinish-opt
+     *     VersionNumbers NoWhitespace VersionFinish-opt NoWhitespace Build-opt
      *
      * VersionNumbers
      *     DigitsNoUnderscores
-     *     VersionNumbers "." DigitsNoUnderscores
+     *     VersionNumbers NoWhitespace "." NoWhitespace DigitsNoUnderscores
      *
-     * VersionFinish:
-     *      "." NonGASuffix
+     * VersionFinish
+     *     "-" NoWhitespace NonGASuffix
+     *     "." NoWhitespace NonGASuffix
+     *     NonGASuffix
      *
      * NonGASuffix
-     *       NonGAPrefix DigitsNoUnderscores-opt
+     *     NonGAPrefix NoWhitespace NonGAVersion-opt
      *
-     * NonGAPrefix:
+     * NonGAVersion
+     *     "-" NoWhitespace DigitsNoUnderscores
+     *     "." NoWhitespace DigitsNoUnderscores
+     *     DigitsNoUnderscores
+     *
+     * NonGAPrefix         # note: not (!!!) case sensitive
      *     "dev"           # developer build (default compiler stamp)
      *     "ci"            # continuous integration build (automated build, automated test)
      *     "qc"            # build selected for internal Quality Control

@@ -3,6 +3,28 @@
 # misc
 #
 
+# a name is an identifier, which the Ecstasy spec defines; the context-sensitive keywords, such as
+# "class" or "extends", are names wherever the grammar does not quote them, and so are these
+# special names
+Name
+    Identifier
+    "this"
+    "this:class"
+    "this:module"
+    "this:private"
+    "this:protected"
+    "this:public"
+    "this:service"
+    "this:struct"
+    "this:target"
+    "super"
+    "outer"
+
+# a name that is declared, but never read
+VariableName
+    Name
+    "_"
+
 QualifiedName
     Name
     QualifiedName "." Name
@@ -25,11 +47,14 @@ Annotations
     Annotation
     Annotations Annotation
 
+# the argument list belongs to the annotation only if no whitespace precedes its "("
 Annotation
-    "@" NoWhitespace NamedTypeExpression NoWhitespace ArgumentList-opt
+    "@" QualifiedName
+    "@" QualifiedName NoWhitespace ArgumentList
 
 ParameterList
-    "(" Parameters ","-opt ")"     // TODO CP trailing comma support
+    "(" ")"
+    "(" Parameters ","-opt ")"
 
 Parameters
     Parameter
@@ -42,11 +67,12 @@ DefaultValue
     "=" Expression
 
 ArgumentList
-    "(" Arguments-opt ")"
+    "(" ")"
+    "(" Arguments ","-opt ")"
 
 Arguments
-    Argument ","-opt
-    Arguments "," Argument ","-opt
+    Argument
+    Arguments "," Argument
 
 Argument
     NamedArgument-opt ArgumentExpression
@@ -54,14 +80,15 @@ Argument
 # note: the "_" argument allows functions to specify arguments that they are NOT binding
 ArgumentExpression
     "_"
-    "<" ExtendedTypeExpression ">" "_"
+    "<" TypeExpression ">" "_"
     Expression
 
 NamedArgument
     Name "="
 
+# TODO CP trailing comma support (the parser takes none here yet)
 TypeParameterList
-    "<" TypeParameters ","-opt ">"      // TODO CP trailing comma support
+    "<" TypeParameters-opt ">"
 
 TypeParameters
     TypeParameter
@@ -74,18 +101,21 @@ TypeParameterConstraint
     "extends" ExtendedTypeExpression
 
 TypeParameterTypeList
-    "<" TypeExpressionList ">"
+    "<" TypeExpressionList-opt ">"
 
+# TODO CP trailing comma support (the parser takes none here yet)
 TypeExpressionList
-    TypeExpressionListElement ","-opt      // TODO CP trailing comma support
-
-TypeExpressionListElements
     TypeExpressionListElement
-    TypeExpressionListElements "," TypeExpressionListElement
+    TypeExpressionList "," TypeExpressionListElement
 
+# a type sequence type does not nest: its elements are types
 TypeExpressionListElement
-    TypeParameterTypeList                                       # indicates a "type sequence type"
+    "<" ExtendedTypeExpressions-opt ">"                         # indicates a "type sequence type"
     ExtendedTypeExpression
+
+ExtendedTypeExpressions
+    ExtendedTypeExpression
+    ExtendedTypeExpressions "," ExtendedTypeExpression
 
 #
 # compilation unit
@@ -944,7 +974,7 @@ Literal
     StringLiteral
     BinaryLiteral
     TupleLiteral
-    ListLiteral
+    CollectionLiteral
     MapLiteral
     VersionLiteral
     DateLiteral
@@ -958,8 +988,8 @@ Literal
     FileStoreLiteral
 
 TypedNumericLiteral
-    IntTypeName ":" IntLiteral
-    FPTypeName ":" FPLiteral
+    IntTypeName NoWhitespace ":" NoWhitespace IntLiteral
+    FPTypeName NoWhitespace ":" NoWhitespace FPLiteral
 
 FPLiteral
     IntLiteral
@@ -967,6 +997,8 @@ FPLiteral
     FPBinaryLiteral
 
 IntTypeName
+    "Bit"
+    "Nibble"
     "Int"
     "Int8"
     "Int16"
@@ -993,7 +1025,9 @@ FPTypeName
     "Float8e5"
     "BFloat16"
     "Float16"
+    "Float"
     "Float32"
+    "Double"
     "Float64"
     "Float128"
     "FloatN"
@@ -1020,27 +1054,34 @@ FreeformChars
     FreeformChars FreeformChar
 
 FreeformChar
-    InputCharacter except LineTerminator
+    InputCharacter-not-LineTerminator
 
 BinaryLiteral
     "#" NoWhitespace Hexits                                     # "Hexits" defined in language spec
     "#|" FreeformLiteral                                        # containing only Hexits and whitespace
     "#" NoWhitespace File                                       # file to include as binary data
 
+# a single expression in parentheses is a tuple only if a comma follows it
 TupleLiteral
-    "(" ExpressionList-opt ")"                                  # implicit type is Tuple, except for a single expression
-    TypeExpression NoWhitespace ":" "(" ExpressionList-opt ")"  # type must be a Tuple
+    "(" ","-opt ")"                                             # the empty Tuple
+    "(" Expression "," ")"
+    "(" Expression "," ExpressionList ","-opt ")"               # implicit type is Tuple
+    "Tuple" TypeParameterTypeList-opt NoWhitespace ":" "(" ExpressionList-opt ")"
 
+# the type of a typed collection literal must be Collection, Set, List, or Array
 CollectionLiteral
-    "[" ExpressionList-opt "]"                                  # compile/runtime type is Array
-    TypeExpression NoWhitespace ":" "[" ExpressionList-opt "]"  # type must be Collection, Set, List, or Array
+    "[" CollectionContents-opt "]"                                  # compile/runtime type is Array
+    TypeExpression NoWhitespace ":" "[" CollectionContents-opt "]"
+
+CollectionContents
+    ExpressionList ","-opt
 
 MapLiteral
-    "[" EntryList-opt "]"                                         # compile/runtime type is Map
-    TypeExpression NoWhitespace ":" "[" Entries-opt "]"         # type must be Map
+    "[" EntryList "]"                                           # compile/runtime type is Map
+    TypeExpression NoWhitespace ":" "[" EntryList-opt "]"       # type must be Map
 
 EntryList
-    Entries ","-opt     // TODO CP trailing comma support
+    Entries ","-opt
 
 Entries
     Entry
@@ -1062,12 +1103,12 @@ VersionNumbers
     VersionNumbers NoWhitespace "." NoWhitespace DigitsNoUnderscores
 
 VersionFinish
-     "-" NoWhitespace NonGASuffix
-     "." NoWhitespace NonGASuffix
-     NonGASuffix
+    "-" NoWhitespace NonGASuffix
+    "." NoWhitespace NonGASuffix
+    NonGASuffix
 
 NonGASuffix
-      NonGAPrefix NoWhitespace NonGAVersion-opt
+    NonGAPrefix NoWhitespace NonGAVersion-opt
 
 NonGAVersion
     "-" NoWhitespace DigitsNoUnderscores
@@ -1148,17 +1189,20 @@ MinutesDuration
 SecondsDuration
     DigitsNoUnderscores NoWhitespace "S"
 
+# whitespace may follow the ":" of a typed path, file, directory or file store literal
 PathLiteral
-    "Path:" NoWhitespace Dir NoWhitespace PathName-opt
+    "Path" NoWhitespace ":" Dir NoWhitespace PathName-opt
 
 FileLiteral
-    "File:"-opt NoWhitespace File
+    "File" NoWhitespace ":" File
+    File
 
 DirectoryLiteral
-    "Directory:"-opt NoWhitespace Dir
+    "Directory" NoWhitespace ":" Dir
+    Dir
 
 FileStoreLiteral
-    "FileStore:" NoWhitespace Dir NoWhitespace PathName-opt
+    "FileStore" NoWhitespace ":" Dir NoWhitespace PathName-opt
 
 # Dir and File paths are not intended to support all possible directory and file names -- just the
 # ones likely to actually occur in the real world; names in a File are NOT permitted to end
@@ -1176,6 +1220,7 @@ DirElements
     DirElements NoWhitespace DirElement
 
 DirElement
+    "./"
     "../"
     PathName NoWhitespace "/"
 
@@ -1186,6 +1231,7 @@ PathNameParts
     PathNamePart
     PathNameParts NoWhitespace PathNameSpecial NoWhitespace PathNamePart
 
+# a keyword is a name in a path, except "TODO"
 PathNamePart
     IdentifierTrails
 
